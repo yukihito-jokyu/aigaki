@@ -80,9 +80,9 @@ func returnsAtOnce(stmt ast.Stmt) bool {
 	default:
 		return false
 	}
-	// go と InvokeAsync に渡す引数は、呼ぶ前にその場で計算される。
+	evaluatedBeforeCall := append([]ast.Expr{call.Fun}, call.Args...)
 	atOnce := true
-	for _, expr := range append([]ast.Expr{call.Fun}, call.Args...) {
+	for _, expr := range evaluatedBeforeCall {
 		ast.Inspect(expr, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.FuncLit:
