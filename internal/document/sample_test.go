@@ -1,0 +1,90 @@
+package document_test
+
+import (
+	"maps"
+	"testing"
+
+	"aigaki/internal/document"
+)
+
+func frame(name string) document.Attributes {
+	return document.Attributes{Name: name, Width: 390, Height: 844, Content: document.Frame{}}
+}
+
+func rectangle(name string) document.Attributes {
+	return document.Attributes{Name: name, Width: 10, Height: 10, Content: document.Rectangle{}}
+}
+
+func goTo(id document.ElementID) document.Action {
+	return document.GoTo{Frame: id, Transition: document.Transition{Effect: document.Instant}}
+}
+
+func sample() document.Contents {
+	brand := document.FromVariable[document.Color]("brand")
+	list, detail, card, photo, open, home := frame("一覧"), frame("詳細"), frame("カード"), rectangle("写真"), rectangle("開く"), rectangle("戻る")
+	card.Content = document.Group{}
+	photo.Content = document.Image{Asset: "photo"}
+	open.Click = goTo("detail")
+	open.Content = document.Rectangle{Fill: &brand, CornerRadius: document.FromVariable[float64]("radius")}
+	home.Click = goTo("list")
+	title := document.Attributes{Name: "見出し", Content: document.Text{Text: "注文", FontSize: document.Direct(16.0)}}
+	label := document.Attributes{Name: "文言", Content: document.Text{Text: "ボタン", Role: "label", Color: brand}}
+	button := document.Attributes{Name: "ボタン", Content: document.Instance{
+		Component: "button",
+		Choice:    []string{"通常"},
+		Texts:     map[document.TextRole]string{"label": "保存"},
+	}}
+	return document.Contents{
+		ID:       "file",
+		Settings: document.Settings{Name: "注文画面", Mode: document.Light, PageOrder: []document.PageID{"page1", "page2"}},
+		Pages: map[document.PageID]document.Page{
+			"page1": {Name: "画面", Children: []document.ElementID{"list", "detail"}},
+			"page2": {Name: "部品", Mode: document.Dark, Children: []document.ElementID{"button"}},
+		},
+		Elements: map[document.ElementID]document.Element{
+			"list":   {Attributes: list, Children: []document.ElementID{"title", "card", "open"}},
+			"detail": {Attributes: detail},
+			"title":  {Attributes: title},
+			"card":   {Attributes: card, Children: []document.ElementID{"photo", "home"}},
+			"photo":  {Attributes: photo},
+			"home":   {Attributes: home},
+			"open":   {Attributes: open},
+			"button": {Attributes: button},
+			"root":   {Attributes: frame("原本"), Children: []document.ElementID{"label"}},
+			"label":  {Attributes: label},
+		},
+		Components: map[document.ComponentID]document.Component{"button": {
+			Name:     "ボタン",
+			Axes:     []document.Axis{{Name: "状態", Options: []string{"通常", "無効"}}},
+			Variants: []document.Variant{{Choice: []string{"通常"}, Root: "root"}},
+		}},
+		Colors:  map[document.VariableID]document.Variable[document.Color]{"brand": {Name: "color.primary", Dark: document.Color{R: 255, A: 255}}},
+		Numbers: map[document.VariableID]document.Variable[float64]{"radius": {Name: "radius", Light: 4, Dark: 8}},
+		Assets:  map[document.AssetID]document.Asset{"photo": {Type: document.PNG, Width: 20, Height: 10}},
+	}
+}
+
+func open(t *testing.T, contents document.Contents) document.Document {
+	t.Helper()
+	doc, err := document.New(contents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func attributes(contents document.Contents, id document.ElementID, change func(*document.Attributes)) document.Attributes {
+	attributes := contents.Elements[id].Attributes
+	change(&attributes)
+	return attributes
+}
+
+func locked(contents document.Contents, ids ...document.ElementID) document.Contents {
+	contents.Elements = maps.Clone(contents.Elements)
+	for _, id := range ids {
+		element := contents.Elements[id]
+		element.Locked = true
+		contents.Elements[id] = element
+	}
+	return contents
+}

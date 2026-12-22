@@ -20,10 +20,10 @@ func main() {
 	var app *application.App
 	var window *application.WebviewWindow
 
-	files := session.New(
-		func(change session.Change) { app.Event.Emit(documentChanged, change) },
-		document.Document{ID: "untitled", Name: "無題"},
-	)
+	files := session.New(func(change session.Change) { app.Event.Emit(documentChanged, change) })
+	if err := files.Open(untitled(), 0); err != nil {
+		log.Fatal(err)
+	}
 
 	app = application.New(application.Options{
 		Name:     "aigaki",
@@ -53,5 +53,14 @@ func main() {
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+func untitled() document.Contents {
+	page := document.NewID[document.PageID]()
+	return document.Contents{
+		ID:       "untitled",
+		Settings: document.Settings{Name: "無題", Mode: document.Light, PageOrder: []document.PageID{page}},
+		Pages:    map[document.PageID]document.Page{page: {Name: "ページ 1"}},
 	}
 }

@@ -1,6 +1,5 @@
 import { Events } from "@wailsio/runtime";
-import { Documents } from "../bindings/aigaki/cmd/app";
-import type { Snapshot } from "../bindings/aigaki/internal/session";
+import { Documents, type Snapshot } from "../bindings/aigaki/cmd/app";
 import { DocumentChanged } from "../bindings/events";
 import type { Source } from "./follow.ts";
 
