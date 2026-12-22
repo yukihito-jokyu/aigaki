@@ -188,6 +188,13 @@ func TestLockedElementsCannotBeEdited(t *testing.T) {
 			t.Error("ロックが残った")
 		}
 	})
+	t.Run("ロック中の要素の複製もロック中になる", func(t *testing.T) {
+		contents := locked(sample(), "title")
+		got := apply(t, contents, document.DuplicateElement{ID: "title", As: "copy"})
+		if !got.Elements["title"].Locked || !reflect.DeepEqual(got.Elements["copy"], contents.Elements["title"]) {
+			t.Errorf("Elements = %+v", got.Elements)
+		}
+	})
 	t.Run("ロック中の子は親と一緒に動く", func(t *testing.T) {
 		got := apply(t, locked(sample(), "photo"), document.MoveElement{ID: "card", Parent: document.InPage("page2")})
 		if !got.Elements["photo"].Locked || !slices.Equal(got.Pages["page2"].Children, []document.ElementID{"card", "button"}) {
