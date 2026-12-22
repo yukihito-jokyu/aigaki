@@ -1,6 +1,7 @@
 package document
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 )
@@ -95,4 +96,37 @@ func TestUnchangedRowsKeepTheirPointers(t *testing.T) {
 		t.Fatal(err)
 	}
 	same("取り消し", undone, "x", "y", "z")
+}
+
+type setNumber struct {
+	id     VariableID
+	number Variable[float64]
+}
+
+func (op setNumber) apply(d *draft) error {
+	d.numbers[op.id] = &op.number
+	return nil
+}
+
+func TestVariableInUseCannotBecomeNegative(t *testing.T) {
+	doc, err := New(Contents{
+		ID:       "file",
+		Settings: Settings{Mode: Light, PageOrder: []PageID{"a"}},
+		Pages:    map[PageID]Page{"a": {Children: []ElementID{"x", "y"}}},
+		Elements: map[ElementID]Element{
+			"x": {Attributes: Attributes{Content: Rectangle{CornerRadius: FromVariable[float64]("radius")}}},
+			"y": {Attributes: Attributes{Content: Text{FontSize: FromVariable[float64]("size")}}},
+		},
+		Numbers: map[VariableID]Variable[float64]{"radius": {}, "size": {}, "unused": {}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[VariableID]error{"radius": ErrValue, "size": ErrValue, "unused": nil} {
+		for _, number := range []Variable[float64]{{Light: -1}, {Dark: -1}} {
+			if _, _, err := doc.Apply(setNumber{id, number}); !errors.Is(err, want) {
+				t.Errorf("%s を %+v に変える = %v, want %v", id, number, err, want)
+			}
+		}
+	}
 }

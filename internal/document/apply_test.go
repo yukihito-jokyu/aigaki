@@ -137,6 +137,44 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 	}
 }
 
+func TestLengthsMustNotBeNegative(t *testing.T) {
+	uses := map[string]func(document.Value[float64]) document.Content{
+		"角丸":     func(v document.Value[float64]) document.Content { return document.Rectangle{CornerRadius: v} },
+		"文字の大きさ": func(v document.Value[float64]) document.Content { return document.Text{FontSize: v} },
+	}
+	variable := document.FromVariable[float64]("length")
+	lengths := map[string]struct {
+		value       document.Value[float64]
+		light, dark float64
+		reason      error
+	}{
+		"正の直接の値":  {document.Direct(1.0), -1, -1, nil},
+		"負の直接の値":  {document.Direct(-1.0), 1, 1, document.ErrValue},
+		"0 以上の変数": {variable, 0, 1, nil},
+		"ライトが負":   {variable, -1, 1, document.ErrValue},
+		"ダークが負":   {variable, 1, -1, document.ErrValue},
+	}
+	for use, content := range uses {
+		for name, length := range lengths {
+			t.Run(use+"/"+name, func(t *testing.T) {
+				contents := sample()
+				contents.Numbers["length"] = document.Variable[float64]{Light: length.light, Dark: length.dark}
+				attributes := document.Attributes{Content: content(length.value)}
+				_, _, err := open(t, contents).Apply(document.CreateElement{ID: "new", Parent: document.InPage("page1"), Attributes: attributes})
+				if !errors.Is(err, length.reason) {
+					t.Errorf("Apply() = %v, want %v", err, length.reason)
+				}
+
+				contents.Elements["detail"] = document.Element{Attributes: contents.Elements["detail"].Attributes, Children: []document.ElementID{"new"}}
+				contents.Elements["new"] = document.Element{Attributes: attributes}
+				if _, err := document.New(contents); !errors.Is(err, length.reason) {
+					t.Errorf("New() = %v, want %v", err, length.reason)
+				}
+			})
+		}
+	}
+}
+
 func TestLinkedFrameIsDeletedTogetherWithItsLinks(t *testing.T) {
 	unlink := document.UpdateElement{ID: "open", Attributes: attributes(sample(), "open", func(a *document.Attributes) { a.Click = nil })}
 	remove := document.DeleteElement{ID: "detail"}

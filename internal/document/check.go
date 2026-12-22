@@ -246,11 +246,19 @@ func (c *checker) color(value Value[Color]) error {
 }
 
 func (c *checker) length(value Value[float64]) error {
-	if direct, ok := value.Direct(); ok && (!finite(direct) || direct < 0) {
+	id, bound := value.Variable()
+	if err := bind(bound, c.numbers[id] != nil, c.colors[id] != nil); err != nil {
+		return err
+	}
+	direct, _ := value.Direct()
+	possible := []float64{direct}
+	if bound {
+		possible = []float64{c.numbers[id].Light, c.numbers[id].Dark}
+	}
+	if !finite(possible...) || slices.Min(possible) < 0 {
 		return ErrValue
 	}
-	id, bound := value.Variable()
-	return bind(bound, c.numbers[id] != nil, c.colors[id] != nil)
+	return nil
 }
 
 func bind(bound, found, otherType bool) error {
