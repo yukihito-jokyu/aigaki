@@ -310,6 +310,16 @@ func TestReplacedFileOpensWithAnotherRevision(t *testing.T) {
 	}
 }
 
+func TestClosingOneFileLeavesOtherRevisionsAlone(t *testing.T) {
+	s := start(t, "a")
+	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Close("a"))
+
+	if got := must(t)(s.Open(contents("b"), 0)); got.Revision != 0 {
+		t.Errorf("ほかのファイルを閉じた後の Open() = 番号 %d, want 0", got.Revision)
+	}
+}
+
 func TestNotificationFromBeforeClosingFindsNoOlderDocument(t *testing.T) {
 	sending, release := make(chan struct{}), make(chan struct{})
 	var received []session.Change
