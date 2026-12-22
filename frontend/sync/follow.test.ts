@@ -9,26 +9,35 @@ const deliver = (change: Change) => [...listeners].forEach((listener) => listene
 
 type File = { id: string; name: string; revision: number };
 
-function openFile() {
+function openFile({ changesDuringFirstLoad = false } = {}) {
   const server = { id: "a", name: "0 番の内容", revision: 0 };
   const waiting: { resolve: (file: File) => void; reject: (error: Error) => void }[] = [];
   const shown: Latest<File>[] = [];
+  const commit = () => {
+    server.revision += 1;
+    server.name = `${server.revision} 番の内容`;
+  };
+  let changesOnLoad = changesDuringFirstLoad;
   const source: Source<File> = {
     subscribe: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);
     },
-    load: () => new Promise((resolve, reject) => waiting.push({ resolve, reject })),
+    load: () => {
+      if (changesOnLoad) {
+        changesOnLoad = false;
+        commit();
+        deliver({ fileId: "a", revision: server.revision });
+      }
+      return new Promise((resolve, reject) => waiting.push({ resolve, reject }));
+    },
     revisionOf: (file, fileId) => (fileId === file.id ? file.revision : undefined),
   };
   const close = follow(source, (latest) => shown.push(latest));
 
   return {
     close,
-    commit: () => {
-      server.revision += 1;
-      server.name = `${server.revision} 番の内容`;
-    },
+    commit,
     read: () => ({ ...server }),
     requests: () => waiting.length,
     respond: async (file: File = { ...server }) => {
@@ -79,13 +88,10 @@ test("順番が入れ替わった通知と重複した通知では、取り直�
   assert.deepEqual(file.latest(), ready(2));
 });
 
-test("最初の取得の間に入った変更が応答に含まれなければ、もう一度取り直す", async (t) => {
-  const file = openFile();
+test("最初の取得を始めた時点の変更が応答に含まれなければ、もう一度取り直す", async (t) => {
+  const file = openFile({ changesDuringFirstLoad: true });
   t.after(file.close);
-  const beforeChange = file.read();
-  file.commit();
-  deliver({ fileId: "a", revision: 1 });
-  await file.respond(beforeChange);
+  await file.respond({ id: "a", name: "0 番の内容", revision: 0 });
 
   assert.equal(file.requests(), 1);
   await file.respond();
@@ -103,6 +109,7 @@ test("取り直し中に何件届いても取得は 1 件ずつで、最後は�
   deliver({ fileId: "a", revision: 2 });
   file.commit();
   deliver({ fileId: "a", revision: 3 });
+  deliver({ fileId: "b", revision: 9 });
   assert.equal(file.requests(), 1);
 
   await file.respond(first);
@@ -161,9 +168,52 @@ test("最初の取得に失敗しても、もう一度読み込むと表示で�
   assert.equal(failed?.status, "failed");
   assert.equal(failed.value, undefined);
   failed.retry();
+  failed.retry();
+  assert.equal(file.requests(), 1);
   await file.respond();
 
   assert.deepEqual(file.latest(), ready(0));
+});
+
+test("最初の取得に失敗しても、次の通知で表示できる", async (t) => {
+  const file = openFile();
+  t.after(file.close);
+  await file.fail();
+
+  file.commit();
+  deliver({ fileId: "a", revision: 1 });
+  await file.respond();
+
+  assert.deepEqual(file.latest(), ready(1));
+});
+
+test("取り直し中に通知が届いても、失敗が続く間は取得を繰り返さない", async (t) => {
+  const file = openFile();
+  t.after(file.close);
+  await file.respond();
+  file.commit();
+  deliver({ fileId: "a", revision: 1 });
+  file.commit();
+  deliver({ fileId: "a", revision: 2 });
+
+  await file.fail();
+  assert.equal(file.requests(), 1);
+  await file.fail();
+
+  assert.equal(file.requests(), 0);
+  assert.equal(file.latest()?.status, "failed");
+});
+
+test("閉じた後にもう一度読み込もうとしても、取得しない", async () => {
+  const file = openFile();
+  await file.fail();
+  const failed = file.latest();
+  assert.equal(failed?.status, "failed");
+  file.close();
+
+  failed.retry();
+
+  assert.equal(file.requests(), 0);
 });
 
 test("閉じると購読が解除され、届いた応答、失敗、通知で画面が動かない", async () => {
