@@ -23,18 +23,23 @@ func TestCommitAdvancesOnlyTheChangedFile(t *testing.T) {
 	s := session.New(func(c session.Change) { changes = append(changes, c) },
 		document.Document{ID: "a", Name: "A"}, document.Document{ID: "b", Name: "B"})
 
-	if err := s.Commit("a", rename("A2")); err != nil {
+	before := s.List()
+	if err := s.Commit("b", rename("B2")); err != nil {
 		t.Fatal(err)
 	}
 
 	want := []session.Snapshot{
-		{Document: document.Document{ID: "a", Name: "A2"}, Revision: 1},
+		{Document: document.Document{ID: "a", Name: "A"}, Revision: 0},
 		{Document: document.Document{ID: "b", Name: "B"}, Revision: 0},
 	}
+	if !slices.Equal(before, want) {
+		t.Errorf("変更の前に受け取った List() = %v, want %v", before, want)
+	}
+	want[1] = session.Snapshot{Document: document.Document{ID: "b", Name: "B2"}, Revision: 1}
 	if got := s.List(); !slices.Equal(got, want) {
 		t.Errorf("List() = %v, want %v", got, want)
 	}
-	if want := []session.Change{{FileID: "a", Revision: 1}}; !slices.Equal(changes, want) {
+	if want := []session.Change{{FileID: "b", Revision: 1}}; !slices.Equal(changes, want) {
 		t.Errorf("通知 = %v, want %v", changes, want)
 	}
 }
@@ -70,7 +75,7 @@ func TestUnknownFileIsAnError(t *testing.T) {
 }
 
 func TestConcurrentCommitsAreNotifiedInOrder(t *testing.T) {
-	const n = 200
+	const n = 10000
 	var changes []session.Change
 	s := session.New(func(c session.Change) { changes = append(changes, c) }, document.Document{ID: "a"})
 
@@ -95,4 +100,35 @@ func TestConcurrentCommitsAreNotifiedInOrder(t *testing.T) {
 	if got, _ := s.Get("a"); got.Revision != n {
 		t.Errorf("Revision = %d, want %d", got.Revision, n)
 	}
+}
+
+func TestReadsDuringCommitsMatchTheirRevision(t *testing.T) {
+	const n = 20000
+	s := session.New(func(session.Change) {}, document.Document{ID: "a", Name: "0"})
+	reads := map[string]func() session.Snapshot{
+		"Get":  func() session.Snapshot { got, _ := s.Get("a"); return got },
+		"List": func() session.Snapshot { return s.List()[0] },
+	}
+
+	var wg sync.WaitGroup
+	for name, read := range reads {
+		wg.Go(func() {
+			for {
+				got := read()
+				if got.Document.Name != strconv.Itoa(got.Revision) {
+					t.Errorf("%s() は番号 %d で内容 %q を返した", name, got.Revision, got.Document.Name)
+					return
+				}
+				if got.Revision == n {
+					return
+				}
+			}
+		})
+	}
+	for i := range n {
+		if err := s.Commit("a", rename(strconv.Itoa(i+1))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wg.Wait()
 }
