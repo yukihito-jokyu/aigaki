@@ -33,8 +33,11 @@ func main() {
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "dev.aigaki.app",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
-				window.UnMinimise()
-				window.Focus()
+				// Wails はメインスレッドで次の起動の知らせを渡すので、ここでメインスレッドを待つと互いに待ち合って固まる。
+				application.InvokeAsync(func() {
+					window.UnMinimise()
+					window.Focus()
+				})
 			},
 		},
 	})
