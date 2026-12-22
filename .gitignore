@@ -1,2 +1,7 @@
 /.review-notes/
 /.claude/worktrees/
+/bin/
+/frontend/bindings/
+/frontend/dist/
+/frontend/node_modules/
+/.task/
