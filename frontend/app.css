@@ -1,0 +1,119 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 12.8px/16.64px "Hiragino Kaku Gothic ProN", "Hiragino Sans", sans-serif;
+}
+
+button {
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.bar {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 8px 92px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  user-select: none;
+  -webkit-user-select: none;
+  --wails-draggable: drag;
+}
+
+.bar:empty {
+  min-height: 48px;
+}
+
+.bar button {
+  --wails-draggable: no-drag;
+}
+
+.bar h1 {
+  margin: 0;
+  font: inherit;
+  font-weight: 700;
+}
+
+.back {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.back:hover {
+  background: var(--bg-soft);
+}
+
+.files {
+  flex: 1;
+  padding: 48px;
+}
+
+.files h1 {
+  margin: 0 0 32px;
+  font-size: 24.8px;
+  line-height: 32.24px;
+}
+
+.files ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 12px;
+  background: transparent;
+  text-align: left;
+}
+
+.file:hover {
+  background: var(--bg-soft);
+}
+
+.editor {
+  flex: 1;
+  padding: 24px;
+  background: var(--bg-soft);
+}
+
+.editor p {
+  margin: 0 0 16px;
+}
+
+.refresh-failed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.button {
+  height: 32px;
+  padding: 0 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
