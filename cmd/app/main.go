@@ -43,7 +43,7 @@ func main() {
 		Title:            "aigaki",
 		Width:            1440,
 		Height:           900,
-		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHiddenInset},
+		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHidden},
 		BackgroundColour: application.NewRGB(0xf8, 0xfc, 0xff),
 		URL:              "/",
 	})
