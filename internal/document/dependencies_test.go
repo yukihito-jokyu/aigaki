@@ -25,21 +25,21 @@ func TestDocumentProcessingDependsOnlyOnItself(t *testing.T) {
 		}
 	}
 
-	for _, tags := range []string{"", "production"} {
-		args := append([]string{"list", "-tags=" + tags, "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}"}, allowed...)
+	for _, flags := range [][]string{nil, {"-tags=production"}} {
+		args := slices.Concat([]string{"list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}"}, flags, allowed)
 		out, err := exec.Command("go", args...).Output()
 		if err != nil {
-			t.Fatalf("go list -tags=%s: %v", tags, err)
+			t.Fatalf("go list %v: %v", flags, err)
 		}
 		found := strings.Fields(string(out))
 		for _, pkg := range allowed {
 			if !slices.Contains(found, pkg) {
-				t.Errorf("-tags=%s で %s を調べられていない", tags, pkg)
+				t.Errorf("go list %v で %s を調べられていない", flags, pkg)
 			}
 		}
 		for _, pkg := range found {
 			if !slices.Contains(allowed, pkg) {
-				t.Errorf("-tags=%s で文書処理が %s を参照している", tags, pkg)
+				t.Errorf("go list %v で文書処理が %s を参照している", flags, pkg)
 			}
 		}
 	}

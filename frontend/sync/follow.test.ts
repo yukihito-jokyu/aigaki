@@ -187,7 +187,7 @@ test("最初の取得に失敗しても、次の通知で表示できる", async
   assert.deepEqual(file.latest(), ready(1));
 });
 
-test("取り直し中に通知が届いても、失敗が続く間は取得を繰り返さない", async (t) => {
+test("取り直し中に通知が届いて失敗が続いたら、もう一度だけ取り直して止まる", async (t) => {
   const file = openFile();
   t.after(file.close);
   await file.respond();
