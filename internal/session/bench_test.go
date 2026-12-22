@@ -32,7 +32,7 @@ func BenchmarkThousandElements(b *testing.B) {
 	run := func(name string, operations func(i int) []document.Operation, after func(*session.Session, int) int) {
 		b.Run(name, func(b *testing.B) {
 			s := session.New(func(session.Change) {})
-			if err := s.Open(c, 0); err != nil {
+			if _, err := s.Open(c, 0); err != nil {
 				b.Fatal(err)
 			}
 			revision, i := 0, 0

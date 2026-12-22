@@ -1,6 +1,7 @@
 package session_test
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"reflect"
@@ -137,24 +138,33 @@ func sound(c document.Contents) error {
 }
 
 func TestRandomEditsStaySoundAndReversible(t *testing.T) {
-	succeeded, refused := map[string]int{}, 0
+	succeeded, refused, reopened := map[string]int{}, 0, 0
 	for seed := range uint64(30) {
 		e := &editor{Rand: rand.New(rand.NewPCG(seed, 8))}
 		s := start(t)
 		first := contents("a")
 		first.Settings.PageOrder = append(first.Settings.PageOrder, "page2")
 		first.Pages["page2"] = document.Page{}
-		if err := s.Open(first, 0); err != nil {
-			t.Fatal(err)
-		}
-		opened, _ := s.Get("a")
+		opened := must(t)(s.Open(first, 0))
 		history := []version{{opened.Document, first}}
 		all := slices.Clone(history)
-		position, revision := 0, 0
+		position, revision, notified := 0, 0, 0
+		issued := []session.Snapshot{opened}
+		byRevision := map[int]document.Contents{0: first}
+		record := func(got session.Snapshot) {
+			t.Helper()
+			contents := got.Document.Contents()
+			if earlier, used := byRevision[got.Revision]; used && !reflect.DeepEqual(earlier, contents) {
+				t.Fatalf("種 %d: 番号 %d を、別の中身に使い回した", seed, got.Revision)
+			}
+			byRevision[got.Revision] = contents
+			issued = append(issued, got)
+		}
 
 		check := func(got session.Snapshot, err error, want int) {
 			t.Helper()
 			revision++
+			notified++
 			position = want
 			if err != nil {
 				t.Fatalf("種 %d、番号 %d: %v", seed, revision, err)
@@ -162,8 +172,24 @@ func TestRandomEditsStaySoundAndReversible(t *testing.T) {
 			if got.Revision != revision || !reflect.DeepEqual(got.Document.Contents(), history[position].contents) {
 				t.Fatalf("種 %d、番号 %d: 履歴の %d 番と一致しない", seed, revision, position)
 			}
+			record(got)
 		}
 		for range 150 {
+			if e.IntN(50) == 0 {
+				must(t)(s.Close("a"))
+				saved := pick(e, issued)
+				first := saved.Document.Contents()
+				opened := must(t)(s.Open(first, saved.Revision))
+				record(opened)
+				old := pick(e, issued[:len(issued)-1])
+				if _, err := s.Apply("a", old.Revision, document.DeleteElement{ID: "missing"}); !errors.Is(err, session.ErrRevisionConflict) {
+					t.Fatalf("種 %d: 閉じる前の番号 %d の変更 = %v", seed, old.Revision, err)
+				}
+				history = []version{{opened.Document, first}}
+				all = append(all, history[0])
+				position, revision = 0, opened.Revision
+				reopened++
+			}
 			before := s.state(t, "a")
 			switch action := e.IntN(10); {
 			case action == 0 && position > 0:
@@ -189,11 +215,13 @@ func TestRandomEditsStaySoundAndReversible(t *testing.T) {
 			}
 			succeeded[kind]++
 			revision++
+			notified++
+			record(got)
 			if err := sound(after.contents); err != nil {
 				t.Fatalf("種 %d、番号 %d の%s: %v", seed, revision, kind, err)
 			}
-			if after.revision != revision || after.notified != revision || reflect.DeepEqual(before.contents, after.contents) {
-				t.Fatalf("種 %d の%s: 番号 %d、通知 %d 件, want どちらも %d", seed, kind, after.revision, after.notified, revision)
+			if after.revision != revision || after.notified != notified || reflect.DeepEqual(before.contents, after.contents) {
+				t.Fatalf("種 %d の%s: 番号 %d、通知 %d 件, want 番号 %d、通知 %d 件", seed, kind, after.revision, after.notified, revision, notified)
 			}
 			made := version{got.Document, after.contents}
 			history = append(history[:position+1:position+1], made)
@@ -228,5 +256,8 @@ func TestRandomEditsStaySoundAndReversible(t *testing.T) {
 	if refused < 100 {
 		t.Errorf("拒まれた変更が %d 件しかない", refused)
 	}
-	t.Logf("成功 %v、拒否 %d", succeeded, refused)
+	if reopened < 50 {
+		t.Errorf("開き直しが %d 回しかない", reopened)
+	}
+	t.Logf("成功 %v、拒否 %d、開き直し %d", succeeded, refused, reopened)
 }

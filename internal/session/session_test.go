@@ -49,7 +49,7 @@ func start(t *testing.T, files ...document.FileID) *recorder {
 	r := &recorder{}
 	r.Session = session.New(func(c session.Change) { r.changes = append(r.changes, c) })
 	for _, id := range files {
-		if err := r.Open(contents(id), 0); err != nil {
+		if _, err := r.Open(contents(id), 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -233,7 +233,7 @@ func TestHistoryLastsUntilTheFileIsClosed(t *testing.T) {
 	must(t)(s.Undo("a", 2))
 	must(t)(s.Apply("b", 0, rename("1")))
 	must(t)(s.Close("b"))
-	if err := s.Open(contents("a"), 0); !errors.Is(err, session.ErrAlreadyOpen) {
+	if _, err := s.Open(contents("a"), 0); !errors.Is(err, session.ErrAlreadyOpen) {
 		t.Errorf("開いているファイルの Open() = %v", err)
 	}
 	must(t)(s.Redo("a", 3))
@@ -245,17 +245,15 @@ func TestHistoryLastsUntilTheFileIsClosed(t *testing.T) {
 	if _, err := s.Get("a"); !errors.Is(err, session.ErrNotOpen) {
 		t.Errorf("閉じた後の Get() = %v", err)
 	}
-	if err := s.Open(closed.Document.Contents(), closed.Revision); err != nil {
-		t.Fatal(err)
-	}
+	opened := must(t)(s.Open(closed.Document.Contents(), closed.Revision))
 	before := s.state(t, "a")
-	if before.revision != 5 || before.contents.Elements["shape"].Name != "1" {
+	if before.revision != opened.Revision || before.contents.Elements["shape"].Name != "1" {
 		t.Errorf("開き直した文書 = %+v", before)
 	}
-	if _, err := s.Undo("a", 5); !errors.Is(err, session.ErrNothingToUndo) {
+	if _, err := s.Undo("a", opened.Revision); !errors.Is(err, session.ErrNothingToUndo) {
 		t.Errorf("開き直した後の Undo() = %v", err)
 	}
-	if _, err := s.Redo("a", 5); !errors.Is(err, session.ErrNothingToRedo) {
+	if _, err := s.Redo("a", opened.Revision); !errors.Is(err, session.ErrNothingToRedo) {
 		t.Errorf("開き直した後の Redo() = %v", err)
 	}
 	if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
@@ -263,11 +261,96 @@ func TestHistoryLastsUntilTheFileIsClosed(t *testing.T) {
 	}
 }
 
+func TestChangesMadeBeforeClosingAreRefusedAfterReopening(t *testing.T) {
+	other := contents("a")
+	other.Elements["shape"] = document.Element{Attributes: named("差し替えた内容")}
+	tests := map[string]struct {
+		saved    func(closed session.Snapshot) document.Contents
+		revision int
+	}{
+		"保存せずに閉じた":       {func(session.Snapshot) document.Contents { return contents("a") }, 0},
+		"保存してから閉じた":      {func(closed session.Snapshot) document.Contents { return closed.Document.Contents() }, 1},
+		"同じ番号の別の内容に変わった": {func(session.Snapshot) document.Contents { return other }, 1},
+		"先の番号の別の内容に変わった": {func(session.Snapshot) document.Contents { return other }, 7},
+	}
+	for title, test := range tests {
+		t.Run(title, func(t *testing.T) {
+			s := start(t, "a")
+			seen := []session.Snapshot{must(t)(s.Get("a")), must(t)(s.Apply("a", 0, rename("閉じる前の編集")))}
+			for range 2 {
+				saved := test.saved(must(t)(s.Close("a")))
+				opened := must(t)(s.Open(saved, test.revision))
+				if got := must(t)(s.Get("a")); got.Revision != opened.Revision || opened.Revision < test.revision || !reflect.DeepEqual(got.Document.Contents(), saved) {
+					t.Errorf("Open() = 番号 %d、Get() = 番号 %d、内容 %q", opened.Revision, got.Revision, name(got))
+				}
+				edited := must(t)(s.Apply("a", opened.Revision, rename("開き直した後の編集")))
+				for _, old := range seen {
+					if _, err := s.Apply("a", old.Revision, rename("古い変更")); !errors.Is(err, session.ErrRevisionConflict) {
+						t.Errorf("閉じる前の番号 %d の変更 = %v", old.Revision, err)
+					}
+				}
+				if got := must(t)(s.Get("a")); name(got) != "開き直した後の編集" {
+					t.Errorf("開き直した後の内容 = %q", name(got))
+				}
+				seen = append(seen, opened, edited)
+			}
+		})
+	}
+}
+
+func TestReplacedFileOpensWithAnotherRevision(t *testing.T) {
+	s := start(t, "a")
+	must(t)(s.Close("a"))
+	replaced := contents("a")
+	replaced.Elements["shape"] = document.Element{Attributes: named("差し替えた内容")}
+	must(t)(s.Open(replaced, 0))
+
+	if _, err := s.Apply("a", 0, rename("古い変更")); !errors.Is(err, session.ErrRevisionConflict) {
+		t.Errorf("差し替える前の番号の変更 = %v", err)
+	}
+}
+
+func TestNotificationFromBeforeClosingFindsNoOlderDocument(t *testing.T) {
+	sending, release := make(chan struct{}), make(chan struct{})
+	var received []session.Change
+	var s *session.Session
+	s = session.New(func(c session.Change) {
+		if c.FileID == "b" {
+			close(sending)
+			<-release
+			return
+		}
+		received = append(received, c)
+		if got, err := s.Get(c.FileID); err != nil || got.Revision < c.Revision {
+			t.Errorf("通知 %d の中の Get() = 番号 %d, %v", c.Revision, got.Revision, err)
+		}
+	})
+	must(t)(s.Open(contents("a"), 0))
+	must(t)(s.Open(contents("b"), 0))
+	done := make(chan error)
+	go func() {
+		_, err := s.Apply("b", 0, rename("1"))
+		done <- err
+	}()
+	<-sending
+	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Close("a"))
+	must(t)(s.Open(contents("a"), 0))
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []session.Change{{FileID: "a", Revision: 1}}; !slices.Equal(received, want) {
+		t.Errorf("通知 = %v, want %v", received, want)
+	}
+}
+
 func TestBrokenDocumentIsNotOpened(t *testing.T) {
 	s := start(t)
 	broken := contents("a")
 	delete(broken.Elements, "shape")
-	if err := s.Open(broken, 0); !errors.Is(err, document.ErrReference) {
+	if _, err := s.Open(broken, 0); !errors.Is(err, document.ErrReference) {
 		t.Errorf("Open() = %v", err)
 	}
 	if got := s.List(); len(got) != 0 {
@@ -290,9 +373,7 @@ func TestNotifiedCodeCanReadAndChangeFiles(t *testing.T) {
 			}
 		}
 	})
-	if err := s.Open(contents("a"), 0); err != nil {
-		t.Fatal(err)
-	}
+	must(t)(s.Open(contents("a"), 0))
 
 	done := make(chan error)
 	go func() {

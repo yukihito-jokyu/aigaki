@@ -21,7 +21,7 @@ func main() {
 	var window *application.WebviewWindow
 
 	files := session.New(func(change session.Change) { app.Event.Emit(documentChanged, change) })
-	if err := files.Open(untitled(), 0); err != nil {
+	if _, err := files.Open(untitled(), 0); err != nil {
 		log.Fatal(err)
 	}
 

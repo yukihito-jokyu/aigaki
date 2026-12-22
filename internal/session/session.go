@@ -31,6 +31,7 @@ type Session struct {
 
 	mu         sync.Mutex
 	files      []*file
+	unissued   map[document.FileID]int
 	unsent     []Change
 	delivering bool
 }
@@ -42,21 +43,22 @@ type file struct {
 }
 
 func New(notify func(Change)) *Session {
-	return &Session{notify: notify}
+	return &Session{notify: notify, unissued: map[document.FileID]int{}}
 }
 
-func (s *Session) Open(contents document.Contents, revision int) error {
+func (s *Session) Open(contents document.Contents, revision int) (Snapshot, error) {
 	doc, err := document.New(contents)
 	if err != nil {
-		return err
+		return Snapshot{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, err := s.find(doc.ID()); err == nil {
-		return ErrAlreadyOpen
+		return Snapshot{}, ErrAlreadyOpen
 	}
-	s.files = append(s.files, &file{Snapshot: Snapshot{doc, revision}})
-	return nil
+	opened := Snapshot{doc, max(revision, s.unissued[doc.ID()])}
+	s.files = append(s.files, &file{Snapshot: opened})
+	return opened, nil
 }
 
 func (s *Session) Close(id document.FileID) (Snapshot, error) {
@@ -66,6 +68,7 @@ func (s *Session) Close(id document.FileID) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
+	s.unissued[id] = closing.Revision + 1
 	s.files = slices.DeleteFunc(s.files, func(f *file) bool { return f == closing })
 	return closing.Snapshot, nil
 }
