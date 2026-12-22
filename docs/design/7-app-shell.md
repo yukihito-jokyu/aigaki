@@ -88,7 +88,7 @@ sequenceDiagram
 
 ## 境界
 
-- `internal/document` と `internal/session` が参照してよいのは、標準ライブラリとこの 2 つだけである。`internal/document/dependencies_test.go` が、間接の参照も含めて調べる。
+- `internal/document` と `internal/session` が参照してよいのは、標準ライブラリとこの 2 つだけである。`internal/document/dependencies_test.go` が、タグなしと配布用（`production`）の両方のビルドについて、間接の参照も含めて調べる。
 - Wails を参照するのは `cmd/app` だけである。
 - ウィンドウの標準のボタンは、画面案と同じく上の帯の中に置く。Wails の `MacTitleBarHiddenInset` は帯の上に透明なツールバーを重ねる。戻るボタンの位置の当たり先がツールバーになるので使わず、`MacTitleBarHidden` を使う。
 - 最後のウィンドウを閉じると、アプリも終了する。
