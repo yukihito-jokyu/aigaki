@@ -8,7 +8,13 @@ import (
 	"aigaki/internal/domain/document"
 )
 
-var ErrNotOpen = errors.New("ファイルが開かれていません")
+var (
+	ErrNotOpen          = errors.New("ファイルが開かれていません")
+	ErrAlreadyOpen      = errors.New("ファイルはすでに開かれています")
+	ErrRevisionConflict = errors.New("文書が変更されています")
+	ErrNothingToUndo    = errors.New("取り消す変更がありません")
+	ErrNothingToRedo    = errors.New("やり直す変更がありません")
+)
 
 type Snapshot struct {
 	Document document.Document
@@ -23,22 +29,58 @@ type Change struct {
 type Session struct {
 	notify func(Change)
 
-	mu    sync.Mutex
-	files []Snapshot
+	mu         sync.Mutex
+	files      []*file
+	unissued   map[document.FileID]int
+	unsent     []Change
+	delivering bool
 }
 
-func New(notify func(Change), docs ...document.Document) *Session {
-	s := &Session{notify: notify}
-	for _, doc := range docs {
-		s.files = append(s.files, Snapshot{Document: doc})
+type file struct {
+	Snapshot
+	undo []document.Patch
+	redo []document.Patch
+}
+
+func New(notify func(Change)) *Session {
+	return &Session{notify: notify, unissued: map[document.FileID]int{}}
+}
+
+func (s *Session) Open(contents document.Contents, revision int) (Snapshot, error) {
+	doc, err := document.New(contents)
+	if err != nil {
+		return Snapshot{}, err
 	}
-	return s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.find(doc.ID()); err == nil {
+		return Snapshot{}, ErrAlreadyOpen
+	}
+	opened := Snapshot{doc, max(revision, s.unissued[doc.ID()])}
+	s.files = append(s.files, &file{Snapshot: opened})
+	return opened, nil
+}
+
+func (s *Session) Close(id document.FileID) (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	closing, err := s.find(id)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.unissued[id] = closing.Revision + 1
+	s.files = slices.DeleteFunc(s.files, func(f *file) bool { return f == closing })
+	return closing.Snapshot, nil
 }
 
 func (s *Session) List() []Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Clone(s.files)
+	snapshots := make([]Snapshot, len(s.files))
+	for i, file := range s.files {
+		snapshots[i] = file.Snapshot
+	}
+	return snapshots
 }
 
 func (s *Session) Get(id document.FileID) (Snapshot, error) {
@@ -48,30 +90,103 @@ func (s *Session) Get(id document.FileID) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return *file, nil
+	return file.Snapshot, nil
 }
 
-func (s *Session) Commit(id document.FileID, edit func(document.Document) (document.Document, error)) error {
+func (s *Session) Apply(id document.FileID, base int, operations ...document.Operation) (Snapshot, error) {
+	return s.commit(id, base, func(f *file) (document.Document, bool, error) {
+		next, patch, err := f.Document.Apply(operations...)
+		if err != nil || patch.Empty() {
+			return next, false, err
+		}
+		f.undo = append(f.undo, patch)
+		f.redo = nil
+		return next, true, nil
+	})
+}
+
+func (s *Session) Undo(id document.FileID, base int) (Snapshot, error) {
+	return s.commit(id, base, func(f *file) (document.Document, bool, error) {
+		return f.step(&f.undo, &f.redo, document.Patch.Undo, ErrNothingToUndo)
+	})
+}
+
+func (s *Session) Redo(id document.FileID, base int) (Snapshot, error) {
+	return s.commit(id, base, func(f *file) (document.Document, bool, error) {
+		return f.step(&f.redo, &f.undo, document.Patch.Redo, ErrNothingToRedo)
+	})
+}
+
+func (f *file) step(from, to *[]document.Patch, write func(document.Patch, document.Document) (document.Document, error), none error) (document.Document, bool, error) {
+	last := len(*from) - 1
+	if last < 0 {
+		return document.Document{}, false, none
+	}
+	patch := (*from)[last]
+	next, err := write(patch, f.Document)
+	if err != nil {
+		return document.Document{}, false, err
+	}
+	*from = (*from)[:last]
+	*to = append(*to, patch)
+	return next, true, nil
+}
+
+func (s *Session) commit(id document.FileID, base int, change func(*file) (next document.Document, changed bool, err error)) (Snapshot, error) {
+	committed, err := s.replace(id, base, change)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.deliver()
+	return committed, nil
+}
+
+func (s *Session) replace(id document.FileID, base int, change func(*file) (document.Document, bool, error)) (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	file, err := s.find(id)
 	if err != nil {
-		return err
+		return Snapshot{}, err
 	}
-	next, err := edit(file.Document)
+	if base != file.Revision {
+		return Snapshot{}, ErrRevisionConflict
+	}
+	next, changed, err := change(file)
 	if err != nil {
-		return err
+		return Snapshot{}, err
 	}
-	file.Document = next
-	file.Revision++
-	s.notify(Change{FileID: id, Revision: file.Revision})
-	return nil
+	if changed {
+		file.Snapshot = Snapshot{next, file.Revision + 1}
+		s.unsent = append(s.unsent, Change{id, file.Revision})
+	}
+	return file.Snapshot, nil
 }
 
-func (s *Session) find(id document.FileID) (*Snapshot, error) {
-	i := slices.IndexFunc(s.files, func(f Snapshot) bool { return f.Document.ID == id })
+func (s *Session) deliver() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.delivering {
+		return
+	}
+	s.delivering = true
+	defer func() { s.delivering = false }()
+	for len(s.unsent) > 0 {
+		next := s.unsent[0]
+		s.unsent = s.unsent[1:]
+		s.send(next)
+	}
+}
+
+func (s *Session) send(change Change) {
+	s.mu.Unlock()
+	defer s.mu.Lock()
+	s.notify(change)
+}
+
+func (s *Session) find(id document.FileID) (*file, error) {
+	i := slices.IndexFunc(s.files, func(f *file) bool { return f.Document.ID() == id })
 	if i < 0 {
 		return nil, ErrNotOpen
 	}
-	return &s.files[i], nil
+	return s.files[i], nil
 }
