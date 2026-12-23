@@ -35,14 +35,14 @@ sequenceDiagram
 
 | ステップ | ファイル |
 |---|---|
-| 1、2、8、9、10、11、12、開くときの番号 | `internal/session/session.go` |
-| 文書の型 | `internal/document/document.go`、`internal/document/value.go` |
-| 3、4、7 | `internal/document/apply.go` |
-| 5 の各操作 | `internal/document/operations.go` |
-| 6 | `internal/document/check.go` |
-| 7、13 の行の差分 | `internal/document/patch.go` |
-| 出入りする値の写し | `internal/document/clone.go` |
-| 画面に渡す型 | `cmd/app/documents.go` |
+| 1、2、8、9、10、11、12、開くときの番号 | `internal/usecase/session/session.go` |
+| 文書の型 | `internal/domain/document/document.go`、`internal/domain/document/value.go` |
+| 3、4、7 | `internal/domain/document/apply.go` |
+| 5 の各操作 | `internal/domain/document/operations.go` |
+| 6 | `internal/domain/document/check.go` |
+| 7、13 の行の差分 | `internal/domain/document/patch.go` |
+| 出入りする値の写し | `internal/domain/document/clone.go` |
+| 画面に渡す型 | `internal/adapter/screen/documents.go` |
 
 ## 失敗したときの流れ
 
@@ -83,7 +83,7 @@ sequenceDiagram
 
 `Document` の中身は公開していない。読むときは `Contents` で写しを受け取る。開くときと操作を渡すときも写しを取る。呼び出し側が手元の値を書き換えても、中の文書は変わらない。
 
-文書は、識別子で引く行の表である。行は書き換えず、変えるときに新しい行へ差し替える。変わっていない行は、前の版と同じポインタのままである。取り消すと、前の行のポインタに戻る。行のポインタは `internal/document` の外から見えない。#9 は、ページとその中の要素の行を前の版と比べる関数を、このパッケージに足す。
+文書は、識別子で引く行の表である。行は書き換えず、変えるときに新しい行へ差し替える。変わっていない行は、前の版と同じポインタのままである。取り消すと、前の行のポインタに戻る。行のポインタは `internal/domain/document` の外から見えない。#9 は、ページとその中の要素の行を前の版と比べる関数を、このパッケージに足す。
 
 ## 選んだ形
 
@@ -151,7 +151,7 @@ sequenceDiagram
 - ほかの処理が動いていて、1 分の負荷平均は順に 10〜11、8、7〜8 だった。3 回目は 2 回目までより遅く、文書全体を写す時間の中央値は約 1.5 倍になった。遅くなった理由は確かめていない。この差より小さい違いは、この表から読み取れない。
 - 時間には `session.Apply` の全部を含む。通知の受け手は何もしない。保存と画面の更新は含まない。
 - 1 操作の時間の多くは、文書全体の検査と差分の計算である。操作の数に比例して検査が増える。1,000 操作なら 100 ms を超える見込みである（推論）。必要になったら、複数の対象を 1 操作で受け取る型を足す。
-- 測り直すコマンドは `go test -run xxx -bench . -benchmem -benchtime 0.3s -count 7 ./internal/session` である。
+- 測り直すコマンドは `go test -run xxx -bench . -benchmem -benchtime 0.3s -count 7 ./internal/usecase/session` である。
 
 ## 型で防ぐこと
 
