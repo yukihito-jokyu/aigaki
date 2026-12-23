@@ -47,6 +47,9 @@ func TestFilesAreChangedOnlyInDesignfile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := os.ReadDir("../frontend"); err != nil {
+		t.Fatal(err)
+	}
 	inside, outside := 0, 0
 	for _, c := range findChanges(t, "..") {
 		if c.pkg == designfile {
