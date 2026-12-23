@@ -18,6 +18,7 @@ export function createScreen(CK: CanvasKit, canvas: HTMLCanvasElement) {
   const prepare = (width: number, height: number) => {
     if (surface && canvas.width === width && canvas.height === height) return surface;
     surface?.delete();
+    surface = null;
     canvas.width = width;
     canvas.height = height;
     handle ||= CK.GetWebGLContext(canvas);
@@ -28,7 +29,10 @@ export function createScreen(CK: CanvasKit, canvas: HTMLCanvasElement) {
 
   return {
     draw({ width, height }: { width: number; height: number }, paint: (canvas: Canvas) => void): boolean {
-      const surface = prepare(width, height);
+      let surface: Surface | null = null;
+      try {
+        surface = prepare(width, height);
+      } catch {}
       if (!surface) {
         release();
         return false;

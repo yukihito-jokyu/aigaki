@@ -18,10 +18,12 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
   const screen = createScreen(CK, canvas);
   const closing = new AbortController();
   let frame = 0;
+  let lost = false;
 
   const draw = () => {
     cancelAnimationFrame(frame);
     frame = 0;
+    if (lost) return;
     const view = viewer.view();
     if (!view) return;
     const density = devicePixelRatio;
@@ -62,10 +64,12 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
   });
   on(canvas, "webglcontextlost", (event) => {
     event.preventDefault();
+    lost = true;
     screen.release();
     onFailure(true);
   });
   on(canvas, "webglcontextrestored", () => {
+    lost = false;
     screen.release();
     redraw();
   });
