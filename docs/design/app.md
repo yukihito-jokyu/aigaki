@@ -79,7 +79,7 @@ sequenceDiagram
 |---|---|
 | Wails は v3.1.0 に固定する | 2026-12-22 の時点で最新の安定版である。v3.2.0 は nightly しかない |
 | 画面のファイルは `frontend/embed.go` で実行ファイルに入れる。これから足す wasm と書体も `embed` で入れ、CDN と外部の URL は使わない | ネットワークがなくても動く |
-| ウィンドウの標準のボタンは上の帯の中に置き、`MacTitleBarHidden` を使う | `MacTitleBarHiddenInset` は帯の上に透明なツールバーを重ねるので、戻るボタンを押せない |
+| ウィンドウの標準のボタンは、文字も操作も置かない高さ 28 の帯に置く。画面の見出しは、その下のヘッダーに置く。`MacTitleBarHidden` を使う | 標準のボタンと見出しを混ぜない。28 は macOS の標準の高さで、ボタンが帯の中央にそろう。`MacTitleBarHiddenInset` は、上に透明なツールバーを重ねるので、下の戻るボタンを押せない |
 | ディスプレイを選ぶ処理を作るときは、一覧がそろうまで待つ | Wails の `ApplicationStarted` の直後は、`app.Screen.GetAll()` が空のことがある |
 | アセットの処理を自分で書くときは、中身のない成功でも `WriteHeader(200)` を呼ぶ | 何も書かないと、Wails が 501 を返す |
 
