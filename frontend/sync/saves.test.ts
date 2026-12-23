@@ -53,7 +53,7 @@ test("最後に保存できた日時は、今日なら日付を書かず、別�
   const now = new Date(2026, 0, 2, 9, 0);
   const at = (...date: [number, number, number, number, number]) =>
     lastSaved(save({ savedAt: new Date(...date).getTime() }), now);
-  assert.equal(at(2026, 0, 2, 8, 5), "今日 08:05");
+  assert.equal(at(2026, 0, 2, 8, 5), "今日 8:05");
   assert.equal(at(2026, 0, 1, 23, 59), "1月1日 23:59");
   assert.equal(at(2025, 11, 18, 14, 32), "2025年12月18日 14:32");
   assert.equal(lastSaved(save({}), now), "確かめられません");

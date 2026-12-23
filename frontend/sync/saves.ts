@@ -39,7 +39,7 @@ export function lastSaved({ savedAt }: Save, now: Date): string {
     at.toDateString() === now.toDateString()
       ? "今日"
       : at.toLocaleDateString("ja-JP", { year, month: "long", day: "numeric" });
-  return `${day} ${at.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}`;
+  return `${day} ${at.toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" })}`;
 }
 
 export function lostByQuitting(files: Save[]): Save[] {
