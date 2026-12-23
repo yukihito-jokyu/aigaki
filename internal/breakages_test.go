@@ -149,6 +149,8 @@ var breakages = []breakage{
 	{"倍率に上限がある", view, "Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))", "Math.max(MIN_ZOOM, zoom)", "倍率は 1% から 6400% に収まり、限度を超えても位置は動かない"},
 	{"等倍は画面の中央を保つ", viewer, "zoomTo(view, 1, { x: size.width / 2, y: size.height / 2 })", "zoomTo(view, 1, { x: 0, y: 0 })", "等倍は、画面の中央に見えている点を保って 100% にする"},
 	{"全体表示は、横にも縦にも収める", view, "    Math.max(1, size.width - MARGIN * 2) / width,\n", "", "記録がなければ全体を表示し、動かした後も全体に戻せる"},
+	{"全体表示は、枠からはみ出した文字も収める", painter, "around(marks.map((mark) => mark.reach))", "around(nodes)", "最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない"},
+	{"全体表示は、フレームで切り取られた分を数えない", painter, "    reach: frame,\n", "    reach: around([frame, ...children.map((mark) => mark.reach)])!,\n", "最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない"},
 	{"全体表示は 100% より大きくしない", view, "    1,\n    Math.max(1, size.width", "    8,\n    Math.max(1, size.width", "小さい内容と空のページは、100% より大きくせずに中央に置く"},
 	{"倍率と位置を文書に書き込まない", viewer, "    remember(storage, shown.fileId, shown.page.id, view);\n", "    Object.assign(shown.page, { view });\n    remember(storage, shown.fileId, shown.page.id, view);\n", "倍率と位置を変えても、文書と変更番号は変わらない"},
 	{"倍率と位置を記録する", viewer, "    remember(storage, shown.fileId, shown.page.id, view);\n", "", "開き直すと、ファイルとページごとの倍率と位置に戻る"},

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import CanvasKitInit from "canvaskit-wasm";
 import type { Element, Snapshot } from "../render/document.ts";
+import { createEngine, createPainter } from "../render/painter.ts";
+import { around } from "../render/scene.ts";
 import type { View } from "./view.ts";
 import { createViewer } from "./viewer.ts";
 
@@ -45,7 +50,7 @@ const file = (id: string, pages: string[]): Snapshot => ({
 });
 
 function open(storage: Storage, snapshot: Snapshot) {
-  const viewer = createViewer(storage, () => {});
+  const viewer = createViewer(storage, around, () => {});
   viewer.resize(SIZE);
   viewer.show(snapshot);
   return viewer;
@@ -114,6 +119,44 @@ test("記録がなければ全体を表示し、動かした後も全体に戻�
   near(viewer.view(), all);
 });
 
+test("最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない", async () => {
+  const CK = await CanvasKitInit();
+  const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
+  const painter = createPainter(createEngine(CK, new Uint8Array(font).buffer));
+  const lines = (count: number) => ({
+    text: Array(count).fill("国").join("\n"),
+    role: "",
+    color: { direct: { r: 0, g: 0, b: 0, a: 255 } },
+    fontSize: { direct: 20 },
+  });
+  const snapshot = file("a", ["page"]);
+  snapshot.document.pages![0].children = ["long", "frame"];
+  snapshot.document.elements = {
+    long: { ...rectangle(0, 0, 200, 20), rectangle: null, text: lines(40) },
+    frame: { ...rectangle(300, 0, 200, 300), rectangle: null, frame: { mode: "" }, children: ["clipped"] },
+    clipped: { ...rectangle(0, 0, 200, 20), rectangle: null, text: lines(200) },
+  };
+  const viewer = createViewer(memory(), painter.show, () => {});
+  viewer.resize(SIZE);
+  viewer.show(snapshot);
+
+  const lowestInk = () => {
+    const surface = CK.MakeSurface(SIZE.width, SIZE.height)!;
+    const view = viewer.view()!;
+    painter.draw(surface.getCanvas(), CK.WHITE, view, view.zoom, SIZE);
+    const info = { ...SIZE, colorType: CK.ColorType.RGBA_8888, alphaType: CK.AlphaType.Unpremul, colorSpace: CK.ColorSpace.SRGB };
+    const pixels = surface.makeImageSnapshot().readPixels(0, 0, info) as Uint8Array;
+    surface.delete();
+    return Math.floor(pixels.findLastIndex((value, i) => i % 4 === 0 && value < 128) / 4 / SIZE.width);
+  };
+  const first = lowestInk();
+  assert.ok(first > 700 && first < 760, `最後の行の下端は ${first}`);
+
+  viewer.actualSize();
+  viewer.fit();
+  assert.equal(lowestInk(), first);
+});
+
 test("小さい内容と空のページは、100% より大きくせずに中央に置く", () => {
   const small = file("a", ["page"]);
   small.document.pages![0].children = ["right"];
@@ -174,7 +217,7 @@ test("倍率と位置を記録できなくても、動かした画面を描き�
     },
   };
   const drawn: View[] = [];
-  const viewer = createViewer(full, (view) => drawn.push(view));
+  const viewer = createViewer(full, around, (view) => drawn.push(view));
   viewer.resize(SIZE);
   viewer.show(file("a", ["page"]));
   const before = viewer.view()!;

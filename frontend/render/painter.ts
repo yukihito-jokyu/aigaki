@@ -1,6 +1,6 @@
 import type { Canvas, CanvasKit, InputColor, Paragraph, TypefaceFontProvider } from "canvaskit-wasm";
 import type { Color } from "./document.ts";
-import type { Node, Rect } from "./scene.ts";
+import { around, type Node, type Rect } from "./scene.ts";
 
 export type Engine = { CK: CanvasKit; fonts: TypefaceFontProvider };
 
@@ -58,7 +58,7 @@ export function createPainter({ CK, fonts }: Engine) {
   };
 
   return {
-    show(nodes: Node[]) {
+    show(nodes: Node[]): Rect | undefined {
       const kept = new Map<string, Paragraph>();
       const markOf = (node: Node): Mark => {
         const { x, y, width, height } = node;
@@ -113,6 +113,7 @@ export function createPainter({ CK, fonts }: Engine) {
       marks = nodes.map(markOf);
       for (const [key, paragraph] of paragraphs) if (!kept.has(key)) paragraph.delete();
       paragraphs = kept;
+      return around(marks.map((mark) => mark.reach));
     },
 
     draw(canvas: Canvas, paper: InputColor, view: { x: number; y: number }, scale: number, pixels: { width: number; height: number }) {

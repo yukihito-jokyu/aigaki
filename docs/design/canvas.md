@@ -16,8 +16,8 @@ sequenceDiagram
     編集画面->>窓口: 2. 文書を取得する
     窓口-->>編集画面: 3. 描画に使う中身と変更番号
     編集画面->>描画: 4. 描く要素の一覧を作る
-    編集画面->>編集画面: 5. ページの倍率と位置を記録から戻す。なければ全体表示にする
-    編集画面->>描画: 6. 変わった文字だけ並べ直す
+    編集画面->>描画: 5. 変わった文字だけ並べ直し、描く範囲を求める
+    編集画面->>編集画面: 6. ページの倍率と位置を記録から戻す。なければ全体表示にする
     描画->>描画: 7. 画面に入る要素を、背面から前面へ描く
 
     Note over 利用者,描画: 移動、ピンチ、等倍、全体
@@ -32,8 +32,8 @@ sequenceDiagram
 | 2 | `frontend/sync/documents.ts` |
 | 3 | `internal/adapter/screen/contents.go`。画面で受け取る型は `frontend/render/document.ts` |
 | 4 | `frontend/render/scene.ts` |
-| 5、9 | `frontend/editor/viewer.ts`。計算は `frontend/editor/view.ts`、記録は `frontend/editor/remembered.ts` |
-| 6、7 | `frontend/render/painter.ts`。WebGL の描画先は `frontend/render/webgl.ts` |
+| 5、7 | `frontend/render/painter.ts`。WebGL の描画先は `frontend/render/webgl.ts` |
+| 6、9 | `frontend/editor/viewer.ts`。計算は `frontend/editor/view.ts`、記録は `frontend/editor/remembered.ts` |
 | 8、10 | `frontend/editor/stage.ts`。ボタンは `frontend/editor/Canvas.tsx` |
 
 ## 決めたこと
@@ -44,6 +44,7 @@ sequenceDiagram
 | 共通部品、変数、モードは画面側で解決する | プレビューと書き出しも、同じ処理を使う |
 | 文書を受け取るたびに一覧を全部作り直し、文字の `Paragraph` は、文字、色、大きさ、幅が同じなら使い回す | 時間がかかるのは文字の並べ直しである。原本や変数の変更も、影響する要素の値が変わるので、参照を逆にたどらずに見つかる |
 | フレームを 1 つずつ独立した層に描き、はみ出した子を切り取る | 中の乗算やぼかしを台紙と混ぜず、書き出した画像とそろえる |
+| 全体表示の範囲には、画面の外の要素を省くときと同じ範囲を使う | 枠からはみ出した文字も収まる。フレームの中は、切り取られた範囲だけを数える。文字の周りには、文字の大きさと同じ幅の余白が付く |
 | 台紙の色もキャンバスに描く | ページの背景に重ねると、半透明の色が書き出しと変わる |
 | 倍率と位置は、ファイルとページの識別子を付けて WebView の `localStorage` に記録する | 文書の変更番号に触れず、Go の窓口も要らない。`catalog.sqlite` に置く形は、画面だけが使う値のために往復が増える。読み書きは `remembered.ts` だけが行うので、移すときもここだけを変える |
 | 移動は `wheel`、ピンチは `gesturestart` と `gesturechange` で受ける | WKWebView は、ピンチを `ctrl` 付きの `wheel` では送らない |

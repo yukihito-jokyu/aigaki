@@ -37,7 +37,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
     frame ||= requestAnimationFrame(draw);
   };
 
-  const viewer = createViewer(localStorage, (view) => {
+  const viewer = createViewer(localStorage, painter.show, (view) => {
     onZoom(view.zoom);
     redraw();
   });
@@ -89,7 +89,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
 
   return {
     show(snapshot: Snapshot) {
-      painter.show(viewer.show(snapshot));
+      viewer.show(snapshot);
       redraw();
     },
     actualSize: viewer.actualSize,
