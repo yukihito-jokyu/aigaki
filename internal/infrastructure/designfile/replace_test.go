@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"aigaki/internal/domain/document"
@@ -109,27 +111,71 @@ func TestSavingKeepsPermissionsAndAttributes(t *testing.T) {
 	holds(t, path, version, originals)
 }
 
+func leaveUnfinished(t *testing.T, path string) string {
+	t.Helper()
+	folder := filepath.Dir(path)
+	version, originals := named(t, "書きかけ", 1)
+	before, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var added []string
+	stop := errors.New("途中で止める")
+	err = designfile.Write(path, withPhoto(t, version), func(id document.AssetID) (io.ReadCloser, error) {
+		if id != "added" {
+			return originals.open(id)
+		}
+		during, err := os.ReadDir(folder)
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range during {
+			if !slices.ContainsFunc(before, func(e os.DirEntry) bool { return e.Name() == entry.Name() }) {
+				added = append(added, entry.Name())
+			}
+		}
+		return nil, stop
+	})
+	if !errors.Is(err, stop) || len(added) != 1 {
+		t.Fatalf("書きかけのファイル = %q, %v", added, err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, added[0]), []byte("書きかけ"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return added[0]
+}
+
+func exists(t *testing.T, path string) bool {
+	t.Helper()
+	_, err := os.Lstat(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
 func TestOnlyUnfinishedSavesAreRemoved(t *testing.T) {
 	version, originals := named(t, "前", 1)
 	folder := t.TempDir()
 	path := filepath.Join(folder, "file.aigaki")
-	const unfinished = ".file.aigaki.tmp-0123456789abcdef"
+	unfinished := leaveUnfinished(t, path)
+	fixed := strings.TrimRight(unfinished, "0123456789abcdef")
 	files := []string{
 		unfinished + "0",
+		unfinished[:len(unfinished)-1],
 		unfinished + ".txt",
 		"a" + unfinished,
-		".file.aigaki.tmp-personal-notes",
-		".file.aigaki.tmp-012345678",
-		".file.aigaki.tmp-ABCDEF0123456789",
-		".other.aigaki.tmp-0123456789abcdef",
-		"file.aigaki.tmp-0123456789abcdef",
+		unfinished[1:],
+		fixed + "personal-notes",
+		fixed + "ABCDEF0123456789",
+		leaveUnfinished(t, filepath.Join(folder, "other.aigaki")),
 	}
-	for _, name := range append(files, unfinished) {
+	for _, name := range files {
 		if err := os.WriteFile(filepath.Join(folder, name), []byte(name), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	directory, link := filepath.Join(folder, ".file.aigaki.tmp-000000000000000d"), filepath.Join(folder, ".file.aigaki.tmp-000000000000000e")
+	directory, link := filepath.Join(folder, fixed+"000000000000000d"), filepath.Join(folder, fixed+"000000000000000e")
 	if err := errors.Join(os.Mkdir(directory, 0o700), os.Symlink(files[0], link)); err != nil {
 		t.Fatal(err)
 	}
@@ -140,13 +186,82 @@ func TestOnlyUnfinishedSavesAreRemoved(t *testing.T) {
 			t.Errorf("利用者のファイルが変わった: %q, %v", content, err)
 		}
 	}
-	for _, kept := range []string{directory, link} {
-		if _, err := os.Lstat(kept); err != nil {
-			t.Error(err)
-		}
+	if !exists(t, directory) || !exists(t, link) {
+		t.Error("フォルダかリンクを消した")
 	}
-	if _, err := os.Lstat(filepath.Join(folder, unfinished)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("書きかけの一時ファイルが残った: %v", err)
+	if exists(t, filepath.Join(folder, unfinished)) {
+		t.Error("書きかけの一時ファイルが残った")
+	}
+}
+
+func TestLongNamesCanBeSaved(t *testing.T) {
+	first, originals := named(t, "前", 1)
+	second, _ := named(t, "後", 2)
+	// APFS の名前の上限は、UTF-16 で 255 単位である。
+	for title, name := range map[string]string{
+		"ASCII の 234 文字": strings.Repeat("a", 227) + ".aigaki",
+		"ASCII の 255 文字": strings.Repeat("a", 248) + ".aigaki",
+		"NFC の 255 単位":   strings.Repeat("が", 248) + ".aigaki",
+		"NFD の 255 単位":   strings.Repeat("か\u3099", 124) + ".aigaki",
+	} {
+		t.Run(title, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), name)
+			write(t, path, first, originals)
+			leaveUnfinished(t, path)
+			write(t, path, second, nil)
+			holds(t, path, second, originals)
+			if entries, err := os.ReadDir(filepath.Dir(path)); err != nil || len(entries) != 1 {
+				t.Errorf("本体のほかにファイルが残った: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
+func TestSimilarNamesDoNotLoseFiles(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a", 240)
+	pairs := map[string][2]string{
+		"NFC と NFD":  {"がぎぐ.aigaki", "か\u3099き\u3099く\u3099.aigaki"},
+		"大文字と小文字":    {"File.aigaki", "file.aigaki"},
+		"長い名前の末尾が違う": {long + "1.aigaki", long + "2.aigaki"},
+	}
+	for volume, folder := range map[string]string{
+		"起動ボリューム":      t.TempDir(),
+		"大文字と小文字を区別する": mount(t, "Case-sensitive APFS", "16m"),
+	} {
+		for title, names := range pairs {
+			t.Run(volume+"/"+title, func(t *testing.T) {
+				folder, err := os.MkdirTemp(folder, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				one, other := filepath.Join(folder, names[0]), filepath.Join(folder, names[1])
+				first, originals := named(t, "前", 1)
+				second, _ := named(t, "後", 2)
+				write(t, one, first, originals)
+				unfinished := filepath.Join(folder, leaveUnfinished(t, one))
+				write(t, other, second, originals)
+
+				a, errA := os.Stat(one)
+				b, errB := os.Stat(other)
+				if err := errors.Join(errA, errB); err != nil {
+					t.Fatal(err)
+				}
+				same := os.SameFile(a, b)
+				t.Logf("同じファイル = %v", same)
+				if same {
+					first = second
+				} else if !exists(t, unfinished) {
+					t.Error("別の本体の保存が、書きかけのファイルを消した")
+				}
+				holds(t, one, first, originals)
+				holds(t, other, second, originals)
+				write(t, one, first, nil)
+				if exists(t, unfinished) {
+					t.Error("同じ名前の次の保存が、書きかけのファイルを残した")
+				}
+			})
+		}
 	}
 }
 

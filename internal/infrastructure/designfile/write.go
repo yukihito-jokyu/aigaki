@@ -3,6 +3,7 @@ package designfile
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -48,7 +49,8 @@ func Write(path string, version session.Snapshot, original func(document.AssetID
 		return fmt.Errorf("保存先を確かめられません: %w", err)
 	}
 
-	folder, prefix := filepath.Dir(path), "."+filepath.Base(path)+".tmp-"
+	name := sha256.Sum256([]byte(filepath.Base(path)))
+	folder, prefix := filepath.Dir(path), fmt.Sprintf(".aigaki-%x.tmp-", name[:16])
 	if err := removeUnfinished(folder, prefix); err != nil {
 		return err
 	}

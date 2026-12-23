@@ -261,8 +261,8 @@ func TestKilledAtAnyMoment(t *testing.T) {
 	t.Logf("40 回のうち、書きかけで止まったのは %d 回", unfinished)
 }
 
-func TestFullDiskKeepsTheLastFile(t *testing.T) {
-	t.Parallel()
+func mount(t *testing.T, fileSystem, size string) string {
+	t.Helper()
 	folder := t.TempDir()
 	image, disk := filepath.Join(folder, "disk.dmg"), filepath.Join(folder, "disk")
 	run := func(args ...string) {
@@ -271,7 +271,7 @@ func TestFullDiskKeepsTheLastFile(t *testing.T) {
 			t.Fatalf("hdiutil %v: %v\n%s", args, err, out)
 		}
 	}
-	run("create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "aigaki-test", image)
+	run("create", "-quiet", "-size", size, "-fs", fileSystem, "-volname", "aigaki-test", image)
 	// 強制終了されたプロセスは t.Cleanup を実行しないが、パイプは OS が閉じる。
 	detach := exec.Command("sh", "-c", `trap "" INT TERM HUP; cat; hdiutil detach -quiet -force "$0"`, disk)
 	running, err := detach.StdinPipe()
@@ -288,7 +288,12 @@ func TestFullDiskKeepsTheLastFile(t *testing.T) {
 		}
 	})
 	run("attach", "-quiet", "-nobrowse", "-mountpoint", disk, image)
+	return disk
+}
 
+func TestFullDiskKeepsTheLastFile(t *testing.T) {
+	t.Parallel()
+	disk := mount(t, "HFS+", "8m")
 	saved, originals := named(t, "前", 1)
 	documents := filepath.Join(disk, "documents")
 	if err := os.Mkdir(documents, 0o700); err != nil {
