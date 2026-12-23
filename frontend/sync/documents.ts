@@ -1,6 +1,6 @@
 import { Events } from "@wailsio/runtime";
-import { Documents, type Snapshot } from "../bindings/aigaki/internal/adapter/screen";
-import { DocumentChanged } from "../bindings/events";
+import { Documents, type Saves, type Snapshot } from "../bindings/aigaki/internal/adapter/screen";
+import { CommandChosen, DocumentChanged } from "../bindings/events";
 import type { Source } from "./follow.ts";
 
 const subscribe: Source<unknown>["subscribe"] = (onChange) =>
@@ -17,3 +17,14 @@ export const oneFile = (id: string): Source<Snapshot> => ({
   load: () => Documents.Get(id),
   revisionOf: (file, fileId) => (fileId === file.document.id ? file.revision : undefined),
 });
+
+export const allSaves: Source<Saves> = {
+  subscribe: (onChange) =>
+    Events.On(DocumentChanged, ({ data }) => onChange({ fileId: data.fileId, revision: data.sequence })),
+  load: Documents.Saves,
+  revisionOf: (saves) => saves.sequence,
+};
+
+export const onCommand = (run: (command: string) => void) => Events.On(CommandChosen, ({ data }) => run(data));
+
+export const { Save: save, SaveAs: saveAs, Undo: undo, Redo: redo } = Documents;

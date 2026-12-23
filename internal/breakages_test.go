@@ -35,6 +35,7 @@ const (
 	appFolder  = "internal/infrastructure/appfolder/folder.go"
 	catalog    = "internal/infrastructure/appfolder/catalog.go"
 	follow     = "frontend/sync/follow.ts"
+	saveLabels = "frontend/sync/saves.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 )
@@ -296,6 +297,12 @@ var breakages = []breakage{
 	{"一覧にないファイルは開かない", managing, "	if _, err := w.file(id); err != nil {\n		return session.Snapshot{}, err\n	}\n	version, err", "	version, err", "TestOpeningRefusesWhatCannotBeRead"},
 	{"置き先のない新規ファイルを作れる", managing, "	if id == \"\" {\n		return nil\n	}\n", "", "TestFileMayBeCreatedWithoutAFolder"},
 	{"画面の取り消しは、表示していない変更を取り消さない", saves, "	_, err := d.session.Undo(id, revision)\n", "	latest, _ := d.session.Get(id)\n	_, err := d.session.Undo(id, latest.Revision)\n", "TestScreenUndoesOnlyWhatItShows"},
+	{"書いている間は、保存中と表示する", saveLabels, "  if (state === \"saving\") return \"保存中\";\n", "", "ファイル名の横には、4 つの状態のどれかを出す"},
+	{"書けなければ、保存失敗と表示する", saveLabels, "  if (state === \"failed\") return \"保存失敗\";\n", "", "ファイル名の横には、4 つの状態のどれかを出す"},
+	{"表示中の文書より保存の状態が古ければ、保存済みと表示しない", saveLabels, "Math.max(revision, shown)", "revision", "文書か保存の状態のどちらかが古いままでも、保存済みと出さない"},
+	{"確定済みの番号より表示中の文書が古ければ、保存済みと表示しない", saveLabels, "saved === Math.max(revision, shown)", "saved >= shown", "文書か保存の状態のどちらかが古いままでも、保存済みと出さない"},
+	{"見た失敗は、もう一度知らせない", saveLabels, "alert > seen", "alert > 0", "知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ"},
+	{"複数の失敗は、古い順に知らせる", saveLabels, ".sort((a, b) => a.alert - b.alert)", "", "知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ"},
 
 	{"通知の番号が今の表示より新しければ取り直す", follow, "revision > shown", "revision === shown + 1", "通知を 1 件落としても、次の通知で最新に戻る"},
 	{"古い通知と重複した通知では取り直さない", follow, "revision > shown", "true", "順番が入れ替わった通知と重複した通知では、取り直さず、古い内容に戻らない"},

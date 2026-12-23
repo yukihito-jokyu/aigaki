@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 import { oneFile } from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
+import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 
-export function EditorScreen({ fileId, onBack }: { fileId: string; onBack: () => void }) {
+export function EditorScreen({ fileId, save, onBack }: { fileId: string; save?: Save; onBack: () => void }) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
@@ -17,6 +18,11 @@ export function EditorScreen({ fileId, onBack }: { fileId: string; onBack: () =>
           </svg>
         </button>
         <h1>{file?.document.name}</h1>
+        {file && save && (
+          <span className="save-state" role="status">
+            {saveLabel(save, file.revision)}
+          </span>
+        )}
       </header>
       <main className="editor">
         {latest.status === "failed" && (
