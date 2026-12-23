@@ -1,0 +1,15 @@
+:root {
+  --bg: #f8fcff;
+  --bg-soft: #e6f4fc;
+  --surface: #ffffff;
+  --ink: #0f1c26;
+  --ink-soft: #4f6472;
+  --line: #cfe2ee;
+  --accent: #0a6c96;
+  --on-accent: #ffffff;
+  --accent-soft: #c8e8f8;
+  --deco: #ffe0ae;
+  --band: #10303f;
+  --on-band: #ecf7fd;
+  --band-accent: #84d0f2;
+}

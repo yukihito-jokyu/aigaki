@@ -1,0 +1,464 @@
+package session_test
+
+import (
+	"errors"
+	"reflect"
+	"slices"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/session"
+)
+
+func named(name string) document.Attributes {
+	return document.Attributes{Name: name, Content: document.Rectangle{}}
+}
+
+func contents(id document.FileID) document.Contents {
+	return document.Contents{
+		ID:       id,
+		Settings: document.Settings{Name: string(id), Mode: document.Light, PageOrder: []document.PageID{"page"}},
+		Pages:    map[document.PageID]document.Page{"page": {Children: []document.ElementID{"shape"}}},
+		Elements: map[document.ElementID]document.Element{"shape": {Attributes: named("0")}},
+
+		Components: map[document.ComponentID]document.Component{},
+		Colors:     map[document.VariableID]document.Variable[document.Color]{},
+		Numbers:    map[document.VariableID]document.Variable[float64]{},
+		Assets:     map[document.AssetID]document.Asset{},
+	}
+}
+
+func rename(name string) document.Operation {
+	return document.UpdateElement{ID: "shape", Attributes: named(name)}
+}
+
+func create(id document.ElementID) document.Operation {
+	return document.CreateElement{ID: id, Parent: document.InPage("page"), Attributes: named(string(id))}
+}
+
+type recorder struct {
+	*session.Session
+	changes []session.Change
+}
+
+func start(t *testing.T, files ...document.FileID) *recorder {
+	t.Helper()
+	r := &recorder{}
+	r.Session = session.New(func(c session.Change) { r.changes = append(r.changes, c) })
+	for _, id := range files {
+		if _, err := r.Open(contents(id), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return r
+}
+
+type state struct {
+	contents document.Contents
+	revision int
+	notified int
+}
+
+func (r *recorder) state(t *testing.T, id document.FileID) state {
+	t.Helper()
+	got, err := r.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state{got.Document.Contents(), got.Revision, len(r.changes)}
+}
+
+func must(t *testing.T) func(session.Snapshot, error) session.Snapshot {
+	return func(got session.Snapshot, err error) session.Snapshot {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+}
+
+func name(s session.Snapshot) string {
+	return s.Document.Contents().Elements["shape"].Name
+}
+
+func TestApplyAdvancesOnlyTheChangedFile(t *testing.T) {
+	s := start(t, "a", "b")
+	before := s.List()
+
+	got := must(t)(s.Apply("b", 0, rename("1"), create("new")))
+
+	if got.Revision != 1 || name(got) != "1" {
+		t.Errorf("Apply() = 番号 %d、内容 %q", got.Revision, name(got))
+	}
+	if name(before[1]) != "0" || before[1].Revision != 0 {
+		t.Error("変更の前に受け取った文書が変わった")
+	}
+	after := s.List()
+	if len(after) != 2 || after[0].Document.ID() != "a" || after[0].Revision != 0 || name(after[0]) != "0" || after[1].Document.ID() != "b" || after[1].Revision != 1 || name(after[1]) != "1" {
+		t.Errorf("List() = %+v", after)
+	}
+	if want := []session.Change{{FileID: "b", Revision: 1}}; !slices.Equal(s.changes, want) {
+		t.Errorf("通知 = %v, want %v", s.changes, want)
+	}
+}
+
+func TestFailuresChangeNothing(t *testing.T) {
+	s := start(t, "a")
+	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Apply("a", 1, rename("2")))
+	must(t)(s.Undo("a", 2))
+	before := s.state(t, "a")
+
+	attempts := map[string]struct {
+		run  func() (session.Snapshot, error)
+		want error
+	}{
+		"3 件のうち 1 件の失敗": {func() (session.Snapshot, error) {
+			return s.Apply("a", 3, rename("途中"), document.DeleteElement{ID: "missing"}, create("new"))
+		}, document.ErrNotFound},
+		"古い番号の変更":    {func() (session.Snapshot, error) { return s.Apply("a", 2, rename("古い")) }, session.ErrRevisionConflict},
+		"先の番号の変更":    {func() (session.Snapshot, error) { return s.Apply("a", 4, rename("先")) }, session.ErrRevisionConflict},
+		"古い番号の取り消し":  {func() (session.Snapshot, error) { return s.Undo("a", 2) }, session.ErrRevisionConflict},
+		"古い番号のやり直し":  {func() (session.Snapshot, error) { return s.Redo("a", 2) }, session.ErrRevisionConflict},
+		"開いていないファイル": {func() (session.Snapshot, error) { return s.Apply("x", 0, rename("1")) }, session.ErrNotOpen},
+	}
+	for name, attempt := range attempts {
+		if _, err := attempt.run(); !errors.Is(err, attempt.want) {
+			t.Errorf("%s: %v, want %v", name, err, attempt.want)
+		}
+		if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
+			t.Errorf("%s: %+v, want %+v", name, got, before)
+		}
+	}
+
+	if got := must(t)(s.Redo("a", 3)); name(got) != "2" {
+		t.Errorf("失敗の後のやり直し = %q, want 2", name(got))
+	}
+	must(t)(s.Undo("a", 4))
+	if got := must(t)(s.Undo("a", 5)); name(got) != "0" {
+		t.Errorf("失敗の後の取り消し = %q, want 0", name(got))
+	}
+}
+
+func TestCreateUpdateAndDeleteAreUndoneAndRedone(t *testing.T) {
+	s := start(t, "a")
+	versions := []document.Contents{contents("a")}
+	for i, operation := range []document.Operation{create("new"), rename("1"), document.DeleteElement{ID: "shape"}} {
+		versions = append(versions, must(t)(s.Apply("a", i, operation)).Document.Contents())
+	}
+	for i := 1; i < len(versions); i++ {
+		if reflect.DeepEqual(versions[i-1], versions[i]) {
+			t.Fatalf("%d 件目の変更で、文書が変わっていない", i)
+		}
+	}
+
+	revision := 3
+	expect := func(got session.Snapshot, want document.Contents) {
+		t.Helper()
+		revision++
+		if got.Revision != revision || !reflect.DeepEqual(got.Document.Contents(), want) {
+			t.Errorf("番号 %d、内容 %+v, want 番号 %d、内容 %+v", got.Revision, got.Document.Contents(), revision, want)
+		}
+	}
+	for i := 2; i >= 0; i-- {
+		expect(must(t)(s.Undo("a", revision)), versions[i])
+	}
+	if _, err := s.Undo("a", revision); !errors.Is(err, session.ErrNothingToUndo) {
+		t.Errorf("最初まで戻した後の Undo() = %v", err)
+	}
+	for i := 1; i <= 3; i++ {
+		expect(must(t)(s.Redo("a", revision)), versions[i])
+	}
+	if _, err := s.Redo("a", revision); !errors.Is(err, session.ErrNothingToRedo) {
+		t.Errorf("最後までやり直した後の Redo() = %v", err)
+	}
+	for i, change := range s.changes {
+		if want := (session.Change{FileID: "a", Revision: i + 1}); change != want {
+			t.Errorf("%d 件目の通知 = %v", i+1, change)
+		}
+	}
+	if len(s.changes) != revision {
+		t.Errorf("通知は %d 件, want %d", len(s.changes), revision)
+	}
+}
+
+func TestBatchIsUndoneAtOnce(t *testing.T) {
+	s := start(t, "a")
+	must(t)(s.Apply("a", 0, create("new"), rename("1"), document.DuplicateElement{ID: "new", As: "copy"}))
+
+	if got := must(t)(s.Undo("a", 1)); !reflect.DeepEqual(got.Document.Contents(), contents("a")) {
+		t.Errorf("Undo() = %+v", got.Document.Contents())
+	}
+}
+
+func TestNewChangeDiscardsRedo(t *testing.T) {
+	s := start(t, "a")
+	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Undo("a", 1))
+	must(t)(s.Apply("a", 2, rename("2")))
+
+	if _, err := s.Redo("a", 3); !errors.Is(err, session.ErrNothingToRedo) {
+		t.Errorf("Redo() = %v", err)
+	}
+	if got := must(t)(s.Undo("a", 3)); name(got) != "0" {
+		t.Errorf("Undo() = %q, want 0", name(got))
+	}
+}
+
+func TestChangeWithoutEffectLeavesHistoryAlone(t *testing.T) {
+	s := start(t, "a")
+	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Undo("a", 1))
+	before := s.state(t, "a")
+
+	must(t)(s.Apply("a", 2, rename("0"), create("new"), document.DeleteElement{ID: "new"}))
+	must(t)(s.Apply("a", 2))
+
+	if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
+		t.Errorf("%+v, want %+v", got, before)
+	}
+	if got := must(t)(s.Redo("a", 2)); name(got) != "1" {
+		t.Errorf("Redo() = %q, want 1", name(got))
+	}
+}
+
+func TestHistoryLastsUntilTheFileIsClosed(t *testing.T) {
+	s := start(t, "a", "b")
+	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Apply("a", 1, rename("2")))
+	must(t)(s.Undo("a", 2))
+	must(t)(s.Apply("b", 0, rename("1")))
+	must(t)(s.Close("b"))
+	if _, err := s.Open(contents("a"), 0); !errors.Is(err, session.ErrAlreadyOpen) {
+		t.Errorf("開いているファイルの Open() = %v", err)
+	}
+	must(t)(s.Redo("a", 3))
+	if got := must(t)(s.Undo("a", 4)); name(got) != "1" {
+		t.Errorf("開いている間の Undo() = %q, want 1", name(got))
+	}
+
+	closed := must(t)(s.Close("a"))
+	if _, err := s.Get("a"); !errors.Is(err, session.ErrNotOpen) {
+		t.Errorf("閉じた後の Get() = %v", err)
+	}
+	opened := must(t)(s.Open(closed.Document.Contents(), closed.Revision))
+	before := s.state(t, "a")
+	if before.revision != opened.Revision || before.contents.Elements["shape"].Name != "1" {
+		t.Errorf("開き直した文書 = %+v", before)
+	}
+	if _, err := s.Undo("a", opened.Revision); !errors.Is(err, session.ErrNothingToUndo) {
+		t.Errorf("開き直した後の Undo() = %v", err)
+	}
+	if _, err := s.Redo("a", opened.Revision); !errors.Is(err, session.ErrNothingToRedo) {
+		t.Errorf("開き直した後の Redo() = %v", err)
+	}
+	if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
+		t.Errorf("%+v, want %+v", got, before)
+	}
+}
+
+func TestChangesMadeBeforeClosingAreRefusedAfterReopening(t *testing.T) {
+	other := contents("a")
+	other.Elements["shape"] = document.Element{Attributes: named("差し替えた内容")}
+	tests := map[string]struct {
+		saved    func(closed session.Snapshot) document.Contents
+		revision int
+	}{
+		"保存せずに閉じた":       {func(session.Snapshot) document.Contents { return contents("a") }, 0},
+		"保存してから閉じた":      {func(closed session.Snapshot) document.Contents { return closed.Document.Contents() }, 1},
+		"同じ番号の別の内容に変わった": {func(session.Snapshot) document.Contents { return other }, 1},
+		"先の番号の別の内容に変わった": {func(session.Snapshot) document.Contents { return other }, 7},
+	}
+	for title, test := range tests {
+		t.Run(title, func(t *testing.T) {
+			s := start(t, "a")
+			seen := []session.Snapshot{must(t)(s.Get("a")), must(t)(s.Apply("a", 0, rename("閉じる前の編集")))}
+			for range 2 {
+				saved := test.saved(must(t)(s.Close("a")))
+				opened := must(t)(s.Open(saved, test.revision))
+				if got := must(t)(s.Get("a")); got.Revision != opened.Revision || opened.Revision < test.revision || !reflect.DeepEqual(got.Document.Contents(), saved) {
+					t.Errorf("Open() = 番号 %d、Get() = 番号 %d、内容 %q", opened.Revision, got.Revision, name(got))
+				}
+				edited := must(t)(s.Apply("a", opened.Revision, rename("開き直した後の編集")))
+				for _, old := range seen {
+					if _, err := s.Apply("a", old.Revision, rename("古い変更")); !errors.Is(err, session.ErrRevisionConflict) {
+						t.Errorf("閉じる前の番号 %d の変更 = %v", old.Revision, err)
+					}
+				}
+				if got := must(t)(s.Get("a")); name(got) != "開き直した後の編集" {
+					t.Errorf("開き直した後の内容 = %q", name(got))
+				}
+				seen = append(seen, opened, edited)
+			}
+		})
+	}
+}
+
+func TestReplacedFileOpensWithAnotherRevision(t *testing.T) {
+	s := start(t, "a")
+	must(t)(s.Close("a"))
+	replaced := contents("a")
+	replaced.Elements["shape"] = document.Element{Attributes: named("差し替えた内容")}
+	must(t)(s.Open(replaced, 0))
+
+	if _, err := s.Apply("a", 0, rename("古い変更")); !errors.Is(err, session.ErrRevisionConflict) {
+		t.Errorf("差し替える前の番号の変更 = %v", err)
+	}
+}
+
+func TestClosingOneFileLeavesOtherRevisionsAlone(t *testing.T) {
+	s := start(t, "a")
+	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Close("a"))
+
+	if got := must(t)(s.Open(contents("b"), 0)); got.Revision != 0 {
+		t.Errorf("ほかのファイルを閉じた後の Open() = 番号 %d, want 0", got.Revision)
+	}
+}
+
+func TestNotificationFromBeforeClosingFindsNoOlderDocument(t *testing.T) {
+	sending, release := make(chan struct{}), make(chan struct{})
+	var received []session.Change
+	var s *session.Session
+	s = session.New(func(c session.Change) {
+		if c.FileID == "b" {
+			close(sending)
+			<-release
+			return
+		}
+		received = append(received, c)
+		if got, err := s.Get(c.FileID); err != nil || got.Revision < c.Revision {
+			t.Errorf("通知 %d の中の Get() = 番号 %d, %v", c.Revision, got.Revision, err)
+		}
+	})
+	must(t)(s.Open(contents("a"), 0))
+	must(t)(s.Open(contents("b"), 0))
+	done := make(chan error)
+	go func() {
+		_, err := s.Apply("b", 0, rename("1"))
+		done <- err
+	}()
+	<-sending
+	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Close("a"))
+	must(t)(s.Open(contents("a"), 0))
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []session.Change{{FileID: "a", Revision: 1}}; !slices.Equal(received, want) {
+		t.Errorf("通知 = %v, want %v", received, want)
+	}
+}
+
+func TestBrokenDocumentIsNotOpened(t *testing.T) {
+	s := start(t)
+	broken := contents("a")
+	delete(broken.Elements, "shape")
+	if _, err := s.Open(broken, 0); !errors.Is(err, document.ErrReference) {
+		t.Errorf("Open() = %v", err)
+	}
+	if got := s.List(); len(got) != 0 {
+		t.Errorf("List() = %+v", got)
+	}
+}
+
+func TestNotifiedCodeCanReadAndChangeFiles(t *testing.T) {
+	var s *session.Session
+	var seen []int
+	s = session.New(func(c session.Change) {
+		seen = append(seen, c.Revision)
+		got, err := s.Get(c.FileID)
+		if err != nil || got.Revision < c.Revision || len(s.List()) != 1 {
+			t.Errorf("通知 %d の中の Get() = 番号 %d, %v", c.Revision, got.Revision, err)
+		}
+		if c.Revision < 3 {
+			if _, err := s.Apply(c.FileID, got.Revision, rename(strconv.Itoa(got.Revision+1))); err != nil {
+				t.Errorf("通知の中の Apply() = %v", err)
+			}
+		}
+	})
+	must(t)(s.Open(contents("a"), 0))
+
+	done := make(chan error)
+	go func() {
+		_, err := s.Apply("a", 0, rename("1"))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("通知の中の呼び出しで止まった")
+	}
+
+	if !slices.Equal(seen, []int{1, 2, 3}) {
+		t.Errorf("通知の番号 = %v", seen)
+	}
+}
+
+func TestConcurrentChangesAreAppliedInOrder(t *testing.T) {
+	const writers, each = 8, 40
+	s := start(t, "a")
+
+	finished := make(chan struct{})
+	var readers, group sync.WaitGroup
+	readers.Go(func() {
+		last := 0
+		for {
+			got, err := s.Get("a")
+			if err != nil || got.Revision < last || len(got.Document.Contents().Elements) != got.Revision+1 {
+				t.Errorf("番号 %d の次に、番号 %d と合わない文書を読んだ: %v", last, got.Revision, err)
+				return
+			}
+			last = got.Revision
+			select {
+			case <-finished:
+				return
+			default:
+			}
+		}
+	})
+	for writer := range writers {
+		group.Go(func() {
+			for i := range each {
+				for {
+					got, err := s.Get("a")
+					if err == nil {
+						_, err = s.Apply("a", got.Revision, create(document.ElementID(strconv.Itoa(writer)+"-"+strconv.Itoa(i))))
+					}
+					if err == nil {
+						break
+					}
+					if !errors.Is(err, session.ErrRevisionConflict) {
+						t.Error(err)
+						return
+					}
+				}
+			}
+		})
+	}
+	group.Wait()
+	close(finished)
+	readers.Wait()
+
+	got := s.state(t, "a")
+	if got.revision != writers*each || len(got.contents.Elements) != writers*each+1 {
+		t.Errorf("番号 %d、要素 %d 個", got.revision, len(got.contents.Elements))
+	}
+	if len(s.changes) != writers*each {
+		t.Fatalf("通知は %d 件, want %d", len(s.changes), writers*each)
+	}
+	for i, change := range s.changes {
+		if change.Revision != i+1 {
+			t.Fatalf("%d 件目の通知の番号 = %d", i+1, change.Revision)
+		}
+	}
+}
