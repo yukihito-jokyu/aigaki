@@ -18,6 +18,7 @@ export function createScreen(CK: CanvasKit, canvas: HTMLCanvasElement) {
   const prepare = (width: number, height: number) => {
     if (surface && canvas.width === width && canvas.height === height) return surface;
     surface?.delete();
+    surface = null;
     canvas.width = width;
     canvas.height = height;
     handle ||= CK.GetWebGLContext(canvas);
