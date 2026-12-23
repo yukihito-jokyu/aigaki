@@ -195,6 +195,19 @@ test("開き直すと、ファイルとページごとの倍率と位置に戻�
   for (const { snapshot, view } of views) assert.deepEqual(open(storage, snapshot).view(), view);
 });
 
+test("別名保存のようにページの識別子が同じファイルへ変わっても、そのファイルの倍率と位置に切り替わる", () => {
+  const storage = memory();
+  const viewer = open(storage, file("元", ["page"]));
+  const whole = viewer.view();
+  viewer.pan(100, 0);
+  const moved = viewer.view();
+
+  viewer.show(file("別名", ["page"]));
+  assert.deepEqual(viewer.view(), whole);
+  viewer.show(file("元", ["page"]));
+  assert.deepEqual(viewer.view(), moved);
+});
+
 test("表示するページが変わると、そのページの倍率と位置に切り替わる", () => {
   const storage = memory();
   const viewer = open(storage, file("a", ["p1", "p2"]));

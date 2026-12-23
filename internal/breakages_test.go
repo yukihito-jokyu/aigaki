@@ -162,7 +162,8 @@ var breakages = []breakage{
 	{"記録に失敗しても、描き直しを止めない", remembered, "  try {\n    storage.setItem(keyOf(fileId, pageId), JSON.stringify(view));\n  } catch {}\n", "  storage.setItem(keyOf(fileId, pageId), JSON.stringify(view));\n", "倍率と位置を記録できなくても、動かした画面を描き直す"},
 	{"記録をページごとに分ける", remembered, "JSON.stringify([fileId, pageId])", "JSON.stringify([fileId])", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
 	{"記録をファイルごとに分ける", remembered, "JSON.stringify([fileId, pageId])", "JSON.stringify([pageId])", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
-	{"ページが変わると、そのページの記録に切り替える", viewer, "      if (page?.id !== shown?.page.id) view = undefined;\n", "", "表示するページが変わると、そのページの倍率と位置に切り替わる"},
+	{"ページが変わると、そのページの記録に切り替える", viewer, " || page?.id !== shown?.page.id", "", "表示するページが変わると、そのページの倍率と位置に切り替わる"},
+	{"ファイルが変わると、ページの識別子が同じでも、そのファイルの記録に切り替える", viewer, "document.id !== shown?.fileId || ", "", "別名保存のようにページの識別子が同じファイルへ変わっても、そのファイルの倍率と位置に切り替わる"},
 	{"壊れた記録を使わない", remembered, " && zoom > 0", "", "壊れた記録は使わず、全体を表示する"},
 
 	{"文書に入っている文字列は、UTF-8 でなければ開かない", contents, "!validText(reflect.ValueOf(contents))", "false && !validText(reflect.ValueOf(contents))", "TestTextMustBeUTF8"},
