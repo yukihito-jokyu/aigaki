@@ -158,12 +158,17 @@ func (s *Session) replace(id document.FileID, base int, change func(*file) (docu
 	if base != file.Revision {
 		return Snapshot{}, ErrRevisionConflict
 	}
-	next, changed, err := change(file)
+	edited := *file
+	next, changed, err := change(&edited)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	if changed {
-		file.Snapshot = Snapshot{next, file.Revision + 1}
+		edited.Snapshot = Snapshot{next, file.Revision + 1}
+		if edited.Revision >= maxRevision {
+			return Snapshot{}, ErrRevision
+		}
+		*file = edited
 		s.unsent = append(s.unsent, Change{id, file.Revision})
 	}
 	return file.Snapshot, nil

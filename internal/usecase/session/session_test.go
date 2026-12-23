@@ -380,15 +380,46 @@ func TestRevisionsOutsideTheRangeAreNotOpened(t *testing.T) {
 			t.Errorf("番号 %d のファイルが開いた: %+v", revision, files)
 		}
 	}
+}
 
+func TestRevisionsStopWhereFilesCanStillBeOpened(t *testing.T) {
+	const last = 1<<53 - 2
 	s := start(t)
-	must(t)(s.Open(contents("a"), largest-1))
-	if got := must(t)(s.Apply("a", largest-1, rename("後"))); got.Revision != largest {
-		t.Errorf("番号 = %d, want %d", got.Revision, largest)
+	must(t)(s.Open(contents("a"), last-3))
+	must(t)(s.Apply("a", last-3, rename("1")))
+	must(t)(s.Apply("a", last-2, rename("2")))
+	edited := must(t)(s.Undo("a", last-1))
+	if edited.Revision != last || name(edited) != "1" {
+		t.Fatalf("番号 %d、内容 %q, want 番号 %d、内容 1", edited.Revision, name(edited), last)
 	}
-	must(t)(s.Close("a"))
-	if _, err := s.Open(contents("a"), 0); !errors.Is(err, session.ErrRevision) {
-		t.Errorf("次の番号が範囲の外になる Open() = %v", err)
+	before := s.state(t, "a")
+
+	for range 2 {
+		for title, change := range map[string]func() (session.Snapshot, error){
+			"変更":   func() (session.Snapshot, error) { return s.Apply("a", last, rename("3")) },
+			"取り消し": func() (session.Snapshot, error) { return s.Undo("a", last) },
+			"やり直し": func() (session.Snapshot, error) { return s.Redo("a", last) },
+		} {
+			if _, err := change(); !errors.Is(err, session.ErrRevision) {
+				t.Errorf("最後の番号からの%s = %v", title, err)
+			}
+			if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
+				t.Errorf("失敗した%sの後 = %+v, want %+v", title, got, before)
+			}
+		}
+	}
+	must(t)(s.Apply("a", last, rename("1")))
+	if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
+		t.Errorf("中身が変わらない変更の後 = %+v, want %+v", got, before)
+	}
+
+	closed := must(t)(s.Close("a"))
+	if _, err := s.Open(closed.Document.Contents(), closed.Revision); !errors.Is(err, session.ErrRevision) {
+		t.Errorf("次の番号がないファイルを、閉じて開き直した = %v", err)
+	}
+	restarted := start(t)
+	if got := must(t)(restarted.Open(closed.Document.Contents(), closed.Revision)); got.Revision != last {
+		t.Errorf("起動し直して開いた番号 = %d, want %d", got.Revision, last)
 	}
 }
 
