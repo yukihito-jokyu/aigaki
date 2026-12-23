@@ -78,7 +78,7 @@ sequenceDiagram
 | 製品が見つからない、確認が 3 秒で終わらない | 接続元の拒否 | なし | 登録した製品から動かす |
 
 - 人がターミナルから直接動かした補助プログラムと、シェルが終わって親子関係が切れたコマンドは、製品が親にいないので拒否される。
-- Codex のコマンドラインはサンドボックスの中で動き、既定ではソケットにつながらない。利用者が `permissions.<名前>.network.unix_sockets` でパスを許可し、`network.enabled=true` と `network_proxy` を有効にすると、つながる。それでも、中からアプリは起動できない（`kLSNoExecutableErr`）。Codex の MCP はソケットにつながる。
+- Codex のコマンドラインはサンドボックスの中で動き、既定ではソケットにつながらない。利用者が `permissions.<名前>.network.unix_sockets` でパスを許可し、`network.enabled=true` と `network_proxy` を有効にすると、つながる。`network_proxy` を有効にしないと、外部への TCP 接続と、許可していないソケットへの接続も通る。それでも、中からアプリは起動できない（`kLSNoExecutableErr`）。Codex の MCP はソケットにつながる。
 
 基本設計書 第8.4節の結果の一覧には、起動失敗、接続の遮断、接続元の拒否、描画の失敗を足す必要がある。試作の名前は `APP_START_FAILED`、`CONNECT_BLOCKED`、`SOURCE_REJECTED`、`RENDER_FAILED`、`RENDER_TIMEOUT` である。
 

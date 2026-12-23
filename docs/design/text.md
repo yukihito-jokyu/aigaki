@@ -73,7 +73,7 @@ CanvasKit は、どの失敗でもエラーを出さず、代替の書体で描�
 |---|---|
 | 文書の書体が Mac にない | 文書を開いたときに、Core Text の一覧と照合する。Core Text は、ない書体を頼むと別の書体を返すので、返った PostScript 名を頼んだ名前と比べる |
 | データが壊れている、`hvgl` の書体である | `MakeTypefaceFromData` が `null` を返す。`registerFont` は例外を出さないので、成否を判断できない |
-| 書体に文字がない | `unresolvedCodepoints()` に出る。`CTFontCreateForString` が選んだ書体を追加で登録すると描ける |
+| 書体にも代替にも文字がない | `unresolvedCodepoints()` に出る。`CTFontCreateForString` が選んだ書体を追加で登録すると描ける |
 
 ## まだ決めていないこと
 
