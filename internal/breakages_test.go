@@ -40,6 +40,7 @@ const (
 	saveLabels = "frontend/sync/saves.ts"
 	scene      = "frontend/render/scene.ts"
 	painter    = "frontend/render/painter.ts"
+	commands   = "frontend/sync/commands.ts"
 	thumbnail  = "frontend/render/thumbnail.ts"
 	fileList   = "frontend/files/library.ts"
 	webgl      = "frontend/render/webgl.ts"
@@ -145,6 +146,9 @@ var breakages = []breakage{
 
 	{"一覧の見た目は、最初のページを描く", thumbnail, "document.pages?.[0]", "document.pages?.at(-1)", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
 	{"一覧の見た目は、ページの全体を枠に収める", thumbnail, "box.width / content.width, ", "", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
+	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "focused?.matches(\"input\") ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
 	{"縦長のページも、全体を枠に収める", thumbnail, ", box.height / content.height", "", "縦長のデザインも、一覧の見た目の枠に収まる大きさに縮めて描く"},
 	{"描いた一覧の見た目のメモリを残さない", thumbnail, "surface.dispose()", "surface.delete()", "一覧の見た目を何枚描いても、使うメモリが増えない"},
 	{"小さいデザインを、一覧の見た目で引き伸ばさない", thumbnail, "Math.min(1, ", "Math.min(", "小さいデザインは、一覧の見た目で引き伸ばさない"},

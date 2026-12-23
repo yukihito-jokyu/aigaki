@@ -3,6 +3,7 @@ import { EditorScreen } from "./editor/EditorScreen.tsx";
 import { FailureDialog, NameDialog } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
+import { undoTarget } from "./sync/commands.ts";
 import { allSaves, closeOthers, keepEditing, onCommand, openFile, quitWithoutSaving, save, saveAs } from "./sync/documents.ts";
 import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
@@ -45,7 +46,7 @@ export function App() {
 
   useEffect(() =>
     onCommand((command) => {
-      if (copying && (command === "undo" || command === "redo")) document.execCommand(command);
+      if (undoTarget(command, document.activeElement) === "text") document.execCommand(command);
       if (copying || failure || !editing) return;
       if (command === "save") save(editing.document.id).catch(ignore);
       if (command === "saveAs") setCopying(editing);

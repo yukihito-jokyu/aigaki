@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { undoTarget } from "../sync/commands.ts";
 import { oneFile, onCommand, redo, undo } from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
@@ -22,7 +23,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
 
   useEffect(() =>
     onCommand((command) => {
-      if (!file || covered) return;
+      if (!file || covered || undoTarget(command, document.activeElement) !== "file") return;
       if (command === "undo") undo(file.document.id, file.revision).catch(ignore);
       if (command === "redo") redo(file.document.id, file.revision).catch(ignore);
     }),
