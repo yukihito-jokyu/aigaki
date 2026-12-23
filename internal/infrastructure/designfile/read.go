@@ -30,6 +30,38 @@ func Read(path string) (session.Snapshot, error) {
 	return read(f)
 }
 
+type Opened struct {
+	session.Snapshot
+	archive archive
+	file    *os.File
+}
+
+func Open(path string) (_ *Opened, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			f.Close()
+		}
+	}()
+	a, err := open(f)
+	if err != nil {
+		return nil, err
+	}
+	version, err := a.read()
+	return &Opened{version, a, f}, err
+}
+
+func (o *Opened) Image(id document.AssetID, kind document.AssetType) ([]byte, error) {
+	return o.archive.content(imageName(id, kind))
+}
+
+func (o *Opened) Close() error {
+	return o.file.Close()
+}
+
 func ReadImage(path string, id document.AssetID, kind document.AssetType) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -190,6 +222,10 @@ func read(f *os.File) (session.Snapshot, error) {
 	if err != nil {
 		return session.Snapshot{}, err
 	}
+	return a.read()
+}
+
+func (a archive) read() (session.Snapshot, error) {
 	version, err := a.version()
 	if err != nil {
 		return session.Snapshot{}, err

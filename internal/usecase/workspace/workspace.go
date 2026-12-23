@@ -85,7 +85,7 @@ type Storage interface {
 	Load(document.FileID) (session.Snapshot, error)
 	Images(document.Document) Images
 	Save(session.Snapshot, Images) (Body, error)
-	LoadOutside(path string) (session.Snapshot, Images, error)
+	LoadOutside(path string) (session.Snapshot, Images, io.Closer, error)
 }
 
 type Workspace struct {
@@ -318,10 +318,11 @@ func (w *Workspace) Import(path string, folder FolderID) (document.FileID, error
 	if err := w.checkFolder(folder); err != nil {
 		return "", err
 	}
-	version, images, err := w.storage.LoadOutside(path)
+	version, images, source, err := w.storage.LoadOutside(path)
 	if err != nil {
 		return "", err
 	}
+	defer source.Close()
 	contents := version.Document.Contents()
 	taken, err := w.taken(contents.ID)
 	if err != nil {

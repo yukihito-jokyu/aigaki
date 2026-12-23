@@ -124,7 +124,10 @@ func (f *Folder) Load(id document.FileID) (session.Snapshot, error) {
 }
 
 func (f *Folder) Images(from document.Document) workspace.Images {
-	return images(f.path(from.ID()), from)
+	return func(id document.AssetID) (io.ReadCloser, error) {
+		content, err := designfile.ReadImage(f.path(from.ID()), id, from.Contents().Assets[id].Type)
+		return io.NopCloser(bytes.NewReader(content)), err
+	}
 }
 
 func (f *Folder) Save(version session.Snapshot, images workspace.Images) (workspace.Body, error) {
@@ -135,16 +138,23 @@ func (f *Folder) Save(version session.Snapshot, images workspace.Images) (worksp
 	return f.summarize(id)
 }
 
-func (f *Folder) LoadOutside(path string) (session.Snapshot, workspace.Images, error) {
+func (f *Folder) LoadOutside(path string) (session.Snapshot, workspace.Images, io.Closer, error) {
 	info, err := os.Stat(path)
 	if err == nil && !info.Mode().IsRegular() {
 		err = ErrNotRegular
 	}
 	if err != nil {
-		return session.Snapshot{}, nil, err
+		return session.Snapshot{}, nil, nil, err
 	}
-	version, err := designfile.Read(path)
-	return version, images(path, version.Document), err
+	source, err := designfile.Open(path)
+	if err != nil {
+		return session.Snapshot{}, nil, nil, err
+	}
+	images := func(id document.AssetID) (io.ReadCloser, error) {
+		content, err := source.Image(id, source.Document.Contents().Assets[id].Type)
+		return io.NopCloser(bytes.NewReader(content)), err
+	}
+	return source.Snapshot, images, source, nil
 }
 
 func (f *Folder) summarize(id document.FileID) (workspace.Body, error) {
@@ -153,11 +163,4 @@ func (f *Folder) summarize(id document.FileID) (workspace.Body, error) {
 		err = designfile.ErrOtherFile
 	}
 	return workspace.Body(summary), err
-}
-
-func images(path string, from document.Document) workspace.Images {
-	return func(id document.AssetID) (io.ReadCloser, error) {
-		content, err := designfile.ReadImage(path, id, from.Contents().Assets[id].Type)
-		return io.NopCloser(bytes.NewReader(content)), err
-	}
 }

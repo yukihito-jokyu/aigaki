@@ -3,7 +3,10 @@ package appfolder_test
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
+	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"os"
@@ -239,6 +242,59 @@ func TestClosingDuringSaveAsOpensTheCopy(t *testing.T) {
 			}
 		})
 	}
+}
+
+type changing struct {
+	*appfolder.Folder
+	change func()
+}
+
+func (c *changing) LoadOutside(path string) (session.Snapshot, workspace.Images, io.Closer, error) {
+	version, images, source, err := c.Folder.LoadOutside(path)
+	c.change()
+	return version, images, source, err
+}
+
+func TestImportReadsOneVersion(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(source string, other []byte) error
+		want   error
+	}{
+		{"別のファイルに置き換わる", func(source string, other []byte) error {
+			replacement := source + ".新しい"
+			return errors.Join(os.WriteFile(replacement, other, 0o600), os.Rename(replacement, source))
+		}, nil},
+		{"同じファイルに上書きされる", func(source string, other []byte) error { return os.WriteFile(source, other, 0o600) }, zip.ErrChecksum},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			source := outside(t, outsideID)
+			slow := &changing{change: func() { check(t, c.change(source, withOtherPhoto(t, source))) }}
+			a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { slow.Folder = f; return slow })
+			signup, _ := a.folders(t)
+			id, err := a.Import(source, signup)
+			refuses(t, "読む途中で変わったファイルの取り込み", err, c.want)
+			if err == nil {
+				holds(t, a.body(id), design(id, "旅のしおり"))
+			} else if files := a.list(t).Files; len(files) != 0 {
+				t.Errorf("失敗した取り込みが一覧に出た: %+v", files)
+			}
+		})
+	}
+}
+
+func withOtherPhoto(t *testing.T, path string) []byte {
+	t.Helper()
+	other := bytes.ToLower(photo)
+	sum := func(b []byte) []byte { return binary.LittleEndian.AppendUint32(nil, crc32.ChecksumIEEE(b)) }
+	changed := bytes.ReplaceAll(bytes.ReplaceAll(bytesOf(t, path), photo, other), sum(photo), sum(other))
+	copied := filepath.Join(t.TempDir(), "別の版.aigaki")
+	check(t, os.WriteFile(copied, changed, 0o600))
+	read(t, copied)
+	if content := must[[]byte](t)(designfile.ReadImage(copied, "photo", document.PNG)); !bytes.Equal(content, other) {
+		t.Fatal("別の版の画像が変わっていない")
+	}
+	return changed
 }
 
 func TestImportedDuplicateBecomesAnotherFile(t *testing.T) {
