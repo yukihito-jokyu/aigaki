@@ -36,8 +36,11 @@ func (a autosaved) keepEditing(t *testing.T) {
 }
 
 func (a autosaved) askToQuit() (saveAll func() bool) {
-	return a.SaveAll
+	quit := a.AskToQuit()
+	return func() bool { return a.Workspace.SaveAll(quit) }
 }
+
+func (a autosaved) SaveAll() bool { return a.askToQuit()() }
 
 func TestOnlyQuittingMarksTheFailure(t *testing.T) {
 	a := startSaving(t, t.TempDir())
