@@ -21,17 +21,7 @@ const maxJSONSize = 64 << 20
 
 var ErrVersion = errors.New("この版の形式には対応していません")
 
-func Read(path string) (session.Snapshot, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return session.Snapshot{}, err
-	}
-	defer f.Close()
-	return read(f)
-}
-
 type Opened struct {
-	session.Snapshot
 	archive archive
 	file    *os.File
 }
@@ -50,32 +40,22 @@ func Open(path string) (_ *Opened, err error) {
 	if err != nil {
 		return nil, err
 	}
-	version, err := a.read()
-	return &Opened{version, a, f}, err
-}
-
-func (o *Opened) Image(id document.AssetID, kind document.AssetType) ([]byte, error) {
-	return o.archive.content(imageName(id, kind))
+	if err := a.checkSizes(); err != nil {
+		return nil, err
+	}
+	return &Opened{a, f}, nil
 }
 
 func (o *Opened) Close() error {
 	return o.file.Close()
 }
 
-func ReadImage(path string, id document.AssetID, kind document.AssetType) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	a, err := open(f)
-	if err != nil {
-		return nil, err
-	}
-	if err := a.checkSizes(); err != nil {
-		return nil, err
-	}
-	return a.content(imageName(id, kind))
+func Read(from *Opened) (session.Snapshot, error) {
+	return from.archive.read()
+}
+
+func ReadImage(from *Opened, id document.AssetID, kind document.AssetType) ([]byte, error) {
+	return from.archive.content(imageName(id, kind))
 }
 
 type Summary struct {
@@ -85,19 +65,8 @@ type Summary struct {
 	SavedAt  time.Time
 }
 
-func Summarize(path string) (Summary, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return Summary{}, err
-	}
-	defer f.Close()
-	a, err := open(f)
-	if err != nil {
-		return Summary{}, err
-	}
-	if err := a.checkSizes(); err != nil {
-		return Summary{}, err
-	}
+func Summarize(from *Opened) (Summary, error) {
+	a := from.archive
 	var settings documentJSON
 	if err := a.decode(documentName, &settings); err != nil {
 		return Summary{}, err

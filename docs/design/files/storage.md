@@ -47,7 +47,7 @@ sequenceDiagram
 |---|---|
 | 1、3 から 11 | `internal/infrastructure/designfile/write.go` の `Write` |
 | 9 の拡張属性 | `internal/infrastructure/designfile/attributes.go` |
-| 12 から 14、16、17 | `internal/infrastructure/designfile/read.go` の `Read`。画像を 1 枚だけ読むのは `ReadImage`、1 回だけ開いて文書と画像を同じ版から読むのは `Open` |
+| 12 から 14、16、17 | `internal/infrastructure/designfile/read.go`。12 と 13 は `Open`、14、16、17 は `Read`。場所を受け取るのは `Open` だけで、文書（`Read`）、画像（`ReadImage`）、名前と番号（`Summarize`）は、開いたものから読む |
 | 2、14、16 の JSON の形と変換 | `internal/infrastructure/designfile/format.go` |
 | 15 | `internal/domain/document/check.go`、`internal/domain/document/text.go` |
 | 18 | `internal/usecase/session/session.go` の `Open` |
@@ -153,7 +153,7 @@ JSON の項目は、`format.go` の `JSON` で終わる名前の型が決める�
 | 書き込みの途中で強制終了する | 本体は直前の内容のまま残る。一時ファイルは、次の保存か、次の起動が消す |
 | 置き換えの後、フォルダの同期だけが失敗する | 本体は新しい内容になるが、失敗を返す。次の保存は、その時の本体と比べて書くので、そのままやり直せる |
 
-`Read` は編集の状態に触れないので、開くのに失敗しても、編集中の文書は変わらない。対応していない版は `designfile.ErrVersion`、範囲の外の変更番号は `session.ErrRevision`、ほかは壊れている場所と理由を返す。
+`Open` と `Read` は編集の状態に触れないので、開くのに失敗しても、編集中の文書は変わらない。対応していない版は `designfile.ErrVersion`、範囲の外の変更番号は `session.ErrRevision`、ほかは壊れている場所と理由を返す。
 
 ## まだ決めていないこと
 

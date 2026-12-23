@@ -241,7 +241,7 @@ func TestKilledAtAnyMoment(t *testing.T) {
 			fmt.Sscanf(lines.Text(), "保存した %d", &last)
 		}
 		killed(t, command)
-		got, err := designfile.Read(path)
+		got, err := opened(path, designfile.Read)
 		if err != nil {
 			t.Fatal(err)
 		}
