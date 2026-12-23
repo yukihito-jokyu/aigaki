@@ -57,6 +57,10 @@ func (s *Session) Open(contents document.Contents, revision int) (Snapshot, erro
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.open(doc, revision)
+}
+
+func (s *Session) open(doc document.Document, revision int) (Snapshot, error) {
 	if _, err := s.find(doc.ID()); err == nil {
 		return Snapshot{}, ErrAlreadyOpen
 	}
@@ -75,9 +79,35 @@ func (s *Session) Close(id document.FileID) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
+	s.close(id, closing)
+	return closing.Snapshot, nil
+}
+
+func (s *Session) close(id document.FileID, closing *file) {
 	s.unissued[id] = closing.Revision + 1
 	s.files = slices.DeleteFunc(s.files, func(f *file) bool { return f == closing })
-	return closing.Snapshot, nil
+}
+
+func (s *Session) Switch(from document.FileID, base int, to document.Contents, revision int) (Snapshot, error) {
+	doc, err := document.New(to)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	closing, err := s.find(from)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if closing.Revision != base {
+		return Snapshot{}, ErrRevisionConflict
+	}
+	opened, err := s.open(doc, revision)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.close(from, closing)
+	return opened, nil
 }
 
 func (s *Session) List() []Snapshot {

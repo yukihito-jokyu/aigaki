@@ -11,16 +11,25 @@ import (
 	"aigaki/internal/infrastructure/appfolder"
 	"aigaki/internal/infrastructure/wails"
 	"aigaki/internal/usecase/session"
+	"aigaki/internal/usecase/workspace"
 )
 
 func main() {
 	app := wails.New(frontend.Assets)
 	files := session.New(app.NotifyChange)
-	if _, err := files.Open(untitled(), 0); err != nil {
-		log.Fatal(err)
-	}
 	path, err := appfolder.Path()
 	if err != nil {
+		log.Fatal(err)
+	}
+	storage, err := appfolder.Open(path)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer storage.Close()
+	if _, err := workspace.Open(storage, files); err != nil {
+		log.Fatal(err)
+	}
+	if _, err := files.Open(untitled(), 0); err != nil {
 		log.Fatal(err)
 	}
 	go func() {

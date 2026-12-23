@@ -319,6 +319,22 @@ func TestOnlyUnfinishedSavesAreRemoved(t *testing.T) {
 	if exists(t, filepath.Join(folder, unfinished)) {
 		t.Error("書きかけの一時ファイルが残った")
 	}
+
+	if err := designfile.RemoveUnfinished(folder); err != nil {
+		t.Fatal(err)
+	}
+	others, last := files[:len(files)-1], files[len(files)-1]
+	for _, name := range others {
+		if !exists(t, filepath.Join(folder, name)) {
+			t.Errorf("フォルダの片付けが、利用者のファイル %q を消した", name)
+		}
+	}
+	if !exists(t, path) || !exists(t, directory) || !exists(t, link) {
+		t.Error("フォルダの片付けが、本体、フォルダ、リンクのどれかを消した")
+	}
+	if exists(t, filepath.Join(folder, last)) {
+		t.Error("フォルダの片付けの後に、ほかの本体の一時ファイルが残った")
+	}
 }
 
 func TestLongNamesCanBeSaved(t *testing.T) {
@@ -480,7 +496,7 @@ func TestSavingRepairsBrokenPages(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "file.aigaki")
 			write(t, path, saved, originals)
 			damage(path)
-			if _, err := designfile.Read(path); err == nil {
+			if _, err := opened(path, designfile.Read); err == nil {
 				t.Fatal("壊した本体を読めた")
 			}
 			write(t, path, next, nil)
@@ -538,7 +554,7 @@ func TestBrokenManifestIsNotOverwritten(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := designfile.Read(path); err == nil || !strings.Contains(err.Error(), manifest) {
+			if _, err := opened(path, designfile.Read); err == nil || !strings.Contains(err.Error(), manifest) {
 				t.Errorf("読み込み = %v", err)
 			}
 			if err := designfile.Write(path, next, originals.open); err == nil || !strings.Contains(err.Error(), manifest) {

@@ -32,7 +32,7 @@ sequenceDiagram
 | 2、6 と 9 の補助プログラムの側 | `internal/infrastructure/agentsocket/client.go` |
 | 6 と 9 のアプリの側 | `internal/infrastructure/agentsocket/server.go`。受け始めるのは `cmd/app/main.go`、残ったソケットを消すのは `internal/infrastructure/designfile/write.go` の `RemoveSocket` |
 | 操作の一覧、依頼と結果の形、操作の実行 | `internal/adapter/agent/agent.go` |
-| 保存先 | `internal/infrastructure/appfolder/path.go` |
+| 保存先 | `internal/infrastructure/appfolder/folder.go` |
 | 3 から 5、7、8 | まだない。いまは、同じ利用者のどのプログラムの依頼にも答える |
 
 2 の補助プログラムは、次のように進む。

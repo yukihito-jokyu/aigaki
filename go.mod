@@ -3,6 +3,7 @@ module aigaki
 go 1.27
 
 require (
+	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/wailsapp/wails/v3 v3.1.0
 )

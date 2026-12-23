@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"aigaki/internal/domain/document"
 	"aigaki/internal/usecase/session"
@@ -20,21 +21,21 @@ const maxJSONSize = 64 << 20
 
 var ErrVersion = errors.New("この版の形式には対応していません")
 
-func Read(path string) (session.Snapshot, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return session.Snapshot{}, err
-	}
-	defer f.Close()
-	return read(f)
+type Opened struct {
+	archive archive
+	file    *os.File
 }
 
-func ReadImage(path string, id document.AssetID, kind document.AssetType) ([]byte, error) {
+func Open(path string) (_ *Opened, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() {
+		if err != nil {
+			f.Close()
+		}
+	}()
 	a, err := open(f)
 	if err != nil {
 		return nil, err
@@ -42,7 +43,35 @@ func ReadImage(path string, id document.AssetID, kind document.AssetType) ([]byt
 	if err := a.checkSizes(); err != nil {
 		return nil, err
 	}
-	return a.content(imageName(id, kind))
+	return &Opened{a, f}, nil
+}
+
+func (o *Opened) Close() error {
+	return o.file.Close()
+}
+
+func Read(from *Opened) (session.Snapshot, error) {
+	return from.archive.read()
+}
+
+func ReadImage(from *Opened, id document.AssetID, kind document.AssetType) ([]byte, error) {
+	return from.archive.content(imageName(id, kind))
+}
+
+type Summary struct {
+	ID       document.FileID
+	Name     string
+	Revision int
+	SavedAt  time.Time
+}
+
+func Summarize(from *Opened) (Summary, error) {
+	a := from.archive
+	var settings documentJSON
+	if err := a.decode(documentName, &settings); err != nil {
+		return Summary{}, err
+	}
+	return Summary{a.manifest.FileID, settings.Name, a.manifest.Revision, a.manifest.SavedAt.UTC()}, nil
 }
 
 type archive struct {
@@ -162,6 +191,10 @@ func read(f *os.File) (session.Snapshot, error) {
 	if err != nil {
 		return session.Snapshot{}, err
 	}
+	return a.read()
+}
+
+func (a archive) read() (session.Snapshot, error) {
 	version, err := a.version()
 	if err != nil {
 		return session.Snapshot{}, err
