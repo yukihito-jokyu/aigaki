@@ -181,6 +181,21 @@ func TestFileReplacedWhileSavingIsNotOverwritten(t *testing.T) {
 	}
 }
 
+func TestFileRemovedWhileSavingIsNotRecreated(t *testing.T) {
+	saved, originals := named(t, "前", 1)
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, saved, originals)
+	err := designfile.Write(path, withPhoto(t, saved), func(document.AssetID) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(nil)), os.Remove(path)
+	})
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("本体がなくなった保存 = %v", err)
+	}
+	if entries, err := os.ReadDir(filepath.Dir(path)); err != nil || len(entries) != 0 {
+		t.Errorf("ファイルが残った: %v, %v", entries, err)
+	}
+}
+
 func flip(t *testing.T, path, name string) []byte {
 	t.Helper()
 	r, err := zip.OpenReader(path)
@@ -212,9 +227,12 @@ func TestSavingRepairsBrokenPages(t *testing.T) {
 	saved, originals := named(t, "前", 1)
 	next, _ := named(t, "後", 2)
 	for name, damage := range map[string]func(path string){
-		"ページがない":          func(path string) { pack(t, path, without(page)(unpack(t, path))) },
-		"ページが JSON でない":   func(path string) { pack(t, path, replaceIn(page, `{`, ``)(unpack(t, path))) },
-		"ページの 1 バイトが変わった": func(path string) { flip(t, path, page) },
+		"ページがない":                       func(path string) { pack(t, path, without(page)(unpack(t, path))) },
+		"ページが JSON でない":                func(path string) { pack(t, path, replaceIn(page, `{`, ``)(unpack(t, path))) },
+		"ページの 1 バイトが変わった":              func(path string) { flip(t, path, page) },
+		"document.json の 1 バイトが変わった":   func(path string) { flip(t, path, "document.json") },
+		"components.json の 1 バイトが変わった": func(path string) { flip(t, path, "components.json") },
+		"variables.json の 1 バイトが変わった":  func(path string) { flip(t, path, "variables.json") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "file.aigaki")
