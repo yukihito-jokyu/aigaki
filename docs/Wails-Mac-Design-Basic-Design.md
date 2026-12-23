@@ -54,16 +54,24 @@ flowchart TD
 
 | 実装先の案 | 担当する処理 |
 |---|---|
-| `cmd/app`、`cmd/designctl` | Wails v3の起動、補助プログラムの入口。名称は仮称 |
-| `internal/workspace` | プロジェクト、フォルダ、ファイルの検索と移動、別名保存 |
-| `internal/document` | 要素の階層、部品、変数、操作の検証、差分の適用と取り消し |
-| `internal/session` | 開いている文書、編集順序、変更番号、保存状況、処理中の依頼 |
-| `internal/access`、`internal/agent` | 接続元の確認、権限、承認、AI向けの操作と応答 |
-| `internal/storage` | ZIPの読み書き、復旧、形式の移行、索引の更新 |
+| `cmd/app`、`cmd/designctl` | 層の組み立てとアプリの起動、補助プログラムの入口。名称は仮称 |
+| `internal/domain` | 文書とそのルール。要素の階層、部品、変数、操作の検証、差分の適用と取り消し |
+| `internal/usecase` | 開く・変更するなどの手順と、通知などの差し込み口。開いている文書、編集順序、変更番号、保存状況、処理中の依頼 |
+| `internal/adapter` | 画面との受け渡し。画面に見せる形への変換 |
+| `internal/infrastructure` | Wails v3の通知とウィンドウ |
 | `frontend/editor`、`frontend/preview` | 編集中の状態、選択、入力、プレビュー専用の一時状態 |
 | `frontend/render` | 部品展開、文字計測、配置、当たり判定、描画、書き出し用データ生成 |
 
-Goの文書処理はWailsやAIの接続方法に依存させない。将来のプラグインも「選択の取得 → 編集依頼 → 結果の受け取り」を使う。ファイルへの直接書き込みや権限判定の省略は許可しない。
+まだ作っていない処理は、次の層に置く予定とする。
+
+| 処理 | 置く予定の層 |
+|---|---|
+| workspace（プロジェクト、フォルダ、ファイルの検索と移動、別名保存） | 手順は`usecase`、ファイル操作は`infrastructure` |
+| access（接続元の確認、権限、承認） | 権限と承認の判断は`usecase`、接続元の確認は`infrastructure` |
+| agent（AI向けの操作と応答） | `adapter` |
+| storage（ZIPの読み書き、復旧、形式の移行、索引の更新） | `infrastructure` |
+
+Goの参照は`cmd` → `infrastructure` → `adapter` → `usecase` → `domain`の内側の向きだけにし、違反はテストで失敗させる。`domain`と`usecase`は、WailsやAIの接続方法に依存させない。将来のプラグインも「選択の取得 → 編集依頼 → 結果の受け取り」を使う。ファイルへの直接書き込みや権限判定の省略は許可しない。
 
 ### 2.3 Wails v3と編集処理の接続
 
