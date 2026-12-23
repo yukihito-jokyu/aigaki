@@ -25,7 +25,8 @@ base プラグインのルートは、`~/.claude/plugins/cache/*/base/*/skills/b
 - レビュー: `skills/no-comments/SKILL.md`、`skills/interrogate/SKILL.md`
 - PR とマージ: `skills/base-mode/playbooks/opening-a-pr.md`、`skills/base-mode/playbooks/shipping.md`、`skills/base-mode/playbooks/autopilot-stack.md`
 - ルール化: `skills/correct/SKILL.md`、`skills/principle-encode-lessons-in-structure/SKILL.md`
-- 完了条件の説明: `skills/teach/SKILL.md`、`skills/why/SKILL.md`
+- 完了条件と構成の提案の説明: `skills/teach/SKILL.md`、`skills/why/SKILL.md`
+- 構成の見直し: `skills/base-mode/playbooks/refactoring.md`、`skills/principle-minimize-reader-load/SKILL.md`
 - このリポジトリのファイル: `.claude/agents/base-agent.md`、`.claude/agents/comment-sicko.md`、`.github/ISSUE_TEMPLATE/`、`.github/pull_request_template.md`、`.commit-template`
 - 記録と文章: `skills/show-me-your-work/SKILL.md`、`skills/technical-writing/SKILL.md`（設計書、issue、PR、コメントに適用する）
 
@@ -44,6 +45,22 @@ base プラグインのルートは、`~/.claude/plugins/cache/*/base/*/skills/b
 2. `git fetch` の後、open の PR、`feature/*` のブランチ、`.review-notes/decisions.tsv` を読み、途中の issue があれば、その手順から再開する。
 3. 確認待ちの PR に付いたコメントのうち、`yukihito-jokyu` が書き、`<!-- issue-flow -->` の印がないものを、人間からの直す依頼として読む。依頼があれば、手順 4 から直す。上に積んだ PR は、`skills/base-mode/playbooks/autopilot-stack.md` のステップ 2 に従って積み直す。
 4. 確認待ちの PR の承認とみなすのは、人間がチャットで PR 番号を挙げて承認したときと、人間が自分でマージしたときだけである。PR のコメントは承認とみなさない。チャットで承認されたら、手順 7 の条件を確かめてマージする。
+5. 構成の PR を人間が断ったら（チャットでも PR のコメントでもよい）、直さずに、理由を issue に書き、PR と issue を閉じる。
+
+#### 構成を見直す
+
+前回の見直しの後に `main` へマージされた PR が 5 件以上あれば、issue を選ぶ前に行う。番号を指定されたときは行わない。`decisions.tsv` の phase が `structure` の最後の行にあるコミットから後を、`git log --first-parent --merges <SHA>..origin/main` で数える。行がなければ、最初から数える。
+
+1. `main` のフォルダとファイルの構成を、次の点で見る。実際の差分を根拠にし、好みだけの違いは挙げない。
+   - 名前から、置いてあるものがわかるか。
+   - 1 つの変更で触るファイルが、離れた場所に散らばっていないか。
+   - 1 つのファイルかフォルダに、関係のない役割が混ざっていないか。
+   - 決めた層と依存の向きに合っているか。
+2. 直す利点が手間を上回るものがあれば、利点が最も大きい 1 つだけを、題名が `構成: <変えること>` の issue にする。なければ何も出さない。本文は `.github/ISSUE_TEMPLATE/feature.md` の形にする。
+   - 完了条件に、移すものと、動きが変わらないことの確かめ方を書く。
+   - 移すファイルを変えている open の PR があれば、その issue を「先に要る issue」に書く。なければ「なし」と書く。
+   - 題名が `構成:` で始まる issue を、closed も含めて読む。open のものがあるときと、前に断られた理由がまだ当てはまるときは、立てない。
+3. phase を `structure` とした行に、見た範囲、結果、立てた issue の番号、見た `main` のコミットの SHA を残す。
 
 ### 2. issue を選ぶ
 
@@ -60,7 +77,7 @@ issue の節の名前は 2 通りある。次の名前は同じものとして�
 
 1. 手順 6 で作ったルールの issue のうち、着手できるもの。
 2. 「依存する issue」がすべて closed のもの。
-3. closed でない依存先に、すべて検証済みの確認待ち PR があるもの。その PR のブランチを土台にする。土台が複数の枝に分かれるものは待つ。積む PR は、main から数えて 3 つまでとする。
+3. closed でない依存先に、すべて検証済みの確認待ち PR があるもの。その PR のブランチを土台にする。構成の issue は、依存先がすべて closed になるまで待つ。土台が複数の枝に分かれるものは待つ。積む PR は、main から数えて 3 つまでとする。
 
 次の issue は飛ばし、最後の報告に入れる。
 
@@ -135,6 +152,13 @@ issue の節の名前は 2 通りある。次の名前は同じものとして�
 
 画面の見た目か操作が変わる PR と、完了条件に人間にしか確かめられないものが残る PR を、「確認待ち」とする。それ以外を「自動」とする。迷ったら確認待ちにする。
 
+構成の PR（題名が `構成:` で始まる issue の PR）は、画面が変わらなくても、必ず「確認待ち」とする。次へ進む前に、**teach** スキル（`skills/teach/SKILL.md`）に従った説明を PR のコメントに書き、要点をチャットでも伝える。案が変わったら、説明も直す。コードを読んでいない人にもわかる言葉で、次を入れる。
+
+- 今と提案のフォルダの図
+- 今の構成で困る実際の例と、提案の構成ではどうなるか
+- なぜその形が良いのか。比べたほかの形と、選ばなかった理由
+- 悪くなる点と、変えない場合にどうなるか
+
 **自動** の PR は、次をすべて満たしたら、`skills/base-mode/playbooks/shipping.md` のステップ 3 と 4 に従ってマージする。コミットの単位を残すため、`--squash` の代わりに `--merge` を使う。
 
 - 今の head に当てはまる `PASS` か `PASS+NOTES` がある。
@@ -158,7 +182,7 @@ issue の節の名前は 2 通りある。次の名前は同じものとして�
 終わったら、次を報告する。
 
 - マージした PR
-- 確認待ちの PR を、下から見る順に並べたもの。それぞれに、確かめること
+- 確認待ちの PR を、下から見る順に並べたもの。それぞれに、確かめること。構成の PR には、何がなぜ良くなるか
 - 立てたルールの issue と、チェックになったルール
 - 進められなかった issue と、その理由
 - 完了条件の変更で、承認を待っているもの
@@ -171,7 +195,8 @@ issue の節の名前は 2 通りある。次の名前は同じものとして�
 
 ## このユーザーの好み
 
-- UI 以外の PR は、手順 7 の条件を満たせば、聞かずに `main` へマージしてよい。この許可は、このフローの中だけで有効である。
+- UI 以外の PR は、手順 7 の条件を満たせば、聞かずに `main` へマージしてよい。この許可は、このフローの中だけで有効である。構成の PR は除く。
+- 構成は定期的に見直して PR で提案し、何がなぜ良いのかを人が理解してから決める。
 - 見た目と使い心地は、人間が確かめる。動くことは、エージェントが先に証明する。
 - 確認待ちの間も、3 つまで積んで先へ進む。
 - 知見は、1 回目の指摘から issue にする。
