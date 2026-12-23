@@ -58,12 +58,12 @@ func Open(path string) (_ *Folder, err error) {
 	} else if err != nil {
 		return nil, err
 	}
-	if err := designfile.RemoveUnfinished(documents); err != nil {
-		return nil, err
-	}
 	catalog, err := openCatalog(filepath.Join(path, "catalog.sqlite"))
 	if err != nil {
 		return nil, fmt.Errorf("索引を開けません: %w", err)
+	}
+	if err := designfile.RemoveUnfinished(documents); err != nil {
+		return nil, errors.Join(err, catalog.Close())
 	}
 	return &Folder{documents, lock, catalog}, nil
 }

@@ -243,6 +243,7 @@ var breakages = []breakage{
 	{"途中が壊れた索引を作り直す", catalog, "result != \"ok\"", "result == \"\"", "TestLostIndexIsRebuiltFromBodies"},
 	{"壊れた索引を消さずに残す", saving, "os.Rename(path, fmt.Sprintf(\"%s.broken-%016x\", path, rand.Uint64()))", "os.Remove(path)", "TestLostIndexIsRebuiltFromBodies"},
 	{"新しい版の索引を書き換えない", catalog, "version > catalogVersion", "version < 0", "TestNewerIndexIsLeftAlone"},
+	{"索引を開けずに起動をやめるときは、一時ファイルを消さない", appFolder, "	catalog, err := openCatalog(", "	designfile.RemoveUnfinished(documents)\n	catalog, err := openCatalog(", "TestRefusedStartKeepsUnfinishedFiles"},
 	{"保存と索引の間で止まっても、次の起動で一覧が本体と合う", managing, "			present = append(present, body.Body)\n", "			present = append(present, file.Body)\n", "TestKilledBetweenSteps"},
 	{"本体を書いた直後に止まっても、置き先を失わない", managing, "	if err := w.storage.Place(contents.ID, folder); err != nil {\n		return err\n	}\n	return w.save(session.Snapshot{Document: doc}, images)\n", "	if err := w.save(session.Snapshot{Document: doc}, images); err != nil {\n		return err\n	}\n	return w.storage.Place(contents.ID, folder)\n", "TestKilledBetweenSteps"},
 	{"書きかけの一時ファイルを、次の起動で消す", appFolder, "if err := designfile.RemoveUnfinished(documents); err != nil {", "if err := error(nil); err != nil {", "TestKilledBetweenSteps"},

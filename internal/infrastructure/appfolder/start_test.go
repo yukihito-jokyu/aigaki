@@ -198,6 +198,38 @@ func TestNewerIndexIsLeftAlone(t *testing.T) {
 	}
 }
 
+func TestRefusedStartKeepsUnfinishedFiles(t *testing.T) {
+	for name, change := range map[string]func(catalog string) error{
+		"索引が新しい版": func(catalog string) error {
+			content, err := os.ReadFile(catalog)
+			if err != nil {
+				return err
+			}
+			content[63] = 2
+			return os.WriteFile(catalog, content, 0o600)
+		},
+		"索引を読めない": func(catalog string) error { return os.Chmod(catalog, 0) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			folder := t.TempDir()
+			check(t, start(t, folder).storage.Close())
+			check(t, change(filepath.Join(folder, "catalog.sqlite")))
+			writing := unfinished(folder)
+			check(t, os.WriteFile(writing, nil, 0o600))
+			if _, err := appfolder.Open(folder); err == nil {
+				t.Fatal("起動をやめなかった")
+			}
+			if _, err := os.Stat(writing); err != nil {
+				t.Errorf("起動をやめたのに、一時ファイルを消した: %v", err)
+			}
+		})
+	}
+}
+
+func unfinished(folder string) string {
+	return filepath.Join(folder, "documents", ".aigaki-"+strings.Repeat("0", 32)+".tmp-"+strings.Repeat("0", 16))
+}
+
 const (
 	childFolder = "AIGAKI_TEST_FOLDER"
 	childSource = "AIGAKI_TEST_SOURCE"
@@ -425,7 +457,7 @@ func TestSecondAppCannotUseTheSameFolder(t *testing.T) {
 	check(t, a.storage.Close())
 	command, lines := startChild(t, "TestSecondAppCannotUseTheSameFolder", a.path)
 	waitFor(t, lines, "使っている")
-	writing := filepath.Join(a.path, "documents", ".aigaki-"+strings.Repeat("0", 32)+".tmp-"+strings.Repeat("0", 16))
+	writing := unfinished(a.path)
 	check(t, os.WriteFile(writing, nil, 0o600))
 	_, err := appfolder.Open(a.path)
 	refuses(t, "使用中の保存先", err, appfolder.ErrInUse)
