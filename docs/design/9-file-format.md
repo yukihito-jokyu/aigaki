@@ -203,7 +203,7 @@ sequenceDiagram
 この節の扱いを別の処理が書き直して間違えないように、ファイルの置き換えと削除は `internal/infrastructure/designfile` だけで行う。`internal/file_changes_test.go` が、`cmd` と `internal` の試験でないコードと、そこから参照するこのリポジトリのパッケージを、タグなしと配布用（`production`）の両方のビルドで調べる。
 
 - **止めるもの**　`os`、`io/ioutil`、`syscall`、`golang.org/x/sys/unix`、cgo の、名前の変更、削除、切り詰め、上書きの関数。`os.Root` と `os.File` のメソッド、値として渡した関数も含む。
-- **止めないもの**　新しいファイルを作る処理。`os.OpenFile` は、読むだけか、`os.O_CREATE|os.O_EXCL` か、末尾に足す `os.O_APPEND` を、定数で渡したときだけ通す。
+- **止めないもの**　新しいファイルを作る処理と、`os.Chmod` や `os.Chown` のように、中身を変えずに権限や日時を変える処理。`os.OpenFile` は、読むだけか、`os.O_CREATE|os.O_EXCL` か、末尾に足す `os.O_APPEND` を、定数で渡したときだけ通す。
 - **見えないもの**　`os/exec` で動かす `rm` や `mv`、番号で呼ぶシステムコール、外部のライブラリや C と Objective-C のコードの中の処理、cgo の `open`、`fopen`、`copyfile`、このリポジトリのインターフェースを通した呼び出し、`//go:linkname`。macOS のタグなしと `production` のどちらのビルドにも入らないファイルも調べない。これらを使う変更は、レビューで確かめる。
 
 ## 呼び出し側が守ること
