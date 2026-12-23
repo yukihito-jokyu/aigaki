@@ -10,8 +10,8 @@ export function EditorScreen({ fileId, onBack }: { fileId: string; onBack: () =>
   const file = latest.status === "loading" ? undefined : latest.value;
 
   return (
-    <div className="screen">
-      <header className="bar">
+    <>
+      <header className="header">
         <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={onBack}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M15 6l-6 6 6 6" />
@@ -25,6 +25,6 @@ export function EditorScreen({ fileId, onBack }: { fileId: string; onBack: () =>
         )}
         {file && <Canvas snapshot={file} />}
       </main>
-    </div>
+    </>
   );
 }
