@@ -158,6 +158,17 @@ func removeUnfinished(folder, prefix string, rest *regexp.Regexp) error {
 	return nil
 }
 
+func RemoveSocket(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && info.Mode().Type() != fs.ModeSocket {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return os.Remove(path)
+}
+
 func SetAside(path string) error {
 	return os.Rename(path, fmt.Sprintf("%s.broken-%016x", path, rand.Uint64()))
 }
