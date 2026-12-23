@@ -47,6 +47,14 @@ var layers = []layer{
 	},
 }
 
+var builds = []struct {
+	name  string
+	flags []string
+}{
+	{"タグなし", nil},
+	{"production タグ", []string{"-tags=production"}},
+}
+
 func (l layer) contains(pkg string) bool {
 	return pkg == root+l.name || strings.HasPrefix(pkg, root+l.name+"/")
 }
@@ -106,15 +114,9 @@ func TestLayersDependOnlyInward(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, build := range []struct {
-		name  string
-		flags []string
-	}{
-		{"タグなし", nil},
-		{"production タグ", []string{"-tags=production"}},
-	} {
+	for _, build := range builds {
 		t.Run(build.name, func(t *testing.T) {
-			packages := list(t, build.flags)
+			packages := list(t, ".", slices.Concat(build.flags, []string{"-deps", "./..."}))
 			for _, l := range layers {
 				if !slices.ContainsFunc(packages, func(p listed) bool { return l.contains(p.ImportPath) }) {
 					t.Errorf("internal/%s のパッケージを 1 つも調べられていない", l.name)
@@ -151,12 +153,17 @@ type listed struct {
 	ImportPath string
 	Standard   bool
 	Imports    []string
+	Dir        string
+	GoFiles    []string
+	CgoFiles   []string
+	Export     string
 }
 
-func list(t *testing.T, flags []string) []listed {
+func list(t *testing.T, dir string, args []string) []listed {
 	t.Helper()
-	args := slices.Concat([]string{"list", "-deps", "-json=ImportPath,Standard,Imports"}, flags, []string{"./..."})
+	args = slices.Concat([]string{"list", "-json=ImportPath,Standard,Imports,Dir,GoFiles,CgoFiles,Export"}, args)
 	command := exec.Command("go", args...)
+	command.Dir = dir
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
 	out, err := command.Output()

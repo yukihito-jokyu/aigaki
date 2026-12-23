@@ -31,6 +31,7 @@ const (
 	format     = "internal/infrastructure/designfile/format.go"
 	attributes = "internal/infrastructure/designfile/attributes.go"
 	follow     = "frontend/sync/follow.ts"
+	changes    = "internal/file_changes_test.go"
 )
 
 var breakages = []breakage{
@@ -194,6 +195,13 @@ var breakages = []breakage{
 	{"manifest.json の項目が欠けた本体は、ページも壊れていても上書きしない", reading, "	return a, a.same(manifestName, complete)", "	_ = complete\n	return a, nil", "TestBrokenManifestIsNotOverwritten"},
 
 	{"production のタグが付いたファイルも、内側だけを参照する", "internal/domain/document/production.go", "", "//go:build production\n\npackage document\n\nimport _ \"github.com/wailsapp/wails/v3/pkg/application\"\n", "TestLayersDependOnlyInward"},
+
+	{"決めた場所の外の置き換えと削除を止める", changes, `root + "infrastructure/designfile"`, `root + "infrastructure/wails"`, "TestFilesAreChangedOnlyInDesignfile"},
+	{"production のタグが付いたファイルの置き換えと削除も見つける", "internal/dependencies_test.go", `[]string{"-tags=production"}`, "nil", "TestFileChangesAreFound"},
+	{"os.Root と os.File のメソッドも見つける", changes, "case *ast.Ident:\n				if f, ok := info.Uses[n].(*types.Func); ok &&", "case *ast.Ident:\n				if f, ok := info.Uses[n].(*types.Func); ok && f.Signature().Recv() == nil &&", "TestFileChangesAreFound"},
+	{"cgo の置き換えと削除も見つける", changes, `report(n.Sel, "C")`, "", "TestFileChangesAreFound"},
+	{"既存のファイルに書ける開き方を見つける", changes, "opens && i < len(n.Args) && keepsContent(info.Types[n.Args[i]].Value)", "opens && i < len(n.Args)", "TestFileChangesAreFound"},
+	{"新しいファイルを作るだけの処理は止めない", changes, "	case has(os.O_CREATE | os.O_EXCL):\n		return true\n", "", "TestFileChangesAreFound"},
 
 	{"通知の番号が今の表示より新しければ取り直す", follow, "revision > shown", "revision === shown + 1", "通知を 1 件落としても、次の通知で最新に戻る"},
 	{"古い通知と重複した通知では取り直さない", follow, "revision > shown", "true", "順番が入れ替わった通知と重複した通知では、取り直さず、古い内容に戻らない"},
