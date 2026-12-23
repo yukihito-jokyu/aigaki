@@ -148,13 +148,15 @@ func TestUnlistedLibrariesAreReported(t *testing.T) {
 	}
 
 	libpng := library{name: "libpng", version: "1.6.56", source: "png.h"}
-	problems := compareBundles([]artifact{{"a.wasm", "a"}, {"b.wasm", "b"}, {"c.wasm", "c"}}, []bundle{
+	problems := compareBundles([]artifact{{"a.wasm", "a"}, {"b.wasm", "b"}, {"c.wasm", "c"}, {"brew", outside}}, []bundle{
 		{name: "A", sum: "a", libraries: []library{libpng, {name: "zlib", version: unknown, source: "zlib.h"}, {name: "ICU", source: "uvernum.h"}, {name: "Wuffs", version: "0.3.3"}, {name: "musl", version: "1.2.5", source: unknown}}},
 		{name: "B", sum: "b"},
+		{name: "brew", sum: outside, libraries: []library{libpng}},
 		{name: "D", sum: "d", libraries: []library{libpng}},
 	})
 	if want := []string{
 		"c.wasm は、C か C++ のライブラリを含むおそれがあるが、一覧にない（SHA-256: c）",
+		"brew の C か C++ のライブラリは、パッケージのフォルダの外にあり、中身を確かめられない",
 		"A の zlib の版か出典が不明なので、既知の脆弱性を調べられない",
 		"A の ICU の版か出典が不明なので、既知の脆弱性を調べられない",
 		"A の Wuffs の版か出典が不明なので、既知の脆弱性を調べられない",
@@ -173,7 +175,9 @@ func TestUnlistedLibrariesAreReported(t *testing.T) {
 func compareBundles(found []artifact, listed []bundle) []string {
 	var problems []string
 	for _, a := range found {
-		if !slices.ContainsFunc(listed, func(b bundle) bool { return b.sum == a.sum }) {
+		if a.sum == outside {
+			problems = append(problems, fmt.Sprintf("%s の C か C++ のライブラリは、%s", a.place, outside))
+		} else if !slices.ContainsFunc(listed, func(b bundle) bool { return b.sum == a.sum }) {
 			problems = append(problems, fmt.Sprintf("%s は、C か C++ のライブラリを含むおそれがあるが、一覧にない（SHA-256: %s）", a.place, a.sum))
 		}
 	}
