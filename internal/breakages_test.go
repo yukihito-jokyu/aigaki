@@ -630,8 +630,11 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 	tests := findTests(t)
 	for behavior, fix := range map[string]string{
-		"本体に入っている版を、最後に成功した保存から決めない": "直し方: 本体に入っている版を、最後に成功した保存から決めない。",
-		"CRC が 0 の項目も、中身の CRC を確かめる": "直し方: ZIP の中身は、internal/infrastructure/designfile/read.go の archive.content か archive.copy で読む。",
+		"本体に入っている版を、最後に成功した保存から決めない":         "直し方: 本体に入っている版を、最後に成功した保存から決めない。",
+		"CRC が 0 の項目も、中身の CRC を確かめる":         "直し方: ZIP の中身は、internal/infrastructure/designfile/read.go の archive.content か archive.copy で読む。",
+		"閉じる前の番号の変更は、開き直した後に通らない":            "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
+		"保存せずに終了を選ぶ前の番号の変更は、開き直した後に通らない":     "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
+		"別名で保存する前の番号の変更は、元のファイルを開き直した後に通らない": "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 	} {
 		t.Run(behavior, func(t *testing.T) {
 			t.Parallel()
