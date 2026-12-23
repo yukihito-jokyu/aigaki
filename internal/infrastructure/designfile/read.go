@@ -177,6 +177,13 @@ func (a archive) contents() (document.Contents, error) {
 	); err != nil {
 		return document.Contents{}, err
 	}
+	listed := map[document.PageID]bool{}
+	for _, id := range settings.Pages {
+		if listed[id] {
+			return document.Contents{}, fmt.Errorf("ページ %q: %w", id, document.ErrDuplicateID)
+		}
+		listed[id] = true
+	}
 	all := elements{}
 	c := document.Contents{
 		ID:         a.manifest.FileID,

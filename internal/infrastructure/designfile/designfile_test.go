@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -249,7 +250,7 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 		{"空のページが 2 つ", func(e []entry) []entry {
 			e = replaceIn("document.json", `["page2","page1"]`, `["page2","page1","空","空"]`)(e)
 			return with("pages/%E7%A9%BA.json", []byte(`{"name":"","children":[]}`))(e)
-		}, document.ErrStructure.Error()},
+		}, document.ErrDuplicateID.Error()},
 		{"色と数値の変数の識別子の重複", replaceIn("variables.json", `"radius":{`, `"brand":{`), document.ErrDuplicateID.Error()},
 		{"共通部品の識別子の重複", replaceIn("components.json", `{"button":{`, `{"button":{"name":"","axes":[],"variants":[]},"button":{`), "duplicate"},
 		{"数値の変数の識別子の重複", replaceIn("variables.json", `"numbers":{`, `"numbers":{"radius":{"name":"","light":1,"dark":1},`), "duplicate"},
@@ -296,6 +297,27 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 	pack(t, path, valid)
 	if _, err := openFile(s, path); err != nil {
 		t.Errorf("変えずに詰め直したファイル = %v", err)
+	}
+}
+
+func TestRepeatedPagesAreNotUnpackedRepeatedly(t *testing.T) {
+	const size, repeats = 4 << 20, 50
+	contents, originals := sample()
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 1), originals)
+	entries := replaceIn("document.json", `["page2","page1"]`, `["page2","page1"`+strings.Repeat(`,"空"`, repeats)+`]`)(unpack(t, path))
+	page := append([]byte(`{"name":"","children":[]}`), bytes.Repeat([]byte(" "), size)...)
+	pack(t, path, with("pages/%E7%A9%BA.json", page)(entries))
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := designfile.Read(path)
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, document.ErrDuplicateID) {
+		t.Errorf("同じページが並ぶファイル = %v", err)
+	}
+	if used := after.TotalAlloc - before.TotalAlloc; used > size*repeats/2 {
+		t.Errorf("%d バイトのページを %d 回並べたファイルの読み込みで、%d バイトを確保した", size, repeats, used)
 	}
 }
 
