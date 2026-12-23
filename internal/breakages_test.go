@@ -314,6 +314,7 @@ var breakages = []breakage{
 	{"識別子が重なる取り込みは、別の識別子にする", managing, "if taken || !document.IsGenerated(contents.ID)", "if !document.IsGenerated(contents.ID)", "TestImportedDuplicateBecomesAnotherFile"},
 	{"識別子が重なる取り込みは、別の名前にする", managing, "\" コピー\"", "\"\"", "TestImportedDuplicateBecomesAnotherFile"},
 	{"同じフォルダにコピーがあれば、番号を付ける", managing, "f.Folder == folder && f.Name == copied", "f.Folder == \"\" && f.Name == copied", "TestImportedDuplicateBecomesAnotherFile"},
+	{"コピーの番号は、同じフォルダだけで数える", managing, "f.Folder == folder && f.Name == copied", "f.Name == copied", "TestImportedDuplicateBecomesAnotherFile"},
 	{"フォルダを、親のすぐ後に並べる", managing, "				show(project, folder.ID)\n			}\n		}\n", "			}\n		}\n		for _, folder := range i.Folders {\n			if folder.Project == project && folder.Parent == parent {\n				show(project, folder.ID)\n			}\n		}\n", "TestScreenListsFoldersInOrder"},
 	{"中のフォルダは、親より 1 段深い", browsing, "depths[folder.Parent] + 1", "1", "TestScreenListsFoldersInOrder"},
 	{"起動したら、置き先のないファイルを、画面の先頭のフォルダに入れる", managing, "w.storage.Place(file.ID, index.Folders[0].ID)", "w.storage.Place(file.ID, index.Folders[len(index.Folders)-1].ID)", "TestStrayFilesGoToTheFirstFolder"},

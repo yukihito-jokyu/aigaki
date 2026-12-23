@@ -278,6 +278,7 @@ func TestImportedDuplicateBecomesAnotherFile(t *testing.T) {
 			t.Errorf("%sの取り込みで、前からあるファイルが変わった", what)
 		}
 	}
+	must[document.FileID](t)(a.CreateFile(signup, "旅のしおり コピー"))
 	duplicate("2 度目", true, "旅のしおり コピー")
 	duplicate("3 度目", true, "旅のしおり コピー 2")
 	check(t, os.Rename(a.body(outsideID), filepath.Join(t.TempDir(), "外した本体")))
