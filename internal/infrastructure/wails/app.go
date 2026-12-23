@@ -96,6 +96,6 @@ func (a *App) Reveal(id document.FileID) error {
 
 func (a *App) Run(documents *screen.Documents, workspace *workspace.Workspace, path func(document.FileID) string) error {
 	a.workspace, a.path = workspace, path
-	a.app.RegisterService(application.NewService(documents))
+	a.app.RegisterService(application.NewServiceWithOptions(documents, application.ServiceOptions{MarshalError: screen.MarshalError}))
 	return a.app.Run()
 }

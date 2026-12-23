@@ -27,7 +27,7 @@ const reasons: Record<string, string> = {
   permission: "保存先を使う権限がありません。",
 };
 
-export function failureReason({ reason }: Save): string {
+export function failureReason({ reason }: Pick<Save, "reason">): string {
   return reasons[reason] ?? "原因を特定できませんでした。";
 }
 

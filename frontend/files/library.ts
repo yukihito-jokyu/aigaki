@@ -1,3 +1,5 @@
+import { failureReason } from "../sync/saves.ts";
+
 export type Folder = { id: string; name: string; depth: number };
 export type Project = { id: string; name: string; folders: Folder[] | null };
 export type File = { id: string; name: string; folder: string; revision: number; savedAt: number };
@@ -15,4 +17,13 @@ export function savedLabel(savedAt: number, now: Date): string {
   if (at.toDateString() === yesterday.toDateString()) return "昨日";
   const date = `${at.getMonth() + 1}月${at.getDate()}日`;
   return at.getFullYear() === now.getFullYear() ? date : `${at.getFullYear()}年${date}`;
+}
+
+const BROKEN = "ファイルが壊れているか、対応していない形式です。";
+
+export const openFailure = ({ cause }: Error): string => (cause === "permission" ? "ファイルを読む権限がありません。" : BROKEN);
+
+export function importFailure({ cause }: Error): string {
+  if (cause === "permission") return "ファイルを読む権限か、保存先を使う権限がありません。";
+  return cause === "space" ? failureReason({ reason: cause }) : BROKEN;
 }

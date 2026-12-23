@@ -6,7 +6,7 @@ import { type Failure, FailureDialog, NameDialog, type Naming } from "./Dialogs.
 import { FileCard } from "./FileCard.tsx";
 import { FolderList } from "./FolderList.tsx";
 import { PlusIcon } from "./icons.tsx";
-import { destinations, type File, type Folder, type Project } from "./library.ts";
+import { destinations, type File, type Folder, importFailure, type Project } from "./library.ts";
 
 type FilesScreenProps = {
   folderId?: string;
@@ -15,8 +15,6 @@ type FilesScreenProps = {
   onCreate: (folderId: string, name: string) => Promise<void>;
   onSaveAs: (file: File) => void;
 };
-
-const RETRY = "もう一度試してください。";
 
 export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: FilesScreenProps) {
   const [changes, setChanges] = useState(0);
@@ -34,7 +32,7 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: 
     await run;
     setChanges((changes) => changes + 1);
   };
-  const failAs = (title: string, reason = RETRY) => () => setFailure({ title, reason });
+  const failAs = (title: string) => () => setFailure({ title, reason: "もう一度試してください。" });
 
   const addProject = () =>
     setNaming({
@@ -87,8 +85,8 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: 
                   type="button"
                   className="button large quiet"
                   onClick={() =>
-                    bringIn(folder).catch(
-                      failAs("ファイルを取り込めません", "ファイルが壊れているか、対応していない形式です。元のファイルはそのまま残っています。"),
+                    bringIn(folder).catch((error) =>
+                      setFailure({ title: "ファイルを取り込めません", reason: `${importFailure(error)}元のファイルはそのまま残っています。` }),
                     )
                   }
                 >

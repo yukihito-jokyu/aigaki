@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
-import { FailureDialog, NameDialog } from "./files/Dialogs.tsx";
+import { type Failure, FailureDialog, NameDialog } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
+import { openFailure } from "./files/library.ts";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { switching } from "./files/switching.ts";
 import { undoTarget } from "./sync/commands.ts";
@@ -19,7 +20,7 @@ export function App() {
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [folderId, setFolderId] = useState<string>();
-  const [unopened, setUnopened] = useState<string>();
+  const [unopened, setUnopened] = useState<Failure>();
   const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
   const failure = failureToShow(files, seen, chosen);
@@ -48,7 +49,9 @@ export function App() {
         <FilesScreen
           folderId={folderId}
           onFolder={setFolderId}
-          onOpen={({ id, name }) => open(id).catch(() => setUnopened(name))}
+          onOpen={({ id, name }) =>
+            open(id).catch((error) => setUnopened({ title: `「${name}」を開けません`, reason: openFailure(error) }))
+          }
           onCreate={create}
           onSaveAs={(document) => setCopying({ document, alert: 0 })}
         />
@@ -94,10 +97,10 @@ export function App() {
           />
         )
       )}
-      {unopened !== undefined && (
+      {unopened && (
         <FailureDialog
-          title={`「${unopened}」を開けません`}
-          reason={`ファイルが壊れているか、対応していない形式です。${files.length > 0 ? "今のファイルはそのまま残っています。" : ""}`}
+          title={unopened.title}
+          reason={`${unopened.reason}${files.length > 0 ? "今のファイルはそのまま残っています。" : ""}`}
           onClose={() => setUnopened(undefined)}
         >
           <button type="button" className="button quiet" onClick={() => setUnopened(undefined)}>
