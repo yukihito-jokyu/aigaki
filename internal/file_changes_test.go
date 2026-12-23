@@ -70,7 +70,8 @@ func TestFilesAreChangedOnlyInDesignfile(t *testing.T) {
 func TestChangesOutsideDesignfileAreReported(t *testing.T) {
 	dir := module(t, map[string]string{
 		"internal/infrastructure/designfile/save.go": "package designfile\n\nimport \"os\"\n\nvar f = os.Rename\n",
-		"cmd/app/main.go":        "package main\n\nimport _ \"aigaki/pkg/cleanup\"\n\nfunc main() {}\n",
+		"cmd/app/main.go":        "package main\n\nimport (\n\t_ \"aigaki\"\n\t_ \"aigaki/pkg/cleanup\"\n)\n\nfunc main() {}\n",
+		"root.go":                "package aigaki\n\nimport \"os\"\n\nvar f = os.Truncate\n",
 		"pkg/cleanup/cleanup.go": "//go:build !production\n\npackage cleanup\n\nimport \"os\"\n\nvar f = os.Remove\n",
 		"pkg/cleanup/release.go": "//go:build production\n\npackage cleanup\n",
 		"pkg/cleanup/cgo.go":     "package cleanup\n\n// #include <stdio.h>\nimport \"C\"\n\nfunc g() { C.remove(nil) }\n",
@@ -80,7 +81,7 @@ func TestChangesOutsideDesignfileAreReported(t *testing.T) {
 	command.Dir = filepath.Join(dir, "internal")
 	command.Env = append(command.Environ(), "GOFLAGS="+os.Getenv("GOFLAGS")+" -tags=production", "CGO_ENABLED=0")
 	output, _ := command.CombinedOutput()
-	for _, want := range []string{"cleanup.go:7:12: os.Remove は", "cgo.go:6:14: C.remove は", "cmd/app で渡す"} {
+	for _, want := range []string{"cleanup.go:7:12: os.Remove は", "root.go:5:12: os.Truncate は", "cgo.go:6:14: C.remove は", "cmd/app で渡す"} {
 		if !strings.Contains(string(output), want) {
 			t.Errorf("決めた場所の外の削除を調べた出力に「%s」がない\n%s", want, output)
 		}
@@ -166,20 +167,20 @@ func findChanges(t *testing.T, dir string) []change {
 		var own []listed
 		outside := map[string]bool{}
 		for _, p := range list(t, dir, slices.Concat(build.flags, []string{"-deps", "./cmd/...", "./internal/..."})) {
-			if strings.HasPrefix(p.ImportPath, "aigaki/") {
+			if strings.HasPrefix(p.ImportPath+"/", "aigaki/") {
 				own = append(own, p)
 				if _, err := os.ReadDir(p.Dir); err != nil {
 					t.Fatal(err)
 				}
 				for _, imported := range p.Imports {
-					if imported != "C" && !strings.HasPrefix(imported, "aigaki/") {
+					if imported != "C" && !strings.HasPrefix(imported+"/", "aigaki/") {
 						outside[imported] = true
 					}
 				}
 			}
 		}
 		exports := map[string]string{}
-		args := []string{"-export"}
+		args := slices.Concat(build.flags, []string{"-export"})
 		for pkg := range outside {
 			args = append(args, pkg)
 		}
