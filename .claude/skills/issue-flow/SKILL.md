@@ -89,7 +89,7 @@ issue の節の名前は 2 通りある。次の名前は同じものとして�
 
 ### 3. 設計書を書く
 
-次のどれかに当てはまる issue だけ、実装の前に書く。
+試作の issue と、次のどれかに当てはまる issue だけ、実装の前に書く。試作では、決めた後に書く。
 
 - 状態が 3 つ以上あり、移り変わる。
 - 非同期の処理か、並行する処理がある。
@@ -102,7 +102,7 @@ issue の節の名前は 2 通りある。次の名前は同じものとして�
 ### 4. 実装する
 
 1. issue ごとに `.claude/worktrees/<issue 番号>` のワークツリーを作り、ブランチを `feature/<issue 番号>` とする。以後のコマンドは、すべてその中で実行する。
-2. issue の種類に合わせて、`skills/base-mode/playbooks/` の `feature.md`、`bug-fix.md`、`prototype.md` のどれかに従う。`spike` のラベルか、「試作」で始まる題名の issue は `prototype.md` に従い、PR には、決めたことを手順 3 の形で書いた設計書だけを入れる。測定の条件と結果は PR のコメントに書き、設計書の理由からリンクする。構成の issue は `refactoring.md` に従う。
+2. issue の種類に合わせて、`skills/base-mode/playbooks/` の `feature.md`、`bug-fix.md`、`prototype.md` のどれかに従う。`spike` のラベルか、「試作」で始まる題名の issue は `prototype.md` に従い、PR には、手順 3 の設計書だけを入れる。測定の条件と結果は PR のコメントに書き、設計書の理由からリンクする。構成の issue は `refactoring.md` に従う。
 3. ブリーフに、issue の本文、設計書、出典の節、`.review-notes/` の関係する観点を、絶対パスで渡す。
 4. コミットは `.commit-template` の `<絵文字> <題> #<issue 番号>` の形にし、1 つずつ確かめられる単位に分ける。`Co-Authored-By` の行は足さない。
 5. 完了条件を 1 つずつ実行し、コマンドと出力を残す。実行できなかった条件は、合格にせず、理由を書く。

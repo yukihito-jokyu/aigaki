@@ -73,7 +73,8 @@ sequenceDiagram
 | アプリが起動しない | `APP_START_FAILED`、`executed: false`、理由 | なし | 理由を確かめて送り直す |
 | 取得が、許可を待つ時間を過ぎる | `awaiting_permission`、`done: false` | なし | 許可の後に、同じ取得を送り直す |
 | 編集が、許可を待つ時間を過ぎる | `awaiting_permission`、`done: false`、依頼識別子 | 依頼。許可されると実行する | `request.status` で確かめる |
-| 編集が、承認を待つ時間を過ぎる | `awaiting_approval`、`done: false`、依頼識別子 | 依頼。承認されると実行する | `request.status` で確かめる |
+| 編集が、承認を待つ時間を過ぎる | `awaiting_approval`、`done: false`、依頼識別子 | 依頼。承認されると、許可と変更番号を確かめ直して実行する | `request.status` で確かめる |
+| 承認を待つ間に、許可が解除される | `ACCESS_DENIED` | なし。後から承認しても、何も適用しない | 許可を得て、新しい依頼を送る |
 | 製品が見つからない、確認が 3 秒で終わらない | 接続元の拒否 | なし | 登録した製品から動かす |
 
 - 人がターミナルから直接動かした補助プログラムと、シェルが終わって親子関係が切れたコマンドは、製品が親にいないので拒否される。
