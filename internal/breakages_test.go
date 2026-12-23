@@ -433,7 +433,7 @@ var breakages = []breakage{
 		})`, "TestThreeWaysPointToTheSameFile"},
 	{"移したファイルを、元の識別子で見つける", managing, "return w.storage.Place(id, to)", "return errors.Join(w.storage.Place(id, to), w.storage.Record(Missing, file.Body))", "TestMovedFileKeepsItsIdentifier"},
 	{"同じ名前のファイルが複数あれば、選ばない", pointing, "	case 1:\n", "	default:\n", "TestUnresolvedTargetsChangeNothing"},
-	{"置き先のないファイルを、名前だけで選ばない", pointing, "names = append(names, project)", "if project != \"\" {\n			names = append(names, project)\n		}", "TestUnresolvedTargetsChangeNothing"},
+	{"置き先のないファイルを、名前だけで選ばない", pointing, "if !placed {", "if !placed && file.Name == \"\" {", "TestUnresolvedTargetsChangeNothing"},
 	{"ない識別子を断る", pointing, "	file, err := w.file(id)\n	return file.ID, err", "	return id, nil", "TestUnresolvedTargetsChangeNothing"},
 	{"開いているファイルがなければ断る", pointing, "return \"\", session.ErrNotOpen", "_ = session.ErrNotOpen\n		return \"\", nil", "TestUnresolvedTargetsChangeNothing"},
 	{"対象が決まらなければ、次にすることを示す", agents, "howToPoint+askToOpen", "howToPoint", "TestUnresolvedTargetsChangeNothing"},

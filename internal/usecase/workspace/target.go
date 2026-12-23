@@ -32,7 +32,10 @@ func (w *Workspace) FileAt(path []string) (document.FileID, error) {
 	}
 	var found []document.FileID
 	for _, file := range index.Files {
-		folder := folders[file.Folder]
+		folder, placed := folders[file.Folder]
+		if !placed {
+			continue
+		}
 		project := projects[folder.Project]
 		names := []string{file.Name}
 		for ; folder.ID != ""; folder = folders[folder.Parent] {
