@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sync"
 
-	"aigaki/internal/document"
+	"aigaki/internal/domain/document"
 )
 
 var (
@@ -22,8 +22,8 @@ type Snapshot struct {
 }
 
 type Change struct {
-	FileID   document.FileID `json:"fileId"`
-	Revision int             `json:"revision"`
+	FileID   document.FileID
+	Revision int
 }
 
 type Session struct {

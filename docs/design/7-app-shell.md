@@ -38,16 +38,17 @@ sequenceDiagram
 
 | ステップ | ファイル |
 |---|---|
-| ウィンドウの作成、二重起動の防止 | `cmd/app/main.go` |
+| 層の組み立て、起動時の文書 | `cmd/app/main.go` |
+| ウィンドウの作成、二重起動の防止 | `internal/infrastructure/wails/app.go` |
 | 画面の切り替え | `frontend/App.tsx` |
 | 1、5、10、11 | `frontend/files/FilesScreen.tsx`、`frontend/editor/EditorScreen.tsx`。どちらも `frontend/sync/useLatest.ts` を通す |
 | 2、3、9、11 の順番と判定 | `frontend/sync/follow.ts` |
 | 2、3、9、11 で呼ぶ Wails の購読と取得 | `frontend/sync/documents.ts` |
 | 失敗を伝える文と「もう一度読み込む」 | `frontend/sync/RefreshFailed.tsx` |
-| 3、4、9 の Go の窓口 | `cmd/app/documents.go` |
-| 7、8 の通知の送信 | `cmd/app/main.go` |
-| 4、6 | `internal/session/session.go` |
-| 画面に渡す文書の型 | `cmd/app/documents.go` |
+| 3、4、9 の Go の窓口。画面に渡す文書と通知の型、イベント名 | `internal/adapter/screen/documents.go` |
+| 7、8 の通知の送信 | `internal/infrastructure/wails/app.go` |
+| 4、6 | `internal/usecase/session/session.go` |
+| 文書の型 | `internal/domain/document/document.go` |
 | 配色「mizu」 | `frontend/theme.css` |
 
 ## 取り直しの規則
@@ -56,7 +57,7 @@ sequenceDiagram
 
 - 取得は同時に 1 件だけにする。応答の順番は入れ替わらない。
 - 取得中に届いた通知は覚えておく。応答より新しい番号があれば、もう一度取得する。
-- `internal/session` は、文書を差し替えてから通知を送る。そのため、通知の番号より古い状態は返らない。通知の順番の守り方は [8-document-changes.md](8-document-changes.md) に書いた。
+- `internal/usecase/session` は、文書を差し替えてから通知を送る。そのため、通知の番号より古い状態は返らない。通知の順番の守り方は [8-document-changes.md](8-document-changes.md) に書いた。
 
 ## 失敗したときの流れ
 
@@ -87,10 +88,31 @@ sequenceDiagram
 
 追従の処理は、React の外の関数 `follow` に置いた。フックの中に置く形と比べると、DOM なしで実際の処理を試せる。
 
-## 境界
+## 層と境界
 
-- `internal/document` と `internal/session` が参照してよいのは、標準ライブラリと、この 2 つのフォルダの下のパッケージだけである。`internal/document/dependencies_test.go` が、タグなしと配布用（`production`）の両方のビルドについて、間接の参照も含めて調べる。
-- Wails を参照するのは `cmd/app` だけである。
+Go 側は、クリーンアーキテクチャーの 4 つの層に分ける。矢印は、参照してよい向きを表す。
+
+```mermaid
+flowchart LR
+    組み立て["cmd/app<br>組み立て"] --> 外側["infrastructure<br>Wails の通知とウィンドウ"]
+    外側 --> 変換["adapter<br>画面に見せる形への変換"]
+    変換 --> 手順["usecase<br>編集の状態と通知の差し込み口"]
+    手順 --> 文書["domain<br>文書とそのルール"]
+```
+
+| 層 | 参照してよいもの |
+|---|---|
+| `internal/domain` | 標準ライブラリ |
+| `internal/usecase` | 標準ライブラリ、`domain` |
+| `internal/adapter` | 標準ライブラリ、`domain`、`usecase` |
+| `internal/infrastructure` | 標準ライブラリ、Wails などの外部のライブラリ、内側の 3 つの層 |
+| `cmd/app` | すべて |
+
+- 層を先に分け、その下にパッケージを置く。フォルダを見れば、参照してよい相手が決まる。
+- `infrastructure` から `adapter` を参照する。Wails には、画面に渡す型と窓口をそのまま登録するからである。逆向きにすると、画面に見せる形が Wails に依存する。
+- `usecase` は、通知を送る関数を `session.New` の引数で受け取る。実際に送る `infrastructure` の関数は、`cmd/app` が渡す。
+- `internal/dependencies_test.go` が、上の表のうち `internal/` の 4 行を、タグなしと配布用（`production`）の両方のビルドで調べる。どの層のパッケージも同じ表で調べるので、間接の参照も見つかる。`internal/` に表にないフォルダができたときも失敗する。
+- 画面側で Wails（`@wailsio/runtime` と、生成された `bindings`）を import してよいのは、`frontend/sync/documents.ts` だけである。`frontend/sync/wails-imports.test.ts` が調べる。Wails のプラグインを使う `frontend/vite.config.ts` は対象外にする。
 - ウィンドウの標準のボタンは、画面案と同じく上の帯の中に置く。Wails の `MacTitleBarHiddenInset` は帯の上に透明なツールバーを重ねる。戻るボタンの位置の当たり先がツールバーになるので使わず、`MacTitleBarHidden` を使う。
 - 最後のウィンドウを閉じると、アプリも終了する。
 - 画面のファイルは `frontend/embed.go` で実行ファイルに入れる。外部の URL は読まない。

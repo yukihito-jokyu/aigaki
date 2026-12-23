@@ -4,7 +4,7 @@ import (
 	"maps"
 	"testing"
 
-	"aigaki/internal/document"
+	"aigaki/internal/domain/document"
 )
 
 func frame(name string) document.Attributes {

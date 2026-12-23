@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"aigaki/internal/document"
-	"aigaki/internal/session"
+	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/session"
 )
 
 func named(name string) document.Attributes {

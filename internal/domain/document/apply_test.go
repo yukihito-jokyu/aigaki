@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"aigaki/internal/document"
+	"aigaki/internal/domain/document"
 )
 
 func rename(contents document.Contents, id document.ElementID, name string) document.UpdateElement {

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"aigaki/internal/document"
-	"aigaki/internal/session"
+	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/session"
 )
 
 type version struct {

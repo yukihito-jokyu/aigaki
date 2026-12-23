@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"testing"
 
-	"aigaki/internal/document"
-	"aigaki/internal/session"
+	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/session"
 )
 
 func BenchmarkThousandElements(b *testing.B) {
