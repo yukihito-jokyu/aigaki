@@ -333,6 +333,10 @@ var breakages = []breakage{
 	{"保存できていない番号があれば、保存済みと出さない", saveLabels, "saved === revision && saved === shown", "saved === shown", "文書か保存の状態のどちらかが古いままでも、保存済みと出さない"},
 	{"見た失敗は、もう一度知らせない", saveLabels, "alert > seen", "alert > 0", "知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ"},
 	{"複数の失敗は、古い順に知らせる", saveLabels, ".sort((a, b) => a.alert - b.alert)", "", "知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ"},
+	{"終了を選んでいなければ、保存せずに終了を出さない", saveLabels, "quit > returned ?", "quit >= returned ?", "保存せずに終了は、終了を選んで失敗したときだけ、失うファイルをすべて挙げて出す"},
+	{"編集に戻った後は、もう一度終了を選ぶまで、保存せずに終了を出さない", saveLabels, "quit > returned ?", "quit > 0 ?", "保存せずに終了は、終了を選んで失敗したときだけ、失うファイルをすべて挙げて出す"},
+	{"保存せずに終了で失うファイルを、すべて挙げる", saveLabels, "files.filter(({ alert }) => alert > 0)", "files.filter(({ alert }) => alert > 0).slice(0, 1)", "保存せずに終了は、終了を選んで失敗したときだけ、失うファイルをすべて挙げて出す"},
+	{"保存できているファイルを、失うと書かない", saveLabels, "files.filter(({ alert }) => alert > 0)", "files", "保存せずに終了は、終了を選んで失敗したときだけ、失うファイルをすべて挙げて出す"},
 
 	{"通知の番号が今の表示より新しければ取り直す", follow, "revision > shown", "revision === shown + 1", "通知を 1 件落としても、次の通知で最新に戻る"},
 	{"古い通知と重複した通知では取り直さない", follow, "revision > shown", "true", "順番が入れ替わった通知と重複した通知では、取り直さず、古い内容に戻らない"},

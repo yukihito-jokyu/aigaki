@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { SaveAs, SaveFailed } from "./files/SaveDialogs.tsx";
-import { allSaves, onCommand, save, saveAs } from "./sync/documents.ts";
-import { nextFailure, type Save } from "./sync/saves.ts";
+import { allSaves, onCommand, quitWithoutSaving, save, saveAs } from "./sync/documents.ts";
+import { lostByQuitting, nextFailure, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 type Screen = { name: "files" } | { name: "editor"; fileId: string };
@@ -13,10 +13,12 @@ const ignore = () => {};
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
   const [seen, setSeen] = useState(0);
+  const [returned, setReturned] = useState(0);
   const [copying, setCopying] = useState<Save>();
   const latest = useLatest(allSaves);
   const files = (latest.status === "ready" && latest.value.files) || [];
   const failure = nextFailure(files, seen);
+  const lost = failure ? lostByQuitting(files, failure, returned) : [];
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
 
@@ -57,6 +59,7 @@ export function App() {
           <SaveFailed
             key={failure.alert}
             name={failure.document.name}
+            lost={lost.map(({ document }) => document.name)}
             onRetry={() => {
               setSeen(failure.alert);
               save(failure.document.id).catch(ignore);
@@ -64,8 +67,10 @@ export function App() {
             onSaveAs={() => setCopying(failure)}
             onReturn={() => {
               setSeen(failure.alert);
+              setReturned(failure.alert);
               edit(failure.document.id);
             }}
+            onQuit={() => quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
           />
         )
       )}

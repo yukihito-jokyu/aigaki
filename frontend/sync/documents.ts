@@ -1,4 +1,4 @@
-import { Events } from "@wailsio/runtime";
+import { Application, Events } from "@wailsio/runtime";
 import { Documents, type Saves, type Snapshot } from "../bindings/aigaki/internal/adapter/screen";
 import { CommandChosen, DocumentChanged } from "../bindings/events";
 import type { Source } from "./follow.ts";
@@ -28,3 +28,8 @@ export const allSaves: Source<Saves> = {
 export const onCommand = (run: (command: string) => void) => Events.On(CommandChosen, ({ data }) => run(data));
 
 export const { Save: save, SaveAs: saveAs, Undo: undo, Redo: redo } = Documents;
+
+export const quitWithoutSaving = async (lost: string[]) => {
+  await Documents.Discard(lost);
+  await Application.Quit();
+};
