@@ -24,6 +24,9 @@ button {
 }
 
 .titlebar {
+  position: sticky;
+  top: 0;
+  flex: none;
   height: 28px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
