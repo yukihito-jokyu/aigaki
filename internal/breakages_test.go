@@ -236,6 +236,7 @@ var breakages = []breakage{
 	{"本体だけがあるファイルも一覧に出す", managing, "if file.State != Present || ", "if indexed && file.State != Present || indexed && ", "TestStartFollowsTheBodies"},
 	{"本体がないファイルを一覧に出さない", managing, ", w.storage.Record(Missing, gone...))", ")", "TestStartFollowsTheBodies"},
 	{"本体が壊れても、一覧の名前を残す", managing, "if body.Unreadable && indexed && file.State != Pending {", "if false && indexed {", "TestStartFollowsTheBodies"},
+	{"名前を読める本体は、開けなくても、本体の名前で一覧に出す", appFolder, "		body, err := f.summarize(id)\n", "		body, err := f.summarize(id)\n		if err == nil {\n			_, err = f.Load(id)\n		}\n", "TestStartFollowsTheBodies"},
 	{"本体の中の識別子が違えば、その本体を読めないものとして扱う", appFolder, "summary.ID != id", "summary.ID == \"\"", "TestStartFollowsTheBodies"},
 	{"アプリが作った名前でないファイルを一覧に出さない", appFolder, "!found || !document.IsGenerated(id)", "!found", "TestStartFollowsTheBodies"},
 	{"本体がなくなっても、置き先を覚えておく", managing, "			gone = append(gone, file.Body)\n", "			gone = append(gone, file.Body)\n			w.storage.Place(file.ID, \"\")\n", "TestReturnedBodyGoesBackToItsFolder"},

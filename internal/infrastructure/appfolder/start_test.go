@@ -1,6 +1,7 @@
 package appfolder_test
 
 import (
+	"archive/zip"
 	"bufio"
 	"bytes"
 	"fmt"
@@ -68,6 +69,16 @@ func TestStartFollowsTheBodies(t *testing.T) {
 			}},
 		{"本体が壊れている", func(t *testing.T, a app) { damage(t, a.body(outsideID), func(b []byte) []byte { return b[:200] }) },
 			func(f workspace.File) []workspace.File { return []workspace.File{f} }},
+		{"本体のページがなく、開けないが、名前は読める", func(t *testing.T, a app) {
+			write(t, a.body(outsideID), design(outsideID, "新しい"), 9)
+			damage(t, a.body(outsideID), func(b []byte) []byte { return withoutPages(t, b) })
+			if _, err := a.storage.Load(outsideID); err == nil {
+				t.Fatal("本体が壊れていない")
+			}
+		}, func(f workspace.File) []workspace.File {
+			f.Name, f.Revision = "新しい", 9
+			return []workspace.File{f}
+		}},
 		{"壊れた本体だけがある", func(t *testing.T, a app) { check(t, os.WriteFile(a.body(unknown), []byte("ZIP ではない"), 0o600)) },
 			func(f workspace.File) []workspace.File {
 				return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: string(unknown)}, State: workspace.Present}}
@@ -108,6 +119,19 @@ func TestStartFollowsTheBodies(t *testing.T) {
 			}
 		})
 	}
+}
+
+func withoutPages(t *testing.T, body []byte) []byte {
+	t.Helper()
+	var to bytes.Buffer
+	w := zip.NewWriter(&to)
+	for _, f := range must[*zip.Reader](t)(zip.NewReader(bytes.NewReader(body), int64(len(body)))).File {
+		if !strings.HasPrefix(f.Name, "pages/") {
+			check(t, w.Copy(f))
+		}
+	}
+	check(t, w.Close())
+	return to.Bytes()
 }
 
 func TestReturnedBodyGoesBackToItsFolder(t *testing.T) {

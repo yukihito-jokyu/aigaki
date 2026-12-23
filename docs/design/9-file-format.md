@@ -50,10 +50,11 @@ sequenceDiagram
 | 12 から 14、16、17 | `internal/infrastructure/designfile/read.go` の `Read` |
 | 2、14、16 の JSON の形と変換 | `internal/infrastructure/designfile/format.go` |
 | 画像を 1 枚読む | `internal/infrastructure/designfile/read.go` の `ReadImage` |
+| 1 回だけ開き、文書と画像を同じ版から読む | `internal/infrastructure/designfile/read.go` の `Open` |
 | 15 | `internal/domain/document/check.go`、`internal/domain/document/text.go` |
 | 18 | `internal/usecase/session/session.go` の `Open` |
 
-`Read` と `Write` を呼ぶ順番は、[workspace.md](workspace.md) に書いた。
+`Read`、`Open`、`Write` を呼ぶ順番は、[workspace.md](workspace.md) に書いた。
 
 ## ZIP の中身
 
