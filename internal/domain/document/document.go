@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"reflect"
+	"regexp"
 )
 
 type (
@@ -17,6 +18,12 @@ type (
 
 func NewID[T ~string]() T {
 	return T(rand.Text())
+}
+
+var generated = regexp.MustCompile(`^[A-Z2-7]{26,64}$`)
+
+func IsGenerated(id FileID) bool {
+	return generated.MatchString(string(id))
 }
 
 type Contents struct {

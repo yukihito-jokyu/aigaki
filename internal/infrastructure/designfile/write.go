@@ -55,7 +55,7 @@ func Write(path string, version session.Snapshot, original func(document.AssetID
 
 	name := sha256.Sum256([]byte(filepath.Base(path)))
 	folder, prefix := filepath.Dir(path), fmt.Sprintf(".aigaki-%x.tmp-", name[:16])
-	if err := removeUnfinished(folder, prefix); err != nil {
+	if err := removeUnfinished(folder, prefix, random); err != nil {
 		return err
 	}
 	permissions := fs.FileMode(0o666)
@@ -133,22 +133,33 @@ func stillThere(path string, opened fs.FileInfo) error {
 	return err
 }
 
-var random = regexp.MustCompile(`^[0-9a-f]{16}$`)
+var (
+	random     = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	unfinished = regexp.MustCompile(`^\.aigaki-[0-9a-f]{32}\.tmp-[0-9a-f]{16}$`)
+)
 
-func removeUnfinished(folder, prefix string) error {
+func RemoveUnfinished(folder string) error {
+	return removeUnfinished(folder, "", unfinished)
+}
+
+func removeUnfinished(folder, prefix string, rest *regexp.Regexp) error {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return err
 	}
 	for _, entry := range entries {
 		suffix, found := strings.CutPrefix(entry.Name(), prefix)
-		if found && random.MatchString(suffix) && entry.Type().IsRegular() {
+		if found && rest.MatchString(suffix) && entry.Type().IsRegular() {
 			if err := os.Remove(filepath.Join(folder, entry.Name())); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+func SetAside(path string) error {
+	return os.Rename(path, fmt.Sprintf("%s.broken-%016x", path, rand.Uint64()))
 }
 
 func (a archive) put(to *zip.Writer, item item, savedAt time.Time, original func(document.AssetID) (io.ReadCloser, error)) error {

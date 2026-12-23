@@ -17,34 +17,31 @@ button {
   cursor: pointer;
 }
 
-.screen {
+.window {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
-.bar {
-  min-height: 56px;
+.titlebar {
+  height: 28px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  --wails-draggable: drag;
+}
+
+.header {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 16px 8px 80px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   user-select: none;
   -webkit-user-select: none;
-  --wails-draggable: drag;
 }
 
-.bar:empty {
-  min-height: 48px;
-}
-
-.bar button {
-  --wails-draggable: no-drag;
-}
-
-.bar h1 {
+.header h1 {
   margin: 0;
   font: inherit;
   font-weight: 700;

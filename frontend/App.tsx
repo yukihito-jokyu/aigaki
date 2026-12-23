@@ -7,10 +7,14 @@ type Screen = { name: "files" } | { name: "editor"; fileId: string };
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
 
-  switch (screen.name) {
-    case "files":
-      return <FilesScreen onOpen={(fileId) => setScreen({ name: "editor", fileId })} />;
-    case "editor":
-      return <EditorScreen key={screen.fileId} fileId={screen.fileId} onBack={() => setScreen({ name: "files" })} />;
-  }
+  return (
+    <div className="window">
+      <div className="titlebar" />
+      {screen.name === "files" ? (
+        <FilesScreen onOpen={(fileId) => setScreen({ name: "editor", fileId })} />
+      ) : (
+        <EditorScreen key={screen.fileId} fileId={screen.fileId} onBack={() => setScreen({ name: "files" })} />
+      )}
+    </div>
+  );
 }
