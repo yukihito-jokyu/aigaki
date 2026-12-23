@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { destinations, savedLabel } from "./library.ts";
+import { destinations, importFailure, openFailure, savedLabel } from "./library.ts";
 
 const folder = (id: string, depth = 0) => ({ id, name: id, depth });
 const file = (folder: string) => ({ id: "file", name: "商品画面", folder, revision: 0, savedAt: 0 });
@@ -27,4 +27,17 @@ test("更新日時は、今日なら時刻、昨日なら「昨日」、それ�
   assert.equal(label(2026, 11, 31, 23, 59), "昨日");
   assert.equal(label(2026, 11, 30, 23, 59), "2026年12月30日");
   assert.equal(savedLabel(new Date(2027, 2, 4, 9, 0).getTime(), new Date(2027, 2, 6, 9, 0)), "3月4日");
+});
+
+const failure = (cause: string) => new Error("", { cause });
+
+test("開けない理由を、読む権限がないときと、そのほかに分けて書く", () => {
+  assert.equal(openFailure(failure("permission")), "ファイルを読む権限がありません。");
+  assert.equal(openFailure(failure("unknown")), "ファイルが壊れているか、対応していない形式です。");
+});
+
+test("取り込めない理由を、権限がないとき、空きがないとき、そのほかに分けて書く", () => {
+  assert.equal(importFailure(failure("permission")), "ファイルを読む権限か、保存先を使う権限がありません。");
+  assert.equal(importFailure(failure("space")), "Macの空き容量が足りません。");
+  assert.equal(importFailure(failure("unknown")), "ファイルが壊れているか、対応していない形式です。");
 });

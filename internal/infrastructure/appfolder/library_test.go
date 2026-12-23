@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"syscall"
 	"testing"
 
@@ -136,4 +137,40 @@ func TestRenamingFailsOnlyWhenTheNameIsNotTaken(t *testing.T) {
 		t.Errorf("開いているファイルの名前を変えて保存できなかった状態 = %+v, want 名前が変わり、保存失敗を知らせる", now)
 	}
 	refuses(t, "空白だけの名前", documents.RenameFile(id, " "), workspace.ErrName)
+}
+
+func TestScreenReceivesWhyAFileCannotBeUsed(t *testing.T) {
+	full := &failing{}
+	a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { full.Folder = f; return full })
+	signup, _ := a.folders(t)
+	id := must[document.FileID](t)(a.CreateFile(signup, "一覧のファイル"))
+	source := outside(t, outsideID)
+	documents := a.screen()
+	open := func() error { return documents.OpenFile(id) }
+	bringIn := func() error { return documents.ImportFile(source, signup) }
+	for _, c := range []struct {
+		name, want string
+		block      func()
+		run        func() error
+	}{
+		{"読む権限のないファイルを開く", "permission", func() { check(t, os.Chmod(a.body(id), 0)) }, open},
+		{"壊れたファイルを開く", "unknown", func() {
+			check(t, os.Chmod(a.body(id), 0o600))
+			check(t, os.WriteFile(a.body(id), []byte("ZIP ではない"), 0o600))
+		}, open},
+		{"空きがないときに取り込む", "space", func() { full.err = syscall.ENOSPC }, bringIn},
+		{"読む権限のないファイルを取り込む", "permission", func() { full.err = nil; check(t, os.Chmod(source, 0)) }, bringIn},
+		{"壊れたファイルを取り込む", "unknown", func() {
+			check(t, os.Chmod(source, 0o600))
+			check(t, os.WriteFile(source, []byte("ZIP ではない"), 0o600))
+		}, bringIn},
+	} {
+		c.block()
+		err := c.run()
+		if err == nil {
+			t.Errorf("%s処理が成功した", c.name)
+		} else if got := string(screen.MarshalError(err)); got != strconv.Quote(c.want) {
+			t.Errorf("%sときの理由 = %s, want %q", c.name, got, c.want)
+		}
+	}
 }
