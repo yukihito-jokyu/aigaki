@@ -64,11 +64,12 @@ cgo では、libwebp に未知のメモリの誤りがあると、アプリ本�
 | 背景ぼかし | 背面をぼかした 2 倍の画像を、輪郭で切って重ねる。画像に透明な部分があれば、下の図形をその輪郭で切り抜いてから置く |
 | 影、レイヤーぼかし | 輪郭のパスに `feGaussianBlur` を掛ける。外側の影は、輪郭の外側だけを残す |
 | 乗算、スクリーン、オーバーレイ | `mix-blend-mode` |
-| 文字 | `Paragraph.getShapedLines()` の字形番号と位置を Go に渡し、`CTFontCreatePathForGlyph` で輪郭にする。書体は、CanvasKit と同じデータを使う |
+| 文字（提案。#42 で人が決める） | `Paragraph.getShapedLines()` の字形番号と位置を Go に渡し、`CTFontCreatePathForGlyph` で輪郭にする。書体は、CanvasKit と同じデータを使う |
 
 - `Path.toSVGString()` は塗りの規則を含まない。`getFillType()` が `evenodd` なら、`fill-rule` と `clip-rule` を付ける。
 - 影とぼかしの `filter` には `color-interpolation-filters="sRGB"` を付ける。
-- `conic-gradient`、`<use>` と `feGaussianBlur` による背景ぼかし、`<text>` は使わない。順に、表示しないアプリがある、フレームの端の色が変わる、書体がない Mac で字形が変わる、という問題がある。
+- 円錐状に `conic-gradient` は使わない。表示しないアプリがある。
+- 背景ぼかしに `<use>` と `feGaussianBlur` は使わない。フレームの端の色が変わる。
 
 ## 失敗したとき
 
@@ -87,7 +88,7 @@ cgo では、libwebp に未知のメモリの誤りがあると、アプリ本�
 
 - WebP を可逆にするか、品質を選ばせるか（既定は可逆）。JPEG の品質と、背景色の初期値（品質 90、白）（#41）。
 - SVG の見た目を保証する表示側（WebKit と Chrome）（#42）。`NSImage` で開くアプリでは、影、ぼかし、乗算、背景ぼかしの下の切り抜きが効かない。保証するなら、それらも画像にする。
-- SVG の文字を輪郭にし、文字としての編集を保証しないこと（する）（#42）。
+- SVG の文字を輪郭にするか、`<text>` で出すか（輪郭にする）（#42）。輪郭は、文字として選択や編集ができない。`<text>` は、同じ書体がない Mac で字形が変わる。
 - SVG で画像にした要素を、書き出しのときに知らせるか（要素名を示す）（#42）。
 - SVG に埋め込む写真の大きさ（書き出しの寸法に合わせて縮小する）（#42）。base64 が 12.3 MB の画像を含む SVG は、`NSImage` と librsvg で開けなかった。
 - PDF の寸法と画素の細かさ（フレームの 1 px を 1 pt とし、2 倍の画素を置く）（#43）。
