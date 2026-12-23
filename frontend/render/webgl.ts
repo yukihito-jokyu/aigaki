@@ -28,7 +28,10 @@ export function createScreen(CK: CanvasKit, canvas: HTMLCanvasElement) {
 
   return {
     draw({ width, height }: { width: number; height: number }, paint: (canvas: Canvas) => void): boolean {
-      const surface = prepare(width, height);
+      let surface: Surface | null = null;
+      try {
+        surface = prepare(width, height);
+      } catch {}
       if (!surface) {
         release();
         return false;
