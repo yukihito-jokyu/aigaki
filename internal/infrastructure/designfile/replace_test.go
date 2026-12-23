@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"aigaki/internal/domain/document"
@@ -112,6 +113,61 @@ func TestSavingKeepsPermissionsAndAttributes(t *testing.T) {
 		}
 	}
 	holds(t, path, version, originals)
+}
+
+func group(t *testing.T, path string) int {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(info.Sys().(*syscall.Stat_t).Gid)
+}
+
+func TestSavingKeepsTheGroup(t *testing.T) {
+	version, originals := named(t, "前", 1)
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, version, originals)
+	groups, err := os.Getgroups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(groups, func(id int) bool { return id != group(t, path) })
+	if i < 0 {
+		t.Fatalf("フォルダと違うグループに属していない: %v", groups)
+	}
+	if err := errors.Join(os.Chown(path, -1, groups[i]), os.Chmod(path, 0o660)); err != nil {
+		t.Fatal(err)
+	}
+	version.Revision++
+	write(t, path, version, nil)
+	if gid, got := group(t, path), permissions(t, path); gid != groups[i] || got != 0o660 {
+		t.Errorf("保存の後のグループ = %d、権限 = %o, want %d、660", gid, got, groups[i])
+	}
+	holds(t, path, version, originals)
+}
+
+func TestAnotherGroupGainsNoAccess(t *testing.T) {
+	// macOS の /tmp は、利用者が属さない wheel グループのフォルダで、中に作ったファイルもそのグループになる。
+	t.Setenv("TMPDIR", "/tmp")
+	for before, want := range map[os.FileMode]os.FileMode{0o660: 0o600, 0o640: 0o600, 0o644: 0o644, 0o664: 0o644, 0o666: 0o666} {
+		version, originals := named(t, "前", 1)
+		folder := t.TempDir()
+		path := filepath.Join(folder, "file.aigaki")
+		write(t, path, version, originals)
+		if err := errors.Join(os.Chmod(path, before), os.Chown(folder, -1, os.Getgid())); err != nil {
+			t.Fatal(err)
+		}
+		if group(t, path) == os.Getgid() {
+			t.Fatal("本体が、利用者の属さないグループになっていない")
+		}
+		version.Revision++
+		write(t, path, version, nil)
+		if gid, got := group(t, path), permissions(t, path); gid != os.Getgid() || got != want {
+			t.Errorf("権限 %o の本体を保存した後のグループ = %d、権限 = %o, want %d、%o", before, gid, got, os.Getgid(), want)
+		}
+		holds(t, path, version, originals)
+	}
 }
 
 func leaveUnfinished(t *testing.T, path string) string {

@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"aigaki/internal/domain/document"
@@ -90,7 +91,11 @@ func Write(path string, version session.Snapshot, original func(document.AssetID
 		return errors.New("書いた内容が、保存する文書と違います")
 	}
 	if opened != nil {
-		if err := errors.Join(copyAttributes(body, temporary), temporary.Chmod(opened.Mode().Perm())); err != nil {
+		permissions := opened.Mode().Perm()
+		if err := temporary.Chown(-1, int(opened.Sys().(*syscall.Stat_t).Gid)); err != nil {
+			permissions = permissions&^0o070 | permissions&0o007<<3
+		}
+		if err := errors.Join(copyAttributes(body, temporary), temporary.Chmod(permissions)); err != nil {
 			return err
 		}
 	}
