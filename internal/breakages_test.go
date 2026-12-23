@@ -55,7 +55,7 @@ var breakages = []breakage{
 	{"変わっていない行は前の版と同じ", patch, "			after[id] = row\n", "", "TestUnchangedRowsKeepTheirPointers"},
 
 	{"変更は、対象のファイルの番号を進める", files, "Snapshot{next, file.Revision + 1}", "Snapshot{next, file.Revision}", "TestApplyAdvancesOnlyTheChangedFile"},
-	{"変更は、ほかのファイルの番号を進めない", files, "		file.Snapshot = Snapshot{next, file.Revision + 1}\n", "		file.Document = next\n		for _, open := range s.files {\n			open.Revision++\n		}\n", "TestApplyAdvancesOnlyTheChangedFile"},
+	{"変更は、ほかのファイルの番号を進めない", files, "		edited.Snapshot = Snapshot{next, file.Revision + 1}\n", "		for _, open := range s.files {\n			open.Revision++\n		}\n		edited.Snapshot = Snapshot{next, file.Revision}\n", "TestApplyAdvancesOnlyTheChangedFile"},
 	{"古い番号の変更を拒む", files, "base != file.Revision", "base > file.Revision", "TestFailuresChangeNothing"},
 	{"先の番号の変更を拒む", files, "base != file.Revision", "base < file.Revision", "TestFailuresChangeNothing"},
 	{"競合した変更は、移動も反映しない", files, "	return s.commit(id, base, func(f *file) (document.Document, bool, error) {\n		next, patch, err", `	s.mu.Lock()
@@ -72,11 +72,11 @@ var breakages = []breakage{
 	return s.commit(id, base, func(f *file) (document.Document, bool, error) {
 		next, patch, err`, "TestFailuresChangeNothing"},
 	{"取り消した変更をやり直せる", files, "	*to = append(*to, patch)\n", "", "TestCreateUpdateAndDeleteAreUndoneAndRedone"},
-	{"取り消しでも番号は進む", files, "		return f.step(&f.undo, &f.redo", "		f.Revision -= 2\n		return f.step(&f.undo, &f.redo", "TestCreateUpdateAndDeleteAreUndoneAndRedone"},
+	{"取り消しでも番号は進む", files, "		edited.Snapshot = Snapshot{next, file.Revision + 1}\n", "		edited.Snapshot = Snapshot{next, file.Revision + 1}\n		if len(edited.redo) > len(file.redo) {\n			edited.Revision = file.Revision\n		}\n", "TestCreateUpdateAndDeleteAreUndoneAndRedone"},
 	{"一括の変更は 1 回で取り消せる", files, "next, patch, err := f.Document.Apply(operations...)", "for _, operation := range operations[:max(len(operations)-1, 0)] {\n			next, patch, err := f.Document.Apply(operation)\n			if err != nil {\n				return next, false, err\n			}\n			f.Document = next\n			f.undo = append(f.undo, patch)\n		}\n		next, patch, err := f.Document.Apply(operations[max(len(operations)-1, 0):]...)", "TestBatchIsUndoneAtOnce"},
 	{"新しい変更をすると、やり直しは消える", files, "		f.redo = nil\n", "", "TestNewChangeDiscardsRedo"},
 	{"中身が変わらない変更では、番号は動かない", files, "patch.Empty() {\n			return next, false, err", "patch.Empty() {\n			return next, err == nil, err", "TestChangeWithoutEffectLeavesHistoryAlone"},
-	{"中身が変わらない変更では、履歴は動かない", files, "patch.Empty() {\n", "patch.Empty() {\n			f.redo = nil\n", "TestChangeWithoutEffectLeavesHistoryAlone"},
+	{"中身が変わらない変更では、履歴は動かない", files, "	if changed {\n", "	if !changed {\n		file.redo = nil\n	}\n	if changed {\n", "TestChangeWithoutEffectLeavesHistoryAlone"},
 	{"開いているファイルをもう一度開いても、履歴は消えない", files, "	if _, err := s.find(doc.ID()); err == nil {\n", "	if open, err := s.find(doc.ID()); err == nil {\n		open.undo, open.redo = nil, nil\n", "TestHistoryLastsUntilTheFileIsClosed"},
 	{"閉じる前の番号の変更は、開き直した後に通らない", files, "	s.unissued[id] = closing.Revision + 1\n", "", "TestChangesMadeBeforeClosingAreRefusedAfterReopening"},
 	{"編集せずに閉じても、開き直すと別の番号になる", files, "closing.Revision + 1", "closing.Revision", "TestReplacedFileOpensWithAnotherRevision"},
@@ -103,7 +103,7 @@ var breakages = []breakage{
 		s.send(next)
 		s.unissued["2 番を送った"] = 1
 `, "TestConcurrentChangesAreAppliedInOrder"},
-	{"同時に変更しても、変更は失われない", files, "	next, changed, err := change(file)\n", `	next, changed, err := change(file)
+	{"同時に変更しても、変更は失われない", files, "	next, changed, err := change(&edited)\n", `	next, changed, err := change(&edited)
 	for s.unissued["ここまで来た変更"]++; s.unissued["ここまで来た変更"] < 2; {
 		s.mu.Unlock()
 		s.mu.Lock()
