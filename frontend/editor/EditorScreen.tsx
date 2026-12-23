@@ -3,7 +3,7 @@ import { oneFile, onCommand, redo, undo } from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
-import { Canvas } from "./Canvas.tsx";
+import { Canvas } from "./canvas/Canvas.tsx";
 
 const ignore = () => {};
 

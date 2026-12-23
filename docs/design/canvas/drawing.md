@@ -33,8 +33,8 @@ sequenceDiagram
 | 3 | `internal/adapter/screen/contents.go`。画面で受け取る型は `frontend/render/document.ts` |
 | 4 | `frontend/render/scene.ts` |
 | 5、7 | `frontend/render/painter.ts`。WebGL の描画先は `frontend/render/webgl.ts` |
-| 6、9 | `frontend/editor/viewer.ts`。計算は `frontend/editor/view.ts`、記録は `frontend/editor/remembered.ts` |
-| 8、10 | `frontend/editor/stage.ts`。ボタンは `frontend/editor/Canvas.tsx` |
+| 6、9 | `frontend/editor/canvas/viewer.ts`。計算は `frontend/editor/canvas/view.ts`、記録は `frontend/editor/canvas/remembered.ts` |
+| 8、10 | `frontend/editor/canvas/stage.ts`。ボタンは `frontend/editor/canvas/Canvas.tsx` |
 
 7 は、台紙、フレームの層、中の要素の順に描く。SVG を除く書き出しは、台紙を省き、フレーム 1 枚だけを透明な面に描く。SVG は [export.md](../output/export.md) に書く。
 
@@ -65,11 +65,9 @@ sequenceDiagram
 |---|---|
 | canvaskit-wasm 0.42.0 の標準ビルドを使う | 目標の速さに届いた。full ビルドを使わない理由は [export.md](../output/export.md) に書く |
 | 取り込む画像は、渡す前に先頭のバイトを調べ、PNG と JPEG だけを通す | `MakeImageFromEncoded` は中身で形式を見分け、WebP、GIF、BMP、ICO も読む。使わない読み込み処理が、外から来たファイルで動く |
-| 書体も先頭のバイトを調べ、WOFF と WOFF2 を通さない | 中の Brotli に、範囲外へ書き込む脆弱性（CVE-2026-111497）がある |
-| 新しい版が出たら、Skia の `DEPS` で中のライブラリの版と脆弱性を調べて上げる | 中の版はアプリの側で上げられない。npm と Go の脆弱性の検査は、組み込まれた C のライブラリを見つけない。いまの版の[調べた結果](https://github.com/yukihito-jokyu/aigaki/blob/293166428c4c36461eef4b6a2a645b48786704e9/docs/design/4-composite-export.md#同梱するものの既知の脆弱性) |
+| 書体も先頭のバイトを調べ、WOFF と WOFF2 を通さない | 中の Brotli に、範囲外へ書き込む脆弱性がある（[一覧](../../../internal/bundled_libraries_test.go)） |
+| 新しい版が出たら、npm の `gitHead` が指す Skia の `DEPS` で中のライブラリの版を調べ、[一覧](../app.md#同梱する-c-のライブラリ)を書き直して上げる | 中の版はアプリの側で上げられない |
 | 配布の準備で、CanvasKit の中のライブラリと、同梱した書体の著作権表示もそろえる。libjpeg-turbo は「This software is based in part on the work of the Independent JPEG Group」の文を製品の文書に求める | npm の `LICENSE` には Skia の分しかない。書体の `frontend/fonts/LICENSE` は、ビルドしたアプリに入らない |
-
-FreeType には、可変書体で範囲外を読む脆弱性（CVE-2026-50811）が残る。利用者の Mac にある書体だけを読むので、危険は小さいと推論する。
 
 ### 非表示のウィンドウ
 
