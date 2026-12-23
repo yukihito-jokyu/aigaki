@@ -57,7 +57,7 @@ sequenceDiagram
 
 - 取得は同時に 1 件だけにする。応答の順番は入れ替わらない。
 - 取得中に届いた通知は覚えておく。応答より新しい番号があれば、もう一度取得する。
-- `internal/usecase/session` は、文書を差し替えてから通知を送る。そのため、通知の番号より古い状態は返らない。通知の順番の守り方は [8-document-changes.md](8-document-changes.md) に書いた。
+- `internal/usecase/session` は、文書を差し替えてから通知を送る。そのため、通知の番号より古い状態は返らない。通知の順番の守り方は [document.md](document.md) に書いた。
 
 ## 失敗したときの流れ
 
