@@ -29,6 +29,7 @@ const (
 	saving     = "internal/infrastructure/designfile/write.go"
 	reading    = "internal/infrastructure/designfile/read.go"
 	format     = "internal/infrastructure/designfile/format.go"
+	attributes = "internal/infrastructure/designfile/attributes.go"
 	follow     = "frontend/sync/follow.ts"
 )
 
@@ -140,6 +141,10 @@ var breakages = []breakage{
 	{"保存済みの画像は、元データを読まずに本体から写す", saving, "item.json == nil || a.holds(item)", "item.json != nil && a.holds(item)", "TestImagesOutliveTheirOriginals"},
 	{"画像の元データは圧縮しない", saving, "		header.Method = zip.Store\n", "", "TestImagesOutliveTheirOriginals"},
 
+	{"画像の識別子は、フォルダの外を指す名前にならない", format, "imageFolder + url.PathEscape(string(id))", "imageFolder + string(id)", "TestIdentifiersStayInsideTheirFolder"},
+	{"ページの識別子は、フォルダの外を指す名前にならない", format, `"pages/" + url.PathEscape(string(id))`, `"pages/" + string(id)`, "TestIdentifiersStayInsideTheirFolder"},
+	{"画像を 1 枚読むときも、圧縮された画像を展開しない", reading, "	if err := a.checkSizes(); err != nil {\n		return nil, err\n	}\n", "", "TestCompressedImageIsNotUnpacked"},
+
 	{"形式の版は、ほかの項目より先に見て拒む", reading, "format.Version != formatVersion", "format.Version < formatVersion", "TestBrokenFilesAreRefused"},
 	{"同じ名前のファイルが 2 つあれば拒む", reading, "a.files[file.Name] != nil", "false", "TestBrokenFilesAreRefused"},
 	{"画像を除く中身は、合わせて 64 MB を超えたら拒む", reading, "		left -= file.UncompressedSize64\n", "", "TestBrokenFilesAreRefused"},
@@ -169,8 +174,11 @@ var breakages = []breakage{
 	{"新しいファイルの権限は、umask で決まる", saving, "fs.FileMode(0o666)", "fs.FileMode(0o600)", "TestNewFileHasOrdinaryPermissions"},
 	{"本体の権限を引き継ぐ", saving, ", temporary.Chmod(permissions)", "", "TestSavingKeepsPermissionsAndAttributes"},
 	{"本体の拡張属性を引き継ぐ", saving, "copyAttributes(body, temporary), ", "", "TestSavingKeepsPermissionsAndAttributes"},
+	{"本体の拡張属性を写せなければ、保存は失敗する", attributes, "status < 0", "status < -1", "TestSaveFailsWhenAttributesCannotBeKept"},
 	{"本体のグループを引き継ぐ", saving, "temporary.Chown(-1, int(opened.Sys().(*syscall.Stat_t).Gid))", "error(syscall.EPERM)", "TestSavingKeepsTheGroup"},
 	{"グループを引き継げなくても、別のグループに見せない", saving, "			permissions = permissions&^0o070 | permissions&0o007<<3\n", "", "TestAnotherGroupGainsNoAccess"},
+	{"書いた変更番号が違えば、本体を置き換えない", saving, "written.Revision != version.Revision", "false", "TestFileChangedBeforeTheCheckIsNotSaved"},
+	{"書いた中身が違えば、本体を置き換えない", saving, "!reflect.DeepEqual(", "false && !reflect.DeepEqual(", "TestFileChangedBeforeTheCheckIsNotSaved"},
 	{"前に書きかけた一時ファイルを、次の保存が消す", saving, "err := os.Remove(filepath.Join(folder, entry.Name()))", "err := error(nil)", "TestOnlyUnfinishedSavesAreRemoved"},
 	{"一時ファイルの名前に完全に合わないファイルは消さない", saving, "random.MatchString(suffix)", `suffix != ""`, "TestOnlyUnfinishedSavesAreRemoved"},
 	{"一時ファイルと同じ形の名前でも、フォルダとリンクは消さない", saving, " && entry.Type().IsRegular()", "", "TestOnlyUnfinishedSavesAreRemoved"},

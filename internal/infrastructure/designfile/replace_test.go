@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 
 	"aigaki/internal/domain/document"
 	"aigaki/internal/infrastructure/designfile"
+	"aigaki/internal/usecase/session"
 )
 
 func TestSavingThroughALinkKeepsTheLink(t *testing.T) {
@@ -167,6 +169,71 @@ func TestAnotherGroupGainsNoAccess(t *testing.T) {
 			t.Errorf("権限 %o の本体を保存した後のグループ = %d、権限 = %o, want %d、%o", before, gid, got, os.Getgid(), want)
 		}
 		holds(t, path, version, originals)
+	}
+}
+
+func TestSaveFailsWhenAttributesCannotBeKept(t *testing.T) {
+	saved, originals := named(t, "前", 1)
+	next, _ := named(t, "後", 2)
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, saved, originals)
+	for _, args := range [][]string{
+		{"xattr", "-w", "aigaki.test", "値", path},
+		{"chmod", "+a", "everyone deny writeextattr,file_inherit", filepath.Dir(path)},
+	} {
+		if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	if err := designfile.Write(path, next, originals.open); !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "拡張属性") {
+		t.Errorf("拡張属性を書けないフォルダでの保存 = %v", err)
+	}
+	holds(t, path, saved, originals)
+	alone(t, path)
+}
+
+func TestFileChangedBeforeTheCheckIsNotSaved(t *testing.T) {
+	saved, originals := named(t, "前", 1)
+	next, _ := named(t, "後", 2)
+	next = withPhoto(t, next)
+	otherRevision, otherContents := next, withPhoto(t, saved)
+	otherRevision.Revision++
+	otherContents.Revision = next.Revision
+	originals["added"] = []byte("追加")
+	// archive/zip は、先頭から数えた位置にも一覧があればそちらを読むので、別の ZIP の一覧の位置をずらす。
+	longer := maps.Clone(originals)
+	longer["added"] = bytes.Repeat(originals["added"], 1<<10)
+	for name, other := range map[string]session.Snapshot{"番号が違う": otherRevision, "中身が違う": otherContents} {
+		t.Run(name, func(t *testing.T) {
+			folder, elsewhere := t.TempDir(), filepath.Join(t.TempDir(), "other.aigaki")
+			path := filepath.Join(folder, "file.aigaki")
+			write(t, path, saved, originals)
+			write(t, elsewhere, other, longer)
+			content, err := os.ReadFile(elsewhere)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = designfile.Write(path, next, func(id document.AssetID) (io.ReadCloser, error) {
+				unfinished, err := filepath.Glob(filepath.Join(folder, ".aigaki-*"))
+				if err != nil || len(unfinished) != 1 {
+					t.Fatalf("書きかけのファイル = %q, %v", unfinished, err)
+				}
+				f, err := os.OpenFile(unfinished[0], os.O_WRONLY, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				// ZIP は末尾の一覧から読むので、後ろに置いた別の ZIP が、このファイルの中身になる。
+				if _, err := f.WriteAt(content, 1<<20); err != nil {
+					t.Fatal(err)
+				}
+				return originals.open(id)
+			})
+			if err == nil || !strings.Contains(err.Error(), "保存する文書と違います") {
+				t.Errorf("一時ファイルを書き換えられた保存 = %v", err)
+			}
+			holds(t, path, saved, originals)
+			alone(t, path)
+		})
 	}
 }
 

@@ -404,6 +404,38 @@ func TestDamagedBytesNeverChangeTheDocument(t *testing.T) {
 	t.Logf("1 バイト変えた %d 個のうち、%d 個を拒み、残りは中身が同じだった", len(whole), refused)
 }
 
+func TestIdentifiersStayInsideTheirFolder(t *testing.T) {
+	const outside = "../../out"
+	contents, originals := sample()
+	contents.Settings.PageOrder = append(contents.Settings.PageOrder, outside)
+	contents.Pages[outside] = document.Page{}
+	contents.Assets[outside] = document.Asset{Type: document.PNG, Width: 1, Height: 1}
+	originals[outside] = []byte("画像")
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	version := snapshot(t, contents, 1)
+	write(t, path, version, originals)
+	holds(t, path, version, originals)
+	var names []string
+	for _, e := range unpack(t, path) {
+		names = append(names, e.header.Name)
+	}
+	for _, want := range []string{"pages/..%2F..%2Fout.json", "assets/..%2F..%2Fout.png"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("%s がない: %q", want, names)
+		}
+	}
+}
+
+func TestCompressedImageIsNotUnpacked(t *testing.T) {
+	contents, originals := sample()
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 1), originals)
+	pack(t, path, with("assets/png.png", originals["png"])(without("assets/png.png")(unpack(t, path))))
+	if content, err := designfile.ReadImage(path, "png", document.PNG); err == nil || !strings.Contains(err.Error(), "圧縮されています") {
+		t.Errorf("圧縮された画像の読み込み = %d バイト, %v", len(content), err)
+	}
+}
+
 func corruptZeroCRC(t *testing.T, path string) {
 	t.Helper()
 	var packed bytes.Buffer
