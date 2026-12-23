@@ -1,8 +1,196 @@
 package document
 
-type FileID string
+import "crypto/rand"
+
+type (
+	FileID      string
+	PageID      string
+	ElementID   string
+	ComponentID string
+	VariableID  string
+	AssetID     string
+)
+
+func NewID[T ~string]() T {
+	return T(rand.Text())
+}
+
+type Contents struct {
+	ID         FileID
+	Settings   Settings
+	Pages      map[PageID]Page
+	Elements   map[ElementID]Element
+	Components map[ComponentID]Component
+	Colors     map[VariableID]Variable[Color]
+	Numbers    map[VariableID]Variable[float64]
+	Assets     map[AssetID]Asset
+}
+
+type Settings struct {
+	Name      string
+	Mode      Mode
+	PageOrder []PageID
+}
+
+type Page struct {
+	Name     string
+	Mode     Mode
+	Children []ElementID
+}
+
+type Element struct {
+	Attributes
+	Children []ElementID
+}
+
+type Attributes struct {
+	Name                string
+	X, Y, Width, Height float64
+	Hidden, Locked      bool
+	Click               Action
+	Content             Content
+}
+
+type Content interface{ content() }
+
+type Frame struct {
+	Mode Mode
+	Fill *Value[Color]
+}
+
+type Group struct{}
+
+type Rectangle struct {
+	Fill         *Value[Color]
+	CornerRadius Value[float64]
+}
+
+type TextRole string
+
+type Text struct {
+	Text     string
+	Role     TextRole
+	Color    Value[Color]
+	FontSize Value[float64]
+}
+
+type Image struct {
+	Asset AssetID
+}
+
+type Instance struct {
+	Component ComponentID
+	Choice    []string
+	Hover     []string
+	Texts     map[TextRole]string
+}
+
+func (Frame) content()     {}
+func (Group) content()     {}
+func (Rectangle) content() {}
+func (Text) content()      {}
+func (Image) content()     {}
+func (Instance) content()  {}
+
+type Component struct {
+	Name     string
+	Axes     []Axis
+	Variants []Variant
+}
+
+type Axis struct {
+	Name    string
+	Options []string
+}
+
+type Variant struct {
+	Choice []string
+	Root   ElementID
+}
+
+type AssetType string
+
+const (
+	PNG  AssetType = "png"
+	JPEG AssetType = "jpeg"
+)
+
+type Asset struct {
+	Type          AssetType
+	Width, Height int
+}
 
 type Document struct {
-	ID   FileID
-	Name string
+	id     FileID
+	tables tables
+	places map[ElementID]Parent
+}
+
+type tables struct {
+	settings   *Settings
+	pages      map[PageID]*Page
+	elements   map[ElementID]*Element
+	components map[ComponentID]*Component
+	colors     map[VariableID]*Variable[Color]
+	numbers    map[VariableID]*Variable[float64]
+	assets     map[AssetID]*Asset
+}
+
+func New(contents Contents) (Document, error) {
+	settings := clone(contents.Settings)
+	t := tables{
+		settings:   &settings,
+		pages:      rows(contents.Pages),
+		elements:   rows(contents.Elements),
+		components: rows(contents.Components),
+		colors:     rows(contents.Colors),
+		numbers:    rows(contents.Numbers),
+		assets:     rows(contents.Assets),
+	}
+	if contents.ID == "" {
+		return Document{}, ErrValue
+	}
+	places, err := check(t)
+	if err != nil {
+		return Document{}, err
+	}
+	return Document{id: contents.ID, tables: t, places: places}, nil
+}
+
+func (d Document) ID() FileID {
+	return d.id
+}
+
+func (d Document) Name() string {
+	return d.tables.settings.Name
+}
+
+func (d Document) Contents() Contents {
+	return Contents{
+		ID:         d.id,
+		Settings:   clone(*d.tables.settings),
+		Pages:      values(d.tables.pages),
+		Elements:   values(d.tables.elements),
+		Components: values(d.tables.components),
+		Colors:     values(d.tables.colors),
+		Numbers:    values(d.tables.numbers),
+		Assets:     values(d.tables.assets),
+	}
+}
+
+func rows[K comparable, V any](values map[K]V) map[K]*V {
+	rows := make(map[K]*V, len(values))
+	for id, value := range values {
+		value = clone(value)
+		rows[id] = &value
+	}
+	return rows
+}
+
+func values[K comparable, V any](rows map[K]*V) map[K]V {
+	values := make(map[K]V, len(rows))
+	for id, row := range rows {
+		values[id] = clone(*row)
+	}
+	return values
 }

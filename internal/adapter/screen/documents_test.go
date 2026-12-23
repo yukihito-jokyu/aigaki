@@ -12,11 +12,24 @@ import (
 
 func TestScreenReceivesDocumentsAndChangesAsJSON(t *testing.T) {
 	var change screen.Change
-	files := session.New(func(c session.Change) { change = screen.Change(c) },
-		document.Document{ID: "a", Name: "A"}, document.Document{ID: "b", Name: "B"})
-	err := files.Commit("b", func(doc document.Document) (document.Document, error) {
-		doc.Name = "B2"
-		return doc, nil
+	files := session.New(func(c session.Change) { change = screen.Change(c) })
+	for _, file := range []struct {
+		id   document.FileID
+		name string
+	}{{"a", "A"}, {"b", "B"}} {
+		_, err := files.Open(document.Contents{
+			ID:       file.id,
+			Settings: document.Settings{Name: file.name, Mode: document.Light, PageOrder: []document.PageID{"page"}},
+			Pages:    map[document.PageID]document.Page{"page": {}},
+		}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := files.Apply("b", 0, document.CreateElement{
+		ID:         "shape",
+		Parent:     document.InPage("page"),
+		Attributes: document.Attributes{Content: document.Rectangle{}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -32,8 +45,8 @@ func TestScreenReceivesDocumentsAndChangesAsJSON(t *testing.T) {
 		value any
 		want  string
 	}{
-		{"List()", documents.List(), `[{"document":{"id":"a","name":"A"},"revision":0},{"document":{"id":"b","name":"B2"},"revision":1}]`},
-		{"Get()", file, `{"document":{"id":"b","name":"B2"},"revision":1}`},
+		{"List()", documents.List(), `[{"document":{"id":"a","name":"A"},"revision":0},{"document":{"id":"b","name":"B"},"revision":1}]`},
+		{"Get()", file, `{"document":{"id":"b","name":"B"},"revision":1}`},
 		{"通知", change, `{"fileId":"b","revision":1}`},
 	} {
 		if got, err := json.Marshal(c.value); err != nil || string(got) != c.want {

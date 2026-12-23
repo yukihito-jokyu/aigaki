@@ -47,5 +47,5 @@ func (d *Documents) Get(id document.FileID) (Snapshot, error) {
 }
 
 func shown(file session.Snapshot) Snapshot {
-	return Snapshot{Document{file.Document.ID, file.Document.Name}, file.Revision}
+	return Snapshot{Document{file.Document.ID(), file.Document.Name()}, file.Revision}
 }
