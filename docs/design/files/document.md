@@ -90,7 +90,7 @@ sequenceDiagram
 
 ### 通知
 
-確定と同じロックの中で通知を列に入れ、ロックを放してから、1 つの goroutine だけが番号の順に送る。受け手は `Get` も `Apply` も呼べる。`Get` は、届いた通知の番号より古い文書を返さない。並行に変更すると、`Apply` は自分の通知が届く前に返ることがある。
+確定と同じロックの中で通知を列に入れ、ロックを放してから、1 つの goroutine だけが番号の順に送る。保存の状態が変わったときと、別名保存で別のファイルに切り替わったときも、同じ列に入れる（[autosave.md](autosave.md)）。受け手は `Get` も `Apply` も呼べる。`Get` は、届いた通知の番号より古い文書を返さない。並行に変更すると、`Apply` は自分の通知が届く前に返ることがある。
 
 ## 失敗したとき
 
@@ -99,6 +99,7 @@ sequenceDiagram
 | 起きること | 返るエラー |
 |---|---|
 | ファイルを開いていない | `session.ErrNotOpen` |
+| 保存していない変更があるファイルを閉じる | `session.ErrUnsaved` |
 | 開いているファイルをもう一度開く | `session.ErrAlreadyOpen`。履歴を消さないため |
 | 開く番号か、変更した後の番号が範囲の外になる | `session.ErrRevision` |
 | 基準の番号が今の番号と違う | `session.ErrRevisionConflict` |
