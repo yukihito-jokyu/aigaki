@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -450,6 +451,26 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 					b.file, b.behavior, b.test, path, b.from, b.to)
 			}
 			t.Fatalf("「%s」を壊した %s で、試験「%s」が判定まで進まなかった。直し方: コンパイルでき、止まらずに終わる書き換えに、internal/breakages_test.go の行を直す\n%s", b.behavior, b.file, b.test, output)
+		})
+	}
+}
+
+func TestPastSaveMistakesExplainTheFix(t *testing.T) {
+	tests := findTests(t)
+	for behavior, fix := range map[string]string{
+		"本体に入っている版を、最後に成功した保存から決めない": "直し方: 本体に入っている版を、最後に成功した保存から決めない。",
+		"CRC が 0 の項目も、中身の CRC を確かめる": "直し方: ZIP の中身は、internal/infrastructure/designfile/read.go の archive.content か archive.copy で読む。",
+	} {
+		t.Run(behavior, func(t *testing.T) {
+			t.Parallel()
+			i := slices.IndexFunc(breakages, func(b breakage) bool { return b.behavior == behavior })
+			if i < 0 {
+				t.Fatalf("breakages に「%s」がない。直し方: 行の説明を変えたなら、この試験も変える", behavior)
+			}
+			b := breakages[i]
+			if output := runGo(t, tests[b.test], b, b.apply(t)); !strings.Contains(output, fix) {
+				t.Errorf("「%s」を壊したときの出力に「%s」がない。直し方: %s が失敗したら、この文を出す\n%s", behavior, fix, b.test, output)
+			}
 		})
 	}
 }

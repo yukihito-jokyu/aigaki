@@ -465,6 +465,11 @@ func TestDamageHiddenByZeroCRCIsFound(t *testing.T) {
 	version := snapshot(t, contents, 7)
 	write(t, path, version, originals)
 	corruptZeroCRC(t, path)
+	defer func() {
+		if t.Failed() {
+			t.Log("直し方: ZIP の中身は、internal/infrastructure/designfile/read.go の archive.content か archive.copy で読む。archive/zip は、データディスクリプタがなく CRC が 0 と書かれた項目の CRC を比べないので、zip.File の Open で最後まで読めても、壊れていないとは言えない。")
+		}
+	}()
 	damaged, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
