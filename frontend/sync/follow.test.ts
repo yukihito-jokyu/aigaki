@@ -33,6 +33,12 @@ function openFile({ changesDuringFirstLoad = false } = {}) {
     },
     revisionOf: (file, fileId) => (fileId === file.id ? file.revision : undefined),
   };
+  const next = () => {
+    const request = waiting.shift();
+    assert.ok(request, "応答を待っている取得がない");
+    return request;
+  };
+  listeners.clear();
   const close = follow(source, (latest) => shown.push(latest));
 
   return {
@@ -41,11 +47,11 @@ function openFile({ changesDuringFirstLoad = false } = {}) {
     read: () => ({ ...server }),
     requests: () => waiting.length,
     respond: async (file: File = { ...server }) => {
-      waiting.shift()!.resolve(file);
+      next().resolve(file);
       await settled();
     },
     fail: async () => {
-      waiting.shift()!.reject(new Error("失敗"));
+      next().reject(new Error("失敗"));
       await settled();
     },
     shown,
