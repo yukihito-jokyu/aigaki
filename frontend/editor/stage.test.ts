@@ -6,8 +6,9 @@ import { createEngine } from "../render/painter.ts";
 import { openStage } from "./stage.ts";
 
 const frames: (() => void)[] = [];
+let canvas: EventTarget;
 const fakes = {
-  document: { createElement: () => new EventTarget() },
+  document: { createElement: () => (canvas = new EventTarget()) },
   getComputedStyle: () => ({ getPropertyValue: () => "#ffffff" }),
   matchMedia: () => new EventTarget(),
   ResizeObserver: class {
@@ -79,6 +80,26 @@ test("描画先を作れなければ、例外を漏らさず、CPU 描画にも�
 
     assert.deepEqual(failures, [true], reason);
   }
+});
+
+test("コンテキストが失われている間は CanvasKit を呼ばず、戻ったら描き直す", () => {
+  const failures: boolean[] = [];
+  let calls = 0;
+  const GetWebGLContext = () => ++calls;
+  const MakeOnScreenGLSurface = (_: unknown, width: number, height: number) => CK.MakeSurface(width, height);
+  const made = withWebGL({ GetWebGLContext, MakeOnScreenGLSurface, deleteContext() {} });
+  const stage = openStage(host, made, { onZoom() {}, onFailure: (failed) => failures.push(failed) });
+  stage.show(snapshot);
+  nextFrame();
+
+  canvas.dispatchEvent(new Event("webglcontextlost"));
+  stage.actualSize();
+  nextFrame();
+  const whileLost = calls;
+  canvas.dispatchEvent(new Event("webglcontextrestored"));
+  nextFrame();
+
+  assert.deepEqual([whileLost, calls, failures], [1, 2, [false, true, false]]);
 });
 
 test("描く要素の一覧を作る途中で例外が出たら、例外を漏らさずに失敗を伝える", () => {
