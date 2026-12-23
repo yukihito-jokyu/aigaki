@@ -135,7 +135,7 @@ func TestSaveAsEditsTheCopyAndKeepsTheOriginal(t *testing.T) {
 					}
 					return b
 				})
-				if _, err := designfile.Read(a.body(id)); err == nil {
+				if _, err := opened(a.body(id), designfile.Read); err == nil {
 					t.Fatal("本体が壊れていない")
 				}
 			}
@@ -292,7 +292,7 @@ func withOtherPhoto(t *testing.T, path string) []byte {
 	copied := filepath.Join(t.TempDir(), "別の版.aigaki")
 	check(t, os.WriteFile(copied, changed, 0o600))
 	read(t, copied)
-	if content := must[[]byte](t)(designfile.ReadImage(copied, "photo", document.PNG)); !bytes.Equal(content, other) {
+	if content := must[[]byte](t)(image(copied, "photo", document.PNG)); !bytes.Equal(content, other) {
 		t.Fatal("別の版の画像が変わっていない")
 	}
 	return changed

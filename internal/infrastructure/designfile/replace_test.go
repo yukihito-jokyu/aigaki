@@ -495,7 +495,7 @@ func TestSavingRepairsBrokenPages(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "file.aigaki")
 			write(t, path, saved, originals)
 			damage(path)
-			if _, err := designfile.Read(path); err == nil {
+			if _, err := opened(path, designfile.Read); err == nil {
 				t.Fatal("壊した本体を読めた")
 			}
 			write(t, path, next, nil)
@@ -553,7 +553,7 @@ func TestBrokenManifestIsNotOverwritten(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := designfile.Read(path); err == nil || !strings.Contains(err.Error(), manifest) {
+			if _, err := opened(path, designfile.Read); err == nil || !strings.Contains(err.Error(), manifest) {
 				t.Errorf("読み込み = %v", err)
 			}
 			if err := designfile.Write(path, next, originals.open); err == nil || !strings.Contains(err.Error(), manifest) {

@@ -130,7 +130,7 @@ var breakages = []breakage{
 	{"開き直せない番号になる変更を拒む", files, "		if edited.Revision >= maxRevision {\n			return Snapshot{}, ErrRevision\n		}\n", "", "TestRevisionsStopWhereFilesCanStillBeOpened"},
 	{"番号の上限で拒んだ変更は、履歴を変えない", files, "			return Snapshot{}, ErrRevision\n", "			file.undo, file.redo = edited.undo, edited.redo\n			return Snapshot{}, ErrRevision\n", "TestRevisionsStopWhereFilesCanStillBeOpened"},
 
-	{"保存して開き直しても、ページの順序は変わらない", reading, "	return read(f)\n", `	version, err := read(f)
+	{"保存して開き直しても、ページの順序は変わらない", reading, "	return from.archive.read()\n", `	version, err := from.archive.read()
 	if err != nil {
 		return version, err
 	}
@@ -213,8 +213,8 @@ var breakages = []breakage{
 	{"別名保存の途中の編集を失わない", files, "closing.Revision != base", "false", "TestEditDuringSaveAsMovesToTheCopy"},
 	{"別名保存の途中で元を閉じても、コピーを開く", managing, " && !errors.Is(err, session.ErrNotOpen)", "", "TestClosingDuringSaveAsOpensTheCopy"},
 	{"別名保存の途中で元を閉じても、未保存の編集はコピーに残る", managing, "			return w.session.Open(contents, 0)\n", "			if open {\n				if current, err = w.storage.Load(id); err != nil {\n					return session.Snapshot{}, err\n				}\n				open = false\n				continue\n			}\n			return w.session.Open(contents, 0)\n", "TestClosingDuringSaveAsOpensTheCopy"},
-	{"取り込みは、文書と画像を同じファイルから読む", appFolder, "source.Image(id, ", "designfile.ReadImage(path, id, ", "TestImportReadsOneVersion"},
-	{"取り込みの途中で上書きされたファイルを拒む", reading, "	return o.archive.content(imageName(id, kind))\n", "	a, err := open(o.file)\n	if err != nil {\n		return nil, err\n	}\n	return a.content(imageName(id, kind))\n", "TestImportReadsOneVersion"},
+	{"取り込みは、文書と画像を同じファイルから読む", appFolder, "		content, err := designfile.ReadImage(source, ", "		again, err := designfile.Open(path)\n		if err != nil {\n			return nil, err\n		}\n		defer again.Close()\n		content, err := designfile.ReadImage(again, ", "TestImportReadsOneVersion"},
+	{"取り込みの途中で上書きされたファイルを拒む", reading, "	return from.archive.content(imageName(id, kind))\n", "	a, err := open(from.file)\n	if err != nil {\n		return nil, err\n	}\n	return a.content(imageName(id, kind))\n", "TestImportReadsOneVersion"},
 	{"識別子が重なる取り込みは、別の識別子にする", managing, "if taken || !document.IsGenerated(contents.ID)", "if !document.IsGenerated(contents.ID)", "TestImportedDuplicateBecomesAnotherFile"},
 	{"識別子が重なる取り込みは、別の名前にする", managing, "\" コピー\"", "\"\"", "TestImportedDuplicateBecomesAnotherFile"},
 	{"索引にない本体とも、識別子の重なりを確かめる", managing, "	return w.storage.HasBody(id)\n", "	return false, nil\n", "TestImportedDuplicateBecomesAnotherFile"},
