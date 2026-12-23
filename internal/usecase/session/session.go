@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sync"
 
-	"aigaki/internal/document"
+	"aigaki/internal/domain/document"
 )
 
 var ErrNotOpen = errors.New("ファイルが開かれていません")

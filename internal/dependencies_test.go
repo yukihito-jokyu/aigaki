@@ -1,4 +1,4 @@
-package document_test
+package internal_test
 
 import (
 	"io/fs"
@@ -11,10 +11,10 @@ import (
 )
 
 func TestDocumentProcessingDependsOnlyOnItself(t *testing.T) {
-	roots := []string{"aigaki/internal/document", "aigaki/internal/session"}
+	roots := []string{"aigaki/internal/domain/document", "aigaki/internal/usecase/session"}
 
 	// go test は、テストが開いたファイルだけをキャッシュの判定に使い、go list が読むファイルは見ない。
-	for _, dir := range []string{".", "../session"} {
+	for _, dir := range []string{"domain", "usecase"} {
 		err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
 			if err != nil || filepath.Ext(path) != ".go" {
 				return err
@@ -28,7 +28,7 @@ func TestDocumentProcessingDependsOnlyOnItself(t *testing.T) {
 	}
 
 	for _, flags := range [][]string{nil, {"-tags=production"}} {
-		args := slices.Concat([]string{"list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}"}, flags, []string{"./...", "../session/..."})
+		args := slices.Concat([]string{"list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}"}, flags, []string{"./domain/...", "./usecase/..."})
 		out, err := exec.Command("go", args...).Output()
 		if err != nil {
 			t.Fatalf("go list %v: %v", flags, err)
