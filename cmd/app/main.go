@@ -5,7 +5,6 @@ import (
 
 	"aigaki/frontend"
 	"aigaki/internal/adapter/screen"
-	"aigaki/internal/domain/document"
 	"aigaki/internal/infrastructure/appfolder"
 	"aigaki/internal/infrastructure/wails"
 	"aigaki/internal/usecase/session"
@@ -14,7 +13,11 @@ import (
 
 func main() {
 	app := wails.New(frontend.Assets)
-	files := session.New(app.NotifyChange)
+	var designs *workspace.Workspace
+	files := session.New(func(change session.Change) {
+		app.NotifyChange(change)
+		designs.AutoSave(change.FileID)
+	})
 	path, err := appfolder.Path()
 	if err != nil {
 		log.Fatal(err)
@@ -24,22 +27,34 @@ func main() {
 		log.Fatal(err)
 	}
 	defer storage.Close()
-	if _, err := workspace.Open(storage, files); err != nil {
+	if designs, err = workspace.Open(storage, files); err != nil {
 		log.Fatal(err)
 	}
-	if _, err := files.Open(untitled(), 0); err != nil {
+	if err := openFiles(designs); err != nil {
 		log.Fatal(err)
 	}
-	if err := app.Run(screen.NewDocuments(files)); err != nil {
+	if err := app.Run(screen.NewDocuments(files, designs), designs); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func untitled() document.Contents {
-	page := document.NewID[document.PageID]()
-	return document.Contents{
-		ID:       "untitled",
-		Settings: document.Settings{Name: "無題", Mode: document.Light, PageOrder: []document.PageID{page}},
-		Pages:    map[document.PageID]document.Page{page: {Name: "ページ 1"}},
+func openFiles(designs *workspace.Workspace) error {
+	index, err := designs.List()
+	if err != nil {
+		return err
 	}
+	if len(index.Files) == 0 {
+		id, err := designs.CreateFile("", "無題")
+		if err != nil {
+			return err
+		}
+		_, err = designs.OpenFile(id)
+		return err
+	}
+	for _, file := range index.Files {
+		if _, err := designs.OpenFile(file.ID); err != nil {
+			log.Printf("ファイル %s を開けません: %v", file.ID, err)
+		}
+	}
+	return nil
 }

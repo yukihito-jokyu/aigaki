@@ -15,6 +15,7 @@ var (
 	ErrRevision         = errors.New("変更番号が範囲の外です")
 	ErrNothingToUndo    = errors.New("取り消す変更がありません")
 	ErrNothingToRedo    = errors.New("やり直す変更がありません")
+	ErrUnsaved          = errors.New("保存していない変更があります")
 )
 
 // JavaScript の数が正確に表せる最大の整数。画面は変更番号を JavaScript の数で受け取る。
@@ -28,6 +29,23 @@ type Snapshot struct {
 type Change struct {
 	FileID   document.FileID
 	Revision int
+	Sequence int
+}
+
+type SaveState string
+
+const (
+	Idle   SaveState = "idle"
+	Saving SaveState = "saving"
+	Failed SaveState = "failed"
+)
+
+type Save struct {
+	Snapshot
+	State     SaveState
+	Saved     int
+	Alert     int
+	attempted int
 }
 
 type Session struct {
@@ -36,12 +54,13 @@ type Session struct {
 	mu         sync.Mutex
 	files      []*file
 	unissued   map[document.FileID]int
+	sequence   int
 	unsent     []Change
 	delivering bool
 }
 
 type file struct {
-	Snapshot
+	Save
 	undo []document.Patch
 	redo []document.Patch
 }
@@ -68,7 +87,7 @@ func (s *Session) open(doc document.Document, revision int) (Snapshot, error) {
 	if revision < 0 || opened.Revision >= maxRevision {
 		return Snapshot{}, ErrRevision
 	}
-	s.files = append(s.files, &file{Snapshot: opened})
+	s.files = append(s.files, &file{Save: Save{Snapshot: opened, State: Idle, Saved: opened.Revision, attempted: opened.Revision}})
 	return opened, nil
 }
 
@@ -78,6 +97,9 @@ func (s *Session) Close(id document.FileID) (Snapshot, error) {
 	closing, err := s.find(id)
 	if err != nil {
 		return Snapshot{}, err
+	}
+	if closing.Saved != closing.Revision {
+		return Snapshot{}, ErrUnsaved
 	}
 	s.close(id, closing)
 	return closing.Snapshot, nil
@@ -93,6 +115,7 @@ func (s *Session) Switch(from document.FileID, base int, to document.Contents, r
 	if err != nil {
 		return Snapshot{}, err
 	}
+	defer s.deliver()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	closing, err := s.find(from)
@@ -107,6 +130,7 @@ func (s *Session) Switch(from document.FileID, base int, to document.Contents, r
 		return Snapshot{}, err
 	}
 	s.close(from, closing)
+	s.changed(s.files[len(s.files)-1])
 	return opened, nil
 }
 
@@ -199,9 +223,58 @@ func (s *Session) replace(id document.FileID, base int, change func(*file) (docu
 			return Snapshot{}, ErrRevision
 		}
 		*file = edited
-		s.unsent = append(s.unsent, Change{id, file.Revision})
+		s.changed(file)
 	}
 	return file.Snapshot, nil
+}
+
+func (s *Session) StartSave(id document.FileID, asked bool) (version Snapshot, due bool, err error) {
+	defer s.deliver()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, err := s.find(id)
+	if err != nil {
+		return Snapshot{}, false, err
+	}
+	due = file.Saved != file.Revision && (asked || file.attempted != file.Revision)
+	if due {
+		file.State, file.attempted = Saving, file.Revision
+		s.changed(file)
+	}
+	return file.Snapshot, due, nil
+}
+
+func (s *Session) FinishSave(id document.FileID, asked, ok bool) {
+	defer s.deliver()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, err := s.find(id)
+	if err != nil {
+		return
+	}
+	s.changed(file)
+	if ok {
+		file.State, file.Saved, file.Alert = Idle, file.attempted, 0
+		return
+	}
+	file.State = Failed
+	if asked || file.Alert == 0 {
+		file.Alert = s.sequence
+	}
+}
+
+func (s *Session) Saves() (files []Save, sequence int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, file := range s.files {
+		files = append(files, file.Save)
+	}
+	return files, s.sequence
+}
+
+func (s *Session) changed(file *file) {
+	s.sequence++
+	s.unsent = append(s.unsent, Change{file.Document.ID(), file.Revision, s.sequence})
 }
 
 func (s *Session) deliver() {

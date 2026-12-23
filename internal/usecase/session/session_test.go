@@ -82,6 +82,15 @@ func must(t *testing.T) func(session.Snapshot, error) session.Snapshot {
 	}
 }
 
+func saveAndClose(t *testing.T, s *session.Session, id document.FileID) session.Snapshot {
+	t.Helper()
+	if _, _, err := s.StartSave(id, true); err != nil {
+		t.Fatal(err)
+	}
+	s.FinishSave(id, true, true)
+	return must(t)(s.Close(id))
+}
+
 func name(s session.Snapshot) string {
 	return s.Document.Contents().Elements["shape"].Name
 }
@@ -102,7 +111,7 @@ func TestApplyAdvancesOnlyTheChangedFile(t *testing.T) {
 	if len(after) != 2 || after[0].Document.ID() != "a" || after[0].Revision != 0 || name(after[0]) != "0" || after[1].Document.ID() != "b" || after[1].Revision != 1 || name(after[1]) != "1" {
 		t.Errorf("List() = %+v", after)
 	}
-	if want := []session.Change{{FileID: "b", Revision: 1}}; !slices.Equal(s.changes, want) {
+	if want := []session.Change{{FileID: "b", Revision: 1, Sequence: 1}}; !slices.Equal(s.changes, want) {
 		t.Errorf("通知 = %v, want %v", s.changes, want)
 	}
 }
@@ -186,7 +195,7 @@ func TestCreateUpdateAndDeleteAreUndoneAndRedone(t *testing.T) {
 		t.Errorf("最後までやり直した後の Redo() = %v", err)
 	}
 	for i, change := range s.changes {
-		if want := (session.Change{FileID: "a", Revision: i + 1}); change != want {
+		if want := (session.Change{FileID: "a", Revision: i + 1, Sequence: i + 1}); change != want {
 			t.Errorf("%d 件目の通知 = %v", i+1, change)
 		}
 	}
@@ -241,7 +250,7 @@ func TestHistoryLastsUntilTheFileIsClosed(t *testing.T) {
 	must(t)(s.Apply("a", 1, rename("2")))
 	must(t)(s.Undo("a", 2))
 	must(t)(s.Apply("b", 0, rename("1")))
-	must(t)(s.Close("b"))
+	saveAndClose(t, s.Session, "b")
 	if _, err := s.Open(contents("a"), 0); !errors.Is(err, session.ErrAlreadyOpen) {
 		t.Errorf("開いているファイルの Open() = %v", err)
 	}
@@ -250,7 +259,7 @@ func TestHistoryLastsUntilTheFileIsClosed(t *testing.T) {
 		t.Errorf("開いている間の Undo() = %q, want 1", name(got))
 	}
 
-	closed := must(t)(s.Close("a"))
+	closed := saveAndClose(t, s.Session, "a")
 	if _, err := s.Get("a"); !errors.Is(err, session.ErrNotOpen) {
 		t.Errorf("閉じた後の Get() = %v", err)
 	}
@@ -277,8 +286,8 @@ func TestChangesMadeBeforeClosingAreRefusedAfterReopening(t *testing.T) {
 		saved    func(closed session.Snapshot) document.Contents
 		revision int
 	}{
-		"保存せずに閉じた":       {func(session.Snapshot) document.Contents { return contents("a") }, 0},
-		"保存してから閉じた":      {func(closed session.Snapshot) document.Contents { return closed.Document.Contents() }, 1},
+		"古い内容に戻った":       {func(session.Snapshot) document.Contents { return contents("a") }, 0},
+		"閉じたときの内容のまま":    {func(closed session.Snapshot) document.Contents { return closed.Document.Contents() }, 1},
 		"同じ番号の別の内容に変わった": {func(session.Snapshot) document.Contents { return other }, 1},
 		"先の番号の別の内容に変わった": {func(session.Snapshot) document.Contents { return other }, 7},
 	}
@@ -287,7 +296,7 @@ func TestChangesMadeBeforeClosingAreRefusedAfterReopening(t *testing.T) {
 			s := start(t, "a")
 			seen := []session.Snapshot{must(t)(s.Get("a")), must(t)(s.Apply("a", 0, rename("閉じる前の編集")))}
 			for range 2 {
-				saved := test.saved(must(t)(s.Close("a")))
+				saved := test.saved(saveAndClose(t, s.Session, "a"))
 				opened := must(t)(s.Open(saved, test.revision))
 				if got := must(t)(s.Get("a")); got.Revision != opened.Revision || opened.Revision < test.revision || !reflect.DeepEqual(got.Document.Contents(), saved) {
 					t.Errorf("Open() = 番号 %d、Get() = 番号 %d、内容 %q", opened.Revision, got.Revision, name(got))
@@ -309,7 +318,7 @@ func TestChangesMadeBeforeClosingAreRefusedAfterReopening(t *testing.T) {
 
 func TestReplacedFileOpensWithAnotherRevision(t *testing.T) {
 	s := start(t, "a")
-	must(t)(s.Close("a"))
+	saveAndClose(t, s.Session, "a")
 	replaced := contents("a")
 	replaced.Elements["shape"] = document.Element{Attributes: named("差し替えた内容")}
 	must(t)(s.Open(replaced, 0))
@@ -322,7 +331,7 @@ func TestReplacedFileOpensWithAnotherRevision(t *testing.T) {
 func TestClosingOneFileLeavesOtherRevisionsAlone(t *testing.T) {
 	s := start(t, "a")
 	must(t)(s.Apply("a", 0, rename("1")))
-	must(t)(s.Close("a"))
+	saveAndClose(t, s.Session, "a")
 
 	if got := must(t)(s.Open(contents("b"), 0)); got.Revision != 0 {
 		t.Errorf("ほかのファイルを閉じた後の Open() = 番号 %d, want 0", got.Revision)
@@ -353,14 +362,14 @@ func TestNotificationFromBeforeClosingFindsNoOlderDocument(t *testing.T) {
 	}()
 	<-sending
 	must(t)(s.Apply("a", 0, rename("1")))
-	must(t)(s.Close("a"))
+	saveAndClose(t, s, "a")
 	must(t)(s.Open(contents("a"), 0))
 	close(release)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 
-	if want := []session.Change{{FileID: "a", Revision: 1}}; !slices.Equal(received, want) {
+	if want := []session.Change{{FileID: "a", Revision: 1, Sequence: 2}, {FileID: "a", Revision: 1, Sequence: 3}, {FileID: "a", Revision: 1, Sequence: 4}}; !slices.Equal(received, want) {
 		t.Errorf("通知 = %v, want %v", received, want)
 	}
 }
@@ -418,7 +427,7 @@ func TestRevisionsStopWhereFilesCanStillBeOpened(t *testing.T) {
 		t.Errorf("中身が変わらない変更の後 = %+v, want %+v", got, before)
 	}
 
-	closed := must(t)(s.Close("a"))
+	closed := saveAndClose(t, s.Session, "a")
 	if _, err := s.Open(closed.Document.Contents(), closed.Revision); !errors.Is(err, session.ErrRevision) {
 		t.Errorf("次の番号がないファイルを、閉じて開き直した = %v", err)
 	}
@@ -520,5 +529,114 @@ func TestConcurrentChangesAreAppliedInOrder(t *testing.T) {
 		if change.Revision != i+1 {
 			t.Fatalf("%d 件目の通知の番号 = %d", i+1, change.Revision)
 		}
+	}
+}
+
+type progress struct {
+	state           session.SaveState
+	revision, saved int
+	alert           bool
+}
+
+func (r *recorder) progress(t *testing.T) progress {
+	t.Helper()
+	files, sequence := r.Saves()
+	if len(files) != 1 || sequence != len(r.changes) || sequence > 0 && r.changes[sequence-1].Sequence != sequence {
+		t.Fatalf("Saves() = %+v, 通し番号 %d、通知 %v", files, sequence, r.changes)
+	}
+	return progress{files[0].State, files[0].Revision, files[0].Saved, files[0].Alert != 0}
+}
+
+func TestSavedRevisionTrailsTheCommittedOne(t *testing.T) {
+	s := start(t)
+	must(t)(s.Open(contents("a"), 41))
+	expect := func(when string, want progress) {
+		t.Helper()
+		if got := s.progress(t); got != want {
+			t.Errorf("%s = %+v, want %+v", when, got, want)
+		}
+	}
+	begin := func(want int) {
+		t.Helper()
+		version, due, err := s.StartSave("a", false)
+		if err != nil || !due || version.Revision != want || name(version) != strconv.Itoa(want) {
+			t.Fatalf("StartSave() = 番号 %d、内容 %q、%t、%v", version.Revision, name(version), due, err)
+		}
+	}
+
+	expect("開いた直後", progress{session.Idle, 41, 41, false})
+	must(t)(s.Apply("a", 41, rename("42")))
+	expect("42 を確定した後", progress{session.Idle, 42, 41, false})
+	begin(42)
+	expect("42 の保存中", progress{session.Saving, 42, 41, false})
+	must(t)(s.Apply("a", 42, rename("43")))
+	expect("42 の保存中に 43 を確定した後", progress{session.Saving, 43, 41, false})
+	s.FinishSave("a", false, true)
+	expect("42 の保存が終わった後", progress{session.Idle, 43, 42, false})
+	if _, err := s.Close("a"); !errors.Is(err, session.ErrUnsaved) {
+		t.Errorf("未保存のファイルの Close() = %v", err)
+	}
+	begin(43)
+	s.FinishSave("a", false, false)
+	expect("43 の保存に失敗した後", progress{session.Failed, 43, 42, true})
+	if _, err := s.Close("a"); !errors.Is(err, session.ErrUnsaved) {
+		t.Errorf("保存に失敗したファイルの Close() = %v", err)
+	}
+	must(t)(s.Undo("a", 43))
+	expect("失敗の後に取り消した後", progress{session.Failed, 44, 42, true})
+	if _, due, err := s.StartSave("a", false); err != nil || !due {
+		t.Fatalf("取り消した後の StartSave() = %t, %v", due, err)
+	}
+	s.FinishSave("a", false, true)
+	expect("44 の保存が終わった後", progress{session.Idle, 44, 44, false})
+	for _, asked := range []bool{false, true} {
+		if _, due, err := s.StartSave("a", asked); err != nil || due {
+			t.Errorf("保存済みのファイルの StartSave(%t) = %t, %v", asked, due, err)
+		}
+	}
+	must(t)(s.Close("a"))
+}
+
+func TestFailedSaveWaitsForAChangeOrARequest(t *testing.T) {
+	s := start(t, "a")
+	fail := func(asked bool) int {
+		t.Helper()
+		if _, due, err := s.StartSave("a", asked); err != nil || !due {
+			t.Fatalf("StartSave(%t) = %t, %v", asked, due, err)
+		}
+		s.FinishSave("a", asked, false)
+		files, _ := s.Saves()
+		return files[0].Alert
+	}
+	must(t)(s.Apply("a", 0, rename("1")))
+	first := fail(false)
+	if first == 0 {
+		t.Error("最初の失敗を知らせていない")
+	}
+	if _, due, _ := s.StartSave("a", false); due {
+		t.Error("同じ番号の失敗した保存を、頼まれずにやり直した")
+	}
+	must(t)(s.Apply("a", 1, rename("2")))
+	if again := fail(false); again != first {
+		t.Errorf("続けて失敗した自動保存を、もう一度知らせた: %d の後に %d", first, again)
+	}
+	asked := fail(true)
+	if asked <= first {
+		t.Errorf("頼まれた保存の失敗を知らせていない: %d の後に %d", first, asked)
+	}
+	if again := fail(true); again <= asked {
+		t.Errorf("2 度目に頼まれた保存の失敗を知らせていない: %d の後に %d", asked, again)
+	}
+}
+
+func TestSwitchingFilesIsNotified(t *testing.T) {
+	s := start(t, "a")
+	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Switch("a", 1, contents("b"), 0))
+	if want := (session.Change{FileID: "b", Sequence: 2}); len(s.changes) != 2 || s.changes[1] != want {
+		t.Errorf("通知 = %+v, want 最後が %+v", s.changes, want)
+	}
+	if got := s.progress(t); got != (progress{session.Idle, 0, 0, false}) {
+		t.Errorf("切り替えた後 = %+v", got)
 	}
 }

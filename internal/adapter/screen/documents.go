@@ -3,6 +3,7 @@ package screen
 import (
 	"aigaki/internal/domain/document"
 	"aigaki/internal/usecase/session"
+	"aigaki/internal/usecase/workspace"
 )
 
 const DocumentChanged = "document:changed"
@@ -20,14 +21,16 @@ type Snapshot struct {
 type Change struct {
 	FileID   document.FileID `json:"fileId"`
 	Revision int             `json:"revision"`
+	Sequence int             `json:"sequence"`
 }
 
 type Documents struct {
-	session *session.Session
+	session   *session.Session
+	workspace *workspace.Workspace
 }
 
-func NewDocuments(session *session.Session) *Documents {
-	return &Documents{session: session}
+func NewDocuments(session *session.Session, workspace *workspace.Workspace) *Documents {
+	return &Documents{session, workspace}
 }
 
 func (d *Documents) List() []Snapshot {

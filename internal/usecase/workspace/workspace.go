@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"slices"
 	"strings"
 	"sync"
@@ -243,6 +244,84 @@ func (w *Workspace) MoveFile(id document.FileID, to FolderID) error {
 	return w.storage.Place(id, to)
 }
 
+func (w *Workspace) OpenFile(id document.FileID) (session.Snapshot, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if _, err := w.file(id); err != nil {
+		return session.Snapshot{}, err
+	}
+	version, err := w.storage.Load(id)
+	if err != nil {
+		return session.Snapshot{}, err
+	}
+	return w.session.Open(version.Document.Contents(), version.Revision)
+}
+
+func (w *Workspace) CloseFile(id document.FileID) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for {
+		failure := w.save(w.session, id, true)
+		_, err := w.session.Close(id)
+		if !errors.Is(err, session.ErrUnsaved) {
+			return err
+		}
+		if failure != nil {
+			return failure
+		}
+	}
+}
+
+func (w *Workspace) AutoSave(id document.FileID) {
+	go func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.save(w.session, id, false)
+	}()
+}
+
+func (w *Workspace) Save(id document.FileID) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.save(w.session, id, true)
+}
+
+func (w *Workspace) SaveAll() (ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	files, _ := w.session.Saves()
+	for _, file := range files {
+		w.save(w.session, file.Document.ID(), true)
+	}
+	files, _ = w.session.Saves()
+	return !slices.ContainsFunc(files, func(f session.Save) bool { return f.State == session.Failed })
+}
+
+func (w *Workspace) AllSaved() bool {
+	if !w.mu.TryLock() {
+		return false
+	}
+	defer w.mu.Unlock()
+	files, _ := w.session.Saves()
+	return !slices.ContainsFunc(files, func(f session.Save) bool { return f.Saved != f.Revision })
+}
+
+func (w *Workspace) save(files *session.Session, id document.FileID, asked bool) error {
+	version, due, err := files.StartSave(id, asked)
+	if err != nil || !due {
+		return err
+	}
+	saved, err := w.storage.Save(version, w.storage.Images(version.Document))
+	files.FinishSave(id, asked, err == nil)
+	if err == nil {
+		err = w.storage.Record(Present, saved)
+	}
+	if err != nil {
+		log.Printf("ファイル %s を保存できません: %v", id, err)
+	}
+	return err
+}
+
 func (w *Workspace) RenameFile(id document.FileID, name string) error {
 	if err := checkName(name); err != nil {
 		return err
@@ -264,14 +343,14 @@ func (w *Workspace) RenameFile(id document.FileID, name string) error {
 				return err
 			}
 		}
-		renamed, err := files.Apply(id, current.Revision, document.RenameFile{Name: name})
+		_, err = files.Apply(id, current.Revision, document.RenameFile{Name: name})
 		if errors.Is(err, session.ErrRevisionConflict) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		return w.save(renamed, w.storage.Images(renamed.Document))
+		return w.save(files, id, true)
 	}
 }
 
@@ -296,17 +375,16 @@ func (w *Workspace) SaveAs(id document.FileID, name string) (session.Snapshot, e
 		if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {
 			return session.Snapshot{}, err
 		}
-		if open {
-			opened, err := w.session.Switch(id, current.Revision, contents, 0)
-			if !errors.Is(err, session.ErrRevisionConflict) && !errors.Is(err, session.ErrNotOpen) {
-				return opened, err
-			}
-		}
-		newer, err := w.session.Get(id)
-		if err != nil {
+		if !open {
 			return w.session.Open(contents, 0)
 		}
-		current, open = newer, true
+		opened, err := w.session.Switch(id, current.Revision, contents, 0)
+		if !errors.Is(err, session.ErrRevisionConflict) {
+			return opened, err
+		}
+		if current, err = w.session.Get(id); err != nil {
+			return session.Snapshot{}, err
+		}
 	}
 }
 
@@ -365,11 +443,7 @@ func (w *Workspace) register(contents document.Contents, folder FolderID, images
 	if err := w.storage.Place(contents.ID, folder); err != nil {
 		return err
 	}
-	return w.save(session.Snapshot{Document: doc}, images)
-}
-
-func (w *Workspace) save(version session.Snapshot, images Images) error {
-	saved, err := w.storage.Save(version, images)
+	saved, err := w.storage.Save(session.Snapshot{Document: doc}, images)
 	if err != nil {
 		return err
 	}
@@ -385,6 +459,9 @@ func (w *Workspace) file(id document.FileID) (File, error) {
 }
 
 func (w *Workspace) checkFolder(id FolderID) error {
+	if id == "" {
+		return nil
+	}
 	index, err := w.list()
 	if err != nil {
 		return err
