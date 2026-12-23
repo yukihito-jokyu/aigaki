@@ -26,6 +26,10 @@ const (
 	contents   = "internal/domain/document/document.go"
 	files      = "internal/usecase/session/session.go"
 	screen     = "internal/adapter/screen/documents.go"
+	saving     = "internal/infrastructure/designfile/write.go"
+	reading    = "internal/infrastructure/designfile/read.go"
+	format     = "internal/infrastructure/designfile/format.go"
+	attributes = "internal/infrastructure/designfile/attributes.go"
 	follow     = "frontend/sync/follow.ts"
 )
 
@@ -55,7 +59,7 @@ var breakages = []breakage{
 	{"変わっていない行は前の版と同じ", patch, "			after[id] = row\n", "", "TestUnchangedRowsKeepTheirPointers"},
 
 	{"変更は、対象のファイルの番号を進める", files, "Snapshot{next, file.Revision + 1}", "Snapshot{next, file.Revision}", "TestApplyAdvancesOnlyTheChangedFile"},
-	{"変更は、ほかのファイルの番号を進めない", files, "		file.Snapshot = Snapshot{next, file.Revision + 1}\n", "		file.Document = next\n		for _, open := range s.files {\n			open.Revision++\n		}\n", "TestApplyAdvancesOnlyTheChangedFile"},
+	{"変更は、ほかのファイルの番号を進めない", files, "		edited.Snapshot = Snapshot{next, file.Revision + 1}\n", "		for _, open := range s.files {\n			open.Revision++\n		}\n		edited.Snapshot = Snapshot{next, file.Revision}\n", "TestApplyAdvancesOnlyTheChangedFile"},
 	{"古い番号の変更を拒む", files, "base != file.Revision", "base > file.Revision", "TestFailuresChangeNothing"},
 	{"先の番号の変更を拒む", files, "base != file.Revision", "base < file.Revision", "TestFailuresChangeNothing"},
 	{"競合した変更は、移動も反映しない", files, "	return s.commit(id, base, func(f *file) (document.Document, bool, error) {\n		next, patch, err", `	s.mu.Lock()
@@ -72,11 +76,11 @@ var breakages = []breakage{
 	return s.commit(id, base, func(f *file) (document.Document, bool, error) {
 		next, patch, err`, "TestFailuresChangeNothing"},
 	{"取り消した変更をやり直せる", files, "	*to = append(*to, patch)\n", "", "TestCreateUpdateAndDeleteAreUndoneAndRedone"},
-	{"取り消しでも番号は進む", files, "		return f.step(&f.undo, &f.redo", "		f.Revision -= 2\n		return f.step(&f.undo, &f.redo", "TestCreateUpdateAndDeleteAreUndoneAndRedone"},
+	{"取り消しでも番号は進む", files, "		edited.Snapshot = Snapshot{next, file.Revision + 1}\n", "		edited.Snapshot = Snapshot{next, file.Revision + 1}\n		if len(edited.redo) > len(file.redo) {\n			edited.Revision = file.Revision\n		}\n", "TestCreateUpdateAndDeleteAreUndoneAndRedone"},
 	{"一括の変更は 1 回で取り消せる", files, "next, patch, err := f.Document.Apply(operations...)", "for _, operation := range operations[:max(len(operations)-1, 0)] {\n			next, patch, err := f.Document.Apply(operation)\n			if err != nil {\n				return next, false, err\n			}\n			f.Document = next\n			f.undo = append(f.undo, patch)\n		}\n		next, patch, err := f.Document.Apply(operations[max(len(operations)-1, 0):]...)", "TestBatchIsUndoneAtOnce"},
 	{"新しい変更をすると、やり直しは消える", files, "		f.redo = nil\n", "", "TestNewChangeDiscardsRedo"},
 	{"中身が変わらない変更では、番号は動かない", files, "patch.Empty() {\n			return next, false, err", "patch.Empty() {\n			return next, err == nil, err", "TestChangeWithoutEffectLeavesHistoryAlone"},
-	{"中身が変わらない変更では、履歴は動かない", files, "patch.Empty() {\n", "patch.Empty() {\n			f.redo = nil\n", "TestChangeWithoutEffectLeavesHistoryAlone"},
+	{"中身が変わらない変更では、履歴は動かない", files, "	if changed {\n", "	if !changed {\n		file.redo = nil\n	}\n	if changed {\n", "TestChangeWithoutEffectLeavesHistoryAlone"},
 	{"開いているファイルをもう一度開いても、履歴は消えない", files, "	if _, err := s.find(doc.ID()); err == nil {\n", "	if open, err := s.find(doc.ID()); err == nil {\n		open.undo, open.redo = nil, nil\n", "TestHistoryLastsUntilTheFileIsClosed"},
 	{"閉じる前の番号の変更は、開き直した後に通らない", files, "	s.unissued[id] = closing.Revision + 1\n", "", "TestChangesMadeBeforeClosingAreRefusedAfterReopening"},
 	{"編集せずに閉じても、開き直すと別の番号になる", files, "closing.Revision + 1", "closing.Revision", "TestReplacedFileOpensWithAnotherRevision"},
@@ -103,7 +107,7 @@ var breakages = []breakage{
 		s.send(next)
 		s.unissued["2 番を送った"] = 1
 `, "TestConcurrentChangesAreAppliedInOrder"},
-	{"同時に変更しても、変更は失われない", files, "	next, changed, err := change(file)\n", `	next, changed, err := change(file)
+	{"同時に変更しても、変更は失われない", files, "	next, changed, err := change(&edited)\n", `	next, changed, err := change(&edited)
 	for s.unissued["ここまで来た変更"]++; s.unissued["ここまで来た変更"] < 2; {
 		s.mu.Unlock()
 		s.mu.Lock()
@@ -112,6 +116,82 @@ var breakages = []breakage{
 	{"どの順に編集しても、取り消しで前の文書に戻る", patch, "return p.write(d, false)", "return p.write(d, true)", "TestRandomEditsStaySoundAndReversible"},
 
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
+
+	{"文書に入っている文字列は、UTF-8 でなければ開かない", contents, "!validText(reflect.ValueOf(contents))", "false && !validText(reflect.ValueOf(contents))", "TestTextMustBeUTF8"},
+	{"UTF-8 でない文字列を、編集で入れられない", apply, "!validText(reflect.ValueOf(operation))", "false && !validText(reflect.ValueOf(operation))", "TestTextMustBeUTF8"},
+
+	{"負の番号のファイルは開けない", files, "revision < 0 || ", "", "TestRevisionsOutsideTheRangeAreNotOpened"},
+	{"次の番号を表せないファイルは開けない", files, " || opened.Revision >= maxRevision", "", "TestRevisionsOutsideTheRangeAreNotOpened"},
+	{"開き直せない番号になる変更を拒む", files, "		if edited.Revision >= maxRevision {\n			return Snapshot{}, ErrRevision\n		}\n", "", "TestRevisionsStopWhereFilesCanStillBeOpened"},
+	{"番号の上限で拒んだ変更は、履歴を変えない", files, "			return Snapshot{}, ErrRevision\n", "			file.undo, file.redo = edited.undo, edited.redo\n			return Snapshot{}, ErrRevision\n", "TestRevisionsStopWhereFilesCanStillBeOpened"},
+
+	{"保存して開き直しても、ページの順序は変わらない", reading, "	return read(f)\n", `	version, err := read(f)
+	if err != nil {
+		return version, err
+	}
+	c := version.Document.Contents()
+	if order := c.Settings.PageOrder; len(order) > 1 {
+		order[0], order[1] = order[1], order[0]
+	}
+	version.Document, err = document.New(c)
+	return version, err
+`, "TestPagesStayEditableAfterReopening"},
+	{"小数を丸めずに保存する", format, "X: from.X,", "X: from.X + 1 - 1,", "TestRandomDocumentsSurviveSaving"},
+	{"変わっていないファイルは、本体から圧縮済みのまま写す", saving, "item.json == nil || a.holds(item)", "item.json == nil", "TestOnlyChangedFilesAreRewritten"},
+	{"保存済みの画像は、元データを読まずに本体から写す", saving, "item.json == nil || a.holds(item)", "item.json != nil && a.holds(item)", "TestImagesOutliveTheirOriginals"},
+	{"画像の元データは圧縮しない", saving, "		header.Method = zip.Store\n", "", "TestImagesOutliveTheirOriginals"},
+
+	{"画像の識別子は、フォルダの外を指す名前にならない", format, "imageFolder + url.PathEscape(string(id))", "imageFolder + string(id)", "TestIdentifiersStayInsideTheirFolder"},
+	{"ページの識別子は、フォルダの外を指す名前にならない", format, `"pages/" + url.PathEscape(string(id))`, `"pages/" + string(id)`, "TestIdentifiersStayInsideTheirFolder"},
+	{"画像を 1 枚読むときも、圧縮された画像を展開しない", reading, "	if err := a.checkSizes(); err != nil {\n		return nil, err\n	}\n", "", "TestCompressedImageIsNotUnpacked"},
+
+	{"形式の版は、ほかの項目より先に見て拒む", reading, "format.Version != formatVersion", "format.Version < formatVersion", "TestBrokenFilesAreRefused"},
+	{"同じ名前のファイルが 2 つあれば拒む", reading, "a.files[file.Name] != nil", "false", "TestBrokenFilesAreRefused"},
+	{"画像を除く中身は、合わせて 64 MB を超えたら拒む", reading, "		left -= file.UncompressedSize64\n", "", "TestBrokenFilesAreRefused"},
+	{"manifest.json は、展開する前に大きさを確かめる", reading, "file != nil && file.UncompressedSize64 > maxJSONSize", "false && file != nil", "TestBrokenFilesAreRefused"},
+	{"画像が圧縮されたファイルを拒む", reading, "file.Method != zip.Store", "false", "TestBrokenFilesAreRefused"},
+	{"要素の識別子の重複を拒む", format, "_, used := all[e.ID]; used", "_, used := all[e.ID]; false && used", "TestBrokenFilesAreRefused"},
+	{"必須の項目がないファイルを拒む", reading, "!bytes.Equal(stored, want)", "false && !bytes.Equal(stored, want)", "TestBrokenFilesAreRefused"},
+	{"形式にないファイルが入っていれば拒む", reading, "!expected[name]", "false && !expected[name]", "TestBrokenFilesAreRefused"},
+	{"同じページが並んでも、2 度は展開しない", reading, "if listed[id] {", "if false && listed[id] {", "TestRepeatedPagesAreNotUnpackedRepeatedly"},
+	{"中身の大きさの合計がファイルの大きさを超えれば拒む", reading, "file.CompressedSize64 > left", "false && file.CompressedSize64 > left", "TestFilesSharingTheSameDataAreRefused"},
+	{"どの 1 バイトが変わっても、違う中身としては開かない", reading, "	return version, a.matches(version)", "	return version, nil", "TestDamagedBytesNeverChangeTheDocument"},
+	{"CRC が 0 の項目も、中身の CRC を確かめる", reading, "err == nil && sum.Sum32() != file.CRC32", "err == nil && file.CRC32 != 0 && sum.Sum32() != file.CRC32", "TestDamageHiddenByZeroCRCIsFound"},
+
+	{"別のファイルになった本体を上書きしない", saving, "current.manifest.FileID != version.Document.ID()", "false", "TestFailedSavesKeepTheLastFile"},
+	{"失敗した保存は、一時ファイルを残さない", saving, "errors.Join(err, os.Remove(temporary.Name()))", "errors.Join(err, nil)", "TestFailedSavesKeepTheLastFile"},
+	{"画像の元データがないことを、理由として返す", saving, "画像の元データを読めません: %w", "画像の元データを読めません: %v", "TestFailedSavesKeepTheLastFile"},
+	{"ZIP として開けない本体を上書きしない", saving, "		current, err = open(body)\n", "		current, err = open(body)\n		if errors.Is(err, zip.ErrFormat) {\n			current, err = archive{manifest: manifestJSON{FileID: version.Document.ID()}}, nil\n		}\n", "TestUnreadableTargetIsNotOverwritten"},
+	{"新しい版の本体を上書きしない", saving, "		current, err = open(body)\n", "		current, err = open(body)\n		if errors.Is(err, ErrVersion) {\n			current, err = archive{manifest: manifestJSON{FileID: version.Document.ID()}}, nil\n		}\n", "TestUnreadableTargetIsNotOverwritten"},
+	{"置き換えの後にフォルダを同期できなければ、失敗を返す", saving, "	return syncFolder(folder)", "	syncFolder(folder)\n	return nil", "TestUndoIsSavedAfterFolderSyncFailure"},
+	{"本体と番号が同じでも、中身が違うページは書き直す", saving, "		if err := current.put(", "		if current.files[item.name] != nil && current.manifest.Revision == version.Revision {\n			item.json = nil\n		}\n		if err := current.put(", "TestReusedRevisionDoesNotKeepOldPages"},
+	{"書いている間は、本体に触らない", saving, "	writer := zip.NewWriter(temporary)\n", "	os.Truncate(path, 0)\n	writer := zip.NewWriter(temporary)\n", "TestKilledWhileWriting"},
+	{"成功を返した保存は、直後に止めても残る", saving, "	if err := os.Rename(temporary.Name(), path); err != nil {", "	if opened != nil {\n		time.AfterFunc(time.Minute, func() { os.Rename(temporary.Name(), path) })\n	} else if err := os.Rename(temporary.Name(), path); err != nil {", "TestKilledAtAnyMoment"},
+	{"空きがなくて失敗しても、一時ファイルを消す", saving, "		if !replaced {", "		if !replaced && !strings.Contains(err.Error(), \"no space\") {", "TestFullDiskKeepsTheLastFile"},
+
+	{"リンクに保存しても、リンクのまま残る", saving, "path, err = resolve(path)", "link := path\n	path, err = resolve(path)\n	defer func() {\n		if _, err := os.Readlink(link); err == nil {\n			os.Remove(link)\n			os.Link(path, link)\n		}\n	}()", "TestSavingThroughALinkKeepsTheLink"},
+	{"リンク先がないリンクへの保存は、リンク先がないことを理由に失敗する", saving, "_, missing := os.Lstat(path); errors.Is(missing, fs.ErrNotExist)", "_, missing := os.Lstat(path); missing == nil || errors.Is(missing, fs.ErrNotExist)", "TestSavingThroughABrokenLinkFails"},
+	{"新しいファイルの権限は、umask で決まる", saving, "fs.FileMode(0o666)", "fs.FileMode(0o600)", "TestNewFileHasOrdinaryPermissions"},
+	{"本体の権限を引き継ぐ", saving, ", temporary.Chmod(permissions)", "", "TestSavingKeepsPermissionsAndAttributes"},
+	{"本体の拡張属性を引き継ぐ", saving, "copyAttributes(body, temporary), ", "", "TestSavingKeepsPermissionsAndAttributes"},
+	{"本体の拡張属性を写せなければ、保存は失敗する", attributes, "status < 0", "status < -1", "TestSaveFailsWhenAttributesCannotBeKept"},
+	{"本体のグループを引き継ぐ", saving, "temporary.Chown(-1, int(opened.Sys().(*syscall.Stat_t).Gid))", "error(syscall.EPERM)", "TestSavingKeepsTheGroup"},
+	{"グループを引き継げなくても、別のグループに見せない", saving, "			permissions = permissions&^0o070 | permissions&0o007<<3\n", "", "TestAnotherGroupGainsNoAccess"},
+	{"書いた変更番号が違えば、本体を置き換えない", saving, "written.Revision != version.Revision", "false", "TestFileChangedBeforeTheCheckIsNotSaved"},
+	{"書いた中身が違えば、本体を置き換えない", saving, "!reflect.DeepEqual(", "false && !reflect.DeepEqual(", "TestFileChangedBeforeTheCheckIsNotSaved"},
+	{"前に書きかけた一時ファイルを、次の保存が消す", saving, "err := os.Remove(filepath.Join(folder, entry.Name()))", "err := error(nil)", "TestOnlyUnfinishedSavesAreRemoved"},
+	{"一時ファイルの名前に完全に合わないファイルは消さない", saving, "random.MatchString(suffix)", `suffix != ""`, "TestOnlyUnfinishedSavesAreRemoved"},
+	{"一時ファイルと同じ形の名前でも、フォルダとリンクは消さない", saving, " && entry.Type().IsRegular()", "", "TestOnlyUnfinishedSavesAreRemoved"},
+	{"名前が上限まで長い本体も保存できる", saving, "fmt.Sprintf(\".aigaki-%x.tmp-\", name[:16])", "\".aigaki-\"+filepath.Base(path)+\".tmp-\"+string(name[:0])", "TestLongNamesCanBeSaved"},
+	{"名前の大文字と小文字だけが違う本体の一時ファイルを消さない", saving, "[]byte(filepath.Base(path))", "[]byte(strings.ToLower(filepath.Base(path)))", "TestSimilarNamesDoNotLoseFiles"},
+	{"保存の途中で別のファイルに置き換わった本体を上書きしない", saving, "!os.SameFile(opened, now)", "now == nil", "TestFileReplacedWhileSavingIsNotOverwritten"},
+	{"保存の途中でできた本体を上書きしない", saving, "opened == nil || !os.SameFile", "opened != nil && !os.SameFile", "TestFileReplacedWhileSavingIsNotOverwritten"},
+	{"保存の途中でなくなった本体を作り直さない", saving, "opened == nil && errors.Is(err, fs.ErrNotExist)", "errors.Is(err, fs.ErrNotExist)", "TestFileRemovedWhileSavingIsNotRecreated"},
+	{"本体のページが壊れていても、保存で直せる", reading, "	version, err := a.version()\n	if err != nil {\n		return nil\n", "	version, err := a.version()\n	if err != nil {\n		return err\n", "TestSavingRepairsBrokenPages"},
+	{"壊れた JSON を本体から写さない", saving, "err == nil && bytes.Equal(content, item.json)", "err != nil || bytes.Equal(content, item.json)", "TestSavingRepairsBrokenPages"},
+	{"壊れた画像を写す保存は失敗する", reading, "			if err := a.copy(io.Discard, item.name); err != nil {\n				return err\n			}\n", "", "TestBrokenImageIsNotCopied"},
+	{"required の一覧が文書と違う本体を上書きしない", saving, "err = current.checkRequired()", "err = nil", "TestBrokenManifestIsNotOverwritten"},
+	{"manifest.json の項目が欠けた本体は、ページも壊れていても上書きしない", reading, "	return a, a.same(manifestName, complete)", "	_ = complete\n	return a, nil", "TestBrokenManifestIsNotOverwritten"},
 
 	{"production のタグが付いたファイルも、内側だけを参照する", "internal/domain/document/production.go", "", "//go:build production\n\npackage document\n\nimport _ \"github.com/wailsapp/wails/v3/pkg/application\"\n", "TestLayersDependOnlyInward"},
 

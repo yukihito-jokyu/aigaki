@@ -1,0 +1,335 @@
+package designfile_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"math"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/designfile"
+	"aigaki/internal/usecase/session"
+)
+
+type images map[document.AssetID][]byte
+
+func (i images) open(id document.AssetID) (io.ReadCloser, error) {
+	content, found := i[id]
+	if !found {
+		return nil, fmt.Errorf("画像 %q: %w", id, os.ErrNotExist)
+	}
+	return io.NopCloser(bytes.NewReader(content)), nil
+}
+
+func snapshot(t testing.TB, contents document.Contents, revision int) session.Snapshot {
+	t.Helper()
+	doc, err := document.New(contents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return session.Snapshot{Document: doc, Revision: revision}
+}
+
+func write(t testing.TB, path string, version session.Snapshot, originals images) {
+	t.Helper()
+	if err := designfile.Write(path, version, originals.open); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func holds(t testing.TB, path string, want session.Snapshot, originals images) {
+	t.Helper()
+	got, err := designfile.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Revision != want.Revision || !reflect.DeepEqual(got.Document.Contents(), want.Document.Contents()) {
+		t.Fatalf("読んだ文書が違う\n got %d %+v\nwant %d %+v", got.Revision, got.Document.Contents(), want.Revision, want.Document.Contents())
+	}
+	for id, asset := range want.Document.Contents().Assets {
+		content, err := designfile.ReadImage(path, id, asset.Type)
+		if err != nil || !bytes.Equal(content, originals[id]) {
+			t.Fatalf("画像 %q が元データと違う: %d バイト, %v", id, len(content), err)
+		}
+	}
+}
+
+func alone(t testing.TB, path string) {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != filepath.Base(path) {
+		t.Errorf("本体のほかにファイルが残った: %v", entries)
+	}
+}
+
+// 中身の CRC-32 が 0 になる 4 バイト。
+var zeroCRC = []byte{0x9d, 0x0a, 0xd9, 0x6d}
+
+func sample() (document.Contents, images) {
+	brand := document.FromVariable[document.Color]("brand")
+	link := func(id document.ElementID) document.Action {
+		return document.GoTo{Frame: id, Overlay: true, Transition: document.Transition{Effect: document.Slide, Duration: 300 * time.Millisecond}}
+	}
+	element := func(name string, content document.Content, children ...document.ElementID) document.Element {
+		return document.Element{Attributes: document.Attributes{Name: name, X: 1.5, Y: -2, Width: 390, Height: 844, Content: content}, Children: children}
+	}
+	open := element("開く", document.Rectangle{Fill: &brand, CornerRadius: document.FromVariable[float64]("radius")})
+	open.Click = link("settings")
+	return document.Contents{
+		ID:       "file",
+		Settings: document.Settings{Name: "注文画面", Mode: document.Light, PageOrder: []document.PageID{"page2", "page1"}},
+		Pages: map[document.PageID]document.Page{
+			"page1": {Name: "設定", Mode: document.Dark, Children: []document.ElementID{"settings"}},
+			"page2": {Name: "ログイン", Children: []document.ElementID{"login", "button"}},
+		},
+		Elements: map[document.ElementID]document.Element{
+			"login":    element("画面", document.Frame{Fill: &brand}, "title1", "group"),
+			"title1":   element("見出し", document.Text{Text: "ログイン", FontSize: document.Direct(16.0)}),
+			"group":    element("まとまり", document.Group{}, "photo1", "photo2", "open"),
+			"photo1":   element("写真", document.Image{Asset: "png"}),
+			"photo2":   element("写真", document.Image{Asset: "jpeg"}),
+			"open":     open,
+			"button":   element("ボタン", document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存"}}),
+			"settings": element("画面", document.Frame{Mode: document.Light}, "title2"),
+			"title2":   element("見出し", document.Text{Text: "設定", FontSize: document.Direct(16.0)}),
+			"normal":   element("原本", document.Frame{}, "label"),
+			"label":    element("文言", document.Text{Text: "ボタン", Role: "label", Color: brand}),
+			"disabled": element("原本", document.Frame{}),
+		},
+		Components: map[document.ComponentID]document.Component{"button": {
+			Name:     "ボタン",
+			Axes:     []document.Axis{{Name: "状態", Options: []string{"通常", "無効"}}},
+			Variants: []document.Variant{{Choice: []string{"通常"}, Root: "normal"}, {Choice: []string{"無効"}, Root: "disabled"}},
+		}},
+		Colors:  map[document.VariableID]document.Variable[document.Color]{"brand": {Name: "color.primary", Light: document.Color{G: 128, A: 255}, Dark: document.Color{R: 255, A: 255}}},
+		Numbers: map[document.VariableID]document.Variable[float64]{"radius": {Name: "radius", Light: 4, Dark: 8}},
+		Assets: map[document.AssetID]document.Asset{
+			"png":  {Type: document.PNG, Width: 20, Height: 10},
+			"jpeg": {Type: document.JPEG, Width: 30, Height: 40},
+		},
+	}, images{"png": bytes.Repeat([]byte("PNG の元データ"), 20), "jpeg": zeroCRC}
+}
+
+type maker struct {
+	*rand.Rand
+	document.Contents
+	images images
+	next   int
+	colors []document.VariableID
+	number []document.VariableID
+	asset  []document.AssetID
+	frames []document.ElementID
+	placed []document.ElementID
+}
+
+func one[T any](m *maker, values ...T) T {
+	return values[m.IntN(len(values))]
+}
+
+func (m *maker) text() string {
+	return one(m, "", "見出し", "\x00\x01\x1f\x7f", "\u2028\u2029\ufeff\ufffd", "<&>\"\\/\r\n\t", "e\u0301 と é", "👩‍👩‍👧", "\U0010ffff", "null", fmt.Sprint(m.Uint64()))
+}
+
+func (m *maker) id() string {
+	m.next++
+	return fmt.Sprintf("%s-%d", one(m, "id", "../..", "/絶対", `a\b`, "a b%2F", "null", ".", "改\n行"), m.next)
+}
+
+func (m *maker) size() float64 {
+	return one(m, 0, 0.1+0.2, 1.0/3, math.SmallestNonzeroFloat64, math.MaxFloat64, 1<<53+2, 390, m.Float64(), m.ExpFloat64()*1e6)
+}
+
+func (m *maker) color() document.Color {
+	c := m.Uint32()
+	return document.Color{R: uint8(c), G: uint8(c >> 8), B: uint8(c >> 16), A: uint8(c >> 24)}
+}
+
+func (m *maker) paint() document.Value[document.Color] {
+	if len(m.colors) > 0 && m.IntN(2) == 0 {
+		return document.FromVariable[document.Color](one(m, m.colors...))
+	}
+	return document.Direct(m.color())
+}
+
+func (m *maker) fill() *document.Value[document.Color] {
+	if m.IntN(3) == 0 {
+		return nil
+	}
+	fill := m.paint()
+	return &fill
+}
+
+func (m *maker) length() document.Value[float64] {
+	if len(m.number) > 0 && m.IntN(2) == 0 {
+		return document.FromVariable[float64](one(m, m.number...))
+	}
+	return document.Direct(m.size())
+}
+
+func (m *maker) mode() document.Mode {
+	return one(m, document.Inherit, document.Light, document.Dark)
+}
+
+func (m *maker) children(count, depth int, component document.ComponentID) []document.ElementID {
+	var ids []document.ElementID
+	for range count {
+		ids = append(ids, m.element(depth, component))
+	}
+	return ids
+}
+
+func (m *maker) element(depth int, component document.ComponentID) document.ElementID {
+	id := document.ElementID(m.id())
+	e := document.Element{Attributes: document.Attributes{
+		Name: m.text(), X: -m.size(), Y: m.size(), Width: m.size(), Height: m.size(),
+		Hidden: m.IntN(2) == 0, Locked: m.IntN(2) == 0,
+	}}
+	kinds := []document.Content{
+		document.Frame{Mode: m.mode(), Fill: m.fill()},
+		document.Group{},
+		document.Rectangle{Fill: m.fill(), CornerRadius: m.length()},
+		document.Text{Text: m.text(), Role: document.TextRole(m.text()), Color: m.paint(), FontSize: m.length()},
+	}
+	if len(m.asset) > 0 {
+		kinds = append(kinds, document.Image{Asset: one(m, m.asset...)})
+	}
+	if component == "" && len(m.Components) > 0 {
+		id := one(m, slices.Sorted(maps.Keys(m.Components))...)
+		instance := document.Instance{Component: id, Choice: one(m, m.Components[id].Variants...).Choice, Texts: map[document.TextRole]string{"文言": m.text()}}
+		if m.IntN(2) == 0 {
+			instance.Hover = one(m, m.Components[id].Variants...).Choice
+		}
+		kinds = append(kinds, instance)
+	}
+	e.Content = one(m, kinds...)
+	switch e.Content.(type) {
+	case document.Frame:
+		m.frames = append(m.frames, id)
+		e.Children = m.children(m.IntN(4)*min(depth, 1), depth-1, component)
+	case document.Group:
+		e.Children = m.children(m.IntN(4)*min(depth, 1), depth-1, component)
+	}
+	m.Elements[id] = e
+	m.placed = append(m.placed, id)
+	return id
+}
+
+func random(seed uint64) (document.Contents, images) {
+	m := &maker{Rand: rand.New(rand.NewPCG(seed, 9)), images: images{}}
+	m.Contents = document.Contents{
+		ID:         "file",
+		Settings:   document.Settings{Name: m.text(), Mode: one(m, document.Light, document.Dark)},
+		Pages:      map[document.PageID]document.Page{},
+		Elements:   map[document.ElementID]document.Element{},
+		Components: map[document.ComponentID]document.Component{},
+		Colors:     map[document.VariableID]document.Variable[document.Color]{},
+		Numbers:    map[document.VariableID]document.Variable[float64]{},
+		Assets:     map[document.AssetID]document.Asset{},
+	}
+	for range m.IntN(3) {
+		id := document.VariableID(m.id())
+		m.Colors[id] = document.Variable[document.Color]{Name: m.text(), Light: m.color(), Dark: m.color()}
+		m.colors = append(m.colors, id)
+	}
+	for range m.IntN(3) {
+		id := document.VariableID(m.id())
+		m.Numbers[id] = document.Variable[float64]{Name: m.text(), Light: m.size(), Dark: m.size()}
+		m.number = append(m.number, id)
+	}
+	for range m.IntN(3) {
+		id := document.AssetID(m.id())
+		m.Assets[id] = document.Asset{Type: one(m, document.PNG, document.JPEG), Width: 1 + m.IntN(math.MaxInt), Height: 1 + m.IntN(5000)}
+		content := make([]byte, m.IntN(2000))
+		for i := range content {
+			content[i] = byte(m.Uint32())
+		}
+		m.images[id] = one(m, content, zeroCRC)
+		m.asset = append(m.asset, id)
+	}
+	for range m.IntN(3) {
+		id := document.ComponentID(m.id())
+		root, label := document.ElementID(m.id()), document.ElementID(m.id())
+		m.Elements[label] = document.Element{Attributes: document.Attributes{Content: document.Text{Role: "文言"}}}
+		m.Elements[root] = document.Element{Attributes: document.Attributes{Content: document.Frame{}}, Children: append(m.children(m.IntN(3), 1, id), label)}
+		component := document.Component{Name: m.text(), Variants: []document.Variant{{Root: root}}}
+		if m.IntN(2) == 0 {
+			component.Axes = []document.Axis{{Name: m.text(), Options: []string{"", "\x00", "b"}}, {Name: "空", Options: []string{"x"}}}
+			component.Variants = []document.Variant{{Choice: []string{"", "x"}, Root: root}, {Choice: []string{"\x00", "x"}, Root: m.element(1, id)}}
+		}
+		m.Components[id] = component
+	}
+	for range m.IntN(4) {
+		id := document.PageID(m.id())
+		m.Settings.PageOrder = append(m.Settings.PageOrder, id)
+		m.Pages[id] = document.Page{Name: m.text(), Mode: m.mode(), Children: m.children(m.IntN(5), 3, "")}
+	}
+	for _, id := range m.placed {
+		transition := document.Transition{Effect: one(m, document.Instant, document.Fade, document.Slide), Duration: time.Duration(m.Int64())}
+		actions := []document.Action{nil, document.CloseOverlay{Transition: transition}}
+		if len(m.frames) > 0 {
+			actions = append(actions, document.GoTo{Frame: one(m, m.frames...), Overlay: m.IntN(2) == 0, Transition: transition})
+		}
+		e := m.Elements[id]
+		e.Click = one(m, actions...)
+		m.Elements[id] = e
+	}
+	return m.Contents, m.images
+}
+
+type entry struct {
+	header  zip.FileHeader
+	content []byte
+}
+
+func unpack(t testing.TB, path string) []entry {
+	t.Helper()
+	r, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	var entries []entry
+	for _, f := range r.File {
+		content, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := io.ReadAll(content)
+		if err = errors.Join(err, content.Close()); err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, entry{f.FileHeader, all})
+	}
+	return entries
+}
+
+func pack(t testing.TB, path string, entries []entry) {
+	t.Helper()
+	var packed bytes.Buffer
+	w := zip.NewWriter(&packed)
+	for _, e := range entries {
+		to, err := w.CreateHeader(&zip.FileHeader{Name: e.header.Name, Method: e.header.Method, Comment: e.header.Comment})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := to.Write(e.content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(w.Close(), os.WriteFile(path, packed.Bytes(), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+}

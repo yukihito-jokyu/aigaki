@@ -305,6 +305,41 @@ func scribble(contents document.Contents) {
 	delete(contents.Colors, "brand")
 }
 
+func TestTextMustBeUTF8(t *testing.T) {
+	const broken = "途中\xff"
+	for name, change := range map[string]func(*document.Contents){
+		"ファイル名": func(c *document.Contents) { c.Settings.Name = broken },
+		"ページの識別子": func(c *document.Contents) {
+			c.Settings.PageOrder = append(c.Settings.PageOrder, broken)
+			c.Pages[broken] = document.Page{}
+		},
+		"変数の名前": func(c *document.Contents) { c.Colors["brand"] = document.Variable[document.Color]{Name: broken} },
+		"部品の選択肢": func(c *document.Contents) {
+			button := c.Components["button"]
+			button.Axes = []document.Axis{{Options: []string{"通常", broken}}}
+			c.Components["button"] = button
+		},
+	} {
+		contents := sample()
+		change(&contents)
+		if _, err := document.New(contents); !errors.Is(err, document.ErrValue) {
+			t.Errorf("%s: New() = %v", name, err)
+		}
+	}
+
+	doc := open(t, sample())
+	fill := document.FromVariable[document.Color](broken)
+	for name, content := range map[string]document.Content{
+		"文字":     document.Text{Text: broken},
+		"変数の識別子": document.Rectangle{Fill: &fill},
+	} {
+		operation := document.CreateElement{ID: "new", Parent: document.InPage("page1"), Attributes: document.Attributes{Content: content}}
+		if _, _, err := doc.Apply(operation); !errors.Is(err, document.ErrValue) {
+			t.Errorf("%s: Apply() = %v", name, err)
+		}
+	}
+}
+
 func TestValuesOutsideTheDocumentAreCopies(t *testing.T) {
 	given := sample()
 	doc := open(t, given)
