@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
+import { FailureDialog, NameDialog } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
-import { SaveAs, SaveFailed } from "./files/SaveDialogs.tsx";
-import { allSaves, onCommand, quitWithoutSaving, save, saveAs } from "./sync/documents.ts";
+import { SaveFailed } from "./files/SaveDialogs.tsx";
+import { allSaves, closeOthers, onCommand, openFile, quitWithoutSaving, save, saveAs } from "./sync/documents.ts";
 import { lostByQuitting, nextFailure, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
@@ -14,13 +15,29 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
   const [seen, setSeen] = useState(0);
   const [returned, setReturned] = useState(0);
-  const [copying, setCopying] = useState<Save>();
-  const latest = useLatest(allSaves);
+  const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
+  const [folderId, setFolderId] = useState<string>();
+  const [unopened, setUnopened] = useState<string>();
+  const opening = useRef(false);
+  const latest = useLatest(allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
   const failure = nextFailure(files, seen);
   const lost = failure ? lostByQuitting(files, failure, returned) : [];
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
+
+  const open = async ({ id, name }: { id: string; name: string }) => {
+    if (opening.current) return;
+    opening.current = true;
+    try {
+      await openFile(id);
+      await closeOthers(id).then(() => edit(id), ignore);
+    } catch {
+      setUnopened(name);
+    } finally {
+      opening.current = false;
+    }
+  };
 
   useEffect(() =>
     onCommand((command) => {
@@ -35,7 +52,12 @@ export function App() {
     <div className="window">
       <div className="titlebar" />
       {screen.name === "files" ? (
-        <FilesScreen onOpen={edit} />
+        <FilesScreen
+          folderId={folderId}
+          onFolder={setFolderId}
+          onOpen={open}
+          onSaveAs={(document) => setCopying({ document, alert: 0 })}
+        />
       ) : (
         <EditorScreen
           key={screen.fileId}
@@ -46,13 +68,16 @@ export function App() {
         />
       )}
       {copying ? (
-        <SaveAs
-          name={copying.document.name}
-          onCancel={() => setCopying(undefined)}
-          onSave={async (name) => {
-            edit(await saveAs(copying.document.id, name));
+        <NameDialog
+          title="別名で保存"
+          action="保存"
+          name={`${copying.document.name} コピー`}
+          failed="別名で保存できませんでした。"
+          onClose={() => setCopying(undefined)}
+          save={async (name) => {
+            const id = await saveAs(copying.document.id, name);
             setSeen((seen) => Math.max(seen, copying.alert));
-            setCopying(undefined);
+            await open({ id, name });
           }}
         />
       ) : (
@@ -74,6 +99,17 @@ export function App() {
             onQuit={() => quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
           />
         )
+      )}
+      {unopened !== undefined && (
+        <FailureDialog
+          title={`「${unopened}」を開けません`}
+          reason={`ファイルが壊れているか、対応していない形式です。${files.length > 0 ? "今のファイルはそのまま残っています。" : ""}`}
+          onClose={() => setUnopened(undefined)}
+        >
+          <button type="button" className="button quiet" onClick={() => setUnopened(undefined)}>
+            ほかのファイルを選ぶ
+          </button>
+        </FailureDialog>
       )}
     </div>
   );

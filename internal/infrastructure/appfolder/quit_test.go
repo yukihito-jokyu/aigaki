@@ -21,7 +21,7 @@ func noSpace(session.Snapshot) error { return syscall.ENOSPC }
 
 func (a autosaved) shown(t *testing.T, id document.FileID) screen.Save {
 	t.Helper()
-	files := screen.NewDocuments(a.session, a.Workspace).Saves().Files
+	files := screen.NewDocuments(a.session, a.Workspace, nil).Saves().Files
 	i := slices.IndexFunc(files, func(f screen.Save) bool { return f.Document.ID == id })
 	if i < 0 {
 		t.Fatalf("%q が画面に渡されていない", id)
@@ -127,7 +127,7 @@ func TestQuittingWithoutSavingKeepsTheBodies(t *testing.T) {
 		t.Error("保存できないまま、終了できると答えた")
 	}
 	check(t, os.Chmod(documents, 0o700))
-	screen.NewDocuments(a.session, a.Workspace).Discard(ids)
+	screen.NewDocuments(a.session, a.Workspace, nil).Discard(ids)
 	if !a.AllSaved() {
 		t.Error("保存せずに終了を選んだのに、終了できないと答えた")
 	}
@@ -155,7 +155,7 @@ func TestQuittingWithoutSavingKeepsFilesNotShown(t *testing.T) {
 	last := a.edit(t, quitOtherID, "画面に出していない編集")
 	a.until(t, outsideID, "保存失敗", failed)
 	a.until(t, quitOtherID, "保存失敗", failed)
-	screen.NewDocuments(a.session, a.Workspace).Discard([]document.FileID{outsideID})
+	screen.NewDocuments(a.session, a.Workspace, nil).Discard([]document.FileID{outsideID})
 	if a.AllSaved() {
 		t.Error("画面に出していないファイルが未保存なのに、終了できると答えた")
 	}
@@ -184,7 +184,7 @@ func TestQuittingWithoutSavingWaitsForTheRetry(t *testing.T) {
 				a.writing.intercept(nil)
 				go func() {
 					defer close(discarded)
-					screen.NewDocuments(a.session, a.Workspace).Discard([]document.FileID{id})
+					screen.NewDocuments(a.session, a.Workspace, nil).Discard([]document.FileID{id})
 				}()
 				time.Sleep(50 * time.Millisecond)
 				if !retry.saves {

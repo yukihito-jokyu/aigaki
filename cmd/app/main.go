@@ -30,31 +30,7 @@ func main() {
 	if designs, err = workspace.Open(storage, files); err != nil {
 		log.Fatal(err)
 	}
-	if err := openFiles(designs); err != nil {
+	if err := app.Run(screen.NewDocuments(files, designs, app), designs, storage.Path); err != nil {
 		log.Fatal(err)
 	}
-	if err := app.Run(screen.NewDocuments(files, designs), designs); err != nil {
-		log.Fatal(err)
-	}
-}
-
-func openFiles(designs *workspace.Workspace) error {
-	index, err := designs.List()
-	if err != nil {
-		return err
-	}
-	if len(index.Files) == 0 {
-		id, err := designs.CreateFile("", "無題")
-		if err != nil {
-			return err
-		}
-		_, err = designs.OpenFile(id)
-		return err
-	}
-	for _, file := range index.Files {
-		if _, err := designs.OpenFile(file.ID); err != nil {
-			log.Printf("ファイル %s を開けません: %v", file.ID, err)
-		}
-	}
-	return nil
 }

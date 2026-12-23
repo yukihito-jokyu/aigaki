@@ -1,26 +1,158 @@
-import { allFiles } from "../sync/documents.ts";
+import { type ReactNode, useState } from "react";
+import * as documents from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { useLatest } from "../sync/useLatest.ts";
+import { type Failure, FailureDialog, NameDialog, type Naming } from "./Dialogs.tsx";
+import { FileCard } from "./FileCard.tsx";
+import { FolderList } from "./FolderList.tsx";
+import { PlusIcon } from "./icons.tsx";
+import { destinations, type File, type Folder, type Project } from "./library.ts";
 
-export function FilesScreen({ onOpen }: { onOpen: (fileId: string) => void }) {
-  const latest = useLatest(allFiles);
-  const files = latest.status === "loading" ? undefined : latest.value;
+type FilesScreenProps = {
+  folderId?: string;
+  onFolder: (folderId: string) => void;
+  onOpen: (file: { id: string; name: string }) => void;
+  onSaveAs: (file: File) => void;
+};
+
+const RETRY = "もう一度試してください。";
+
+export function FilesScreen({ folderId, onFolder, onOpen, onSaveAs }: FilesScreenProps) {
+  const [changes, setChanges] = useState(0);
+  const latest = useLatest(documents.library, changes);
+  const [naming, setNaming] = useState<Naming>();
+  const [failure, setFailure] = useState<Failure>();
+
+  const library = latest.status === "loading" ? undefined : latest.value;
+  const projects = library?.projects ?? [];
+  const folders = projects.flatMap(({ folders }) => folders ?? []);
+  const folder = folders.find(({ id }) => id === folderId) ?? folders[0];
+  const files = library?.files?.filter((file) => file.folder === folder?.id) ?? [];
+
+  const change = async (run: Promise<unknown>) => {
+    await run;
+    setChanges((changes) => changes + 1);
+  };
+  const failAs = (title: string, reason = RETRY) => () => setFailure({ title, reason });
+
+  const addProject = () =>
+    setNaming({
+      title: "プロジェクトを追加",
+      action: "追加",
+      name: "",
+      failed: "プロジェクトを追加できませんでした。",
+      save: (name) => change(documents.createProject(name)),
+    });
+  const addFolder = (project: Project, parent?: Folder) =>
+    setNaming({
+      title: `「${(parent ?? project).name}」にフォルダを追加`,
+      action: "追加",
+      name: "",
+      failed: "フォルダを追加できませんでした。",
+      save: (name) => change(documents.createFolder(project.id, parent?.id ?? "", name).then(onFolder)),
+    });
+  const rename = (file: File) =>
+    setNaming({
+      title: "名前を変える",
+      action: "変える",
+      name: file.name,
+      failed: "名前を変えられませんでした。",
+      save: (name) => change(documents.renameFile(file.id, name)),
+    });
+  const create = (into: Folder) =>
+    documents.createFile(into.id, "無題").then((id) => onOpen({ id, name: "無題" }), failAs("新しいファイルを作れません"));
+  const bringIn = async (into: Folder) => {
+    const path = await documents.chooseFile();
+    if (path) await change(documents.importFile(path, into.id));
+  };
 
   return (
-    <main className="files">
-      <h1>ファイル</h1>
-      {latest.status === "failed" && (
-        <RefreshFailed message="ファイルの一覧を読み込めませんでした。" onRetry={latest.retry} />
-      )}
-      <ul>
-        {files?.map(({ document }) => (
-          <li key={document.id}>
-            <button type="button" className="file" onClick={() => onOpen(document.id)}>
-              {document.name}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </main>
+    <div className="files">
+      <FolderList
+        projects={projects}
+        selected={folder}
+        onSelect={({ id }) => onFolder(id)}
+        onAddProject={addProject}
+        onAddFolder={addFolder}
+      />
+      <main className="page">
+        {latest.status === "failed" && (
+          <RefreshFailed message="ファイルの一覧を読み込めませんでした。" onRetry={latest.retry} />
+        )}
+        {folder && (
+          <>
+            <header className="page-header">
+              <h1>{folder.name}</h1>
+              <div>
+                <button
+                  type="button"
+                  className="button large quiet"
+                  onClick={() =>
+                    bringIn(folder).catch(
+                      failAs("ファイルを取り込めません", "ファイルが壊れているか、対応していない形式です。元のファイルはそのまま残っています。"),
+                    )
+                  }
+                >
+                  Macから取り込む
+                </button>
+                <button type="button" className="button large create" onClick={() => create(folder)}>
+                  <PlusIcon size={19} stroke={2.4} />
+                  新規ファイル
+                </button>
+              </div>
+            </header>
+            {files.length > 0 ? (
+              <ul className="cards">
+                {files.map((file) => (
+                  <FileCard
+                    key={file.id}
+                    file={file}
+                    destinations={destinations(library!, file)}
+                    onOpen={() => onOpen(file)}
+                    onRename={() => rename(file)}
+                    onSaveAs={() => onSaveAs(file)}
+                    onReveal={() => documents.revealFile(file.id).catch(failAs(`「${file.name}」をFinderで表示できません`))}
+                    onMove={(to) => change(documents.moveFile(file.id, to.id)).catch(failAs(`「${file.name}」を移せません`))}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <Empty title="まだファイルがありません">「新規ファイル」から作れます。</Empty>
+            )}
+          </>
+        )}
+        {library && !folder && (
+          <Start project={projects[0]} strays={library.files?.length ?? 0} onAddProject={addProject} onAddFolder={addFolder} />
+        )}
+      </main>
+      {naming && <NameDialog {...naming} onClose={() => setNaming(undefined)} />}
+      {failure && <FailureDialog {...failure} onClose={() => setFailure(undefined)} />}
+    </div>
+  );
+}
+
+function Empty({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="empty">
+      <b>{title}</b>
+      <span>{children}</span>
+    </div>
+  );
+}
+
+type StartProps = { project?: Project; strays: number; onAddProject: () => void; onAddFolder: (project: Project) => void };
+
+function Start({ project, strays, onAddProject, onAddFolder }: StartProps) {
+  return (
+    <div className="start">
+      <Empty title={project ? "まだフォルダがありません" : "まだプロジェクトがありません"}>
+        {project ? "ファイルは、フォルダの中に作ります。" : "プロジェクトを追加し、その中にフォルダを作ると、ファイルを作れます。"}
+      </Empty>
+      {strays > 0 && <p>置き場所のわからないファイルが {strays} 個あります。フォルダを作ると、その中に入ります。</p>}
+      <button type="button" className="button large create" onClick={() => (project ? onAddFolder(project) : onAddProject())}>
+        <PlusIcon size={19} stroke={2.4} />
+        {project ? "フォルダを追加" : "プロジェクトを追加"}
+      </button>
+    </div>
   );
 }

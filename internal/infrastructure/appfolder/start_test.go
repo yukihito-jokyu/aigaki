@@ -65,7 +65,7 @@ func TestStartFollowsTheBodies(t *testing.T) {
 			func(workspace.File) []workspace.File { return nil }},
 		{"本体だけがある", func(t *testing.T, a app) { write(t, a.body(unknown), design(unknown, "本体だけ"), 4) },
 			func(f workspace.File) []workspace.File {
-				return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: "本体だけ", Revision: 4}, State: workspace.Present}}
+				return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: "本体だけ", Revision: 4}, Folder: f.Folder, State: workspace.Present}}
 			}},
 		{"本体が壊れている", func(t *testing.T, a app) { damage(t, a.body(outsideID), func(b []byte) []byte { return b[:200] }) },
 			func(f workspace.File) []workspace.File { return []workspace.File{f} }},
@@ -81,12 +81,12 @@ func TestStartFollowsTheBodies(t *testing.T) {
 		}},
 		{"壊れた本体だけがある", func(t *testing.T, a app) { check(t, os.WriteFile(a.body(unknown), []byte("ZIP ではない"), 0o600)) },
 			func(f workspace.File) []workspace.File {
-				return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: string(unknown)}, State: workspace.Present}}
+				return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: string(unknown)}, Folder: f.Folder, State: workspace.Present}}
 			}},
 		{"本体の中の識別子が、ファイル名と違う", func(t *testing.T, a app) {
 			check(t, os.WriteFile(a.body(unknown), bytesOf(t, a.body(outsideID)), 0o600))
 		}, func(f workspace.File) []workspace.File {
-			return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: string(unknown)}, State: workspace.Present}}
+			return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: string(unknown)}, Folder: f.Folder, State: workspace.Present}}
 		}},
 		{"アプリが作った名前でないもの", func(t *testing.T, a app) {
 			for _, name := range []string{"メモ.txt", "旅のしおり.aigaki", ".DS_Store"} {
@@ -136,8 +136,8 @@ func withoutPages(t *testing.T, body []byte) []byte {
 
 func TestReturnedBodyGoesBackToItsFolder(t *testing.T) {
 	a := start(t, t.TempDir())
-	signup, _ := a.folders(t)
-	id := must[document.FileID](t)(a.Import(outside(t, outsideID), signup))
+	_, checkout := a.folders(t)
+	id := must[document.FileID](t)(a.Import(outside(t, outsideID), checkout))
 	want := a.file(t, id)
 	away := filepath.Join(t.TempDir(), "外した本体")
 	check(t, os.Rename(a.body(id), away))

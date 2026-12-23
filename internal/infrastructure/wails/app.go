@@ -7,6 +7,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"aigaki/internal/adapter/screen"
+	"aigaki/internal/domain/document"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -20,6 +21,7 @@ type App struct {
 	app       *application.App
 	window    *application.WebviewWindow
 	workspace *workspace.Workspace
+	path      func(document.FileID) string
 }
 
 func New(assets fs.FS) *App {
@@ -84,8 +86,16 @@ func (a *App) NotifyChange(change session.Change) {
 	a.app.Event.Emit(screen.DocumentChanged, screen.Change(change))
 }
 
-func (a *App) Run(documents *screen.Documents, workspace *workspace.Workspace) error {
-	a.workspace = workspace
+func (a *App) ChooseFile() (string, error) {
+	return a.app.Dialog.OpenFile().AddFilter("デザインファイル", "*.aigaki").AttachToWindow(a.window).PromptForSingleSelection()
+}
+
+func (a *App) Reveal(id document.FileID) error {
+	return a.app.Env.OpenFileManager(a.path(id), true)
+}
+
+func (a *App) Run(documents *screen.Documents, workspace *workspace.Workspace, path func(document.FileID) string) error {
+	a.workspace, a.path = workspace, path
 	a.app.RegisterService(application.NewService(documents))
 	return a.app.Run()
 }

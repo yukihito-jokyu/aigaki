@@ -1,5 +1,5 @@
 import { Application, Events } from "@wailsio/runtime";
-import { Documents, type Saves, type Snapshot } from "../bindings/aigaki/internal/adapter/screen";
+import { Documents, type Library, type Saves } from "../bindings/aigaki/internal/adapter/screen";
 import { CommandChosen, DocumentChanged } from "../bindings/events";
 import type * as render from "../render/document.ts";
 import type { Source } from "./follow.ts";
@@ -7,10 +7,10 @@ import type { Source } from "./follow.ts";
 const subscribe: Source<unknown>["subscribe"] = (onChange) =>
   Events.On(DocumentChanged, (event) => onChange(event.data));
 
-export const allFiles: Source<Snapshot[]> = {
+export const library: Source<Library> = {
   subscribe,
-  load: async () => (await Documents.List()) ?? [],
-  revisionOf: (files, fileId) => files.find((file) => file.document.id === fileId)?.revision,
+  load: Documents.Library,
+  revisionOf: ({ files }, fileId) => files?.find(({ id }) => id === fileId)?.revision,
 };
 
 export const oneFile = (id: string): Source<render.Snapshot> => ({
@@ -28,7 +28,23 @@ export const allSaves: Source<Saves> = {
 
 export const onCommand = (run: (command: string) => void) => Events.On(CommandChosen, ({ data }) => run(data));
 
-export const { Save: save, SaveAs: saveAs, Undo: undo, Redo: redo } = Documents;
+export const {
+  Save: save,
+  SaveAs: saveAs,
+  Undo: undo,
+  Redo: redo,
+  CreateProject: createProject,
+  CreateFolder: createFolder,
+  CreateFile: createFile,
+  RenameFile: renameFile,
+  MoveFile: moveFile,
+  ReadFile: readFile,
+  OpenFile: openFile,
+  CloseOthers: closeOthers,
+  ChooseFile: chooseFile,
+  ImportFile: importFile,
+  RevealFile: revealFile,
+} = Documents;
 
 export const quitWithoutSaving = async (lost: string[]) => {
   await Documents.Discard(lost);
