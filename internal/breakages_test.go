@@ -26,6 +26,7 @@ const (
 	contents   = "internal/domain/document/document.go"
 	files      = "internal/usecase/session/session.go"
 	screen     = "internal/adapter/screen/documents.go"
+	drawn      = "internal/adapter/screen/contents.go"
 	saving     = "internal/infrastructure/designfile/write.go"
 	reading    = "internal/infrastructure/designfile/read.go"
 	format     = "internal/infrastructure/designfile/format.go"
@@ -116,6 +117,8 @@ var breakages = []breakage{
 	{"どの順に編集しても、取り消しで前の文書に戻る", patch, "return p.write(d, false)", "return p.write(d, true)", "TestRandomEditsStaySoundAndReversible"},
 
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
+
+	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
 
 	{"文書に入っている文字列は、UTF-8 でなければ開かない", contents, "!validText(reflect.ValueOf(contents))", "false && !validText(reflect.ValueOf(contents))", "TestTextMustBeUTF8"},
 	{"UTF-8 でない文字列を、編集で入れられない", apply, "!validText(reflect.ValueOf(operation))", "false && !validText(reflect.ValueOf(operation))", "TestTextMustBeUTF8"},
@@ -220,7 +223,7 @@ var breakages = []breakage{
 	{"閉じると購読を解除する", follow, "    unsubscribe();\n", "", "閉じると購読が解除され、届いた応答、失敗、通知で画面が動かない"},
 }
 
-const frontendTests = "frontend/sync"
+var frontendTests = []string{"frontend/sync"}
 
 var (
 	goTest   = regexp.MustCompile(`(?m)^func (Test(?:[^\p{Ll}(][^(]*)?)\([^ ()]* ?\*testing\.T\)`)
@@ -232,7 +235,11 @@ var (
 func findTests(t *testing.T) map[string]string {
 	t.Helper()
 	found := map[string]string{}
-	for _, root := range []string{".", filepath.Join("..", frontendTests)} {
+	roots := []string{"."}
+	for _, folder := range frontendTests {
+		roots = append(roots, filepath.Join("..", folder))
+	}
+	for _, root := range roots {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {
 				return err
@@ -353,8 +360,10 @@ func runGo(t *testing.T, path string, b breakage, broken string) string {
 func runBrokenNode(t *testing.T, path, file, broken string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(filepath.Join(dir, frontendTests), os.DirFS(filepath.Join("..", frontendTests))); err != nil {
-		t.Fatal(err)
+	for _, folder := range frontendTests {
+		if err := os.CopyFS(filepath.Join(dir, folder), os.DirFS(filepath.Join("..", folder))); err != nil {
+			t.Fatal(err)
+		}
 	}
 	write(t, filepath.Join(dir, file), broken)
 	for _, name := range []string{"node_modules", "bindings"} {

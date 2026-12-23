@@ -1,0 +1,155 @@
+package screen
+
+import "aigaki/internal/domain/document"
+
+type Contents struct {
+	ID         document.FileID                        `json:"id"`
+	Name       string                                 `json:"name"`
+	Mode       string                                 `json:"mode"`
+	Pages      []Page                                 `json:"pages"`
+	Elements   map[document.ElementID]Element         `json:"elements"`
+	Components map[document.ComponentID][]Variant     `json:"components"`
+	Colors     map[document.VariableID]Modes[Color]   `json:"colors"`
+	Numbers    map[document.VariableID]Modes[float64] `json:"numbers"`
+}
+
+type Page struct {
+	ID       document.PageID      `json:"id"`
+	Mode     string               `json:"mode"`
+	Children []document.ElementID `json:"children"`
+}
+
+type Element struct {
+	X         float64              `json:"x"`
+	Y         float64              `json:"y"`
+	Width     float64              `json:"width"`
+	Height    float64              `json:"height"`
+	Hidden    bool                 `json:"hidden"`
+	Children  []document.ElementID `json:"children"`
+	Frame     *Frame               `json:"frame,omitempty"`
+	Rectangle *Rectangle           `json:"rectangle,omitempty"`
+	Text      *Text                `json:"text,omitempty"`
+	Image     *Image               `json:"image,omitempty"`
+	Instance  *Instance            `json:"instance,omitempty"`
+}
+
+type Frame struct {
+	Mode string        `json:"mode"`
+	Fill *Value[Color] `json:"fill,omitempty"`
+}
+
+type Rectangle struct {
+	Fill         *Value[Color]  `json:"fill,omitempty"`
+	CornerRadius Value[float64] `json:"cornerRadius"`
+}
+
+type Text struct {
+	Text     string            `json:"text"`
+	Role     document.TextRole `json:"role"`
+	Color    Value[Color]      `json:"color"`
+	FontSize Value[float64]    `json:"fontSize"`
+}
+
+type Image struct{}
+
+type Instance struct {
+	Component document.ComponentID         `json:"component"`
+	Choice    []string                     `json:"choice"`
+	Texts     map[document.TextRole]string `json:"texts"`
+}
+
+type Variant struct {
+	Choice []string           `json:"choice"`
+	Root   document.ElementID `json:"root"`
+}
+
+type Color struct {
+	R uint8 `json:"r"`
+	G uint8 `json:"g"`
+	B uint8 `json:"b"`
+	A uint8 `json:"a"`
+}
+
+type Modes[T any] struct {
+	Light T `json:"light"`
+	Dark  T `json:"dark"`
+}
+
+type Value[T any] struct {
+	Variable *document.VariableID `json:"variable,omitempty"`
+	Direct   *T                   `json:"direct,omitempty"`
+}
+
+func contents(doc document.Document) Contents {
+	from := doc.Contents()
+	to := Contents{
+		ID:         from.ID,
+		Name:       from.Settings.Name,
+		Mode:       string(from.Settings.Mode),
+		Elements:   make(map[document.ElementID]Element, len(from.Elements)),
+		Components: map[document.ComponentID][]Variant{},
+		Colors:     map[document.VariableID]Modes[Color]{},
+		Numbers:    map[document.VariableID]Modes[float64]{},
+	}
+	for _, id := range from.Settings.PageOrder {
+		page := from.Pages[id]
+		to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})
+	}
+	for id, row := range from.Elements {
+		to.Elements[id] = element(row)
+	}
+	for id, component := range from.Components {
+		for _, variant := range component.Variants {
+			to.Components[id] = append(to.Components[id], Variant(variant))
+		}
+	}
+	for id, variable := range from.Colors {
+		to.Colors[id] = Modes[Color]{Color(variable.Light), Color(variable.Dark)}
+	}
+	for id, variable := range from.Numbers {
+		to.Numbers[id] = Modes[float64]{variable.Light, variable.Dark}
+	}
+	return to
+}
+
+func element(row document.Element) Element {
+	to := Element{X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, Hidden: row.Hidden, Children: row.Children}
+	switch content := row.Content.(type) {
+	case document.Frame:
+		to.Frame = &Frame{string(content.Mode), fill(content.Fill)}
+	case document.Rectangle:
+		to.Rectangle = &Rectangle{fill(content.Fill), number(content.CornerRadius)}
+	case document.Text:
+		to.Text = &Text{content.Text, content.Role, color(content.Color), number(content.FontSize)}
+	case document.Image:
+		to.Image = &Image{}
+	case document.Instance:
+		to.Instance = &Instance{content.Component, content.Choice, content.Texts}
+	}
+	return to
+}
+
+func fill(from *document.Value[document.Color]) *Value[Color] {
+	if from == nil {
+		return nil
+	}
+	to := color(*from)
+	return &to
+}
+
+func color(from document.Value[document.Color]) Value[Color] {
+	if id, bound := from.Variable(); bound {
+		return Value[Color]{Variable: &id}
+	}
+	direct, _ := from.Direct()
+	to := Color(direct)
+	return Value[Color]{Direct: &to}
+}
+
+func number(from document.Value[float64]) Value[float64] {
+	if id, bound := from.Variable(); bound {
+		return Value[float64]{Variable: &id}
+	}
+	direct, _ := from.Direct()
+	return Value[float64]{Direct: &direct}
+}
