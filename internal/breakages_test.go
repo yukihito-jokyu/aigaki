@@ -152,6 +152,7 @@ var breakages = []breakage{
 	{"描画先を作れないとき、失敗を伝える", webgl, "        return false;\n", "        return true;\n", "描画先を作れなければ、例外を漏らさず、CPU 描画にも替えずに、失敗を伝える"},
 	{"描画先を作る途中の例外も、失敗として伝える", webgl, "      try {\n        surface = prepare(width, height);\n      } catch {}\n", "      surface = prepare(width, height);\n", "描画先を作れなければ、例外を漏らさず、CPU 描画にも替えずに、失敗を伝える"},
 	{"描画先を作れないとき、CPU 描画に替えない", webgl, "CK.MakeOnScreenGLSurface(context, width, height, CK.ColorSpace.SRGB)", "(CK.MakeOnScreenGLSurface(context, width, height, CK.ColorSpace.SRGB) ?? CK.MakeSurface(width, height))", "描画先を作れなければ、例外を漏らさず、CPU 描画にも替えずに、失敗を伝える"},
+	{"例外を投げるか CPU 描画に替わる関数を使わせない", "frontend/render/past.js", "", "const surface = backend === 'webgl' ? CK.MakeWebGLCanvasSurface(canvas) : CK.MakeSWCanvasSurface(canvas);\nif (!surface) throw new Error('surface null');\nconst isGPU = surface.reportBackendTypeIsGPU();\nif (isGPU !== (backend === 'webgl')) errors.push('backend mismatch: gpu=' + isGPU);\n", "例外を投げるか CPU 描画に替わる関数で、描画先を作らない"},
 	{"フレームからはみ出した子を切り取る", painter, "      canvas.clipRect(rect, CK.ClipOp.Intersect, true);\n", "", "フレームの外にはみ出した子は切り取る"},
 	{"フレームを独立した層に描く", painter, "canvas.saveLayer()", "canvas.save()", "フレームの透明な部分に置いた乗算の要素は、台紙の色と混ざらない"},
 	{"画面の外の要素を描かない", painter, "if (overlaps(mark.reach, visible)) mark.draw", "mark.draw", "画面の外の要素とフレームは描かない"},
