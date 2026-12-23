@@ -20,7 +20,7 @@ import (
 
 const (
 	numberFix = "check.go で、この項目を c.length に渡す。渡しているなら、c.length が、直接の値と、変数のライトとダークの値の 3 つすべてを同じ範囲で確かめるように直す。" +
-		"負の値を使う項目なら、範囲を人と決め、3 つとも確かめる処理を check.go に、範囲の外の値を value_test.go に足す"
+		"負の値を使う項目なら、範囲を人と決め、3 つとも確かめる処理を check.go に足し、value_test.go では numberProbes を使わず、この項目だけの表で試す"
 	colorFix  = "check.go で、この項目を c.color に渡す。nil にできる項目は c.fill に渡す"
 	refuseFix = "check.go の範囲を、正しい値を拒まないように直す"
 	createFix = "operations.go の CreateElement を、渡された値を変えず、New と同じ検査だけで確かめるように直す"
