@@ -21,7 +21,7 @@ const square = (x: number, r: number): Element => ({
   rectangle: { fill: { direct: { r, g: 0, b: 255 - r, a: 255 } }, cornerRadius: { direct: 0 } },
 });
 
-const draw = (elements: { [id: string]: Element }) => {
+const draw = (elements: { [id: string]: Element }, box = BOX) => {
   const document: Contents = {
     id: "file",
     name: "見本",
@@ -35,7 +35,7 @@ const draw = (elements: { [id: string]: Element }) => {
     colors: null,
     numbers: null,
   };
-  return drawThumbnail(engine, { document, revision: 0 }, BOX);
+  return drawThumbnail(engine, { document, revision: 0 }, box);
 };
 
 test("一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く", () => {
@@ -46,6 +46,12 @@ test("一覧の見た目は、最初のページの全体を、枠に収まる�
   assert.deepEqual([at(20, 20), at(50, 20), at(80, 20)], [[255, 0, 0, 255], [0, 0, 0, 0], [0, 0, 255, 255]]);
 });
 
+test("縦長のデザインも、一覧の見た目の枠に収まる大きさに縮めて描く", () => {
+  const { width, height } = draw({ tall: { ...square(0, 255), height: 800 } })!;
+
+  assert.deepEqual([width, height], [25, 50]);
+});
+
 test("小さいデザインは、一覧の見た目で引き伸ばさない", () => {
   const small = draw({ one: { ...square(0, 255), width: 20, height: 10 } })!;
 
@@ -54,4 +60,14 @@ test("小さいデザインは、一覧の見た目で引き伸ばさない", ()
 
 test("何も置いていないファイルの見た目は、空にする", () => {
   assert.equal(draw({}), undefined);
+});
+
+test("一覧の見た目を何枚描いても、使うメモリが増えない", () => {
+  const large = () => draw({ one: { ...square(0, 255), width: 1000, height: 1000 } }, { width: 1000, height: 1000 });
+  const memory = () => (engine.CK as unknown as { HEAPU8: Uint8Array }).HEAPU8.length;
+  large();
+  const before = memory();
+  for (let i = 0; i < 40; i++) large();
+
+  assert.equal(memory(), before);
 });
