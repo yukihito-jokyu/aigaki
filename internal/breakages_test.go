@@ -282,7 +282,7 @@ var breakages = []breakage{
 	{"pkg-config で組み込むライブラリも見つける", bundled, "+len(p.CgoPkgConfig)", "", "TestUnlistedLibrariesAreReported"},
 	{"コンパイル済みのライブラリを、ファイルでリンクするものも見つける", bundled, ` || strings.HasSuffix(flag, ".a")`, "", "TestUnlistedLibrariesAreReported"},
 	{"pkg-config で組み込むライブラリは、一覧に書いても通さない", bundled, "if len(p.CgoPkgConfig) > 0 || ", "if ", "TestUnlistedLibrariesAreReported"},
-	{"フォルダの外のライブラリは、一覧に書いても通さない", bundled, `!strings.HasPrefix(strings.TrimPrefix(flag, "-L"), p.Dir)`, "false", "TestUnlistedLibrariesAreReported"},
+	{"フォルダの外のライブラリは、一覧に書いても通さない", bundled, "!filepath.IsLocal(inside)", `inside == ""`, "TestUnlistedLibrariesAreReported"},
 	{"下のフォルダの C のソースが変わったら、一覧にないものとして扱う", bundled, `filepath.Ext(path) == ".go"`, "filepath.Dir(path) != p.Dir", "TestUnlistedLibrariesAreReported"},
 
 	{"通知の番号が今の表示より新しければ取り直す", follow, "revision > shown", "revision === shown + 1", "通知を 1 件落としても、次の通知で最新に戻る"},

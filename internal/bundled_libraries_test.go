@@ -57,7 +57,7 @@ var bundles = []bundle{
 				{"CVE-2026-95512", "CID 書体の読み込みだけで起きる。標準ビルドの ftmodule.h は、この処理を外している", harmless},
 			}},
 			{"Brotli", "1.0.9 の後の 6d03dfb", "https://skia.googlesource.com/external/github.com/google/brotli.git/+/6d03dfbedda1615c4cba1211f8d81735575209c8/c/common/version.h", []vulnerability{
-				{"CVE-2026-111497", "細工した WOFF2 の書体で、範囲外に書き込む。いま渡すのは同梱の OTF だけである", waiting},
+				{"CVE-2026-111497", "悪用が確認されている（CISA の一覧に 2026-10-27 に載った）。1.0.10 で直った。細工した WOFF2 の書体で、範囲外に書き込む。いま渡すのは同梱の OTF だけである", waiting},
 			}},
 			{"libpng", "1.6.56", "https://skia.googlesource.com/third_party/libpng.git/+/d5515b5b8be3901aac04e5bd8bd5c89f287bcd33/png.h", []vulnerability{
 				{"CVE-2026-34757", "png_get_PLTE などの結果を設定の関数に渡すと起きる。Skia は渡さない", harmless},
@@ -112,7 +112,7 @@ func TestUnlistedLibrariesAreReported(t *testing.T) {
 		"internal/webp/libwebp/encode.c": "int version = 0x010100;\n",
 		"internal/yoga/yoga.go":          "package yoga\n\nimport \"C\"\n",
 		"internal/yoga/yoga.cc":          "int yoga;\n",
-		"internal/brew/brew.go":          "package brew\n\n// #cgo LDFLAGS: -L/opt/homebrew/lib -lduckdb\nimport \"C\"\n",
+		"internal/brew/brew.go":          "package brew\n\n// #cgo LDFLAGS: -L${SRCDIR}/../../third_party/lib -lduckdb\nimport \"C\"\n",
 		"internal/duck/duck.go":          "package duck\n\n// #cgo LDFLAGS: -L${SRCDIR} -lduckdb\nimport \"C\"\n",
 		"internal/onnx/onnx.go":          "package onnx\n\n// #cgo LDFLAGS: ${SRCDIR}/libonnx.a\nimport \"C\"\n",
 		"internal/opus/opus.go":          "package opus\n\n// #cgo pkg-config: opus\nimport \"C\"\n",
@@ -239,7 +239,8 @@ func namesLibrary(flag string) bool {
 func (p listed) sumOfC(t *testing.T) string {
 	t.Helper()
 	if len(p.CgoPkgConfig) > 0 || slices.ContainsFunc(p.CgoLDFLAGS, func(flag string) bool {
-		return namesLibrary(flag) && !strings.HasPrefix(strings.TrimPrefix(flag, "-L"), p.Dir)
+		inside, err := filepath.Rel(p.Dir, strings.TrimPrefix(flag, "-L"))
+		return namesLibrary(flag) && (err != nil || !filepath.IsLocal(inside))
 	}) {
 		return outside
 	}
