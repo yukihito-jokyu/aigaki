@@ -10,6 +10,7 @@ type Save struct {
 	Saved    int      `json:"saved"`
 	State    string   `json:"state"`
 	Alert    int      `json:"alert"`
+	Quit     int      `json:"quit"`
 }
 
 type Saves struct {
@@ -21,7 +22,7 @@ func (d *Documents) Saves() Saves {
 	files, sequence := d.session.Saves()
 	saves := Saves{Sequence: sequence}
 	for _, file := range files {
-		saves.Files = append(saves.Files, Save{shown(file.Snapshot).Document, file.Revision, file.Saved, string(file.State), file.Alert})
+		saves.Files = append(saves.Files, Save{shown(file.Snapshot).Document, file.Revision, file.Saved, string(file.State), file.Alert, file.Quit})
 	}
 	return saves
 }
@@ -36,6 +37,10 @@ func (d *Documents) SaveAs(id document.FileID, name string) (document.FileID, er
 		return "", err
 	}
 	return copied.Document.ID(), nil
+}
+
+func (d *Documents) Discard(ids []document.FileID) {
+	d.workspace.Discard(ids)
 }
 
 func (d *Documents) Undo(id document.FileID, revision int) error {

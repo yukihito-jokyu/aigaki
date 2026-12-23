@@ -45,6 +45,7 @@ type Save struct {
 	State     SaveState
 	Saved     int
 	Alert     int
+	Quit      int
 	attempted int
 }
 
@@ -103,6 +104,16 @@ func (s *Session) Close(id document.FileID) (Snapshot, error) {
 	}
 	s.close(id, closing)
 	return closing.Snapshot, nil
+}
+
+func (s *Session) Discard(ids []document.FileID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		if file, err := s.find(id); err == nil && file.State == Failed {
+			s.close(id, file)
+		}
+	}
 }
 
 func (s *Session) close(id document.FileID, closing *file) {
@@ -254,12 +265,24 @@ func (s *Session) FinishSave(id document.FileID, asked, ok bool) {
 	}
 	s.changed(file)
 	if ok {
-		file.State, file.Saved, file.Alert = Idle, file.attempted, 0
+		file.State, file.Saved, file.Alert, file.Quit = Idle, file.attempted, 0, 0
 		return
 	}
 	file.State = Failed
 	if asked || file.Alert == 0 {
 		file.Alert = s.sequence
+	}
+}
+
+func (s *Session) MarkQuit() {
+	defer s.deliver()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, file := range s.files {
+		if file.Saved != file.Revision {
+			s.changed(file)
+			file.Quit = s.sequence
+		}
 	}
 }
 

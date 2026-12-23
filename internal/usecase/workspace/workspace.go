@@ -289,6 +289,7 @@ func (w *Workspace) Save(id document.FileID) error {
 func (w *Workspace) SaveAll() (ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.session.MarkQuit()
 	files, _ := w.session.Saves()
 	for _, file := range files {
 		w.save(w.session, file.Document.ID(), true)
@@ -304,6 +305,12 @@ func (w *Workspace) AllSaved() bool {
 	defer w.mu.Unlock()
 	files, _ := w.session.Saves()
 	return !slices.ContainsFunc(files, func(f session.Save) bool { return f.Saved != f.Revision })
+}
+
+func (w *Workspace) Discard(ids []document.FileID) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.session.Discard(ids)
 }
 
 func (w *Workspace) save(files *session.Session, id document.FileID, asked bool) error {

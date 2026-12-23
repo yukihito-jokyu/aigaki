@@ -48,7 +48,7 @@ func TestScreenReceivesDocumentsAndChangesAsJSON(t *testing.T) {
 		{"List()", documents.List(), `[{"document":{"id":"a","name":"A"},"revision":0},{"document":{"id":"b","name":"B"},"revision":1}]`},
 		{"Get()", file, `{"document":{"id":"b","name":"B"},"revision":1}`},
 		{"通知", change, `{"fileId":"b","revision":1,"sequence":1}`},
-		{"Saves()", documents.Saves(), `{"files":[{"document":{"id":"a","name":"A"},"revision":0,"saved":0,"state":"idle","alert":0},{"document":{"id":"b","name":"B"},"revision":1,"saved":0,"state":"idle","alert":0}],"sequence":1}`},
+		{"Saves()", documents.Saves(), `{"files":[{"document":{"id":"a","name":"A"},"revision":0,"saved":0,"state":"idle","alert":0,"quit":0},{"document":{"id":"b","name":"B"},"revision":1,"saved":0,"state":"idle","alert":0,"quit":0}],"sequence":1}`},
 	} {
 		if got, err := json.Marshal(c.value); err != nil || string(got) != c.want {
 			t.Errorf("%s = %s, %v, want %s", c.name, got, err, c.want)
