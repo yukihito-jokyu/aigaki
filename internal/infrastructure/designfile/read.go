@@ -60,10 +60,15 @@ func open(f *os.File) (archive, error) {
 		return archive{}, err
 	}
 	a := archive{files: make(map[string]*zip.File, len(reader.File))}
+	left := uint64(info.Size())
 	for _, file := range reader.File {
 		if a.files[file.Name] != nil {
 			return archive{}, fmt.Errorf("%q が 2 つあります", file.Name)
 		}
+		if file.CompressedSize64 > left {
+			return archive{}, errors.New("中身の大きさの合計が、ファイルの大きさを超えています")
+		}
+		left -= file.CompressedSize64
 		a.files[file.Name] = file
 	}
 	if file := a.files[manifestName]; file != nil && file.UncompressedSize64 > maxJSONSize {

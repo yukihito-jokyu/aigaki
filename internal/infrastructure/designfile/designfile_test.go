@@ -321,6 +321,49 @@ func TestRepeatedPagesAreNotUnpackedRepeatedly(t *testing.T) {
 	}
 }
 
+func TestFilesSharingTheSameDataAreRefused(t *testing.T) {
+	contents, originals := sample()
+	originals["png"] = bytes.Repeat([]byte("画像"), 1<<18)
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	version := snapshot(t, contents, 1)
+	write(t, path, version, originals)
+	holds(t, path, version, originals)
+
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ZIP の一覧の 1 件は、CRC と大きさを 16 バイト目から、位置を 42 バイト目から、名前を 46 バイト目から持つ。
+	listed := func(name string) []byte {
+		at := bytes.LastIndex(whole, []byte(name)) - 46
+		if !bytes.HasPrefix(whole[at:], []byte("PK\x01\x02")) {
+			t.Fatalf("%s が一覧にない", name)
+		}
+		return whole[at : at+46]
+	}
+	png, jpeg := listed("assets/png.png"), listed("assets/jpeg.jpeg")
+	copy(jpeg[16:28], png[16:28])
+	copy(jpeg[42:46], png[42:46])
+	if err := os.WriteFile(path, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if entries := unpack(t, path); !slices.ContainsFunc(entries, func(e entry) bool {
+		return e.header.Name == "assets/jpeg.jpeg" && bytes.Equal(e.content, originals["png"])
+	}) {
+		t.Fatal("2 つの画像が同じデータを指していない")
+	}
+	const reason = "ファイルの大きさを超えています"
+	if _, err := designfile.Read(path); err == nil || !strings.Contains(err.Error(), reason) {
+		t.Errorf("読み込み = %v", err)
+	}
+	if err := designfile.Write(path, version, originals.open); err == nil || !strings.Contains(err.Error(), reason) {
+		t.Errorf("保存 = %v", err)
+	}
+	if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, whole) {
+		t.Errorf("失敗した保存が本体を変えた: %v", err)
+	}
+}
+
 func TestDamagedBytesNeverChangeTheDocument(t *testing.T) {
 	t.Parallel()
 	contents, originals := sample()
