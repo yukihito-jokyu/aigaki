@@ -95,12 +95,14 @@ issue の節の名前は 2 通りある。次の名前は同じものとして�
 - 非同期の処理か、並行する処理がある。
 - 3 つ以上の部品がやりとりする。
 
-**architect** スキル（`skills/architect/SKILL.md`）で形を決め、`docs/design/<issue 番号>-<短い名前>.md` に書く。中身は、処理の流れの Mermaid の図、図の各ステップに対応するファイル名、失敗したときの流れとする。人間が図だけで処理を追えるようにする。設計書は実装と同じ PR に入れ、実装が変わったら同じ PR で直す。
+**architect** スキル（`skills/architect/SKILL.md`）で形を決め、`docs/design/` にある、その話題の設計書を書き直す。合う話題がないときだけ、`docs/design/<話題>.md` を作る。古くなった決定、経緯、コードを読めばわかる説明は消し、同じ決定を 2 か所に書かない。設計書は実装と同じ PR に入れ、実装が変わったら同じ PR で直す。
+
+題の下に、何の設計書かを 1、2 文で書く。見出しは、`処理の流れ`（Mermaid の図と、ステップごとのファイル。人間が図だけで処理を追えるようにする）、`決めたこと`（決定と理由）、`失敗したとき`、`まだ決めていないこと` の順とし、書くことがないものは置かない。
 
 ### 4. 実装する
 
 1. issue ごとに `.claude/worktrees/<issue 番号>` のワークツリーを作り、ブランチを `feature/<issue 番号>` とする。以後のコマンドは、すべてその中で実行する。
-2. issue の種類に合わせて、`skills/base-mode/playbooks/` の `feature.md`、`bug-fix.md`、`prototype.md` のどれかに従う。`spike` のラベルか、「試作」で始まる題名の issue は `prototype.md` に従い、PR には、決めたことと測定結果を書いた `docs/design/<issue 番号>-<短い名前>.md` だけを入れる。構成の issue は `refactoring.md` に従う。
+2. issue の種類に合わせて、`skills/base-mode/playbooks/` の `feature.md`、`bug-fix.md`、`prototype.md` のどれかに従う。`spike` のラベルか、「試作」で始まる題名の issue は `prototype.md` に従い、PR には、決めたことを手順 3 の形で書いた設計書だけを入れる。測定の条件と結果は PR のコメントに書き、設計書の理由からリンクする。構成の issue は `refactoring.md` に従う。
 3. ブリーフに、issue の本文、設計書、出典の節、`.review-notes/` の関係する観点を、絶対パスで渡す。
 4. コミットは `.commit-template` の `<絵文字> <題> #<issue 番号>` の形にし、1 つずつ確かめられる単位に分ける。`Co-Authored-By` の行は足さない。
 5. 完了条件を 1 つずつ実行し、コマンドと出力を残す。実行できなかった条件は、合格にせず、理由を書く。
