@@ -46,6 +46,7 @@ const (
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
 	singleRead = "internal/single_read_test.go"
+	pointing   = "internal/usecase/workspace/target.go"
 	agents     = "internal/adapter/agent/agent.go"
 	helper     = "internal/infrastructure/agentsocket/client.go"
 	receiving  = "internal/infrastructure/agentsocket/server.go"
@@ -415,13 +416,32 @@ var breakages = []breakage{
 	{"起動の順番のロックを作れなければ、起動せずに理由を返す", helper, "	if err != nil {\n		return nil, agent.AppStartFailed, err\n	}\n	defer lock.Close()", "	if err != nil {\n		c.Launch()\n		return nil, agent.AppStartFailed, err\n	}\n	defer lock.Close()", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"起動してもつながらなければ、起動の失敗を返す", helper, "return nil, agent.AppStartFailed, fmt.Errorf(", "return nil, agent.ResultUnknown, fmt.Errorf(", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"アプリがない以外の理由でつながらなければ、起動しない", helper, "return errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)", "return err != nil && !errors.Is(err, syscall.EINVAL)", "TestFailuresBeforeSendingAreNotExecuted"},
-	{"一覧にない操作では、アプリを起動しない", helper, "agent.Find(request.Operation); err != nil", "agent.Find(request.Operation); err != nil && c.Launch == nil", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"一覧にない操作では、アプリを起動しない", helper, "agent.Find(request); err != nil", "agent.Find(request); err != nil && c.Launch == nil", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"送った後に切れた依頼を、未実行と言わない", helper, "Error: agent.ResultUnknown, ", "Error: agent.ResultUnknown, Executed: new(false), ", "TestRequestIsNotResentAfterTheConnectionIsLost"},
 	{"送った後に切れた依頼を、送り直さない", helper, "		return agent.Response{Error: agent.ResultUnknown", "		if again, err := c.dial(); err == nil {\n			json.NewEncoder(again).Encode(request)\n			json.NewDecoder(again).Decode(&response)\n		}\n		return agent.Response{Error: agent.ResultUnknown", "TestRequestIsNotResentAfterTheConnectionIsLost"},
-	{"アプリは、知らない操作を断る", agents, "		return NotExecuted(InvalidOperation, err.Error())\n", "		return a.status()\n", "TestUnknownOperationIsRefusedByTheApp"},
+	{"アプリは、知らない操作を断る", agents, "		return NotExecuted(InvalidOperation, err.Error())\n", "		return a.status(\"\")\n", "TestUnknownOperationIsRefusedByTheApp"},
 	{"MCP の道具の名前は、点を下線に変える", tools, `strings.ReplaceAll(operation.Name, ".", "_")`, "strings.Clone(operation.Name)", "TestToolsCallTheSameOperations"},
 	{"MCP で道具の一覧を返すだけでは、依頼を送らない", tools, "		server.AddTool(", "		call(agent.Request{Operation: operation.Name})\n		server.AddTool(", "TestToolsCallTheSameOperations"},
 	{"MCP でも、失敗を失敗として返す", tools, `IsError: response.Error != ""`, "IsError: false", "TestToolsCallTheSameOperations"},
+	{"MCP でも、ファイルの指定を渡す", tools, ", Input: request.Params.Arguments", "", "TestThreeWaysPointToTheSameFile"},
+	{"フォルダの中のフォルダの名前も比べる", pointing, "folder = folders[folder.Parent]", "folder = (Folder{})", "TestThreeWaysPointToTheSameFile"},
+	{"名前の中の / を、階層の区切りにしない", pointing, "slices.Equal(names, path)", `func(join func([]string) string) bool { return join(names) == join(path) }(func(parts []string) (joined string) {
+			for _, part := range parts {
+				joined += "/" + part
+			}
+			return joined
+		})`, "TestThreeWaysPointToTheSameFile"},
+	{"移したファイルを、元の識別子で見つける", managing, "return w.storage.Place(id, to)", "return errors.Join(w.storage.Place(id, to), w.storage.Record(Missing, file.Body))", "TestMovedFileKeepsItsIdentifier"},
+	{"同じ名前のファイルが複数あれば、選ばない", pointing, "	case 1:\n", "	default:\n", "TestUnresolvedTargetsChangeNothing"},
+	{"置き先のないファイルを、名前だけで選ばない", pointing, "names = append(names, project)", "if project != \"\" {\n			names = append(names, project)\n		}", "TestUnresolvedTargetsChangeNothing"},
+	{"ない識別子を断る", pointing, "	file, err := w.file(id)\n	return file.ID, err", "	return id, nil", "TestUnresolvedTargetsChangeNothing"},
+	{"開いているファイルがなければ断る", pointing, "return \"\", session.ErrNotOpen", "return \"\", nil", "TestUnresolvedTargetsChangeNothing"},
+	{"対象が決まらなければ、次にすることを示す", agents, "howToPoint+askToOpen", "howToPoint", "TestUnresolvedTargetsChangeNothing"},
+	{"依頼の後に、対象を決め直さない", receiving, "json.NewEncoder(connection).Encode(do(request))", "do(request)\n		json.NewEncoder(connection).Encode(do(request))", "TestTargetStaysWhenAnotherFileIsOpened"},
+	{"前のファイルを閉じるまでは、前のファイルを現在のファイルとする", pointing, "open[0]", "open[len(open)-1]", "TestCurrentFileIsTheOneNotYetClosed"},
+	{"ファイルの指定は、1 通りだけを受ける", agents, "o.onFile && given != 1", "o.onFile && given == 0", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"ファイルを指定しない依頼を断る", agents, "o.onFile && given != 1", "given > 1", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"JSON でない入力を、送る前に断る", agents, "json.Unmarshal(input, &target); err != nil", "json.Unmarshal(input, &target); err != nil && o.onFile", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"ソケットでないものは消さない", saving, "info.Mode().Type() != fs.ModeSocket", "info == nil", "TestOnlyTheSocketIsRemoved"},
 }
 
