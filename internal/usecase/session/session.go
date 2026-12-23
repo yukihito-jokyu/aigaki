@@ -45,6 +45,7 @@ type Save struct {
 	State       SaveState
 	Saved       int
 	Alert       int
+	Failure     error
 	StoppedQuit bool
 	attempted   int
 }
@@ -256,7 +257,7 @@ func (s *Session) StartSave(id document.FileID, asked bool) (version Snapshot, d
 	return file.Snapshot, due, nil
 }
 
-func (s *Session) FinishSave(id document.FileID, asked, ok bool) {
+func (s *Session) FinishSave(id document.FileID, asked bool, failure error) {
 	defer s.deliver()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -265,7 +266,8 @@ func (s *Session) FinishSave(id document.FileID, asked, ok bool) {
 		return
 	}
 	s.changed(file)
-	if ok {
+	file.Failure = failure
+	if failure == nil {
 		file.State, file.Saved, file.Alert, file.StoppedQuit = Idle, file.attempted, 0, false
 		return
 	}

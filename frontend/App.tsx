@@ -3,7 +3,7 @@ import { EditorScreen } from "./editor/EditorScreen.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { SaveAs, SaveFailed } from "./files/SaveDialogs.tsx";
 import { allSaves, keepEditing, onCommand, quitWithoutSaving, save, saveAs } from "./sync/documents.ts";
-import { lostByQuitting, nextFailure, type Save } from "./sync/saves.ts";
+import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 type Screen = { name: "files" } | { name: "editor"; fileId: string };
@@ -13,13 +13,18 @@ const ignore = () => {};
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
   const [seen, setSeen] = useState(0);
+  const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Save>();
   const latest = useLatest(allSaves);
   const files = (latest.status === "ready" && latest.value.files) || [];
-  const failure = nextFailure(files, seen);
+  const failure = failureToShow(files, seen, chosen);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
+  const answered = ({ alert }: Save) => {
+    setSeen((seen) => Math.max(seen, alert));
+    setChosen(undefined);
+  };
 
   useEffect(() =>
     onCommand((command) => {
@@ -41,6 +46,7 @@ export function App() {
           fileId={screen.fileId}
           save={editing}
           covered={!!(copying || failure)}
+          onFailure={() => setChosen(screen.fileId)}
           onBack={() => setScreen({ name: "files" })}
         />
       )}
@@ -50,7 +56,7 @@ export function App() {
           onCancel={() => setCopying(undefined)}
           onSave={async (name) => {
             edit(await saveAs(copying.document.id, name));
-            setSeen((seen) => Math.max(seen, copying.alert));
+            answered(copying);
             setCopying(undefined);
           }}
         />
@@ -58,15 +64,15 @@ export function App() {
         failure && (
           <SaveFailed
             key={failure.alert}
-            name={failure.document.name}
+            failure={failure}
             lost={lost.map(({ document }) => document.name)}
             onRetry={() => {
-              setSeen(failure.alert);
+              answered(failure);
               save(failure.document.id).catch(ignore);
             }}
             onSaveAs={() => setCopying(failure)}
             onReturn={() => {
-              setSeen(failure.alert);
+              answered(failure);
               keepEditing().catch(ignore);
               edit(failure.document.id);
             }}

@@ -50,6 +50,16 @@ button {
   font-weight: 700;
 }
 
+.save-failed {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 .back {
   width: 32px;
   height: 32px;
@@ -158,6 +168,44 @@ button {
   gap: 12px;
 }
 
+.modal .last-saved {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 24px;
+  background: var(--bg-soft);
+}
+
+.last-saved span {
+  color: var(--ink-soft);
+}
+
+.quit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 12.8px;
+  line-height: 16.64px;
+}
+
+.quit button {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+
+.modal .quit p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .button {
   height: 32px;
   padding: 0 14px;
@@ -180,31 +228,62 @@ button {
   color: var(--ink-soft);
 }
 
+.modal .button {
+  height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9.2px;
+  padding: 0 30.4px;
+  font-size: 18.4px;
+  line-height: 18.4px;
+  white-space: nowrap;
+}
+
+.modal .button.quiet {
+  height: 48px;
+  padding: 0 22.4px;
+  font-size: 16px;
+  line-height: 16px;
+}
+
 .modal {
-  width: 400px;
-  padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  width: 576px;
+  max-width: calc(100% - 64px);
+  padding: 32px;
+  border: 0;
+  border-radius: 30.4px;
   background: var(--surface);
   color: var(--ink);
+  font-size: 15.2px;
+  line-height: 22.8px;
+}
+
+.modal::backdrop {
+  background: var(--bg-soft);
 }
 
 .modal h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-  line-height: 24px;
+  margin: 0;
+  font-size: 24.8px;
+  line-height: 32.24px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .modal p {
-  margin: 12px 0 0;
+  margin: 20px 0 0;
+  text-wrap: pretty;
 }
 
 .modal input {
   width: 100%;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  height: 48px;
+  margin-top: 20px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-soft);
   font: inherit;
   color: inherit;
 }
@@ -212,7 +291,8 @@ button {
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 12px;
   margin-top: 24px;
 }

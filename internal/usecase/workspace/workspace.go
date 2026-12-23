@@ -320,7 +320,7 @@ func (w *Workspace) save(files *session.Session, id document.FileID, asked bool)
 		return err
 	}
 	saved, err := w.storage.Save(version, w.storage.Images(version.Document))
-	files.FinishSave(id, asked, err == nil)
+	files.FinishSave(id, asked, err)
 	if err == nil {
 		err = w.storage.Record(Present, saved)
 	}
@@ -328,6 +328,12 @@ func (w *Workspace) save(files *session.Session, id document.FileID, asked bool)
 		log.Printf("ファイル %s を保存できません: %v", id, err)
 	}
 	return err
+}
+
+func (w *Workspace) SavedAt(id document.FileID) time.Time {
+	index, _ := w.storage.Index()
+	file, _ := index.file(id)
+	return file.SavedAt
 }
 
 func (w *Workspace) RenameFile(id document.FileID, name string) error {

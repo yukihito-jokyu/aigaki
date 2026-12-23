@@ -7,7 +7,15 @@ import { Canvas } from "./canvas/Canvas.tsx";
 
 const ignore = () => {};
 
-export function EditorScreen({ fileId, save, covered, onBack }: { fileId: string; save?: Save; covered: boolean; onBack: () => void }) {
+type EditorScreenProps = {
+  fileId: string;
+  save?: Save;
+  covered: boolean;
+  onFailure: () => void;
+  onBack: () => void;
+};
+
+export function EditorScreen({ fileId, save, covered, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
@@ -31,7 +39,13 @@ export function EditorScreen({ fileId, save, covered, onBack }: { fileId: string
         <h1>{file?.document.name}</h1>
         {file && save && (
           <span className="save-state" role="status">
-            {saveLabel(save, file.revision)}
+            {save.state === "failed" ? (
+              <button type="button" className="save-failed" onClick={onFailure}>
+                {saveLabel(save, file.revision)}
+              </button>
+            ) : (
+              saveLabel(save, file.revision)
+            )}
           </span>
         )}
       </header>
