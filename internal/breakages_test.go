@@ -28,6 +28,7 @@ const (
 	files      = "internal/usecase/session/session.go"
 	screen     = "internal/adapter/screen/documents.go"
 	saves      = "internal/adapter/screen/saves.go"
+	drawn      = "internal/adapter/screen/contents.go"
 	saving     = "internal/infrastructure/designfile/write.go"
 	reading    = "internal/infrastructure/designfile/read.go"
 	format     = "internal/infrastructure/designfile/format.go"
@@ -37,8 +38,21 @@ const (
 	catalog    = "internal/infrastructure/appfolder/catalog.go"
 	follow     = "frontend/sync/follow.ts"
 	saveLabels = "frontend/sync/saves.ts"
+	scene      = "frontend/render/scene.ts"
+	painter    = "frontend/render/painter.ts"
+	webgl      = "frontend/render/webgl.ts"
+	stage      = "frontend/editor/canvas/stage.ts"
+	view       = "frontend/editor/canvas/view.ts"
+	viewer     = "frontend/editor/canvas/viewer.ts"
+	remembered = "frontend/editor/canvas/remembered.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
+	bundled    = "internal/bundled_libraries_test.go"
+	singleRead = "internal/single_read_test.go"
+	agents     = "internal/adapter/agent/agent.go"
+	helper     = "internal/infrastructure/agentsocket/client.go"
+	receiving  = "internal/infrastructure/agentsocket/server.go"
+	tools      = "internal/infrastructure/mcpserver/server.go"
 )
 
 var breakages = []breakage{
@@ -125,6 +139,61 @@ var breakages = []breakage{
 
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
 
+	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
+
+	{"子の位置に、親の位置を足す", scene, "x: place.x + element.x", "x: element.x", "一覧は背面から前面へ並び、親の位置を足した座標になる"},
+	{"非表示の要素を一覧に入れない", scene, "    if (element.hidden) return [];\n", "", "非表示の要素は、子も一覧に入らない"},
+	{"フレームのモードを、ページとファイルより優先する", scene, "frame.mode || place.mode", "place.mode", "変数の値は、フレーム、ページ、ファイルの順に、最も近いモードで決まる"},
+	{"ページのモードを、ファイルより優先する", scene, "page.mode || document.mode", "document.mode", "変数の値は、フレーム、ページ、ファイルの順に、最も近いモードで決まる"},
+	{"角丸の変数に、モードの値を使う", scene, "pick(rectangle.cornerRadius, document.numbers, place.mode)", "pick(rectangle.cornerRadius, document.numbers, \"light\")", "数値の変数も、モードの値になる"},
+	{"選んだ組み合わせの原本を置く", scene, "option === variant.choice![axis]", "option !== variant.choice![axis]", "共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える"},
+	{"配置先で変えた文字だけを替える", scene, "Object.hasOwn(place.texts, text.role)", "place.texts[text.role] !== undefined", "共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える"},
+
+	{"背面から前面へ描く", painter, "for (const mark of marks) if", "for (const mark of marks.toReversed()) if", "後ろの要素から順に描き、前の要素が上に重なる"},
+	{"倍率を画素に反映する", painter, "      canvas.scale(scale, scale);\n", "", "文書の座標は、表示の位置と倍率に合わせて画素になる"},
+	{"不透明度を色に反映する", painter, "CK.Color(r, g, b, a / 255)", "CK.Color(r, g, b, 1)", "半透明の色、角丸、塗りなしを描き分ける"},
+	{"文字を要素の幅で折り返す", painter, "paragraph.layout(width)", "paragraph.layout(1e6)", "文字は指定した幅で折り返す"},
+	{"文字を、指定した位置に描く", painter, "drawParagraph(paragraph, x, y)", "drawParagraph(paragraph, x, 0)", "文字は、置いた位置に、色と大きさのとおりに描く"},
+	{"文字の色だけが変わっても、並べ直す", painter, "[text, color, fontSize, width]", "[text, fontSize, width]", "文字は、置いた位置に、色と大きさのとおりに描く"},
+	{"文字の大きさだけが変わっても、並べ直す", painter, "[text, color, fontSize, width]", "[text, color, width]", "文字は、置いた位置に、色と大きさのとおりに描く"},
+	{"文字の中のタブを、空白にする", painter, "      replaceTabCharacters: true,\n", "", "文字の中のタブは、空白として描く"},
+	{"フレームの塗りを描く", painter, "      if (fill) canvas.drawColor(colorOf(CK, fill), CK.BlendMode.SrcOver);\n", "", "フレームの塗りは、中の要素の後ろに描く"},
+	{"文字の色の変数に、モードの値を使う", scene, "pick(text.color, document.colors, place.mode)", "pick(text.color, document.colors, \"light\")", "文字の色と大きさの変数も、モードの値になる"},
+	{"文字の大きさの変数に、モードの値を使う", scene, "pick(text.fontSize, document.numbers, place.mode)", "pick(text.fontSize, document.numbers, \"light\")", "文字の色と大きさの変数も、モードの値になる"},
+	{"キャンバスの画素の数を、画面の倍率に合わせる", stage, "view.zoom * density, pixels", "view.zoom, pixels", "等倍では、画面の倍率に合わせた数の画素で描く"},
+	{"コンテキストが失われている間は、CanvasKit を呼ばない", stage, "    if (lost) return;\n", "", "コンテキストが失われている間は CanvasKit を呼ばず、戻ったら描き直す"},
+	{"コンテキストが戻ったら、描き直す", stage, "    lost = false;\n", "", "コンテキストが失われている間は CanvasKit を呼ばず、戻ったら描き直す"},
+	{"描画先を作れないとき、失敗を伝える", webgl, "        return false;\n", "        return true;\n", "描画先を作れなければ、例外を漏らさず、CPU 描画にも替えずに、失敗を伝える"},
+	{"描画先を作る途中の例外も、失敗として伝える", webgl, "      try {\n        surface = prepare(width, height);\n      } catch {}\n", "      surface = prepare(width, height);\n", "描画先を作れなければ、例外を漏らさず、CPU 描画にも替えずに、失敗を伝える"},
+	{"作り直しに失敗した描画先を、二重に解放しない", webgl, "    surface?.delete();\n    surface = null;\n    canvas", "    surface?.delete();\n    canvas", "大きさを変えて描画先を作り直せなくても、次に描くときは作り直せる"},
+	{"描画先を作れないとき、CPU 描画に替えない", webgl, "CK.MakeOnScreenGLSurface(context, width, height, CK.ColorSpace.SRGB)", "(CK.MakeOnScreenGLSurface(context, width, height, CK.ColorSpace.SRGB) ?? CK.MakeSurface(width, height))", "描画先を作れなければ、例外を漏らさず、CPU 描画にも替えずに、失敗を伝える"},
+	{"例外を投げるか CPU 描画に替わる関数を使わせない", "frontend/render/past.js", "", "const surface = backend === 'webgl' ? CK.MakeWebGLCanvasSurface(canvas) : CK.MakeSWCanvasSurface(canvas);\nif (!surface) throw new Error('surface null');\nconst isGPU = surface.reportBackendTypeIsGPU();\nif (isGPU !== (backend === 'webgl')) errors.push('backend mismatch: gpu=' + isGPU);\n", "例外を投げるか CPU 描画に替わる関数で、描画先を作らない"},
+	{"フレームからはみ出した子を切り取る", painter, "      canvas.clipRect(rect, CK.ClipOp.Intersect, true);\n", "", "フレームの外にはみ出した子は切り取る"},
+	{"フレームを独立した層に描く", painter, "canvas.saveLayer()", "canvas.save()", "フレームの透明な部分に置いた乗算の要素は、台紙の色と混ざらない"},
+	{"画面の外の要素を描かない", painter, "if (overlaps(mark.reach, visible)) mark.draw", "mark.draw", "画面の外の要素とフレームは描かない"},
+	{"文字の届く範囲は、描いた文字の高さで決める", painter, "height: paragraph.getHeight() + fontSize * 2", "height: height + fontSize * 2", "要素の枠からはみ出した文字は、枠が画面の外でも描く"},
+	{"変わっていない文字の並びを使い回す", painter, "kept.get(key) ?? paragraphs.get(key) ?? ", "", "文字の並びは、変わった要素だけ作り直し、使わなくなったものを解放する"},
+	{"使わなくなった文字の並びを解放する", painter, "if (!kept.has(key)) paragraph.delete();", "if (!kept.has(key)) kept.set(key, paragraph);", "文字の並びは、変わった要素だけ作り直し、使わなくなったものを解放する"},
+
+	{"動かした量を倍率で割る", view, "x: view.x + dx / view.zoom", "x: view.x + dx", "倍率 50% で画面上を 10 ポイント動かすと、文書上で 20 単位動く"},
+	{"ピンチの中心を保って拡大する", view, "x: view.x + at.x / view.zoom - at.x / next", "x: view.x", "ピンチの中心にある文書の点は、拡大縮小しても動かない"},
+	{"倍率に上限がある", view, "Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))", "Math.max(MIN_ZOOM, zoom)", "倍率は 1% から 6400% に収まり、限度を超えても位置は動かない"},
+	{"等倍は画面の中央を保つ", viewer, "zoomTo(view, 1, { x: size.width / 2, y: size.height / 2 })", "zoomTo(view, 1, { x: 0, y: 0 })", "等倍は、画面の中央に見えている点を保って 100% にする"},
+	{"全体表示は、横にも縦にも収める", view, "    Math.max(1, size.width - MARGIN * 2) / width,\n", "", "記録がなければ全体を表示し、動かした後も全体に戻せる"},
+	{"全体表示は、枠からはみ出した文字も収める", painter, "around(marks.map((mark) => mark.reach))", "around(nodes)", "最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない"},
+	{"全体表示は、フレームで切り取られた分を数えない", painter, "    reach: frame,\n", "    reach: around([frame, ...children.map((mark) => mark.reach)])!,\n", "最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない"},
+	{"全体表示は 100% より大きくしない", view, "    1,\n    Math.max(1, size.width", "    8,\n    Math.max(1, size.width", "小さい内容と空のページは、100% より大きくせずに中央に置く"},
+	{"倍率と位置を文書に書き込まない", viewer, "    remember(storage, shown.fileId, shown.page.id, view);\n", "    Object.assign(shown.page, { view });\n    remember(storage, shown.fileId, shown.page.id, view);\n", "倍率と位置を変えても、文書と変更番号は変わらない"},
+	{"倍率と位置を記録する", viewer, "    remember(storage, shown.fileId, shown.page.id, view);\n", "", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
+	{"一覧を作れないとき、例外を画面に漏らさない", stage, "      } catch {\n        onFailure(true);\n      }", "      } catch (error) {\n        onFailure(true);\n        throw error;\n      }", "描く要素の一覧を作る途中で例外が出たら、例外を漏らさずに失敗を伝える"},
+	{"一覧を作れないとき、失敗を伝える", stage, "      } catch {\n        onFailure(true);\n      }", "      } catch {}", "描く要素の一覧を作る途中で例外が出たら、例外を漏らさずに失敗を伝える"},
+	{"記録に失敗しても、描き直しを止めない", remembered, "  try {\n    storage.setItem(keyOf(fileId, pageId), JSON.stringify(view));\n  } catch {}\n", "  storage.setItem(keyOf(fileId, pageId), JSON.stringify(view));\n", "倍率と位置を記録できなくても、動かした画面を描き直す"},
+	{"記録をページごとに分ける", remembered, "JSON.stringify([fileId, pageId])", "JSON.stringify([fileId])", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
+	{"記録をファイルごとに分ける", remembered, "JSON.stringify([fileId, pageId])", "JSON.stringify([pageId])", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
+	{"ページが変わると、そのページの記録に切り替える", viewer, " || page?.id !== shown?.page.id", "", "表示するページが変わると、そのページの倍率と位置に切り替わる"},
+	{"ファイルが変わると、ページの識別子が同じでも、そのファイルの記録に切り替える", viewer, "document.id !== shown?.fileId || ", "", "別名保存のようにページの識別子が同じファイルへ変わっても、そのファイルの倍率と位置に切り替わる"},
+	{"壊れた記録を使わない", remembered, " && zoom > 0", "", "壊れた記録は使わず、全体を表示する"},
+
 	{"文書に入っている文字列は、UTF-8 でなければ開かない", contents, "!validText(reflect.ValueOf(contents))", "false && !validText(reflect.ValueOf(contents))", "TestTextMustBeUTF8"},
 	{"UTF-8 でない文字列を、編集で入れられない", apply, "!validText(reflect.ValueOf(operation))", "false && !validText(reflect.ValueOf(operation))", "TestTextMustBeUTF8"},
 
@@ -133,7 +202,7 @@ var breakages = []breakage{
 	{"開き直せない番号になる変更を拒む", files, "		if edited.Revision >= maxRevision {\n			return Snapshot{}, ErrRevision\n		}\n", "", "TestRevisionsStopWhereFilesCanStillBeOpened"},
 	{"番号の上限で拒んだ変更は、履歴を変えない", files, "			return Snapshot{}, ErrRevision\n", "			file.undo, file.redo = edited.undo, edited.redo\n			return Snapshot{}, ErrRevision\n", "TestRevisionsStopWhereFilesCanStillBeOpened"},
 
-	{"保存して開き直しても、ページの順序は変わらない", reading, "	return read(f)\n", `	version, err := read(f)
+	{"保存して開き直しても、ページの順序は変わらない", reading, "	return from.archive.read()\n", `	version, err := from.archive.read()
 	if err != nil {
 		return version, err
 	}
@@ -246,8 +315,8 @@ func syncFolder(path string) error {
 	{"別名保存の後は、元のファイルを閉じる", files, "	s.close(from, closing)\n", "", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存は、元のファイルを書き換えない", managing, "		opened, err := w.session.Switch(", "		w.storage.Save(current, w.storage.Images(current.Document))\n		opened, err := w.session.Switch(", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存の途中の編集を失わない", files, "closing.Revision != base", "false", "TestEditDuringSaveAsMovesToTheCopy"},
-	{"取り込みは、文書と画像を同じファイルから読む", appFolder, "source.Image(id, ", "designfile.ReadImage(path, id, ", "TestImportReadsOneVersion"},
-	{"取り込みの途中で上書きされたファイルを拒む", reading, "	return o.archive.content(imageName(id, kind))\n", "	a, err := open(o.file)\n	if err != nil {\n		return nil, err\n	}\n	return a.content(imageName(id, kind))\n", "TestImportReadsOneVersion"},
+	{"取り込みは、文書と画像を同じファイルから読む", appFolder, "		content, err := designfile.ReadImage(source, ", "		again, err := designfile.Open(path)\n		if err != nil {\n			return nil, err\n		}\n		defer again.Close()\n		content, err := designfile.ReadImage(again, ", "TestImportReadsOneVersion"},
+	{"取り込みの途中で上書きされたファイルを拒む", reading, "	return from.archive.content(imageName(id, kind))\n", "	a, err := open(from.file)\n	if err != nil {\n		return nil, err\n	}\n	return a.content(imageName(id, kind))\n", "TestImportReadsOneVersion"},
 	{"識別子が重なる取り込みは、別の識別子にする", managing, "if taken || !document.IsGenerated(contents.ID)", "if !document.IsGenerated(contents.ID)", "TestImportedDuplicateBecomesAnotherFile"},
 	{"識別子が重なる取り込みは、別の名前にする", managing, "\" コピー\"", "\"\"", "TestImportedDuplicateBecomesAnotherFile"},
 	{"索引にない本体とも、識別子の重なりを確かめる", managing, "	return w.storage.HasBody(id)\n", "	return false, nil\n", "TestImportedDuplicateBecomesAnotherFile"},
@@ -291,6 +360,16 @@ func syncFolder(path string) error {
 	{"使用中の保存先の一時ファイルを消さない", appFolder, "	lock, err := os.Open(path)\n", "	designfile.RemoveUnfinished(documents)\n	lock, err := os.Open(path)\n", "TestSecondAppCannotUseTheSameFolder"},
 	{"索引の fullfsync を有効にする", catalog, "PRAGMA fullfsync = ON; ", "", "TestCatalogWritesReachTheDisk"},
 	{"索引の synchronous を EXTRA にする", catalog, "synchronous = EXTRA", "synchronous = FULL", "TestCatalogWritesReachTheDisk"},
+	{"索引の表は、すべて同じ時点の内容を読む", catalog, "	return index, err\n", `	if err == nil {
+		err = transact(f.catalog, func(tx *sql.Tx) (err error) {
+			index.Folders, err = query(tx, "SELECT id, project, coalesce(parent, ''), name FROM folders ORDER BY rowid", func(rows *sql.Rows) (d workspace.Folder, err error) {
+				return d, rows.Scan(&d.ID, &d.Project, &d.Parent, &d.Name)
+			})
+			return err
+		})
+	}
+	return index, err
+`, "TestIndexIsReadAtOneMoment"},
 	{"決めた場所の外の置き換えと削除を止める", changes, "if c.pkg == designfile {", `if c.pkg != "" {`, "TestChangesOutsideDesignfileAreReported"},
 	{"置き換えと削除を止めたら、直し方を伝える", changes, "t.Error(changeFix)", "t.Error()", "TestChangesOutsideDesignfileAreReported"},
 	{"cmd から参照するパッケージのファイルが変わったら、調べ直す", changes, "os.ReadDir(p.Dir)", `os.ReadDir(".")`, "TestChangesOutsideDesignfileAreReported"},
@@ -303,6 +382,32 @@ func syncFolder(path string) error {
 	{"フラグの位置がずれる呼び方でも、パニックにならない", changes, " || flag.Kind() != constant.Int", "", "TestFileChangesAreFound"},
 	{"既存のファイルに書ける開き方を見つける", changes, "opens && i < len(n.Args) && keepsContent(info.Types[n.Args[i]].Value)", "opens && i < len(n.Args)", "TestFileChangesAreFound"},
 	{"新しいファイルを作るだけの処理は止めない", changes, "	case has(os.O_CREATE | os.O_EXCL):\n		return true\n", "", "TestFileChangesAreFound"},
+	{"一覧にない C のライブラリを止める", bundled, "!slices.ContainsFunc(listed, func(b bundle) bool { return b.sum == a.sum })", "false", "TestUnlistedLibrariesAreReported"},
+	{"版が不明の C のライブラリを止める", bundled, "l.version == unknown || ", "", "TestUnlistedLibrariesAreReported"},
+	{"版を書いていない C のライブラリを止める", bundled, `l.version == "" || `, "", "TestUnlistedLibrariesAreReported"},
+	{"版の出典を書いていない C のライブラリを止める", bundled, ` || l.source == ""`, "", "TestUnlistedLibrariesAreReported"},
+	{"版の出典が不明の C のライブラリを止める", bundled, " || l.source == unknown", "", "TestUnlistedLibrariesAreReported"},
+	{"中のライブラリを書いていない行を止める", bundled, "len(b.libraries) == 0", "false", "TestUnlistedLibrariesAreReported"},
+	{"アプリから外したライブラリが、一覧に残っていたら止める", bundled, "if !slices.ContainsFunc(found, func(a artifact) bool { return a.sum == b.sum }) {", "if false {", "TestUnlistedLibrariesAreReported"},
+	{"C のライブラリを止めたら、直し方を伝える", bundled, "problems = append(problems, bundleFix)", "", "TestUnlistedLibrariesAreReported"},
+	{"アプリに入る wasm を見つける", bundled, `(?s)^\x00asm.*|`, "", "TestUnlistedLibrariesAreReported"},
+	{"base64 で JavaScript に入れた wasm を見つける", bundled, `|AGFzbQEAAA[0-9A-Za-z+/]*=*`, "", "TestUnlistedLibrariesAreReported"},
+	{"cgo で組み込む C のソースを見つける", bundled, "len(p.CFiles)+", "", "TestUnlistedLibrariesAreReported"},
+	{"cgo で組み込む C++ のソースを見つける", bundled, "+len(p.CXXFiles)", "", "TestUnlistedLibrariesAreReported"},
+	{"コンパイル済みのライブラリを、名前でリンクするものも見つける", bundled, `strings.HasPrefix(flag, "-L") || `, "", "TestUnlistedLibrariesAreReported"},
+	{"macOS に入っているライブラリは止めない", bundled, `strings.HasPrefix(flag, "-L")`, `strings.HasPrefix(flag, "-l")`, "TestUnlistedLibrariesAreReported"},
+	{"pkg-config で組み込むライブラリも見つける", bundled, "+len(p.CgoPkgConfig)", "", "TestUnlistedLibrariesAreReported"},
+	{"コンパイル済みのライブラリを、ファイルでリンクするものも見つける", bundled, ` || strings.HasSuffix(flag, ".a")`, "", "TestUnlistedLibrariesAreReported"},
+	{"pkg-config で組み込むライブラリは、フォルダの外にあると見なす", bundled, "if len(p.CgoPkgConfig) > 0 || ", "if ", "TestUnlistedLibrariesAreReported"},
+	{"フォルダの外のライブラリは、一覧に書いても通さない", bundled, "if a.sum == outside {\n			problems", "if false {\n			problems", "TestUnlistedLibrariesAreReported"},
+	{".. で書いたライブラリも、フォルダの外にあると見なす", bundled, "!filepath.IsLocal(inside)", `inside == ""`, "TestUnlistedLibrariesAreReported"},
+	{"下のフォルダの C のソースが変わったら、一覧にないものとして扱う", bundled, `filepath.Ext(path) == ".go"`, "filepath.Dir(path) != p.Dir", "TestUnlistedLibrariesAreReported"},
+	{"決めた関数のほかで、ファイルと索引を開くのを止める", singleRead, "!slices.Contains(openers, o.function)", "false", "TestSplitReadsAreFound"},
+	{"1 つの関数が 2 回開くのを止める", singleRead, "times[o.function] > 1", "times[o.function] > 2", "TestSplitReadsAreFound"},
+	{"新しいファイルを作るだけなら、開いた回数に数えない", singleRead, " && !creates[n]", "", "TestSplitReadsAreFound"},
+	{"開かなくなった関数を、開いてよい関数に残さない", singleRead, "times[function] == 0", "times[function] < 0", "TestSplitReadsAreFound"},
+	{"分けて読むのを止めたら、直し方を伝える", singleRead, "append(problems, singleReadFix)", "problems", "TestSplitReadsAreFound"},
+	{"型が合わずに止まるときも、直し方を伝える", singleRead, "!finished", "finished && false", "TestTypeErrorsExplainHowToReadOnce"},
 
 	{"保存していない変更があれば閉じない", files, "closing.Saved != closing.Revision", "false", "TestSavedRevisionTrailsTheCommittedOne"},
 	{"保存中に確定した変更を、保存済みに数えない", files, "Idle, file.attempted, 0", "Idle, file.Revision, 0", "TestSavedRevisionTrailsTheCommittedOne"},
@@ -326,11 +431,34 @@ func syncFolder(path string) error {
 	{"終了の前に、すべてのファイルを保存する", managing, "		w.save(w.session, file.Document.ID(), true)\n", "		_ = file\n", "TestOneFailureDoesNotStopOtherFiles"},
 	{"保存に失敗したファイルがあれば、終了しない", managing, "return f.State == session.Failed", "return false", "TestOneFailureDoesNotStopOtherFiles"},
 	{"別名保存の間は、閉じる処理を待たせる", managing, "func (w *Workspace) CloseFile(id document.FileID) error {\n	w.mu.Lock()\n	defer w.mu.Unlock()\n", "func (w *Workspace) CloseFile(id document.FileID) error {\n", "TestClosingWaitsForSaveAs"},
-	{"本体を書けたら、索引を書けなくても保存済みにする", managing, "	files.FinishSave(id, asked, err == nil)\n	if err == nil {\n		err = w.storage.Record(Present, saved)\n	}\n", "	if err == nil {\n		err = w.storage.Record(Present, saved)\n	}\n	files.FinishSave(id, asked, err == nil)\n", "TestSavedBodyCountsEvenIfTheIndexFails"},
+	{"本体を書けたら、索引を書けなくても保存済みにする", managing, "	files.FinishSave(id, asked, err)\n	if err == nil {\n		err = w.storage.Record(Present, saved)\n	}\n", "	if err == nil {\n		err = w.storage.Record(Present, saved)\n	}\n	files.FinishSave(id, asked, err)\n", "TestSavedBodyCountsEvenIfTheIndexFails"},
 	{"名前の変更での保存の失敗は、必ず知らせる", managing, "		return w.save(files, id, true)\n", "		return w.save(files, id, false)\n", "TestFailureWhileRenamingIsAlwaysReported"},
 	{"名前の変更の途中では、ファイルを開かない", managing, "func (w *Workspace) OpenFile(id document.FileID) (session.Snapshot, error) {\n	w.mu.Lock()\n	defer w.mu.Unlock()\n", "func (w *Workspace) OpenFile(id document.FileID) (session.Snapshot, error) {\n", "TestOpeningWaitsForTheRename"},
 	{"一覧にないファイルは開かない", managing, "	if _, err := w.file(id); err != nil {\n		return session.Snapshot{}, err\n	}\n	version, err", "	version, err", "TestOpeningRefusesWhatCannotBeRead"},
 	{"置き先のない新規ファイルを作れる", managing, "	if id == \"\" {\n		return nil\n	}\n", "", "TestFileMayBeCreatedWithoutAFolder"},
+	{"終了を選んで失敗したら、終了を止めた印を付ける", managing, "	w.session.SetQuitting(true)\n", "", "TestOnlyQuittingMarksTheFailure"},
+	{"終了のほかの失敗には、終了を止めた印を付けない", files, "file.StoppedQuit || s.quitting", "true", "TestOnlyQuittingMarksTheFailure"},
+	{"終了に失敗した後は、続けて選んだ保存が失敗しても、終了を止めた印を残す", files, "file.StoppedQuit || s.quitting", "s.quitting", "TestOnlyQuittingMarksTheFailure"},
+	{"終了の保存が終わったら、その後の失敗には、終了を止めた印を付けない", managing, "	defer w.session.SetQuitting(false)\n", "", "TestOnlyQuittingMarksTheFailure"},
+	{"保存できたら、終了を止めた印を消す", files, "Idle, file.attempted, 0, false", "Idle, file.attempted, 0, file.StoppedQuit", "TestOnlyQuittingMarksTheFailure"},
+	{"終了を止めた印を画面に渡す", saves, "StoppedQuit: file.StoppedQuit", "StoppedQuit: false", "TestOnlyQuittingMarksTheFailure"},
+	{"編集に戻ったら、終了を止めた印を消す", files, "			file.StoppedQuit = false\n", "", "TestOnlyQuittingMarksTheFailure"},
+	{"編集に戻ったら、終了を止めた印が消えたことを通知する", files, "			file.StoppedQuit = false\n			s.changed(file)\n", "			file.StoppedQuit = false\n", "TestOnlyQuittingMarksTheFailure"},
+	{"終了の途中に確定した変更を保存できなくても、終了を止めた印を付ける", files, "file.StoppedQuit || s.quitting", "file.StoppedQuit || s.quitting && file.Alert > 0", "TestChangeMadeWhileQuittingAlsoStopsIt"},
+	{"再保存の失敗が決まるまで、終了を止めた印を付けない", files, "file.State, file.attempted = Saving, file.Revision\n", "file.State, file.attempted, file.StoppedQuit = Saving, file.Revision, s.quitting\n", "TestFailureStopsQuittingOnlyOnceItIsKnown"},
+	{"再保存の途中で編集に戻ったら、その失敗に、終了を止めた印を付けない", files, "	s.quitting = false\n", "", "TestFailureStopsQuittingOnlyOnceItIsKnown"},
+	{"再保存が終わるのを待たずに、編集に戻る", saves, "	d.session.KeepEditing()\n", "	d.workspace.Save(\"\")\n	d.session.KeepEditing()\n", "TestFailureStopsQuittingOnlyOnceItIsKnown"},
+	{"空きがないことを、理由として画面に渡す", saves, "return \"space\"", "return \"unknown\"", "TestScreenReceivesWhyAndWhatIsStillSaved"},
+	{"権限がないことを、理由として画面に渡す", saves, "return \"permission\"", "return \"unknown\"", "TestScreenReceivesWhyAndWhatIsStillSaved"},
+	{"見分けられない失敗を、空きや権限のせいにしない", saves, "return \"unknown\"", "return \"space\"", "TestScreenReceivesWhyAndWhatIsStillSaved"},
+	{"保存できたら、理由を消す", files, "	file.Failure = failure\n	if failure == nil {\n", "	if failure != nil {\n		file.Failure = failure\n	}\n	if failure == nil {\n", "TestScreenReceivesWhyAndWhatIsStillSaved"},
+	{"最後に保存できた日時を、画面に渡す", managing, "	return file.SavedAt\n", "	file.SavedAt = time.Now()\n	return file.SavedAt\n", "TestScreenReceivesWhyAndWhatIsStillSaved"},
+	{"最後に保存できた日時がわからなければ、日時を渡さない", saves, "; !at.IsZero() {", "; true {", "TestScreenReceivesWhyAndWhatIsStillSaved"},
+	{"保存せずに終了を選んだら、終了できる", managing, "	w.session.Discard(ids)\n", "", "TestQuittingWithoutSavingKeepsTheBodies"},
+	{"保存せずに終了を選んだら、本体を変えない", managing, "	w.session.Discard(ids)\n", "	for _, id := range ids {\n		if version, err := w.session.Get(id); err == nil {\n			w.storage.Save(version, w.storage.Images(version.Document))\n		}\n	}\n	w.session.Discard(ids)\n", "TestQuittingWithoutSavingKeepsTheBodies"},
+	{"保存せずに終了を選んでも、画面に出していないファイルは捨てない", saves, "	d.workspace.Discard(ids)\n", "	for _, file := range d.session.List() {\n		ids = append(ids, file.Document.ID())\n	}\n	d.workspace.Discard(ids)\n", "TestQuittingWithoutSavingKeepsFilesNotShown"},
+	{"保存せずに終了を選ぶ間に保存できたファイルは、その後の編集も捨てない", files, "err == nil && file.State == Failed", "err == nil", "TestQuittingWithoutSavingWaitsForTheRetry"},
+	{"保存せずに終了を選んだら、書いている途中の保存を待ってから捨てる", managing, "	w.mu.Lock()\n	defer w.mu.Unlock()\n	w.session.Discard(ids)\n", "	w.session.Discard(ids)\n", "TestQuittingWithoutSavingWaitsForTheRetry"},
 	{"画面の取り消しは、表示していない変更を取り消さない", saves, "	_, err := d.session.Undo(id, revision)\n", "	latest, _ := d.session.Get(id)\n	_, err := d.session.Undo(id, latest.Revision)\n", "TestScreenUndoesOnlyWhatItShows"},
 	{"書いている間は、保存中と表示する", saveLabels, "  if (state === \"saving\") return \"保存中\";\n", "", "ファイル名の横には、4 つの状態のどれかを出す"},
 	{"書けなければ、保存失敗と表示する", saveLabels, "  if (state === \"failed\") return \"保存失敗\";\n", "", "ファイル名の横には、4 つの状態のどれかを出す"},
@@ -338,6 +466,18 @@ func syncFolder(path string) error {
 	{"保存できていない番号があれば、保存済みと出さない", saveLabels, "saved === revision && saved === shown", "saved === shown", "文書か保存の状態のどちらかが古いままでも、保存済みと出さない"},
 	{"見た失敗は、もう一度知らせない", saveLabels, "alert > seen", "alert > 0", "知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ"},
 	{"複数の失敗は、古い順に知らせる", saveLabels, ".sort((a, b) => a.alert - b.alert)", "", "知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ"},
+	{"保存失敗を押したら、そのファイルの失敗を知らせる", saveLabels, "    files.find(({ document, alert }) => document.id === chosen && alert > 0) ??\n", "", "保存失敗を押すと、見た後の失敗でも、そのファイルを知らせる"},
+	{"保存失敗を押した後に保存できたら、知らせない", saveLabels, "document.id === chosen && alert > 0", "document.id === chosen", "保存失敗を押すと、見た後の失敗でも、そのファイルを知らせる"},
+	{"空きがないときは、空きの不足と書く", saveLabels, "  space: \"Macの空き容量が足りません。\",\n", "", "保存できない理由は、見分けられたものだけを書く"},
+	{"権限がないときは、権限の不足と書く", saveLabels, "  permission: \"保存先を使う権限がありません。\",\n", "", "保存できない理由は、見分けられたものだけを書く"},
+	{"見分けられない理由は、推測で書かない", saveLabels, "reasons[reason] ?? \"原因を特定できませんでした。\"", "reasons[reason] ?? reasons.space", "保存できない理由は、見分けられたものだけを書く"},
+	{"今日の日時は、今日と書く", saveLabels, "at.toDateString() === now.toDateString()", "false", "最後に保存できた日時は、今日なら日付を書かず、別の年なら年も書く"},
+	{"今日でなければ、今日と書かない", saveLabels, "at.toDateString() === now.toDateString()", "at.getFullYear() === now.getFullYear()", "最後に保存できた日時は、今日なら日付を書かず、別の年なら年も書く"},
+	{"別の年の日時には、年も書く", saveLabels, "const year = at.getFullYear() === now.getFullYear() ? undefined : \"numeric\";", "const year = undefined;", "最後に保存できた日時は、今日なら日付を書かず、別の年なら年も書く"},
+	{"日時がわからなければ、確かめられないと書く", saveLabels, "  if (!savedAt) return \"確かめられません\";\n", "", "最後に保存できた日時は、今日なら日付を書かず、別の年なら年も書く"},
+	{"終了を止めた失敗がなければ、保存せずに終了を出さない", saveLabels, "files.some(({ stoppedQuit }) => stoppedQuit) ?", "true ?", "保存せずに終了は、終了を止めた失敗があるときだけ、失うファイルをすべて挙げて出す"},
+	{"保存せずに終了で失うファイルを、すべて挙げる", saveLabels, "files.filter(({ alert }) => alert > 0)", "files.filter(({ stoppedQuit }) => stoppedQuit)", "保存せずに終了は、終了を止めた失敗があるときだけ、失うファイルをすべて挙げて出す"},
+	{"保存できているファイルを、失うと書かない", saveLabels, "files.filter(({ alert }) => alert > 0)", "files", "保存せずに終了は、終了を止めた失敗があるときだけ、失うファイルをすべて挙げて出す"},
 
 	{"通知の番号が今の表示より新しければ取り直す", follow, "revision > shown", "revision === shown + 1", "通知を 1 件落としても、次の通知で最新に戻る"},
 	{"古い通知と重複した通知では取り直さない", follow, "revision > shown", "true", "順番が入れ替わった通知と重複した通知では、取り直さず、古い内容に戻らない"},
@@ -362,9 +502,33 @@ func syncFolder(path string) error {
 	{"失敗が続いても、取り直しを繰り返さない", follow, "      arrivedWhileLoading = [];\n", "", "取り直し中に通知が届いて失敗が続いたら、もう一度だけ取り直して止まる"},
 	{"閉じた後は、もう一度読み込んでも取得しない", follow, "if (loading || closed) return;", "if (loading) return;", "閉じた後にもう一度読み込もうとしても、取得しない"},
 	{"閉じると購読を解除する", follow, "    unsubscribe();\n", "", "閉じると購読が解除され、届いた応答、失敗、通知で画面が動かない"},
+	{"同時の依頼でも、アプリを 1 回だけ起動する", helper, "syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil", "lock != nil", "TestConcurrentRequestsLaunchTheAppOnce"},
+	{"届いた依頼を 1 回だけ実行する", receiving, "		json.NewEncoder(connection)", "		do(request)\n		json.NewEncoder(connection)", "TestConcurrentRequestsLaunchTheAppOnce"},
+	{"起動の順番のロックは、アプリが保存先に掛けるロックを妨げない", helper, `os.OpenFile(filepath.Join(c.Folder, "launch.lock"), os.O_RDONLY|os.O_CREATE, 0o600)`, "os.Open(c.Folder)", "TestLaunchedAppCanLockTheFolder"},
+	{"残ったソケットを消してから、依頼を受け始める", receiving, "designfile.RemoveSocket(path)", `designfile.RemoveSocket(path + "-")`, "TestSocketLeftByAStoppedAppIsReplaced"},
+	{"ほかの補助プログラムが起動している間は、起動しない", helper, "syscall.LOCK_EX|syscall.LOCK_NB) == nil", "syscall.LOCK_EX|syscall.LOCK_NB) == nil || c.Timeout > 0", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"ソケットを作れなければ、理由を返す", receiving, "		return err\n	}\n	defer listener.Close()", "		return nil\n	}\n	defer listener.Close()", "TestServeReturnsWhyItCannotStart"},
+	{"ソケットは、持ち主だけが使える", receiving, "os.Chmod(path, 0o600)", "os.Chmod(path, 0o660)", "TestOnlyTheOwnerCanConnect"},
+	{"アプリが作る保存先は、持ち主だけが開ける", receiving, "os.MkdirAll(folder, 0o700)", "os.MkdirAll(folder, 0o750)", "TestOnlyTheOwnerCanConnect"},
+	{"補助プログラムが作る保存先は、持ち主だけが開ける", helper, "os.MkdirAll(c.Folder, 0o700)", "os.MkdirAll(c.Folder, 0o750)", "TestOnlyTheOwnerCanConnect"},
+	{"起動の失敗を、理由と一緒に返す", helper, "err := c.Launch(); err != nil", "err := c.Launch(); err != nil && false", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"起動に失敗したら、起動の仕方を示す", helper, "err.Error()+\"\\n\"+howToStart", "err.Error()", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"起動を試す前に止まっても、起動の仕方を示す", helper, "		return agent.NotExecuted(code, err.Error()+", "		if code == agent.ConnectBlocked {\n			return agent.NotExecuted(code, err.Error())\n		}\n		return agent.NotExecuted(code, err.Error()+", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"保存先を作れなければ、起動せずに理由を返す", helper, "err := os.MkdirAll(c.Folder, 0o700); err != nil", "err := os.MkdirAll(c.Folder, 0o700); err != nil && false", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"起動の順番のロックを作れなければ、起動せずに理由を返す", helper, "	if err != nil {\n		return nil, agent.AppStartFailed, err\n	}\n	defer lock.Close()", "	if err != nil {\n		c.Launch()\n		return nil, agent.AppStartFailed, err\n	}\n	defer lock.Close()", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"起動してもつながらなければ、起動の失敗を返す", helper, "return nil, agent.AppStartFailed, fmt.Errorf(", "return nil, agent.ResultUnknown, fmt.Errorf(", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"アプリがない以外の理由でつながらなければ、起動しない", helper, "return errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)", "return err != nil && !errors.Is(err, syscall.EINVAL)", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"一覧にない操作では、アプリを起動しない", helper, "agent.Find(request.Operation); err != nil", "agent.Find(request.Operation); err != nil && c.Launch == nil", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"送った後に切れた依頼を、未実行と言わない", helper, "Error: agent.ResultUnknown, ", "Error: agent.ResultUnknown, Executed: new(false), ", "TestRequestIsNotResentAfterTheConnectionIsLost"},
+	{"送った後に切れた依頼を、送り直さない", helper, "		return agent.Response{Error: agent.ResultUnknown", "		if again, err := c.dial(); err == nil {\n			json.NewEncoder(again).Encode(request)\n			json.NewDecoder(again).Decode(&response)\n		}\n		return agent.Response{Error: agent.ResultUnknown", "TestRequestIsNotResentAfterTheConnectionIsLost"},
+	{"アプリは、知らない操作を断る", agents, "		return NotExecuted(InvalidOperation, err.Error())\n", "		return a.status()\n", "TestUnknownOperationIsRefusedByTheApp"},
+	{"MCP の道具の名前は、点を下線に変える", tools, `strings.ReplaceAll(operation.Name, ".", "_")`, "strings.Clone(operation.Name)", "TestToolsCallTheSameOperations"},
+	{"MCP で道具の一覧を返すだけでは、依頼を送らない", tools, "		server.AddTool(", "		call(agent.Request{Operation: operation.Name})\n		server.AddTool(", "TestToolsCallTheSameOperations"},
+	{"MCP でも、失敗を失敗として返す", tools, `IsError: response.Error != ""`, "IsError: false", "TestToolsCallTheSameOperations"},
+	{"ソケットでないものは消さない", saving, "info.Mode().Type() != fs.ModeSocket", "info == nil", "TestOnlyTheSocketIsRemoved"},
 }
 
-const frontendTests = "frontend/sync"
+var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor"}
 
 var (
 	goTest   = regexp.MustCompile(`(?m)^func (Test(?:[^\p{Ll}(][^(]*)?)\([^ ()]* ?\*testing\.T\)`)
@@ -376,7 +540,11 @@ var (
 func findTests(t *testing.T) map[string]string {
 	t.Helper()
 	found := map[string]string{}
-	for _, root := range []string{".", filepath.Join("..", frontendTests)} {
+	roots := []string{"."}
+	for _, folder := range frontendTests {
+		roots = append(roots, filepath.Join("..", folder))
+	}
+	for _, root := range roots {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {
 				return err
@@ -519,11 +687,13 @@ func runGo(t *testing.T, path string, b breakage, broken string) string {
 func runBrokenNode(t *testing.T, path, file, broken string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(filepath.Join(dir, frontendTests), os.DirFS(filepath.Join("..", frontendTests))); err != nil {
-		t.Fatal(err)
+	for _, folder := range frontendTests {
+		if err := os.CopyFS(filepath.Join(dir, folder), os.DirFS(filepath.Join("..", folder))); err != nil {
+			t.Fatal(err)
+		}
 	}
 	write(t, filepath.Join(dir, file), broken)
-	for _, name := range []string{"node_modules", "bindings"} {
+	for _, name := range []string{"node_modules", "bindings", "fonts"} {
 		target, err := filepath.Abs(filepath.Join("../frontend", name))
 		if err != nil {
 			t.Fatal(err)

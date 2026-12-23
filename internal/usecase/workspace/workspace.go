@@ -289,6 +289,8 @@ func (w *Workspace) Save(id document.FileID) error {
 func (w *Workspace) SaveAll() (ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.session.SetQuitting(true)
+	defer w.session.SetQuitting(false)
 	files, _ := w.session.Saves()
 	for _, file := range files {
 		w.save(w.session, file.Document.ID(), true)
@@ -306,13 +308,19 @@ func (w *Workspace) AllSaved() bool {
 	return !slices.ContainsFunc(files, func(f session.Save) bool { return f.Saved != f.Revision })
 }
 
+func (w *Workspace) Discard(ids []document.FileID) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.session.Discard(ids)
+}
+
 func (w *Workspace) save(files *session.Session, id document.FileID, asked bool) error {
 	version, due, err := files.StartSave(id, asked)
 	if err != nil || !due {
 		return err
 	}
 	saved, err := w.storage.Save(version, w.storage.Images(version.Document))
-	files.FinishSave(id, asked, err == nil)
+	files.FinishSave(id, asked, err)
 	if err == nil {
 		err = w.storage.Record(Present, saved)
 	}
@@ -320,6 +328,12 @@ func (w *Workspace) save(files *session.Session, id document.FileID, asked bool)
 		log.Printf("ファイル %s を保存できません: %v", id, err)
 	}
 	return err
+}
+
+func (w *Workspace) SavedAt(id document.FileID) time.Time {
+	index, _ := w.storage.Index()
+	file, _ := index.file(id)
+	return file.SavedAt
 }
 
 func (w *Workspace) RenameFile(id document.FileID, name string) error {

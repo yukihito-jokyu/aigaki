@@ -17,37 +17,47 @@ button {
   cursor: pointer;
 }
 
-.screen {
+.window {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
-.bar {
-  min-height: 56px;
+.titlebar {
+  position: sticky;
+  top: 0;
+  flex: none;
+  height: 28px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  --wails-draggable: drag;
+}
+
+.header {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 16px 8px 80px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   user-select: none;
   -webkit-user-select: none;
-  --wails-draggable: drag;
 }
 
-.bar:empty {
-  min-height: 48px;
-}
-
-.bar button {
-  --wails-draggable: no-drag;
-}
-
-.bar h1 {
+.header h1 {
   margin: 0;
   font: inherit;
   font-weight: 700;
+}
+
+.save-failed {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .back {
@@ -96,18 +106,104 @@ button {
 
 .editor {
   flex: 1;
-  padding: 24px;
+  position: relative;
   background: var(--bg-soft);
 }
 
-.editor p {
-  margin: 0 0 16px;
+.editor > .refresh-failed,
+.canvas > .refresh-failed {
+  position: absolute;
+  z-index: 1;
+  top: 24px;
+  left: 24px;
+  margin: 0;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.canvas canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.zoom {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.08);
+  font-weight: 700;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.zoom > * {
+  height: 32px;
+  padding: 0 14px;
+  line-height: 32px;
+}
+
+.zoom button {
+  background: transparent;
+}
+
+.zoom button:hover {
+  background: var(--bg-soft);
 }
 
 .refresh-failed {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.modal .last-saved {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 24px;
+  background: var(--bg-soft);
+}
+
+.last-saved span {
+  color: var(--ink-soft);
+}
+
+.quit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 12.8px;
+  line-height: 16.64px;
+}
+
+.quit button {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+
+.modal .quit p {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .button {
@@ -132,38 +228,71 @@ button {
   color: var(--ink-soft);
 }
 
+.modal .button {
+  height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9.2px;
+  padding: 0 30.4px;
+  font-size: 18.4px;
+  line-height: 18.4px;
+  white-space: nowrap;
+}
+
+.modal .button.quiet {
+  height: 48px;
+  padding: 0 22.4px;
+  font-size: 16px;
+  line-height: 16px;
+}
+
 .modal {
-  width: 400px;
-  padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  width: 576px;
+  max-width: calc(100% - 64px);
+  padding: 32px;
+  border: 0;
+  border-radius: 30.4px;
   background: var(--surface);
   color: var(--ink);
+  font-size: 15.2px;
+  line-height: 22.8px;
+}
+
+.modal::backdrop {
+  background: var(--bg-soft);
 }
 
 .modal h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-  line-height: 24px;
+  margin: 0;
+  font-size: 24.8px;
+  line-height: 32.24px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .modal p {
-  margin: 12px 0 0;
+  margin: 20px 0 0;
+  text-wrap: pretty;
 }
 
 .modal input {
   width: 100%;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  height: 48px;
+  margin-top: 20px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-soft);
   font: inherit;
   color: inherit;
 }
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 12px;
   margin-top: 24px;
 }

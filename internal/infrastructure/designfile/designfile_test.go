@@ -21,7 +21,7 @@ import (
 )
 
 func openFile(s *session.Session, path string) (session.Snapshot, error) {
-	read, err := designfile.Read(path)
+	read, err := opened(path, designfile.Read)
 	if err != nil {
 		return session.Snapshot{}, err
 	}
@@ -311,7 +311,7 @@ func TestRepeatedPagesAreNotUnpackedRepeatedly(t *testing.T) {
 
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	_, err := designfile.Read(path)
+	_, err := opened(path, designfile.Read)
 	runtime.ReadMemStats(&after)
 	if !errors.Is(err, document.ErrDuplicateID) {
 		t.Errorf("同じページが並ぶファイル = %v", err)
@@ -353,7 +353,7 @@ func TestFilesSharingTheSameDataAreRefused(t *testing.T) {
 		t.Fatal("2 つの画像が同じデータを指していない")
 	}
 	const reason = "ファイルの大きさを超えています"
-	if _, err := designfile.Read(path); err == nil || !strings.Contains(err.Error(), reason) {
+	if _, err := opened(path, designfile.Read); err == nil || !strings.Contains(err.Error(), reason) {
 		t.Errorf("読み込み = %v", err)
 	}
 	if err := designfile.Write(path, version, originals.open); err == nil || !strings.Contains(err.Error(), reason) {
@@ -380,7 +380,7 @@ func TestDamagedBytesNeverChangeTheDocument(t *testing.T) {
 		if err := os.WriteFile(broken, content, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := designfile.Read(broken)
+		_, err := opened(broken, designfile.Read)
 		return err
 	}
 	for size := range len(whole) {
@@ -431,7 +431,7 @@ func TestCompressedImageIsNotUnpacked(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 1), originals)
 	pack(t, path, with("assets/png.png", originals["png"])(without("assets/png.png")(unpack(t, path))))
-	if content, err := designfile.ReadImage(path, "png", document.PNG); err == nil || !strings.Contains(err.Error(), "圧縮されています") {
+	if content, err := image(path, "png", document.PNG); err == nil || !strings.Contains(err.Error(), "圧縮されています") {
 		t.Errorf("圧縮された画像の読み込み = %d バイト, %v", len(content), err)
 	}
 }
@@ -474,10 +474,10 @@ func TestDamageHiddenByZeroCRCIsFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := designfile.Read(path); !errors.Is(err, zip.ErrChecksum) {
+	if _, err := opened(path, designfile.Read); !errors.Is(err, zip.ErrChecksum) {
 		t.Errorf("読み込み = %v", err)
 	}
-	if _, err := designfile.ReadImage(path, "jpeg", document.JPEG); !errors.Is(err, zip.ErrChecksum) {
+	if _, err := image(path, "jpeg", document.JPEG); !errors.Is(err, zip.ErrChecksum) {
 		t.Errorf("画像の読み込み = %v", err)
 	}
 	version.Revision++
