@@ -1,0 +1,134 @@
+import type { Canvas, CanvasKit, InputColor, Paragraph, TypefaceFontProvider } from "canvaskit-wasm";
+import type { Color } from "./document.ts";
+import type { Node, Rect } from "./scene.ts";
+
+export type Engine = { CK: CanvasKit; fonts: TypefaceFontProvider };
+
+export type Mark = { reach: Rect; draw: (canvas: Canvas, visible: Rect) => void };
+
+const FONT = "Noto Sans JP";
+
+export function createEngine(CK: CanvasKit, font: ArrayBuffer): Engine {
+  const fonts = CK.TypefaceFontProvider.Make();
+  fonts.registerFont(font, FONT);
+  return { CK, fonts };
+}
+
+const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+export function drawVisible(canvas: Canvas, marks: Mark[], visible: Rect) {
+  for (const mark of marks) if (overlaps(mark.reach, visible)) mark.draw(canvas, visible);
+}
+
+export function frameMark(CK: CanvasKit, frame: Rect, fill: Color | undefined, children: Mark[]): Mark {
+  const rect = CK.XYWHRect(frame.x, frame.y, frame.width, frame.height);
+  return {
+    reach: frame,
+    draw: (canvas, visible) => {
+      canvas.save();
+      canvas.clipRect(rect, CK.ClipOp.Intersect, true);
+      canvas.saveLayer();
+      if (fill) canvas.drawColor(colorOf(CK, fill), CK.BlendMode.SrcOver);
+      drawVisible(canvas, children, visible);
+      canvas.restore();
+      canvas.restore();
+    },
+  };
+}
+
+const colorOf = (CK: CanvasKit, { r, g, b, a }: Color) => CK.Color(r, g, b, a / 255);
+
+export function createPainter({ CK, fonts }: Engine) {
+  const paint = new CK.Paint();
+  paint.setAntiAlias(true);
+  let paragraphs = new Map<string, Paragraph>();
+  let marks: Mark[] = [];
+
+  const layOut = (text: string, color: Color, fontSize: number, width: number) => {
+    const style = new CK.ParagraphStyle({
+      textStyle: { color: colorOf(CK, color), fontFamilies: [FONT], fontSize },
+    });
+    const builder = CK.ParagraphBuilder.MakeFromFontProvider(style, fonts);
+    builder.addText(text);
+    const paragraph = builder.build();
+    builder.delete();
+    paragraph.layout(width);
+    return paragraph;
+  };
+
+  return {
+    show(nodes: Node[]) {
+      const kept = new Map<string, Paragraph>();
+      const markOf = (node: Node): Mark => {
+        const { x, y, width, height } = node;
+        const rect = CK.XYWHRect(x, y, width, height);
+        switch (node.type) {
+          case "frame":
+            return frameMark(CK, { x, y, width, height }, node.fill, node.children.map(markOf));
+          case "rectangle": {
+            const { fill, radius } = node;
+            const outline = CK.RRectXY(rect, radius, radius);
+            return {
+              reach: node,
+              draw: (canvas) => {
+                if (!fill) return;
+                paint.setStyle(CK.PaintStyle.Fill);
+                paint.setColor(colorOf(CK, fill));
+                canvas.drawRRect(outline, paint);
+              },
+            };
+          }
+          case "text": {
+            const { text, color, fontSize } = node;
+            const key = JSON.stringify([text, color, fontSize, width]);
+            const paragraph = kept.get(key) ?? paragraphs.get(key) ?? layOut(text, color, fontSize, width);
+            kept.set(key, paragraph);
+            return {
+              reach: {
+                x: x - fontSize,
+                y: y - fontSize,
+                width: Math.max(width, paragraph.getLongestLine()) + fontSize * 2,
+                height: paragraph.getHeight() + fontSize * 2,
+              },
+              draw: (canvas) => canvas.drawParagraph(paragraph, x, y),
+            };
+          }
+          case "image":
+            return {
+              reach: node,
+              draw: (canvas) => {
+                paint.setStyle(CK.PaintStyle.Fill);
+                paint.setColor(CK.Color(226, 230, 235));
+                canvas.drawRect(rect, paint);
+                paint.setStyle(CK.PaintStyle.Stroke);
+                paint.setStrokeWidth(1);
+                paint.setColor(CK.Color(150, 160, 170));
+                canvas.drawLine(x, y, x + width, y + height, paint);
+                canvas.drawLine(x, y + height, x + width, y, paint);
+              },
+            };
+        }
+      };
+      marks = nodes.map(markOf);
+      for (const [key, paragraph] of paragraphs) if (!kept.has(key)) paragraph.delete();
+      paragraphs = kept;
+    },
+
+    draw(canvas: Canvas, paper: InputColor, view: { x: number; y: number }, scale: number, pixels: { width: number; height: number }) {
+      canvas.save();
+      canvas.clear(paper);
+      canvas.scale(scale, scale);
+      canvas.translate(-view.x, -view.y);
+      drawVisible(canvas, marks, { ...view, width: pixels.width / scale, height: pixels.height / scale });
+      canvas.restore();
+    },
+
+    delete() {
+      for (const paragraph of paragraphs.values()) paragraph.delete();
+      paint.delete();
+    },
+  };
+}
+
+export type Painter = ReturnType<typeof createPainter>;

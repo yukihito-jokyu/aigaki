@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Color, Contents, Element, Value } from "./document.ts";
+import { type Node, resolve } from "./scene.ts";
+
+const red = { r: 255, g: 0, b: 0, a: 255 };
+const blue = { r: 0, g: 0, b: 255, a: 255 };
+
+const element = (kind: Partial<Element>): Element => ({
+  x: 0,
+  y: 0,
+  width: 10,
+  height: 10,
+  hidden: false,
+  children: null,
+  ...kind,
+});
+const rectangle = (fill: Value<Color>, at: Partial<Element> = {}) =>
+  element({ ...at, rectangle: { fill, cornerRadius: { direct: 0 } } });
+const text = (role: string, at: Partial<Element> = {}) =>
+  element({ ...at, text: { text: "原本の文字", role, color: { direct: red }, fontSize: { direct: 16 } } });
+
+const file = (children: string[], elements: Contents["elements"], rest: Partial<Contents> = {}): Contents => ({
+  id: "file",
+  name: "",
+  mode: "light",
+  pages: [{ id: "page", mode: "", children }],
+  elements,
+  components: {},
+  colors: { accent: { light: red, dark: blue } },
+  numbers: { radius: { light: 4, dark: 8 } },
+  ...rest,
+});
+
+const listed = (document: Contents) => resolve(document, document.pages![0]);
+const flat = (nodes: Node[]): Node[] =>
+  nodes.flatMap((node) => [node, ...(node.type === "frame" ? flat(node.children) : [])]);
+
+test("一覧は背面から前面へ並び、親の位置を足した座標になる", () => {
+  const nodes = listed(
+    file(["frame", "front"], {
+      frame: element({ x: 100, y: 50, frame: { mode: "" }, children: ["group", "photo"] }),
+      group: element({ x: 10, y: 20, children: ["back"] }),
+      back: rectangle({ direct: red }, { x: 1, y: 2 }),
+      photo: element({ x: 3, y: 4, image: {} }),
+      front: rectangle({ direct: blue }, { x: 5, y: 6 }),
+    }),
+  );
+
+  assert.deepEqual(
+    flat(nodes).map(({ type, x, y }) => [type, x, y]),
+    [
+      ["frame", 100, 50],
+      ["rectangle", 111, 72],
+      ["image", 103, 54],
+      ["rectangle", 5, 6],
+    ],
+  );
+});
+
+test("非表示の要素は、子も一覧に入らない", () => {
+  const nodes = listed(
+    file(["group", "shown"], {
+      group: element({ hidden: true, children: ["inside"] }),
+      inside: rectangle({ direct: red }),
+      shown: rectangle({ direct: blue }),
+    }),
+  );
+
+  assert.deepEqual(nodes.map((node) => node.type === "rectangle" && node.fill), [blue]);
+});
+
+test("変数の値は、フレーム、ページ、ファイルの順に、最も近いモードで決まる", () => {
+  const accent = { variable: "accent" };
+  const fills = (mode: string, page: string, frame: string) => {
+    const elements = {
+      frame: element({ frame: { mode: frame, fill: accent }, children: ["inside"] }),
+      inside: rectangle(accent),
+      outside: rectangle(accent),
+    };
+    const pages = [{ id: "page", mode: page, children: ["frame", "outside"] }];
+    return flat(listed(file([], elements, { mode, pages }))).map((node) => "fill" in node && node.fill);
+  };
+
+  assert.deepEqual(fills("dark", "", ""), [blue, blue, blue]);
+  assert.deepEqual(fills("dark", "light", ""), [red, red, red]);
+  assert.deepEqual(fills("light", "light", "dark"), [blue, blue, red]);
+});
+
+test("数値の変数も、モードの値になる", () => {
+  const rounded = element({ rectangle: { cornerRadius: { variable: "radius" } } });
+  const [node] = listed(file(["shape"], { shape: rounded }, { mode: "dark" }));
+
+  assert.equal(node.type === "rectangle" && node.radius, 8);
+});
+
+test("共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える", () => {
+  const nodes = listed(
+    file(
+      ["placed"],
+      {
+        placed: element({ x: 200, y: 100, instance: { component: "button", choice: ["無効"], texts: { label: "保存" } } }),
+        normal: element({ frame: { mode: "" } }),
+        disabled: element({ x: 900, y: 900, frame: { mode: "" }, children: ["label", "note"] }),
+        label: text("label", { x: 8, y: 9 }),
+        note: text("constructor"),
+      },
+      {
+        components: {
+          button: [
+            { choice: ["通常"], root: "normal" },
+            { choice: ["無効"], root: "disabled" },
+          ],
+        },
+      },
+    ),
+  );
+
+  assert.deepEqual(
+    flat(nodes).map((node) => [node.x, node.y, node.type === "text" ? node.text : node.type]),
+    [
+      [200, 100, "frame"],
+      [208, 109, "保存"],
+      [200, 100, "原本の文字"],
+    ],
+  );
+});

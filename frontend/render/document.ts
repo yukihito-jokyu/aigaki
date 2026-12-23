@@ -1,0 +1,34 @@
+type Table<T> = { [id: string]: T | undefined } | null;
+
+export type Color = { r: number; g: number; b: number; a: number };
+export type Modes<T> = { light: T; dark: T };
+export type Value<T> = { variable?: string | null; direct?: T | null };
+
+export type Element = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  hidden: boolean;
+  children: string[] | null;
+  frame?: { mode: string; fill?: Value<Color> | null } | null;
+  rectangle?: { fill?: Value<Color> | null; cornerRadius: Value<number> } | null;
+  text?: { text: string; role: string; color: Value<Color>; fontSize: Value<number> } | null;
+  image?: object | null;
+  instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;
+};
+
+export type Page = { id: string; mode: string; children: string[] | null };
+
+export type Contents = {
+  id: string;
+  name: string;
+  mode: string;
+  pages: Page[] | null;
+  elements: Table<Element>;
+  components: Table<{ choice: string[] | null; root: string }[] | null>;
+  colors: Table<Modes<Color>>;
+  numbers: Table<Modes<number>>;
+};
+
+export type Snapshot = { document: Contents; revision: number };

@@ -32,6 +32,8 @@ const (
 	format     = "internal/infrastructure/designfile/format.go"
 	attributes = "internal/infrastructure/designfile/attributes.go"
 	follow     = "frontend/sync/follow.ts"
+	scene      = "frontend/render/scene.ts"
+	painter    = "frontend/render/painter.ts"
 )
 
 var breakages = []breakage{
@@ -119,6 +121,25 @@ var breakages = []breakage{
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
 
 	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
+
+	{"子の位置に、親の位置を足す", scene, "x: place.x + element.x", "x: element.x", "一覧は背面から前面へ並び、親の位置を足した座標になる"},
+	{"非表示の要素を一覧に入れない", scene, "    if (element.hidden) return [];\n", "", "非表示の要素は、子も一覧に入らない"},
+	{"フレームのモードを、ページとファイルより優先する", scene, "frame.mode || place.mode", "place.mode", "変数の値は、フレーム、ページ、ファイルの順に、最も近いモードで決まる"},
+	{"ページのモードを、ファイルより優先する", scene, "page.mode || document.mode", "document.mode", "変数の値は、フレーム、ページ、ファイルの順に、最も近いモードで決まる"},
+	{"角丸の変数に、モードの値を使う", scene, "pick(rectangle.cornerRadius, document.numbers, place.mode)", "pick(rectangle.cornerRadius, document.numbers, \"light\")", "数値の変数も、モードの値になる"},
+	{"選んだ組み合わせの原本を置く", scene, "option === variant.choice![axis]", "option !== variant.choice![axis]", "共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える"},
+	{"配置先で変えた文字だけを替える", scene, "Object.hasOwn(place.texts, text.role)", "place.texts[text.role] !== undefined", "共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える"},
+
+	{"背面から前面へ描く", painter, "for (const mark of marks) if", "for (const mark of marks.toReversed()) if", "後ろの要素から順に描き、前の要素が上に重なる"},
+	{"倍率を画素に反映する", painter, "      canvas.scale(scale, scale);\n", "", "文書の座標は、表示の位置と倍率に合わせて画素になる"},
+	{"不透明度を色に反映する", painter, "CK.Color(r, g, b, a / 255)", "CK.Color(r, g, b, 1)", "半透明の色、角丸、塗りなしを描き分ける"},
+	{"文字を要素の幅で折り返す", painter, "paragraph.layout(width)", "paragraph.layout(1e6)", "文字は指定した幅で折り返す"},
+	{"フレームからはみ出した子を切り取る", painter, "      canvas.clipRect(rect, CK.ClipOp.Intersect, true);\n", "", "フレームの外にはみ出した子は切り取る"},
+	{"フレームを独立した層に描く", painter, "canvas.saveLayer()", "canvas.save()", "フレームの透明な部分に置いた乗算の要素は、台紙の色と混ざらない"},
+	{"画面の外の要素を描かない", painter, "if (overlaps(mark.reach, visible)) mark.draw", "mark.draw", "画面の外の要素とフレームは描かない"},
+	{"文字の届く範囲は、描いた文字の高さで決める", painter, "height: paragraph.getHeight() + fontSize * 2", "height: height + fontSize * 2", "要素の枠からはみ出した文字は、枠が画面の外でも描く"},
+	{"変わっていない文字の並びを使い回す", painter, "kept.get(key) ?? paragraphs.get(key) ?? ", "", "文字の並びは、変わった要素だけ作り直し、使わなくなったものを解放する"},
+	{"使わなくなった文字の並びを解放する", painter, "if (!kept.has(key)) paragraph.delete();", "if (!kept.has(key)) kept.set(key, paragraph);", "文字の並びは、変わった要素だけ作り直し、使わなくなったものを解放する"},
 
 	{"文書に入っている文字列は、UTF-8 でなければ開かない", contents, "!validText(reflect.ValueOf(contents))", "false && !validText(reflect.ValueOf(contents))", "TestTextMustBeUTF8"},
 	{"UTF-8 でない文字列を、編集で入れられない", apply, "!validText(reflect.ValueOf(operation))", "false && !validText(reflect.ValueOf(operation))", "TestTextMustBeUTF8"},
@@ -223,7 +244,7 @@ var breakages = []breakage{
 	{"閉じると購読を解除する", follow, "    unsubscribe();\n", "", "閉じると購読が解除され、届いた応答、失敗、通知で画面が動かない"},
 }
 
-var frontendTests = []string{"frontend/sync"}
+var frontendTests = []string{"frontend/sync", "frontend/render"}
 
 var (
 	goTest   = regexp.MustCompile(`(?m)^func (Test(?:[^\p{Ll}(][^(]*)?)\([^ ()]* ?\*testing\.T\)`)
@@ -366,7 +387,7 @@ func runBrokenNode(t *testing.T, path, file, broken string) string {
 		}
 	}
 	write(t, filepath.Join(dir, file), broken)
-	for _, name := range []string{"node_modules", "bindings"} {
+	for _, name := range []string{"node_modules", "bindings", "fonts"} {
 		target, err := filepath.Abs(filepath.Join("../frontend", name))
 		if err != nil {
 			t.Fatal(err)
