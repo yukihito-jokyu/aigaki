@@ -39,6 +39,7 @@ const (
 	saveLabels = "frontend/sync/saves.ts"
 	scene      = "frontend/render/scene.ts"
 	painter    = "frontend/render/painter.ts"
+	thumbnail  = "frontend/render/thumbnail.ts"
 	webgl      = "frontend/render/webgl.ts"
 	stage      = "frontend/editor/canvas/stage.ts"
 	view       = "frontend/editor/canvas/view.ts"
@@ -135,6 +136,11 @@ var breakages = []breakage{
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
 
 	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
+
+	{"一覧の見た目は、最初のページを描く", thumbnail, "document.pages?.[0]", "document.pages?.at(-1)", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
+	{"一覧の見た目は、ページの全体を枠に収める", thumbnail, "box.width / content.width, ", "", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
+	{"小さいデザインを、一覧の見た目で引き伸ばさない", thumbnail, "Math.min(1, ", "Math.min(", "小さいデザインは、一覧の見た目で引き伸ばさない"},
+	{"何も置いていないファイルの見た目を空にする", thumbnail, "return undefined;", "return { width: 1, height: 1, pixels: new Uint8ClampedArray(4) };", "何も置いていないファイルの見た目は、空にする"},
 
 	{"子の位置に、親の位置を足す", scene, "x: place.x + element.x", "x: element.x", "一覧は背面から前面へ並び、親の位置を足した座標になる"},
 	{"非表示の要素を一覧に入れない", scene, "    if (element.hidden) return [];\n", "", "非表示の要素は、子も一覧に入らない"},

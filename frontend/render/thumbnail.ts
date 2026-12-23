@@ -1,0 +1,34 @@
+import type { Snapshot } from "./document.ts";
+import { createPainter, type Engine } from "./painter.ts";
+import { resolve } from "./scene.ts";
+
+export type Thumbnail = { width: number; height: number; pixels: Uint8ClampedArray<ArrayBuffer> };
+
+export function drawThumbnail(engine: Engine, { document }: Snapshot, box: { width: number; height: number }): Thumbnail | undefined {
+  const { CK } = engine;
+  const page = document.pages?.[0];
+  const painter = createPainter(engine);
+  try {
+    const content = page && painter.show(resolve(document, page));
+    if (!content) return undefined;
+    const scale = Math.min(1, box.width / content.width, box.height / content.height);
+    const size = {
+      width: Math.max(1, Math.round(content.width * scale)),
+      height: Math.max(1, Math.round(content.height * scale)),
+    };
+    const surface = CK.MakeSurface(size.width, size.height)!;
+    painter.draw(surface.getCanvas(), CK.TRANSPARENT, content, scale, size);
+    const image = surface.makeImageSnapshot();
+    const pixels = image.readPixels(0, 0, {
+      ...size,
+      colorType: CK.ColorType.RGBA_8888,
+      alphaType: CK.AlphaType.Unpremul,
+      colorSpace: CK.ColorSpace.SRGB,
+    })!;
+    image.delete();
+    surface.delete();
+    return { ...size, pixels: new Uint8ClampedArray(pixels) };
+  } finally {
+    painter.delete();
+  }
+}
