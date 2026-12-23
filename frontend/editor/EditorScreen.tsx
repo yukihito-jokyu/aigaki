@@ -1,13 +1,23 @@
-import { useMemo } from "react";
-import { oneFile } from "../sync/documents.ts";
+import { useEffect, useMemo } from "react";
+import { oneFile, onCommand, redo, undo } from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 
-export function EditorScreen({ fileId, save, onBack }: { fileId: string; save?: Save; onBack: () => void }) {
+const ignore = () => {};
+
+export function EditorScreen({ fileId, save, covered, onBack }: { fileId: string; save?: Save; covered: boolean; onBack: () => void }) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
+
+  useEffect(() =>
+    onCommand((command) => {
+      if (!file || covered) return;
+      if (command === "undo") undo(file.document.id, file.revision).catch(ignore);
+      if (command === "redo") redo(file.document.id, file.revision).catch(ignore);
+    }),
+  );
 
   return (
     <div className="screen">

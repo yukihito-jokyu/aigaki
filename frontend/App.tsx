@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { SaveAs, SaveFailed } from "./files/SaveDialogs.tsx";
-import { allSaves, onCommand, redo, save, saveAs, undo } from "./sync/documents.ts";
+import { allSaves, onCommand, save, saveAs } from "./sync/documents.ts";
 import { nextFailure, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
@@ -24,11 +24,8 @@ export function App() {
     onCommand((command) => {
       if (copying && (command === "undo" || command === "redo")) document.execCommand(command);
       if (copying || failure || !editing) return;
-      const { document: file, revision } = editing;
-      if (command === "save") save(file.id).catch(ignore);
+      if (command === "save") save(editing.document.id).catch(ignore);
       if (command === "saveAs") setCopying(editing);
-      if (command === "undo") undo(file.id, revision).catch(ignore);
-      if (command === "redo") redo(file.id, revision).catch(ignore);
     }),
   );
 
@@ -37,7 +34,13 @@ export function App() {
       {screen.name === "files" ? (
         <FilesScreen onOpen={edit} />
       ) : (
-        <EditorScreen key={screen.fileId} fileId={screen.fileId} save={editing} onBack={() => setScreen({ name: "files" })} />
+        <EditorScreen
+          key={screen.fileId}
+          fileId={screen.fileId}
+          save={editing}
+          covered={!!(copying || failure)}
+          onBack={() => setScreen({ name: "files" })}
+        />
       )}
       {copying ? (
         <SaveAs
