@@ -1,0 +1,485 @@
+package designfile_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/designfile"
+	"aigaki/internal/usecase/session"
+)
+
+func openFile(s *session.Session, path string) (session.Snapshot, error) {
+	read, err := designfile.Read(path)
+	if err != nil {
+		return session.Snapshot{}, err
+	}
+	return s.Open(read.Document.Contents(), read.Revision)
+}
+
+func TestPagesStayEditableAfterReopening(t *testing.T) {
+	contents, originals := sample()
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	edit := func(s *session.Session, base int, id document.ElementID, text string) session.Snapshot {
+		t.Helper()
+		now, err := s.Get("file")
+		if err != nil {
+			t.Fatal(err)
+		}
+		attributes := now.Document.Contents().Elements[id].Attributes
+		content := attributes.Content.(document.Text)
+		content.Text = text
+		attributes.Content = content
+		edited, err := s.Apply("file", base, document.UpdateElement{ID: id, Attributes: attributes})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return edited
+	}
+	s := session.New(func(session.Change) {})
+	if _, err := s.Open(contents, 0); err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, edit(s, 0, "title2", "設定を変えた"), originals)
+
+	s = session.New(func(session.Change) {})
+	reopened, err := openFile(s, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := reopened.Document.Contents()
+	if reopened.Revision != 1 || !slices.Equal(got.Settings.PageOrder, []document.PageID{"page2", "page1"}) || got.Pages["page2"].Name != "ログイン" || got.Pages["page1"].Name != "設定" {
+		t.Errorf("番号、ページの名前、順序のどれかが違う: %d %+v %+v", reopened.Revision, got.Settings, got.Pages)
+	}
+	if login, settings := got.Elements["title1"].Content.(document.Text).Text, got.Elements["title2"].Content.(document.Text).Text; login != "ログイン" || settings != "設定を変えた" {
+		t.Errorf("見出し = %q、%q", login, settings)
+	}
+	edit(s, 1, "title1", "ログインも変えた")
+	last := edit(s, 2, "title2", "もう一度変えた")
+	write(t, path, last, nil)
+	holds(t, path, last, originals)
+}
+
+func TestRandomDocumentsSurviveSaving(t *testing.T) {
+	t.Parallel()
+	var elements, assets, components int
+	for seed := range uint64(60) {
+		contents, originals := random(seed)
+		elements, assets, components = elements+len(contents.Elements), assets+len(contents.Assets), components+len(contents.Components)
+		folder := t.TempDir()
+		path, fresh := filepath.Join(folder, "file.aigaki"), filepath.Join(folder, "fresh.aigaki")
+		first := snapshot(t, contents, int(seed))
+		write(t, path, first, originals)
+		holds(t, path, first, originals)
+
+		for id, page := range contents.Pages {
+			page.Name += "後"
+			contents.Pages[id] = page
+			break
+		}
+		second := snapshot(t, contents, int(seed)+1)
+		write(t, path, second, nil)
+		holds(t, path, second, originals)
+		write(t, fresh, second, originals)
+		over, whole := unpack(t, path), unpack(t, fresh)
+		for i := range whole {
+			if over[i].header.Name != whole[i].header.Name || i > 0 && !bytes.Equal(over[i].content, whole[i].content) {
+				t.Fatalf("種 %d: 上書きした %q が、新しく書いたものと違う", seed, whole[i].header.Name)
+			}
+		}
+	}
+	if elements < 500 || assets < 40 || components < 40 {
+		t.Errorf("要素 %d、画像 %d、部品 %d では少なすぎる", elements, assets, components)
+	}
+}
+
+func TestOnlyChangedFilesAreRewritten(t *testing.T) {
+	contents, originals := sample()
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 1), originals)
+	before := unpack(t, path)
+	for i := range before {
+		before[i].header.Comment = "写した"
+	}
+	pack(t, path, before)
+
+	page := contents.Pages["page1"]
+	page.Name = "変えたページ"
+	contents.Pages["page1"] = page
+	write(t, path, snapshot(t, contents, 2), nil)
+	var rewritten []string
+	for _, e := range unpack(t, path) {
+		if e.header.Comment == "" {
+			rewritten = append(rewritten, e.header.Name)
+		}
+	}
+	if want := []string{"manifest.json", "pages/page1.json"}; !slices.Equal(rewritten, want) {
+		t.Errorf("新しく書いたファイル = %v, want %v", rewritten, want)
+	}
+}
+
+func TestImagesOutliveTheirOriginals(t *testing.T) {
+	contents, originals := sample()
+	source, folder := t.TempDir(), t.TempDir()
+	for id, content := range originals {
+		if err := os.WriteFile(filepath.Join(source, string(id)), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fromDisk := func(id document.AssetID) (io.ReadCloser, error) { return os.Open(filepath.Join(source, string(id))) }
+	path := filepath.Join(folder, "file.aigaki")
+	version := snapshot(t, contents, 3)
+	if err := designfile.Write(path, version, fromDisk); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range unpack(t, path) {
+		if strings.HasPrefix(e.header.Name, "assets/") != (e.header.Method == zip.Store) {
+			t.Errorf("%s の圧縮方式 = %d", e.header.Name, e.header.Method)
+		}
+	}
+	if err := os.RemoveAll(source); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(t.TempDir(), "移した.aigaki")
+	if err := os.Rename(path, moved); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, moved, version, originals)
+
+	version.Revision++
+	if err := designfile.Write(moved, version, fromDisk); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, moved, version, originals)
+}
+
+func replaceIn(name, old, new string) func([]entry) []entry {
+	return func(entries []entry) []entry {
+		for i, e := range entries {
+			if e.header.Name == name {
+				if !bytes.Contains(e.content, []byte(old)) {
+					panic(fmt.Sprintf("%s に %s がない: %s", name, old, e.content))
+				}
+				entries[i].content = bytes.Replace(e.content, []byte(old), []byte(new), 1)
+			}
+		}
+		return entries
+	}
+}
+
+func without(name string) func([]entry) []entry {
+	return func(entries []entry) []entry {
+		return slices.DeleteFunc(entries, func(e entry) bool { return e.header.Name == name })
+	}
+}
+
+func with(name string, content []byte) func([]entry) []entry {
+	return func(entries []entry) []entry {
+		return append(entries, entry{zip.FileHeader{Name: name, Method: zip.Deflate}, content})
+	}
+}
+
+func TestBrokenFilesAreRefused(t *testing.T) {
+	contents, originals := sample()
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 7), originals)
+	valid := unpack(t, path)
+
+	s := session.New(func(session.Change) {})
+	editing := contents
+	editing.ID = "editing"
+	if _, err := s.Open(editing, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Apply("editing", 0, document.DeleteElement{ID: "title1"}); err != nil {
+		t.Fatal(err)
+	}
+	before := s.List()
+
+	const (
+		page1 = "pages/page1.json"
+		page2 = "pages/page2.json"
+	)
+	newer := replaceIn("manifest.json", `"formatVersion":1`, `"formatVersion":2,"後の版の項目":{}`)
+	for _, c := range []struct {
+		name   string
+		damage func([]entry) []entry
+		reason string
+	}{
+		{"新しい版", func(e []entry) []entry { return with("後の版のファイル", nil)(newer(e)) }, designfile.ErrVersion.Error()},
+		{"版がない", replaceIn("manifest.json", `"formatVersion":1,`, ``), designfile.ErrVersion.Error()},
+		{"負の番号", replaceIn("manifest.json", `"revision":7`, `"revision":-1`), session.ErrRevision.Error()},
+		{"int の上限の番号", replaceIn("manifest.json", `"revision":7`, fmt.Sprintf(`"revision":%d`, math.MaxInt)), session.ErrRevision.Error()},
+		{"int の上限の 1 つ前の番号", replaceIn("manifest.json", `"revision":7`, fmt.Sprintf(`"revision":%d`, math.MaxInt-1)), session.ErrRevision.Error()},
+		{"int を超える番号", replaceIn("manifest.json", `"revision":7`, `"revision":9223372036854775808`), "manifest.json"},
+		{"番号がない", replaceIn("manifest.json", `"revision":7,`, ``), "必須の項目がない"},
+		{"ファイルの識別子がない", replaceIn("manifest.json", `"fileId":"file"`, `"fileId":""`), "ファイルの識別子"},
+		{"必須項目の一覧の欠け", replaceIn("manifest.json", `"document.json",`, ``), "必須の項目がない"},
+		{"manifest.json がない", without("manifest.json"), `"manifest.json" がありません`},
+		{"document.json がない", without("document.json"), `"document.json" がありません`},
+		{"components.json がない", without("components.json"), `"components.json" がありません`},
+		{"variables.json がない", without("variables.json"), `"variables.json" がありません`},
+		{"ページのファイルがない", without(page1), `"pages/page1.json" がありません`},
+		{"画像のファイルがない", without("assets/png.png"), `"assets/png.png" がありません`},
+		{"要素の項目がない", replaceIn(page1, `"x":1.5,`, ``), "必須の項目がない"},
+		{"値が null", replaceIn(page1, `"x":1.5`, `"x":null`), "必須の項目がない"},
+		{"知らない項目", replaceIn(page1, `"x":1.5`, `"x":1.5,"影":1`), "影"},
+		{"同じ項目が 2 つ", replaceIn(page1, `"x":1.5`, `"x":1.5,"x":2`), "duplicate"},
+		{"型が違う", replaceIn(page1, `"x":1.5`, `"x":"1.5"`), page1},
+		{"色の形が違う", replaceIn("variables.json", `"#ff0000ff"`, `"#FF0000FF"`), "必須の項目がない"},
+		{"色でない文字列", replaceIn("variables.json", `"#ff0000ff"`, `"赤"`), "variables.json"},
+		{"種類が 2 つある", replaceIn(page1, `"frame":{`, `"group":{},"frame":{`), "必須の項目がない"},
+		{"種類がない", replaceIn(page1, `"text":{"text":"設定","color":{"direct":"#00000000"},"fontSize":{"direct":16}}`, `"children":[]`), document.ErrType.Error()},
+		{"JSON の途中で終わる", replaceIn(page1, `"children":[`, ``), page1},
+		{"UTF-8 でない文字列", replaceIn("document.json", `注文画面`, "\xff"), "UTF-8"},
+		{"別のページと同じ識別子の要素", replaceIn(page1, `"id":"title2"`, `"id":"title1"`), document.ErrDuplicateID.Error()},
+		{"共通部品と同じ識別子の要素", replaceIn(page1, `"id":"title2"`, `"id":"label"`), document.ErrDuplicateID.Error()},
+		{"自分の子孫に自分がいる", replaceIn(page1, `"id":"title2"`, `"id":"settings"`), document.ErrDuplicateID.Error()},
+		{"同じページが 2 つ", replaceIn("document.json", `["page2","page1"]`, `["page2","page1","page1"]`), document.ErrDuplicateID.Error()},
+		{"空のページが 2 つ", func(e []entry) []entry {
+			e = replaceIn("document.json", `["page2","page1"]`, `["page2","page1","空","空"]`)(e)
+			return with("pages/%E7%A9%BA.json", []byte(`{"name":"","children":[]}`))(e)
+		}, document.ErrDuplicateID.Error()},
+		{"色と数値の変数の識別子の重複", replaceIn("variables.json", `"radius":{`, `"brand":{`), document.ErrDuplicateID.Error()},
+		{"共通部品の識別子の重複", replaceIn("components.json", `{"button":{`, `{"button":{"name":"","axes":[],"variants":[]},"button":{`), "duplicate"},
+		{"数値の変数の識別子の重複", replaceIn("variables.json", `"numbers":{`, `"numbers":{"radius":{"name":"","light":1,"dark":1},`), "duplicate"},
+		{"遷移先がない", replaceIn(page2, `"frame":"settings"`, `"frame":"なし"`), document.ErrReference.Error()},
+		{"変数がない", replaceIn(page2, `"variable":"radius"`, `"variable":"なし"`), document.ErrReference.Error()},
+		{"画像の参照先がない", replaceIn(page2, `"asset":"png"`, `"asset":"なし"`), document.ErrReference.Error()},
+		{"部品がない", replaceIn(page2, `"component":"button"`, `"component":"なし"`), document.ErrReference.Error()},
+		{"負の大きさ", replaceIn(page1, `"width":390`, `"width":-390`), document.ErrValue.Error()},
+		{"フォルダの外を指す名前", with("../外.json", nil), `"../外.json" は、この形式にないファイルです`},
+		{"絶対パスの名前", with("/tmp/外", nil), "この形式にないファイルです"},
+		{"一覧にない画像", func(e []entry) []entry {
+			return append(e, entry{zip.FileHeader{Name: "assets/ほか.png"}, nil})
+		}, "この形式にないファイルです"},
+		{"圧縮された画像", func(e []entry) []entry {
+			return with("assets/png.png", originals["png"])(without("assets/png.png")(e))
+		}, "圧縮されています"},
+		{"フォルダの項目", func(e []entry) []entry {
+			return append(e, entry{zip.FileHeader{Name: "assets/"}, nil})
+		}, "この形式にないファイルです"},
+		{"同じ名前のファイルが 2 つ", with(page1, []byte(`{}`)), `"pages/page1.json" が 2 つあります`},
+		{"展開すると大きすぎるページ", func(e []entry) []entry {
+			return with(page1, append([]byte(`{}`), bytes.Repeat([]byte(" "), 64<<20)...))(without(page1)(e))
+		}, "64 MB を超えています"},
+		{"合わせると大きすぎる", func(e []entry) []entry {
+			half := bytes.Repeat([]byte(" "), 40<<20)
+			return with("a", half)(with("b", half)(e))
+		}, "64 MB を超えています"},
+		{"展開すると大きすぎる manifest.json", func(e []entry) []entry {
+			return with("manifest.json", bytes.Repeat([]byte(" "), 64<<20+1))(without("manifest.json")(e))
+		}, "64 MB を超えています"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			broken := filepath.Join(t.TempDir(), "file.aigaki")
+			pack(t, broken, c.damage(slices.Clone(valid)))
+			_, err := openFile(s, broken)
+			if err == nil || !strings.Contains(err.Error(), c.reason) {
+				t.Errorf("理由 = %v, want %q", err, c.reason)
+			}
+			if !reflect.DeepEqual(s.List(), before) {
+				t.Error("編集中の文書が変わった")
+			}
+		})
+	}
+	pack(t, path, valid)
+	if _, err := openFile(s, path); err != nil {
+		t.Errorf("変えずに詰め直したファイル = %v", err)
+	}
+}
+
+func TestRepeatedPagesAreNotUnpackedRepeatedly(t *testing.T) {
+	const size, repeats = 4 << 20, 50
+	contents, originals := sample()
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 1), originals)
+	entries := replaceIn("document.json", `["page2","page1"]`, `["page2","page1"`+strings.Repeat(`,"空"`, repeats)+`]`)(unpack(t, path))
+	page := append([]byte(`{"name":"","children":[]}`), bytes.Repeat([]byte(" "), size)...)
+	pack(t, path, with("pages/%E7%A9%BA.json", page)(entries))
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := designfile.Read(path)
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, document.ErrDuplicateID) {
+		t.Errorf("同じページが並ぶファイル = %v", err)
+	}
+	if used := after.TotalAlloc - before.TotalAlloc; used > size*repeats/2 {
+		t.Errorf("%d バイトのページを %d 回並べたファイルの読み込みで、%d バイトを確保した", size, repeats, used)
+	}
+}
+
+func TestFilesSharingTheSameDataAreRefused(t *testing.T) {
+	contents, originals := sample()
+	originals["png"] = bytes.Repeat([]byte("画像"), 1<<18)
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	version := snapshot(t, contents, 1)
+	write(t, path, version, originals)
+	holds(t, path, version, originals)
+
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ZIP の一覧の 1 件は、CRC と大きさを 16 バイト目から、位置を 42 バイト目から、名前を 46 バイト目から持つ。
+	listed := func(name string) []byte {
+		at := bytes.LastIndex(whole, []byte(name)) - 46
+		if !bytes.HasPrefix(whole[at:], []byte("PK\x01\x02")) {
+			t.Fatalf("%s が一覧にない", name)
+		}
+		return whole[at : at+46]
+	}
+	png, jpeg := listed("assets/png.png"), listed("assets/jpeg.jpeg")
+	copy(jpeg[16:28], png[16:28])
+	copy(jpeg[42:46], png[42:46])
+	if err := os.WriteFile(path, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if entries := unpack(t, path); !slices.ContainsFunc(entries, func(e entry) bool {
+		return e.header.Name == "assets/jpeg.jpeg" && bytes.Equal(e.content, originals["png"])
+	}) {
+		t.Fatal("2 つの画像が同じデータを指していない")
+	}
+	const reason = "ファイルの大きさを超えています"
+	if _, err := designfile.Read(path); err == nil || !strings.Contains(err.Error(), reason) {
+		t.Errorf("読み込み = %v", err)
+	}
+	if err := designfile.Write(path, version, originals.open); err == nil || !strings.Contains(err.Error(), reason) {
+		t.Errorf("保存 = %v", err)
+	}
+	if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, whole) {
+		t.Errorf("失敗した保存が本体を変えた: %v", err)
+	}
+}
+
+func TestDamagedBytesNeverChangeTheDocument(t *testing.T) {
+	t.Parallel()
+	contents, originals := sample()
+	folder := t.TempDir()
+	path, broken := filepath.Join(folder, "file.aigaki"), filepath.Join(folder, "broken.aigaki")
+	version := snapshot(t, contents, 7)
+	write(t, path, version, originals)
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(content []byte) error {
+		t.Helper()
+		if err := os.WriteFile(broken, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := designfile.Read(broken)
+		return err
+	}
+	for size := range len(whole) {
+		if put(whole[:size]) == nil {
+			t.Fatalf("%d バイトのうち %d バイトで切れたファイルを読めた", len(whole), size)
+		}
+	}
+	refused := 0
+	for i := range whole {
+		changed := bytes.Clone(whole)
+		changed[i] ^= 0xff
+		if put(changed) != nil {
+			refused++
+			continue
+		}
+		holds(t, broken, version, originals)
+	}
+	if refused < len(whole)/2 {
+		t.Errorf("1 バイトの違いを %d / %d しか拒んでいない", refused, len(whole))
+	}
+	t.Logf("1 バイト変えた %d 個のうち、%d 個を拒み、残りは中身が同じだった", len(whole), refused)
+}
+
+func TestIdentifiersStayInsideTheirFolder(t *testing.T) {
+	const outside = "../../out"
+	contents, originals := sample()
+	contents.Settings.PageOrder = append(contents.Settings.PageOrder, outside)
+	contents.Pages[outside] = document.Page{}
+	contents.Assets[outside] = document.Asset{Type: document.PNG, Width: 1, Height: 1}
+	originals[outside] = []byte("画像")
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	version := snapshot(t, contents, 1)
+	write(t, path, version, originals)
+	holds(t, path, version, originals)
+	var names []string
+	for _, e := range unpack(t, path) {
+		names = append(names, e.header.Name)
+	}
+	for _, want := range []string{"pages/..%2F..%2Fout.json", "assets/..%2F..%2Fout.png"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("%s がない: %q", want, names)
+		}
+	}
+}
+
+func TestCompressedImageIsNotUnpacked(t *testing.T) {
+	contents, originals := sample()
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 1), originals)
+	pack(t, path, with("assets/png.png", originals["png"])(without("assets/png.png")(unpack(t, path))))
+	if content, err := designfile.ReadImage(path, "png", document.PNG); err == nil || !strings.Contains(err.Error(), "圧縮されています") {
+		t.Errorf("圧縮された画像の読み込み = %d バイト, %v", len(content), err)
+	}
+}
+
+func corruptZeroCRC(t *testing.T, path string) {
+	t.Helper()
+	var packed bytes.Buffer
+	w := zip.NewWriter(&packed)
+	for _, e := range unpack(t, path) {
+		size := uint64(len(e.content))
+		header := &zip.FileHeader{Name: e.header.Name, CRC32: e.header.CRC32, CompressedSize64: size, UncompressedSize64: size}
+		if bytes.Equal(e.content, zeroCRC) {
+			e.content[0] ^= 1
+		}
+		to, err := w.CreateRaw(header)
+		if err == nil {
+			_, err = to.Write(e.content)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(w.Close(), os.WriteFile(path, packed.Bytes(), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDamageHiddenByZeroCRCIsFound(t *testing.T) {
+	contents, originals := sample()
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	version := snapshot(t, contents, 7)
+	write(t, path, version, originals)
+	corruptZeroCRC(t, path)
+	damaged, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := designfile.Read(path); !errors.Is(err, zip.ErrChecksum) {
+		t.Errorf("読み込み = %v", err)
+	}
+	if _, err := designfile.ReadImage(path, "jpeg", document.JPEG); !errors.Is(err, zip.ErrChecksum) {
+		t.Errorf("画像の読み込み = %v", err)
+	}
+	version.Revision++
+	if err := designfile.Write(path, version, originals.open); !errors.Is(err, zip.ErrChecksum) {
+		t.Errorf("保存 = %v", err)
+	}
+	if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, damaged) {
+		t.Errorf("失敗した保存が本体を変えた: %v", err)
+	}
+}

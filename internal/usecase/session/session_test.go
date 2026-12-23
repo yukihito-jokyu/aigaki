@@ -2,6 +2,7 @@ package session_test
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"slices"
 	"strconv"
@@ -108,7 +109,7 @@ func TestApplyAdvancesOnlyTheChangedFile(t *testing.T) {
 
 func TestFailuresChangeNothing(t *testing.T) {
 	s := start(t, "a")
-	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Apply("a", 0, rename("1"), create("back")))
 	must(t)(s.Apply("a", 1, rename("2")))
 	must(t)(s.Undo("a", 2))
 	before := s.state(t, "a")
@@ -120,7 +121,15 @@ func TestFailuresChangeNothing(t *testing.T) {
 		"3 件のうち 1 件の失敗": {func() (session.Snapshot, error) {
 			return s.Apply("a", 3, rename("途中"), document.DeleteElement{ID: "missing"}, create("new"))
 		}, document.ErrNotFound},
-		"古い番号の変更":    {func() (session.Snapshot, error) { return s.Apply("a", 2, rename("古い")) }, session.ErrRevisionConflict},
+		"古い番号の変更": {func() (session.Snapshot, error) { return s.Apply("a", 2, rename("古い")) }, session.ErrRevisionConflict},
+		"古い番号の作成": {func() (session.Snapshot, error) { return s.Apply("a", 2, create("new")) }, session.ErrRevisionConflict},
+		"古い番号の削除": {func() (session.Snapshot, error) { return s.Apply("a", 2, document.DeleteElement{ID: "shape"}) }, session.ErrRevisionConflict},
+		"古い番号の移動": {func() (session.Snapshot, error) {
+			return s.Apply("a", 2, document.MoveElement{ID: "shape", Parent: document.InPage("page"), Index: 0})
+		}, session.ErrRevisionConflict},
+		"古い番号の複製": {func() (session.Snapshot, error) {
+			return s.Apply("a", 2, document.DuplicateElement{ID: "shape", As: "copy"})
+		}, session.ErrRevisionConflict},
 		"先の番号の変更":    {func() (session.Snapshot, error) { return s.Apply("a", 4, rename("先")) }, session.ErrRevisionConflict},
 		"古い番号の取り消し":  {func() (session.Snapshot, error) { return s.Undo("a", 2) }, session.ErrRevisionConflict},
 		"古い番号のやり直し":  {func() (session.Snapshot, error) { return s.Redo("a", 2) }, session.ErrRevisionConflict},
@@ -365,6 +374,57 @@ func TestBrokenDocumentIsNotOpened(t *testing.T) {
 	}
 	if got := s.List(); len(got) != 0 {
 		t.Errorf("List() = %+v", got)
+	}
+}
+
+func TestRevisionsOutsideTheRangeAreNotOpened(t *testing.T) {
+	const largest = 1<<53 - 1
+	for _, revision := range []int{-1, math.MinInt, largest, math.MaxInt - 1, math.MaxInt} {
+		s := start(t)
+		if _, err := s.Open(contents("a"), revision); !errors.Is(err, session.ErrRevision) {
+			t.Errorf("番号 %d の Open() = %v", revision, err)
+		}
+		if files := s.List(); len(files) != 0 {
+			t.Errorf("番号 %d のファイルが開いた: %+v", revision, files)
+		}
+	}
+}
+
+func TestRevisionsStopWhereFilesCanStillBeOpened(t *testing.T) {
+	const last = 1<<53 - 2
+	s := start(t)
+	must(t)(s.Open(contents("a"), last-3))
+	must(t)(s.Apply("a", last-3, rename("1")))
+	must(t)(s.Apply("a", last-2, rename("2")))
+	edited := must(t)(s.Undo("a", last-1))
+	if edited.Revision != last || name(edited) != "1" {
+		t.Fatalf("番号 %d、内容 %q, want 番号 %d、内容 1", edited.Revision, name(edited), last)
+	}
+	before := s.state(t, "a")
+
+	change := func() (session.Snapshot, error) { return s.Apply("a", last, rename("3")) }
+	undo := func() (session.Snapshot, error) { return s.Undo("a", last) }
+	redo := func() (session.Snapshot, error) { return s.Redo("a", last) }
+	for i, attempt := range []func() (session.Snapshot, error){undo, undo, redo, redo, change, redo} {
+		if _, err := attempt(); !errors.Is(err, session.ErrRevision) {
+			t.Errorf("最後の番号からの %d 回目の試行 = %v", i+1, err)
+		}
+		if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
+			t.Errorf("%d 回目の失敗の後 = %+v, want %+v", i+1, got, before)
+		}
+	}
+	must(t)(s.Apply("a", last, rename("1")))
+	if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
+		t.Errorf("中身が変わらない変更の後 = %+v, want %+v", got, before)
+	}
+
+	closed := must(t)(s.Close("a"))
+	if _, err := s.Open(closed.Document.Contents(), closed.Revision); !errors.Is(err, session.ErrRevision) {
+		t.Errorf("次の番号がないファイルを、閉じて開き直した = %v", err)
+	}
+	restarted := start(t)
+	if got := must(t)(restarted.Open(closed.Document.Contents(), closed.Revision)); got.Revision != last {
+		t.Errorf("起動し直して開いた番号 = %d, want %d", got.Revision, last)
 	}
 }
 

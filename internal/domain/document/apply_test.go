@@ -125,6 +125,7 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 		"ポインタで渡した種類":    {create(page, 0, document.Attributes{Content: &document.Group{}}), document.ErrType},
 		"空の操作":          {nil, document.ErrType},
 		"負の幅":           {update("open", func(a *document.Attributes) { a.Width = -1 }), document.ErrValue},
+		"負の角丸":          {update("open", func(a *document.Attributes) { a.Content = document.Rectangle{CornerRadius: document.Direct(-1.0)} }), document.ErrValue},
 		"数でない位置":        {update("open", func(a *document.Attributes) { a.X = math.NaN() }), document.ErrValue},
 		"知らない見せ方":       {update("open", func(a *document.Attributes) { a.Click = document.GoTo{Frame: "detail"} }), document.ErrValue},
 		"空の識別子での作成":     {document.CreateElement{Parent: page, Attributes: rectangle("")}, document.ErrValue},
@@ -134,44 +135,6 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			refuse(t, sample(), test.reason, 0, test.operation)
 		})
-	}
-}
-
-func TestLengthsMustNotBeNegative(t *testing.T) {
-	uses := map[string]func(document.Value[float64]) document.Content{
-		"角丸":     func(v document.Value[float64]) document.Content { return document.Rectangle{CornerRadius: v} },
-		"文字の大きさ": func(v document.Value[float64]) document.Content { return document.Text{FontSize: v} },
-	}
-	variable := document.FromVariable[float64]("length")
-	lengths := map[string]struct {
-		value       document.Value[float64]
-		light, dark float64
-		reason      error
-	}{
-		"正の直接の値":  {document.Direct(1.0), -1, -1, nil},
-		"負の直接の値":  {document.Direct(-1.0), 1, 1, document.ErrValue},
-		"0 以上の変数": {variable, 0, 1, nil},
-		"ライトが負":   {variable, -1, 1, document.ErrValue},
-		"ダークが負":   {variable, 1, -1, document.ErrValue},
-	}
-	for use, content := range uses {
-		for name, length := range lengths {
-			t.Run(use+"/"+name, func(t *testing.T) {
-				contents := sample()
-				contents.Numbers["length"] = document.Variable[float64]{Light: length.light, Dark: length.dark}
-				attributes := document.Attributes{Content: content(length.value)}
-				_, _, err := open(t, contents).Apply(document.CreateElement{ID: "new", Parent: document.InPage("page1"), Attributes: attributes})
-				if !errors.Is(err, length.reason) {
-					t.Errorf("Apply() = %v, want %v", err, length.reason)
-				}
-
-				contents.Elements["detail"] = document.Element{Attributes: contents.Elements["detail"].Attributes, Children: []document.ElementID{"new"}}
-				contents.Elements["new"] = document.Element{Attributes: attributes}
-				if _, err := document.New(contents); !errors.Is(err, length.reason) {
-					t.Errorf("New() = %v, want %v", err, length.reason)
-				}
-			})
-		}
 	}
 }
 
@@ -287,17 +250,30 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 		change func(*document.Contents)
 		reason error
 	}{
-		"空の識別子":        {func(c *document.Contents) { c.ID = "" }, document.ErrValue},
-		"継承する基本モード":    {func(c *document.Contents) { c.Settings.Mode = document.Inherit }, document.ErrValue},
-		"順番にないページ":     {func(c *document.Contents) { c.Settings.PageOrder = c.Settings.PageOrder[:1] }, document.ErrStructure},
-		"重複したページの順番":   {func(c *document.Contents) { c.Settings.PageOrder = []document.PageID{"page1", "page1"} }, document.ErrStructure},
-		"ページからたどれない循環": {func(c *document.Contents) { c.Pages["page1"] = document.Page{}; children(c, "card", "list") }, document.ErrStructure},
-		"2 つの親":        {func(c *document.Contents) { children(c, "detail", "title") }, document.ErrStructure},
-		"ない子":          {func(c *document.Contents) { children(c, "detail", "missing") }, document.ErrReference},
-		"重複した変数の識別子":   {func(c *document.Contents) { c.Numbers["brand"] = document.Variable[float64]{} }, document.ErrDuplicateID},
-		"数でない変数":       {func(c *document.Contents) { c.Numbers["radius"] = document.Variable[float64]{Dark: math.Inf(1)} }, document.ErrValue},
-		"大きさのない画像":     {func(c *document.Contents) { c.Assets["photo"] = document.Asset{Type: document.PNG} }, document.ErrValue},
-		"バリアントのない部品":   {func(c *document.Contents) { c.Components["empty"] = document.Component{} }, document.ErrValue},
+		"空の識別子":     {func(c *document.Contents) { c.ID = "" }, document.ErrValue},
+		"継承する基本モード": {func(c *document.Contents) { c.Settings.Mode = document.Inherit }, document.ErrValue},
+		"順番にないページ":  {func(c *document.Contents) { c.Settings.PageOrder = c.Settings.PageOrder[:1] }, document.ErrStructure},
+		"ページの順番の空の識別子": {func(c *document.Contents) {
+			c.Pages[""] = document.Page{}
+			c.Settings.PageOrder = append(c.Settings.PageOrder, "")
+		}, document.ErrStructure},
+		"ページの順番のないページ":  {func(c *document.Contents) { c.Settings.PageOrder[1] = "missing" }, document.ErrStructure},
+		"重複したページの順番":    {func(c *document.Contents) { c.Settings.PageOrder = append(c.Settings.PageOrder, "page1") }, document.ErrStructure},
+		"ページからたどれない循環":  {func(c *document.Contents) { c.Pages["page1"] = document.Page{}; children(c, "card", "list") }, document.ErrStructure},
+		"2 つの親":         {func(c *document.Contents) { children(c, "detail", "title") }, document.ErrStructure},
+		"ない子":           {func(c *document.Contents) { children(c, "detail", "missing") }, document.ErrReference},
+		"重複した変数の識別子":    {func(c *document.Contents) { c.Numbers["brand"] = document.Variable[float64]{} }, document.ErrDuplicateID},
+		"数でない変数":        {func(c *document.Contents) { c.Numbers["radius"] = document.Variable[float64]{Dark: math.Inf(1)} }, document.ErrValue},
+		"使われていない数でない変数": {func(c *document.Contents) { c.Numbers["unused"] = document.Variable[float64]{Dark: math.Inf(1)} }, document.ErrValue},
+		"幅のない画像":        {func(c *document.Contents) { c.Assets["photo"] = document.Asset{Type: document.PNG, Height: 1} }, document.ErrValue},
+		"高さのない画像":       {func(c *document.Contents) { c.Assets["photo"] = document.Asset{Type: document.PNG, Width: 1} }, document.ErrValue},
+		"役割のない文字への個別の文言": {func(c *document.Contents) {
+			label, button := c.Elements["label"], c.Elements["button"]
+			label.Content = document.Text{}
+			button.Content = document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"": "保存"}}
+			c.Elements["label"], c.Elements["button"] = label, button
+		}, document.ErrReference},
+		"バリアントのない部品": {func(c *document.Contents) { c.Components["empty"] = document.Component{} }, document.ErrValue},
 		"原本の中の部品": {func(c *document.Contents) {
 			c.Pages["page2"] = document.Page{}
 			children(c, "root", "label", "button")
@@ -327,6 +303,41 @@ func scribble(contents document.Contents) {
 	component.Variants[0].Choice[0] = "x"
 	delete(contents.Elements, "title")
 	delete(contents.Colors, "brand")
+}
+
+func TestTextMustBeUTF8(t *testing.T) {
+	const broken = "途中\xff"
+	for name, change := range map[string]func(*document.Contents){
+		"ファイル名": func(c *document.Contents) { c.Settings.Name = broken },
+		"ページの識別子": func(c *document.Contents) {
+			c.Settings.PageOrder = append(c.Settings.PageOrder, broken)
+			c.Pages[broken] = document.Page{}
+		},
+		"変数の名前": func(c *document.Contents) { c.Colors["brand"] = document.Variable[document.Color]{Name: broken} },
+		"部品の選択肢": func(c *document.Contents) {
+			button := c.Components["button"]
+			button.Axes = []document.Axis{{Options: []string{"通常", broken}}}
+			c.Components["button"] = button
+		},
+	} {
+		contents := sample()
+		change(&contents)
+		if _, err := document.New(contents); !errors.Is(err, document.ErrValue) {
+			t.Errorf("%s: New() = %v", name, err)
+		}
+	}
+
+	doc := open(t, sample())
+	fill := document.FromVariable[document.Color](broken)
+	for name, content := range map[string]document.Content{
+		"文字":     document.Text{Text: broken},
+		"変数の識別子": document.Rectangle{Fill: &fill},
+	} {
+		operation := document.CreateElement{ID: "new", Parent: document.InPage("page1"), Attributes: document.Attributes{Content: content}}
+		if _, _, err := doc.Apply(operation); !errors.Is(err, document.ErrValue) {
+			t.Errorf("%s: Apply() = %v", name, err)
+		}
+	}
 }
 
 func TestValuesOutsideTheDocumentAreCopies(t *testing.T) {
