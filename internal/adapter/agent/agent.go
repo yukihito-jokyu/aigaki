@@ -1,7 +1,9 @@
 package agent
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -26,8 +28,8 @@ const (
 )
 
 type Request struct {
-	Operation string          `json:"operation"`
-	Input     json.RawMessage `json:"input,omitempty"`
+	Operation string         `json:"operation"`
+	Input     jsontext.Value `json:"input,omitempty"`
 }
 
 type Target struct {
@@ -64,14 +66,14 @@ var Operations = []Operation{
 	{"document.inspect", "指定したファイルを 1 つに特定し、識別子（fileId）を返す。ファイルは、fileId、path、current のどれか 1 つで指定する。1 つに決まらなければ、何もせずに理由を返す。", true, (*App).inspect},
 }
 
-func (o Operation) InputSchema() json.RawMessage {
+func (o Operation) InputSchema() jsontext.Value {
 	if !o.onFile {
-		return json.RawMessage(`{"type":"object"}`)
+		return jsontext.Value(`{"type":"object","additionalProperties":false}`)
 	}
-	return json.RawMessage(`{"type":"object","properties":{
-		"fileId":{"type":"string","description":"ファイルの識別子"},
-		"path":{"type":"array","items":{"type":"string"},"description":"プロジェクト、フォルダ、ファイルの名前を、上の階層から順にすべて並べた配列。フォルダの中のフォルダも、1 つずつ入れる。名前の中の / は、そのまま書く"},
-		"current":{"type":"boolean","description":"true なら、アプリで現在開いているファイル"}}}`)
+	return jsontext.Value(`{"type":"object","additionalProperties":false,"minProperties":1,"maxProperties":1,"properties":{
+		"fileId":{"type":"string","minLength":1,"description":"ファイルの識別子"},
+		"path":{"type":"array","minItems":1,"items":{"type":"string"},"description":"プロジェクト、フォルダ、ファイルの名前を、上の階層から順にすべて並べた配列。フォルダの中のフォルダも、1 つずつ入れる。名前の中の / は、そのまま書く"},
+		"current":{"type":"boolean","const":true,"description":"アプリで現在開いているファイル"}}}`)
 }
 
 func Find(request Request) (Operation, Target, error) {
@@ -86,22 +88,31 @@ func Find(request Request) (Operation, Target, error) {
 	return Operation{}, Target{}, fmt.Errorf("操作「%s」はありません。使える操作は %s です", request.Operation, strings.Join(names, "、"))
 }
 
-func (o Operation) target(input json.RawMessage) (target Target, err error) {
-	if len(input) > 0 {
-		if err := json.Unmarshal(input, &target); err != nil {
-			return target, fmt.Errorf("入力の JSON を読めません: %w\n%s", err, howToPoint)
+func (o Operation) target(input jsontext.Value) (target Target, err error) {
+	if len(input) == 0 {
+		input = jsontext.Value(`{}`)
+	}
+	if !o.onFile {
+		if err := json.Unmarshal(input, &struct{}{}, json.RejectUnknownMembers(true)); err != nil {
+			return target, fmt.Errorf("操作「%s」は、入力なしで依頼してください: %w", o.Name, err)
 		}
+		return target, nil
 	}
-	given := 0
-	for _, used := range []bool{target.FileID != "", len(target.Path) > 0, target.Current} {
-		if used {
-			given++
-		}
+	var given map[string]any
+	if err = json.Unmarshal(input, &given); err == nil {
+		err = json.Unmarshal(input, &target, json.RejectUnknownMembers(true))
 	}
-	if o.onFile && given != 1 {
-		return target, fmt.Errorf("ファイルの指定が %d 個あります\n%s", given, howToPoint)
+	switch {
+	case err != nil:
+		err = fmt.Errorf("ファイルの指定を読めません: %w", err)
+	case len(given) > 1:
+		err = fmt.Errorf("ファイルの指定が %d 個あります", len(given))
+	case target.FileID == "" && len(target.Path) == 0 && !target.Current:
+		err = errors.New("ファイルの指定がありません")
+	default:
+		return target, nil
 	}
-	return target, nil
+	return target, fmt.Errorf("%w\n%s", err, howToPoint)
 }
 
 type Files interface {
