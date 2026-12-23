@@ -250,17 +250,30 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 		change func(*document.Contents)
 		reason error
 	}{
-		"空の識別子":        {func(c *document.Contents) { c.ID = "" }, document.ErrValue},
-		"継承する基本モード":    {func(c *document.Contents) { c.Settings.Mode = document.Inherit }, document.ErrValue},
-		"順番にないページ":     {func(c *document.Contents) { c.Settings.PageOrder = c.Settings.PageOrder[:1] }, document.ErrStructure},
-		"重複したページの順番":   {func(c *document.Contents) { c.Settings.PageOrder = []document.PageID{"page1", "page1"} }, document.ErrStructure},
-		"ページからたどれない循環": {func(c *document.Contents) { c.Pages["page1"] = document.Page{}; children(c, "card", "list") }, document.ErrStructure},
-		"2 つの親":        {func(c *document.Contents) { children(c, "detail", "title") }, document.ErrStructure},
-		"ない子":          {func(c *document.Contents) { children(c, "detail", "missing") }, document.ErrReference},
-		"重複した変数の識別子":   {func(c *document.Contents) { c.Numbers["brand"] = document.Variable[float64]{} }, document.ErrDuplicateID},
-		"数でない変数":       {func(c *document.Contents) { c.Numbers["radius"] = document.Variable[float64]{Dark: math.Inf(1)} }, document.ErrValue},
-		"大きさのない画像":     {func(c *document.Contents) { c.Assets["photo"] = document.Asset{Type: document.PNG} }, document.ErrValue},
-		"バリアントのない部品":   {func(c *document.Contents) { c.Components["empty"] = document.Component{} }, document.ErrValue},
+		"空の識別子":     {func(c *document.Contents) { c.ID = "" }, document.ErrValue},
+		"継承する基本モード": {func(c *document.Contents) { c.Settings.Mode = document.Inherit }, document.ErrValue},
+		"順番にないページ":  {func(c *document.Contents) { c.Settings.PageOrder = c.Settings.PageOrder[:1] }, document.ErrStructure},
+		"ページの順番の空の識別子": {func(c *document.Contents) {
+			c.Pages[""] = document.Page{}
+			c.Settings.PageOrder = append(c.Settings.PageOrder, "")
+		}, document.ErrStructure},
+		"ページの順番のないページ":  {func(c *document.Contents) { c.Settings.PageOrder[1] = "missing" }, document.ErrStructure},
+		"重複したページの順番":    {func(c *document.Contents) { c.Settings.PageOrder = append(c.Settings.PageOrder, "page1") }, document.ErrStructure},
+		"ページからたどれない循環":  {func(c *document.Contents) { c.Pages["page1"] = document.Page{}; children(c, "card", "list") }, document.ErrStructure},
+		"2 つの親":         {func(c *document.Contents) { children(c, "detail", "title") }, document.ErrStructure},
+		"ない子":           {func(c *document.Contents) { children(c, "detail", "missing") }, document.ErrReference},
+		"重複した変数の識別子":    {func(c *document.Contents) { c.Numbers["brand"] = document.Variable[float64]{} }, document.ErrDuplicateID},
+		"数でない変数":        {func(c *document.Contents) { c.Numbers["radius"] = document.Variable[float64]{Dark: math.Inf(1)} }, document.ErrValue},
+		"使われていない数でない変数": {func(c *document.Contents) { c.Numbers["unused"] = document.Variable[float64]{Dark: math.Inf(1)} }, document.ErrValue},
+		"幅のない画像":        {func(c *document.Contents) { c.Assets["photo"] = document.Asset{Type: document.PNG, Height: 1} }, document.ErrValue},
+		"高さのない画像":       {func(c *document.Contents) { c.Assets["photo"] = document.Asset{Type: document.PNG, Width: 1} }, document.ErrValue},
+		"役割のない文字への個別の文言": {func(c *document.Contents) {
+			label, button := c.Elements["label"], c.Elements["button"]
+			label.Content = document.Text{}
+			button.Content = document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"": "保存"}}
+			c.Elements["label"], c.Elements["button"] = label, button
+		}, document.ErrReference},
+		"バリアントのない部品": {func(c *document.Contents) { c.Components["empty"] = document.Component{} }, document.ErrValue},
 		"原本の中の部品": {func(c *document.Contents) {
 			c.Pages["page2"] = document.Page{}
 			children(c, "root", "label", "button")
