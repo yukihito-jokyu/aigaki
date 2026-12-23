@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"aigaki/internal/domain/document"
 	"aigaki/internal/infrastructure/appfolder"
@@ -545,8 +546,53 @@ func TestNamesMayRepeatButNotBeBlank(t *testing.T) {
 			refuses(t, fmt.Sprintf("%sの名前 %q", what, name), err, workspace.ErrName)
 		}
 	}
+	blank := filepath.Join(t.TempDir(), "空白.aigaki")
+	write(t, blank, design(outsideID, " \t\n　"), 0)
+	_, err := a.Import(blank, signup)
+	refuses(t, "空白だけの名前のファイルの取り込み", err, workspace.ErrName)
 	if after := a.list(t); !reflect.DeepEqual(after, index) {
 		t.Errorf("拒んだ名前で一覧が変わった: %+v", after)
+	}
+}
+
+type listing struct {
+	*appfolder.Folder
+	saving func()
+	listed chan struct{}
+}
+
+func (l *listing) Index() (workspace.Index, error) {
+	select {
+	case l.listed <- struct{}{}:
+	default:
+	}
+	return l.Folder.Index()
+}
+
+func (l *listing) Save(version session.Snapshot, images workspace.Images) (workspace.Body, error) {
+	l.saving()
+	return l.Folder.Save(version, images)
+}
+
+func TestListWaitsForTheChange(t *testing.T) {
+	during := &listing{listed: make(chan struct{})}
+	a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { during.Folder = f; return during })
+	signup, _ := a.folders(t)
+	done := make(chan workspace.Index)
+	during.saving = func() {
+		go func() {
+			index, _ := a.List()
+			done <- index
+		}()
+		select {
+		case <-during.listed:
+			t.Error("ファイルを作っている途中で、一覧を読んだ")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	must[document.FileID](t)(a.CreateFile(signup, "新規"))
+	if index := <-done; len(index.Files) != 1 {
+		t.Errorf("待った後の一覧 = %+v", index)
 	}
 }
 

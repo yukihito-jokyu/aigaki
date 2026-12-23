@@ -132,6 +132,12 @@ func (w *Workspace) reconcile() error {
 }
 
 func (w *Workspace) List() (Index, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.list()
+}
+
+func (w *Workspace) list() (Index, error) {
 	index, err := w.storage.Index()
 	index.Files = slices.DeleteFunc(index.Files, func(f File) bool { return f.State != Present })
 	return index, err
@@ -151,7 +157,7 @@ func (w *Workspace) CreateFolder(project ProjectID, parent FolderID, name string
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	index, err := w.List()
+	index, err := w.list()
 	if err != nil {
 		return "", err
 	}
@@ -168,7 +174,7 @@ func (w *Workspace) CreateFolder(project ProjectID, parent FolderID, name string
 func (w *Workspace) MoveFolder(id, parent FolderID) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	index, err := w.List()
+	index, err := w.list()
 	if err != nil {
 		return err
 	}
@@ -213,7 +219,7 @@ func (w *Workspace) CreateFile(folder FolderID, name string) (document.FileID, e
 func (w *Workspace) MoveFile(id document.FileID, to FolderID) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	index, err := w.List()
+	index, err := w.list()
 	if err != nil {
 		return err
 	}
@@ -324,6 +330,9 @@ func (w *Workspace) Import(path string, folder FolderID) (document.FileID, error
 	}
 	defer source.Close()
 	contents := version.Document.Contents()
+	if err := checkName(contents.Settings.Name); err != nil {
+		return "", err
+	}
 	taken, err := w.taken(contents.ID)
 	if err != nil {
 		return "", err
@@ -368,7 +377,7 @@ func (w *Workspace) save(version session.Snapshot, images Images) error {
 }
 
 func (w *Workspace) file(id document.FileID) (File, error) {
-	index, err := w.List()
+	index, err := w.list()
 	if err != nil {
 		return File{}, err
 	}
@@ -376,7 +385,7 @@ func (w *Workspace) file(id document.FileID) (File, error) {
 }
 
 func (w *Workspace) checkFolder(id FolderID) error {
-	index, err := w.List()
+	index, err := w.list()
 	if err != nil {
 		return err
 	}

@@ -229,6 +229,8 @@ var breakages = []breakage{
 	{"ファイルを、ほかのプロジェクトに移せない", managing, "from.Project != target.Project", "from.Project == \"\" && target.Project == \"\"", "TestMovesStayInTheProjectAndMakeNoCycle"},
 	{"フォルダを、ほかのプロジェクトのフォルダに入れられない", managing, "folder.Project != project", "folder.Project == \"\"", "TestMovesStayInTheProjectAndMakeNoCycle"},
 	{"空白だけの名前を拒む", managing, "strings.TrimSpace(name) == \"\"", "strings.Trim(name, \"\") == \"\"", "TestNamesMayRepeatButNotBeBlank"},
+	{"空白だけの名前のファイルは取り込まない", managing, "checkName(contents.Settings.Name)", "error(nil)", "TestNamesMayRepeatButNotBeBlank"},
+	{"変更の途中の一覧を返さない", managing, "	w.mu.Lock()\n	defer w.mu.Unlock()\n	return w.list()\n", "	return w.list()\n", "TestListWaitsForTheChange"},
 	{"UTF-8 でない名前を拒む", managing, " || !utf8.ValidString(name)", " || !utf8.ValidString(\"\")", "TestNamesMayRepeatButNotBeBlank"},
 	{"同じ名前のファイルを作れる", catalog, "	name     TEXT NOT NULL,", "	name     TEXT NOT NULL UNIQUE,", "TestNamesMayRepeatButNotBeBlank"},
 	{"保存先の名前に、URL で意味を持つ文字があっても開ける", catalog, "(&url.URL{Scheme: \"file\", Path: path}).String()", "(&url.URL{Scheme: \"file\"}).String()+path", "TestFolderPathMayHoldAnyCharacter"},
