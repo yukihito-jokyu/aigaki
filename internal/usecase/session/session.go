@@ -11,13 +11,13 @@ import (
 var ErrNotOpen = errors.New("ファイルが開かれていません")
 
 type Snapshot struct {
-	Document document.Document `json:"document"`
-	Revision int               `json:"revision"`
+	Document document.Document
+	Revision int
 }
 
 type Change struct {
-	FileID   document.FileID `json:"fileId"`
-	Revision int             `json:"revision"`
+	FileID   document.FileID
+	Revision int
 }
 
 type Session struct {
