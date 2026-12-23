@@ -6,6 +6,8 @@ import (
 	"go/constant"
 	"go/types"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -47,8 +49,32 @@ var (
 )
 
 func TestEachReadOpensOnce(t *testing.T) {
-	if problems := findSplitReads(t, ".."); problems != "" {
+	finished := false
+	defer func() {
+		if !finished {
+			t.Log("上のエラーが *designfile.Opened か *sql.Tx を求めているなら、分けて読むコードである。" + singleReadFix)
+		}
+	}()
+	problems := findSplitReads(t, "..")
+	finished = true
+	if problems != "" {
 		t.Error(problems)
+	}
+}
+
+func TestTypeErrorsExplainHowToReadOnce(t *testing.T) {
+	dir := module(t, map[string]string{
+		"cmd/app/main.go": "package main\n\nfunc main() {}\n",
+		"internal/infrastructure/designfile/read.go":  "package designfile\n\nimport \"os\"\n\ntype Opened struct{ file *os.File }\n\nfunc Read(*Opened) {}\n",
+		"internal/infrastructure/appfolder/folder.go": "package appfolder\n\nimport \"aigaki/internal/infrastructure/designfile\"\n\nfunc load(path string) { designfile.Read(path) }\n",
+	})
+	command := exec.Command(os.Args[0], "-test.run=^TestEachReadOpensOnce$")
+	command.Dir = filepath.Join(dir, "internal")
+	output, _ := command.CombinedOutput()
+	for _, want := range []string{"cannot use path (variable of type string) as *designfile.Opened value", "appfolder の LoadOutside で開く"} {
+		if !strings.Contains(string(output), want) {
+			t.Errorf("場所を渡して型が合わないときの出力に「%s」がない\n%s", want, output)
+		}
 	}
 }
 
