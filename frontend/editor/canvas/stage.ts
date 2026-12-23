@@ -1,6 +1,6 @@
-import type { Snapshot } from "../render/document.ts";
-import { createPainter, type Engine } from "../render/painter.ts";
-import { createScreen } from "../render/webgl.ts";
+import type { Snapshot } from "../../render/document.ts";
+import { createPainter, type Engine } from "../../render/painter.ts";
+import { createScreen } from "../../render/webgl.ts";
 import { createViewer } from "./viewer.ts";
 
 type Handlers = { onZoom: (zoom: number) => void; onFailure: (failed: boolean) => void };

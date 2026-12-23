@@ -1,5 +1,5 @@
-import type { Page, Snapshot } from "../render/document.ts";
-import { type Node, type Rect, resolve } from "../render/scene.ts";
+import type { Page, Snapshot } from "../../render/document.ts";
+import { type Node, type Rect, resolve } from "../../render/scene.ts";
 import { recall, remember } from "./remembered.ts";
 import { fit, pan, type Size, type View, zoomTo } from "./view.ts";
 
