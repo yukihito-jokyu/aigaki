@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -446,6 +449,132 @@ func TestSaveRequestRetriesAFailure(t *testing.T) {
 	check(t, a.Save(id))
 	if got := a.writing.revisions(t, id); len(got) != written {
 		t.Errorf("保存済みのファイルをもう一度書いた: %v", got)
+	}
+}
+
+type interrupted struct {
+	*appfolder.Folder
+	writing func() error
+}
+
+func (i *interrupted) Save(version session.Snapshot, images workspace.Images) (workspace.Body, error) {
+	return i.Folder.Save(version, func(id document.AssetID) (io.ReadCloser, error) {
+		if id != "added" {
+			return images(id)
+		}
+		var err error
+		if i.writing != nil {
+			err = i.writing()
+		}
+		return io.NopCloser(bytes.NewReader(photo)), err
+	})
+}
+
+func overwriteUnfinished(documents string, content []byte) error {
+	found, err := filepath.Glob(filepath.Join(documents, ".aigaki-*"))
+	if err != nil || len(found) != 1 {
+		return fmt.Errorf("書きかけのファイル = %q, %v", found, err)
+	}
+	f, err := os.OpenFile(found[0], os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	// ZIP は末尾の一覧から読むので、後ろに置いたものが、このファイルの中身になる。
+	_, err = f.WriteAt(content, 1<<20)
+	return errors.Join(err, f.Close())
+}
+
+func TestUndoAndRedoAreSavedAfterEveryFailure(t *testing.T) {
+	contents := func(name string) document.Contents {
+		contents := design(outsideID, "旅のしおり")
+		contents.Assets["added"] = contents.Assets["photo"]
+		element := contents.Elements["photo"]
+		element.Name = name
+		contents.Elements["photo"] = element
+		return contents
+	}
+	nothing := func(string) error { return nil }
+	for _, failure := range []struct {
+		step, reason  string
+		whileWriting  bool
+		cause, repair func(body string) error
+		replaced      bool
+	}{
+		{"本体を開く", "保存先を確かめられません", false,
+			func(body string) error { return os.Chmod(body, 0) },
+			func(body string) error { return os.Chmod(body, 0o600) }, false},
+		{"一時ファイルを作る", ".tmp-", false,
+			func(body string) error { return os.Chmod(filepath.Dir(body), 0o500) },
+			func(body string) error { return os.Chmod(filepath.Dir(body), 0o700) }, false},
+		{"一時ファイルに書く", "画像の元データを読めません", true,
+			func(string) error { return syscall.ENOSPC }, nothing, false},
+		{"一時ファイルを読み直す", "書いた内容を確かめられません", true,
+			func(body string) error { return overwriteUnfinished(filepath.Dir(body), []byte("ZIP ではない")) }, nothing, false},
+		{"読み直した内容を比べる", "保存する文書と違います", true,
+			func(body string) error {
+				old, err := os.ReadFile(body)
+				return errors.Join(err, overwriteUnfinished(filepath.Dir(body), old))
+			}, nothing, false},
+		{"拡張属性を写す", "拡張属性を引き継げません", false,
+			func(body string) error {
+				return errors.Join(
+					exec.Command("xattr", "-w", "aigaki.test", "値", body).Run(),
+					exec.Command("chmod", "+a", "everyone deny writeextattr,file_inherit", filepath.Dir(body)).Run(),
+				)
+			},
+			func(body string) error { return exec.Command("chmod", "-N", filepath.Dir(body)).Run() }, false},
+		{"本体が同じファイルかを確かめる", "保存の途中で保存先が変わりました", true,
+			func(body string) error { return os.Rename(body, body+".移した") },
+			func(body string) error { return os.Rename(body+".移した", body) }, false},
+		{"本体を置き換える", "rename ", false,
+			func(body string) error { return syscall.Chflags(body, 2) },
+			func(body string) error { return syscall.Chflags(body, 0) }, false},
+		{"フォルダを同期する", "documents: permission denied", true,
+			func(body string) error { return os.Chmod(filepath.Dir(body), 0o300) },
+			func(body string) error { return os.Chmod(filepath.Dir(body), 0o700) }, true},
+	} {
+		for _, last := range []string{"取り消し", "やり直し"} {
+			t.Run(failure.step+"/"+last, func(t *testing.T) {
+				storage := &interrupted{}
+				a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { storage.Folder = f; return storage })
+				id := must[document.FileID](t)(a.Import(outside(t, outsideID), ""))
+				before, after := contents("写真"), contents("変更")
+				now := must[session.Snapshot](t)(a.session.Open(before, 0))
+				now = must[session.Snapshot](t)(a.session.Apply(id, now.Revision, document.UpdateElement{ID: "photo", Attributes: after.Elements["photo"].Attributes}))
+
+				body := a.body(id)
+				t.Cleanup(func() { failure.repair(body) })
+				if failure.whileWriting {
+					storage.writing = func() error { return failure.cause(body) }
+				} else {
+					check(t, failure.cause(body))
+				}
+				if err := a.Save(id); err == nil || !strings.Contains(err.Error(), failure.reason) {
+					t.Fatalf("%s段階で失敗させた保存 = %v, want 「%s」を含むエラー", failure.step, err, failure.reason)
+				}
+				storage.writing = nil
+				check(t, failure.repair(body))
+				if replaced := read(t, body).Revision == now.Revision; replaced != failure.replaced {
+					t.Fatalf("失敗した保存が本体を置き換えたか = %v, want %v", replaced, failure.replaced)
+				}
+
+				defer func() {
+					if t.Failed() {
+						t.Log("直し方: 本体に入っている版を、最後に成功した保存から決めない。置き換えの後に失敗すると、本体はもう新しい版になっている。本体から写してよい項目は、internal/infrastructure/designfile/write.go の archive.holds のように、保存のたびに本体の中身と比べて決める。")
+					}
+				}()
+				now, want := must[session.Snapshot](t)(a.session.Undo(id, now.Revision)), before
+				if last == "やり直し" {
+					now, want = must[session.Snapshot](t)(a.session.Redo(id, now.Revision)), after
+				}
+				check(t, a.CloseFile(id))
+				reopened := must[session.Snapshot](t)(a.OpenFile(id))
+				if !reflect.DeepEqual(reopened.Document.Contents(), want) {
+					t.Errorf("開き直した内容が違う\n got %+v\nwant %+v", reopened.Document.Contents(), want)
+				}
+				holds(t, body, want)
+			})
+		}
 	}
 }
 
