@@ -82,8 +82,14 @@ func open(f *os.File) (archive, error) {
 	if format.Version != formatVersion {
 		return archive{}, fmt.Errorf("%w: %d", ErrVersion, format.Version)
 	}
-	err = a.decode(manifestName, &a.manifest)
-	return a, err
+	if err := a.decode(manifestName, &a.manifest); err != nil {
+		return archive{}, err
+	}
+	complete, err := json.Marshal(a.manifest, options)
+	if err != nil {
+		return archive{}, err
+	}
+	return a, a.same(manifestName, complete)
 }
 
 var errTooLarge = fmt.Errorf("画像を除く中身が %d MB を超えています", maxJSONSize>>20)
@@ -151,6 +157,14 @@ func read(f *os.File) (session.Snapshot, error) {
 	if err != nil {
 		return session.Snapshot{}, err
 	}
+	version, err := a.version()
+	if err != nil {
+		return session.Snapshot{}, err
+	}
+	return version, a.matches(version)
+}
+
+func (a archive) version() (session.Snapshot, error) {
 	if err := a.checkSizes(); err != nil {
 		return session.Snapshot{}, err
 	}
@@ -159,11 +173,19 @@ func read(f *os.File) (session.Snapshot, error) {
 		return session.Snapshot{}, err
 	}
 	doc, err := document.New(contents)
+	return session.Snapshot{Document: doc, Revision: a.manifest.Revision}, err
+}
+
+func (a archive) checkRequired() error {
+	version, err := a.version()
 	if err != nil {
-		return session.Snapshot{}, err
+		return nil
 	}
-	version := session.Snapshot{Document: doc, Revision: a.manifest.Revision}
-	return version, a.matches(version)
+	items, err := encode(version, a.manifest.SavedAt)
+	if err != nil {
+		return err
+	}
+	return a.same(manifestName, items[0].json)
 }
 
 func (a archive) contents() (document.Contents, error) {
@@ -239,22 +261,29 @@ func (a archive) matches(version session.Snapshot) error {
 			}
 			continue
 		}
-		content, err := a.content(item.name)
-		if err != nil {
+		if err := a.same(item.name, item.json); err != nil {
 			return err
-		}
-		stored, want := jsontext.Value(content), jsontext.Value(item.json)
-		if err := errors.Join(stored.Canonicalize(), want.Canonicalize()); err != nil {
-			return fmt.Errorf("%s: %w", item.name, err)
-		}
-		if !bytes.Equal(stored, want) {
-			return fmt.Errorf("%s: 必須の項目がないか、余分な項目があります", item.name)
 		}
 	}
 	for name := range a.files {
 		if !expected[name] {
 			return fmt.Errorf("%q は、この形式にないファイルです", name)
 		}
+	}
+	return nil
+}
+
+func (a archive) same(name string, want jsontext.Value) error {
+	content, err := a.content(name)
+	if err != nil {
+		return err
+	}
+	stored := jsontext.Value(content)
+	if err := errors.Join(stored.Canonicalize(), want.Canonicalize()); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	if !bytes.Equal(stored, want) {
+		return fmt.Errorf("%s: 必須の項目がないか、余分な項目があります", name)
 	}
 	return nil
 }

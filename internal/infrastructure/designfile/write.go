@@ -44,6 +44,9 @@ func Write(path string, version session.Snapshot, original func(document.AssetID
 		if err == nil && current.manifest.FileID != version.Document.ID() {
 			err = ErrOtherFile
 		}
+		if err == nil {
+			err = current.checkRequired()
+		}
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("保存先を確かめられません: %w", err)

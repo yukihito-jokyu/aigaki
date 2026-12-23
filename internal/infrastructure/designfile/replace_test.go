@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -375,4 +376,52 @@ func TestBrokenImageIsNotCopied(t *testing.T) {
 		t.Errorf("失敗した保存が本体を変えた: %v", err)
 	}
 	alone(t, path)
+}
+
+func TestBrokenManifestIsNotOverwritten(t *testing.T) {
+	const manifest = "manifest.json"
+	saved, originals := named(t, "前", 7)
+	next, _ := named(t, "後", 8)
+	savedAt := regexp.MustCompile(`"savedAt":"[^"]*",`)
+	noRevision := replaceIn(manifest, `"revision":7,`, ``)
+	for name, damage := range map[string]func([]entry) []entry{
+		"番号がない":    noRevision,
+		"番号が null": replaceIn(manifest, `"revision":7`, `"revision":null`),
+		"保存日時がない": func(entries []entry) []entry {
+			entries[0].content = savedAt.ReplaceAll(entries[0].content, nil)
+			return entries
+		},
+		"一覧がない": func(entries []entry) []entry {
+			entries[0].content = append(entries[0].content[:bytes.Index(entries[0].content, []byte(`,"required"`))], '}')
+			return entries
+		},
+		"一覧にページが足りない":   replaceIn(manifest, `"pages/page1.json",`, ``),
+		"一覧に余分な名前がある":   replaceIn(manifest, `"document.json",`, `"document.json","ほか.json",`),
+		"知らない項目がある":     replaceIn(manifest, `"revision":7`, `"revision":7,"影":1`),
+		"番号がなく、ページも壊れた": func(entries []entry) []entry { return replaceIn("pages/page1.json", `{`, ``)(noRevision(entries)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "file.aigaki")
+			write(t, path, saved, originals)
+			whole := unpack(t, path)
+			pack(t, path, damage(unpack(t, path)))
+			if bytes.Equal(unpack(t, path)[0].content, whole[0].content) {
+				t.Fatal("manifest.json を壊していない")
+			}
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := designfile.Read(path); err == nil || !strings.Contains(err.Error(), manifest) {
+				t.Errorf("読み込み = %v", err)
+			}
+			if err := designfile.Write(path, next, originals.open); err == nil || !strings.Contains(err.Error(), manifest) {
+				t.Errorf("保存 = %v", err)
+			}
+			if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, before) {
+				t.Errorf("失敗した保存が本体を変えた: %v", err)
+			}
+			alone(t, path)
+		})
+	}
 }
