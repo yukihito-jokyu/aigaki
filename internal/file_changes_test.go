@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ const changeFix = `リンクが普通のファイルに変わる、権限とタ�
 - デザインファイルの保存は、designfile.Write を呼ぶ。
 - 新しいファイルを作るだけなら、os.OpenFile に os.O_CREATE|os.O_EXCL をその場で渡す。同じ名前のファイルがあれば失敗し、上書きしない。末尾に足すだけなら os.O_APPEND を渡す。
 - ほかの置き換えと削除は、internal/infrastructure/designfile に関数を作って呼ぶ。リンク、権限、拡張属性、途中で替わったファイル、名前の似た無関係なファイルが残ることを、replace_test.go と同じように試験する。
+- domain、usecase、adapter は designfile を参照できない。designfile の関数を引数で受け取り、cmd/app で渡す。domain にある手順は、usecase に移す。
 - 利用者のファイルに触れない置き換えと削除で、designfile に置くと役割が合わないなら、人と決めてから internal/file_changes_test.go に場所を足す。`
 
 var (
@@ -42,13 +44,11 @@ type change struct {
 
 func TestFilesAreChangedOnlyInDesignfile(t *testing.T) {
 	// go test は、テストが開いたファイルとフォルダだけをキャッシュの判定に使い、go list が読むものは見ない。
+	// パッケージのフォルダは findChanges も開くが、増えたパッケージはここで開かないと見つからない。
 	for _, dir := range []string{".", "../cmd"} {
 		if err := filepath.WalkDir(dir, func(_ string, _ fs.DirEntry, err error) error { return err }); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if _, err := os.ReadDir("../frontend"); err != nil {
-		t.Fatal(err)
 	}
 	inside, outside := 0, 0
 	for _, c := range findChanges(t, "..") {
@@ -64,6 +64,36 @@ func TestFilesAreChangedOnlyInDesignfile(t *testing.T) {
 	}
 	if inside == 0 {
 		t.Errorf("%s の置き換えと削除が 1 つも見つからず、何も調べられていない。保存の処理を移したなら、このテストの場所も変える", designfile)
+	}
+}
+
+func TestChangesOutsideDesignfileAreReported(t *testing.T) {
+	dir := module(t, map[string]string{
+		"internal/infrastructure/designfile/save.go": "package designfile\n\nimport \"os\"\n\nvar f = os.Rename\n",
+		"cmd/app/main.go":        "package main\n\nimport _ \"aigaki/pkg/cleanup\"\n\nfunc main() {}\n",
+		"pkg/cleanup/cleanup.go": "//go:build !production\n\npackage cleanup\n\nimport \"os\"\n\nvar f = os.Remove\n",
+		"pkg/cleanup/release.go": "//go:build production\n\npackage cleanup\n",
+		"pkg/cleanup/cgo.go":     "package cleanup\n\n// #include <stdio.h>\nimport \"C\"\n\nfunc g() { C.remove(nil) }\n",
+	})
+	opened := filepath.Join(dir, "opened")
+	command := exec.Command(os.Args[0], "-test.run=^TestFilesAreChangedOnlyInDesignfile$", "-test.testlogfile="+opened)
+	command.Dir = filepath.Join(dir, "internal")
+	command.Env = append(command.Environ(), "GOFLAGS="+os.Getenv("GOFLAGS")+" -tags=production", "CGO_ENABLED=0")
+	output, _ := command.CombinedOutput()
+	for _, want := range []string{"cleanup.go:7:12: os.Remove は", "cgo.go:6:14: C.remove は", "cmd/app で渡す"} {
+		if !strings.Contains(string(output), want) {
+			t.Errorf("決めた場所の外の削除を調べた出力に「%s」がない\n%s", want, output)
+		}
+	}
+	if strings.Contains(string(output), "os.Rename は") {
+		t.Errorf("designfile の置き換えまで止めた\n%s", output)
+	}
+	log, err := os.ReadFile(opened)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(log), "/pkg/cleanup\n") {
+		t.Errorf("cmd から参照するパッケージのフォルダを開いていないので、中のファイルが変わっても、go test が前の結果を使い回す\n%s", log)
 	}
 }
 
@@ -87,27 +117,13 @@ func TestFileChangesAreFound(t *testing.T) {
 		{"cgo", "// #include <stdio.h>\nimport \"C\"; func f() { C.renamex_np(nil, nil, 0); C.puts(nil) }", []string{"C.renamex_np"}},
 		{"同じ名前の、ファイルに関わらない関数", `type list struct{}; func (list) Remove(string) {}; func f() { list{}.Remove("") }`, nil},
 	}
-	dir := t.TempDir()
-	for _, name := range []string{"go.mod", "go.sum"} {
-		content, err := os.ReadFile(filepath.Join("..", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		write(t, filepath.Join(dir, name), string(content))
-	}
-	add := func(pkg, source string) {
-		if err := os.MkdirAll(filepath.Join(dir, pkg), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		write(t, filepath.Join(dir, pkg, "case.go"), source)
-	}
+	sources := map[string]string{"cmd/tagged/case.go": "//go:build production\n\npackage p\n\nimport \"os\"\n\nvar f = os.Remove\n"}
 	for i, c := range cases {
-		add(fmt.Sprintf("internal/case%d", i), "package p\n"+c.source)
+		sources[fmt.Sprintf("internal/case%d/case.go", i)] = "package p\n" + c.source
 	}
-	add("cmd/tagged", "//go:build production\n\npackage p\n\nimport \"os\"\n\nvar f = os.Remove\n")
 
 	found := map[string][]string{}
-	for _, c := range findChanges(t, dir) {
+	for _, c := range findChanges(t, module(t, sources)) {
 		found[c.pkg] = append(found[c.pkg], c.function)
 	}
 	for i, c := range cases {
@@ -120,6 +136,26 @@ func TestFileChangesAreFound(t *testing.T) {
 	}
 }
 
+func module(t *testing.T, sources map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"go.mod", "go.sum"} {
+		content, err := os.ReadFile(filepath.Join("..", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(dir, name), string(content))
+	}
+	for name, source := range sources {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		write(t, path, source)
+	}
+	return dir
+}
+
 func findChanges(t *testing.T, dir string) []change {
 	t.Helper()
 	var found []change
@@ -129,6 +165,9 @@ func findChanges(t *testing.T, dir string) []change {
 		for _, p := range list(t, dir, slices.Concat(build.flags, []string{"-deps", "./cmd/...", "./internal/..."})) {
 			if strings.HasPrefix(p.ImportPath, "aigaki/") {
 				own = append(own, p)
+				if _, err := os.ReadDir(p.Dir); err != nil {
+					t.Fatal(err)
+				}
 				for _, imported := range p.Imports {
 					if imported != "C" && !strings.HasPrefix(imported, "aigaki/") {
 						outside[imported] = true

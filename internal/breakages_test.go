@@ -32,6 +32,7 @@ const (
 	attributes = "internal/infrastructure/designfile/attributes.go"
 	follow     = "frontend/sync/follow.ts"
 	changes    = "internal/file_changes_test.go"
+	builders   = "internal/dependencies_test.go"
 )
 
 var breakages = []breakage{
@@ -196,8 +197,12 @@ var breakages = []breakage{
 
 	{"production のタグが付いたファイルも、内側だけを参照する", "internal/domain/document/production.go", "", "//go:build production\n\npackage document\n\nimport _ \"github.com/wailsapp/wails/v3/pkg/application\"\n", "TestLayersDependOnlyInward"},
 
-	{"決めた場所の外の置き換えと削除を止める", changes, `root + "infrastructure/designfile"`, `root + "infrastructure/wails"`, "TestFilesAreChangedOnlyInDesignfile"},
-	{"production のタグが付いたファイルの置き換えと削除も見つける", "internal/dependencies_test.go", `[]string{"-tags=production"}`, "nil", "TestFileChangesAreFound"},
+	{"決めた場所の外の置き換えと削除を止める", changes, "if c.pkg == designfile {", `if c.pkg != "" {`, "TestChangesOutsideDesignfileAreReported"},
+	{"置き換えと削除を止めたら、直し方を伝える", changes, "t.Error(changeFix)", "t.Error()", "TestChangesOutsideDesignfileAreReported"},
+	{"cmd から参照するパッケージのファイルが変わったら、調べ直す", changes, "os.ReadDir(p.Dir)", `os.ReadDir(".")`, "TestChangesOutsideDesignfileAreReported"},
+	{"GOFLAGS にタグがあっても、タグなしのビルドを調べる", builders, `[]string{"-tags="}`, "nil", "TestChangesOutsideDesignfileAreReported"},
+	{"cgo を切った環境でも、cgo を使うファイルを調べる", builders, `append(command.Environ(), "CGO_ENABLED=1")`, "command.Environ()", "TestChangesOutsideDesignfileAreReported"},
+	{"production のタグが付いたファイルの置き換えと削除も見つける", builders, `[]string{"-tags=production"}`, `[]string{"-tags="}`, "TestFileChangesAreFound"},
 	{"os.Root と os.File のメソッドも見つける", changes, "case *ast.Ident:\n				if f, ok := info.Uses[n].(*types.Func); ok &&", "case *ast.Ident:\n				if f, ok := info.Uses[n].(*types.Func); ok && f.Signature().Recv() == nil &&", "TestFileChangesAreFound"},
 	{"cgo の置き換えと削除も見つける", changes, `report(n.Sel, "C")`, "", "TestFileChangesAreFound"},
 	{"既存のファイルに書ける開き方を見つける", changes, "opens && i < len(n.Args) && keepsContent(info.Types[n.Args[i]].Value)", "opens && i < len(n.Args)", "TestFileChangesAreFound"},

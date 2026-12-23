@@ -51,7 +51,7 @@ var builds = []struct {
 	name  string
 	flags []string
 }{
-	{"タグなし", nil},
+	{"タグなし", []string{"-tags="}},
 	{"production タグ", []string{"-tags=production"}},
 }
 
@@ -164,6 +164,7 @@ func list(t *testing.T, dir string, args []string) []listed {
 	args = slices.Concat([]string{"list", "-json=ImportPath,Standard,Imports,Dir,GoFiles,CgoFiles,Export"}, args)
 	command := exec.Command("go", args...)
 	command.Dir = dir
+	command.Env = append(command.Environ(), "CGO_ENABLED=1")
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
 	out, err := command.Output()
