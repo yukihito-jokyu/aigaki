@@ -1,4 +1,4 @@
-package main
+package screen
 
 import (
 	"aigaki/internal/domain/document"
@@ -7,6 +7,10 @@ import (
 
 type Documents struct {
 	session *session.Session
+}
+
+func NewDocuments(session *session.Session) *Documents {
+	return &Documents{session: session}
 }
 
 func (d *Documents) List() []session.Snapshot {

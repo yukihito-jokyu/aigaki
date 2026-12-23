@@ -6,6 +6,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"aigaki/frontend"
+	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
 	"aigaki/internal/usecase/session"
 )
@@ -27,7 +28,7 @@ func main() {
 
 	app = application.New(application.Options{
 		Name:     "aigaki",
-		Services: []application.Service{application.NewService(&Documents{session: files})},
+		Services: []application.Service{application.NewService(screen.NewDocuments(files))},
 		Assets:   application.AssetOptions{Handler: application.AssetFileServerFS(frontend.Assets)},
 		Mac:      application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		SingleInstance: &application.SingleInstanceOptions{
