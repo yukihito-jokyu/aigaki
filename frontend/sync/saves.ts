@@ -15,10 +15,10 @@ export function saveLabel({ state, saved, revision }: Save, shown: number): stri
   return saved === revision && saved === shown ? "保存済み" : "未保存";
 }
 
-export function failureToShow(files: Save[], seen: number, chosen?: string): Save | undefined {
+export function failureToShow(files: Save[], seen: number[], chosen?: string): Save | undefined {
   return (
     files.find(({ document, alert }) => document.id === chosen && alert > 0) ??
-    files.filter(({ alert }) => alert > seen).sort((a, b) => a.alert - b.alert)[0]
+    files.filter(({ alert }) => alert > 0 && !seen.includes(alert)).sort((a, b) => a.alert - b.alert)[0]
   );
 }
 

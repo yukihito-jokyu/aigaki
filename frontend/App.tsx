@@ -12,7 +12,7 @@ const ignore = () => {};
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
-  const [seen, setSeen] = useState(0);
+  const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Save>();
   const latest = useLatest(allSaves);
@@ -22,7 +22,7 @@ export function App() {
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
   const answered = ({ alert }: Save) => {
-    setSeen((seen) => Math.max(seen, alert));
+    setSeen((seen) => [...seen, alert]);
     setChosen(undefined);
   };
 
