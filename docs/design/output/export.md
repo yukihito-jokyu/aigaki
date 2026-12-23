@@ -22,7 +22,7 @@ flowchart TD
     画像 --> 確認
 ```
 
-描き方は [canvas.md](canvas.md) に従う。
+描き方は [drawing.md](../canvas/drawing.md) に従う。
 
 ## 決めたこと
 
@@ -62,7 +62,7 @@ cgo では、libwebp に未知のメモリの誤りがあると、アプリ本�
 | 図形の合成、単色と線形と放射状の塗りと線 | 計算済みのパスと、SVG のグラデーション |
 | 円錐状の塗りと線 | 色だけを 4 倍の画像にし、図形か線の輪郭で切る |
 | 背景ぼかし | 背面をぼかした 2 倍の画像を、輪郭で切って重ねる。画像に透明な部分があれば、下の図形をその輪郭で切り抜いてから置く |
-| 外側の影 | 輪郭のパスに `feGaussianBlur` を掛け、輪郭の外側だけを残す。線の太さを含めるかは未決（[canvas.md](canvas.md)） |
+| 外側の影 | 輪郭のパスに `feGaussianBlur` を掛け、輪郭の外側だけを残す。線の太さを含めるかは未決（[drawing.md](../canvas/drawing.md)） |
 | 内側の影、レイヤーぼかし | 図形そのものに `feGaussianBlur` を掛ける |
 | 乗算、スクリーン、オーバーレイ | `mix-blend-mode` |
 | 文字（提案。#42 で人が決める） | `Paragraph.getShapedLines()` の字形番号と位置を Go に渡し、`CTFontCreatePathForGlyph` で輪郭にする。書体は、CanvasKit と同じデータを使う |

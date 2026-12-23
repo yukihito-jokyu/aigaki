@@ -18,7 +18,7 @@ flowchart TD
     次 -->|ない| 送る["7. flush で GPU に送る"]
 ```
 
-4 と 5 は、重なりの順に進める。SVG を除く書き出しは、2 を省き、フレーム 1 枚だけを透明な面に描く。SVG は [export.md](export.md) に書く。
+4 と 5 は、重なりの順に進める。SVG を除く書き出しは、2 を省き、フレーム 1 枚だけを透明な面に描く。SVG は [export.md](../output/export.md) に書く。
 
 ## 決めたこと
 
@@ -39,7 +39,7 @@ flowchart TD
 
 | 決定 | 理由 |
 |---|---|
-| canvaskit-wasm 0.42.0 の標準ビルドを使う | 目標の速さに届いた。full ビルドを使わない理由は [export.md](export.md) に書く |
+| canvaskit-wasm 0.42.0 の標準ビルドを使う | 目標の速さに届いた。full ビルドを使わない理由は [export.md](../output/export.md) に書く |
 | 取り込む画像は、渡す前に先頭のバイトを調べ、PNG と JPEG だけを通す | `MakeImageFromEncoded` は中身で形式を見分け、WebP、GIF、BMP、ICO も読む。使わない読み込み処理が、外から来たファイルで動く |
 | 書体も先頭のバイトを調べ、WOFF と WOFF2 を通さない | 中の Brotli に、範囲外へ書き込む脆弱性（CVE-2026-111497）がある |
 | 新しい版が出たら、Skia の `DEPS` で中のライブラリの版と脆弱性を調べて上げる | 中の版はアプリの側で上げられない。npm と Go の脆弱性の検査は、組み込まれた C のライブラリを見つけない。いまの版の[調べた結果](https://github.com/yukihito-jokyu/aigaki/blob/293166428c4c36461eef4b6a2a645b48786704e9/docs/design/4-composite-export.md#同梱するものの既知の脆弱性) |
