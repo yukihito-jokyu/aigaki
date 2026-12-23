@@ -632,7 +632,7 @@ func TestFailedSaveWaitsForAChangeOrARequest(t *testing.T) {
 func TestSwitchingFilesIsNotified(t *testing.T) {
 	s := start(t, "a")
 	must(t)(s.Apply("a", 0, rename("1")))
-	must(t)(s.Switch("a", 1, contents("b"), 0))
+	must(t)(s.Switch("a", 1, contents("b")))
 	if want := (session.Change{FileID: "b", Sequence: 2}); len(s.changes) != 2 || s.changes[1] != want {
 		t.Errorf("通知 = %+v, want 最後が %+v", s.changes, want)
 	}

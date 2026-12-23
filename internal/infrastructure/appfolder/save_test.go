@@ -553,6 +553,7 @@ func TestClosingWaitsForSaveAs(t *testing.T) {
 	if elementName(copied) != "写した後の編集" {
 		t.Errorf("別名保存の途中の編集 = %q", elementName(copied))
 	}
+	a.until(t, copied.Document.ID(), "別名で保存したファイルの保存済み", saved)
 	holds(t, a.body(copied.Document.ID()), copied.Document.Contents())
 	if editing := a.session.List(); len(editing) != 1 || editing[0].Document.ID() != copied.Document.ID() {
 		t.Errorf("別名保存の後に編集中のファイル = %+v", editing)
