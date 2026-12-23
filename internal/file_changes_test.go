@@ -29,7 +29,7 @@ const changeFix = `リンクが普通のファイルに変わる、権限とタ�
 
 var (
 	changers     = []string{"os", "io/ioutil", "syscall", "golang.org/x/sys/unix", "C"}
-	changing     = []string{"rename", "renameat", "renamexnp", "renameatxnp", "exchangedata", "remove", "removeall", "unlink", "unlinkat", "rmdir", "create", "writefile", "truncate", "ftruncate"}
+	changing     = []string{"rename", "renameat", "renamexnp", "renameatxnp", "exchangedata", "remove", "removeall", "unlink", "unlinkat", "rmdir", "create", "writefile", "truncate", "ftruncate", "creat", "removefile", "removefileat", "copyfile"}
 	flagArgument = map[string]int{
 		"os.OpenFile":                  1,
 		"syscall.Open":                 1,
@@ -115,6 +115,9 @@ func TestFileChangesAreFound(t *testing.T) {
 		{"golang.org/x/sys/unix", `import "golang.org/x/sys/unix"; func f() { unix.RenamexNp("", "", 0); unix.Openat(0, "", unix.O_WRONLY, 0); unix.Openat(0, "", unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY, 0) }`,
 			[]string{"golang.org/x/sys/unix.RenamexNp", "golang.org/x/sys/unix.Openat"}},
 		{"cgo", "// #include <stdio.h>\nimport \"C\"; func f() { C.renamex_np(nil, nil, 0); C.puts(nil) }", []string{"C.renamex_np"}},
+		{"cgo だけにある関数", "// #include <copyfile.h>\n// #include <fcntl.h>\n// #include <removefile.h>\nimport \"C\"; func f() { C.creat(nil, 0); C.removefile(nil, nil, 0); C.removefileat(0, nil, nil, 0); C.copyfile(nil, nil, nil, 0) }",
+			[]string{"C.creat", "C.removefile", "C.removefileat", "C.copyfile"}},
+		{"フラグの位置がずれるメソッド式", `import "os"; func f(r *os.Root) { (*os.Root).OpenFile(r, "new", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0) }`, []string{"os.OpenFile"}},
 		{"同じ名前の、ファイルに関わらない関数", `type list struct{}; func (list) Remove(string) {}; func f() { list{}.Remove("") }`, nil},
 	}
 	sources := map[string]string{"cmd/tagged/case.go": "//go:build production\n\npackage p\n\nimport \"os\"\n\nvar f = os.Remove\n"}
@@ -275,7 +278,7 @@ func called(call *ast.CallExpr) *ast.Ident {
 }
 
 func keepsContent(flag constant.Value) bool {
-	if flag == nil {
+	if flag == nil || flag.Kind() != constant.Int {
 		return false
 	}
 	value, exact := constant.Int64Val(flag)
