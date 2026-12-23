@@ -281,7 +281,9 @@ var breakages = []breakage{
 	{"macOS に入っているライブラリは止めない", bundled, `strings.HasPrefix(flag, "-L")`, `strings.HasPrefix(flag, "-l")`, "TestUnlistedLibrariesAreReported"},
 	{"pkg-config で組み込むライブラリも見つける", bundled, "+len(p.CgoPkgConfig)", "", "TestUnlistedLibrariesAreReported"},
 	{"コンパイル済みのライブラリを、ファイルでリンクするものも見つける", bundled, ` || strings.HasSuffix(flag, ".a")`, "", "TestUnlistedLibrariesAreReported"},
-	{"下のフォルダの C のソースが変わったら、一覧にないものとして扱う", bundled, `filepath.Ext(path) == ".go"`, "filepath.Dir(path) != dir", "TestUnlistedLibrariesAreReported"},
+	{"pkg-config で組み込むライブラリは、一覧に書いても通さない", bundled, "if len(p.CgoPkgConfig) > 0 || ", "if ", "TestUnlistedLibrariesAreReported"},
+	{"フォルダの外のライブラリは、一覧に書いても通さない", bundled, `!strings.HasPrefix(strings.TrimPrefix(flag, "-L"), p.Dir)`, "false", "TestUnlistedLibrariesAreReported"},
+	{"下のフォルダの C のソースが変わったら、一覧にないものとして扱う", bundled, `filepath.Ext(path) == ".go"`, "filepath.Dir(path) != p.Dir", "TestUnlistedLibrariesAreReported"},
 
 	{"通知の番号が今の表示より新しければ取り直す", follow, "revision > shown", "revision === shown + 1", "通知を 1 件落としても、次の通知で最新に戻る"},
 	{"古い通知と重複した通知では取り直さない", follow, "revision > shown", "true", "順番が入れ替わった通知と重複した通知では、取り直さず、古い内容に戻らない"},

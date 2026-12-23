@@ -16,6 +16,7 @@ const (
 	unknown  = "不明"
 	harmless = "影響しない"
 	waiting  = "人の判断待ち（#68）"
+	outside  = "パッケージのフォルダの外にあり、中身を確かめられない"
 )
 
 const bundleFix = `アプリに入る C と C++ のライブラリは、internal/bundled_libraries_test.go の bundles に版と既知の脆弱性を書いてから、足すか上げる。@jsquash/webp 1.5.0 は最新の安定版だが、中の libwebp 1.1.0 に CVE-2023-1999 があり、npm の名前で調べても出てこなかった。直し方:
@@ -23,6 +24,7 @@ const bundleFix = `アプリに入る C と C++ のライブラリは、internal
 - 脆弱性は、npm や Go のモジュールの名前ではなく、中のライブラリの名前と版で、NVD（https://nvd.nist.gov/vuln/search）とそのライブラリの公式の勧告から探す。
 - 影響する脆弱性があれば、直した版を含むものに替える。替えられないなら、影響する経路を issue に書き、受け入れるかを人に決めてもらう。自分で受け入れない。
 - bundles に、中身の SHA-256、調べた日、版とその出典、見つけた脆弱性、影響する経路、人の判断を書く。アプリから外したものは行を消す。
+- パッケージのフォルダの外にあるライブラリ（pkg-config、外の -L や .a）は、中身を確かめられないので使わない。ソースか .a を、パッケージのフォルダに置く。
 - 版を確かめられなければ「不明」と書く。このテストは失敗したままになるので、版の分かる配布物に替えるか、人に聞く。`
 
 type bundle struct {
@@ -100,7 +102,7 @@ func TestBundledLibrariesAreListed(t *testing.T) {
 func TestUnlistedLibrariesAreReported(t *testing.T) {
 	const wasm = "\x00asm\x01\x00\x00\x00"
 	sources := map[string]string{
-		"cmd/app/main.go":                "package main\n\nimport (\n\t_ \"aigaki/frontend\"\n\t_ \"aigaki/internal/duck\"\n\t_ \"aigaki/internal/onnx\"\n\t_ \"aigaki/internal/opus\"\n\t_ \"aigaki/internal/system\"\n\t_ \"aigaki/internal/webp\"\n\t_ \"aigaki/internal/yoga\"\n)\n\nfunc main() {}\n",
+		"cmd/app/main.go":                "package main\n\nimport (\n\t_ \"aigaki/frontend\"\n\t_ \"aigaki/internal/brew\"\n\t_ \"aigaki/internal/duck\"\n\t_ \"aigaki/internal/onnx\"\n\t_ \"aigaki/internal/opus\"\n\t_ \"aigaki/internal/system\"\n\t_ \"aigaki/internal/webp\"\n\t_ \"aigaki/internal/yoga\"\n)\n\nfunc main() {}\n",
 		"frontend/embed.go":              "package frontend\n\nimport \"embed\"\n\n//go:embed all:dist\nvar Assets embed.FS\n",
 		"frontend/dist/webp.js":          "const name = 'webp.wasm'",
 		"frontend/dist/webp.wasm":        wasm + "libwebp 1.1.0",
@@ -110,19 +112,28 @@ func TestUnlistedLibrariesAreReported(t *testing.T) {
 		"internal/webp/libwebp/encode.c": "int version = 0x010100;\n",
 		"internal/yoga/yoga.go":          "package yoga\n\nimport \"C\"\n",
 		"internal/yoga/yoga.cc":          "int yoga;\n",
+		"internal/brew/brew.go":          "package brew\n\n// #cgo LDFLAGS: -L/opt/homebrew/lib -lduckdb\nimport \"C\"\n",
 		"internal/duck/duck.go":          "package duck\n\n// #cgo LDFLAGS: -L${SRCDIR} -lduckdb\nimport \"C\"\n",
 		"internal/onnx/onnx.go":          "package onnx\n\n// #cgo LDFLAGS: ${SRCDIR}/libonnx.a\nimport \"C\"\n",
 		"internal/opus/opus.go":          "package opus\n\n// #cgo pkg-config: opus\nimport \"C\"\n",
 		"internal/system/system.go":      "package system\n\n// #cgo LDFLAGS: -lz\nimport \"C\"\n",
 	}
 	found := findBundles(t, module(t, sources))
-	var places []string
+	var places, unknowable []string
 	for _, a := range found {
 		places = append(places, a.place)
+		if a.sum == outside {
+			unknowable = append(unknowable, a.place)
+		}
 	}
 	slices.Sort(places)
-	if want := []string{"aigaki/frontend の dist/webp.wasm", "aigaki/frontend の dist/yoga.js", "aigaki/internal/duck", "aigaki/internal/onnx", "aigaki/internal/opus", "aigaki/internal/webp", "aigaki/internal/yoga"}; !slices.Equal(places, want) {
+	slices.Sort(unknowable)
+	if want := []string{"aigaki/frontend の dist/webp.wasm", "aigaki/frontend の dist/yoga.js", "aigaki/internal/brew", "aigaki/internal/duck", "aigaki/internal/onnx", "aigaki/internal/opus", "aigaki/internal/webp", "aigaki/internal/yoga"}; !slices.Equal(places, want) {
 		t.Fatalf("見つけたもの = %q, want %q", places, want)
+	}
+
+	if want := []string{"aigaki/internal/brew", "aigaki/internal/opus"}; !slices.Equal(unknowable, want) {
+		t.Errorf("フォルダの外にあると見なしたもの = %q, want %q", unknowable, want)
 	}
 
 	sources["internal/webp/libwebp/encode.c"] = "int version = 0x010600;\n"
@@ -202,7 +213,7 @@ func findBundles(t *testing.T, dir string) []artifact {
 			t.Fatal(err)
 		}
 		if p.linksC() {
-			found = append(found, artifact{p.ImportPath, sumOfSources(t, p.Dir)})
+			found = append(found, artifact{p.ImportPath, p.sumOfC(t)})
 		}
 		for _, name := range p.EmbedFiles {
 			content, err := os.ReadFile(filepath.Join(p.Dir, name))
@@ -218,15 +229,22 @@ func findBundles(t *testing.T, dir string) []artifact {
 }
 
 func (p listed) linksC() bool {
-	return len(p.CFiles)+len(p.CXXFiles)+len(p.CgoPkgConfig) > 0 || slices.ContainsFunc(p.CgoLDFLAGS, func(flag string) bool {
-		return strings.HasPrefix(flag, "-L") || strings.HasSuffix(flag, ".a")
-	})
+	return len(p.CFiles)+len(p.CXXFiles)+len(p.CgoPkgConfig) > 0 || slices.ContainsFunc(p.CgoLDFLAGS, namesLibrary)
 }
 
-func sumOfSources(t *testing.T, dir string) string {
+func namesLibrary(flag string) bool {
+	return strings.HasPrefix(flag, "-L") || strings.HasSuffix(flag, ".a")
+}
+
+func (p listed) sumOfC(t *testing.T) string {
 	t.Helper()
+	if len(p.CgoPkgConfig) > 0 || slices.ContainsFunc(p.CgoLDFLAGS, func(flag string) bool {
+		return namesLibrary(flag) && !strings.HasPrefix(strings.TrimPrefix(flag, "-L"), p.Dir)
+	}) {
+		return outside
+	}
 	sum := sha256.New()
-	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(p.Dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || filepath.Ext(path) == ".go" {
 			return err
 		}
@@ -234,7 +252,7 @@ func sumOfSources(t *testing.T, dir string) string {
 		if err != nil {
 			return err
 		}
-		name, err := filepath.Rel(dir, path)
+		name, err := filepath.Rel(p.Dir, path)
 		fmt.Fprintf(sum, "%s %x\n", name, sha256.Sum256(content))
 		return err
 	})
