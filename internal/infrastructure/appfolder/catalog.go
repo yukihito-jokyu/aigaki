@@ -73,27 +73,27 @@ func prepareCatalog(path string) (_ *sql.DB, err error) {
 			catalog.Close()
 		}
 	}()
-	var version int
-	if err := catalog.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
-		return nil, err
-	}
-	if version > catalogVersion {
-		return nil, fmt.Errorf("%w: %d", ErrCatalogVersion, version)
-	}
-	var result string
-	if err := catalog.QueryRow("PRAGMA integrity_check(1)").Scan(&result); err != nil {
-		return nil, err
-	}
-	if result != "ok" {
-		return nil, fmt.Errorf("%w: %s", errBroken, result)
-	}
-	if version == 0 {
-		return catalog, transact(catalog, func(tx *sql.Tx) error {
+	return catalog, transact(catalog, func(tx *sql.Tx) error {
+		var version int
+		if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+			return err
+		}
+		if version > catalogVersion {
+			return fmt.Errorf("%w: %d", ErrCatalogVersion, version)
+		}
+		var result string
+		if err := tx.QueryRow("PRAGMA integrity_check(1)").Scan(&result); err != nil {
+			return err
+		}
+		if result != "ok" {
+			return fmt.Errorf("%w: %s", errBroken, result)
+		}
+		if version == 0 {
 			_, err := tx.Exec(schema)
 			return err
-		})
-	}
-	return catalog, nil
+		}
+		return nil
+	})
 }
 
 func isBroken(err error) bool {
@@ -112,32 +112,35 @@ func transact(catalog *sql.DB, change func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-func (f *Folder) Index() (workspace.Index, error) {
-	projects, err := query(f.catalog, "SELECT id, name FROM projects ORDER BY rowid", func(rows *sql.Rows) (p workspace.Project, err error) {
-		return p, rows.Scan(&p.ID, &p.Name)
-	})
-	if err != nil {
-		return workspace.Index{}, err
-	}
-	folders, err := query(f.catalog, "SELECT id, project, coalesce(parent, ''), name FROM folders ORDER BY rowid", func(rows *sql.Rows) (d workspace.Folder, err error) {
-		return d, rows.Scan(&d.ID, &d.Project, &d.Parent, &d.Name)
-	})
-	if err != nil {
-		return workspace.Index{}, err
-	}
-	files, err := query(f.catalog, "SELECT id, coalesce(folder, ''), state, name, revision, saved_at FROM files ORDER BY rowid", func(rows *sql.Rows) (file workspace.File, err error) {
-		var savedAt string
-		if err := rows.Scan(&file.ID, &file.Folder, &file.State, &file.Name, &file.Revision, &savedAt); err != nil {
-			return file, err
+func (f *Folder) Index() (index workspace.Index, err error) {
+	err = transact(f.catalog, func(tx *sql.Tx) (err error) {
+		index.Projects, err = query(tx, "SELECT id, name FROM projects ORDER BY rowid", func(rows *sql.Rows) (p workspace.Project, err error) {
+			return p, rows.Scan(&p.ID, &p.Name)
+		})
+		if err != nil {
+			return err
 		}
-		file.SavedAt, err = time.Parse(time.RFC3339Nano, savedAt)
-		return file, err
+		index.Folders, err = query(tx, "SELECT id, project, coalesce(parent, ''), name FROM folders ORDER BY rowid", func(rows *sql.Rows) (d workspace.Folder, err error) {
+			return d, rows.Scan(&d.ID, &d.Project, &d.Parent, &d.Name)
+		})
+		if err != nil {
+			return err
+		}
+		index.Files, err = query(tx, "SELECT id, coalesce(folder, ''), state, name, revision, saved_at FROM files ORDER BY rowid", func(rows *sql.Rows) (file workspace.File, err error) {
+			var savedAt string
+			if err := rows.Scan(&file.ID, &file.Folder, &file.State, &file.Name, &file.Revision, &savedAt); err != nil {
+				return file, err
+			}
+			file.SavedAt, err = time.Parse(time.RFC3339Nano, savedAt)
+			return file, err
+		})
+		return err
 	})
-	return workspace.Index{Projects: projects, Folders: folders, Files: files}, err
+	return index, err
 }
 
-func query[T any](catalog *sql.DB, statement string, scan func(*sql.Rows) (T, error)) ([]T, error) {
-	rows, err := catalog.Query(statement)
+func query[T any](tx *sql.Tx, statement string, scan func(*sql.Rows) (T, error)) ([]T, error) {
+	rows, err := tx.Query(statement)
 	if err != nil {
 		return nil, err
 	}

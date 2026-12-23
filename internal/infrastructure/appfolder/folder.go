@@ -115,8 +115,18 @@ func (f *Folder) HasBody(id document.FileID) (bool, error) {
 	return err == nil, err
 }
 
+func readBody[T any](f *Folder, id document.FileID, read func(*designfile.Opened) (T, error)) (T, error) {
+	body, err := designfile.Open(f.path(id))
+	if err != nil {
+		var none T
+		return none, err
+	}
+	defer body.Close()
+	return read(body)
+}
+
 func (f *Folder) Load(id document.FileID) (session.Snapshot, error) {
-	version, err := designfile.Read(f.path(id))
+	version, err := readBody(f, id, designfile.Read)
 	if err == nil && version.Document.ID() != id {
 		err = designfile.ErrOtherFile
 	}
@@ -125,7 +135,9 @@ func (f *Folder) Load(id document.FileID) (session.Snapshot, error) {
 
 func (f *Folder) Images(from document.Document) workspace.Images {
 	return func(id document.AssetID) (io.ReadCloser, error) {
-		content, err := designfile.ReadImage(f.path(from.ID()), id, from.Contents().Assets[id].Type)
+		content, err := readBody(f, from.ID(), func(body *designfile.Opened) ([]byte, error) {
+			return designfile.ReadImage(body, id, from.Contents().Assets[id].Type)
+		})
 		return io.NopCloser(bytes.NewReader(content)), err
 	}
 }
@@ -150,15 +162,19 @@ func (f *Folder) LoadOutside(path string) (session.Snapshot, workspace.Images, i
 	if err != nil {
 		return session.Snapshot{}, nil, nil, err
 	}
+	version, err := designfile.Read(source)
+	if err != nil {
+		return session.Snapshot{}, nil, nil, errors.Join(err, source.Close())
+	}
 	images := func(id document.AssetID) (io.ReadCloser, error) {
-		content, err := source.Image(id, source.Document.Contents().Assets[id].Type)
+		content, err := designfile.ReadImage(source, id, version.Document.Contents().Assets[id].Type)
 		return io.NopCloser(bytes.NewReader(content)), err
 	}
-	return source.Snapshot, images, source, nil
+	return version, images, source, nil
 }
 
 func (f *Folder) summarize(id document.FileID) (workspace.Body, error) {
-	summary, err := designfile.Summarize(f.path(id))
+	summary, err := readBody(f, id, designfile.Summarize)
 	if err == nil && summary.ID != id {
 		err = designfile.ErrOtherFile
 	}
