@@ -213,7 +213,7 @@ test("倍率と位置を記録できなくても、動かした画面を描き�
   const full = {
     ...memory(),
     setItem: () => {
-      throw new DOMException("", "QuotaExceededError");
+      throw new Error("記録できない");
     },
   };
   const drawn: View[] = [];
