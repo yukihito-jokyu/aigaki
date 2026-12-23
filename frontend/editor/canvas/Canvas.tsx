@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { Snapshot } from "../render/document.ts";
-import { loadEngine } from "../render/load.ts";
-import { RefreshFailed } from "../sync/RefreshFailed.tsx";
+import type { Snapshot } from "../../render/document.ts";
+import { loadEngine } from "../../render/load.ts";
+import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { openStage, type Stage } from "./stage.ts";
 
 export function Canvas({ snapshot }: { snapshot: Snapshot }) {
