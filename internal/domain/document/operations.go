@@ -19,6 +19,10 @@ func InElement(id ElementID) Parent {
 	return Parent{element: id}
 }
 
+type RenameFile struct {
+	Name string
+}
+
 type CreateElement struct {
 	ID         ElementID
 	Parent     Parent
@@ -44,6 +48,13 @@ type MoveElement struct {
 type DuplicateElement struct {
 	ID ElementID
 	As ElementID
+}
+
+func (op RenameFile) apply(d *draft) error {
+	settings := *d.settings
+	settings.Name = op.Name
+	d.settings = &settings
+	return nil
 }
 
 func (op CreateElement) apply(d *draft) error {
