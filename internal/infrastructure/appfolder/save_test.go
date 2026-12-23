@@ -119,7 +119,7 @@ func (a autosaved) until(t *testing.T, id document.FileID, what string, reached 
 func saved(s session.Save) bool  { return s.State == session.Idle && s.Saved == s.Revision }
 func failed(s session.Save) bool { return s.State == session.Failed }
 
-func (a autosaved) edit(t testing.TB, id document.FileID, name string) session.Snapshot {
+func (a app) edit(t testing.TB, id document.FileID, name string) session.Snapshot {
 	t.Helper()
 	for {
 		now := must[session.Snapshot](t)(a.session.Get(id))
