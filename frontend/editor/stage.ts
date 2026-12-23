@@ -89,8 +89,12 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
 
   return {
     show(snapshot: Snapshot) {
-      viewer.show(snapshot);
-      redraw();
+      try {
+        viewer.show(snapshot);
+        redraw();
+      } catch {
+        onFailure(true);
+      }
     },
     actualSize: viewer.actualSize,
     fit: viewer.fit,
