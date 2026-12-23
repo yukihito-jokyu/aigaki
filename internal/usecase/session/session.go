@@ -42,11 +42,11 @@ const (
 
 type Save struct {
 	Snapshot
-	State     SaveState
-	Saved     int
-	Alert     int
-	Quit      int
-	attempted int
+	State       SaveState
+	Saved       int
+	Alert       int
+	StoppedQuit bool
+	attempted   int
 }
 
 type Session struct {
@@ -55,6 +55,7 @@ type Session struct {
 	mu         sync.Mutex
 	files      []*file
 	unissued   map[document.FileID]int
+	quitting   bool
 	sequence   int
 	unsent     []Change
 	delivering bool
@@ -265,23 +266,31 @@ func (s *Session) FinishSave(id document.FileID, asked, ok bool) {
 	}
 	s.changed(file)
 	if ok {
-		file.State, file.Saved, file.Alert, file.Quit = Idle, file.attempted, 0, 0
+		file.State, file.Saved, file.Alert, file.StoppedQuit = Idle, file.attempted, 0, false
 		return
 	}
 	file.State = Failed
+	file.StoppedQuit = file.StoppedQuit || s.quitting
 	if asked || file.Alert == 0 {
 		file.Alert = s.sequence
 	}
 }
 
-func (s *Session) MarkQuit() {
+func (s *Session) SetQuitting(quitting bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.quitting = quitting
+}
+
+func (s *Session) KeepEditing() {
 	defer s.deliver()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.quitting = false
 	for _, file := range s.files {
-		if file.Saved != file.Revision {
+		if file.StoppedQuit {
+			file.StoppedQuit = false
 			s.changed(file)
-			file.Quit = s.sequence
 		}
 	}
 }

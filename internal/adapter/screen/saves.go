@@ -5,12 +5,12 @@ import "aigaki/internal/domain/document"
 const CommandChosen = "command:chosen"
 
 type Save struct {
-	Document Document `json:"document"`
-	Revision int      `json:"revision"`
-	Saved    int      `json:"saved"`
-	State    string   `json:"state"`
-	Alert    int      `json:"alert"`
-	Quit     int      `json:"quit"`
+	Document    Document `json:"document"`
+	Revision    int      `json:"revision"`
+	Saved       int      `json:"saved"`
+	State       string   `json:"state"`
+	Alert       int      `json:"alert"`
+	StoppedQuit bool     `json:"stoppedQuit"`
 }
 
 type Saves struct {
@@ -22,7 +22,7 @@ func (d *Documents) Saves() Saves {
 	files, sequence := d.session.Saves()
 	saves := Saves{Sequence: sequence}
 	for _, file := range files {
-		saves.Files = append(saves.Files, Save{Document{file.Document.ID(), file.Document.Name()}, file.Revision, file.Saved, string(file.State), file.Alert, file.Quit})
+		saves.Files = append(saves.Files, Save{Document{file.Document.ID(), file.Document.Name()}, file.Revision, file.Saved, string(file.State), file.Alert, file.StoppedQuit})
 	}
 	return saves
 }
@@ -37,6 +37,10 @@ func (d *Documents) SaveAs(id document.FileID, name string) (document.FileID, er
 		return "", err
 	}
 	return copied.Document.ID(), nil
+}
+
+func (d *Documents) KeepEditing() {
+	d.session.KeepEditing()
 }
 
 func (d *Documents) Discard(ids []document.FileID) {

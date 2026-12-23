@@ -4,7 +4,7 @@ export type Save = {
   saved: number;
   state: string;
   alert: number;
-  quit: number;
+  stoppedQuit: boolean;
 };
 
 export function saveLabel({ state, saved, revision }: Save, shown: number): string {
@@ -17,6 +17,6 @@ export function nextFailure(files: Save[], seen: number): Save | undefined {
   return files.filter(({ alert }) => alert > seen).sort((a, b) => a.alert - b.alert)[0];
 }
 
-export function lostByQuitting(files: Save[], { quit }: Save, returned: number): Save[] {
-  return quit > returned ? files.filter(({ alert }) => alert > 0) : [];
+export function lostByQuitting(files: Save[]): Save[] {
+  return files.some(({ stoppedQuit }) => stoppedQuit) ? files.filter(({ alert }) => alert > 0) : [];
 }

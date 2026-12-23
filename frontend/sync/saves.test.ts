@@ -8,7 +8,7 @@ const save = (changed: Partial<Save>): Save => ({
   saved: 43,
   state: "idle",
   alert: 0,
-  quit: 0,
+  stoppedQuit: false,
   ...changed,
 });
 
@@ -32,14 +32,9 @@ test("知らせる失敗は、まだ見ていないものを古い順に 1 つ�
   assert.equal(nextFailure(files, 9), undefined);
 });
 
-test("保存せずに終了は、終了を選んで失敗したときだけ、失うファイルをすべて挙げて出す", () => {
-  const lost = (failure: Save, returned: number) => {
-    const files = [save({}), failure, save({ state: "failed", alert: 4 }), save({ state: "saving", alert: 3 })];
-    return lostByQuitting(files, failure, returned).map(({ alert }) => alert);
-  };
-  assert.deepEqual(lost(save({ state: "failed", alert: 9 }), 0), []);
-  assert.deepEqual(lost(save({ state: "failed", alert: 9, quit: 7 }), 0), [9, 4, 3]);
-  assert.deepEqual(lost(save({ state: "failed", alert: 9, quit: 7 }), 5), [9, 4, 3]);
-  assert.deepEqual(lost(save({ state: "failed", alert: 12, quit: 7 }), 9), []);
-  assert.deepEqual(lost(save({ state: "failed", alert: 15, quit: 13 }), 9), [15, 4, 3]);
+test("保存せずに終了は、終了を止めた失敗があるときだけ、失うファイルをすべて挙げて出す", () => {
+  const files = [save({}), save({ state: "failed", alert: 9 }), save({ state: "saving", alert: 3 })];
+  const lost = (...more: Save[]) => lostByQuitting([...files, ...more]).map(({ alert }) => alert);
+  assert.deepEqual(lost(), []);
+  assert.deepEqual(lost(save({ state: "failed", alert: 4, stoppedQuit: true })), [9, 3, 4]);
 });

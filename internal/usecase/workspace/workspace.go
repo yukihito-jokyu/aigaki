@@ -289,7 +289,8 @@ func (w *Workspace) Save(id document.FileID) error {
 func (w *Workspace) SaveAll() (ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.session.MarkQuit()
+	w.session.SetQuitting(true)
+	defer w.session.SetQuitting(false)
 	files, _ := w.session.Saves()
 	for _, file := range files {
 		w.save(w.session, file.Document.ID(), true)
