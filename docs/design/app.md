@@ -43,7 +43,7 @@ sequenceDiagram
 | 1、5、10、11 | `frontend/files/FilesScreen.tsx`、`frontend/editor/EditorScreen.tsx`。どちらも `frontend/sync/useLatest.ts` を通す |
 | 2、3、9、11 の順番と判定 | `frontend/sync/follow.ts` |
 | 2、3、9、11 で呼ぶ Wails の処理 | `frontend/sync/documents.ts` |
-| 3、4、9 の窓口と、画面に渡す型 | `internal/adapter/screen/documents.go` |
+| 3、4、9 の窓口と、画面に渡す型 | `internal/adapter/screen/documents.go`、`internal/adapter/screen/contents.go` |
 | 4、6 | `internal/usecase/session/session.go` |
 
 ## 決めたこと
@@ -79,11 +79,21 @@ sequenceDiagram
 |---|---|
 | Wails は v3.1.0 に固定する | 2026-12-22 の時点で最新の安定版である。v3.2.0 は nightly しかない |
 | 画面のファイルは `frontend/embed.go` で実行ファイルに入れる。これから足す wasm と書体も `embed` で入れ、CDN と外部の URL は使わない | ネットワークがなくても動く |
-| ウィンドウの標準のボタンは上の帯の中に置き、`MacTitleBarHidden` を使う | `MacTitleBarHiddenInset` は帯の上に透明なツールバーを重ねるので、戻るボタンを押せない |
+| ウィンドウの標準のボタンは、文字も操作も置かない高さ 28 の帯に置く。画面の見出しは、その下のヘッダーに置く。`MacTitleBarHidden` を使う | 標準のボタンと見出しを混ぜない。28 は macOS の標準の高さで、ボタンが帯の中央にそろう。`MacTitleBarHiddenInset` は、上に透明なツールバーを重ねるので、下の戻るボタンを押せない |
 | ディスプレイを選ぶ処理を作るときは、一覧がそろうまで待つ | Wails の `ApplicationStarted` の直後は、`app.Screen.GetAll()` が空のことがある |
 | アセットの処理を自分で書くときは、中身のない成功でも `WriteHeader(200)` を呼ぶ | 何も書かないと、Wails が 501 を返す |
 
 最後のウィンドウを閉じると、アプリも終了する。
+
+### 同梱する C のライブラリ
+
+macOS に入っているライブラリは含めない。
+
+| 決定 | 理由 |
+|---|---|
+| C と C++ のライブラリの版と出典、既知の脆弱性、受け入れた理由は、`internal/bundled_libraries_test.go` の `bundles` だけに書く | npm と Go の脆弱性の検査は、wasm や cgo の中のライブラリを見つけない |
+| 同じファイルのテストが、アプリに埋め込む wasm と、cgo のパッケージのフォルダにあるソースの SHA-256 を一覧と比べる。フォルダの外のライブラリをリンクするものは、中身を確かめられないので、一覧に書いても通さない。一覧にないもの、中のライブラリか版か出典が分からないもの、もう入っていないものがあれば失敗する | 名前と版で比べると、リポジトリに直接置いたファイルを見逃す。脆弱性の検索はネットワークが要るので、テストではなく、一覧を書く人が行う |
+| 影響する脆弱性を受け入れるかは、人が決める。決まるまで、一覧に「人の判断待ち」と書く。テストは止めない | 止めると、関係のない変更もマージできなくなる |
 
 ## 失敗したとき
 
@@ -100,6 +110,5 @@ sequenceDiagram
 ## まだ決めていないこと
 
 - ファイルの追加と削除を一覧に伝える通知（#11）。いまの一覧は、表示していないファイルの通知を無視する。
-- 文書の要素を画面に渡す形（#14）。いま渡すのは、識別子、名前、変更番号だけである。
 - 2 つ目の起動でウィンドウが手前に出ることは、画面のロック中に作ったので、目で確かめていない。
 - Wi-Fi と有線をすべて切った Mac での起動は、確かめていない（#57）。`sandbox-exec` で通信を禁じても、WKWebView の通信は別のプロセスが行うので塞げない。
