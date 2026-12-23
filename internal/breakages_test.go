@@ -242,6 +242,8 @@ var breakages = []breakage{
 	{"届いた依頼を 1 回だけ実行する", receiving, "		json.NewEncoder(connection)", "		do(request)\n		json.NewEncoder(connection)", "TestConcurrentRequestsLaunchTheAppOnce"},
 	{"起動の順番のロックは、アプリが保存先に掛けるロックを妨げない", helper, `os.OpenFile(filepath.Join(c.Folder, "launch.lock"), os.O_RDONLY|os.O_CREATE, 0o600)`, "os.Open(c.Folder)", "TestLaunchedAppCanLockTheFolder"},
 	{"残ったソケットを消してから、依頼を受け始める", receiving, "designfile.RemoveSocket(path)", `designfile.RemoveSocket(path + "-")`, "TestSocketLeftByAStoppedAppIsReplaced"},
+	{"ほかの補助プログラムが起動している間は、起動しない", helper, "syscall.LOCK_EX|syscall.LOCK_NB) == nil", "syscall.LOCK_EX|syscall.LOCK_NB) == nil || c.Timeout > 0", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"ソケットを作れなければ、理由を返す", receiving, "		return err\n	}\n	defer listener.Close()", "		return nil\n	}\n	defer listener.Close()", "TestServeReturnsWhyItCannotStart"},
 	{"ソケットは、持ち主だけが使える", receiving, "os.Chmod(path, 0o600)", "os.Chmod(path, 0o660)", "TestOnlyTheOwnerCanConnect"},
 	{"アプリが作る保存先は、持ち主だけが開ける", receiving, "os.MkdirAll(folder, 0o700)", "os.MkdirAll(folder, 0o750)", "TestOnlyTheOwnerCanConnect"},
 	{"補助プログラムが作る保存先は、持ち主だけが開ける", helper, "os.MkdirAll(c.Folder, 0o700)", "os.MkdirAll(c.Folder, 0o750)", "TestOnlyTheOwnerCanConnect"},

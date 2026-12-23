@@ -103,6 +103,20 @@ func TestSocketLeftByAStoppedAppIsReplaced(t *testing.T) {
 	}
 }
 
+func TestServeReturnsWhyItCannotStart(t *testing.T) {
+	folder := shortFolder(t)
+	path := filepath.Join(folder, "app.sock")
+	if err := errors.Join(os.Mkdir(folder, 0o700), os.WriteFile(path, []byte("中身"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if err := agentsocket.Serve(folder, new(agent.App).Do); !errors.Is(err, syscall.EADDRINUSE) {
+		t.Errorf("同じ名前のファイルがあるときの失敗 = %v", err)
+	}
+	if content, err := os.ReadFile(path); err != nil || string(content) != "中身" {
+		t.Errorf("元からあったファイル = %q, %v", content, err)
+	}
+}
+
 func TestOnlyTheOwnerCanConnect(t *testing.T) {
 	for _, appFirst := range []bool{false, true} {
 		folder := shortFolder(t)
@@ -141,6 +155,19 @@ func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	beingLaunched := func(t *testing.T, folder string) {
+		if err := os.Mkdir(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		lock, err := os.Create(filepath.Join(folder, "launch.lock"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { lock.Close() })
+		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+			t.Fatal(err)
+		}
+	}
 	stopsAtOnce := func() error { return nil }
 	for _, c := range []struct {
 		name     string
@@ -153,6 +180,7 @@ func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
 	}{
 		{"アプリがない", status, nil, func() error { return agentsocket.Open("/none/aigaki.app") }, agent.AppStartFailed, "/none/aigaki.app", 1},
 		{"起動してすぐに終わる", status, nil, stopsAtOnce, agent.AppStartFailed, "300ms", 1},
+		{"ほかの補助プログラムの起動が終わらない", status, beingLaunched, stopsAtOnce, agent.AppStartFailed, "300ms", 0},
 		{"ソケットにつなぐ権限がない", status, blocked, stopsAtOnce, agent.ConnectBlocked, "permission denied", 0},
 		{"一覧にない操作", agent.Request{Operation: "document.none"}, nil, stopsAtOnce, agent.InvalidOperation, "app.status", 0},
 	} {
