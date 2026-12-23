@@ -36,6 +36,7 @@ const (
 	agents     = "internal/adapter/agent/agent.go"
 	helper     = "internal/infrastructure/agentsocket/client.go"
 	receiving  = "internal/infrastructure/agentsocket/server.go"
+	tools      = "internal/infrastructure/mcpserver/server.go"
 	dataFolder = "internal/infrastructure/appfolder/path.go"
 )
 
@@ -251,6 +252,9 @@ var breakages = []breakage{
 	{"送った後に切れた依頼を、未実行と言わない", helper, "Error: agent.ResultUnknown, ", "Error: agent.ResultUnknown, Executed: new(false), ", "TestRequestIsNotResentAfterTheConnectionIsLost"},
 	{"送った後に切れた依頼を、送り直さない", helper, "		return agent.Response{Error: agent.ResultUnknown", "		if again, err := c.dial(); err == nil {\n			json.NewEncoder(again).Encode(request)\n			json.NewDecoder(again).Decode(&response)\n		}\n		return agent.Response{Error: agent.ResultUnknown", "TestRequestIsNotResentAfterTheConnectionIsLost"},
 	{"アプリは、知らない操作を断る", agents, "		return NotExecuted(InvalidOperation, err.Error())\n", "		return a.status()\n", "TestUnknownOperationIsRefusedByTheApp"},
+	{"MCP の道具の名前は、点を下線に変える", tools, `strings.ReplaceAll(operation.Name, ".", "_")`, "strings.Clone(operation.Name)", "TestToolsCallTheSameOperations"},
+	{"MCP で道具の一覧を返すだけでは、依頼を送らない", tools, "		server.AddTool(", "		call(agent.Request{Operation: operation.Name})\n		server.AddTool(", "TestToolsCallTheSameOperations"},
+	{"MCP でも、失敗を失敗として返す", tools, `IsError: response.Error != ""`, "IsError: false", "TestToolsCallTheSameOperations"},
 	{"ソケットでないものは消さない", saving, "info.Mode().Type() != fs.ModeSocket", "info == nil", "TestOnlyTheSocketIsRemoved"},
 	{"保存先を外から渡せる", dataFolder, `path != ""`, `path == "/"`, "TestDataFolder"},
 	{"保存先の名前は、アプリ識別子と同じ", dataFolder, `"dev.aigaki.app"`, `"aigaki"`, "TestDataFolder"},
