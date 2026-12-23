@@ -386,7 +386,7 @@ var breakages = []breakage{
 	{"確定した変更を、頼まれなくても保存する", managing, "		w.save(w.session, id, false)\n", "", "TestEveryCommittedChangeIsSavedWithoutAsking"},
 	{"本体は 1 件ずつ書き、待っている間の変更は最新の 1 版にまとめる", managing, "		w.mu.Lock()\n		defer w.mu.Unlock()\n", "", "TestEditingContinuesWhileSaving"},
 	{"名前の変更と自動保存が重なっても、本体は 1 件ずつ書く", managing, "	w.mu.Lock()\n	defer w.mu.Unlock()\n	if _, err := w.file(id); err != nil {\n		return err\n	}\n	for {", "	if _, err := w.file(id); err != nil {\n		return err\n	}\n	for {", "TestSavesNeverGoBack"},
-	{"閉じるときは、保存が終わるまで待つ", managing, "failure := w.save(w.session, id, true)", "failure := session.ErrUnsaved", "TestLeavingWaitsForTheSave"},
+	{"閉じるときは、保存できていない変更を保存する", managing, "failure := w.save(w.session, id, true)", "failure := session.ErrUnsaved", "TestClosingRetriesAFailedSave"},
 	{"保存済みのファイルは、書かずに閉じる", files, "due = file.Saved != file.Revision && ", "due = ", "TestLeavingWaitsForTheSave"},
 	{"終了できるかを調べる処理は、保存を待たない", managing, "	if !w.mu.TryLock() {\n		return false\n	}\n", "	w.mu.Lock()\n", "TestQuittingWaitsForOtherWrites"},
 	{"本体を書いている途中は、終了できると答えない", managing, "	if !w.mu.TryLock() {\n		return false\n	}\n	defer w.mu.Unlock()\n", "", "TestQuittingWaitsForOtherWrites"},
