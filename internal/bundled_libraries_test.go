@@ -100,7 +100,7 @@ func TestBundledLibrariesAreListed(t *testing.T) {
 func TestUnlistedLibrariesAreReported(t *testing.T) {
 	const wasm = "\x00asm\x01\x00\x00\x00"
 	sources := map[string]string{
-		"cmd/app/main.go":                "package main\n\nimport (\n\t_ \"aigaki/frontend\"\n\t_ \"aigaki/internal/duck\"\n\t_ \"aigaki/internal/onnx\"\n\t_ \"aigaki/internal/webp\"\n\t_ \"aigaki/internal/yoga\"\n)\n\nfunc main() {}\n",
+		"cmd/app/main.go":                "package main\n\nimport (\n\t_ \"aigaki/frontend\"\n\t_ \"aigaki/internal/duck\"\n\t_ \"aigaki/internal/onnx\"\n\t_ \"aigaki/internal/opus\"\n\t_ \"aigaki/internal/system\"\n\t_ \"aigaki/internal/webp\"\n\t_ \"aigaki/internal/yoga\"\n)\n\nfunc main() {}\n",
 		"frontend/embed.go":              "package frontend\n\nimport \"embed\"\n\n//go:embed all:dist\nvar Assets embed.FS\n",
 		"frontend/dist/webp.js":          "const name = 'webp.wasm'",
 		"frontend/dist/webp.wasm":        wasm + "libwebp 1.1.0",
@@ -112,6 +112,8 @@ func TestUnlistedLibrariesAreReported(t *testing.T) {
 		"internal/yoga/yoga.cc":          "int yoga;\n",
 		"internal/duck/duck.go":          "package duck\n\n// #cgo LDFLAGS: -L${SRCDIR} -lduckdb\nimport \"C\"\n",
 		"internal/onnx/onnx.go":          "package onnx\n\n// #cgo LDFLAGS: ${SRCDIR}/libonnx.a\nimport \"C\"\n",
+		"internal/opus/opus.go":          "package opus\n\n// #cgo pkg-config: opus\nimport \"C\"\n",
+		"internal/system/system.go":      "package system\n\n// #cgo LDFLAGS: -lz\nimport \"C\"\n",
 	}
 	found := findBundles(t, module(t, sources))
 	var places []string
@@ -119,7 +121,7 @@ func TestUnlistedLibrariesAreReported(t *testing.T) {
 		places = append(places, a.place)
 	}
 	slices.Sort(places)
-	if want := []string{"aigaki/frontend の dist/webp.wasm", "aigaki/frontend の dist/yoga.js", "aigaki/internal/duck", "aigaki/internal/onnx", "aigaki/internal/webp", "aigaki/internal/yoga"}; !slices.Equal(places, want) {
+	if want := []string{"aigaki/frontend の dist/webp.wasm", "aigaki/frontend の dist/yoga.js", "aigaki/internal/duck", "aigaki/internal/onnx", "aigaki/internal/opus", "aigaki/internal/webp", "aigaki/internal/yoga"}; !slices.Equal(places, want) {
 		t.Fatalf("見つけたもの = %q, want %q", places, want)
 	}
 
@@ -136,7 +138,7 @@ func TestUnlistedLibrariesAreReported(t *testing.T) {
 
 	libpng := library{name: "libpng", version: "1.6.56", source: "png.h"}
 	problems := compareBundles([]artifact{{"a.wasm", "a"}, {"b.wasm", "b"}, {"c.wasm", "c"}}, []bundle{
-		{name: "A", sum: "a", libraries: []library{libpng, {name: "zlib", version: unknown, source: "zlib.h"}, {name: "ICU", source: "uvernum.h"}, {name: "Wuffs", version: "0.3.3"}}},
+		{name: "A", sum: "a", libraries: []library{libpng, {name: "zlib", version: unknown, source: "zlib.h"}, {name: "ICU", source: "uvernum.h"}, {name: "Wuffs", version: "0.3.3"}, {name: "musl", version: "1.2.5", source: unknown}}},
 		{name: "B", sum: "b"},
 		{name: "D", sum: "d", libraries: []library{libpng}},
 	})
@@ -145,6 +147,7 @@ func TestUnlistedLibrariesAreReported(t *testing.T) {
 		"A の zlib の版か出典が不明なので、既知の脆弱性を調べられない",
 		"A の ICU の版か出典が不明なので、既知の脆弱性を調べられない",
 		"A の Wuffs の版か出典が不明なので、既知の脆弱性を調べられない",
+		"A の musl の版か出典が不明なので、既知の脆弱性を調べられない",
 		"一覧の「B」に、中のライブラリが書かれていない",
 		"一覧の「D」（SHA-256: d）は、もうアプリに入っていない",
 		bundleFix,
@@ -168,7 +171,7 @@ func compareBundles(found []artifact, listed []bundle) []string {
 			problems = append(problems, fmt.Sprintf("一覧の「%s」に、中のライブラリが書かれていない", b.name))
 		}
 		for _, l := range b.libraries {
-			if l.version == "" || l.version == unknown || l.source == "" {
+			if l.version == "" || l.version == unknown || l.source == "" || l.source == unknown {
 				problems = append(problems, fmt.Sprintf("%s の %s の版か出典が不明なので、既知の脆弱性を調べられない", b.name, l.name))
 			}
 		}
@@ -215,8 +218,8 @@ func findBundles(t *testing.T, dir string) []artifact {
 }
 
 func (p listed) linksC() bool {
-	return len(p.CFiles)+len(p.CXXFiles) > 0 || slices.ContainsFunc(p.CgoLDFLAGS, func(flag string) bool {
-		return strings.HasPrefix(flag, "-l") || strings.HasSuffix(flag, ".a")
+	return len(p.CFiles)+len(p.CXXFiles)+len(p.CgoPkgConfig) > 0 || slices.ContainsFunc(p.CgoLDFLAGS, func(flag string) bool {
+		return strings.HasPrefix(flag, "-L") || strings.HasSuffix(flag, ".a")
 	})
 }
 
