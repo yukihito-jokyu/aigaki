@@ -14,6 +14,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"aigaki/internal/adapter/screen"
@@ -454,19 +455,21 @@ func TestSaveRequestRetriesAFailure(t *testing.T) {
 
 type interrupted struct {
 	*appfolder.Folder
-	writing func() error
+	writing  func() error
+	replaced bool
 }
 
 func (i *interrupted) Save(version session.Snapshot, images workspace.Images) (workspace.Body, error) {
 	return i.Folder.Save(version, func(id document.AssetID) (io.ReadCloser, error) {
-		if id != "added" {
+		if id != "added" || i.replaced {
 			return images(id)
 		}
-		var err error
 		if i.writing != nil {
-			err = i.writing()
+			if err := i.writing(); err != nil {
+				return io.NopCloser(iotest.ErrReader(err)), nil
+			}
 		}
-		return io.NopCloser(bytes.NewReader(photo)), err
+		return io.NopCloser(bytes.NewReader(photo)), nil
 	})
 }
 
@@ -506,7 +509,7 @@ func TestUndoAndRedoAreSavedAfterEveryFailure(t *testing.T) {
 		{"一時ファイルを作る", ".tmp-", false,
 			func(body string) error { return os.Chmod(filepath.Dir(body), 0o500) },
 			func(body string) error { return os.Chmod(filepath.Dir(body), 0o700) }, false},
-		{"一時ファイルに書く", "画像の元データを読めません", true,
+		{"一時ファイルに書く", "no space left on device", true,
 			func(string) error { return syscall.ENOSPC }, nothing, false},
 		{"一時ファイルを読み直す", "書いた内容を確かめられません", true,
 			func(body string) error { return overwriteUnfinished(filepath.Dir(body), []byte("ZIP ではない")) }, nothing, false},
@@ -529,7 +532,7 @@ func TestUndoAndRedoAreSavedAfterEveryFailure(t *testing.T) {
 		{"本体を置き換える", "rename ", false,
 			func(body string) error { return syscall.Chflags(body, 2) },
 			func(body string) error { return syscall.Chflags(body, 0) }, false},
-		{"フォルダを同期する", "documents: permission denied", true,
+		{"置き換えの後に、同期するフォルダを開く", "documents: permission denied", true,
 			func(body string) error { return os.Chmod(filepath.Dir(body), 0o300) },
 			func(body string) error { return os.Chmod(filepath.Dir(body), 0o700) }, true},
 	} {
@@ -552,7 +555,7 @@ func TestUndoAndRedoAreSavedAfterEveryFailure(t *testing.T) {
 				if err := a.Save(id); err == nil || !strings.Contains(err.Error(), failure.reason) {
 					t.Fatalf("%s段階で失敗させた保存 = %v, want 「%s」を含むエラー", failure.step, err, failure.reason)
 				}
-				storage.writing = nil
+				storage.writing, storage.replaced = nil, failure.replaced
 				check(t, failure.repair(body))
 				if replaced := read(t, body).Revision == now.Revision; replaced != failure.replaced {
 					t.Fatalf("失敗した保存が本体を置き換えたか = %v, want %v", replaced, failure.replaced)
