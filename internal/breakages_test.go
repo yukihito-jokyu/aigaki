@@ -299,8 +299,8 @@ var breakages = []breakage{
 	{"画面の取り消しは、表示していない変更を取り消さない", saves, "	_, err := d.session.Undo(id, revision)\n", "	latest, _ := d.session.Get(id)\n	_, err := d.session.Undo(id, latest.Revision)\n", "TestScreenUndoesOnlyWhatItShows"},
 	{"書いている間は、保存中と表示する", saveLabels, "  if (state === \"saving\") return \"保存中\";\n", "", "ファイル名の横には、4 つの状態のどれかを出す"},
 	{"書けなければ、保存失敗と表示する", saveLabels, "  if (state === \"failed\") return \"保存失敗\";\n", "", "ファイル名の横には、4 つの状態のどれかを出す"},
-	{"表示中の文書より保存の状態が古ければ、保存済みと表示しない", saveLabels, "Math.max(revision, shown)", "revision", "文書か保存の状態のどちらかが古いままでも、保存済みと出さない"},
-	{"確定済みの番号より表示中の文書が古ければ、保存済みと表示しない", saveLabels, "saved === Math.max(revision, shown)", "saved >= shown", "文書か保存の状態のどちらかが古いままでも、保存済みと出さない"},
+	{"保存の状態が古いままなら、保存済みと出さない", saveLabels, "saved === revision && saved === shown", "saved === revision", "文書か保存の状態のどちらかが古いままでも、保存済みと出さない"},
+	{"保存できていない番号があれば、保存済みと出さない", saveLabels, "saved === revision && saved === shown", "saved === shown", "文書か保存の状態のどちらかが古いままでも、保存済みと出さない"},
 	{"見た失敗は、もう一度知らせない", saveLabels, "alert > seen", "alert > 0", "知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ"},
 	{"複数の失敗は、古い順に知らせる", saveLabels, ".sort((a, b) => a.alert - b.alert)", "", "知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ"},
 

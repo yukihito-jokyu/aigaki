@@ -21,6 +21,7 @@ test("ファイル名の横には、4 つの状態のどれかを出す", () => 
 test("文書か保存の状態のどちらかが古いままでも、保存済みと出さない", () => {
   assert.equal(saveLabel(save({ revision: 42, saved: 42 }), 43), "未保存");
   assert.equal(saveLabel(save({ revision: 43, saved: 42 }), 42), "未保存");
+  assert.equal(saveLabel(save({ revision: 43, saved: 43 }), 42), "未保存");
 });
 
 test("知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ", () => {
