@@ -255,7 +255,7 @@ func (c *checker) length(value Value[float64]) error {
 	if bound {
 		possible = []float64{c.numbers[id].Light, c.numbers[id].Dark}
 	}
-	if !finite(possible...) || slices.Min(possible) < 0 {
+	if !finite(possible...) || slices.Min(possible) < -100 {
 		return ErrValue
 	}
 	return nil
