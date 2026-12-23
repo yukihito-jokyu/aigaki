@@ -209,6 +209,8 @@ var breakages = []breakage{
 	{"別名保存の後は、元のファイルを閉じる", files, "	s.close(from, closing)\n	return opened, nil\n", "	return opened, nil\n", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存は、元のファイルを書き換えない", managing, "		opened, err := w.session.Switch(", "		w.storage.Save(current, w.storage.Images(current.Document))\n		opened, err := w.session.Switch(", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存の途中の編集を失わない", files, "closing.Revision != base", "false", "TestEditDuringSaveAsMovesToTheCopy"},
+	{"別名保存の途中で元を閉じても、コピーを開く", managing, " && !errors.Is(err, session.ErrNotOpen)", "", "TestClosingDuringSaveAsOpensTheCopy"},
+	{"別名保存の途中で元を閉じても、未保存の編集はコピーに残る", managing, "			return w.session.Open(contents, 0)\n", "			if open {\n				if current, err = w.storage.Load(id); err != nil {\n					return session.Snapshot{}, err\n				}\n				open = false\n				continue\n			}\n			return w.session.Open(contents, 0)\n", "TestClosingDuringSaveAsOpensTheCopy"},
 	{"識別子が重なる取り込みは、別の識別子にする", managing, "if taken || !document.IsGenerated(contents.ID)", "if !document.IsGenerated(contents.ID)", "TestImportedDuplicateBecomesAnotherFile"},
 	{"識別子が重なる取り込みは、別の名前にする", managing, "\" コピー\"", "\"\"", "TestImportedDuplicateBecomesAnotherFile"},
 	{"索引にない本体とも、識別子の重なりを確かめる", managing, "	return w.storage.HasBody(id)\n", "	return false, nil\n", "TestImportedDuplicateBecomesAnotherFile"},

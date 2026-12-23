@@ -279,24 +279,28 @@ func (w *Workspace) SaveAs(id document.FileID, name string) (session.Snapshot, e
 	if err != nil {
 		return session.Snapshot{}, err
 	}
+	current, open, err := w.latest(id)
+	if err != nil {
+		return session.Snapshot{}, err
+	}
 	as := document.NewID[document.FileID]()
 	for {
-		current, open, err := w.latest(id)
-		if err != nil {
-			return session.Snapshot{}, err
-		}
 		contents := current.Document.Contents()
 		contents.ID, contents.Settings.Name = as, name
 		if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {
 			return session.Snapshot{}, err
 		}
-		if !open {
+		if open {
+			opened, err := w.session.Switch(id, current.Revision, contents, 0)
+			if !errors.Is(err, session.ErrRevisionConflict) && !errors.Is(err, session.ErrNotOpen) {
+				return opened, err
+			}
+		}
+		newer, err := w.session.Get(id)
+		if err != nil {
 			return w.session.Open(contents, 0)
 		}
-		opened, err := w.session.Switch(id, current.Revision, contents, 0)
-		if !errors.Is(err, session.ErrRevisionConflict) {
-			return opened, err
-		}
+		current, open = newer, true
 	}
 }
 
