@@ -1,0 +1,180 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Element, Snapshot } from "../render/document.ts";
+import type { View } from "./view.ts";
+import { createViewer } from "./viewer.ts";
+
+const SIZE = { width: 1000, height: 800 };
+
+function memory(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    getItem: (key) => items.get(key) ?? null,
+    key: (index) => [...items.keys()][index] ?? null,
+    removeItem: (key) => items.delete(key),
+    setItem: (key, value) => items.set(key, value),
+  };
+}
+
+const rectangle = (x: number, y: number, width: number, height: number): Element => ({
+  x,
+  y,
+  width,
+  height,
+  hidden: false,
+  children: null,
+  rectangle: { cornerRadius: { direct: 0 } },
+});
+
+const file = (id: string, pages: string[]): Snapshot => ({
+  revision: 7,
+  document: {
+    id,
+    name: "",
+    mode: "light",
+    pages: pages.map((id) => ({ id, mode: "", children: ["left", "right"] })),
+    elements: { left: rectangle(-1000, 0, 100, 100), right: rectangle(900, 700, 100, 100) },
+    components: {},
+    colors: {},
+    numbers: {},
+  },
+});
+
+function open(storage: Storage, snapshot: Snapshot) {
+  const viewer = createViewer(storage, () => {});
+  viewer.resize(SIZE);
+  viewer.show(snapshot);
+  return viewer;
+}
+
+const near = (actual: View | undefined, expected: View) => {
+  assert.ok(actual);
+  for (const key of ["x", "y", "zoom"] as const) {
+    assert.ok(Math.abs(actual[key] - expected[key]) < 1e-9, `${key}: ${actual[key]} ≠ ${expected[key]}`);
+  }
+};
+
+test("倍率 50% で画面上を 10 ポイント動かすと、文書上で 20 単位動く", () => {
+  const viewer = open(memory(), file("a", ["page"]));
+  viewer.actualSize();
+  viewer.zoomBy(0.5, { x: 0, y: 0 });
+  const before = viewer.view()!;
+  assert.equal(before.zoom, 0.5);
+
+  viewer.pan(10, -10);
+
+  near(viewer.view(), { x: before.x + 20, y: before.y - 20, zoom: 0.5 });
+});
+
+test("ピンチの中心にある文書の点は、拡大縮小しても動かない", () => {
+  const viewer = open(memory(), file("a", ["page"]));
+  viewer.actualSize();
+  const before = viewer.view()!;
+
+  viewer.zoomBy(4, { x: 300, y: 200 });
+
+  near(viewer.view(), { x: before.x + 300 - 75, y: before.y + 200 - 50, zoom: 4 });
+});
+
+test("倍率は 1% から 6400% に収まり、限度を超えても位置は動かない", () => {
+  const viewer = open(memory(), file("a", ["page"]));
+  viewer.zoomBy(1e9, { x: 300, y: 200 });
+  const largest = viewer.view()!;
+  assert.equal(largest.zoom, 64);
+  viewer.zoomBy(2, { x: 300, y: 200 });
+  near(viewer.view(), largest);
+
+  viewer.zoomBy(1e-9, { x: 300, y: 200 });
+  assert.equal(viewer.view()?.zoom, 0.01);
+});
+
+test("等倍は、画面の中央に見えている点を保って 100% にする", () => {
+  const viewer = open(memory(), file("a", ["page"]));
+  viewer.zoomBy(0.5, { x: 0, y: 0 });
+  const { x, y, zoom } = viewer.view()!;
+
+  viewer.actualSize();
+
+  near(viewer.view(), { x: x + 500 / zoom - 500, y: y + 400 / zoom - 400, zoom: 1 });
+});
+
+test("記録がなければ全体を表示し、動かした後も全体に戻せる", () => {
+  const viewer = open(memory(), file("a", ["page"]));
+  const all = { x: -1000 - 48 / 0.452, y: 400 - 400 / 0.452, zoom: 0.452 };
+  near(viewer.view(), all);
+
+  viewer.pan(5000, 5000);
+  viewer.zoomBy(10, { x: 0, y: 0 });
+  viewer.fit();
+
+  near(viewer.view(), all);
+});
+
+test("小さい内容と空のページは、100% より大きくせずに中央に置く", () => {
+  const small = file("a", ["page"]);
+  small.document.pages![0].children = ["right"];
+  near(open(memory(), small).view(), { x: 450, y: 350, zoom: 1 });
+
+  small.document.pages![0].children = null;
+  near(open(memory(), small).view(), { x: -500, y: -400, zoom: 1 });
+});
+
+test("倍率と位置を変えても、文書と変更番号は変わらない", () => {
+  const snapshot = file("a", ["page"]);
+  const viewer = open(memory(), snapshot);
+
+  viewer.pan(10, 10);
+  viewer.zoomBy(2, { x: 1, y: 1 });
+  viewer.actualSize();
+  viewer.fit();
+
+  assert.deepEqual(snapshot, file("a", ["page"]));
+});
+
+test("開き直すと、ファイルとページごとの倍率と位置に戻る", () => {
+  const storage = memory();
+  const views = [
+    ["a", ["p1", "p2"], 1],
+    ["a", ["p2", "p1"], 2],
+    ["b", ["p1"], 3],
+  ].map(([id, pages, step]) => {
+    const snapshot = file(id as string, pages as string[]);
+    const viewer = open(storage, snapshot);
+    viewer.zoomBy(1 + (step as number), { x: 10, y: 20 });
+    viewer.pan((step as number) * 100, 5);
+    return { snapshot, view: viewer.view()! };
+  });
+
+  for (const { snapshot, view } of views) assert.deepEqual(open(storage, snapshot).view(), view);
+});
+
+test("表示するページが変わると、そのページの倍率と位置に切り替わる", () => {
+  const storage = memory();
+  const viewer = open(storage, file("a", ["p1", "p2"]));
+  viewer.pan(100, 0);
+  const first = viewer.view();
+  viewer.show(file("a", ["p1", "p2"]));
+  assert.equal(viewer.view(), first, "同じページの新しい版では動かない");
+
+  viewer.show(file("a", ["p2", "p1"]));
+  assert.notDeepEqual(viewer.view(), first);
+  viewer.show(file("a", ["p1", "p2"]));
+  assert.deepEqual(viewer.view(), first);
+});
+
+test("壊れた記録は使わず、全体を表示する", () => {
+  const storage = memory();
+  const viewer = open(storage, file("a", ["page"]));
+  const all = viewer.view()!;
+  viewer.pan(100, 0);
+  const key = storage.key(0)!;
+
+  for (const broken of ["", "{", "null", "[]", `{"x":0,"y":0,"zoom":0}`, `{"x":0,"y":"0","zoom":1}`]) {
+    storage.setItem(key, broken);
+    near(open(storage, file("a", ["page"])).view(), all);
+  }
+});

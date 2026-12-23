@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { oneFile } from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { useLatest } from "../sync/useLatest.ts";
+import { Canvas } from "./Canvas.tsx";
 
 export function EditorScreen({ fileId, onBack }: { fileId: string; onBack: () => void }) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
@@ -18,11 +19,11 @@ export function EditorScreen({ fileId, onBack }: { fileId: string; onBack: () =>
         </button>
         <h1>{file?.document.name}</h1>
       </header>
-      <main className="editor">
+      <main className="editor" aria-label="キャンバス">
         {latest.status === "failed" && (
           <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
         )}
-        {file && <p>変更番号 {file.revision}</p>}
+        {file && <Canvas snapshot={file} />}
       </main>
     </div>
   );

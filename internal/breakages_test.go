@@ -34,6 +34,9 @@ const (
 	follow     = "frontend/sync/follow.ts"
 	scene      = "frontend/render/scene.ts"
 	painter    = "frontend/render/painter.ts"
+	view       = "frontend/editor/view.ts"
+	viewer     = "frontend/editor/viewer.ts"
+	remembered = "frontend/editor/remembered.ts"
 )
 
 var breakages = []breakage{
@@ -141,6 +144,19 @@ var breakages = []breakage{
 	{"変わっていない文字の並びを使い回す", painter, "kept.get(key) ?? paragraphs.get(key) ?? ", "", "文字の並びは、変わった要素だけ作り直し、使わなくなったものを解放する"},
 	{"使わなくなった文字の並びを解放する", painter, "if (!kept.has(key)) paragraph.delete();", "if (!kept.has(key)) kept.set(key, paragraph);", "文字の並びは、変わった要素だけ作り直し、使わなくなったものを解放する"},
 
+	{"動かした量を倍率で割る", view, "x: view.x + dx / view.zoom", "x: view.x + dx", "倍率 50% で画面上を 10 ポイント動かすと、文書上で 20 単位動く"},
+	{"ピンチの中心を保って拡大する", view, "x: view.x + at.x / view.zoom - at.x / next", "x: view.x", "ピンチの中心にある文書の点は、拡大縮小しても動かない"},
+	{"倍率に上限がある", view, "Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))", "Math.max(MIN_ZOOM, zoom)", "倍率は 1% から 6400% に収まり、限度を超えても位置は動かない"},
+	{"等倍は画面の中央を保つ", viewer, "zoomTo(view, 1, { x: size.width / 2, y: size.height / 2 })", "zoomTo(view, 1, { x: 0, y: 0 })", "等倍は、画面の中央に見えている点を保って 100% にする"},
+	{"全体表示は、横にも縦にも収める", view, "    Math.max(1, size.width - MARGIN * 2) / width,\n", "", "記録がなければ全体を表示し、動かした後も全体に戻せる"},
+	{"全体表示は 100% より大きくしない", view, "    1,\n    Math.max(1, size.width", "    8,\n    Math.max(1, size.width", "小さい内容と空のページは、100% より大きくせずに中央に置く"},
+	{"倍率と位置を文書に書き込まない", viewer, "    remember(storage, shown.fileId, shown.page.id, view);\n", "    Object.assign(shown.page, { view });\n    remember(storage, shown.fileId, shown.page.id, view);\n", "倍率と位置を変えても、文書と変更番号は変わらない"},
+	{"倍率と位置を記録する", viewer, "    remember(storage, shown.fileId, shown.page.id, view);\n", "", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
+	{"記録をページごとに分ける", remembered, "JSON.stringify([fileId, pageId])", "JSON.stringify([fileId])", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
+	{"記録をファイルごとに分ける", remembered, "JSON.stringify([fileId, pageId])", "JSON.stringify([pageId])", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
+	{"ページが変わると、そのページの記録に切り替える", viewer, "      if (page?.id !== shown?.page.id) view = undefined;\n", "", "表示するページが変わると、そのページの倍率と位置に切り替わる"},
+	{"壊れた記録を使わない", remembered, " && zoom > 0", "", "壊れた記録は使わず、全体を表示する"},
+
 	{"文書に入っている文字列は、UTF-8 でなければ開かない", contents, "!validText(reflect.ValueOf(contents))", "false && !validText(reflect.ValueOf(contents))", "TestTextMustBeUTF8"},
 	{"UTF-8 でない文字列を、編集で入れられない", apply, "!validText(reflect.ValueOf(operation))", "false && !validText(reflect.ValueOf(operation))", "TestTextMustBeUTF8"},
 
@@ -244,7 +260,7 @@ var breakages = []breakage{
 	{"閉じると購読を解除する", follow, "    unsubscribe();\n", "", "閉じると購読が解除され、届いた応答、失敗、通知で画面が動かない"},
 }
 
-var frontendTests = []string{"frontend/sync", "frontend/render"}
+var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor"}
 
 var (
 	goTest   = regexp.MustCompile(`(?m)^func (Test(?:[^\p{Ll}(][^(]*)?)\([^ ()]* ?\*testing\.T\)`)
