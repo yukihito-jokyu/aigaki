@@ -3,6 +3,7 @@ package document
 import (
 	"errors"
 	"fmt"
+	"reflect"
 )
 
 var (
@@ -37,6 +38,9 @@ func (d Document) Apply(operations ...Operation) (Document, Patch, error) {
 	for i, operation := range clone(operations) {
 		if operation == nil {
 			return Document{}, Patch{}, &OperationError{i, ErrType}
+		}
+		if !validText(reflect.ValueOf(operation)) {
+			return Document{}, Patch{}, &OperationError{i, fmt.Errorf("UTF-8 でない文字列: %w", ErrValue)}
 		}
 		if err := operation.apply(&next); err != nil {
 			return Document{}, Patch{}, &OperationError{i, err}

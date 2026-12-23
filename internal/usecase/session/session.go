@@ -12,9 +12,13 @@ var (
 	ErrNotOpen          = errors.New("ファイルが開かれていません")
 	ErrAlreadyOpen      = errors.New("ファイルはすでに開かれています")
 	ErrRevisionConflict = errors.New("文書が変更されています")
+	ErrRevision         = errors.New("変更番号が範囲の外です")
 	ErrNothingToUndo    = errors.New("取り消す変更がありません")
 	ErrNothingToRedo    = errors.New("やり直す変更がありません")
 )
+
+// JavaScript の数が正確に表せる最大の整数。画面は変更番号を JavaScript の数で受け取る。
+const maxRevision = 1<<53 - 1
 
 type Snapshot struct {
 	Document document.Document
@@ -57,6 +61,9 @@ func (s *Session) Open(contents document.Contents, revision int) (Snapshot, erro
 		return Snapshot{}, ErrAlreadyOpen
 	}
 	opened := Snapshot{doc, max(revision, s.unissued[doc.ID()])}
+	if revision < 0 || opened.Revision >= maxRevision {
+		return Snapshot{}, ErrRevision
+	}
 	s.files = append(s.files, &file{Snapshot: opened})
 	return opened, nil
 }

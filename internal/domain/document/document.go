@@ -1,6 +1,10 @@
 package document
 
-import "crypto/rand"
+import (
+	"crypto/rand"
+	"fmt"
+	"reflect"
+)
 
 type (
 	FileID      string
@@ -148,7 +152,10 @@ func New(contents Contents) (Document, error) {
 		assets:     rows(contents.Assets),
 	}
 	if contents.ID == "" {
-		return Document{}, ErrValue
+		return Document{}, fmt.Errorf("ファイルの識別子: %w", ErrValue)
+	}
+	if !validText(reflect.ValueOf(contents)) {
+		return Document{}, fmt.Errorf("UTF-8 でない文字列: %w", ErrValue)
 	}
 	places, err := check(t)
 	if err != nil {

@@ -2,6 +2,7 @@ package session_test
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"slices"
 	"strconv"
@@ -365,6 +366,29 @@ func TestBrokenDocumentIsNotOpened(t *testing.T) {
 	}
 	if got := s.List(); len(got) != 0 {
 		t.Errorf("List() = %+v", got)
+	}
+}
+
+func TestRevisionsOutsideTheRangeAreNotOpened(t *testing.T) {
+	const largest = 1<<53 - 1
+	for _, revision := range []int{-1, math.MinInt, largest, math.MaxInt - 1, math.MaxInt} {
+		s := start(t)
+		if _, err := s.Open(contents("a"), revision); !errors.Is(err, session.ErrRevision) {
+			t.Errorf("番号 %d の Open() = %v", revision, err)
+		}
+		if files := s.List(); len(files) != 0 {
+			t.Errorf("番号 %d のファイルが開いた: %+v", revision, files)
+		}
+	}
+
+	s := start(t)
+	must(t)(s.Open(contents("a"), largest-1))
+	if got := must(t)(s.Apply("a", largest-1, rename("後"))); got.Revision != largest {
+		t.Errorf("番号 = %d, want %d", got.Revision, largest)
+	}
+	must(t)(s.Close("a"))
+	if _, err := s.Open(contents("a"), 0); !errors.Is(err, session.ErrRevision) {
+		t.Errorf("次の番号が範囲の外になる Open() = %v", err)
 	}
 }
 
