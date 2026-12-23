@@ -43,6 +43,7 @@ const (
 	commands   = "frontend/sync/commands.ts"
 	thumbnail  = "frontend/render/thumbnail.ts"
 	fileList   = "frontend/files/library.ts"
+	switching  = "frontend/files/switching.ts"
 	webgl      = "frontend/render/webgl.ts"
 	stage      = "frontend/editor/canvas/stage.ts"
 	view       = "frontend/editor/canvas/view.ts"
@@ -146,6 +147,11 @@ var breakages = []breakage{
 
 	{"一覧の見た目は、最初のページを描く", thumbnail, "document.pages?.[0]", "document.pages?.at(-1)", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
 	{"一覧の見た目は、ページの全体を枠に収める", thumbnail, "box.width / content.width, ", "", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
+	{"前のファイルを閉じてから、編集画面に移る", switching, "await closeOthers(id).then(() => show(id), ignore);", "show(id);\n    await closeOthers(id).catch(ignore);", "選んだファイルを開き、前のファイルを閉じてから、編集画面に移る"},
+	{"前のファイルを保存できなければ、編集画面に移らない", switching, ".then(() => show(id), ignore)", ".catch(ignore).then(() => show(id))", "前のファイルを保存できなければ、編集画面に移らない"},
+	{"別名で保存したら、ほかのファイルを保存できなくても、編集画面に移る", switching, "await closeOthers(copy).catch(ignore);\n      show(copy);", "await closeOthers(copy).then(() => show(copy), ignore);", "別名で保存したら、ほかのファイルを保存できなくても、新しいファイルの編集画面に移る"},
+	{"ファイルを作るか開く間は、次の操作を受け付けない", switching, "if (busy) return;", "", "ファイルを作るか開く間は、次の操作を受け付けない"},
+	{"ファイルを開けなかった後も、次の操作を受け付ける", switching, "    try {\n      await run();\n    } finally {\n      busy = false;\n    }\n", "    await run();\n    busy = false;\n", "ファイルを開けなければ、失敗を返し、次の操作を受け付ける"},
 	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "focused?.matches(\"input\") ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
 	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
 	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
@@ -311,7 +317,7 @@ var breakages = []breakage{
 	{"最初に作ったフォルダに、置き先のないファイルを入れる", managing, "w.storage.AddFolder(folder, strays...)", "w.storage.AddFolder(folder, strays[:0]...)", "TestStrayFilesGoToTheFirstFolder"},
 	{"置き先のないファイルを入れられなければ、フォルダも作らない", catalog, "			if _, err := tx.Exec(\"UPDATE files SET folder = ? WHERE id = ?\", d.ID, id); err != nil {\n				return err\n			}\n		}\n		return nil\n	})\n", "			_ = id\n		}\n		return nil\n	})\n", "TestFolderIsNotLeftWhenStraysCannotBePlaced"},
 	{"開いているファイルをもう一度選んでも、編集を続けられる", managing, "	if open, err := w.session.Get(id); err == nil {\n		return open, nil\n	}\n", "", "TestOpeningKeepsTheEditedFileUntilTheOtherOpens"},
-	{"前のファイルを保存できなければ、閉じない", browsing, "			if err := d.workspace.CloseFile(id); err != nil {\n				return err\n			}\n", "			d.workspace.CloseFile(id)\n", "TestOpeningKeepsTheEditedFileUntilTheOtherOpens"},
+	{"前のファイルを保存できなければ、失敗を返す", browsing, "			if err := d.workspace.CloseFile(id); err != nil {\n				return err\n			}\n", "			d.workspace.CloseFile(id)\n", "TestOpeningKeepsTheEditedFileUntilTheOtherOpens"},
 	{"新しいファイルを開いたら、前のファイルを閉じる", browsing, "id != kept", "id == \"\"", "TestOpeningKeepsTheEditedFileUntilTheOtherOpens"},
 	{"一覧の見た目のために、ファイルを開かない", browsing, "d.workspace.ReadFile(id)", "d.workspace.OpenFile(id)", "TestFilesAreReadWithoutOpening"},
 	{"索引にない本体とも、識別子の重なりを確かめる", managing, "	return w.storage.HasBody(id)\n", "	return false, nil\n", "TestImportedDuplicateBecomesAnotherFile"},

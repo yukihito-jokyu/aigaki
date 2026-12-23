@@ -11,13 +11,14 @@ import { destinations, type File, type Folder, type Project } from "./library.ts
 type FilesScreenProps = {
   folderId?: string;
   onFolder: (folderId: string) => void;
-  onOpen: (file: { id: string; name: string }) => void;
+  onOpen: (file: File) => void;
+  onCreate: (folderId: string, name: string) => Promise<void>;
   onSaveAs: (file: File) => void;
 };
 
 const RETRY = "もう一度試してください。";
 
-export function FilesScreen({ folderId, onFolder, onOpen, onSaveAs }: FilesScreenProps) {
+export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: FilesScreenProps) {
   const [changes, setChanges] = useState(0);
   const latest = useLatest(documents.library, changes);
   const [naming, setNaming] = useState<Naming>();
@@ -59,8 +60,6 @@ export function FilesScreen({ folderId, onFolder, onOpen, onSaveAs }: FilesScree
       failed: "名前を変えられませんでした。",
       save: (name) => change(documents.renameFile(file.id, name)),
     });
-  const create = (into: Folder) =>
-    documents.createFile(into.id, "無題").then((id) => onOpen({ id, name: "無題" }), failAs("新しいファイルを作れません"));
   const bringIn = async (into: Folder) => {
     const path = await documents.chooseFile();
     if (path) await change(documents.importFile(path, into.id));
@@ -95,7 +94,7 @@ export function FilesScreen({ folderId, onFolder, onOpen, onSaveAs }: FilesScree
                 >
                   Macから取り込む
                 </button>
-                <button type="button" className="button large create" onClick={() => create(folder)}>
+                <button type="button" className="button large create" onClick={() => onCreate(folder.id, "無題").catch(failAs("新しいファイルを作れません"))}>
                   <PlusIcon size={19} stroke={2.4} />
                   新規ファイル
                 </button>
