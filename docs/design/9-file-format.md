@@ -53,7 +53,7 @@ sequenceDiagram
 | 15 | `internal/domain/document/check.go`、`internal/domain/document/text.go` |
 | 18 | `internal/usecase/session/session.go` の `Open` |
 
-いまは `Read` と `Write` を呼ぶ画面がない。そのため、`usecase` に差し込み口は作っていない。#10 から #13 が、使うときに決める。
+`Read` と `Write` を呼ぶ順番は、[workspace.md](workspace.md) に書いた。
 
 ## ZIP の中身
 
@@ -235,7 +235,7 @@ sequenceDiagram
 
 ### そのほかの `5-save-zip.md` との違い
 
-- 残った一時ファイルは、起動時ではなく、同じファイルの次の保存で消す。起動時の処理は、保存先のフォルダを決める #10 より前には作れない。
+- 残った一時ファイルは、同じファイルの次の保存で消す。アプリの保存先では、起動時にも消す。
 - 画像の拡張子は、文書の画像の種類（`png`、`jpeg`）をそのまま使う。
 
 ## 形式を変えるとき
