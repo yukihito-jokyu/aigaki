@@ -95,7 +95,7 @@ issue の節の名前は 2 通りある。次の名前は同じものとして�
 |---|---|---|
 | `docs/design/` | 第2章 | `app`（アプリの骨組み） |
 | `files/` | 第4・5章 | `document`（文書のデータと変更）、`storage`（ファイルの形、読み書き）、`workspace`（プロジェクトとフォルダ）、`autosave`（自動保存と復旧） |
-| `canvas/` | 第6章 | `drawing`（描画、図形、画像、効果）、`text`（文字と書体）、`editing`（選択、移動、レイヤー、ページ）、`layout`（自動配置）、`components`（共通部品）、`variables`（変数とモード） |
+| `canvas/` | 第6章 | `drawing`（描画、図形、画像、効果、表示の移動と拡大縮小）、`text`（文字と書体）、`editing`（フレームの作成、選択、要素の移動、レイヤー、ページ、操作中に AI の変更と重なったとき）、`layout`（自動配置）、`components`（共通部品）、`variables`（変数とモード） |
 | `output/` | 第7章 | `export`（書き出し）、`preview`（動きの設定とプレビュー） |
 | `agent/` | 第8章 | `connection`（接続、起動、対象の特定）、`access`（権限と承認）、`operations`（取得と一括編集） |
 
