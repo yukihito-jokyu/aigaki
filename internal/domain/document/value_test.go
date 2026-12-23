@@ -119,6 +119,7 @@ func try[T document.Color | float64](t *testing.T, contents *document.Contents, 
 	}
 	*field = before
 	commit()
+	delete(contents.Numbers, probeID)
 	if len(wrong) > 0 {
 		t.Errorf("%s: %s。直し方: %s", path, strings.Join(wrong, "、"), fix)
 	}
