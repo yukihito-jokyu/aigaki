@@ -35,6 +35,10 @@ func (a autosaved) keepEditing(t *testing.T) {
 	within(t, "編集に戻る処理", screen.NewDocuments(a.session, a.Workspace).KeepEditing)
 }
 
+func (a autosaved) askToQuit() (saveAll func() bool) {
+	return a.SaveAll
+}
+
 func TestOnlyQuittingMarksTheFailure(t *testing.T) {
 	a := startSaving(t, t.TempDir())
 	id := a.imported(t, outsideID)
@@ -144,6 +148,42 @@ func TestFailureStopsQuittingOnlyOnceItIsKnown(t *testing.T) {
 				if save := a.shown(t, id); save.StoppedQuit == keep {
 					t.Errorf("再保存が失敗した後の状態 = %+v, want 終了を止めた印が %t", save, !keep)
 				}
+			}
+		})
+	}
+}
+
+func TestReturningToEditingCancelsEveryEarlierQuit(t *testing.T) {
+	for at, when := range []string{"1 つ目を書く途中", "最後を書く途中"} {
+		t.Run(when, func(t *testing.T) {
+			a := startSaving(t, t.TempDir())
+			ids := []document.FileID{a.imported(t, outsideID), a.imported(t, quitOtherID)}
+			a.writing.intercept(noSpace)
+			for _, id := range ids {
+				a.edit(t, id, "失敗する編集")
+				a.until(t, id, "保存失敗", failed)
+			}
+			waiting := a.shown(t, ids[1])
+			first, second := a.askToQuit(), a.askToQuit()
+			a.writing.intercept(func(version session.Snapshot) error {
+				if version.Document.ID() == ids[at] {
+					a.keepEditing(t)
+				}
+				return nil
+			})
+			if first() {
+				t.Error("書いている途中で編集に戻ったのに、終了できると答えた")
+			}
+			a.writing.intercept(noSpace)
+			if second() {
+				t.Error("編集に戻る前に続けて選んだ終了が、できると答えた")
+			}
+			if save := a.shown(t, ids[1]); at == 0 && save != waiting {
+				t.Errorf("編集に戻った後の、まだ書いていなかったファイルの状態 = %+v, want %+v", save, waiting)
+			}
+			a.writing.intercept(nil)
+			if !a.SaveAll() {
+				t.Error("編集に戻った後に選んだ終了が、できないと答えた")
 			}
 		})
 	}
