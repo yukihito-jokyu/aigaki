@@ -26,7 +26,7 @@ export function drawThumbnail(engine: Engine, { document }: Snapshot, box: { wid
       colorSpace: CK.ColorSpace.SRGB,
     })!;
     image.delete();
-    surface.delete();
+    surface.dispose();
     return { ...size, pixels: new Uint8ClampedArray(pixels) };
   } finally {
     painter.delete();
