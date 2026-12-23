@@ -73,6 +73,41 @@ test("文字は指定した幅で折り返す", () => {
   assert.ok(lowest(40) > 30, "2 文字だけ入る幅では 2 行");
 });
 
+test("文字は、置いた位置に、色と大きさのとおりに描く", () => {
+  const painter = createPainter(engine);
+  const look = (color: Color, fontSize: number) => {
+    painter.show([{ ...box(0, 40, 90, 20), type: "text", text: "国", color, fontSize }]);
+    const at = draw((canvas) => painter.draw(canvas, PAPER, { x: 0, y: 0 }, 1, SIZE));
+    const rows = inkedRows(at);
+    const inked = (channel: number) => rows.some((y) => Array.from({ length: SIZE.width }, (_, x) => at(x, y)).some((c) => c[channel] > 200 && c[2 - channel] < 100));
+    return { top: rows[0], height: rows.length, red: inked(0), blue: inked(2) };
+  };
+  const small = look(red, 16);
+  const recolored = look(blue, 16);
+  const large = look(blue, 32);
+  painter.delete();
+
+  assert.ok(small.top > 40 && small.top < 50, `上端 ${small.top}`);
+  assert.deepEqual([small.red, small.blue, recolored.red, recolored.blue], [true, false, false, true], "色だけを変えても描き直す");
+  assert.equal(recolored.height, small.height);
+  assert.ok(large.height > small.height * 1.7, `大きさだけを変えても描き直す: ${small.height} から ${large.height}`);
+});
+
+test("文字の中のタブは、空白として描く", () => {
+  const drawn = (text: string) => {
+    const at = show([label(box(0, 0, 90, 20), text)]);
+    return Array.from({ length: SIZE.width * 30 }, (_, i) => at(i % SIZE.width, Math.floor(i / SIZE.width)));
+  };
+
+  assert.deepEqual(drawn("A\tB"), drawn("A B"));
+});
+
+test("フレームの塗りは、中の要素の後ろに描く", () => {
+  const at = show([{ ...box(20, 20, 40, 40), type: "frame", fill: blue, children: [rectangle(box(20, 20, 10, 10), red)] }]);
+
+  assert.deepEqual([at(10, 10), at(25, 25), at(50, 50)], [paper, [255, 0, 0], [0, 0, 255]]);
+});
+
 test("フレームの外にはみ出した子は切り取る", () => {
   const at = show([{ ...box(20, 20, 40, 40), type: "frame", children: [rectangle(box(0, 0, 100, 100), red)] }]);
 

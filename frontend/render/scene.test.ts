@@ -87,6 +87,13 @@ test("変数の値は、フレーム、ページ、ファイルの順に、最�
   assert.deepEqual(fills("light", "light", "dark"), [blue, blue, red]);
 });
 
+test("文字の色と大きさの変数も、モードの値になる", () => {
+  const label = element({ text: { text: "", role: "", color: { variable: "accent" }, fontSize: { variable: "radius" } } });
+  const [node] = listed(file(["label"], { label }, { mode: "dark" }));
+
+  assert.deepEqual(node.type === "text" && [node.color, node.fontSize], [blue, 8]);
+});
+
 test("数値の変数も、モードの値になる", () => {
   const rounded = element({ rectangle: { cornerRadius: { variable: "radius" } } });
   const [node] = listed(file(["shape"], { shape: rounded }, { mode: "dark" }));

@@ -43,7 +43,7 @@ sequenceDiagram
 | 1、5、10、11 | `frontend/files/FilesScreen.tsx`、`frontend/editor/EditorScreen.tsx`。どちらも `frontend/sync/useLatest.ts` を通す |
 | 2、3、9、11 の順番と判定 | `frontend/sync/follow.ts` |
 | 2、3、9、11 で呼ぶ Wails の処理 | `frontend/sync/documents.ts` |
-| 3、4、9 の窓口と、画面に渡す型 | `internal/adapter/screen/documents.go` |
+| 3、4、9 の窓口と、画面に渡す型 | `internal/adapter/screen/documents.go`、`internal/adapter/screen/contents.go` |
 | 4、6 | `internal/usecase/session/session.go` |
 
 ## 決めたこと

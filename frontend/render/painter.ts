@@ -48,6 +48,7 @@ export function createPainter({ CK, fonts }: Engine) {
   const layOut = (text: string, color: Color, fontSize: number, width: number) => {
     const style = new CK.ParagraphStyle({
       textStyle: { color: colorOf(CK, color), fontFamilies: [FONT], fontSize },
+      replaceTabCharacters: true,
     });
     const builder = CK.ParagraphBuilder.MakeFromFontProvider(style, fonts);
     builder.addText(text);
