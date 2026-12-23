@@ -449,6 +449,41 @@ func TestSaveRequestRetriesAFailure(t *testing.T) {
 	}
 }
 
+func TestFailureWhileRenamingIsAlwaysReported(t *testing.T) {
+	a := startSaving(t, t.TempDir())
+	id := a.imported(t, outsideID)
+	a.writing.intercept(func(session.Snapshot) error { return syscall.ENOSPC })
+	a.edit(t, id, "失敗する編集")
+	first := a.until(t, id, "保存失敗", failed)
+	refuses(t, "本体を書けない名前の変更", a.RenameFile(id, "後"), syscall.ENOSPC)
+	if again := a.save(t, id); again.Alert <= first.Alert {
+		t.Errorf("名前の変更の失敗を知らせていない: %d の後に %d", first.Alert, again.Alert)
+	}
+}
+
+func TestOpeningWaitsForTheRename(t *testing.T) {
+	a := startSaving(t, t.TempDir())
+	id := must[document.FileID](t)(a.CreateFile("", "前"))
+	opened := make(chan session.Snapshot, 1)
+	a.writing.intercept(func(session.Snapshot) error {
+		go func() {
+			version, _ := a.OpenFile(id)
+			opened <- version
+		}()
+		select {
+		case version := <-opened:
+			t.Error("名前を変えている途中のファイルを開いた")
+			opened <- version
+		case <-time.After(100 * time.Millisecond):
+		}
+		return nil
+	})
+	check(t, a.RenameFile(id, "後"))
+	if version := <-opened; version.Document.Name() != "後" {
+		t.Errorf("名前の変更を待って開いた名前 = %q", version.Document.Name())
+	}
+}
+
 func TestOneFailureDoesNotStopOtherFiles(t *testing.T) {
 	const otherID document.FileID = "OTHERAAAAAAAAAAAAAAAAAAAAA"
 	a := startSaving(t, t.TempDir())
