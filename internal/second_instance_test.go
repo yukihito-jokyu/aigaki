@@ -1,4 +1,4 @@
-package main
+package internal_test
 
 import (
 	"go/ast"
@@ -16,7 +16,7 @@ func TestSecondInstanceHandlerNeverWaits(t *testing.T) {
 	const fix = "Wails はメインスレッドで次の起動の知らせを渡すので、この処理が UnMinimise などでメインスレッドの完了を待つと、互いに待ち合ってアプリが固まる。" +
 		name + ": func(...) { ... } とその場に書き、中身はすべて application.InvokeAsync(func() { ... }) か go func() { ... }() の中に移す"
 
-	mod, err := os.ReadFile("../../go.mod")
+	mod, err := os.ReadFile("../go.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestSecondInstanceHandlerNeverWaits(t *testing.T) {
 	}
 
 	found := 0
-	for _, root := range []string{"..", "../../internal"} {
+	for _, root := range []string{"../cmd", "."} {
 		err := filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
 			if err != nil || filepath.Ext(path) != ".go" {
 				return err
