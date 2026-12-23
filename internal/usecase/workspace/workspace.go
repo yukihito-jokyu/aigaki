@@ -1,0 +1,428 @@
+package workspace
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/session"
+)
+
+var (
+	ErrNotFound     = errors.New("対象が見つかりません")
+	ErrName         = errors.New("名前が正しくありません")
+	ErrOtherProject = errors.New("ほかのプロジェクトには移せません")
+	ErrCycle        = errors.New("フォルダを自分の中には移せません")
+)
+
+type (
+	ProjectID string
+	FolderID  string
+)
+
+type Project struct {
+	ID   ProjectID
+	Name string
+}
+
+type Folder struct {
+	ID      FolderID
+	Project ProjectID
+	Parent  FolderID
+	Name    string
+}
+
+type State string
+
+const (
+	Pending State = "pending"
+	Present State = "present"
+	Missing State = "missing"
+)
+
+type File struct {
+	Body
+	Folder FolderID
+	State  State
+}
+
+type Body struct {
+	ID       document.FileID
+	Name     string
+	Revision int
+	SavedAt  time.Time
+}
+
+type Index struct {
+	Projects []Project
+	Folders  []Folder
+	Files    []File
+}
+
+type Images func(document.AssetID) (io.ReadCloser, error)
+
+type FoundBody struct {
+	Body
+	Unreadable bool
+}
+
+type Storage interface {
+	Index() (Index, error)
+	AddProject(Project) error
+	AddFolder(Folder) error
+	MoveFolder(id, parent FolderID) error
+	Place(document.FileID, FolderID) error
+	Record(State, ...Body) error
+
+	Bodies() ([]FoundBody, error)
+	HasBody(document.FileID) (bool, error)
+	Load(document.FileID) (session.Snapshot, error)
+	Images(document.Document) Images
+	Save(session.Snapshot, Images) (Body, error)
+	LoadOutside(path string) (session.Snapshot, Images, io.Closer, error)
+}
+
+type Workspace struct {
+	storage Storage
+	session *session.Session
+	mu      sync.Mutex
+}
+
+func Open(storage Storage, session *session.Session) (*Workspace, error) {
+	w := &Workspace{storage: storage, session: session}
+	return w, w.reconcile()
+}
+
+func (w *Workspace) reconcile() error {
+	index, err := w.storage.Index()
+	if err != nil {
+		return err
+	}
+	bodies, err := w.storage.Bodies()
+	if err != nil {
+		return err
+	}
+	missing := map[document.FileID]File{}
+	for _, file := range index.Files {
+		missing[file.ID] = file
+	}
+	var present, gone []Body
+	for _, body := range bodies {
+		file, indexed := missing[body.ID]
+		delete(missing, body.ID)
+		if body.Unreadable && indexed && file.State != Pending {
+			body.Body = file.Body
+		}
+		if file.State != Present || file.Body != body.Body {
+			present = append(present, body.Body)
+		}
+	}
+	for _, file := range missing {
+		if file.State == Present {
+			gone = append(gone, file.Body)
+		}
+	}
+	return errors.Join(w.storage.Record(Present, present...), w.storage.Record(Missing, gone...))
+}
+
+func (w *Workspace) List() (Index, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.list()
+}
+
+func (w *Workspace) list() (Index, error) {
+	index, err := w.storage.Index()
+	index.Files = slices.DeleteFunc(index.Files, func(f File) bool { return f.State != Present })
+	return index, err
+}
+
+func (w *Workspace) CreateProject(name string) (ProjectID, error) {
+	if err := checkName(name); err != nil {
+		return "", err
+	}
+	project := Project{document.NewID[ProjectID](), name}
+	return project.ID, w.storage.AddProject(project)
+}
+
+func (w *Workspace) CreateFolder(project ProjectID, parent FolderID, name string) (FolderID, error) {
+	if err := checkName(name); err != nil {
+		return "", err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	index, err := w.list()
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(index.Projects, func(p Project) bool { return p.ID == project }) {
+		return "", fmt.Errorf("プロジェクト: %w", ErrNotFound)
+	}
+	if err := index.checkParent(project, parent); err != nil {
+		return "", err
+	}
+	folder := Folder{document.NewID[FolderID](), project, parent, name}
+	return folder.ID, w.storage.AddFolder(folder)
+}
+
+func (w *Workspace) MoveFolder(id, parent FolderID) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	index, err := w.list()
+	if err != nil {
+		return err
+	}
+	folder, err := index.folder(id)
+	if err != nil {
+		return err
+	}
+	if err := index.checkParent(folder.Project, parent); err != nil {
+		return err
+	}
+	for ancestor := parent; ancestor != ""; {
+		if ancestor == id {
+			return ErrCycle
+		}
+		above, err := index.folder(ancestor)
+		if err != nil {
+			return err
+		}
+		ancestor = above.Parent
+	}
+	return w.storage.MoveFolder(id, parent)
+}
+
+func (w *Workspace) CreateFile(folder FolderID, name string) (document.FileID, error) {
+	if err := checkName(name); err != nil {
+		return "", err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := w.checkFolder(folder); err != nil {
+		return "", err
+	}
+	page := document.NewID[document.PageID]()
+	contents := document.Contents{
+		ID:       document.NewID[document.FileID](),
+		Settings: document.Settings{Name: name, Mode: document.Light, PageOrder: []document.PageID{page}},
+		Pages:    map[document.PageID]document.Page{page: {Name: "ページ1"}},
+	}
+	return contents.ID, w.register(contents, folder, nil)
+}
+
+func (w *Workspace) MoveFile(id document.FileID, to FolderID) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	index, err := w.list()
+	if err != nil {
+		return err
+	}
+	file, err := index.file(id)
+	if err != nil {
+		return err
+	}
+	target, err := index.folder(to)
+	if err != nil {
+		return err
+	}
+	if file.Folder != "" {
+		from, err := index.folder(file.Folder)
+		if err != nil {
+			return err
+		}
+		if from.Project != target.Project {
+			return ErrOtherProject
+		}
+	}
+	return w.storage.Place(id, to)
+}
+
+func (w *Workspace) RenameFile(id document.FileID, name string) error {
+	if err := checkName(name); err != nil {
+		return err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if _, err := w.file(id); err != nil {
+		return err
+	}
+	for {
+		current, open, err := w.latest(id)
+		if err != nil {
+			return err
+		}
+		files := w.session
+		if !open {
+			files = session.New(func(session.Change) {})
+			if _, err := files.Open(current.Document.Contents(), current.Revision); err != nil {
+				return err
+			}
+		}
+		renamed, err := files.Apply(id, current.Revision, document.RenameFile{Name: name})
+		if errors.Is(err, session.ErrRevisionConflict) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		return w.save(renamed, w.storage.Images(renamed.Document))
+	}
+}
+
+func (w *Workspace) SaveAs(id document.FileID, name string) (session.Snapshot, error) {
+	if err := checkName(name); err != nil {
+		return session.Snapshot{}, err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	file, err := w.file(id)
+	if err != nil {
+		return session.Snapshot{}, err
+	}
+	current, open, err := w.latest(id)
+	if err != nil {
+		return session.Snapshot{}, err
+	}
+	as := document.NewID[document.FileID]()
+	for {
+		contents := current.Document.Contents()
+		contents.ID, contents.Settings.Name = as, name
+		if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {
+			return session.Snapshot{}, err
+		}
+		if open {
+			opened, err := w.session.Switch(id, current.Revision, contents, 0)
+			if !errors.Is(err, session.ErrRevisionConflict) && !errors.Is(err, session.ErrNotOpen) {
+				return opened, err
+			}
+		}
+		newer, err := w.session.Get(id)
+		if err != nil {
+			return w.session.Open(contents, 0)
+		}
+		current, open = newer, true
+	}
+}
+
+func (w *Workspace) latest(id document.FileID) (version session.Snapshot, open bool, err error) {
+	if editing, err := w.session.Get(id); err == nil {
+		return editing, true, nil
+	}
+	version, err = w.storage.Load(id)
+	return version, false, err
+}
+
+func (w *Workspace) Import(path string, folder FolderID) (document.FileID, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := w.checkFolder(folder); err != nil {
+		return "", err
+	}
+	version, images, source, err := w.storage.LoadOutside(path)
+	if err != nil {
+		return "", err
+	}
+	defer source.Close()
+	contents := version.Document.Contents()
+	if err := checkName(contents.Settings.Name); err != nil {
+		return "", err
+	}
+	taken, err := w.taken(contents.ID)
+	if err != nil {
+		return "", err
+	}
+	if taken {
+		contents.Settings.Name += " コピー"
+	}
+	if taken || !document.IsGenerated(contents.ID) {
+		contents.ID = document.NewID[document.FileID]()
+	}
+	return contents.ID, w.register(contents, folder, images)
+}
+
+func (w *Workspace) taken(id document.FileID) (bool, error) {
+	index, err := w.storage.Index()
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(index.Files, func(f File) bool { return f.ID == id && f.State != Pending }) {
+		return true, nil
+	}
+	return w.storage.HasBody(id)
+}
+
+func (w *Workspace) register(contents document.Contents, folder FolderID, images Images) error {
+	doc, err := document.New(contents)
+	if err != nil {
+		return err
+	}
+	if err := w.storage.Place(contents.ID, folder); err != nil {
+		return err
+	}
+	return w.save(session.Snapshot{Document: doc}, images)
+}
+
+func (w *Workspace) save(version session.Snapshot, images Images) error {
+	saved, err := w.storage.Save(version, images)
+	if err != nil {
+		return err
+	}
+	return w.storage.Record(Present, saved)
+}
+
+func (w *Workspace) file(id document.FileID) (File, error) {
+	index, err := w.list()
+	if err != nil {
+		return File{}, err
+	}
+	return index.file(id)
+}
+
+func (w *Workspace) checkFolder(id FolderID) error {
+	index, err := w.list()
+	if err != nil {
+		return err
+	}
+	_, err = index.folder(id)
+	return err
+}
+
+func (i Index) file(id document.FileID) (File, error) {
+	at := slices.IndexFunc(i.Files, func(f File) bool { return f.ID == id })
+	if at < 0 {
+		return File{}, fmt.Errorf("ファイル: %w", ErrNotFound)
+	}
+	return i.Files[at], nil
+}
+
+func (i Index) folder(id FolderID) (Folder, error) {
+	at := slices.IndexFunc(i.Folders, func(f Folder) bool { return f.ID == id })
+	if at < 0 {
+		return Folder{}, fmt.Errorf("フォルダ: %w", ErrNotFound)
+	}
+	return i.Folders[at], nil
+}
+
+func (i Index) checkParent(project ProjectID, parent FolderID) error {
+	if parent == "" {
+		return nil
+	}
+	folder, err := i.folder(parent)
+	if err == nil && folder.Project != project {
+		err = ErrOtherProject
+	}
+	return err
+}
+
+func checkName(name string) error {
+	if strings.TrimSpace(name) == "" || !utf8.ValidString(name) {
+		return ErrName
+	}
+	return nil
+}

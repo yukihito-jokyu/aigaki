@@ -318,6 +318,22 @@ func TestOnlyUnfinishedSavesAreRemoved(t *testing.T) {
 	if exists(t, filepath.Join(folder, unfinished)) {
 		t.Error("書きかけの一時ファイルが残った")
 	}
+
+	if err := designfile.RemoveUnfinished(folder); err != nil {
+		t.Fatal(err)
+	}
+	others, last := files[:len(files)-1], files[len(files)-1]
+	for _, name := range others {
+		if !exists(t, filepath.Join(folder, name)) {
+			t.Errorf("フォルダの片付けが、利用者のファイル %q を消した", name)
+		}
+	}
+	if !exists(t, path) || !exists(t, directory) || !exists(t, link) {
+		t.Error("フォルダの片付けが、本体、フォルダ、リンクのどれかを消した")
+	}
+	if exists(t, filepath.Join(folder, last)) {
+		t.Error("フォルダの片付けの後に、ほかの本体の一時ファイルが残った")
+	}
 }
 
 func TestLongNamesCanBeSaved(t *testing.T) {
