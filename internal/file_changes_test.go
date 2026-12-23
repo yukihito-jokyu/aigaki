@@ -111,6 +111,7 @@ func TestFileChangesAreFound(t *testing.T) {
 		{"既存のファイルに書ける開き方", `import "os"; func f(flag int) { os.OpenFile("", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0); os.OpenFile("", os.O_RDWR, 0); os.OpenFile("", os.O_WRONLY|os.O_APPEND|os.O_TRUNC, 0); os.OpenFile("", flag, 0) }; var g = os.OpenFile`,
 			[]string{"os.OpenFile", "os.OpenFile", "os.OpenFile", "os.OpenFile", "os.OpenFile"}},
 		{"新しく作る、読む、末尾に足す", `import "os"; func f() { os.OpenFile("", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0); os.OpenFile("", os.O_RDONLY, 0); os.OpenFile("", os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0); os.CreateTemp("", ""); os.Open(""); os.Mkdir("", 0) }`, nil},
+		{"io/ioutil", `import "io/ioutil"; func f() { ioutil.WriteFile("", nil, 0) }`, []string{"io/ioutil.WriteFile"}},
 		{"syscall", `import "syscall"; func f() { syscall.Unlink(""); syscall.Open("", syscall.O_WRONLY, 0); syscall.Open("", syscall.O_RDONLY, 0) }`,
 			[]string{"syscall.Unlink", "syscall.Open"}},
 		{"golang.org/x/sys/unix", `import "golang.org/x/sys/unix"; func f() { unix.RenamexNp("", "", 0); unix.Openat(0, "", unix.O_WRONLY, 0); unix.Openat(0, "", unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY, 0) }`,
@@ -269,7 +270,7 @@ func (c checked) check(t *testing.T, positions *token.FileSet, p listed) []chang
 }
 
 func called(call *ast.CallExpr) *ast.Ident {
-	switch f := ast.Unparen(call.Fun).(type) {
+	switch f := call.Fun.(type) {
 	case *ast.Ident:
 		return f
 	case *ast.SelectorExpr:
@@ -282,11 +283,9 @@ func keepsContent(flag constant.Value) bool {
 	if flag == nil || flag.Kind() != constant.Int {
 		return false
 	}
-	value, exact := constant.Int64Val(flag)
+	value, _ := constant.Int64Val(flag)
 	has := func(bits int) bool { return int(value)&bits == bits }
 	switch {
-	case !exact:
-		return false
 	case has(os.O_CREATE | os.O_EXCL):
 		return true
 	case has(os.O_TRUNC):
