@@ -77,15 +77,23 @@ var breakages = []breakage{
 	for len(s.unsent) > 0 {
 		next := s.unsent[0]
 		s.unsent = s.unsent[1:]
+		s.send(next)
 `, `	for len(s.unsent) > 0 {
 		next := s.unsent[0]
 		s.unsent = s.unsent[1:]
-		for range 1000 {
+		for next.Revision == 1 && s.unissued["2 番を送った"] == 0 {
 			s.mu.Unlock()
 			s.mu.Lock()
 		}
+		s.send(next)
+		s.unissued["2 番を送った"] = 1
 `, "TestConcurrentChangesAreAppliedInOrder"},
-	{"同時に変更しても、変更は失われない", files, "	next, changed, err := change(file)\n", "	next, changed, err := change(file)\n	for range 1000 {\n		s.mu.Unlock()\n		s.mu.Lock()\n	}\n", "TestConcurrentChangesAreAppliedInOrder"},
+	{"同時に変更しても、変更は失われない", files, "	next, changed, err := change(file)\n", `	next, changed, err := change(file)
+	for s.unissued["ここまで来た変更"]++; s.unissued["ここまで来た変更"] < 2; {
+		s.mu.Unlock()
+		s.mu.Lock()
+	}
+`, "TestConcurrentChangesAreAppliedInOrder"},
 	{"どの順に編集しても、取り消しで前の文書に戻る", patch, "return p.write(d, false)", "return p.write(d, true)", "TestRandomEditsStaySoundAndReversible"},
 
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
@@ -116,15 +124,17 @@ var breakages = []breakage{
 	{"閉じると購読を解除する", follow, "    unsubscribe();\n", "", "閉じると購読が解除され、届いた応答、失敗、通知で画面が動かない"},
 }
 
-var testNames = map[string]*regexp.Regexp{
-	"_test.go": regexp.MustCompile(`(?m)^func (Test\w+)\(`),
-	".test.ts": regexp.MustCompile(`(?m)^test\("([^"]+)"`),
-}
+const frontendTests = "frontend/sync"
+
+var (
+	goTest   = regexp.MustCompile(`(?m)^func (Test\w+)\(`)
+	nodeTest = regexp.MustCompile(`(?m)^(?:not )?ok \d+ - (.+)$`)
+)
 
 func findTests(t *testing.T) map[string]string {
 	t.Helper()
 	found := map[string]string{}
-	for _, root := range []string{".", "../frontend/sync"} {
+	for _, root := range []string{".", filepath.Join("..", frontendTests)} {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {
 				return err
@@ -132,16 +142,18 @@ func findTests(t *testing.T) map[string]string {
 			// go test は、テストが開いたファイルだけをキャッシュの判定に使うので、試験でないファイルもここで開く。
 			source, err := os.ReadFile(path)
 			path = filepath.Join("internal", path)
-			for suffix, name := range testNames {
-				if !strings.HasSuffix(path, suffix) {
-					continue
+			var names [][]string
+			switch {
+			case strings.HasSuffix(path, "_test.go"):
+				names = goTest.FindAllStringSubmatch(string(source), -1)
+			case strings.HasSuffix(path, ".test.ts"):
+				names = nodeTest.FindAllStringSubmatch(runNode("..", path), -1)
+			}
+			for _, match := range names {
+				if other, used := found[match[1]]; used {
+					t.Errorf("試験「%s」が %s と %s の両方にある。直し方: どちらを指すか決められるように、片方の名前を変える", match[1], other, path)
 				}
-				for _, match := range name.FindAllStringSubmatch(string(source), -1) {
-					if other, used := found[match[1]]; used {
-						t.Errorf("試験「%s」が %s と %s の両方にある。直し方: どちらを指すか決められるように、片方の名前を変える", match[1], other, path)
-					}
-					found[match[1]] = path
-				}
+				found[match[1]] = path
 			}
 			return err
 		})
@@ -181,7 +193,7 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 			var output string
 			var detected *regexp.Regexp
 			if strings.HasSuffix(path, ".ts") {
-				output = runNode(t, path, b.file, broken)
+				output = runBrokenNode(t, path, b.file, broken)
 				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(b.test) + `$`)
 			} else {
 				output = runGo(t, path, b, broken)
@@ -233,19 +245,23 @@ func runGo(t *testing.T, path string, b breakage, broken string) string {
 	write(t, overlay, string(replace))
 	command := exec.Command("go", "test", "-count=1", "-vet=off", "-timeout=60s", "-run=^"+b.test+"$", "./"+filepath.Dir(path))
 	command.Dir = ".."
-	command.Env = append(os.Environ(), "GOFLAGS="+os.Getenv("GOFLAGS")+" -overlay="+overlay)
+	command.Env = append(os.Environ(), "GOFLAGS="+os.Getenv("GOFLAGS")+` "-overlay=`+overlay+`"`)
 	output, _ := command.CombinedOutput()
 	return string(output)
 }
 
-func runNode(t *testing.T, path, file, broken string) string {
+func runBrokenNode(t *testing.T, path, file, broken string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", filepath.Dir(path)))); err != nil {
+	if err := os.CopyFS(filepath.Join(dir, frontendTests), os.DirFS(filepath.Join("..", frontendTests))); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(dir, filepath.Base(file)), broken)
-	command := exec.Command("node", "--test", "--test-reporter=tap", filepath.Base(path))
+	write(t, filepath.Join(dir, file), broken)
+	return runNode(dir, path)
+}
+
+func runNode(dir, path string) string {
+	command := exec.Command("node", "--test", "--test-reporter=tap", path)
 	command.Dir = dir
 	output, err := command.CombinedOutput()
 	if err == nil {
