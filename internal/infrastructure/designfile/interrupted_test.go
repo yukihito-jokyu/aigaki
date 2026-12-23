@@ -1,6 +1,7 @@
 package designfile_test
 
 import (
+	"archive/zip"
 	"bufio"
 	"errors"
 	"fmt"
@@ -75,30 +76,34 @@ func (f failing) Read([]byte) (int, error) { return 0, f.err }
 func TestUnreadableTargetIsNotOverwritten(t *testing.T) {
 	version, originals := named(t, "後", 2)
 	path := filepath.Join(t.TempDir(), "file.aigaki")
-	for name, damage := range map[string]func(){
-		"壊れている": func() {
+	for _, c := range []struct {
+		name   string
+		damage func()
+		want   error
+	}{
+		{"壊れている", func() {
 			if err := os.WriteFile(path, []byte("ZIP ではない"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-		},
-		"新しい版": func() {
+		}, zip.ErrFormat},
+		{"新しい版", func() {
 			write(t, path, version, originals)
 			pack(t, path, replaceIn("manifest.json", `"formatVersion":1`, `"formatVersion":2`)(unpack(t, path)))
-		},
+		}, designfile.ErrVersion},
 	} {
 		if err := os.RemoveAll(path); err != nil {
 			t.Fatal(err)
 		}
-		damage()
+		c.damage()
 		before, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := designfile.Write(path, version, originals.open); err == nil {
-			t.Errorf("%s本体への保存が成功した", name)
+		if err := designfile.Write(path, version, originals.open); !errors.Is(err, c.want) {
+			t.Errorf("%s本体への保存 = %v, want %v", c.name, err, c.want)
 		}
 		if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
-			t.Errorf("%s本体が変わった: %v", name, err)
+			t.Errorf("%s本体が変わった: %v", c.name, err)
 		}
 		alone(t, path)
 	}
@@ -267,8 +272,22 @@ func TestFullDiskKeepsTheLastFile(t *testing.T) {
 		}
 	}
 	run("create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "aigaki-test", image)
+	// 強制終了されたプロセスは t.Cleanup を実行しないが、パイプは OS が閉じる。
+	detach := exec.Command("sh", "-c", `trap "" INT TERM HUP; cat; hdiutil detach -quiet -force "$0"`, disk)
+	running, err := detach.StdinPipe()
+	if err == nil {
+		err = detach.Start()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		running.Close()
+		if err := detach.Wait(); err != nil {
+			t.Errorf("ディスクイメージを外せない: %v", err)
+		}
+	})
 	run("attach", "-quiet", "-nobrowse", "-mountpoint", disk, image)
-	t.Cleanup(func() { run("detach", "-quiet", "-force", disk) })
 
 	saved, originals := named(t, "前", 1)
 	documents := filepath.Join(disk, "documents")
