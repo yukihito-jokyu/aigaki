@@ -33,8 +33,8 @@ sequenceDiagram
 | 3 | `internal/adapter/screen/contents.go`。画面で受け取る型は `frontend/render/document.ts` |
 | 4 | `frontend/render/scene.ts` |
 | 5、7 | `frontend/render/painter.ts`。WebGL の描画先は `frontend/render/webgl.ts` |
-| 6、9 | `frontend/editor/viewer.ts`。計算は `frontend/editor/view.ts`、記録は `frontend/editor/remembered.ts` |
-| 8、10 | `frontend/editor/stage.ts`。ボタンは `frontend/editor/Canvas.tsx` |
+| 6、9 | `frontend/editor/canvas/viewer.ts`。計算は `frontend/editor/canvas/view.ts`、記録は `frontend/editor/canvas/remembered.ts` |
+| 8、10 | `frontend/editor/canvas/stage.ts`。ボタンは `frontend/editor/canvas/Canvas.tsx` |
 
 7 は、台紙、フレームの層、中の要素の順に描く。SVG を除く書き出しは、台紙を省き、フレーム 1 枚だけを透明な面に描く。SVG は [export.md](../output/export.md) に書く。
 

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import CanvasKitInit, { type Surface } from "canvaskit-wasm";
-import type { Element, Snapshot } from "../render/document.ts";
-import { createEngine } from "../render/painter.ts";
+import type { Element, Snapshot } from "../../render/document.ts";
+import { createEngine } from "../../render/painter.ts";
 import { openStage } from "./stage.ts";
 
 const frames: (() => void)[] = [];

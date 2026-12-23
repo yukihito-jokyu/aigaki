@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { oneFile } from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { useLatest } from "../sync/useLatest.ts";
-import { Canvas } from "./Canvas.tsx";
+import { Canvas } from "./canvas/Canvas.tsx";
 
 export function EditorScreen({ fileId, onBack }: { fileId: string; onBack: () => void }) {
   const source = useMemo(() => oneFile(fileId), [fileId]);

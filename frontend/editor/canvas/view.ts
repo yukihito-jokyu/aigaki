@@ -1,4 +1,4 @@
-import type { Rect } from "../render/scene.ts";
+import type { Rect } from "../../render/scene.ts";
 
 export type View = { x: number; y: number; zoom: number };
 export type Size = { width: number; height: number };

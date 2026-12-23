@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
-import type { Element, Snapshot } from "../render/document.ts";
-import { createEngine, createPainter } from "../render/painter.ts";
-import { around } from "../render/scene.ts";
+import type { Element, Snapshot } from "../../render/document.ts";
+import { createEngine, createPainter } from "../../render/painter.ts";
+import { around } from "../../render/scene.ts";
 import type { View } from "./view.ts";
 import { createViewer } from "./viewer.ts";
 
@@ -121,7 +121,7 @@ test("記録がなければ全体を表示し、動かした後も全体に戻�
 
 test("最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない", async () => {
   const CK = await CanvasKitInit();
-  const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
+  const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
   const painter = createPainter(createEngine(CK, new Uint8Array(font).buffer));
   const lines = (count: number) => ({
     text: Array(count).fill("国").join("\n"),
