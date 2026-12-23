@@ -1,6 +1,11 @@
 package internal_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -10,39 +15,162 @@ import (
 	"testing"
 )
 
-func TestDocumentProcessingDependsOnlyOnItself(t *testing.T) {
-	roots := []string{"aigaki/internal/domain/document", "aigaki/internal/usecase/session"}
+const root = "aigaki/internal/"
 
-	// go test は、テストが開いたファイルだけをキャッシュの判定に使い、go list が読むファイルは見ない。
-	for _, dir := range []string{"domain", "usecase"} {
-		err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
-			if err != nil || filepath.Ext(path) != ".go" {
-				return err
-			}
-			_, err = os.ReadFile(path)
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
+type layer struct {
+	name     string
+	inner    []string
+	external bool
+	fix      string
+}
+
+var layers = []layer{
+	{
+		name: "domain",
+		fix:  "文書のルールに要る値は引数で受け取り、手順は usecase に移す",
+	},
+	{
+		name:  "usecase",
+		inner: []string{"domain"},
+		fix:   "外側の処理は関数の引数として受け取り、cmd/app で渡す",
+	},
+	{
+		name:  "adapter",
+		inner: []string{"domain", "usecase"},
+		fix:   "Wails や保存先を使う処理は infrastructure に移し、cmd/app でつなぐ",
+	},
+	{
+		name:     "infrastructure",
+		inner:    []string{"domain", "usecase", "adapter"},
+		external: true,
+		fix:      "画面のファイルなど internal の外にあるものは、cmd/app から引数で受け取る",
+	},
+}
+
+func (l layer) contains(pkg string) bool {
+	return pkg == root+l.name || strings.HasPrefix(pkg, root+l.name+"/")
+}
+
+func (l layer) allowed() string {
+	names := []string{"標準ライブラリ"}
+	if l.external {
+		names = append(names, "外部のライブラリ")
+	}
+	return strings.Join(append(names, l.inner...), "、")
+}
+
+func layerOf(pkg string) (layer, bool) {
+	i := slices.IndexFunc(layers, func(l layer) bool { return l.contains(pkg) })
+	if i < 0 {
+		return layer{}, false
+	}
+	return layers[i], true
+}
+
+func (l layer) mayImport(pkg string, standard bool) bool {
+	if standard || l.contains(pkg) {
+		return true
+	}
+	if to, ok := layerOf(pkg); ok {
+		return slices.Contains(l.inner, to.name)
+	}
+	return l.external && !strings.HasPrefix(pkg, "aigaki/")
+}
+
+func TestInternalHoldsOnlyLayers(t *testing.T) {
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() && !slices.ContainsFunc(layers, func(l layer) bool { return l.name == name }) {
+			t.Errorf("internal/%s は層の表にない。中身を domain、usecase、adapter、infrastructure のどれかの下に移す。層を増やすなら、人と決めてから internal/dependencies_test.go の表と設計書に足す", name)
+		}
+		if !entry.IsDir() && filepath.Ext(name) == ".go" && !strings.HasSuffix(name, "_test.go") {
+			t.Errorf("internal/%s はどの層にも入っていない。domain、usecase、adapter、infrastructure のどれかの下に移す", name)
 		}
 	}
+}
 
-	for _, flags := range [][]string{nil, {"-tags=production"}} {
-		args := slices.Concat([]string{"list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}"}, flags, []string{"./domain/...", "./usecase/..."})
-		out, err := exec.Command("go", args...).Output()
-		if err != nil {
-			t.Fatalf("go list %v: %v", flags, err)
+func TestLayersDependOnlyInward(t *testing.T) {
+	// go test は、テストが開いたファイルだけをキャッシュの判定に使い、go list が読むファイルは見ない。
+	err := filepath.WalkDir(".", func(path string, _ fs.DirEntry, err error) error {
+		if err != nil || filepath.Ext(path) != ".go" {
+			return err
 		}
-		found := strings.Fields(string(out))
-		for _, pkg := range roots {
-			if !slices.Contains(found, pkg) {
-				t.Errorf("go list %v で %s を調べられていない", flags, pkg)
+		_, err = os.ReadFile(path)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, build := range []struct {
+		name  string
+		flags []string
+	}{
+		{"タグなし", nil},
+		{"production タグ", []string{"-tags=production"}},
+	} {
+		t.Run(build.name, func(t *testing.T) {
+			packages := list(t, build.flags)
+			for _, l := range layers {
+				if !slices.ContainsFunc(packages, func(p listed) bool { return l.contains(p.ImportPath) }) {
+					t.Errorf("internal/%s のパッケージを 1 つも調べられていない", l.name)
+				}
 			}
-		}
-		for _, pkg := range found {
-			if !slices.ContainsFunc(roots, func(root string) bool { return pkg == root || strings.HasPrefix(pkg, root+"/") }) {
-				t.Errorf("go list %v で文書処理が %s を参照している", flags, pkg)
+			standard := map[string]bool{}
+			for _, p := range packages {
+				standard[p.ImportPath] = p.Standard
 			}
+			for _, p := range packages {
+				from, ok := layerOf(p.ImportPath)
+				if !ok {
+					continue
+				}
+				for _, imported := range p.Imports {
+					if !from.mayImport(imported, standard[imported]) {
+						t.Errorf("%s の %s が %s を参照している。%s が参照してよいのは%sだけである。直し方: %s",
+							from.name, p.ImportPath, describe(imported), from.name, from.allowed(), from.fix)
+					}
+				}
+			}
+		})
+	}
+}
+
+func describe(pkg string) string {
+	if l, ok := layerOf(pkg); ok {
+		return fmt.Sprintf("%s の %s", l.name, pkg)
+	}
+	return pkg
+}
+
+type listed struct {
+	ImportPath string
+	Standard   bool
+	Imports    []string
+}
+
+func list(t *testing.T, flags []string) []listed {
+	t.Helper()
+	args := slices.Concat([]string{"list", "-deps", "-json=ImportPath,Standard,Imports"}, flags, []string{"./..."})
+	command := exec.Command("go", args...)
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
+	out, err := command.Output()
+	if err != nil {
+		t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, &stderr)
+	}
+	var packages []listed
+	for decoder := json.NewDecoder(bytes.NewReader(out)); ; {
+		var p listed
+		if err := decoder.Decode(&p); errors.Is(err, io.EOF) {
+			return packages
+		} else if err != nil {
+			t.Fatal(err)
 		}
+		packages = append(packages, p)
 	}
 }
