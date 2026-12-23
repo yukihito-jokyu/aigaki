@@ -47,9 +47,23 @@ func write(t testing.TB, path string, version session.Snapshot, originals images
 	}
 }
 
+func opened[T any](path string, read func(*designfile.Opened) (T, error)) (T, error) {
+	file, err := designfile.Open(path)
+	if err != nil {
+		var none T
+		return none, err
+	}
+	defer file.Close()
+	return read(file)
+}
+
+func image(path string, id document.AssetID, kind document.AssetType) ([]byte, error) {
+	return opened(path, func(file *designfile.Opened) ([]byte, error) { return designfile.ReadImage(file, id, kind) })
+}
+
 func holds(t testing.TB, path string, want session.Snapshot, originals images) {
 	t.Helper()
-	got, err := designfile.Read(path)
+	got, err := opened(path, designfile.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +71,7 @@ func holds(t testing.TB, path string, want session.Snapshot, originals images) {
 		t.Fatalf("読んだ文書が違う\n got %d %+v\nwant %d %+v", got.Revision, got.Document.Contents(), want.Revision, want.Document.Contents())
 	}
 	for id, asset := range want.Document.Contents().Assets {
-		content, err := designfile.ReadImage(path, id, asset.Type)
+		content, err := image(path, id, asset.Type)
 		if err != nil || !bytes.Equal(content, originals[id]) {
 			t.Fatalf("画像 %q が元データと違う: %d バイト, %v", id, len(content), err)
 		}
