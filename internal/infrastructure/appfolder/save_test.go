@@ -473,7 +473,7 @@ func (i *interrupted) Save(version session.Snapshot, images workspace.Images) (w
 	})
 }
 
-func overwriteUnfinished(documents string, content []byte) error {
+func appendToUnfinished(documents string, content []byte) error {
 	found, err := filepath.Glob(filepath.Join(documents, ".aigaki-*"))
 	if err != nil || len(found) != 1 {
 		return fmt.Errorf("書きかけのファイル = %q, %v", found, err)
@@ -482,7 +482,6 @@ func overwriteUnfinished(documents string, content []byte) error {
 	if err != nil {
 		return err
 	}
-	// ZIP は末尾の一覧から読むので、後ろに置いたものが、このファイルの中身になる。
 	_, err = f.WriteAt(content, 1<<20)
 	return errors.Join(err, f.Close())
 }
@@ -512,11 +511,11 @@ func TestUndoAndRedoAreSavedAfterEveryFailure(t *testing.T) {
 		{"一時ファイルに書く", "no space left on device", true,
 			func(string) error { return syscall.ENOSPC }, nothing, false},
 		{"一時ファイルを読み直す", "書いた内容を確かめられません", true,
-			func(body string) error { return overwriteUnfinished(filepath.Dir(body), []byte("ZIP ではない")) }, nothing, false},
+			func(body string) error { return appendToUnfinished(filepath.Dir(body), []byte("ZIP ではない")) }, nothing, false},
 		{"読み直した内容を比べる", "保存する文書と違います", true,
 			func(body string) error {
 				old, err := os.ReadFile(body)
-				return errors.Join(err, overwriteUnfinished(filepath.Dir(body), old))
+				return errors.Join(err, appendToUnfinished(filepath.Dir(body), old))
 			}, nothing, false},
 		{"拡張属性を写す", "拡張属性を引き継げません", false,
 			func(body string) error {
