@@ -151,6 +151,17 @@ func removeUnfinished(folder, prefix string) error {
 	return nil
 }
 
+func RemoveSocket(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && info.Mode().Type() != fs.ModeSocket {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return os.Remove(path)
+}
+
 func (a archive) put(to *zip.Writer, item item, savedAt time.Time, original func(document.AssetID) (io.ReadCloser, error)) error {
 	stored := a.files[item.name]
 	if stored != nil && (item.json == nil || a.holds(item)) {

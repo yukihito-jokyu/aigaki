@@ -41,7 +41,7 @@ tasks:
       - rm -rf {{.APP}}
       - mkdir -p {{.APP}}/Contents/MacOS
       - cp build/darwin/Info.plist {{.APP}}/Contents/Info.plist
-      - go build -tags production -trimpath -ldflags="-w -s" -o {{.APP}}/Contents/MacOS/aigaki ./cmd/app
+      - go build -tags production -trimpath -ldflags="-w -s -extldflags=$CGO_LDFLAGS" -o {{.APP}}/Contents/MacOS/aigaki ./cmd/app
       - codesign --force --sign - {{.APP}}
 
   run:

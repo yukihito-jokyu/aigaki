@@ -1,0 +1,216 @@
+package agentsocket_test
+
+import (
+	"encoding/json"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"aigaki/internal/adapter/agent"
+	"aigaki/internal/infrastructure/agentsocket"
+)
+
+var status = agent.Request{Operation: "app.status"}
+
+func shortFolder(t *testing.T) string {
+	t.Helper()
+	folder, err := os.MkdirTemp("/tmp", "aigaki")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(folder) })
+	return filepath.Join(folder, "data")
+}
+
+func serve(t *testing.T, folder string) {
+	go func() { t.Log(agentsocket.Serve(folder, new(agent.App).Do)) }()
+}
+
+func TestConcurrentRequestsLaunchTheAppOnce(t *testing.T) {
+	folder := shortFolder(t)
+	var launches atomic.Int32
+	client := agentsocket.Client{Folder: folder, Timeout: 5 * time.Second, Launch: func() error {
+		launches.Add(1)
+		time.AfterFunc(200*time.Millisecond, func() { serve(t, folder) })
+		return nil
+	}}
+	var counts []int64
+	var mu sync.Mutex
+	var calls sync.WaitGroup
+	for range 10 {
+		calls.Go(func() {
+			response := client.Call(status)
+			mu.Lock()
+			defer mu.Unlock()
+			if response.Status == nil {
+				t.Errorf("応答 = %+v", response)
+				return
+			}
+			counts = append(counts, response.Count)
+		})
+	}
+	calls.Wait()
+	if got := launches.Load(); got != 1 {
+		t.Errorf("起動の回数 = %d, want 1", got)
+	}
+	slices.Sort(counts)
+	if want := []int64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}; !slices.Equal(counts, want) {
+		t.Errorf("実行の番号 = %v, want %v", counts, want)
+	}
+}
+
+func TestLaunchedAppCanLockTheFolder(t *testing.T) {
+	folder := shortFolder(t)
+	client := agentsocket.Client{Folder: folder, Timeout: time.Second, Launch: func() error {
+		opened, err := os.Open(folder)
+		if err != nil {
+			return err
+		}
+		defer opened.Close()
+		if err := syscall.Flock(int(opened.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			return err
+		}
+		serve(t, folder)
+		return nil
+	}}
+	if response := client.Call(status); response.Status == nil {
+		t.Errorf("応答 = %+v", response)
+	}
+}
+
+func TestSocketLeftByAStoppedAppIsReplaced(t *testing.T) {
+	folder := shortFolder(t)
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	left, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(folder, "app.sock"), Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	left.SetUnlinkOnClose(false)
+	left.Close()
+	client := agentsocket.Client{Folder: folder, Timeout: 2 * time.Second, Launch: func() error { serve(t, folder); return nil }}
+	if response := client.Call(status); response.Status == nil {
+		t.Errorf("応答 = %+v", response)
+	}
+}
+
+func TestOnlyTheOwnerCanConnect(t *testing.T) {
+	for _, appFirst := range []bool{false, true} {
+		folder := shortFolder(t)
+		start := func() error { serve(t, folder); return nil }
+		if appFirst {
+			start()
+			for _, err := os.Stat(folder); err != nil; _, err = os.Stat(folder) {
+				time.Sleep(time.Millisecond)
+			}
+			start = func() error { return nil }
+		}
+		client := agentsocket.Client{Folder: folder, Timeout: 2 * time.Second, Launch: start}
+		if response := client.Call(status); response.Status == nil {
+			t.Fatalf("応答 = %+v", response)
+		}
+		for name, want := range map[string]os.FileMode{"": 0o700, "app.sock": 0o600} {
+			info, err := os.Stat(filepath.Join(folder, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != want {
+				t.Errorf("アプリが先 = %v: 保存先の「%s」の権限 = %o, want %o", appFirst, name, got, want)
+			}
+		}
+	}
+}
+
+func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
+	blocked := func(t *testing.T, folder string) {
+		serve(t, folder)
+		client := agentsocket.Client{Folder: folder, Timeout: 2 * time.Second, Launch: func() error { return nil }}
+		if response := client.Call(status); response.Status == nil {
+			t.Fatalf("応答 = %+v", response)
+		}
+		if err := os.Chmod(filepath.Join(folder, "app.sock"), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stopsAtOnce := func() error { return nil }
+	for _, c := range []struct {
+		name     string
+		request  agent.Request
+		prepare  func(t *testing.T, folder string)
+		launch   func() error
+		code     agent.Code
+		reason   string
+		launches int32
+	}{
+		{"アプリがない", status, nil, func() error { return agentsocket.Open("/none/aigaki.app") }, agent.AppStartFailed, "/none/aigaki.app", 1},
+		{"起動してすぐに終わる", status, nil, stopsAtOnce, agent.AppStartFailed, "300ms", 1},
+		{"ソケットにつなぐ権限がない", status, blocked, stopsAtOnce, agent.ConnectBlocked, "permission denied", 0},
+		{"一覧にない操作", agent.Request{Operation: "document.none"}, nil, stopsAtOnce, agent.InvalidOperation, "app.status", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			folder := shortFolder(t)
+			if c.prepare != nil {
+				c.prepare(t, folder)
+			}
+			var launches atomic.Int32
+			client := agentsocket.Client{Folder: folder, Timeout: 300 * time.Millisecond, Launch: func() error {
+				launches.Add(1)
+				return c.launch()
+			}}
+			response := client.Call(c.request)
+			text, err := json.Marshal(response)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.Error != c.code || response.Executed == nil || *response.Executed || !strings.Contains(response.Reason, c.reason) {
+				t.Errorf("応答 = %s, want %s、未実行、「%s」を含む理由", text, c.code, c.reason)
+			}
+			if got := launches.Load(); got != c.launches {
+				t.Errorf("起動の回数 = %d, want %d", got, c.launches)
+			}
+		})
+	}
+}
+
+func TestRequestIsNotResentAfterTheConnectionIsLost(t *testing.T) {
+	folder := shortFolder(t)
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", filepath.Join(folder, "app.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var received atomic.Int32
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			var request agent.Request
+			if json.NewDecoder(connection).Decode(&request) == nil {
+				received.Add(1)
+			}
+			connection.Close()
+		}
+	}()
+	client := agentsocket.Client{Folder: folder, Timeout: time.Second, Launch: func() error { return errors.New("起動しない") }}
+	response := client.Call(status)
+	listener.Close()
+	if response.Error != agent.ResultUnknown || response.Executed != nil {
+		t.Errorf("応答 = %+v, want 結果が分からない", response)
+	}
+	if got := received.Load(); got != 1 {
+		t.Errorf("届いた依頼 = %d 件, want 1", got)
+	}
+}

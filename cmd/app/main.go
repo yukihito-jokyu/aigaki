@@ -4,8 +4,11 @@ import (
 	"log"
 
 	"aigaki/frontend"
+	"aigaki/internal/adapter/agent"
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/agentsocket"
+	"aigaki/internal/infrastructure/appfolder"
 	"aigaki/internal/infrastructure/wails"
 	"aigaki/internal/usecase/session"
 )
@@ -16,6 +19,13 @@ func main() {
 	if _, err := files.Open(untitled(), 0); err != nil {
 		log.Fatal(err)
 	}
+	folder, err := appfolder.Path()
+	if err != nil {
+		log.Fatal(err)
+	}
+	go func() {
+		log.Print("AI の依頼を受け付けられません: ", agentsocket.Serve(folder, new(agent.App).Do))
+	}()
 	if err := app.Run(screen.NewDocuments(files)); err != nil {
 		log.Fatal(err)
 	}

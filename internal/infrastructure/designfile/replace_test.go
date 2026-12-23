@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -548,5 +549,41 @@ func TestBrokenManifestIsNotOverwritten(t *testing.T) {
 			}
 			alone(t, path)
 		})
+	}
+}
+
+func TestOnlyTheSocketIsRemoved(t *testing.T) {
+	folder, err := os.MkdirTemp("/tmp", "aigaki")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(folder) })
+	path := func(name string) string { return filepath.Join(folder, name) }
+	for _, name := range []string{"app.sock", "app.sock2"} {
+		listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path(name), Net: "unix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		listener.SetUnlinkOnClose(false)
+		listener.Close()
+	}
+	if err := errors.Join(os.WriteFile(path("file"), []byte("中身"), 0o600), os.Mkdir(path("folder"), 0o700), os.Symlink("app.sock2", path("link"))); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"app.sock", "file", "folder", "link", "ない"} {
+		if err := designfile.RemoveSocket(path(name)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	for _, entry := range entries {
+		left = append(left, entry.Name())
+	}
+	if want := []string{"app.sock2", "file", "folder", "link"}; !slices.Equal(left, want) {
+		t.Errorf("残ったもの = %q, want %q", left, want)
 	}
 }
