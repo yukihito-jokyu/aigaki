@@ -318,6 +318,8 @@ var breakages = []breakage{
 	{"置き先のないファイルを入れられなければ、フォルダも作らない", catalog, "			if _, err := tx.Exec(\"UPDATE files SET folder = ? WHERE id = ?\", d.ID, id); err != nil {\n				return err\n			}\n		}\n		return nil\n	})\n", "			_ = id\n		}\n		return nil\n	})\n", "TestFolderIsNotLeftWhenStraysCannotBePlaced"},
 	{"開いているファイルをもう一度選んでも、編集を続けられる", managing, "	if open, err := w.session.Get(id); err == nil {\n		return open, nil\n	}\n", "", "TestOpeningKeepsTheEditedFileUntilTheOtherOpens"},
 	{"前のファイルを保存できなければ、失敗を返す", browsing, "			if err := d.workspace.CloseFile(id); err != nil {\n				return err\n			}\n", "			d.workspace.CloseFile(id)\n", "TestOpeningKeepsTheEditedFileUntilTheOtherOpens"},
+	{"開いているファイルに名前が入れば、保存できなくても、名前の変更を失敗にしない", browsing, "notOpen == nil", "notOpen != nil", "TestRenamingFailsOnlyWhenTheNameIsNotTaken"},
+	{"開いているファイルに名前が入らなければ、名前の変更の失敗を返す", browsing, " && file.Document.Name() == name", " && file.Document.ID() == id", "TestRenamingFailsOnlyWhenTheNameIsNotTaken"},
 	{"新しいファイルを開いたら、前のファイルを閉じる", browsing, "id != kept", "id == \"\"", "TestOpeningKeepsTheEditedFileUntilTheOtherOpens"},
 	{"一覧の見た目のために、ファイルを開かない", browsing, "d.workspace.ReadFile(id)", "d.workspace.OpenFile(id)", "TestFilesAreReadWithoutOpening"},
 	{"索引にない本体とも、識別子の重なりを確かめる", managing, "	return w.storage.HasBody(id)\n", "	return false, nil\n", "TestImportedDuplicateBecomesAnotherFile"},

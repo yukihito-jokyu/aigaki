@@ -75,7 +75,11 @@ func (d *Documents) CreateFile(folder workspace.FolderID, name string) (document
 }
 
 func (d *Documents) RenameFile(id document.FileID, name string) error {
-	return d.workspace.RenameFile(id, name)
+	err := d.workspace.RenameFile(id, name)
+	if file, notOpen := d.session.Get(id); notOpen == nil && file.Document.Name() == name {
+		return nil
+	}
+	return err
 }
 
 func (d *Documents) MoveFile(id document.FileID, to workspace.FolderID) error {
