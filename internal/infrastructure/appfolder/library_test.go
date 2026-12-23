@@ -120,3 +120,20 @@ func TestFilesAreReadWithoutOpening(t *testing.T) {
 		t.Errorf("編集中のファイルを読んだ名前 = %q", name)
 	}
 }
+
+func TestRenamingFailsOnlyWhenTheNameIsNotTaken(t *testing.T) {
+	full := &failing{}
+	a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { full.Folder = f; return full })
+	signup, _ := a.folders(t)
+	id := must[document.FileID](t)(a.CreateFile(signup, "元"))
+	documents := a.screen()
+
+	full.err = syscall.ENOSPC
+	refuses(t, "開いていないファイルの、保存できない名前の変更", documents.RenameFile(id, "後"), syscall.ENOSPC)
+	a.open(t, id)
+	check(t, documents.RenameFile(id, "後"))
+	if now := documents.Saves().Files[0]; now.Document.Name != "後" || now.State != "failed" || now.Alert == 0 {
+		t.Errorf("開いているファイルの名前を変えて保存できなかった状態 = %+v, want 名前が変わり、保存失敗を知らせる", now)
+	}
+	refuses(t, "空白だけの名前", documents.RenameFile(id, " "), workspace.ErrName)
+}
