@@ -50,6 +50,16 @@ button {
   font-weight: 700;
 }
 
+.save-failed {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 .back {
   width: 32px;
   height: 32px;
@@ -373,6 +383,44 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.modal .last-saved {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 24px;
+  background: var(--bg-soft);
+}
+
+.last-saved span {
+  color: var(--ink-soft);
+}
+
+.quit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 12.8px;
+  line-height: 16.64px;
+}
+
+.quit button {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+
+.modal .quit p {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .button {

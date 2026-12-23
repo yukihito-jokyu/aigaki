@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lostByQuitting, nextFailure, type Save, saveLabel } from "./saves.ts";
+import { failureReason, failureToShow, lastSaved, lostByQuitting, type Save, saveLabel } from "./saves.ts";
 
 const save = (changed: Partial<Save>): Save => ({
   document: { id: "a", name: "注文画面" },
@@ -8,7 +8,9 @@ const save = (changed: Partial<Save>): Save => ({
   saved: 43,
   state: "idle",
   alert: 0,
-  quit: 0,
+  reason: "",
+  savedAt: 0,
+  stoppedQuit: false,
   ...changed,
 });
 
@@ -27,19 +29,39 @@ test("文書か保存の状態のどちらかが古いままでも、保存済�
 
 test("知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ", () => {
   const files = [save({}), save({ state: "failed", alert: 9 }), save({ state: "failed", alert: 5 })];
-  assert.equal(nextFailure(files, 0)?.alert, 5);
-  assert.equal(nextFailure(files, 5)?.alert, 9);
-  assert.equal(nextFailure(files, 9), undefined);
+  assert.equal(failureToShow(files, 0)?.alert, 5);
+  assert.equal(failureToShow(files, 5)?.alert, 9);
+  assert.equal(failureToShow(files, 9), undefined);
 });
 
-test("保存せずに終了は、終了を選んで失敗したときだけ、失うファイルをすべて挙げて出す", () => {
-  const lost = (failure: Save, returned: number) => {
-    const files = [save({}), failure, save({ state: "failed", alert: 4 }), save({ state: "saving", alert: 3 })];
-    return lostByQuitting(files, failure, returned).map(({ alert }) => alert);
-  };
-  assert.deepEqual(lost(save({ state: "failed", alert: 9 }), 0), []);
-  assert.deepEqual(lost(save({ state: "failed", alert: 9, quit: 7 }), 0), [9, 4, 3]);
-  assert.deepEqual(lost(save({ state: "failed", alert: 9, quit: 7 }), 5), [9, 4, 3]);
-  assert.deepEqual(lost(save({ state: "failed", alert: 12, quit: 7 }), 9), []);
-  assert.deepEqual(lost(save({ state: "failed", alert: 15, quit: 13 }), 9), [15, 4, 3]);
+test("保存失敗を押すと、見た後の失敗でも、そのファイルを知らせる", () => {
+  const named = (id: string, alert: number) => save({ document: { id, name: id }, alert });
+  const files = [named("保存済み", 0), named("古い", 5), named("新しい", 9)];
+  assert.equal(failureToShow(files, 9, "古い")?.alert, 5);
+  assert.equal(failureToShow(files, 0, "新しい")?.alert, 9);
+  assert.equal(failureToShow(files, 5, "保存済み")?.alert, 9);
+  assert.equal(failureToShow(files, 9, "保存済み"), undefined);
+});
+
+test("保存できない理由は、見分けられたものだけを書く", () => {
+  assert.equal(failureReason(save({ reason: "space" })), "Macの空き容量が足りません。");
+  assert.equal(failureReason(save({ reason: "permission" })), "保存先を使う権限がありません。");
+  assert.equal(failureReason(save({ reason: "unknown" })), "原因を特定できませんでした。");
+});
+
+test("最後に保存できた日時は、今日なら日付を書かず、別の年なら年も書く", () => {
+  const now = new Date(2026, 0, 2, 9, 0);
+  const at = (...date: [number, number, number, number, number]) =>
+    lastSaved(save({ savedAt: new Date(...date).getTime() }), now);
+  assert.equal(at(2026, 0, 2, 8, 5), "今日 8:05");
+  assert.equal(at(2026, 0, 1, 23, 59), "1月1日 23:59");
+  assert.equal(at(2025, 11, 18, 14, 32), "2025年12月18日 14:32");
+  assert.equal(lastSaved(save({}), now), "確かめられません");
+});
+
+test("保存せずに終了は、終了を止めた失敗があるときだけ、失うファイルをすべて挙げて出す", () => {
+  const files = [save({}), save({ state: "failed", alert: 9 }), save({ state: "saving", alert: 3 })];
+  const lost = (...more: Save[]) => lostByQuitting([...files, ...more]).map(({ alert }) => alert);
+  assert.deepEqual(lost(), []);
+  assert.deepEqual(lost(save({ state: "failed", alert: 4, stoppedQuit: true })), [9, 3, 4]);
 });

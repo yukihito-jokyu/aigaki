@@ -2,6 +2,7 @@ package appfolder_test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -29,10 +30,15 @@ func (a autosaved) shown(t *testing.T, id document.FileID) screen.Save {
 	return files[i]
 }
 
+func (a autosaved) keepEditing(t *testing.T) {
+	t.Helper()
+	within(t, "編集に戻る処理", a.screen().KeepEditing)
+}
+
 func TestOnlyQuittingMarksTheFailure(t *testing.T) {
 	a := startSaving(t, t.TempDir())
 	id := a.imported(t, outsideID)
-	failOtherwise := func(when string, want int) (last screen.Save) {
+	failOtherwise := func(when string, want bool) {
 		t.Helper()
 		for _, other := range []struct {
 			name string
@@ -53,51 +59,93 @@ func TestOnlyQuittingMarksTheFailure(t *testing.T) {
 			{"閉じる処理", func() { refuses(t, "閉じる処理", a.CloseFile(id), syscall.ENOSPC) }},
 		} {
 			other.fail()
-			if last = a.shown(t, id); last.State != "failed" || last.Quit != want {
-				t.Errorf("%s、%sに失敗した状態 = %+v, want 終了の番号が %d", when, other.name, last, want)
+			if save := a.shown(t, id); save.State != "failed" || save.StoppedQuit != want {
+				t.Errorf("%s、%sに失敗した状態 = %+v, want 終了を止めた印が %t", when, other.name, save, want)
 			}
 		}
-		return last
 	}
-	quit := func(when string, after int) screen.Save {
+	quit := func(when string) {
 		t.Helper()
+		before := a.shown(t, id).Alert
 		if a.SaveAll() {
 			t.Fatalf("%s、保存できないのに終了できると答えた", when)
 		}
-		save := a.shown(t, id)
-		if save.Quit <= after || save.Alert <= save.Quit {
-			t.Errorf("%s、終了に失敗した状態 = %+v, want %d < 終了の番号 < 知らせる番号", when, save, after)
+		if save := a.shown(t, id); !save.StoppedQuit || save.Alert <= before {
+			t.Errorf("%s、終了に失敗した状態 = %+v, want 終了を止めた印があり、%d より新しい番号で知らせる", when, save, before)
 		}
-		return save
 	}
 
 	a.writing.intercept(noSpace)
-	last := failOtherwise("終了を選ぶ前", 0)
-	first := quit("初めて終了を選んだとき", last.Alert)
-	last = failOtherwise("終了を選んだ後", first.Quit)
-	quit("もう一度終了を選んだとき", last.Alert)
+	failOtherwise("終了を選ぶ前", false)
+	quit("初めて終了を選んだとき")
+	failOtherwise("終了を選んだ後", true)
+
+	_, before := a.session.Saves()
+	a.keepEditing(t)
+	if _, after := a.session.Saves(); a.shown(t, id).StoppedQuit || after <= before {
+		t.Errorf("編集に戻った後の状態 = %+v, 通し番号 %d の後に %d", a.shown(t, id), before, after)
+	}
+	failOtherwise("編集に戻った後", false)
+	quit("もう一度終了を選んだとき")
 
 	a.writing.intercept(nil)
 	check(t, a.Save(id))
-	if save := a.shown(t, id); save.Quit != 0 {
+	if save := a.shown(t, id); save.StoppedQuit {
 		t.Errorf("保存できた後の状態 = %+v", save)
 	}
 	a.writing.intercept(noSpace)
-	failOtherwise("保存できた後", 0)
+	failOtherwise("保存できた後", false)
 }
 
-func TestQuittingMarksEveryFileBeforeReporting(t *testing.T) {
+func TestChangeMadeWhileQuittingAlsoStopsIt(t *testing.T) {
 	a := startSaving(t, t.TempDir())
-	ids := []document.FileID{a.imported(t, outsideID), a.imported(t, quitOtherID)}
+	id, other := a.imported(t, outsideID), a.imported(t, quitOtherID)
+	a.edit(t, other, "保存できた編集")
+	last := a.until(t, other, "保存済み", saved)
 	a.writing.intercept(noSpace)
-	for _, id := range ids {
-		a.edit(t, id, "失敗する編集")
-		a.until(t, id, "保存失敗", failed)
+	a.edit(t, id, "終了の前の編集")
+	a.until(t, id, "保存失敗", failed)
+	a.writing.intercept(func(version session.Snapshot) error {
+		if version.Document.ID() == other {
+			return syscall.ENOSPC
+		}
+		must[session.Snapshot](t)(a.session.Undo(other, last.Revision))
+		return nil
+	})
+	if a.SaveAll() {
+		t.Fatal("終了の途中に取り消した変更を保存できないのに、終了できると答えた")
 	}
-	a.SaveAll()
-	first, second := a.shown(t, ids[0]), a.shown(t, ids[1])
-	if max(first.Quit, second.Quit) >= min(first.Alert, second.Alert) {
-		t.Errorf("1 つ目の失敗を知らせた後に、終了の番号を付けた: %+v %+v", first, second)
+	if save := a.shown(t, other); !save.StoppedQuit {
+		t.Errorf("終了の途中に取り消したファイルの状態 = %+v, want 終了を止めた印", save)
+	}
+}
+
+func TestFailureStopsQuittingOnlyOnceItIsKnown(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		t.Run(fmt.Sprintf("途中で編集に戻る=%t", keep), func(t *testing.T) {
+			a := startSaving(t, t.TempDir())
+			ids := []document.FileID{a.imported(t, outsideID), a.imported(t, quitOtherID)}
+			a.writing.intercept(noSpace)
+			for _, id := range ids {
+				a.edit(t, id, "失敗する編集")
+				a.until(t, id, "保存失敗", failed)
+			}
+			a.writing.intercept(func(version session.Snapshot) error {
+				if save := a.shown(t, version.Document.ID()); save.StoppedQuit {
+					t.Errorf("再保存の失敗が決まる前の状態 = %+v", save)
+				}
+				if keep && version.Document.ID() == ids[0] {
+					a.keepEditing(t)
+				}
+				return syscall.ENOSPC
+			})
+			a.SaveAll()
+			for _, id := range ids {
+				if save := a.shown(t, id); save.StoppedQuit == keep {
+					t.Errorf("再保存が失敗した後の状態 = %+v, want 終了を止めた印が %t", save, !keep)
+				}
+			}
+		})
 	}
 }
 

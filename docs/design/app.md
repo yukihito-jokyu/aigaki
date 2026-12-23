@@ -64,7 +64,7 @@ sequenceDiagram
 | `internal/usecase` | 標準ライブラリ、`domain` |
 | `internal/adapter` | 標準ライブラリ、`domain`、`usecase` |
 | `internal/infrastructure` | 標準ライブラリ、外部のライブラリ、内側の 3 つの層 |
-| `cmd/app` | すべて |
+| `cmd/app`、`cmd/designctl` | すべて |
 
 | 決定 | 理由 |
 |---|---|

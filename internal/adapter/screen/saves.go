@@ -1,16 +1,24 @@
 package screen
 
-import "aigaki/internal/domain/document"
+import (
+	"errors"
+	"io/fs"
+	"syscall"
+
+	"aigaki/internal/domain/document"
+)
 
 const CommandChosen = "command:chosen"
 
 type Save struct {
-	Document Document `json:"document"`
-	Revision int      `json:"revision"`
-	Saved    int      `json:"saved"`
-	State    string   `json:"state"`
-	Alert    int      `json:"alert"`
-	Quit     int      `json:"quit"`
+	Document    Document `json:"document"`
+	Revision    int      `json:"revision"`
+	Saved       int      `json:"saved"`
+	State       string   `json:"state"`
+	Alert       int      `json:"alert"`
+	Reason      string   `json:"reason"`
+	SavedAt     int64    `json:"savedAt"`
+	StoppedQuit bool     `json:"stoppedQuit"`
 }
 
 type Saves struct {
@@ -22,9 +30,33 @@ func (d *Documents) Saves() Saves {
 	files, sequence := d.session.Saves()
 	saves := Saves{Sequence: sequence}
 	for _, file := range files {
-		saves.Files = append(saves.Files, Save{Document{file.Document.ID(), file.Document.Name()}, file.Revision, file.Saved, string(file.State), file.Alert, file.Quit})
+		save := Save{
+			Document:    Document{file.Document.ID(), file.Document.Name()},
+			Revision:    file.Revision,
+			Saved:       file.Saved,
+			State:       string(file.State),
+			Alert:       file.Alert,
+			StoppedQuit: file.StoppedQuit,
+		}
+		if file.Failure != nil {
+			save.Reason = reason(file.Failure)
+			if at := d.workspace.SavedAt(file.Document.ID()); !at.IsZero() {
+				save.SavedAt = at.UnixMilli()
+			}
+		}
+		saves.Files = append(saves.Files, save)
 	}
 	return saves
+}
+
+func reason(failure error) string {
+	switch {
+	case errors.Is(failure, syscall.ENOSPC):
+		return "space"
+	case errors.Is(failure, fs.ErrPermission):
+		return "permission"
+	}
+	return "unknown"
 }
 
 func (d *Documents) Save(id document.FileID) error {
@@ -37,6 +69,10 @@ func (d *Documents) SaveAs(id document.FileID, name string) (document.FileID, er
 		return "", err
 	}
 	return copied.Document.ID(), nil
+}
+
+func (d *Documents) KeepEditing() {
+	d.session.KeepEditing()
 }
 
 func (d *Documents) Discard(ids []document.FileID) {

@@ -4,7 +4,9 @@ export type Save = {
   saved: number;
   state: string;
   alert: number;
-  quit: number;
+  reason: string;
+  savedAt: number;
+  stoppedQuit: boolean;
 };
 
 export function saveLabel({ state, saved, revision }: Save, shown: number): string {
@@ -13,10 +15,33 @@ export function saveLabel({ state, saved, revision }: Save, shown: number): stri
   return saved === revision && saved === shown ? "保存済み" : "未保存";
 }
 
-export function nextFailure(files: Save[], seen: number): Save | undefined {
-  return files.filter(({ alert }) => alert > seen).sort((a, b) => a.alert - b.alert)[0];
+export function failureToShow(files: Save[], seen: number, chosen?: string): Save | undefined {
+  return (
+    files.find(({ document, alert }) => document.id === chosen && alert > 0) ??
+    files.filter(({ alert }) => alert > seen).sort((a, b) => a.alert - b.alert)[0]
+  );
 }
 
-export function lostByQuitting(files: Save[], { quit }: Save, returned: number): Save[] {
-  return quit > returned ? files.filter(({ alert }) => alert > 0) : [];
+const reasons: Record<string, string> = {
+  space: "Macの空き容量が足りません。",
+  permission: "保存先を使う権限がありません。",
+};
+
+export function failureReason({ reason }: Save): string {
+  return reasons[reason] ?? "原因を特定できませんでした。";
+}
+
+export function lastSaved({ savedAt }: Save, now: Date): string {
+  if (!savedAt) return "確かめられません";
+  const at = new Date(savedAt);
+  const year = at.getFullYear() === now.getFullYear() ? undefined : "numeric";
+  const day =
+    at.toDateString() === now.toDateString()
+      ? "今日"
+      : at.toLocaleDateString("ja-JP", { year, month: "long", day: "numeric" });
+  return `${day} ${at.toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" })}`;
+}
+
+export function lostByQuitting(files: Save[]): Save[] {
+  return files.some(({ stoppedQuit }) => stoppedQuit) ? files.filter(({ alert }) => alert > 0) : [];
 }

@@ -31,6 +31,7 @@ export const onCommand = (run: (command: string) => void) => Events.On(CommandCh
 export const {
   Save: save,
   SaveAs: saveAs,
+  KeepEditing: keepEditing,
   Undo: undo,
   Redo: redo,
   CreateProject: createProject,
