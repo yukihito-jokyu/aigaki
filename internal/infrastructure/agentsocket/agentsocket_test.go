@@ -214,7 +214,7 @@ func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
 			if response.Error != c.code || response.Executed == nil || *response.Executed || !strings.Contains(response.Reason, c.reason) {
 				t.Errorf("応答 = %s, want %s、未実行、「%s」を含む理由", text, c.code, c.reason)
 			}
-			for _, guide := range []string{"人がアプリを開いてから", "Codex の既定の設定では、アプリを開いても、コマンドラインからはつながりません。MCP でつなぐと"} {
+			for _, guide := range []string{"人がアプリを開いてから", "Codex のコマンドラインからは、既定の設定では、アプリを開いてもつながりません。代わりに MCP でつないでください。"} {
 				if got, want := strings.Contains(response.Reason, guide), c.code != agent.InvalidOperation; got != want {
 					t.Errorf("応答 = %s, 「%s」を含む = %v, want %v", text, guide, got, want)
 				}

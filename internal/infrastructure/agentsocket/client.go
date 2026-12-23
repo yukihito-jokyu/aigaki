@@ -14,7 +14,7 @@ import (
 	"aigaki/internal/adapter/agent"
 )
 
-const howToStart = "アプリが動いていなければ、人がアプリを開いてから、もう一度依頼してください。Codex の既定の設定では、アプリを開いても、コマンドラインからはつながりません。MCP でつなぐと、アプリを自動で起動してつながります。"
+const howToStart = "アプリが動いていなければ、人がアプリを開いてから、もう一度依頼してください。Codex のコマンドラインからは、既定の設定では、アプリを開いてもつながりません。代わりに MCP でつないでください。"
 
 type Client struct {
 	Folder  string
