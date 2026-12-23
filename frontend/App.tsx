@@ -32,7 +32,8 @@ export function App() {
   );
 
   return (
-    <>
+    <div className="window">
+      <div className="titlebar" />
       {screen.name === "files" ? (
         <FilesScreen onOpen={edit} />
       ) : (
@@ -74,6 +75,6 @@ export function App() {
           />
         )
       )}
-    </>
+    </div>
   );
 }

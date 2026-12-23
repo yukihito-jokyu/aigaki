@@ -22,7 +22,7 @@ func (d *Documents) Saves() Saves {
 	files, sequence := d.session.Saves()
 	saves := Saves{Sequence: sequence}
 	for _, file := range files {
-		saves.Files = append(saves.Files, Save{shown(file.Snapshot).Document, file.Revision, file.Saved, string(file.State), file.Alert, file.Quit})
+		saves.Files = append(saves.Files, Save{Document{file.Document.ID(), file.Document.Name()}, file.Revision, file.Saved, string(file.State), file.Alert, file.Quit})
 	}
 	return saves
 }

@@ -1,0 +1,115 @@
+import type { Snapshot } from "../render/document.ts";
+import { createPainter, type Engine } from "../render/painter.ts";
+import { createScreen } from "../render/webgl.ts";
+import { createViewer } from "./viewer.ts";
+
+type Handlers = { onZoom: (zoom: number) => void; onFailure: (failed: boolean) => void };
+
+type PinchEvent = UIEvent & { scale: number; clientX: number; clientY: number };
+
+export type Stage = ReturnType<typeof openStage>;
+
+export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure }: Handlers) {
+  const { CK } = engine;
+  const canvas = document.createElement("canvas");
+  host.prepend(canvas);
+  const paper = CK.parseColorString(getComputedStyle(host).getPropertyValue("--bg-soft").trim());
+  const painter = createPainter(engine);
+  const screen = createScreen(CK, canvas);
+  const closing = new AbortController();
+  let frame = 0;
+  let lost = false;
+
+  const draw = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (lost) return;
+    const view = viewer.view();
+    if (!view) return;
+    const density = devicePixelRatio;
+    const pixels = {
+      width: Math.round(host.clientWidth * density),
+      height: Math.round(host.clientHeight * density),
+    };
+    if (pixels.width === 0 || pixels.height === 0) return;
+    const drawn = screen.draw(pixels, (surface) => painter.draw(surface, paper, view, view.zoom * density, pixels));
+    onFailure(!drawn);
+  };
+  const redraw = () => {
+    frame ||= requestAnimationFrame(draw);
+  };
+
+  const viewer = createViewer(localStorage, painter.show, (view) => {
+    onZoom(view.zoom);
+    redraw();
+  });
+
+  const on = <E extends Event>(target: EventTarget, type: string, handle: (event: E) => void) =>
+    target.addEventListener(type, (event) => handle(event as E), { passive: false, signal: closing.signal });
+
+  on<WheelEvent>(canvas, "wheel", (event) => {
+    event.preventDefault();
+    viewer.pan(event.deltaX, event.deltaY);
+  });
+  let pinched = 1;
+  on(canvas, "gesturestart", (event) => {
+    event.preventDefault();
+    pinched = 1;
+  });
+  on<PinchEvent>(canvas, "gesturechange", (event) => {
+    event.preventDefault();
+    const { left, top } = canvas.getBoundingClientRect();
+    viewer.zoomBy(event.scale / pinched, { x: event.clientX - left, y: event.clientY - top });
+    pinched = event.scale;
+  });
+  on(canvas, "webglcontextlost", (event) => {
+    event.preventDefault();
+    lost = true;
+    screen.release();
+    onFailure(true);
+  });
+  on(canvas, "webglcontextrestored", () => {
+    lost = false;
+    screen.release();
+    redraw();
+  });
+  // WebKit は、参照が残っていない MediaQueryList の change を送らない。
+  let density: MediaQueryList;
+  const followDensity = () => {
+    density = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    density.addEventListener("change", densityChanged, { once: true });
+  };
+  const densityChanged = () => {
+    followDensity();
+    redraw();
+  };
+  followDensity();
+
+  const observer = new ResizeObserver(() => {
+    viewer.resize({ width: host.clientWidth, height: host.clientHeight });
+    draw();
+  });
+  observer.observe(host);
+
+  return {
+    show(snapshot: Snapshot) {
+      try {
+        viewer.show(snapshot);
+        redraw();
+      } catch {
+        onFailure(true);
+      }
+    },
+    actualSize: viewer.actualSize,
+    fit: viewer.fit,
+    close() {
+      closing.abort();
+      density.removeEventListener("change", densityChanged);
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      painter.delete();
+      screen.release();
+      canvas.remove();
+    },
+  };
+}
