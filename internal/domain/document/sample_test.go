@@ -23,6 +23,7 @@ func sample() document.Contents {
 	brand := document.FromVariable[document.Color]("brand")
 	list, detail, card, photo, open, home := frame("一覧"), frame("詳細"), frame("カード"), rectangle("写真"), rectangle("開く"), rectangle("戻る")
 	card.Content = document.Group{}
+	photo.Click = document.CloseOverlay{Transition: document.Transition{Effect: document.Fade}}
 	photo.Content = document.Image{Asset: "photo"}
 	open.Click = goTo("detail")
 	open.Content = document.Rectangle{Fill: &brand, CornerRadius: document.FromVariable[float64]("radius")}
