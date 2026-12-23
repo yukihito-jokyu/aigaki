@@ -152,6 +152,7 @@ var breakages = []breakage{
 	{"全体表示は 100% より大きくしない", view, "    1,\n    Math.max(1, size.width", "    8,\n    Math.max(1, size.width", "小さい内容と空のページは、100% より大きくせずに中央に置く"},
 	{"倍率と位置を文書に書き込まない", viewer, "    remember(storage, shown.fileId, shown.page.id, view);\n", "    Object.assign(shown.page, { view });\n    remember(storage, shown.fileId, shown.page.id, view);\n", "倍率と位置を変えても、文書と変更番号は変わらない"},
 	{"倍率と位置を記録する", viewer, "    remember(storage, shown.fileId, shown.page.id, view);\n", "", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
+	{"記録に失敗しても、描き直しを止めない", remembered, "  try {\n    storage.setItem(keyOf(fileId, pageId), JSON.stringify(view));\n  } catch {}\n", "  storage.setItem(keyOf(fileId, pageId), JSON.stringify(view));\n", "倍率と位置を記録できなくても、動かした画面を描き直す"},
 	{"記録をページごとに分ける", remembered, "JSON.stringify([fileId, pageId])", "JSON.stringify([fileId])", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
 	{"記録をファイルごとに分ける", remembered, "JSON.stringify([fileId, pageId])", "JSON.stringify([pageId])", "開き直すと、ファイルとページごとの倍率と位置に戻る"},
 	{"ページが変わると、そのページの記録に切り替える", viewer, "      if (page?.id !== shown?.page.id) view = undefined;\n", "", "表示するページが変わると、そのページの倍率と位置に切り替わる"},

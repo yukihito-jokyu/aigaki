@@ -11,5 +11,7 @@ export function recall(storage: Storage, fileId: string, pageId: string): View |
 }
 
 export function remember(storage: Storage, fileId: string, pageId: string, view: View) {
-  storage.setItem(keyOf(fileId, pageId), JSON.stringify(view));
+  try {
+    storage.setItem(keyOf(fileId, pageId), JSON.stringify(view));
+  } catch {}
 }

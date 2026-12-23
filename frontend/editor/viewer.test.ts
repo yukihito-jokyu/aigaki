@@ -166,6 +166,25 @@ test("表示するページが変わると、そのページの倍率と位置�
   assert.deepEqual(viewer.view(), first);
 });
 
+test("倍率と位置を記録できなくても、動かした画面を描き直す", () => {
+  const full = {
+    ...memory(),
+    setItem: () => {
+      throw new DOMException("", "QuotaExceededError");
+    },
+  };
+  const drawn: View[] = [];
+  const viewer = createViewer(full, (view) => drawn.push(view));
+  viewer.resize(SIZE);
+  viewer.show(file("a", ["page"]));
+  const before = viewer.view()!;
+
+  viewer.pan(10, 0);
+
+  assert.equal(drawn.length, 2);
+  near(drawn[1], { ...before, x: before.x + 10 / before.zoom });
+});
+
 test("壊れた記録は使わず、全体を表示する", () => {
   const storage = memory();
   const viewer = open(storage, file("a", ["page"]));
