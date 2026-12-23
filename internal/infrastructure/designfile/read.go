@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"aigaki/internal/domain/document"
 	"aigaki/internal/usecase/session"
@@ -43,6 +44,33 @@ func ReadImage(path string, id document.AssetID, kind document.AssetType) ([]byt
 		return nil, err
 	}
 	return a.content(imageName(id, kind))
+}
+
+type Summary struct {
+	ID       document.FileID
+	Name     string
+	Revision int
+	SavedAt  time.Time
+}
+
+func Summarize(path string) (Summary, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Summary{}, err
+	}
+	defer f.Close()
+	a, err := open(f)
+	if err != nil {
+		return Summary{}, err
+	}
+	if err := a.checkSizes(); err != nil {
+		return Summary{}, err
+	}
+	var settings documentJSON
+	if err := a.decode(documentName, &settings); err != nil {
+		return Summary{}, err
+	}
+	return Summary{a.manifest.FileID, settings.Name, a.manifest.Revision, a.manifest.SavedAt.UTC()}, nil
 }
 
 type archive struct {

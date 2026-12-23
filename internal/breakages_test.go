@@ -86,7 +86,7 @@ var breakages = []breakage{
 	{"編集せずに閉じても、開き直すと別の番号になる", files, "closing.Revision + 1", "closing.Revision", "TestReplacedFileOpensWithAnotherRevision"},
 	{"閉じたファイルの番号は、ほかのファイルに響かない", files, "	s.unissued[id] = closing.Revision + 1\n", "	s.unissued[\"b\"] = closing.Revision + 1\n", "TestClosingOneFileLeavesOtherRevisionsAlone"},
 	{"閉じる前の通知が後から届いても、古い文書を返さない", files, "max(revision, s.unissued[doc.ID()])", "revision", "TestNotificationFromBeforeClosingFindsNoOlderDocument"},
-	{"壊れた文書は開かない", files, "	if err != nil {\n		return Snapshot{}, err\n	}\n	s.mu.Lock()\n	defer s.mu.Unlock()\n	if _, err := s.find", "	_ = err\n	s.mu.Lock()\n	defer s.mu.Unlock()\n	if _, err := s.find", "TestBrokenDocumentIsNotOpened"},
+	{"壊れた文書は開かない", files, "document.New(contents)\n	if err != nil {\n		return Snapshot{}, err\n	}\n", "document.New(contents)\n	_ = err\n", "TestBrokenDocumentIsNotOpened"},
 	{"通知の受け手は、文書を読んで変更できる", files, "	s.mu.Unlock()\n	defer s.mu.Lock()\n	s.notify(change)", "	s.notify(change)", "TestNotifiedCodeCanReadAndChangeFiles"},
 	{"同時に変更しても、番号の順に通知する", files, `	if s.delivering {
 		return
@@ -180,7 +180,8 @@ var breakages = []breakage{
 	{"書いた変更番号が違えば、本体を置き換えない", saving, "written.Revision != version.Revision", "false", "TestFileChangedBeforeTheCheckIsNotSaved"},
 	{"書いた中身が違えば、本体を置き換えない", saving, "!reflect.DeepEqual(", "false && !reflect.DeepEqual(", "TestFileChangedBeforeTheCheckIsNotSaved"},
 	{"前に書きかけた一時ファイルを、次の保存が消す", saving, "err := os.Remove(filepath.Join(folder, entry.Name()))", "err := error(nil)", "TestOnlyUnfinishedSavesAreRemoved"},
-	{"一時ファイルの名前に完全に合わないファイルは消さない", saving, "random.MatchString(suffix)", `suffix != ""`, "TestOnlyUnfinishedSavesAreRemoved"},
+	{"一時ファイルの名前に完全に合わないファイルは消さない", saving, "rest.MatchString(suffix)", `suffix != ""`, "TestOnlyUnfinishedSavesAreRemoved"},
+	{"フォルダの片付けも、一時ファイルの名前に完全に合わないファイルは消さない", saving, `tmp-[0-9a-f]{16}$` + "`)", "tmp-`)", "TestOnlyUnfinishedSavesAreRemoved"},
 	{"一時ファイルと同じ形の名前でも、フォルダとリンクは消さない", saving, " && entry.Type().IsRegular()", "", "TestOnlyUnfinishedSavesAreRemoved"},
 	{"名前が上限まで長い本体も保存できる", saving, "fmt.Sprintf(\".aigaki-%x.tmp-\", name[:16])", "\".aigaki-\"+filepath.Base(path)+\".tmp-\"+string(name[:0])", "TestLongNamesCanBeSaved"},
 	{"名前の大文字と小文字だけが違う本体の一時ファイルを消さない", saving, "[]byte(filepath.Base(path))", "[]byte(strings.ToLower(filepath.Base(path)))", "TestSimilarNamesDoNotLoseFiles"},
