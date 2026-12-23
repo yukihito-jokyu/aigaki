@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"aigaki/internal/document"
-	"aigaki/internal/session"
+	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/session"
 )
 
 func rename(name string) func(document.Document) (document.Document, error) {
