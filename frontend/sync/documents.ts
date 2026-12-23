@@ -1,6 +1,7 @@
 import { Events } from "@wailsio/runtime";
 import { Documents, type Snapshot } from "../bindings/aigaki/internal/adapter/screen";
 import { DocumentChanged } from "../bindings/events";
+import type * as render from "../render/document.ts";
 import type { Source } from "./follow.ts";
 
 const subscribe: Source<unknown>["subscribe"] = (onChange) =>
@@ -12,7 +13,7 @@ export const allFiles: Source<Snapshot[]> = {
   revisionOf: (files, fileId) => files.find((file) => file.document.id === fileId)?.revision,
 };
 
-export const oneFile = (id: string): Source<Snapshot> => ({
+export const oneFile = (id: string): Source<render.Snapshot> => ({
   subscribe,
   load: () => Documents.Get(id),
   revisionOf: (file, fileId) => (fileId === file.document.id ? file.revision : undefined),
