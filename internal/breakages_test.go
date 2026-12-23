@@ -435,7 +435,7 @@ var breakages = []breakage{
 	{"同じ名前のファイルが複数あれば、選ばない", pointing, "	case 1:\n", "	default:\n", "TestUnresolvedTargetsChangeNothing"},
 	{"置き先のないファイルを、名前だけで選ばない", pointing, "names = append(names, project)", "if project != \"\" {\n			names = append(names, project)\n		}", "TestUnresolvedTargetsChangeNothing"},
 	{"ない識別子を断る", pointing, "	file, err := w.file(id)\n	return file.ID, err", "	return id, nil", "TestUnresolvedTargetsChangeNothing"},
-	{"開いているファイルがなければ断る", pointing, "return \"\", session.ErrNotOpen", "return \"\", nil", "TestUnresolvedTargetsChangeNothing"},
+	{"開いているファイルがなければ断る", pointing, "return \"\", session.ErrNotOpen", "_ = session.ErrNotOpen\n		return \"\", nil", "TestUnresolvedTargetsChangeNothing"},
 	{"対象が決まらなければ、次にすることを示す", agents, "howToPoint+askToOpen", "howToPoint", "TestUnresolvedTargetsChangeNothing"},
 	{"依頼の後に、対象を決め直さない", receiving, "json.NewEncoder(connection).Encode(do(request))", "do(request)\n		json.NewEncoder(connection).Encode(do(request))", "TestTargetStaysWhenAnotherFileIsOpened"},
 	{"前のファイルを閉じるまでは、前のファイルを現在のファイルとする", pointing, "open[0]", "open[len(open)-1]", "TestCurrentFileIsTheOneNotYetClosed"},
