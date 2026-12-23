@@ -108,7 +108,7 @@ func TestApplyAdvancesOnlyTheChangedFile(t *testing.T) {
 
 func TestFailuresChangeNothing(t *testing.T) {
 	s := start(t, "a")
-	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Apply("a", 0, rename("1"), create("back")))
 	must(t)(s.Apply("a", 1, rename("2")))
 	must(t)(s.Undo("a", 2))
 	before := s.state(t, "a")
@@ -120,7 +120,15 @@ func TestFailuresChangeNothing(t *testing.T) {
 		"3 件のうち 1 件の失敗": {func() (session.Snapshot, error) {
 			return s.Apply("a", 3, rename("途中"), document.DeleteElement{ID: "missing"}, create("new"))
 		}, document.ErrNotFound},
-		"古い番号の変更":    {func() (session.Snapshot, error) { return s.Apply("a", 2, rename("古い")) }, session.ErrRevisionConflict},
+		"古い番号の変更": {func() (session.Snapshot, error) { return s.Apply("a", 2, rename("古い")) }, session.ErrRevisionConflict},
+		"古い番号の作成": {func() (session.Snapshot, error) { return s.Apply("a", 2, create("new")) }, session.ErrRevisionConflict},
+		"古い番号の削除": {func() (session.Snapshot, error) { return s.Apply("a", 2, document.DeleteElement{ID: "shape"}) }, session.ErrRevisionConflict},
+		"古い番号の移動": {func() (session.Snapshot, error) {
+			return s.Apply("a", 2, document.MoveElement{ID: "shape", Parent: document.InPage("page"), Index: 0})
+		}, session.ErrRevisionConflict},
+		"古い番号の複製": {func() (session.Snapshot, error) {
+			return s.Apply("a", 2, document.DuplicateElement{ID: "shape", As: "copy"})
+		}, session.ErrRevisionConflict},
 		"先の番号の変更":    {func() (session.Snapshot, error) { return s.Apply("a", 4, rename("先")) }, session.ErrRevisionConflict},
 		"古い番号の取り消し":  {func() (session.Snapshot, error) { return s.Undo("a", 2) }, session.ErrRevisionConflict},
 		"古い番号のやり直し":  {func() (session.Snapshot, error) { return s.Redo("a", 2) }, session.ErrRevisionConflict},
