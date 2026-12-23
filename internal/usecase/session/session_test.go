@@ -394,18 +394,15 @@ func TestRevisionsStopWhereFilesCanStillBeOpened(t *testing.T) {
 	}
 	before := s.state(t, "a")
 
-	for range 2 {
-		for title, change := range map[string]func() (session.Snapshot, error){
-			"変更":   func() (session.Snapshot, error) { return s.Apply("a", last, rename("3")) },
-			"取り消し": func() (session.Snapshot, error) { return s.Undo("a", last) },
-			"やり直し": func() (session.Snapshot, error) { return s.Redo("a", last) },
-		} {
-			if _, err := change(); !errors.Is(err, session.ErrRevision) {
-				t.Errorf("最後の番号からの%s = %v", title, err)
-			}
-			if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
-				t.Errorf("失敗した%sの後 = %+v, want %+v", title, got, before)
-			}
+	change := func() (session.Snapshot, error) { return s.Apply("a", last, rename("3")) }
+	undo := func() (session.Snapshot, error) { return s.Undo("a", last) }
+	redo := func() (session.Snapshot, error) { return s.Redo("a", last) }
+	for i, attempt := range []func() (session.Snapshot, error){undo, undo, redo, redo, change, redo} {
+		if _, err := attempt(); !errors.Is(err, session.ErrRevision) {
+			t.Errorf("最後の番号からの %d 回目の試行 = %v", i+1, err)
+		}
+		if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
+			t.Errorf("%d 回目の失敗の後 = %+v, want %+v", i+1, got, before)
 		}
 	}
 	must(t)(s.Apply("a", last, rename("1")))
