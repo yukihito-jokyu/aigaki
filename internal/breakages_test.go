@@ -297,6 +297,8 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 		}
 	}
 	tests := findTests(t)
+	// go test の -timeout は、試験の中の go list -export が外部のパッケージをコンパイルする時間も数える。キャッシュが空でも超えないように、先に済ませる。
+	findChanges(t, "..")
 	for _, b := range breakages {
 		t.Run(b.behavior, func(t *testing.T) {
 			t.Parallel()
