@@ -316,6 +316,39 @@ func TestChangesMadeBeforeClosingAreRefusedAfterReopening(t *testing.T) {
 	}
 }
 
+func TestChangesMadeBeforeLeavingUnsavedAreRefusedAfterReopening(t *testing.T) {
+	for title, leave := range map[string]func(*session.Session) error{
+		"保存せずに終了": func(s *session.Session) error {
+			_, _, err := s.StartSave("a", true)
+			s.FinishSave("a", true, errors.ErrUnsupported)
+			s.Discard([]document.FileID{"a"})
+			return err
+		},
+		"別名で保存": func(s *session.Session) error {
+			_, err := s.Switch("a", 1, contents("b"), 0)
+			return err
+		},
+	} {
+		t.Run(title, func(t *testing.T) {
+			s := start(t, "a")
+			must(t)(s.Apply("a", 0, rename("保存していない編集")))
+			if err := leave(s.Session); err != nil {
+				t.Fatal(err)
+			}
+			opened := must(t)(s.Open(contents("a"), 0))
+			must(t)(s.Apply("a", opened.Revision, rename("開き直した後の編集")))
+			for old := range 2 {
+				if _, err := s.Apply("a", old, rename("古い変更")); !errors.Is(err, session.ErrRevisionConflict) {
+					t.Errorf("開き直す前の番号 %d の変更 = %v", old, err)
+				}
+			}
+			if got := must(t)(s.Get("a")); name(got) != "開き直した後の編集" {
+				t.Errorf("開き直した後の内容 = %q", name(got))
+			}
+		})
+	}
+}
+
 func TestReplacedFileOpensWithAnotherRevision(t *testing.T) {
 	s := start(t, "a")
 	saveAndClose(t, s.Session, "a")

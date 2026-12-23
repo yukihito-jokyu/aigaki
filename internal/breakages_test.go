@@ -105,6 +105,8 @@ var breakages = []breakage{
 	{"中身が変わらない変更では、履歴は動かない", files, "	if changed {\n", "	if !changed {\n		file.redo = nil\n	}\n	if changed {\n", "TestChangeWithoutEffectLeavesHistoryAlone"},
 	{"開いているファイルをもう一度開いても、履歴は消えない", files, "	if _, err := s.find(doc.ID()); err == nil {\n", "	if open, err := s.find(doc.ID()); err == nil {\n		open.undo, open.redo = nil, nil\n", "TestHistoryLastsUntilTheFileIsClosed"},
 	{"閉じる前の番号の変更は、開き直した後に通らない", files, "	s.unissued[id] = closing.Revision + 1\n", "", "TestChangesMadeBeforeClosingAreRefusedAfterReopening"},
+	{"保存せずに終了を選ぶ前の番号の変更は、開き直した後に通らない", files, "			s.close(id, file)\n", "			s.close(id, file)\n			delete(s.unissued, id)\n", "TestChangesMadeBeforeLeavingUnsavedAreRefusedAfterReopening"},
+	{"別名で保存する前の番号の変更は、元のファイルを開き直した後に通らない", files, "	s.close(from, closing)\n", "	s.close(from, closing)\n	delete(s.unissued, from)\n", "TestChangesMadeBeforeLeavingUnsavedAreRefusedAfterReopening"},
 	{"編集せずに閉じても、開き直すと別の番号になる", files, "closing.Revision + 1", "closing.Revision", "TestReplacedFileOpensWithAnotherRevision"},
 	{"閉じたファイルの番号は、ほかのファイルに響かない", files, "	s.unissued[id] = closing.Revision + 1\n", "	s.unissued[\"b\"] = closing.Revision + 1\n", "TestClosingOneFileLeavesOtherRevisionsAlone"},
 	{"閉じる前の通知が後から届いても、古い文書を返さない", files, "max(revision, s.unissued[doc.ID()])", "revision", "TestNotificationFromBeforeClosingFindsNoOlderDocument"},
