@@ -27,12 +27,14 @@ func TestSavingThroughALinkKeepsTheLink(t *testing.T) {
 	}
 	linkFolder := filepath.Dir(link)
 	t.Cleanup(func() { os.Chmod(linkFolder, 0o700) })
-	if err := os.Chmod(linkFolder, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	write(t, link, next, nil)
-	if to, err := os.Readlink(link); err != nil || to != real {
-		t.Errorf("リンク先 = %q, %v", to, err)
+	for _, permissions := range []os.FileMode{0o700, 0o500} {
+		if err := os.Chmod(linkFolder, permissions); err != nil {
+			t.Fatal(err)
+		}
+		write(t, link, next, nil)
+		if to, err := os.Readlink(link); err != nil || to != real {
+			t.Errorf("リンク先 = %q, %v", to, err)
+		}
 	}
 	holds(t, real, next, originals)
 	alone(t, link)

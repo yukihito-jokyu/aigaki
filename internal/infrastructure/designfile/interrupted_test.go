@@ -148,21 +148,17 @@ func TestReusedRevisionDoesNotKeepOldPages(t *testing.T) {
 	holds(t, path, same, originals)
 }
 
-const saverFolder, saverMode = "AIGAKI_TEST_SAVER_FOLDER", "AIGAKI_TEST_SAVER_MODE"
+const saverFolder = "AIGAKI_TEST_SAVER_FOLDER"
 
-func TestSaverProcess(t *testing.T) {
-	folder := os.Getenv(saverFolder)
-	if folder == "" {
-		t.Skip("強制終了の試験が、子プロセスとして動かす")
-	}
-	path := filepath.Join(folder, "file.aigaki")
-	if os.Getenv(saverMode) == "途中で待つ" {
-		version, _ := named(t, "途中", 2)
-		err := designfile.Write(path, withPhoto(t, version), func(document.AssetID) (io.ReadCloser, error) {
-			return io.NopCloser(io.MultiReader(strings.NewReader(strings.Repeat("途中", 1<<20)), waiting{})), nil
-		})
-		t.Fatalf("保存が終わった: %v", err)
-	}
+func saveAndWait(t *testing.T, path string) {
+	version, _ := named(t, "途中", 2)
+	err := designfile.Write(path, withPhoto(t, version), func(document.AssetID) (io.ReadCloser, error) {
+		return io.NopCloser(io.MultiReader(strings.NewReader(strings.Repeat("途中", 1<<20)), waiting{})), nil
+	})
+	t.Fatalf("保存が終わった: %v", err)
+}
+
+func saveForever(t *testing.T, path string) {
 	for revision := 2; ; revision++ {
 		version, originals := named(t, fmt.Sprint(revision), revision)
 		write(t, path, version, originals)
@@ -178,10 +174,10 @@ func (waiting) Read([]byte) (int, error) {
 	return 0, errors.New("強制終了されなかった")
 }
 
-func startSaver(t *testing.T, folder, mode string) (*exec.Cmd, *bufio.Scanner) {
+func startSaver(t *testing.T, folder string) (*exec.Cmd, *bufio.Scanner) {
 	t.Helper()
-	command := exec.Command(os.Args[0], "-test.run=^TestSaverProcess$", "-test.v")
-	command.Env = append(os.Environ(), saverFolder+"="+folder, saverMode+"="+mode)
+	command := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+	command.Env = append(os.Environ(), saverFolder+"="+folder)
 	out, err := command.StdoutPipe()
 	if err == nil {
 		err = command.Start()
@@ -203,10 +199,13 @@ func killed(t *testing.T, command *exec.Cmd) {
 }
 
 func TestKilledWhileWriting(t *testing.T) {
+	if folder := os.Getenv(saverFolder); folder != "" {
+		saveAndWait(t, filepath.Join(folder, "file.aigaki"))
+	}
 	saved, originals := named(t, "前", 1)
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, saved, originals)
-	command, lines := startSaver(t, filepath.Dir(path), "途中で待つ")
+	command, lines := startSaver(t, filepath.Dir(path))
 	for lines.Scan() && lines.Text() != "書いている" {
 	}
 	entries, err := os.ReadDir(filepath.Dir(path))
@@ -223,13 +222,16 @@ func TestKilledWhileWriting(t *testing.T) {
 }
 
 func TestKilledAtAnyMoment(t *testing.T) {
+	if folder := os.Getenv(saverFolder); folder != "" {
+		saveForever(t, filepath.Join(folder, "file.aigaki"))
+	}
 	t.Parallel()
 	unfinished := 0
 	for i := range 40 {
 		first, originals := named(t, "1", 1)
 		path := filepath.Join(t.TempDir(), "file.aigaki")
 		write(t, path, first, originals)
-		command, lines := startSaver(t, filepath.Dir(path), "続ける")
+		command, lines := startSaver(t, filepath.Dir(path))
 		for lines.Scan() && !strings.HasPrefix(lines.Text(), "保存した") {
 		}
 		time.Sleep(time.Duration(i) * 1300 * time.Microsecond)
