@@ -258,6 +258,16 @@ var breakages = []breakage{
 	{"使用中の保存先の一時ファイルを消さない", appFolder, "	lock, err := os.Open(path)\n", "	designfile.RemoveUnfinished(documents)\n	lock, err := os.Open(path)\n", "TestSecondAppCannotUseTheSameFolder"},
 	{"索引の fullfsync を有効にする", catalog, "PRAGMA fullfsync = ON; ", "", "TestCatalogWritesReachTheDisk"},
 	{"索引の synchronous を EXTRA にする", catalog, "synchronous = EXTRA", "synchronous = FULL", "TestCatalogWritesReachTheDisk"},
+	{"索引の表は、すべて同じ時点の内容を読む", catalog, "	return index, err\n", `	if err == nil {
+		err = transact(f.catalog, func(tx *sql.Tx) (err error) {
+			index.Folders, err = query(tx, "SELECT id, project, coalesce(parent, ''), name FROM folders ORDER BY rowid", func(rows *sql.Rows) (d workspace.Folder, err error) {
+				return d, rows.Scan(&d.ID, &d.Project, &d.Parent, &d.Name)
+			})
+			return err
+		})
+	}
+	return index, err
+`, "TestIndexIsReadAtOneMoment"},
 	{"決めた場所の外の置き換えと削除を止める", changes, "if c.pkg == designfile {", `if c.pkg != "" {`, "TestChangesOutsideDesignfileAreReported"},
 	{"置き換えと削除を止めたら、直し方を伝える", changes, "t.Error(changeFix)", "t.Error()", "TestChangesOutsideDesignfileAreReported"},
 	{"cmd から参照するパッケージのファイルが変わったら、調べ直す", changes, "os.ReadDir(p.Dir)", `os.ReadDir(".")`, "TestChangesOutsideDesignfileAreReported"},
