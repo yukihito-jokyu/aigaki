@@ -27,7 +27,7 @@ sequenceDiagram
 ```
 
 - 3 では、実行ファイルのパスが同梱のものと同じこと、`SecCode` の API で、動いているプロセスの署名が有効なこと、cdhash が同じこと、hardened runtime が付いていることを確かめる。
-- 4 では、カーネルが持つ署名の識別子が登録した製品と同じプロセスだけ、署名を調べる。条件は、Apple が発行した Developer ID の証明書、Team ID、識別子である。候補を絞らないと、保護されたフォルダにある親を調べたときに `SecCodeCopyGuestWithAttributes` が戻らないことがある。
+- 4 では、カーネルが持つ署名の識別子が登録した製品と同じプロセスだけ、署名を調べる。条件は、Apple が発行した Developer ID の証明書、Team ID、識別子である。最初に条件に合った製品を接続元とする。候補を絞らないと、保護されたフォルダにある親を調べたときに `SecCodeCopyGuestWithAttributes` が戻らないことがある。
 
 ## 決めたこと
 
