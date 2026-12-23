@@ -168,6 +168,16 @@ func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	parentIsReadOnly := func(t *testing.T, folder string) {
+		if err := os.Chmod(filepath.Dir(folder), 0o500); err != nil {
+			t.Fatal(err)
+		}
+	}
+	isReadOnly := func(t *testing.T, folder string) {
+		if err := os.Mkdir(folder, 0o500); err != nil {
+			t.Fatal(err)
+		}
+	}
 	stopsAtOnce := func() error { return nil }
 	for _, c := range []struct {
 		name     string
@@ -181,6 +191,8 @@ func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
 		{"アプリがない", status, nil, func() error { return agentsocket.Open("/none/aigaki.app") }, agent.AppStartFailed, "/none/aigaki.app", 1},
 		{"起動してすぐに終わる", status, nil, stopsAtOnce, agent.AppStartFailed, "300ms", 1},
 		{"ほかの補助プログラムの起動が終わらない", status, beingLaunched, stopsAtOnce, agent.AppStartFailed, "300ms", 0},
+		{"保存先を作れない", status, parentIsReadOnly, stopsAtOnce, agent.AppStartFailed, "mkdir", 0},
+		{"起動の順番のロックを作れない", status, isReadOnly, stopsAtOnce, agent.AppStartFailed, "launch.lock", 0},
 		{"ソケットにつなぐ権限がない", status, blocked, stopsAtOnce, agent.ConnectBlocked, "permission denied", 0},
 		{"一覧にない操作", agent.Request{Operation: "document.none"}, nil, stopsAtOnce, agent.InvalidOperation, "app.status", 0},
 	} {
@@ -201,6 +213,11 @@ func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
 			}
 			if response.Error != c.code || response.Executed == nil || *response.Executed || !strings.Contains(response.Reason, c.reason) {
 				t.Errorf("応答 = %s, want %s、未実行、「%s」を含む理由", text, c.code, c.reason)
+			}
+			for _, guide := range []string{"人がアプリを開いてから", "Codex では、コマンドラインの代わりに MCP"} {
+				if got, want := strings.Contains(response.Reason, guide), c.code != agent.InvalidOperation; got != want {
+					t.Errorf("応答 = %s, 「%s」を含む = %v, want %v", text, guide, got, want)
+				}
 			}
 			if got := launches.Load(); got != c.launches {
 				t.Errorf("起動の回数 = %d, want %d", got, c.launches)

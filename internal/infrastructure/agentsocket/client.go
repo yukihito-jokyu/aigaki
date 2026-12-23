@@ -14,6 +14,8 @@ import (
 	"aigaki/internal/adapter/agent"
 )
 
+const howToStart = "アプリが動いていなければ、人がアプリを開いてから、もう一度依頼してください。Codex では、コマンドラインの代わりに MCP でつなぐと、アプリを自動で起動できます。"
+
 type Client struct {
 	Folder  string
 	Launch  func() error
@@ -26,7 +28,7 @@ func (c Client) Call(request agent.Request) agent.Response {
 	}
 	connection, code, err := c.connect()
 	if err != nil {
-		return agent.NotExecuted(code, err.Error())
+		return agent.NotExecuted(code, err.Error()+"\n"+howToStart)
 	}
 	defer connection.Close()
 	var response agent.Response
