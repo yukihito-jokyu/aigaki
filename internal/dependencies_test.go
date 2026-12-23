@@ -156,12 +156,16 @@ type listed struct {
 	Dir        string
 	GoFiles    []string
 	CgoFiles   []string
+	CFiles     []string
+	CXXFiles   []string
+	CgoLDFLAGS []string
+	EmbedFiles []string
 	Export     string
 }
 
 func list(t *testing.T, dir string, args []string) []listed {
 	t.Helper()
-	args = slices.Concat([]string{"list", "-json=ImportPath,Standard,Imports,Dir,GoFiles,CgoFiles,Export"}, args)
+	args = slices.Concat([]string{"list", "-json=ImportPath,Standard,Imports,Dir,GoFiles,CgoFiles,CFiles,CXXFiles,CgoLDFLAGS,EmbedFiles,Export"}, args)
 	command := exec.Command("go", args...)
 	command.Dir = dir
 	command.Env = append(command.Environ(), "CGO_ENABLED=1")

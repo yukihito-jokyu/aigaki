@@ -40,6 +40,7 @@ const (
 	remembered = "frontend/editor/remembered.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
+	bundled    = "internal/bundled_libraries_test.go"
 )
 
 var breakages = []breakage{
@@ -264,6 +265,20 @@ var breakages = []breakage{
 	{"フラグの位置がずれる呼び方でも、パニックにならない", changes, " || flag.Kind() != constant.Int", "", "TestFileChangesAreFound"},
 	{"既存のファイルに書ける開き方を見つける", changes, "opens && i < len(n.Args) && keepsContent(info.Types[n.Args[i]].Value)", "opens && i < len(n.Args)", "TestFileChangesAreFound"},
 	{"新しいファイルを作るだけの処理は止めない", changes, "	case has(os.O_CREATE | os.O_EXCL):\n		return true\n", "", "TestFileChangesAreFound"},
+	{"一覧にない C のライブラリを止める", bundled, "if !slices.ContainsFunc(listed, func(b bundle) bool { return b.sum == a.sum }) {", "if false {", "TestUnlistedLibrariesAreReported"},
+	{"版が不明の C のライブラリを止める", bundled, "l.version == unknown || ", "", "TestUnlistedLibrariesAreReported"},
+	{"版を書いていない C のライブラリを止める", bundled, `l.version == "" || `, "", "TestUnlistedLibrariesAreReported"},
+	{"版の出典を書いていない C のライブラリを止める", bundled, ` || l.source == ""`, "", "TestUnlistedLibrariesAreReported"},
+	{"中のライブラリを書いていない行を止める", bundled, "len(b.libraries) == 0", "false", "TestUnlistedLibrariesAreReported"},
+	{"アプリから外したライブラリが、一覧に残っていたら止める", bundled, "if !slices.ContainsFunc(found, func(a artifact) bool { return a.sum == b.sum }) {", "if false {", "TestUnlistedLibrariesAreReported"},
+	{"C のライブラリを止めたら、直し方を伝える", bundled, "problems = append(problems, bundleFix)", "", "TestUnlistedLibrariesAreReported"},
+	{"アプリに入る wasm を見つける", bundled, `(?s)^\x00asm.*|`, "", "TestUnlistedLibrariesAreReported"},
+	{"base64 で JavaScript に入れた wasm を見つける", bundled, `|AGFzbQEAAA[0-9A-Za-z+/]*=*`, "", "TestUnlistedLibrariesAreReported"},
+	{"cgo で組み込む C のソースを見つける", bundled, "len(p.CFiles)+", "", "TestUnlistedLibrariesAreReported"},
+	{"cgo で組み込む C++ のソースを見つける", bundled, "+len(p.CXXFiles)", "", "TestUnlistedLibrariesAreReported"},
+	{"コンパイル済みのライブラリを、名前でリンクするものも見つける", bundled, `strings.HasPrefix(flag, "-l") || `, "", "TestUnlistedLibrariesAreReported"},
+	{"コンパイル済みのライブラリを、ファイルでリンクするものも見つける", bundled, ` || strings.HasSuffix(flag, ".a")`, "", "TestUnlistedLibrariesAreReported"},
+	{"下のフォルダの C のソースが変わったら、一覧にないものとして扱う", bundled, `filepath.Ext(path) == ".go"`, "filepath.Dir(path) != dir", "TestUnlistedLibrariesAreReported"},
 
 	{"通知の番号が今の表示より新しければ取り直す", follow, "revision > shown", "revision === shown + 1", "通知を 1 件落としても、次の通知で最新に戻る"},
 	{"古い通知と重複した通知では取り直さない", follow, "revision > shown", "true", "順番が入れ替わった通知と重複した通知では、取り直さず、古い内容に戻らない"},
