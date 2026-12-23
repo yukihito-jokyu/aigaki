@@ -33,12 +33,18 @@ const (
 	removed = "消えたファイル"
 )
 
+const bodyWins = "名前と番号は本体が正しく、索引は写しである。次の起動で、索引が本体に合う（workspace.md）"
+
 var decided = []struct {
 	operation, call string
 	left            []string
 	reason          string
 }{
-	{"", "Record", []string{added, changed}, "名前と番号は本体が正しく、索引は写しである。次の起動で、索引が本体に合う（workspace.md）"},
+	{"CreateFile", "Record", []string{added}, bodyWins},
+	{"Import", "Record", []string{added}, bodyWins},
+	{"SaveAs", "Record", []string{added}, bodyWins},
+	{"Save", "Record", []string{changed}, bodyWins},
+	{"RenameFile", "Record", []string{changed}, bodyWins},
 	{"CloseFile", "", []string{listed, changed}, "閉じる間に編集が確定すると、保存をやり直す。やり直しが失敗しても、直前の本体を残す（autosave.md）"},
 }
 
@@ -185,7 +191,7 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 			left = append(left, listed)
 		}
 		for _, d := range decided {
-			if (d.operation == "" || d.operation == operation) && (d.call == "" || reached && d.call == calls[failing-1]) {
+			if d.operation == operation && (d.call == "" || reached && d.call == calls[failing-1]) {
 				left = slices.DeleteFunc(left, func(kind string) bool { return slices.Contains(d.left, kind) })
 			}
 		}
