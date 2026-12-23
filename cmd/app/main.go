@@ -34,7 +34,7 @@ func main() {
 		log.Fatal(err)
 	}
 	go func() {
-		log.Print("AI の依頼を受け付けられません: ", agentsocket.Serve(path, (&agent.App{Workspace: designs}).Do))
+		log.Print("AI の依頼を受け付けられません: ", agentsocket.Serve(path, (&agent.App{Files: designs}).Do))
 	}()
 	if err := app.Run(screen.NewDocuments(files)); err != nil {
 		log.Fatal(err)

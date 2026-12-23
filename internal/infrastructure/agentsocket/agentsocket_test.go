@@ -195,10 +195,11 @@ func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
 		{"起動の順番のロックを作れない", status, isReadOnly, stopsAtOnce, agent.AppStartFailed, "launch.lock", 0},
 		{"ソケットにつなぐ権限がない", status, blocked, stopsAtOnce, agent.ConnectBlocked, "permission denied", 0},
 		{"一覧にない操作", agent.Request{Operation: "document.none"}, nil, stopsAtOnce, agent.InvalidOperation, "app.status", 0},
-		{"ファイルを指定しない", agent.Request{Operation: "document.inspect"}, nil, stopsAtOnce, agent.InvalidOperation, "0 個", 0},
+		{"ファイルを指定しない", agent.Request{Operation: "document.inspect"}, nil, stopsAtOnce, agent.InvalidOperation, "ありません", 0},
 		{"2 通りで指定する", agent.Request{Operation: "document.inspect", Input: json.RawMessage(`{"fileId":"A","current":true}`)}, nil, stopsAtOnce, agent.InvalidOperation, "2 個", 0},
 		{"階層の名前を 1 つの文字列で書く", agent.Request{Operation: "document.inspect", Input: json.RawMessage(`{"path":"店/会員/画面"}`)}, nil, stopsAtOnce, agent.InvalidOperation, "path", 0},
-		{"入力が JSON でない", agent.Request{Operation: "app.status", Input: json.RawMessage(`店`)}, nil, stopsAtOnce, agent.InvalidOperation, "JSON", 0},
+		{"入力が JSON でない", agent.Request{Operation: "app.status", Input: json.RawMessage(`店`)}, nil, stopsAtOnce, agent.InvalidOperation, "入力", 0},
+		{"入力の要らない操作に入力を書く", agent.Request{Operation: "app.status", Input: json.RawMessage(`{"current":true}`)}, nil, stopsAtOnce, agent.InvalidOperation, "入力", 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			folder := shortFolder(t)

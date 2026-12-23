@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 
 	"aigaki/internal/domain/document"
-	"aigaki/internal/usecase/workspace"
 )
 
 type Code string
@@ -105,9 +104,15 @@ func (o Operation) target(input json.RawMessage) (target Target, err error) {
 	return target, nil
 }
 
+type Files interface {
+	FindFile(document.FileID) (document.FileID, error)
+	FileAt(path []string) (document.FileID, error)
+	CurrentFile() (document.FileID, error)
+}
+
 type App struct {
-	Workspace *workspace.Workspace
-	checks    atomic.Int64
+	Files  Files
+	checks atomic.Int64
 }
 
 func (a *App) Do(request Request) Response {
@@ -127,11 +132,11 @@ func (a *App) Do(request Request) Response {
 func (a *App) resolve(target Target) (document.FileID, error) {
 	switch {
 	case target.Current:
-		return a.Workspace.CurrentFile()
+		return a.Files.CurrentFile()
 	case target.FileID != "":
-		return a.Workspace.FindFile(target.FileID)
+		return a.Files.FindFile(target.FileID)
 	}
-	return a.Workspace.FileAt(target.Path)
+	return a.Files.FileAt(target.Path)
 }
 
 func (a *App) inspect(id document.FileID) Response {

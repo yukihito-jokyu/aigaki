@@ -2,12 +2,16 @@ package agentsocket_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"aigaki/internal/adapter/agent"
@@ -25,7 +29,8 @@ type studio struct {
 	storage *appfolder.Folder
 	session *session.Session
 	shop    workspace.ProjectID
-	answer  func(agent.Request) agent.Response
+	app     *agent.App
+	tools   *mcp.ClientSession
 	callers map[string]func(input string) string
 }
 
@@ -38,24 +43,24 @@ func newStudio(t *testing.T) *studio {
 	s.Workspace = must[*workspace.Workspace](t)(workspace.Open(s.storage, s.session))
 	s.shop = must[workspace.ProjectID](t)(s.CreateProject("店"))
 
-	s.answer = (&agent.App{Workspace: s.Workspace}).Do
+	s.app = &agent.App{Files: s.Workspace}
 	client := agentsocket.Client{Folder: path, Timeout: 5 * time.Second, Launch: func() error {
 		go func() {
-			t.Log(agentsocket.Serve(path, func(request agent.Request) agent.Response { return s.answer(request) }))
+			t.Log(agentsocket.Serve(path, s.app.Do))
 		}()
 		return nil
 	}}
 	ours, theirs := mcp.NewInMemoryTransports()
 	go mcpserver.Run(t.Context(), ours, client.Call)
-	connected := must[*mcp.ClientSession](t)(mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(t.Context(), theirs, nil))
-	t.Cleanup(func() { connected.Close() })
+	s.tools = must[*mcp.ClientSession](t)(mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(t.Context(), theirs, nil))
+	t.Cleanup(func() { s.tools.Close() })
 	s.callers = map[string]func(string) string{
 		"コマンドライン": func(input string) string {
 			response := client.Call(agent.Request{Operation: "document.inspect", Input: json.RawMessage(input)})
 			return string(must[[]byte](t)(json.Marshal(response)))
 		},
 		"MCP": func(input string) string {
-			result := must[*mcp.CallToolResult](t)(connected.CallTool(t.Context(), &mcp.CallToolParams{Name: "document_inspect", Arguments: json.RawMessage(input)}))
+			result := must[*mcp.CallToolResult](t)(s.tools.CallTool(t.Context(), &mcp.CallToolParams{Name: "document_inspect", Arguments: json.RawMessage(input)}))
 			return result.Content[0].(*mcp.TextContent).Text
 		},
 	}
@@ -104,20 +109,27 @@ func (s *studio) finds(input string, want document.FileID) {
 
 func (s *studio) refuses(input, reason string) {
 	s.t.Helper()
-	index := must[workspace.Index](s.t)(s.List())
+	s.refusesWith(agent.TargetUnresolved, input, reason, "人がアプリでファイルを開いてから")
+}
+
+func (s *studio) refusesWith(code agent.Code, input string, reasons ...string) {
+	s.t.Helper()
+	index, _ := s.List()
 	open := s.session.List()
+	reasons = append(reasons, `{"fileId": "識別子"}`, `{"path": ["プロジェクト", "フォルダ", "ファイル"]}`, `{"current": true}`)
 	for connection, call := range s.callers {
 		text := call(input)
 		var response agent.Response
 		if err := json.Unmarshal([]byte(text), &response); err != nil {
 			s.t.Fatal(err)
 		}
-		explained := strings.Contains(response.Reason, reason) && strings.Contains(response.Reason, "人がアプリでファイルを開いてから")
-		if response.Error != agent.TargetUnresolved || response.Executed == nil || *response.Executed || response.FileID != "" || !explained {
-			s.t.Errorf("%s で %s を指定した応答 = %s, want TARGET_UNRESOLVED、未実行、「%s」と次にすることを含む理由", connection, input, text, reason)
+		unexplained := slices.ContainsFunc(reasons, func(reason string) bool { return !strings.Contains(response.Reason, reason) })
+		leaked := slices.ContainsFunc(index.Files, func(file workspace.File) bool { return strings.Contains(text, string(file.ID)) })
+		if response.Error != code || response.Executed == nil || *response.Executed || unexplained || leaked {
+			s.t.Errorf("%s で %s を指定した応答 = %s, want %s、未実行、%q をすべて含む理由、ファイルの識別子なし", connection, input, text, code, reasons)
 		}
 	}
-	if now := must[workspace.Index](s.t)(s.List()); !reflect.DeepEqual(now, index) || !reflect.DeepEqual(s.session.List(), open) {
+	if now, _ := s.List(); !reflect.DeepEqual(now, index) || !reflect.DeepEqual(s.session.List(), open) {
 		s.t.Errorf("%s を断った後に、一覧か開いているファイルが変わった", input)
 	}
 }
@@ -179,29 +191,139 @@ func TestUnresolvedTargetsChangeNothing(t *testing.T) {
 	s.open(stray)
 	s.finds(byID(stray), stray)
 	s.refuses(`{"path":["置き先なし"]}`, "見つかりません")
+	s.refuses(`{"path":["","置き先なし"]}`, "見つかりません")
+	s.refuses(`{"path":[null,"置き先なし"]}`, "見つかりません")
 	s.refuses(`{"path":["店","双子","一覧"]}`, "複数あります")
 	s.refuses(`{"path":["店","会員","画面"]}`, "複数あります")
 	s.refuses(`{"path":["店","双子","ない"]}`, "見つかりません")
 	s.refuses(`{"fileId":"NONE"}`, "見つかりません")
 }
 
-func TestTargetStaysWhenAnotherFileIsOpened(t *testing.T) {
+func TestOnlyExactNamesAreFound(t *testing.T) {
+	s := newStudio(t)
+	folder := s.folder("", "home")
+	s.finds(`{"path":["店","home","menu"]}`, s.file(folder, "menu"))
+	for _, path := range []string{`["店","home","Menu"]`, `["店","Home","menu"]`, `["店","home"," menu"]`, `["店","home ","menu"]`} {
+		s.refuses(`{"path":`+path+`}`, "見つかりません")
+	}
+	s.finds(`{"path":["店","home","Menu"]}`, s.file(folder, "Menu"))
+	s.finds(`{"path":["店","home"," menu"]}`, s.file(folder, " menu"))
+}
+
+func TestUnreadableListIsExplained(t *testing.T) {
+	s := newStudio(t)
+	id := s.file(s.folder("", "会員"), "画面")
+	s.storage.Close()
+	_, err := s.List()
+	if err == nil {
+		t.Fatal("一覧を読めた")
+	}
+	s.refuses(byID(id), err.Error())
+	s.refuses(`{"path":["店","会員","画面"]}`, err.Error())
+}
+
+func TestOnlyOneTargetIsAccepted(t *testing.T) {
 	s := newStudio(t)
 	folder := s.folder("", "会員")
-	do := s.answer
+	a, b := s.file(folder, "A"), s.file(folder, "B")
+	s.file(folder, "\ufffd")
+	s.open(a)
+	schemas := map[string]*jsonschema.Resolved{}
+	for _, tool := range must[*mcp.ListToolsResult](t)(s.tools.ListTools(t.Context(), nil)).Tools {
+		var schema jsonschema.Schema
+		if err := json.Unmarshal(must[[]byte](t)(json.Marshal(tool.InputSchema)), &schema); err != nil {
+			t.Fatal(err)
+		}
+		schemas[tool.Name] = must[*jsonschema.Resolved](t)(schema.Resolve(nil))
+	}
+	allows := func(tool, input string, want bool) {
+		t.Helper()
+		var value any
+		if err := json.Unmarshal([]byte(input), &value); err != nil {
+			t.Fatal(err)
+		}
+		if err := schemas[tool].Validate(value); (err == nil) != want {
+			t.Errorf("%s の入力の形が %s を認める = %v (%v), want %v", tool, input, err == nil, err, want)
+		}
+	}
+	allows("app_status", `{}`, true)
+	allows("app_status", current, false)
+	for _, input := range []string{byID(a), `{"path":["店","会員","A"]}`, current} {
+		s.finds(input, a)
+		allows("document_inspect", input, true)
+	}
+	for _, c := range []struct{ input, reason string }{
+		{`{"current":true,"file_id":"` + string(b) + `"}`, "file_id"},
+		{`{"FILEID":"` + string(b) + `"}`, "FILEID"},
+		{`{"current":true,"fileId":""}`, "2 個"},
+		{`{"current":true,"path":[]}`, "2 個"},
+		{`{"current":true,"path":null}`, "2 個"},
+		{`{"current":false,"fileId":"` + string(b) + `"}`, "2 個"},
+		{`{"current":true,"fileId":"` + string(a) + `"}`, "2 個"},
+		{`{"path":"店/会員/A"}`, "path"},
+		{`{"fileId":""}`, "ありません"},
+		{`{"path":[]}`, "ありません"},
+		{`{"current":false}`, "ありません"},
+		{`{}`, "ありません"},
+		{`null`, "ありません"},
+	} {
+		s.refusesWith(agent.InvalidOperation, c.input, c.reason)
+		allows("document_inspect", c.input, false)
+	}
+	s.refusesWith(agent.InvalidOperation, `{"fileId":"`+string(a)+`","fileId":"`+string(b)+`"}`, "fileId")
+	for _, broken := range []string{`\ud800`, "\xff"} {
+		s.refusesWith(agent.InvalidOperation, `{"path":["店","会員","`+broken+`"]}`, "読めません")
+	}
+}
+
+type changing struct {
+	agent.Files
+	change func()
+}
+
+func (c changing) CurrentFile() (document.FileID, error) {
+	defer c.change()
+	return c.Files.CurrentFile()
+}
+
+func (c changing) FileAt(path []string) (document.FileID, error) {
+	defer c.change()
+	return c.Files.FileAt(path)
+}
+
+func TestTargetIsDecidedOnce(t *testing.T) {
+	s := newStudio(t)
+	from, to := s.folder("", "会員"), s.folder("", "購入")
 	for connection, call := range s.callers {
-		before, after := s.file(folder, connection), s.file(folder, connection)
+		before, after := s.file(from, connection), s.file(from, "次")
 		s.open(before)
-		s.answer = func(request agent.Request) agent.Response {
-			response := do(request)
-			s.open(after)
-			s.close(before)
-			return response
+		next := must[session.Snapshot](t)(s.storage.Load(after))
+		for _, c := range []struct {
+			input  string
+			change func() error
+		}{
+			{current, func() error {
+				_, opening := s.session.Open(next.Document.Contents(), next.Revision)
+				_, closing := s.session.Close(before)
+				return errors.Join(opening, closing)
+			}},
+			{fmt.Sprintf(`{"path":["店","会員",%q]}`, connection), func() error {
+				moving := s.MoveFile(before, to)
+				_, creating := s.CreateFile(from, connection)
+				return errors.Join(moving, creating)
+			}},
+		} {
+			changed := errors.New("対象を決めていない")
+			s.app.Files = changing{s.Workspace, sync.OnceFunc(func() { changed = c.change() })}
+			got := call(c.input)
+			if changed != nil {
+				t.Fatal(changed)
+			}
+			if got != byID(before) {
+				t.Errorf("%s で %s を指定し、対象を決めた直後に変えた応答 = %s, want %s", connection, c.input, got, before)
+			}
+			s.app.Files = s.Workspace
 		}
-		if got := call(current); got != byID(before) {
-			t.Errorf("%s: 依頼の後に別のファイルを開いた応答 = %s, want %s", connection, got, before)
-		}
-		s.answer = do
 		s.finds(byID(before), before)
 		s.finds(current, after)
 		s.close(after)
