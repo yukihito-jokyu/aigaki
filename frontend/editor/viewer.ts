@@ -3,8 +3,6 @@ import { type Node, type Rect, resolve } from "../render/scene.ts";
 import { recall, remember } from "./remembered.ts";
 import { fit, pan, type Size, type View, zoomTo } from "./view.ts";
 
-export type Viewer = ReturnType<typeof createViewer>;
-
 export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | undefined, onChange: (view: View) => void) {
   let size: Size | undefined;
   let shown: { fileId: string; page: Page; content: Rect | undefined } | undefined;

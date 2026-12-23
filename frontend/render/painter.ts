@@ -132,5 +132,3 @@ export function createPainter({ CK, fonts }: Engine) {
     },
   };
 }
-
-export type Painter = ReturnType<typeof createPainter>;

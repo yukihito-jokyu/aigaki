@@ -67,7 +67,7 @@ sequenceDiagram
 | 取り込む画像は、渡す前に先頭のバイトを調べ、PNG と JPEG だけを通す | `MakeImageFromEncoded` は中身で形式を見分け、WebP、GIF、BMP、ICO も読む。使わない読み込み処理が、外から来たファイルで動く |
 | 書体も先頭のバイトを調べ、WOFF と WOFF2 を通さない | 中の Brotli に、範囲外へ書き込む脆弱性（CVE-2026-111497）がある |
 | 新しい版が出たら、Skia の `DEPS` で中のライブラリの版と脆弱性を調べて上げる | 中の版はアプリの側で上げられない。npm と Go の脆弱性の検査は、組み込まれた C のライブラリを見つけない。いまの版の[調べた結果](https://github.com/yukihito-jokyu/aigaki/blob/293166428c4c36461eef4b6a2a645b48786704e9/docs/design/4-composite-export.md#同梱するものの既知の脆弱性) |
-| 配布の準備で、CanvasKit の中のライブラリの著作権表示もそろえる。libjpeg-turbo は「This software is based in part on the work of the Independent JPEG Group」の文を製品の文書に求める | npm の `LICENSE` には Skia の分しかない |
+| 配布の準備で、CanvasKit の中のライブラリと、同梱した書体の著作権表示もそろえる。libjpeg-turbo は「This software is based in part on the work of the Independent JPEG Group」の文を製品の文書に求める | npm の `LICENSE` には Skia の分しかない。書体の `frontend/fonts/LICENSE` は、ビルドしたアプリに入らない |
 
 FreeType には、可変書体で範囲外を読む脆弱性（CVE-2026-50811）が残る。利用者の Mac にある書体だけを読むので、危険は小さいと推論する。
 
