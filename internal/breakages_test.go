@@ -36,6 +36,7 @@ const (
 	follow     = "frontend/sync/follow.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
+	singleRead = "internal/single_read_test.go"
 )
 
 var breakages = []breakage{
@@ -280,6 +281,11 @@ var breakages = []breakage{
 	{"フラグの位置がずれる呼び方でも、パニックにならない", changes, " || flag.Kind() != constant.Int", "", "TestFileChangesAreFound"},
 	{"既存のファイルに書ける開き方を見つける", changes, "opens && i < len(n.Args) && keepsContent(info.Types[n.Args[i]].Value)", "opens && i < len(n.Args)", "TestFileChangesAreFound"},
 	{"新しいファイルを作るだけの処理は止めない", changes, "	case has(os.O_CREATE | os.O_EXCL):\n		return true\n", "", "TestFileChangesAreFound"},
+	{"決めた関数のほかで、ファイルと索引を開くのを止める", singleRead, "!slices.Contains(openers, o.function)", "false", "TestSplitReadsAreFound"},
+	{"1 つの関数が 2 回開くのを止める", singleRead, "times[o.function] > 1", "times[o.function] > 2", "TestSplitReadsAreFound"},
+	{"新しいファイルを作るだけなら、開いた回数に数えない", singleRead, " && !creates[n]", "", "TestSplitReadsAreFound"},
+	{"開かなくなった関数を、開いてよい関数に残さない", singleRead, "times[function] == 0", "times[function] < 0", "TestSplitReadsAreFound"},
+	{"分けて読むのを止めたら、直し方を伝える", singleRead, "append(problems, singleReadFix)", "problems", "TestSplitReadsAreFound"},
 
 	{"通知の番号が今の表示より新しければ取り直す", follow, "revision > shown", "revision === shown + 1", "通知を 1 件落としても、次の通知で最新に戻る"},
 	{"古い通知と重複した通知では取り直さない", follow, "revision > shown", "true", "順番が入れ替わった通知と重複した通知では、取り直さず、古い内容に戻らない"},
