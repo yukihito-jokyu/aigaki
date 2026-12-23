@@ -30,12 +30,12 @@ const (
 )
 
 var breakages = []breakage{
-	{"削除すると子孫も消える", operations, "	for _, id := range subtree {\n		delete(d.elements, id)\n	}", "	delete(d.elements, op.ID)", "TestEditsChangeOnlyTheirTargets"},
+	{"削除すると子孫も消える", operations, "	for _, id := range subtree {\n		delete(d.elements, id)\n	}", "	for _, id := range d.elements[op.ID].Children {\n		if err := d.insert(d.places[op.ID], 0, id); err != nil {\n			return err\n		}\n	}\n	delete(d.elements, op.ID)", "TestEditsChangeOnlyTheirTargets"},
 	{"1 件でも失敗したら全件を反映しない", apply, "return Document{}, Patch{}, &OperationError{i, err}\n		}\n		places", "continue\n		}\n		places", "TestOneFailureDiscardsTheWholeBatch"},
-	{"使用中の識別子では作れない", operations, "	if d.elements[op.ID] != nil {\n		return ErrDuplicateID\n	}\n", "", "TestInvalidOperationsAreRefused"},
+	{"使用中の識別子では作れない", operations, "	if d.elements[op.ID] != nil {\n		return ErrDuplicateID\n	}\n", "	if row := d.elements[op.ID]; row != nil {\n		d.elements[op.ID] = &Element{Attributes: op.Attributes, Children: row.Children}\n		return nil\n	}\n", "TestInvalidOperationsAreRefused"},
 	{"長さに使う変数は、ダークの値も負にできない", check, "{c.numbers[id].Light, c.numbers[id].Dark}", "{c.numbers[id].Light}", "TestLengthsMustNotBeNegative"},
 	{"使われている変数を負に変えられない", check, "slices.Min(possible) < 0", "!bound && direct < 0", "TestVariableInUseCannotBecomeNegative"},
-	{"参照は操作が 1 つ終わるたびに確かめる", check, "		if target == nil {\n			return ErrReference\n		}", "		if target == nil {\n			return nil\n		}", "TestLinkedFrameIsDeletedTogetherWithItsLinks"},
+	{"参照は操作が 1 つ終わるたびに確かめる", apply, "check(next.tables)\n		if err != nil {", "check(next.tables)\n		if err != nil && i == len(operations)-1 {", "TestLinkedFrameIsDeletedTogetherWithItsLinks"},
 	{"祖先がロック中なら変更できない", operations, "id = d.places[id].element {", "id = \"\" {", "TestLockedElementsCannotBeEdited"},
 	{"ロック中の子孫があれば削除できない", operations, "		if d.elements[id].Locked {\n			return ErrLocked\n		}\n	}\n	if err := d.remove", "		_ = id\n	}\n	if err := d.remove", "TestLockedElementsCannotBeEdited"},
 	{"移動は指定した順番に入る", operations, "slices.Insert(*siblings, index, id)", "slices.Insert(*siblings, 0, id)", "TestMoveReordersFromBackToFront"},
@@ -54,23 +54,30 @@ var breakages = []breakage{
 	{"取り消しは変数の表も戻す", patch, "	put(t.colors, p.colors, forward)\n", "", "TestEveryTableIsUndoneAndRedone"},
 	{"変わっていない行は前の版と同じ", patch, "			after[id] = row\n", "", "TestUnchangedRowsKeepTheirPointers"},
 
-	{"変更は、対象のファイルの番号だけを進める", files, "Snapshot{next, file.Revision + 1}", "Snapshot{next, file.Revision}", "TestApplyAdvancesOnlyTheChangedFile"},
+	{"変更は、対象のファイルの番号を進める", files, "Snapshot{next, file.Revision + 1}", "Snapshot{next, file.Revision}", "TestApplyAdvancesOnlyTheChangedFile"},
+	{"変更は、ほかのファイルの番号を進めない", files, "		file.Snapshot = Snapshot{next, file.Revision + 1}\n", "		file.Document = next\n		for _, open := range s.files {\n			open.Revision++\n		}\n", "TestApplyAdvancesOnlyTheChangedFile"},
 	{"古い番号の変更を拒む", files, "base != file.Revision", "base > file.Revision", "TestFailuresChangeNothing"},
 	{"先の番号の変更を拒む", files, "base != file.Revision", "base < file.Revision", "TestFailuresChangeNothing"},
-	{"競合した変更は、移動も反映しない", files, "	return s.commit(id, base, func(f *file) (document.Document, bool, error) {\n		next, patch, err", `	if current, err := s.Get(id); err == nil && current.Revision != base {
-		s.Apply(id, current.Revision, slices.DeleteFunc(slices.Clone(operations), func(operation document.Operation) bool {
+	{"競合した変更は、移動も反映しない", files, "	return s.commit(id, base, func(f *file) (document.Document, bool, error) {\n		next, patch, err", `	s.mu.Lock()
+	if f, err := s.find(id); err == nil && f.Revision != base {
+		moves := slices.DeleteFunc(slices.Clone(operations), func(operation document.Operation) bool {
 			_, move := operation.(document.MoveElement)
 			return !move
-		})...)
+		})
+		if moved, _, err := f.Document.Apply(moves...); err == nil {
+			f.Document = moved
+		}
 	}
+	s.mu.Unlock()
 	return s.commit(id, base, func(f *file) (document.Document, bool, error) {
 		next, patch, err`, "TestFailuresChangeNothing"},
 	{"取り消した変更をやり直せる", files, "	*to = append(*to, patch)\n", "", "TestCreateUpdateAndDeleteAreUndoneAndRedone"},
 	{"取り消しでも番号は進む", files, "		return f.step(&f.undo, &f.redo", "		f.Revision -= 2\n		return f.step(&f.undo, &f.redo", "TestCreateUpdateAndDeleteAreUndoneAndRedone"},
 	{"一括の変更は 1 回で取り消せる", files, "next, patch, err := f.Document.Apply(operations...)", "for _, operation := range operations[:max(len(operations)-1, 0)] {\n			next, patch, err := f.Document.Apply(operation)\n			if err != nil {\n				return next, false, err\n			}\n			f.Document = next\n			f.undo = append(f.undo, patch)\n		}\n		next, patch, err := f.Document.Apply(operations[max(len(operations)-1, 0):]...)", "TestBatchIsUndoneAtOnce"},
 	{"新しい変更をすると、やり直しは消える", files, "		f.redo = nil\n", "", "TestNewChangeDiscardsRedo"},
-	{"中身が変わらない変更では、番号も履歴も動かない", files, "err != nil || patch.Empty()", "err != nil", "TestChangeWithoutEffectLeavesHistoryAlone"},
-	{"開いているファイルをもう一度開いても、履歴は消えない", files, "		return Snapshot{}, ErrAlreadyOpen\n", "		s.files = slices.DeleteFunc(s.files, func(f *file) bool { return f.Document.ID() == doc.ID() })\n", "TestHistoryLastsUntilTheFileIsClosed"},
+	{"中身が変わらない変更では、番号は動かない", files, "patch.Empty() {\n			return next, false, err", "patch.Empty() {\n			return next, err == nil, err", "TestChangeWithoutEffectLeavesHistoryAlone"},
+	{"中身が変わらない変更では、履歴は動かない", files, "patch.Empty() {\n", "patch.Empty() {\n			f.redo = nil\n", "TestChangeWithoutEffectLeavesHistoryAlone"},
+	{"開いているファイルをもう一度開いても、履歴は消えない", files, "	if _, err := s.find(doc.ID()); err == nil {\n", "	if open, err := s.find(doc.ID()); err == nil {\n		open.undo, open.redo = nil, nil\n", "TestHistoryLastsUntilTheFileIsClosed"},
 	{"閉じる前の番号の変更は、開き直した後に通らない", files, "	s.unissued[id] = closing.Revision + 1\n", "", "TestChangesMadeBeforeClosingAreRefusedAfterReopening"},
 	{"編集せずに閉じても、開き直すと別の番号になる", files, "closing.Revision + 1", "closing.Revision", "TestReplacedFileOpensWithAnotherRevision"},
 	{"閉じたファイルの番号は、ほかのファイルに響かない", files, "	s.unissued[id] = closing.Revision + 1\n", "	s.unissued[\"b\"] = closing.Revision + 1\n", "TestClosingOneFileLeavesOtherRevisionsAlone"},
@@ -121,7 +128,8 @@ var breakages = []breakage{
     else if (isNews(change)) void refresh();
   });
 `, "最初の取得を始めた時点の変更が応答に含まれなければ、もう一度取り直す"},
-	{"取得は同時に 1 件だけにする", follow, "    if (loading) arrivedWhileLoading.push(change);\n    else if", "    if", "取り直し中に何件届いても取得は 1 件ずつで、最後は最新になる"},
+	{"通知が届いても、取得は同時に 1 件だけにする", follow, "    if (loading) arrivedWhileLoading.push(change);\n    else if (isNews(change)) void refresh();", "    if (isNews(change)) {\n      loading = false;\n      void refresh();\n    }", "取り直し中に何件届いても取得は 1 件ずつで、最後は最新になる"},
+	{"取り直し中に届いた変更は、応答の後に取り直す", follow, "    if (loading) arrivedWhileLoading.push(change);\n    else if", "    if", "取り直し中に何件届いても取得は 1 件ずつで、最後は最新になる"},
 	{"応答に含まれている変更では取り直さない", follow, "arrivedWhileLoading.some(isNews)", "arrivedWhileLoading.length > 0", "取り直し中に届いた変更が応答に含まれていれば、取り直さない"},
 	{"別のファイルの通知を無視する", follow, "shown !== undefined && revision > shown", "shown === undefined || revision > shown", "別のファイルの通知では取り直さない"},
 	{"取り直しに失敗しても、前の内容を残す", follow, `status: "failed", value, retry`, `status: "failed", retry`, "取り直しに失敗すると内容を残して失敗を伝え、次の通知で最新に戻る"},
@@ -135,8 +143,10 @@ var breakages = []breakage{
 const frontendTests = "frontend/sync"
 
 var (
-	goTest   = regexp.MustCompile(`(?m)^func (Test\w+)\(`)
-	nodeTest = regexp.MustCompile(`(?m)^(?:not )?ok \d+ - (.+)$`)
+	goTest   = regexp.MustCompile(`(?m)^func (Test(?:[^\p{Ll}(][^(]*)?)\([^ ()]* ?\*testing\.T\)`)
+	nodeTest = regexp.MustCompile(`(?m)^(?:not )?ok \d+ - (.+?)(?: # .+)?$`)
+	toTAP    = strings.NewReplacer(`\`, `\\`, "#", `\#`, "\b", `\\b`, "\f", `\\f`, "\t", `\\t`, "\n", `\\n`, "\r", `\\r`, "\v", `\\v`)
+	fromTAP  = strings.NewReplacer(`\\`, `\`, `\#`, "#")
 )
 
 func findTests(t *testing.T) map[string]string {
@@ -159,7 +169,7 @@ func findTests(t *testing.T) map[string]string {
 			}
 			for _, match := range names {
 				if other, used := found[match[1]]; used {
-					t.Errorf("試験「%s」が %s と %s の両方にある。直し方: どちらを指すか決められるように、片方の名前を変える", match[1], other, path)
+					t.Errorf("試験「%s」が %s と %s の両方にある。直し方: どちらを指すか決められるように、片方の名前を変える", fromTAP.Replace(match[1]), other, path)
 				}
 				found[match[1]] = path
 			}
@@ -175,25 +185,27 @@ func findTests(t *testing.T) map[string]string {
 func TestEveryTestHasABreakage(t *testing.T) {
 	listed := map[string]bool{}
 	for _, b := range breakages {
-		listed[b.test] = true
+		listed[toTAP.Replace(b.test)] = true
 	}
 	for name, path := range findTests(t) {
 		checksSource := filepath.Dir(path) == "internal" || filepath.Base(path) == "wails-imports.test.ts"
 		if !checksSource && !listed[name] {
-			t.Errorf("%s の試験「%s」が、何を壊すと失敗するのか分からない。直し方: internal/breakages_test.go の breakages に、この試験が守る動きと、その動きを壊す書き換えを 1 行足す", path, name)
+			t.Errorf("%s の試験「%s」が、何を壊すと失敗するのか分からない。直し方: internal/breakages_test.go の breakages に、この試験が守る動きと、その動きだけを壊す書き換えを 1 行足す", path, fromTAP.Replace(name))
 		}
 	}
 }
 
 func TestBrokenBehaviorIsDetected(t *testing.T) {
-	if _, err := os.ReadFile("../go.mod"); err != nil {
-		t.Fatal(err)
+	for _, path := range []string{"../go.mod", "../frontend/package-lock.json"} {
+		if _, err := os.ReadFile(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 	tests := findTests(t)
 	for _, b := range breakages {
 		t.Run(b.behavior, func(t *testing.T) {
 			t.Parallel()
-			path, found := tests[b.test]
+			path, found := tests[toTAP.Replace(b.test)]
 			if !found {
 				t.Fatalf("試験「%s」が見つからない。直し方: 名前を変えたなら internal/breakages_test.go の行も変える。試験を消したなら、「%s」を確かめる別の試験を指す", b.test, b.behavior)
 			}
@@ -202,7 +214,7 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 			var detected *regexp.Regexp
 			if strings.HasSuffix(path, ".ts") {
 				output = runBrokenNode(t, path, b.file, broken)
-				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(b.test) + `$`)
+				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(toTAP.Replace(b.test)) + `$`)
 			} else {
 				output = runGo(t, path, b, broken)
 				detected = regexp.MustCompile(`(?m)^\s*--- FAIL: ` + b.test + ` `)
@@ -265,6 +277,15 @@ func runBrokenNode(t *testing.T, path, file, broken string) string {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(dir, file), broken)
+	for _, name := range []string{"node_modules", "bindings"} {
+		target, err := filepath.Abs(filepath.Join("../frontend", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(dir, "frontend", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return runNode(dir, path)
 }
 
