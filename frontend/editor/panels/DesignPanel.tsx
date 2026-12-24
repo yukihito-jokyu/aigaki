@@ -21,7 +21,11 @@ export function DesignPanel({ frame, fill, onChange }: DesignPanelProps) {
               <Field label="幅" value={frame.width} read={readLength} onSave={(width) => onChange({ width })} />
               <Field label="高さ" value={frame.height} read={readLength} onSave={(height) => onChange({ height })} />
             </div>
-            <p>変えても、中の要素の大きさは変わりません。</p>
+            <p>
+              変えても、中の要素の大きさは
+              <wbr />
+              変わりません。
+            </p>
           </section>
           <section>
             <h2>背景</h2>

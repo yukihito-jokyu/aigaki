@@ -531,8 +531,7 @@ button {
 .panel p {
   margin: 0;
   color: var(--ink-soft);
-  word-break: auto-phrase;
-  text-wrap: pretty;
+  word-break: keep-all;
 }
 
 .tabs {
