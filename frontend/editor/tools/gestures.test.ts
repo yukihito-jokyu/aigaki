@@ -93,6 +93,7 @@ test("画面の上で 4 ポイント動くまでは動かさない。動き始�
 test("途中の移動が届かなくても、ボタンを離した所まで動かす。量は整数にする", () => {
   const document = everyKind();
   assert.deepEqual(drag(document, [120.4, 120.4], [[300.1, 120.8]]), { move: { ids: ["shape"], dx: 180, dy: 0 }, rects: { shape: { x: 190, y: 10 } } });
+  assert.deepEqual(drag(document, [160.4, 160.4], [[170.1, 165.8]], { selected: ["shape"], resizable: ["shape"] }), { resize: { shape: { width: 60, height: 55 } } });
 });
 
 test("角のハンドルは、向かい側の角を動かさずに、変わる項目だけを変える", () => {
