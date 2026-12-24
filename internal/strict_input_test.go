@@ -17,12 +17,14 @@ const (
 const strictInputFix = `AI が書き間違えた項目を捨て、指定したつもりのファイルとは別のファイルを返す間違いが起きたので、依頼の入力は、知らない項目を断る internal/adapter/agent/agent.go の read だけで読む。直し方:
 - json.Unmarshal(input, &target) は、read(input, &target) に変える。read は json.RejectUnknownMembers(true) を付けて読む。
 - 操作の入力は、(Operation).target の中で読む。操作の配列のように、入れ子の中身を後から読むときも read を呼ぶ。
+- 操作の種類を先に見るなら、read で map[string]jsontext.Value に読んで種類を取り出し、同じ中身を、その種類の構造体に read で読み直す。項目を 1 つずつ ReadToken で読まない。
 - 依頼の入力ではない JSON を読むなら、読む関数を internal/strict_input_test.go の readers に足す。`
 
 var (
 	decoders = []string{
 		"encoding/json.Unmarshal", "encoding/json.NewDecoder",
 		"encoding/json/v2.Unmarshal", "encoding/json/v2.UnmarshalRead", "encoding/json/v2.UnmarshalDecode", "encoding/json/jsontext.NewDecoder",
+		"(*encoding/json.Decoder).Decode", "(*encoding/json/jsontext.Decoder).ReadToken",
 	}
 	readers = []string{
 		agent + ".read",
@@ -69,6 +71,13 @@ func (t *Target) UnmarshalJSONFrom(input *jsontext.Decoder) error { return stric
 
 func tokens(input io.Reader) { jsontext.NewDecoder(input) }
 
+func (o *Operation) UnmarshalJSONFrom(input *jsontext.Decoder) error {
+	_, err := input.ReadToken()
+	return err
+}
+
+func passed(input *json.Decoder) error { return input.Decode(new(Target)) }
+
 var decode = json.NewDecoder
 `,
 		"internal/infrastructure/agentsocket/server.go": "package agentsocket\n\nimport \"encoding/json\"\n\nfunc answer() { json.NewDecoder(nil) }\n",
@@ -80,6 +89,8 @@ var decode = json.NewDecoder
 		agent + ".stream が、encoding/json/v2.UnmarshalRead で",
 		"(*" + agent + ".Target).UnmarshalJSONFrom が、encoding/json/v2.UnmarshalDecode で",
 		agent + ".tokens が、encoding/json/jsontext.NewDecoder で",
+		"(*" + agent + ".Operation).UnmarshalJSONFrom が、(*encoding/json/jsontext.Decoder).ReadToken で",
+		agent + ".passed が、(*encoding/json.Decoder).Decode で",
 		"関数の外 が、encoding/json.NewDecoder で",
 		"readers にある (" + agentsocket + ".Client).Call は、JSON を読んでいない",
 		"read(input, &target) に変える",
