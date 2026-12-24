@@ -124,7 +124,7 @@ function Track({ className, label, value, text, max, at, onStart, onMove, onEnd 
         onStart();
         follow(event);
       }}
-      onPointerMove={follow}
+      onPointerMove={(event) => (event.buttons & 1 ? follow(event) : event.currentTarget.releasePointerCapture(event.pointerId))}
       onPointerUp={follow}
       onLostPointerCapture={onEnd}
       onKeyDown={(event) => {
