@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
-import { type Arrangement, arranged, type Axis, type Guide } from "./alignment.ts";
-import { dragTo, pressAt, release, withRects } from "./gestures.ts";
+import { type Arrangement, arranged, type Axis, type Guide, stopsOf } from "./alignment.ts";
+import { draggedRects, dragTo, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
 import { element, file, rectangle } from "./sample.ts";
 import { boxesOf, piecesOf } from "./selection.ts";
 
@@ -12,15 +12,19 @@ const shape = (x: number, y: number, width: number, height: number, more = {}) =
 const frame = (x: number, y: number, width: number, height: number, children: string[], more = {}) =>
   element(x, y, width, height, { frame: { mode: "" }, children, ...more });
 
+const travel = (press: Press, document: Contents, ids: string[], zoom = 1) => snapped(press, stopsOf(pieces(document), ids), zoom);
+
 function carry(document: Contents, ids: string[], dx: number, dy: number, zoom = 1) {
   const { x, y, width, height } = boxOf(document, ids[0]!);
   const from = { x: x + width / 2, y: y + height / 2 };
   const pressed = pressAt("select", from, pieces(document), ids, false);
   const dragged = dragTo(pressed, { x: from.x + dx, y: from.y + dy }, zoom);
   const released = release(dragged, zoom, document, pieces(document));
-  assert.ok(dragged.kind === "move" && "move" in released);
+  assert.ok("move" in released);
   const { ids: moved, ...by } = released.move;
-  return { by, moved, guides: dragged.snapped.guides, after: withRects(document, released.rects) };
+  const { guides, ...held } = travel(dragged, document, ids, zoom);
+  assert.deepEqual(draggedRects(dragged, document, pieces(document), held), released.rects, "ドラッグの途中と、離したときの位置");
+  return { by, moved, guides, after: withRects(document, released.rects) };
 }
 
 const vertical = (x: number, top: number, bottom: number, center = false): Guide => ({ x, y: top, width: 0, height: bottom - top, center });
@@ -139,7 +143,20 @@ test("動かし始めるまでは、ガイドを出さない", () => {
   const document = file({ mover: shape(0, 0, 40, 20), target: shape(2, 100, 40, 20) }, ["target", "mover"]);
   const pressed = pressAt("select", { x: 10, y: 10 }, pieces(document), ["mover"], false);
   const still = dragTo(pressed, { x: 13, y: 10 }, 1);
-  assert.deepEqual(still.kind === "move" && still.snapped.guides, []);
+  assert.deepEqual(travel(still, document, ["mover"]).guides, []);
+});
+
+test("動かしている途中に文書が変わったら、変わった後の位置に合わせる。動かす要素が消えても止まらない", () => {
+  const before = file({ mover: shape(0, 0, 40, 20), target: shape(200, 300, 11, 11) }, ["target", "mover"]);
+  const held = dragTo(pressAt("select", { x: 10, y: 10 }, pieces(before), ["mover"], false), { x: 63, y: 110 }, 1);
+  const after = withRects(before, { mover: { x: 50 }, target: { x: 100 } });
+  assert.deepEqual(travel(held, before, ["mover"]), { dx: 53, dy: 100, guides: [] });
+  assert.deepEqual(travel(held, after, ["mover"]), { dx: 50, dy: 100, guides: [vertical(100, 100, 311)] });
+  assert.deepEqual(release(held, 1, after, pieces(after)), { move: { ids: ["mover"], dx: 50, dy: 100 }, rects: { mover: { x: 100, y: 100 } } });
+
+  const gone = file({ target: shape(200, 300, 11, 11) }, ["target"]);
+  assert.doesNotThrow(() => travel(held, gone, ["mover"]));
+  assert.deepEqual(travel(held, gone, ["mover"]), { dx: 53, dy: 100, guides: [] });
 });
 
 const scattered = () =>

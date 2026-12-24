@@ -25,7 +25,7 @@ const linesOf = (box: Rect, axis: Axis) => {
   ];
 };
 
-export function stopsOf(pieces: Piece[], ids: string[]): Stops {
+export function stopsOf(pieces: Piece[], ids: string[]): Stops | undefined {
   const boxes = boxesOf(pieces);
   const moved = new Set(outermost(pieces, ids));
   const parents = new Set(pieces.filter(({ node }) => moved.has(node.id)).map(({ within }) => within.at(-1)));
@@ -34,7 +34,8 @@ export function stopsOf(pieces: Piece[], ids: string[]): Stops {
       !moved.has(node.id) && seen.width > 0 && seen.height > 0 && (parents.has(node.id) || parents.has(within.at(-1))),
   );
   const others = [...new Set(beside.map(({ node }) => node.id))].map((id) => boxes.get(id)!);
-  const moving = around([...moved].map((id) => boxes.get(id)!))!;
+  const moving = around([...moved].map((id) => boxes.get(id)!));
+  if (!moving) return undefined;
   const along = (axis: Axis) => {
     const mine = linesOf(moving, axis);
     return others.flatMap((box) =>

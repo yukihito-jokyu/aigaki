@@ -5,17 +5,16 @@ import { loadEngine } from "../../render/load.ts";
 import type { Rect } from "../../render/scene.ts";
 import type { Editing } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
-import type { Guide } from "../tools/alignment.ts";
+import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
+import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { outlinesOf, piecesOf } from "../tools/selection.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
 
 const UNMOVED: Rects = {};
-const NO_GUIDES: Guide[] = [];
 
 type CanvasProps = {
   snapshot: Snapshot;
@@ -66,7 +65,10 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
   const page = snapshot.document.pages?.[0];
   const settled = useMemo(() => withRects(snapshot.document, settling), [snapshot, settling]);
   const pieces = useMemo(() => piecesOf(settled, page), [settled, page]);
-  const document = useMemo(() => (press ? withRects(settled, draggedRects(press, settled, pieces)) : settled), [press, settled, pieces]);
+  const carried = press?.kind === "move" ? press.ids : undefined;
+  const stops = useMemo(() => carried && stopsOf(pieces, carried), [pieces, carried]);
+  const travel = useMemo(() => (press && view ? snapped(press, stops, view.zoom) : undefined), [press, stops, view]);
+  const document = useMemo(() => (press ? withRects(settled, draggedRects(press, settled, pieces, travel)) : settled), [press, settled, pieces, travel]);
   const shown = useMemo(() => (document === settled ? pieces : piecesOf(document, page)), [document, settled, pieces, page]);
 
   useLayoutEffect(() => stage?.show({ ...snapshot, document }), [stage, document]);
@@ -138,7 +140,7 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
           outlines={outlines}
           drawn={drawn}
           area={press?.kind === "area" ? areaOf(press) : undefined}
-          guides={press?.kind === "move" ? press.snapped.guides : NO_GUIDES}
+          guides={travel?.guides ?? []}
         />
       )}
       {page && isEmpty(page) && !drawn && (
