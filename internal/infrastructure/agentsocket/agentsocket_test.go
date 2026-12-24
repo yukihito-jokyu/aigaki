@@ -253,8 +253,10 @@ func fakeApp(t *testing.T, answer func(net.Conn)) (folder string) {
 			if err != nil {
 				return
 			}
-			answer(connection)
-			connection.Close()
+			go func() {
+				defer connection.Close()
+				answer(connection)
+			}()
 		}
 	}()
 	return folder

@@ -75,6 +75,7 @@ func TestRequestsWaitForOneAnswer(t *testing.T) {
 		if len(read)+len(change) != 0 {
 			t.Fatal("ほかの接続元かファイルへの答えで、依頼が進んだ")
 		}
+		asked(t, a, question)
 		set(t, a, question, access.ReadOnly)
 		if len(read) != 1 || len(change) != 1 {
 			t.Fatal("人が答えた後も、依頼が進まない")
@@ -161,7 +162,7 @@ func TestStoppingEndsTheWait(t *testing.T) {
 
 func TestUnreadablePermissionsRefuse(t *testing.T) {
 	broken := errors.New("読めない")
-	a := access.New(&memory{reading: broken, permissions: []access.Permission{{Question: question, Level: access.Editable}}}, limit, silent)
+	a := access.New(&memory{reading: broken, permissions: []access.Permission{{Question: question, Level: access.Editable}}}, 0, silent)
 	if err := a.Check(codex, "a", access.ReadOnly); !errors.Is(err, broken) || errors.Is(err, access.ErrUnanswered) {
 		t.Errorf("許可を読めないときの依頼 = %v", err)
 	}
