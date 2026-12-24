@@ -51,7 +51,7 @@ test("等倍では、画面の倍率に合わせた数の画素で描く", () =>
   const engine = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => (surface = CK.MakeSurface(width, height)!) });
   const stage = openStage(host, engine, { onView() {}, onFailure() {} });
 
-  stage.show(snapshot);
+  stage.show(snapshot, pages[0]);
   stage.actualSize();
   nextFrame();
 
@@ -65,7 +65,7 @@ test("描くたびに、描いた倍率と位置を伝える", () => {
   const views: View[] = [];
   const engine = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => CK.MakeSurface(width, height) });
   const stage = openStage(host, engine, { onView: (view) => views.push(view), onFailure() {} });
-  stage.show(snapshot);
+  stage.show(snapshot, pages[0]);
   nextFrame();
 
   stage.fit({ x: 0, y: 0, width: 1040, height: 40 });
@@ -90,7 +90,7 @@ test("描画先を作れなければ、例外を漏らさず、CPU 描画にも�
     const failures: boolean[] = [];
     const stage = openStage(host, withWebGL(made), { onView() {}, onFailure: (failed) => failures.push(failed) });
 
-    stage.show(snapshot);
+    stage.show(snapshot, pages[0]);
     assert.doesNotThrow(nextFrame, reason);
 
     assert.deepEqual(failures, [true], reason);
@@ -104,7 +104,7 @@ test("コンテキストが失われている間は CanvasKit を呼ばず、戻
   const MakeOnScreenGLSurface = (_: unknown, width: number, height: number) => CK.MakeSurface(width, height);
   const made = withWebGL({ GetWebGLContext, MakeOnScreenGLSurface, deleteContext() {} });
   const stage = openStage(host, made, { onView() {}, onFailure: (failed) => failures.push(failed) });
-  stage.show(snapshot);
+  stage.show(snapshot, pages[0]);
   nextFrame();
 
   canvas.dispatchEvent(new Event("webglcontextlost"));
@@ -127,7 +127,7 @@ test("描く要素の一覧を作る途中で例外が出たら、例外を漏�
   );
   const pages = [{ id: "page", name: "", mode: "", children: ["0"] }];
 
-  stage.show({ revision: 1, document: { id: "a", name: "", mode: "light", pages, elements, components: {}, colors: {}, numbers: {} } });
+  stage.show({ revision: 1, document: { id: "a", name: "", mode: "light", pages, elements, components: {}, colors: {}, numbers: {} } }, pages[0]);
 
   assert.deepEqual(failures, [true]);
 });

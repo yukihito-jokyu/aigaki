@@ -91,7 +91,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
   observer.observe(host);
 
   return {
-    show(snapshot: Snapshot, page?: Page) {
+    show(snapshot: Snapshot, page: Page | undefined) {
       try {
         viewer.show(snapshot, page);
         redraw();

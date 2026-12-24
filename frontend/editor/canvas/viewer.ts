@@ -22,7 +22,7 @@ export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | 
   };
 
   return {
-    show({ document }: Snapshot, page = document.pages?.[0]) {
+    show({ document }: Snapshot, page: Page | undefined) {
       if (document.id !== shown?.fileId || page?.id !== shown?.page.id) view = undefined;
       const content = paint(page ? resolve(document, page) : []);
       shown = page && { fileId: document.id, page, content };

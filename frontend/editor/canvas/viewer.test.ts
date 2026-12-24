@@ -49,10 +49,12 @@ const file = (id: string, pages: string[]): Snapshot => ({
   },
 });
 
+const show = (viewer: ReturnType<typeof createViewer>, snapshot: Snapshot) => viewer.show(snapshot, snapshot.document.pages![0]);
+
 function open(storage: Storage, snapshot: Snapshot) {
   const viewer = createViewer(storage, around, () => {});
   viewer.resize(SIZE);
-  viewer.show(snapshot);
+  show(viewer, snapshot);
   return viewer;
 }
 
@@ -138,7 +140,7 @@ test("最初の表示と全体表示は、枠からはみ出した文字も収�
   };
   const viewer = createViewer(memory(), painter.show, () => {});
   viewer.resize(SIZE);
-  viewer.show(snapshot);
+  show(viewer, snapshot);
 
   const lowestInk = () => {
     const surface = CK.MakeSurface(SIZE.width, SIZE.height)!;
@@ -202,9 +204,9 @@ test("別名保存のようにページの識別子が同じファイルへ変�
   viewer.pan(100, 0);
   const moved = viewer.view();
 
-  viewer.show(file("別名", ["page"]));
+  show(viewer, file("別名", ["page"]));
   assert.deepEqual(viewer.view(), whole);
-  viewer.show(file("元", ["page"]));
+  show(viewer, file("元", ["page"]));
   assert.deepEqual(viewer.view(), moved);
 });
 
@@ -213,12 +215,12 @@ test("表示するページが変わると、そのページの倍率と位置�
   const viewer = open(storage, file("a", ["p1", "p2"]));
   viewer.pan(100, 0);
   const first = viewer.view();
-  viewer.show(file("a", ["p1", "p2"]));
+  show(viewer, file("a", ["p1", "p2"]));
   assert.equal(viewer.view(), first, "同じページの新しい版では動かない");
 
-  viewer.show(file("a", ["p2", "p1"]));
+  show(viewer, file("a", ["p2", "p1"]));
   assert.notDeepEqual(viewer.view(), first);
-  viewer.show(file("a", ["p1", "p2"]));
+  show(viewer, file("a", ["p1", "p2"]));
   assert.deepEqual(viewer.view(), first);
 });
 
@@ -253,7 +255,7 @@ test("倍率と位置を記録できなくても、動かした画面を描き�
   const drawn: View[] = [];
   const viewer = createViewer(full, around, (view) => drawn.push(view));
   viewer.resize(SIZE);
-  viewer.show(file("a", ["page"]));
+  show(viewer, file("a", ["page"]));
   const before = viewer.view()!;
 
   viewer.pan(10, 0);
