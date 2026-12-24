@@ -90,7 +90,7 @@ export function App() {
             onSaveAs={() => setCopying(failure)}
             onReturn={() => {
               answered(failure);
-              documents.keepEditing().catch(ignore);
+              documents.keepEditing(failure.document.id).catch(ignore);
               edit(failure.document.id);
             }}
             onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}

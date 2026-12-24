@@ -55,6 +55,7 @@ type Session struct {
 
 	mu         sync.Mutex
 	files      []*file
+	shown      document.FileID
 	unissued   map[document.FileID]int
 	quitting   bool
 	returned   int
@@ -149,8 +150,22 @@ func (s *Session) Switch(from document.FileID, base int, to document.Contents) (
 	if closing != nil {
 		s.close(from, closing)
 	}
+	s.shown = to.ID
 	s.changed(opened)
 	return opened.Snapshot, nil
+}
+
+func (s *Session) Show(id document.FileID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.shown = id
+}
+
+func (s *Session) Shown() (document.FileID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.find(s.shown)
+	return s.shown, err
 }
 
 func (s *Session) List() []Snapshot {

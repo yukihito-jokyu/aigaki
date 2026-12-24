@@ -160,7 +160,7 @@ func TestCurrentFileIsTheOneOnScreen(t *testing.T) {
 	is("別名で保存した後", copied)
 	refuses(t, "写しに移るときに、保存できないファイルを閉じる処理", documents.CloseOthers(copied), syscall.ENOSPC)
 	is("前のファイルを保存できないまま、写しに移った後", copied)
-	documents.KeepEditing()
+	documents.KeepEditing(outsideID)
 	is("保存できないファイルの編集に戻った後", outsideID)
 	check(t, choose(outsideID))
 	is("開いているファイルを選び直した後", outsideID)
