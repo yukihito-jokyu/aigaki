@@ -1,0 +1,307 @@
+package appfolder_test
+
+import (
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+
+	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/appfolder"
+	"aigaki/internal/usecase/session"
+	"aigaki/internal/usecase/workspace"
+)
+
+const (
+	leftoverFix = `失敗を返す処理は、途中までの変更を残さない。残すと、やり直したときに同じものが 2 つできる。直し方:
+- 失敗しうる確認と読み込みを、最初の書き込みより前に移す。
+- 書き込みを 1 回にまとめる。本体を書く間に確定した編集は、書き直さずに、開いているファイルの未保存の編集にする。自動保存が書く。
+- 残すと決めるなら、人と決めて、docs/design/files の設計書の「失敗したとき」に書き、failure_test.go の decided に理由と一緒に足す。`
+	operationFix = "直し方: failure_test.go の operations に、この処理が成功する呼び出しを 1 行足す"
+	callFix      = "直し方: failure_test.go の faulty に、この処理を try で包むメソッドを足し、operations のどれかから呼ばれるようにする"
+)
+
+const (
+	listed  = "一覧の変化"
+	added   = "増えたファイル"
+	changed = "変わったファイル"
+	removed = "消えたファイル"
+)
+
+const bodyWins = "名前と番号は本体が正しく、索引は写しである。次の起動で、索引が本体に合う（workspace.md）"
+
+var decided = []struct {
+	operation, call string
+	left            []string
+	reason          string
+}{
+	{"CreateFile", "Record", []string{added}, bodyWins},
+	{"Import", "Record", []string{added}, bodyWins},
+	{"SaveAs", "Record", []string{added}, bodyWins},
+	{"Save", "Record", []string{changed}, bodyWins},
+	{"RenameFile", "Record", []string{changed}, bodyWins},
+	{"CloseFile", "", []string{listed, changed}, "閉じる間に編集が確定すると、保存をやり直す。やり直しが失敗しても、直前の本体を残す（autosave.md）"},
+}
+
+type faulty struct {
+	*appfolder.Folder
+	during  func()
+	failing int
+	calls   []string
+	called  map[string]bool
+}
+
+func (f *faulty) try(call string, run func() error) error {
+	f.calls, f.called[call] = append(f.calls, call), true
+	if len(f.calls) == f.failing {
+		return syscall.ENOSPC
+	}
+	return run()
+}
+
+func (f *faulty) Index() (index workspace.Index, err error) {
+	err = f.try("Index", func() error { index, err = f.Folder.Index(); return err })
+	return index, err
+}
+
+func (f *faulty) AddProject(p workspace.Project) error {
+	return f.try("AddProject", func() error { return f.Folder.AddProject(p) })
+}
+
+func (f *faulty) AddFolder(d workspace.Folder, holding ...document.FileID) error {
+	return f.try("AddFolder", func() error { return f.Folder.AddFolder(d, holding...) })
+}
+
+func (f *faulty) MoveFolder(id, parent workspace.FolderID) error {
+	return f.try("MoveFolder", func() error { return f.Folder.MoveFolder(id, parent) })
+}
+
+func (f *faulty) Place(id document.FileID, folder workspace.FolderID) error {
+	return f.try("Place", func() error { return f.Folder.Place(id, folder) })
+}
+
+func (f *faulty) Record(state workspace.State, bodies ...workspace.Body) error {
+	return f.try("Record", func() error { return f.Folder.Record(state, bodies...) })
+}
+
+func (f *faulty) Bodies() (bodies []workspace.FoundBody, err error) {
+	err = f.try("Bodies", func() error { bodies, err = f.Folder.Bodies(); return err })
+	return bodies, err
+}
+
+func (f *faulty) HasBody(id document.FileID) (found bool, err error) {
+	err = f.try("HasBody", func() error { found, err = f.Folder.HasBody(id); return err })
+	return found, err
+}
+
+func (f *faulty) Load(id document.FileID) (version session.Snapshot, err error) {
+	err = f.try("Load", func() error { version, err = f.Folder.Load(id); return err })
+	return version, err
+}
+
+func (f *faulty) Images(from document.Document) workspace.Images {
+	return func(id document.AssetID) (image io.ReadCloser, err error) {
+		err = f.try("Images", func() error { image, err = f.Folder.Images(from)(id); return err })
+		return image, err
+	}
+}
+
+func (f *faulty) Save(version session.Snapshot, images workspace.Images) (body workspace.Body, err error) {
+	if during := f.during; during != nil {
+		f.during = nil
+		during()
+	}
+	err = f.try("Save", func() error { body, err = f.Folder.Save(version, images); return err })
+	return body, err
+}
+
+func (f *faulty) LoadOutside(path string) (version session.Snapshot, images workspace.Images, source io.Closer, err error) {
+	err = f.try("LoadOutside", func() error { version, images, source, err = f.Folder.LoadOutside(path); return err })
+	return version, images, source, err
+}
+
+func TestFailuresLeaveNothingBehind(t *testing.T) {
+	prepared := start(t, t.TempDir())
+	signup, checkout := prepared.folders(t)
+	shop := prepared.list(t).Projects[0].ID
+	must[document.FileID](t)(prepared.Import(outside(t, outsideID), signup))
+	check(t, prepared.storage.Close())
+	source := outside(t, "IMPORTEDAAAAAAAAAAAAAAAAAA")
+
+	operations := map[string]func(a app) error{
+		"List":          func(a app) error { _, err := a.List(); return err },
+		"CreateProject": func(a app) error { _, err := a.CreateProject("個人サイト"); return err },
+		"CreateFolder":  func(a app) error { _, err := a.CreateFolder(shop, signup, "中"); return err },
+		"MoveFolder":    func(a app) error { return a.MoveFolder(signup, checkout) },
+		"CreateFile":    func(a app) error { _, err := a.CreateFile(checkout, "新規"); return err },
+		"MoveFile":      func(a app) error { return a.MoveFile(outsideID, checkout) },
+		"OpenFile":      func(a app) error { _, err := a.OpenFile(outsideID); return err },
+		"ReadFile":      func(a app) error { _, err := a.ReadFile(outsideID); return err },
+		"CloseFile":     func(a app) error { return a.CloseFile(outsideID) },
+		"Save":          func(a app) error { return a.Save(outsideID) },
+		"RenameFile":    func(a app) error { return a.RenameFile(outsideID, "後") },
+		"SaveAs":        func(a app) error { _, err := a.SaveAs(outsideID, "別名"); return err },
+		"Import":        func(a app) error { _, err := a.Import(source, checkout); return err },
+		"FindFile":      func(a app) error { _, err := a.FindFile(outsideID); return err },
+		"FileAt": func(a app) error {
+			_, err := a.FileAt([]string{"オンラインストア", "会員登録", "旅のしおり"})
+			return err
+		},
+		"CurrentFile": func(a app) error { _, err := a.CurrentFile(); return err },
+	}
+	situations := map[string]func(a app) (during func()){
+		"開いていない": func(app) func() { return nil },
+		"未保存の編集がある": func(a app) func() {
+			a.open(t, outsideID)
+			a.edit(t, outsideID, "未保存の編集")
+			return nil
+		},
+		"本体を書く間に編集する": func(a app) func() {
+			a.open(t, outsideID)
+			a.edit(t, outsideID, "未保存の編集")
+			return func() { a.edit(t, outsideID, "本体を書く間の編集") }
+		},
+		"本体を書く間に閉じる": func(a app) func() {
+			a.open(t, outsideID)
+			return func() { a.session.Close(outsideID) }
+		},
+	}
+
+	called, succeeded := map[string]bool{}, map[string]bool{}
+	attempt := func(operation, situation string, failing int) (reached bool) {
+		folder := t.TempDir()
+		check(t, os.CopyFS(folder, os.DirFS(prepared.path)))
+		faults := &faulty{called: called}
+		a := startWith(t, folder, func(f *appfolder.Folder) workspace.Storage { faults.Folder = f; return faults })
+		defer a.storage.Close()
+		faults.during = situations[situation](a)
+		documents := filepath.Join(folder, "documents")
+		index, bodies := a.list(t), tree(t, documents)
+
+		faults.calls, faults.failing = nil, failing
+		err := operations[operation](a)
+		calls := faults.calls
+		faults.failing = 0
+		if reached = len(calls) >= failing; !reached && err == nil {
+			succeeded[operation] = true
+		}
+		if err == nil {
+			return reached
+		}
+		left := leftovers(bodies, tree(t, documents))
+		if !reflect.DeepEqual(a.list(t), index) {
+			left = append(left, listed)
+		}
+		for _, d := range decided {
+			if d.operation == operation && (d.call == "" || reached && d.call == calls[failing-1]) {
+				left = slices.DeleteFunc(left, func(kind string) bool { return slices.Contains(d.left, kind) })
+			}
+		}
+		if len(left) > 0 {
+			t.Errorf("Workspace.%s（%s）が失敗を返したのに、%sが残った: %v\n保存先の呼び出し: %s",
+				operation, situation, strings.Join(left, "と"), err, strings.Join(calls, "、"))
+		}
+		return reached
+	}
+	for operation := range operations {
+		for situation := range situations {
+			for failing := 1; attempt(operation, situation, failing); failing++ {
+			}
+		}
+	}
+	if t.Failed() {
+		t.Error(leftoverFix)
+	}
+
+	for method := range reflect.TypeFor[*workspace.Workspace]().Methods() {
+		results := method.Type.NumOut()
+		if results > 0 && method.Type.Out(results-1) == reflect.TypeFor[error]() && !succeeded[method.Name] {
+			t.Errorf("Workspace.%s が途中で失敗したときに、変更が残らないかを調べていない。%s", method.Name, operationFix)
+		}
+	}
+	for method := range reflect.TypeFor[workspace.Storage]().Methods() {
+		if !called[method.Name] {
+			t.Errorf("Storage.%s が失敗したときに、変更が残らないかを調べていない。%s", method.Name, callFix)
+		}
+	}
+}
+
+func TestFailedFirstFolderLeavesNothingBehind(t *testing.T) {
+	for failing := 1; ; failing++ {
+		faults := &faulty{called: map[string]bool{}}
+		a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { faults.Folder = f; return faults })
+		shop := must[workspace.ProjectID](t)(a.CreateProject("オンラインストア"))
+		must[document.FileID](t)(a.Import(outside(t, outsideID), ""))
+		index := a.list(t)
+
+		faults.calls, faults.failing = nil, failing
+		_, err := a.CreateFolder(shop, "", "会員登録")
+		faults.failing = 0
+		if len(faults.calls) < failing {
+			check(t, err)
+			return
+		}
+		refuses(t, faults.calls[failing-1]+" が失敗した最初のフォルダ", err, syscall.ENOSPC)
+		if left := a.list(t); !reflect.DeepEqual(left, index) {
+			t.Errorf("最初のフォルダを作れなかったのに、一覧が変わった: %+v, want %+v\n%s", left, index, leftoverFix)
+		}
+	}
+}
+
+func TestNextStartFinishesAFailedOne(t *testing.T) {
+	const found document.FileID = "FOUNDAAAAAAAAAAAAAAAAAAAAA"
+	for failing := 1; ; failing++ {
+		a := start(t, t.TempDir())
+		a.folders(t)
+		must[document.FileID](t)(a.Import(outside(t, outsideID), ""))
+		check(t, os.Remove(a.body(outsideID)))
+		write(t, a.body(found), design(found, "本体だけ"), 4)
+
+		faults := &faulty{Folder: a.storage, failing: failing, called: map[string]bool{}}
+		_, err := workspace.Open(faults, a.session)
+		if len(faults.calls) < failing {
+			check(t, err)
+			return
+		}
+		refuses(t, faults.calls[failing-1]+" が失敗した起動", err, syscall.ENOSPC)
+		a.restart(t).matchesBodies(t)
+	}
+}
+
+func leftovers(before, after map[string]string) (left []string) {
+	for path, content := range after {
+		if old, found := before[path]; !found {
+			left = append(left, added)
+		} else if old != content {
+			left = append(left, changed)
+		}
+	}
+	for path := range before {
+		if _, found := after[path]; !found {
+			left = append(left, removed)
+		}
+	}
+	return left
+}
+
+func tree(t testing.TB, folder string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	check(t, filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			content = []byte(err.Error())
+		}
+		files[path] = string(content)
+		return nil
+	}))
+	return files
+}
