@@ -56,6 +56,8 @@ const (
 	remembered = "frontend/editor/canvas/remembered.ts"
 	frames     = "frontend/editor/tools/frames.ts"
 	values     = "frontend/editor/panels/values.ts"
+	hues       = "frontend/editor/panels/color.ts"
+	picker     = "frontend/editor/panels/picker.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
@@ -405,6 +407,25 @@ func syncFolder(path string) error {
 	{"色を変えても、透明度を変えない", values, "a: now?.a ?? 255", "a: 255", "色は、選んだ値のとおりに変わり、透明度は変わらない"},
 	{"続けて選んだ色を、1 回だけ確定する", edits, "          clearTimeout(timer);\n", "", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},
 	{"欄を離れて確定した色を、もう一度確定しない", edits, "        held = undefined;\n", "", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},
+	{"緑の色合いを、正しい角度にする", hues, "(b - r) / range + 2", "(b - r) / range + 3", "色合い、鮮やかさ、明るさは、よく知られた色の値と一致する"},
+	{"16 進の値を、切り捨てずに丸める", hues, "Math.round(255", "Math.floor(255", "16 進の値は、往復しても変わらない"},
+	{"黒、白、灰色でも、選んでいた色合いを保つ", hues, "h: s ? h : last.h", "h", "黒、白、灰色になっても、選んでいた色合いを保つ"},
+	{"黒でも、選んでいた鮮やかさを保つ", hues, "s: v ? s : last.s", "s", "黒、白、灰色になっても、選んでいた色合いを保つ"},
+	{"同じ色の間は、選んだ位置を変えない", hues, "  if (hexFrom(last) === hex) return last;\n", "", "選んだ位置は、同じ色の間は変えず、ほかの色になったらその色の位置に移る"},
+	{"ほかの色になったら、その色の位置に移る", hues, "if (hexFrom(last) === hex) return", "if (hex) return", "選んだ位置は、同じ色の間は変えず、ほかの色になったらその色の位置に移る"},
+	{"全角の 16 進の値を読む", hues, "text.normalize(\"NFKC\")", "text", "16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない"},
+	{"# のない 16 進の値を読む", hues, "/^#?(", "/^#(", "16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない"},
+	{"3 桁の 16 進の値を読む", hues, "[0-9a-f]{3}|", "", "16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない"},
+	{"大文字の 16 進の値を読む", hues, ".trim().toLowerCase()", ".trim()", "16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない"},
+	{"余分な桁のある 16 進の値を受け付けない", hues, "{6})$/", "{6})/", "16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない"},
+	{"外へ出ても、端の色を選ぶ", picker, "x: within((x - box.left) / box.width)", "x: (x - box.left) / box.width", "つかんだまま外へ出ても、一番近い端を選ぶ"},
+	{"上と下の矢印キーを、向きのとおりに動かす", picker, "ArrowUp: { x: 0, y: -1 }", "ArrowUp: { x: 0, y: 1 }", "矢印キーは、向きのとおりに少しずつ動かし、端で止まる"},
+	{"矢印キーでも、端で止まる", picker, "x: within(at.x + ARROWS[key]!.x * step)", "x: at.x + ARROWS[key]!.x * step", "矢印キーは、向きのとおりに少しずつ動かし、端で止まる"},
+	{"押していない間は、色を選ばない", picker, "      if (pressed)\n", "", "1 回のドラッグは、離したときに、最後の色だけを確定する"},
+	{"取り消した後は、つかんだままでも色を選ばない", picker, "          pressed = false;\n", "", "ドラッグの途中で取り消したら、つかんだままの色を後から書かない"},
+	{"下に入らなければ、欄の上に開く", picker, "fits ? below : field.top - GAP - picker.height", "below", "選ぶ画面は、欄のすぐ下に開き、ウィンドウの端では切れない所に開く"},
+	{"右の端で、選ぶ画面を切らない", picker, "inScreen(field.left, picker.width, screen.width)", "field.left", "選ぶ画面は、欄のすぐ下に開き、ウィンドウの端では切れない所に開く"},
+	{"欄が隠れていても、選ぶ画面を切らない", picker, "Math.max(GAP, Math.min(at, limit - size - GAP))", "Math.min(at, limit - size - GAP)", "選ぶ画面は、欄のすぐ下に開き、ウィンドウの端では切れない所に開く"},
 	{"描いた倍率と位置を伝える", stage, "    onView(view);\n", "", "描くたびに、描いた倍率と位置を伝える"},
 	{"最初の画面を置くとき、その大きさが収まる表示にする", viewer, "fit(content, size)", "fit(shown?.content, size)", "描くたびに、描いた倍率と位置を伝える"},
 
