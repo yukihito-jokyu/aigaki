@@ -32,6 +32,14 @@ export function Times({ rows }: { rows: [label: string, value: ReactNode][] }) {
 
 export type Naming = { title: string; action: string; name: string; failed: string; save: (name: string) => Promise<void> };
 
+export const renaming = (name: string, save: Naming["save"]): Naming => ({
+  title: "名前を変える",
+  action: "変える",
+  name,
+  failed: "名前を変えられませんでした。",
+  save,
+});
+
 export function NameDialog({ title, action, name: initial, failed, save, onClose }: Naming & { onClose: () => void }) {
   const [name, setName] = useState(initial);
   const [state, setState] = useState<"ready" | "saving" | "failed">("ready");

@@ -10,6 +10,11 @@ export function destinations({ projects }: Library, { folder: current }: File): 
   return folders.filter(({ id }) => id !== current);
 }
 
+export const opened = (closed: string[], projectId: string): string[] => closed.filter((id) => id !== projectId);
+
+export const toggled = (closed: string[], projectId: string): string[] =>
+  closed.includes(projectId) ? opened(closed, projectId) : [...closed, projectId];
+
 export function savedLabel(savedAt: number, now: Date): string {
   const at = new Date(savedAt);
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
