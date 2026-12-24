@@ -1,10 +1,13 @@
 import type { Rect } from "../../render/scene.ts";
+import type { Zoom } from "./zooming.ts";
 
 export type View = { x: number; y: number; zoom: number };
 export type Size = { width: number; height: number };
+export type Point = { x: number; y: number };
 
 const MIN_ZOOM = 0.01;
 const MAX_ZOOM = 64;
+const STEPS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48].flatMap((step) => [step, 1 / step]);
 const MARGIN = 48;
 
 export const pan = (view: View, dx: number, dy: number): View => ({
@@ -13,7 +16,7 @@ export const pan = (view: View, dx: number, dy: number): View => ({
   y: view.y + dy / view.zoom,
 });
 
-export function zoomTo(view: View, zoom: number, at: { x: number; y: number }): View {
+export function zoomTo(view: View, zoom: number, at: Point): View {
   const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
   return {
     x: view.x + at.x / view.zoom - at.x / next,
@@ -21,6 +24,13 @@ export function zoomTo(view: View, zoom: number, at: { x: number; y: number }): 
     zoom: next,
   };
 }
+
+export const nextZoom = (zoom: number, direction: Zoom): number =>
+  direction === "zoomIn"
+    ? Math.min(...STEPS.filter((step) => step > zoom))
+    : Math.max(...STEPS.filter((step) => step < zoom));
+
+export const center = ({ width, height }: Size): Point => ({ x: width / 2, y: height / 2 });
 
 export function fit(content: Rect | undefined, size: Size): View {
   const { x, y, width, height } = content ?? { x: 0, y: 0, width: 0, height: 0 };

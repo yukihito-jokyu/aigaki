@@ -44,6 +44,7 @@ const (
 	view       = "frontend/editor/canvas/view.ts"
 	viewer     = "frontend/editor/canvas/viewer.ts"
 	remembered = "frontend/editor/canvas/remembered.ts"
+	zooming    = "frontend/editor/canvas/zooming.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
@@ -178,7 +179,16 @@ var breakages = []breakage{
 	{"動かした量を倍率で割る", view, "x: view.x + dx / view.zoom", "x: view.x + dx", "倍率 50% で画面上を 10 ポイント動かすと、文書上で 20 単位動く"},
 	{"ピンチの中心を保って拡大する", view, "x: view.x + at.x / view.zoom - at.x / next", "x: view.x", "ピンチの中心にある文書の点は、拡大縮小しても動かない"},
 	{"倍率に上限がある", view, "Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))", "Math.max(MIN_ZOOM, zoom)", "倍率は 1% から 6400% に収まり、限度を超えても位置は動かない"},
-	{"等倍は画面の中央を保つ", viewer, "zoomTo(view, 1, { x: size.width / 2, y: size.height / 2 })", "zoomTo(view, 1, { x: 0, y: 0 })", "等倍は、画面の中央に見えている点を保って 100% にする"},
+	{"等倍は画面の中央を保つ", viewer, "zoomTo(view, 1, center(size))", "zoomTo(view, 1, { x: 0, y: 0 })", "等倍は、画面の中央に見えている点を保って 100% にする"},
+	{"⌘+ は、次に大きい切りのよい倍率にする", view, "step > zoom)", "step > zoom * 1.6)", "キーでの拡大縮小は、切りのよい倍率を 1 つずつ通り、カーソルの下にある文書の点を動かさない"},
+	{"⌘- は、次に小さい切りのよい倍率にする", view, "step < zoom)", "step < zoom / 1.6)", "キーでの拡大縮小は、切りのよい倍率を 1 つずつ通り、カーソルの下にある文書の点を動かさない"},
+	{"キーでの拡大縮小は、カーソルの下を動かさない", viewer, "at ?? center(size)", "center(size)", "キーでの拡大縮小は、切りのよい倍率を 1 つずつ通り、カーソルの下にある文書の点を動かさない"},
+	{"カーソルがキャンバスの外なら、中央を動かさずに拡大縮小する", viewer, "at ?? center(size)", "at ?? { x: 0, y: 0 }", "カーソルがキャンバスの外にあるときは、表示の中央を動かさずに拡大縮小する"},
+	{"キーでの拡大縮小にも、上限と下限がある", view, "Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))", "zoom", "キーでの拡大縮小も、1% と 6400% で止まり、位置は動かない"},
+	{"カーソルの位置を、キャンバスの左上から数える", stage, "x: clientX - left", "x: clientX", "キーでの拡大縮小は、カーソルの下を動かさない。カーソルがキャンバスになければ、中央を動かさない"},
+	{"キャンバスの上のボタンを指しているときは、カーソルの位置を使わない", stage, "cursor && document.elementFromPoint(cursor.clientX, cursor.clientY) === canvas", "cursor", "キーでの拡大縮小は、カーソルの下を動かさない。カーソルがキャンバスになければ、中央を動かさない"},
+	{"画面が覆われている間は、拡大縮小しない", zooming, "!covered && ", "", "拡大と縮小だけを受け、保存失敗の画面か名前の入力が覆っている間は受けない"},
+	{"ウィンドウを出たカーソルの位置を使わない", zooming, "    cursor = undefined;\n", "", "カーソルは最後に動いた場所にあり、ウィンドウを出たら、どこにもない"},
 	{"全体表示は、横にも縦にも収める", view, "    Math.max(1, size.width - MARGIN * 2) / width,\n", "", "記録がなければ全体を表示し、動かした後も全体に戻せる"},
 	{"全体表示は、枠からはみ出した文字も収める", painter, "around(marks.map((mark) => mark.reach))", "around(nodes)", "最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない"},
 	{"全体表示は、フレームで切り取られた分を数えない", painter, "    reach: frame,\n", "    reach: around([frame, ...children.map((mark) => mark.reach)])!,\n", "最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない"},

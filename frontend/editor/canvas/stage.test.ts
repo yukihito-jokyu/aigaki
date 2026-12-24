@@ -7,8 +7,13 @@ import { openStage } from "./stage.ts";
 
 const frames: (() => void)[] = [];
 let canvas: EventTarget;
+let pointed: EventTarget;
+let remembered: { x: number; y: number; zoom: number };
 const fakes = {
-  document: { createElement: () => (canvas = new EventTarget()) },
+  document: {
+    createElement: () => (canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 10, top: 78 }) })),
+    elementFromPoint: () => pointed,
+  },
   getComputedStyle: () => ({ getPropertyValue: () => "#ffffff" }),
   matchMedia: () => new EventTarget(),
   ResizeObserver: class {
@@ -17,7 +22,7 @@ const fakes = {
     }
     observe() {}
   },
-  localStorage: { getItem: () => null, setItem() {} },
+  localStorage: { getItem: () => null, setItem: (_: string, view: string) => (remembered = JSON.parse(view)) },
   devicePixelRatio: 2,
   requestAnimationFrame: (draw: () => void) => frames.push(draw),
   cancelAnimationFrame() {},
@@ -58,6 +63,31 @@ test("等倍では、画面の倍率に合わせた数の画素で描く", () =>
   const middle = surface.makeImageSnapshot().readPixels(0, 100, info) as Uint8Array;
   const reds = Array.from({ length: 400 }, (_, x) => x).filter((x) => middle[x * 4 + 1] === 0);
   assert.deepEqual([surface.width(), surface.height(), reds.length], [400, 200, 100]);
+});
+
+test("キーでの拡大縮小は、カーソルの下を動かさない。カーソルがキャンバスになければ、中央を動かさない", () => {
+  const stage = openStage(host, engine, { onZoom() {}, onFailure() {} });
+  stage.show(snapshot);
+  const still = (x: number, y: number) => [remembered.x + x / remembered.zoom, remembered.y + y / remembered.zoom].map(Math.round);
+  const cursor = { clientX: 60, clientY: 98 };
+  const outside = [
+    ["ボタンの上", new EventTarget(), cursor],
+    ["ウィンドウの外", canvas, undefined],
+  ] as const;
+
+  stage.actualSize();
+  const pointedAt = still(50, 20);
+  pointed = canvas;
+  stage.zoomStep("zoomIn", cursor);
+  assert.deepEqual([remembered.zoom, still(50, 20)], [1.5, pointedAt]);
+
+  for (const [where, element, cursor] of outside) {
+    stage.actualSize();
+    const middle = still(100, 50);
+    pointed = element;
+    stage.zoomStep("zoomIn", cursor);
+    assert.deepEqual([remembered.zoom, still(100, 50)], [1.5, middle], where);
+  }
 });
 
 const unavailable = {
