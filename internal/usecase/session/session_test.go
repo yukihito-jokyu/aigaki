@@ -137,7 +137,7 @@ func TestFailuresChangeNothing(t *testing.T) {
 			return s.Apply("a", 2, document.MoveElement{ID: "shape", Parent: document.InPage("page"), Index: 0})
 		}, session.ErrRevisionConflict},
 		"古い番号の複製": {func() (session.Snapshot, error) {
-			return s.Apply("a", 2, document.DuplicateElement{ID: "shape", As: "copy"})
+			return s.Apply("a", 2, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"shape": "copy"}})
 		}, session.ErrRevisionConflict},
 		"先の番号の変更":    {func() (session.Snapshot, error) { return s.Apply("a", 4, rename("先")) }, session.ErrRevisionConflict},
 		"古い番号の取り消し":  {func() (session.Snapshot, error) { return s.Undo("a", 2) }, session.ErrRevisionConflict},
@@ -206,7 +206,7 @@ func TestCreateUpdateAndDeleteAreUndoneAndRedone(t *testing.T) {
 
 func TestBatchIsUndoneAtOnce(t *testing.T) {
 	s := start(t, "a")
-	must(t)(s.Apply("a", 0, create("new"), rename("1"), document.DuplicateElement{ID: "new", As: "copy"}))
+	must(t)(s.Apply("a", 0, create("new"), rename("1"), document.DuplicateElements{As: map[document.ElementID]document.ElementID{"new": "copy"}}))
 
 	if got := must(t)(s.Undo("a", 1)); !reflect.DeepEqual(got.Document.Contents(), contents("a")) {
 		t.Errorf("Undo() = %+v", got.Document.Contents())
