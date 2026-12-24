@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"aigaki/internal/domain/document"
 )
@@ -47,6 +48,9 @@ type Save struct {
 	Alert       int
 	Failure     error
 	StoppedQuit bool
+	Copied      int
+	CopiedAt    time.Time
+	CopyFailure error
 	attempted   int
 }
 
@@ -281,6 +285,21 @@ func (s *Session) FinishSave(id document.FileID, asked bool, failure error) {
 	file.StoppedQuit = file.StoppedQuit || s.quitting
 	if asked || file.Alert == 0 {
 		file.Alert = s.sequence
+	}
+}
+
+func (s *Session) FinishCopy(id document.FileID, revision int, at time.Time, failure error) {
+	defer s.deliver()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, err := s.find(id)
+	if err != nil {
+		return
+	}
+	s.changed(file)
+	file.CopyFailure = failure
+	if failure == nil {
+		file.Copied, file.CopiedAt = revision, at
 	}
 }
 
