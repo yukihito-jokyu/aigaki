@@ -411,7 +411,7 @@ var breakages = []breakage{
 	{"終了を止めた印を画面に渡す", saves, "StoppedQuit: file.StoppedQuit", "StoppedQuit: false", "TestOnlyQuittingMarksTheFailure"},
 	{"編集に戻ったら、終了を止めた印を消す", files, "			file.StoppedQuit = false\n", "", "TestOnlyQuittingMarksTheFailure"},
 	{"編集に戻ったら、終了を止めた印が消えたことを通知する", files, "			file.StoppedQuit = false\n			s.changed(file)\n", "			file.StoppedQuit = false\n", "TestOnlyQuittingMarksTheFailure"},
-	{"終了の途中に確定した変更を保存できなくても、終了を止めた印を付ける", files, "file.StoppedQuit || s.quitting", "file.StoppedQuit || s.quitting && file.Alert > 0", "TestChangeMadeWhileQuittingAlsoStopsIt"},
+	{"終了のための保存の間に、後から確定した変更を保存できなくても、終了を止めた印を付ける", files, "file.StoppedQuit || s.quitting", "file.StoppedQuit || s.quitting && file.Alert > 0", "TestChangeMadeWhileQuittingAlsoStopsIt"},
 	{"再保存の失敗が決まるまで、終了を止めた印を付けない", files, "file.State, file.attempted = Saving, file.Revision\n", "file.State, file.attempted, file.StoppedQuit = Saving, file.Revision, s.quitting\n", "TestFailureStopsQuittingOnlyOnceItIsKnown"},
 	{"再保存の途中で編集に戻ったら、その失敗に、終了を止めた印を付けない", files, "	s.returned++\n	s.quitting = false\n", "	s.returned++\n", "TestFailureStopsQuittingOnlyOnceItIsKnown"},
 	{"再保存が終わるのを待たずに、編集に戻る", saves, "	d.session.KeepEditing()\n", "	d.workspace.Save(\"\")\n	d.session.KeepEditing()\n", "TestFailureStopsQuittingOnlyOnceItIsKnown"},
