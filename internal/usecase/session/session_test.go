@@ -82,13 +82,24 @@ func must(t *testing.T) func(session.Snapshot, error) session.Snapshot {
 	}
 }
 
+func closes(t *testing.T, s *session.Session, id document.FileID) (reopen func()) {
+	t.Helper()
+	reopen, err := s.Close(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reopen
+}
+
 func saveAndClose(t *testing.T, s *session.Session, id document.FileID) session.Snapshot {
 	t.Helper()
 	if _, _, err := s.StartSave(id, true); err != nil {
 		t.Fatal(err)
 	}
 	s.FinishSave(id, true, nil)
-	return must(t)(s.Close(id))
+	closed := must(t)(s.Get(id))
+	closes(t, s, id)
+	return closed
 }
 
 func name(s session.Snapshot) string {
@@ -284,17 +295,11 @@ func TestReopenedFileContinuesWhereItWasClosed(t *testing.T) {
 	must(t)(s.Apply("a", 0, rename("1")))
 	must(t)(s.Apply("a", 1, rename("2")))
 	must(t)(s.Undo("a", 2))
-	if _, _, err := s.CloseReversibly("a"); !errors.Is(err, session.ErrUnsaved) {
-		t.Errorf("未保存のファイルの CloseReversibly() = %v", err)
-	}
 	s.StartSave("a", true)
 	s.FinishSave("a", true, nil)
 	before := s.state(t, "a")
 
-	_, reopen, err := s.CloseReversibly("a")
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopen := closes(t, s.Session, "a")
 	if _, err := s.Apply("a", 3, rename("閉じている間")); !errors.Is(err, session.ErrNotOpen) {
 		t.Errorf("閉じている間の Apply() = %v", err)
 	}
@@ -308,6 +313,23 @@ func TestReopenedFileContinuesWhereItWasClosed(t *testing.T) {
 	must(t)(s.Undo("a", 4))
 	if got := must(t)(s.Undo("a", 5)); name(got) != name(must(t)(s.Get("b"))) {
 		t.Errorf("元に戻した後の Undo() = %q", name(got))
+	}
+}
+
+func TestReopenedFileReturnsToItsPlace(t *testing.T) {
+	s := start(t, "a", "b", "c")
+	before := s.List()
+	for _, id := range []document.FileID{"a", "b", "c"} {
+		closes(t, s.Session, id)()
+		if got := s.List(); !reflect.DeepEqual(got, before) {
+			t.Errorf("%s を閉じて元に戻した後の並び = %+v, want %+v", id, got, before)
+		}
+	}
+	reopen := closes(t, s.Session, "c")
+	closes(t, s.Session, "a")
+	reopen()
+	if got := s.List(); !reflect.DeepEqual(got, before[1:]) {
+		t.Errorf("ほかのファイルも閉じた後に元に戻した並び = %+v, want %+v", got, before[1:])
 	}
 }
 
@@ -663,7 +685,7 @@ func TestSavedRevisionTrailsTheCommittedOne(t *testing.T) {
 			t.Errorf("保存済みのファイルの StartSave(%t) = %t, %v", asked, due, err)
 		}
 	}
-	must(t)(s.Close("a"))
+	closes(t, s.Session, "a")
 }
 
 func TestFailedSaveWaitsForAChangeOrARequest(t *testing.T) {

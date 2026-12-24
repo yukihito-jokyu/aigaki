@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 	"syscall"
@@ -88,6 +89,27 @@ func TestUnsavedEditsGoToTheTrash(t *testing.T) {
 	holds(t, a.trashed(id), last.Document.Contents())
 	if _, err := a.session.Get(id); !errors.Is(err, session.ErrNotOpen) {
 		t.Errorf("削除したファイルの Get() = %v", err)
+	}
+}
+
+func TestDeletionStoppedByTheIndexGivesItsOwnReason(t *testing.T) {
+	faults := &faulty{called: map[string]bool{}}
+	a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { faults.Folder = f; return faults })
+	signup, _ := a.folders(t)
+	id := must[document.FileID](t)(a.Import(outside(t, outsideID), signup))
+	a.open(t, id)
+	a.edit(t, id, "編集")
+	faults.during = sync.OnceFunc(func() { a.edit(t, id, "本体を書く間の編集") })
+	faults.calls, faults.failing = nil, 2
+	err := a.DeleteFile(id, func(document.FileID) error {
+		t.Error("最後の編集を書く前に、ゴミ箱に移した")
+		return nil
+	})
+	if save, _ := a.session.Saves(); faults.calls[1] != "Record" || save[0].Alert != 0 {
+		t.Fatalf("索引だけを書けない保存 = %q, %+v", faults.calls, save[0])
+	}
+	if !errors.Is(err, syscall.ENOSPC) || errors.Is(err, session.ErrUnsaved) {
+		t.Errorf("保存失敗の画面が出ないときの失敗 = %v, want 索引を書けない理由だけ", err)
 	}
 }
 
@@ -187,6 +209,8 @@ func TestOnlyEmptyPlacesAreDeleted(t *testing.T) {
 	shop := a.list(t).Projects[0].ID
 	inner := must[workspace.FolderID](t)(a.CreateFolder(shop, signup, "中"))
 	personal := must[workspace.ProjectID](t)(a.CreateProject("個人サイト"))
+	top := must[workspace.FolderID](t)(a.CreateFolder(personal, "", "トップ"))
+	kept := a.file(t, must[document.FileID](t)(a.CreateFile(top, "残るファイル")))
 	id := must[document.FileID](t)(a.Import(outside(t, outsideID), checkout))
 	broken.err = syscall.ENOSPC
 	if _, err := a.CreateFile(checkout, "書きかけ"); err == nil {
@@ -207,15 +231,23 @@ func TestOnlyEmptyPlacesAreDeleted(t *testing.T) {
 	for _, folder := range []workspace.FolderID{checkout, inner} {
 		check(t, a.DeleteFolder(folder))
 	}
-	a = a.restart(t)
-	if left := a.list(t).Folders; len(left) != 1 || left[0].ID != signup {
-		t.Errorf("空のフォルダを削除した後 = %+v, want 会員登録だけ", left)
+	want := before
+	want.Files = []workspace.File{kept}
+	remains := func(when string, gone ...workspace.FolderID) {
+		t.Helper()
+		want.Folders = slices.DeleteFunc(want.Folders, func(f workspace.Folder) bool { return slices.Contains(gone, f.ID) })
+		if got := a.list(t); !reflect.DeepEqual(got, want) {
+			t.Errorf("%sの一覧 = %+v, want %+v", when, got, want)
+		}
 	}
+	remains("空のフォルダを削除した後", checkout, inner)
+	a = a.restart(t)
+	remains("起動し直した後")
 	check(t, a.DeleteFolder(signup))
 	check(t, a.DeleteProject(shop))
-	if left := a.restart(t).list(t); len(left.Folders) != 0 || len(left.Projects) != 1 || left.Projects[0].ID != personal {
-		t.Errorf("空のプロジェクトを削除した後 = %+v, want 個人サイトだけ", left)
-	}
+	a = a.restart(t)
+	want.Projects = want.Projects[1:]
+	remains("空のプロジェクトを削除した後", signup)
 }
 
 func TestFileReturnedWithoutItsFolderGoesToTheFirst(t *testing.T) {
@@ -236,6 +268,7 @@ func TestFileReturnedWithoutItsFolderGoesToTheFirst(t *testing.T) {
 func TestPlaceNamesLastAfterRestart(t *testing.T) {
 	a := start(t, t.TempDir())
 	signup, checkout := a.folders(t)
+	must[workspace.ProjectID](t)(a.CreateProject("個人サイト"))
 	want := a.list(t)
 	shop := want.Projects[0].ID
 	want.Projects[0].Name, want.Folders[0].Name = "お店", "登録"

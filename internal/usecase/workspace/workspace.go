@@ -371,12 +371,12 @@ func (w *Workspace) CloseFile(id document.FileID) error {
 func (w *Workspace) close(id document.FileID) (reopen func(), err error) {
 	for {
 		failure := w.save(w.session, id, true)
-		_, reopen, err := w.session.CloseReversibly(id)
+		reopen, err := w.session.Close(id)
 		if !errors.Is(err, session.ErrUnsaved) {
 			return reopen, err
 		}
 		if failure != nil {
-			return nil, fmt.Errorf("%w: %w", err, failure)
+			return nil, failure
 		}
 	}
 }
@@ -471,7 +471,9 @@ func (w *Workspace) save(files *session.Session, id document.FileID, asked bool)
 	}
 	saved, err := w.storage.Save(version, w.storage.Images(version.Document))
 	files.FinishSave(id, asked, err)
-	if err == nil {
+	if err != nil {
+		err = fmt.Errorf("%w: %w", session.ErrUnsaved, err)
+	} else {
 		err = w.storage.Record(Present, saved)
 	}
 	if err != nil {
