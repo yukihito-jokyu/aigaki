@@ -14,22 +14,3 @@ export function withHex(hex: string, now?: Color): Color {
   const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
   return { r, g, b, a: now?.a ?? 255 };
 }
-
-export function whenSettled(wait: number) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let waiting: (() => void) | undefined;
-  const now = () => {
-    clearTimeout(timer);
-    const run = waiting;
-    waiting = undefined;
-    run?.();
-  };
-  return {
-    now,
-    later(run: () => void) {
-      clearTimeout(timer);
-      waiting = run;
-      timer = setTimeout(now, wait);
-    },
-  };
-}

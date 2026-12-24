@@ -76,7 +76,8 @@ func (a *App) shouldQuit() bool {
 	}
 	quit := a.workspace.AskToQuit()
 	go func() {
-		if a.workspace.SaveAll(quit) {
+		confirm := func() { a.app.Event.Emit(screen.CommandChosen, "confirm") }
+		if a.workspace.ConfirmDraft(confirm) && a.workspace.SaveAll(quit) {
 			a.app.Quit()
 		}
 	}()

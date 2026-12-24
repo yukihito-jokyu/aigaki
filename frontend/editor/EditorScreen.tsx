@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { FailureDialog } from "../files/Dialogs.tsx";
 import type { Rect } from "../render/scene.ts";
-import { undoTarget } from "../sync/commands.ts";
-import { changeFrame, createFrame, oneFile, onCommand, redo, undo } from "../sync/documents.ts";
+import { isTyping, undoTarget } from "../sync/commands.ts";
+import { changeFrame, createFrame, oneFile, onCommand, redo, save as saveFile, setDraft, undo } from "../sync/documents.ts";
 import { editing } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
@@ -26,7 +26,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
-  const [edits] = useState(editing);
+  const [edits] = useState(() => editing(setDraft));
   const [chosen, setChosen] = useState<Tool>();
   const [selected, setSelected] = useState<string>();
   const [refused, setRefused] = useState(false);
@@ -51,6 +51,10 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
       throw error;
     });
   };
+  const leave = () => {
+    if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    return edits.confirm();
+  };
   const changeSelected = (to: FrameChange) => change((revision) => changeFrame(fileId, revision, frame!.id, to));
 
   useEffect(() => {
@@ -59,9 +63,10 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
 
   useEffect(() =>
     onCommand((command) => {
+      if (command === "confirm") leave().catch(ignore);
+      if (command === "save" && !covered) leave().catch(ignore).then(() => saveFile(fileId)).catch(ignore);
       if (!file || covered || refused || undoTarget(command, document.activeElement) !== "file") return;
-      if (command === "undo") undo(file.document.id, file.revision).catch(ignore);
-      if (command === "redo") redo(file.document.id, file.revision).catch(ignore);
+      edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
     }),
   );
 
@@ -97,7 +102,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
           )}
           {file && <Canvas snapshot={file} tool={tool} selected={selected} onPlace={place} onSelect={setSelected} />}
         </main>
-        <DesignPanel frame={frame} fill={frame && fillOf(file.document, page, frame.id)} onChange={changeSelected} />
+        <DesignPanel frame={frame} fill={frame && fillOf(file.document, page, frame.id)} edits={edits} onChange={changeSelected} />
       </div>
       {refused && (
         <FailureDialog title="変更できませんでした" reason="もう一度試してください。" onClose={() => setRefused(false)} />

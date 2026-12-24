@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { editing } from "./editing.ts";
+import { type DraftState, editing as start } from "./editing.ts";
+
+const editing = (report: (state: DraftState) => void = () => {}) => start(async (state) => report(state));
 
 function file(at: number) {
   const accepted: string[] = [];
@@ -48,4 +50,132 @@ test("まだ表示していない変更があれば失敗を返し、表示し�
   await edit(change("新しい内容への変更"));
 
   assert.deepEqual(accepted, ["新しい内容への変更"]);
+});
+
+const settled = () => new Promise((done) => setTimeout(done, 5));
+
+test("続けて選んだ色は、止まってから最後の 1 つだけを確定する", ({ mock }) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const saved: string[] = [];
+  const { confirm, hold } = editing().draft(300);
+  const pick = (color: string) => hold(() => void saved.push(color), () => {});
+  for (const color of ["赤", "緑", "青"]) {
+    pick(color);
+    mock.timers.tick(299);
+  }
+  assert.deepEqual(saved, []);
+  mock.timers.tick(1);
+  assert.deepEqual(saved, ["青"]);
+
+  pick("白");
+  confirm();
+  assert.deepEqual(saved, ["青", "白"], "欄を離れたら、待たずに確定する");
+  confirm();
+  mock.timers.tick(1000);
+  assert.deepEqual(saved, ["青", "白"], "確定は 1 回だけ");
+});
+
+test("取り消しは、確定前の値を確定してから、続けて選んだ順に行う", async () => {
+  const { accepted, change } = file(5);
+  const { shown, step, draft, edit } = editing();
+  shown(5);
+  draft(300).hold(() => edit(change("色")), () => {});
+
+  await Promise.all([step(change("取り消し")), step(change("2 回目の取り消し")), step(change("やり直し"))]);
+
+  assert.deepEqual(accepted, ["色", "取り消し", "2 回目の取り消し", "やり直し"]);
+});
+
+test("確定前の値が断られたら、その前の変更を取り消さない", async () => {
+  const { accepted, change } = file(5);
+  const { shown, step, draft, edit } = editing();
+  shown(5);
+  draft().hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+
+  await assert.rejects(step(change("取り消し")));
+  assert.deepEqual(accepted, []);
+  await step(change("もう一度選んだ取り消し"));
+  assert.deepEqual(accepted, ["もう一度選んだ取り消し"]);
+});
+
+test("確定は、すべての欄の値と、送っている途中の値が届くまで待つ", async () => {
+  const { accepted, change } = file(5);
+  const { shown, confirm, draft, edit } = editing();
+  shown(5);
+  const [name, width, color] = [draft(), draft(), draft(300)];
+  name.hold(() => edit(change("名前")), () => {});
+  name.confirm();
+  width.hold(() => edit(change("幅")), () => {});
+  color.hold(() => edit(change("色")), () => {});
+
+  await confirm();
+
+  assert.deepEqual(accepted, ["名前", "幅", "色"]);
+});
+
+test("確定前の値があるか、断られたかを、変わるたびに順番に知らせる", async () => {
+  const { change } = file(5);
+  const reports: DraftState[] = [];
+  const { shown, confirm, draft, edit } = editing((state) => reports.push(state));
+  shown(5);
+  const [name, width] = [draft(), draft()];
+  const refuse = () => edit(() => Promise.reject(new Error("ロック中")));
+
+  name.hold(() => edit(change("名前")), () => {});
+  name.hold(() => edit(change("名前の続き")), () => {});
+  await settled();
+  assert.deepEqual(reports, ["held"]);
+  name.confirm();
+  width.hold(() => edit(change("幅")), () => {});
+  await settled();
+  assert.deepEqual(reports, ["held"], "前の欄が届いても、次の欄に確定前の値がある");
+  await confirm();
+  await settled();
+  assert.deepEqual(reports.splice(0), ["held", "none"]);
+
+  name.hold(() => undefined, () => {});
+  name.confirm();
+  await settled();
+  assert.deepEqual(reports.splice(0), ["held", "none"], "読めない値は、送らずに捨てる");
+
+  name.hold(refuse, () => {});
+  width.hold(() => edit(change("幅")), () => {});
+  await assert.rejects(confirm());
+  await settled();
+  assert.deepEqual(reports.splice(0), ["held", "refused"], "1 つでも断られたら、断られたと知らせる");
+  width.hold(() => edit(change("幅")), () => {});
+  await confirm();
+  await settled();
+  assert.deepEqual(reports, ["held", "none"]);
+});
+
+test("確定した値は、その変更より後の文書が表示されるまで欄に残し、断られたらすぐに捨てる", async () => {
+  const { change } = file(5);
+  const { shown, step, draft, edit } = editing();
+  shown(5);
+  let dropped = 0;
+  const { hold, confirm } = draft();
+  const drop = () => void dropped++;
+
+  hold(() => edit(change("幅")), drop);
+  confirm();
+  await settled();
+  assert.equal(dropped, 0);
+  shown(6);
+  assert.equal(dropped, 1);
+
+  hold(() => edit(change("幅")), drop);
+  await step(change("取り消し"));
+  await settled();
+  assert.equal(dropped, 1);
+  shown(8);
+  assert.equal(dropped, 2, "取り消した後の文書だけが届いても捨てる");
+
+  hold(() => edit(() => Promise.reject(new Error("ロック中"))), drop);
+  confirm();
+  await settled();
+  assert.equal(dropped, 3);
+  hold(() => undefined, drop);
+  confirm();
+  assert.equal(dropped, 4);
 });

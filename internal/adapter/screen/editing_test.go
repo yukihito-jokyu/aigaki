@@ -56,7 +56,7 @@ func TestNewFrameIsPlacedInFrontAndUndoneOnce(t *testing.T) {
 		t.Errorf("重なりの順 = %v。新しいフレームが一番手前にない", got)
 	}
 
-	if err := documents.Undo("file", revision); err != nil {
+	if _, err := documents.Undo("file", revision); err != nil {
 		t.Fatal(err)
 	}
 	if got := contentsOf(t, files).Elements; !reflect.DeepEqual(got, old) {
@@ -103,7 +103,7 @@ func TestFrameChangeKeepsEverythingElse(t *testing.T) {
 		if got := changed["inside"]; !reflect.DeepEqual(got, inside) {
 			t.Errorf("%sを変えたら、中の要素が %+v になった, want %+v", c.item, got, inside)
 		}
-		if err := documents.Undo("file", revision); err != nil {
+		if _, err := documents.Undo("file", revision); err != nil {
 			t.Fatal(err)
 		}
 		if got := contentsOf(t, files).Elements; !reflect.DeepEqual(got, original) {

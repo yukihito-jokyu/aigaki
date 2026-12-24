@@ -1,30 +1,36 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { Color } from "../../render/document.ts";
-import { hexOf, whenSettled, withHex } from "./values.ts";
+import type { Editing } from "../../sync/editing.ts";
+import { hexOf, withHex } from "./values.ts";
 
 const SETTLED = 300;
 
-function useDraft(value: string | undefined) {
-  const [draft, setDraft] = useState<string>();
-  const [from, setFrom] = useState(value);
-  if (value !== from) {
-    setFrom(value);
-    setDraft(undefined);
-  }
-  return [draft, setDraft] as const;
+function useDraft(edits: Editing, wait?: number) {
+  const [text, setText] = useState<string>();
+  const [{ hold, confirm }] = useState(() => edits.draft(wait));
+  useEffect(() => confirm, [confirm]);
+  const change = (next: string, save: () => Promise<void> | undefined) => {
+    setText(next);
+    hold(save, () => setText((now) => (now === next ? undefined : now)));
+  };
+  return { text, change, confirm };
 }
 
-type FieldProps<T> = { label: string; value: T; read: (text: string) => T | undefined; onSave: (value: T) => Promise<void> };
+type FieldProps<T> = {
+  label: string;
+  value: T;
+  edits: Editing;
+  read: (text: string) => T | undefined;
+  onSave: (value: T) => Promise<void>;
+};
 
-export function Field<T extends string | number>({ label, value, read, onSave }: FieldProps<T>) {
-  const [draft, setDraft] = useDraft(`${value}`);
-  const drop = () => setDraft(undefined);
-  const save = () => {
-    if (draft === undefined) return;
-    const next = read(draft);
-    if (next === undefined || next === value) drop();
-    else onSave(next).catch(drop);
-  };
+export function Field<T extends string | number>({ label, value, edits, read, onSave }: FieldProps<T>) {
+  const { text, change, confirm } = useDraft(edits);
+  const type = (text: string) =>
+    change(text, () => {
+      const next = read(text);
+      return next === undefined ? undefined : onSave(next);
+    });
   return (
     <form
       onSubmit={(event) => {
@@ -33,23 +39,18 @@ export function Field<T extends string | number>({ label, value, read, onSave }:
       }}
     >
       <Labeled label={label}>
-        <input value={draft ?? value} onChange={(event) => setDraft(event.target.value)} onBlur={save} />
+        <input value={text ?? value} onChange={(event) => type(event.target.value)} onBlur={confirm} />
       </Labeled>
     </form>
   );
 }
 
-export function ColorField({ label, value, onSave }: { label: string; value?: Color; onSave: (value: Color) => Promise<void> }) {
-  const now = value && hexOf(value);
-  const [draft, setDraft] = useDraft(now);
-  const [settling] = useState(() => whenSettled(SETTLED));
-  const shown = draft ?? now;
-  const pick = (hex: string) => {
-    setDraft(hex);
-    settling.later(() => {
-      if (hex !== now) onSave(withHex(hex, value)).catch(() => setDraft(undefined));
-    });
-  };
+type ColorFieldProps = { label: string; value?: Color; edits: Editing; onSave: (value: Color) => Promise<void> };
+
+export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
+  const { text, change, confirm } = useDraft(edits, SETTLED);
+  const shown = text ?? (value && hexOf(value));
+  const pick = (hex: string) => change(hex, () => onSave(withHex(hex, value)));
   return (
     <Labeled label={label}>
       <span className="color">
@@ -59,7 +60,7 @@ export function ColorField({ label, value, onSave }: { label: string; value?: Co
           <path d="M6 9l6 6 6-6" />
         </svg>
       </span>
-      <input type="color" value={shown ?? "#ffffff"} onChange={(event) => pick(event.target.value)} onBlur={settling.now} />
+      <input type="color" value={shown ?? "#ffffff"} onChange={(event) => pick(event.target.value)} onBlur={confirm} />
     </Labeled>
   );
 }

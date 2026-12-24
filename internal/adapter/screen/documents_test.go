@@ -72,19 +72,23 @@ func TestScreenUndoesOnlyWhatItShows(t *testing.T) {
 	}
 	documents := screen.NewDocuments(files, nil, nil)
 	for i, step := range []struct {
-		name string
-		run  func() error
-		want string
-		err  error
+		name     string
+		run      func() (int, error)
+		want     string
+		revision int
+		err      error
 	}{
-		{"変更", func() error { _, err := files.Apply("a", 0, document.RenameFile{Name: "1"}); return err }, "1", nil},
-		{"取り消し", func() error { return documents.Undo("a", 1) }, "0", nil},
-		{"やり直し", func() error { return documents.Redo("a", 2) }, "1", nil},
-		{"古い番号の取り消し", func() error { return documents.Undo("a", 2) }, "1", session.ErrRevisionConflict},
-		{"古い番号のやり直し", func() error { return documents.Redo("a", 2) }, "1", session.ErrRevisionConflict},
+		{"変更", func() (int, error) {
+			changed, err := files.Apply("a", 0, document.RenameFile{Name: "1"})
+			return changed.Revision, err
+		}, "1", 1, nil},
+		{"取り消し", func() (int, error) { return documents.Undo("a", 1) }, "0", 2, nil},
+		{"やり直し", func() (int, error) { return documents.Redo("a", 2) }, "1", 3, nil},
+		{"古い番号の取り消し", func() (int, error) { return documents.Undo("a", 2) }, "1", 0, session.ErrRevisionConflict},
+		{"古い番号のやり直し", func() (int, error) { return documents.Redo("a", 2) }, "1", 0, session.ErrRevisionConflict},
 	} {
-		if err := step.run(); !errors.Is(err, step.err) {
-			t.Errorf("%d 番目の%s = %v, want %v", i, step.name, err, step.err)
+		if revision, err := step.run(); revision != step.revision || !errors.Is(err, step.err) {
+			t.Errorf("%d 番目の%s = %d, %v, want %d, %v", i, step.name, revision, err, step.revision, step.err)
 		}
 		if shown, err := documents.Get("a"); err != nil || shown.Document.Name != step.want {
 			t.Errorf("%d 番目の%sの後の名前 = %q, %v, want %q", i, step.name, shown.Document.Name, err, step.want)

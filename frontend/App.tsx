@@ -37,7 +37,6 @@ export function App() {
     documents.onCommand((command) => {
       if (undoTarget(command, document.activeElement) === "text") document.execCommand(command);
       if (copying || failure || !editing) return;
-      if (command === "save") documents.save(editing.document.id).catch(ignore);
       if (command === "saveAs") setCopying(editing);
     }),
   );
