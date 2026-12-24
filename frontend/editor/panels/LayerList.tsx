@@ -2,6 +2,7 @@ import { memo, type MouseEvent, type PointerEvent, useLayoutEffect, useMemo, use
 import { LayerIcon } from "../../files/icons.tsx";
 import type { Element } from "../../render/document.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
+import { toggled } from "../tools/selection.ts";
 import { ancestorsOf, type Drop, dropAt, endsDrag, type Fix, type Layer, type Layers, rowsOf, sameRows } from "./layers.ts";
 
 const ROW = 34;
@@ -126,7 +127,7 @@ export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }
       });
     } else if (button.dataset.fix) {
       if (fix) onFix(id, fix);
-    } else if (!fixed) onSelect(event.shiftKey ? added(id, true) : [id]);
+    } else if (!fixed) onSelect(event.shiftKey ? toggled(selected, id) : [id]);
   };
 
   return (
