@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import * as documents from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { useLatest } from "../sync/useLatest.ts";
-import { type Failure, FailureDialog, NameDialog, type Naming } from "./Dialogs.tsx";
+import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./Dialogs.tsx";
 import { FileCard } from "./FileCard.tsx";
 import { FolderList } from "./FolderList.tsx";
 import { PlusIcon } from "./icons.tsx";
@@ -50,14 +50,7 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: 
       failed: "フォルダを追加できませんでした。",
       save: (name) => change(documents.createFolder(project.id, parent?.id ?? "", name).then(onFolder)),
     });
-  const rename = (file: File) =>
-    setNaming({
-      title: "名前を変える",
-      action: "変える",
-      name: file.name,
-      failed: "名前を変えられませんでした。",
-      save: (name) => change(documents.renameFile(file.id, name)),
-    });
+  const rename = (file: File) => setNaming(renaming(file.name, (name) => change(documents.renameFile(file.id, name))));
   const bringIn = async (into: Folder) => {
     const path = await documents.chooseFile();
     if (path) await change(documents.importFile(path, into.id));

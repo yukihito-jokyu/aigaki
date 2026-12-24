@@ -75,6 +75,21 @@ button {
   background: var(--bg-soft);
 }
 
+.header .name {
+  margin: 0 -8px;
+}
+
+.name button {
+  min-height: 32px;
+  padding: 0 8px;
+  background: transparent;
+  text-align: left;
+}
+
+.name button:hover {
+  background: var(--bg-soft);
+}
+
 .files {
   flex: 1;
   min-height: 0;

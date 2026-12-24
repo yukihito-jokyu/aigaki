@@ -12,11 +12,12 @@ type EditorScreenProps = {
   fileId: string;
   save?: Save;
   covered: boolean;
+  onRename: (name: string) => void;
   onFailure: () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
@@ -37,7 +38,13 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
             <path d="M15 6l-6 6 6 6" />
           </svg>
         </button>
-        <h1>{file?.document.name}</h1>
+        <h1 className="name">
+          {file && (
+            <button type="button" title="名前を変える" onClick={() => onRename(file.document.name)}>
+              {file.document.name}
+            </button>
+          )}
+        </h1>
         {file && save && (
           <span className="save-state" role="status">
             {save.state === "failed" ? (
