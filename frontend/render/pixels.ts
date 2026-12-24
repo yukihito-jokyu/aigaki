@@ -1,6 +1,7 @@
 import type { Canvas, CanvasKit } from "canvaskit-wasm";
 
-export function drawPixels(CK: CanvasKit, { width, height }: { width: number; height: number }, paint: (canvas: Canvas) => void) {
+export function drawPixels(CK: CanvasKit, { width, height }: { width: number; height: number }, paint: (canvas: Canvas) => void | undefined) {
+  if (!Number.isInteger(width) || !Number.isInteger(height)) throw new Error(`大きさが整数ではない: ${width} × ${height}`);
   const surface = CK.MakeSurface(width, height)!;
   const canvas = surface.getCanvas();
   try {

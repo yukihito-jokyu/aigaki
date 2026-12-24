@@ -24,18 +24,27 @@ test("メモリに描く面を作るのは render/pixels.ts だけ", () => {
   );
 });
 
-test("描く途中で例外が出ても、面のメモリを残さない", async () => {
+async function leavesNoMemory(size: { width: number; height: number }, message: RegExp) {
   const CK = await CanvasKitInit();
   const memory = () => (CK as unknown as { HEAPU8: Uint8Array }).HEAPU8.length;
   const fail = () =>
-    assert.throws(() =>
-      drawPixels(CK, { width: 1000, height: 1000 }, () => {
-        throw new Error("描けない");
-      }),
+    assert.throws(
+      () =>
+        drawPixels(CK, size, () => {
+          throw new Error("描けない");
+        }),
+      message,
     );
   fail();
   const before = memory();
   for (let i = 0; i < 40; i++) fail();
 
   assert.equal(memory(), before);
+}
+
+test("描く途中で例外が出ても、面のメモリを残さない", () => leavesNoMemory({ width: 1000, height: 1000 }, /描けない/));
+
+test("整数でない大きさは、面を作る前に断る", async () => {
+  await leavesNoMemory({ width: 1000.5, height: 1000 }, /大きさが整数ではない: 1000.5 × 1000/);
+  await leavesNoMemory({ width: 1000, height: 1000.5 }, /大きさが整数ではない: 1000 × 1000.5/);
 });
