@@ -482,7 +482,7 @@ func syncFolder(path string) error {
 	{"フレームのツールでは、要素の上から始めても置く", gestures, "  if (tool === \"frame\") return { ...start, kind: \"place\" };\n", "  if (tool === \"frame\" && !elementAt(pieces, at)) return { ...start, kind: \"place\" };\n", "フレームのツールでは、要素の上から始めても、離した所までのフレームを置く"},
 	{"ドラッグの途中で大きさの対象が消えても、止まらない", gestures, "press.kind === \"resize\" && element(press.id)", "press.kind === \"resize\"", "ドラッグの途中で対象がなくなったら、残った要素だけを動かす"},
 	{"もうない要素に、仮の位置を当てない", gestures, "Object.entries(rects).filter(([id]) => document.elements?.[id])", "Object.entries(rects)", "仮の位置と大きさは、描く文書だけに当て、元の文書を変えない"},
-	{"全角の数字を読む", values, "text.normalize(\"NFKC\").trim()", "text.trim()", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
+	{"全角の数字を読む", values, "text.normalize(\"NFKC\")", "text", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
 	{"負の大きさを受け付けない", values, "length !== undefined && length >= 0", "length !== undefined", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
 	{"大きさを空にしても、0 にしない", values, "/^-?\\d+(\\.\\d+)?$/.test(plain) && ", "", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
 	{"負の位置を受け付ける", values, "/^-?\\d+", "/^\\d+", "位置は、負の数も受け付け、全角の数字とマイナス記号も読む"},
