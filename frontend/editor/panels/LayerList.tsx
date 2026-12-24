@@ -119,9 +119,11 @@ export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }
     if (dragged.current || !layer || !button) return;
     const { id, fixed, fix } = layer;
     if (button.dataset.toggle !== undefined) {
-      const next = new Set(opened);
-      if (!next.delete(id)) next.add(id);
-      setOpened(next);
+      setOpened((now) => {
+        const next = new Set(now);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      });
     } else if (button.dataset.fix) {
       if (fix) onFix(id, fix);
     } else if (!fixed) onSelect(event.shiftKey ? added(id, true) : [id]);
