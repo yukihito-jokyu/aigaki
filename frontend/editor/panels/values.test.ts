@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { common, hexOf, MIXED, readLength, readName, readPosition, withHex } from "./values.ts";
+import { common, hexOf, MIXED, readLength, readName, readOpacity, readPosition, readSides, withHex } from "./values.ts";
 
 test("大きさは、0 以上の数だけを受け付け、全角の数字も読む", () => {
   const accepted = { "390": 390, "0": 0, " 12.5 ": 12.5, "８４４": 844, "１２．５": 12.5 };
@@ -16,6 +16,13 @@ test("位置は、負の数も受け付け、全角の数字とマイナス記�
   for (const text of ["", "-", "--1", "−", "-−1", "ー5", "ー５", "‐5", "+1", "- 1", "abc", "1e3", "-0x10", "-Infinity", "9".repeat(400)]) {
     assert.equal(readPosition(text), undefined, text);
   }
+});
+
+test("不透明度は 0 から 100 まで、角の数は 3 から 60 までの整数だけを受け付ける", () => {
+  for (const [text, opacity] of Object.entries({ "50": 50, "50%": 50, "５０％": 50, " 12.5 % ": 12.5, "0": 0, "100%": 100 })) assert.equal(readOpacity(text), opacity, text);
+  for (const text of ["", "%", "-1", "100.1", "101%", "50%%", "abc"]) assert.equal(readOpacity(text), undefined, text);
+  for (const [text, sides] of Object.entries({ "3": 3, "６": 6, "60": 60 })) assert.equal(readSides(text), sides, text);
+  for (const text of ["", "2", "61", "5.5", "-5", "abc"]) assert.equal(readSides(text), undefined, text);
 });
 
 test("選んだ要素の値がすべて同じならその値、1 つでも違えば混在になる", () => {

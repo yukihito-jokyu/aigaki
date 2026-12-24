@@ -17,13 +17,14 @@ function useDraft(edits: Editing, wait?: number) {
 
 type FieldProps<T> = {
   label: string;
-  value: T | Mixed;
+  value: T | Mixed | undefined;
+  unit?: string;
   edits: Editing;
   read: (text: string) => T | undefined;
   onSave: (value: T) => Promise<void>;
 };
 
-export function Field<T extends string | number>({ label, value, edits, read, onSave }: FieldProps<T>) {
+export function Field<T extends string | number>({ label, value, unit = "", edits, read, onSave }: FieldProps<T>) {
   const { text, change, confirm } = useDraft(edits);
   const type = (text: string) =>
     change(text, () => {
@@ -39,7 +40,7 @@ export function Field<T extends string | number>({ label, value, edits, read, on
     >
       <Labeled label={label}>
         <input
-          value={text ?? (value === MIXED ? "" : value)}
+          value={text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`)}
           placeholder={value === MIXED ? "混在" : undefined}
           onChange={(event) => type(event.target.value)}
           onBlur={confirm}

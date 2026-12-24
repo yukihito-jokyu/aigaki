@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, type Press, pressAt, release, withRects } from "./gestures.ts";
-import { element, everyKind, file, rectangle } from "./sample.ts";
-import { outlinesOf, piecesOf, type Point } from "./selection.ts";
+import { areaOf, draggedRects, dragTo, handleAt, layered, type Press, pressAt, release, withRects } from "./gestures.ts";
+import { element, everyKind, file, rectangle, stroke } from "./sample.ts";
+import { type Corner, outlinesOf, piecesOf, type Point } from "./selection.ts";
 
 type Start = { selected?: string[]; shift?: boolean; zoom?: number; resizable?: string[] };
 
@@ -18,7 +18,7 @@ const handle = (document: Contents, resizable: string[], at: Point, zoom = 1) =>
 
 function press(document: Contents, from: [number, number], { selected = [], shift = false, zoom = 1, resizable = [] }: Start = {}) {
   const shown = pieces(document);
-  return pressAt("select", point(from), shown, selected, shift, handle(document, resizable, point(from), zoom));
+  return pressAt("select", point(from), shown, selected, shift, handle(document, resizable, point(from), zoom), zoom);
 }
 
 function drag(document: Contents, from: [number, number], path: [number, number][], start: Start = {}) {
@@ -221,10 +221,50 @@ test("ハンドルを押しただけなら、大きさを変えない", () => {
 
 test("フレームのツールでは、要素の上から始めても、離した所までのフレームを置く", () => {
   const document = everyKind();
-  const pressed = pressAt("frame", { x: 120, y: 120 }, pieces(document), ["shape"], false);
+  const pressed = pressAt("frame", { x: 120, y: 120 }, pieces(document), ["shape"], false, undefined, 1);
   const released = (to: Point) => release(dragTo(pressed, to, 1), 1, document, pieces(document));
-  assert.deepEqual(released({ x: 320, y: 220 }), { place: { x: 120, y: 120, width: 200, height: 100 } });
+  assert.deepEqual(released({ x: 320, y: 220 }), {
+    place: { x: 120, y: 120, width: 200, height: 100, frame: { mode: "", fill: { direct: { r: 255, g: 255, b: 255, a: 255 } } } },
+  });
   assert.deepEqual(released({ x: 121, y: 121 }), { place: undefined });
+});
+
+const lined = (width: number, height: number, rising: boolean) =>
+  file({ line: element(100, 100, width, height, { line: { stroke, opacity: 100, rising } }) }, ["line"]);
+
+test("直線は、両端のハンドルだけを持ち、つかんだ端だけが動く。反対の端を越えると、向きが変わる", () => {
+  const start = { selected: ["line"], resizable: ["line"] };
+  const pull = (rising: boolean, from: [number, number], dx: number, dy: number) => {
+    const released = drag(lined(80, 40, rising), from, [[from[0] + dx, from[1] + dy]], start);
+    return "resize" in released && released.resize.line;
+  };
+  assert.deepEqual(
+    [false, true].map((rising) => ([[100, 100], [180, 100], [100, 140], [180, 140]] as const).map(([x, y]) => handle(lined(80, 40, rising), ["line"], { x, y })?.corner)),
+    [["nw", undefined, undefined, "se"], [undefined, "ne", "sw", undefined]],
+  );
+  assert.deepEqual(pull(false, [180, 140], 20, -10), { x: 100, y: 100, width: 100, height: 30, rising: false });
+  assert.deepEqual(pull(false, [100, 100], 20, -10), { x: 120, y: 90, width: 60, height: 50, rising: false });
+  assert.deepEqual(pull(true, [180, 100], 20, -10), { x: 100, y: 90, width: 100, height: 50, rising: true });
+  assert.deepEqual(pull(true, [100, 140], 20, -10), { x: 120, y: 100, width: 60, height: 30, rising: true });
+  assert.deepEqual(pull(false, [180, 140], 0, -100), { x: 100, y: 40, width: 80, height: 60, rising: true }, "右の端を、左の端より上へ");
+  assert.deepEqual(pull(false, [100, 100], 100, 0), { x: 180, y: 100, width: 20, height: 40, rising: true }, "左の端を、右の端より右へ");
+  assert.deepEqual(pull(false, [100, 100], 100, 100), { x: 180, y: 140, width: 20, height: 60, rising: false }, "両方を越えると、元の向き");
+});
+
+test("水平、垂直、短い直線の端も動かせる。まん中を押すと、直線が動く", () => {
+  const start = { selected: ["line"], resizable: ["line"] };
+  const resized = (document: Contents, from: [number, number], to: [number, number]) => {
+    const released = drag(document, from, [to], start);
+    return "resize" in released ? withRects(document, released.resize).elements!.line! : undefined;
+  };
+  const shape = (now: ReturnType<typeof resized>) => now && [now.x, now.y, now.width, now.height, now.line!.rising];
+  assert.deepEqual(shape(resized(lined(80, 0, false), [180, 100], [180, 70])), [100, 70, 80, 30, true]);
+  assert.deepEqual(shape(resized(lined(80, 0, false), [100, 100], [100, 70])), [100, 70, 80, 30, false]);
+  assert.deepEqual(shape(resized(lined(0, 80, false), [100, 180], [130, 180])), [100, 100, 30, 80, false]);
+  for (const document of [lined(80, 0, false), lined(0, 80, false), lined(14, 0, false)]) {
+    const { width, height } = document.elements!.line!;
+    assert.ok("move" in drag(document, [100 + width / 2, 100 + height / 2], [[200, 200]], start), `${width} × ${height}`);
+  }
 });
 
 test("ドラッグの途中で対象がなくなったら、残った要素だけを動かす", () => {

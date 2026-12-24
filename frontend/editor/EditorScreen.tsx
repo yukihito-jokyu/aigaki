@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { FailureDialog } from "../files/Dialogs.tsx";
-import type { Rect } from "../render/scene.ts";
-import { commandOfKey, elementCommand, isTyping, undoTarget } from "../sync/commands.ts";
+import { commandOfKey, elementCommand, isTyping, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
-  createFrame,
+  createElement,
   deleteElements,
   duplicateElements,
   moveElements,
@@ -23,8 +22,9 @@ import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import type { ElementChange } from "./panels/values.ts";
-import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
+import { fallbacks, type Tool, toolOf } from "./tools/frames.ts";
 import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
+import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
@@ -65,13 +65,12 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
       setRefused(failure);
       throw error;
     });
-  const place = (rect: Rect) => {
-    const id = crypto.randomUUID();
-    const placed = [id];
+  const place = (drawn: Drawn & { id: string }) => {
+    const placed = [drawn.id];
     setChosen(undefined);
     setSelected(placed);
     return change((revision) =>
-      createFrame(fileId, revision, { id, page: page!.id, name: nextName(file!.document, page!), ...rect }),
+      createElement(fileId, revision, { ...drawn, page: page!.id, name: nameOfNew(file!.document, page!, drawn) }),
     ).catch((error) => {
       setSelected(selectionBefore(placed, selected));
       throw error;
@@ -123,7 +122,10 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      if (editSelected(commandOfKey(event))) event.preventDefault();
+      const command = commandOfKey(event);
+      const drawing = file && !covered && !refused ? toolCommand(command, document.activeElement) : undefined;
+      if (drawing) setChosen(drawing);
+      if (drawing || editSelected(command)) event.preventDefault();
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);

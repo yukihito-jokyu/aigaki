@@ -10,5 +10,18 @@ export const elementCommand = (command: string | undefined, focused: Pick<Elemen
 
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
 
-export const commandOfKey = ({ key, metaKey, ctrlKey, altKey, shiftKey }: Key): "delete" | undefined =>
-  (key === "Backspace" || key === "Delete") && !metaKey && !ctrlKey && !altKey && !shiftKey ? "delete" : undefined;
+const KEYS = new Map([
+  ["backspace", "delete"],
+  ["delete", "delete"],
+  ["r", "rectangle"],
+  ["o", "ellipse"],
+  ["l", "line"],
+] as const);
+
+export type KeyCommand = typeof KEYS extends Map<unknown, infer Command> ? Command : never;
+
+export const commandOfKey = ({ key, metaKey, ctrlKey, altKey, shiftKey }: Key): KeyCommand | undefined =>
+  metaKey || ctrlKey || altKey || shiftKey ? undefined : (KEYS as Map<string, KeyCommand>).get(key.toLowerCase());
+
+export const toolCommand = (command: KeyCommand | undefined, focused: Pick<Element, "matches"> | null): Exclude<KeyCommand, "delete"> | undefined =>
+  command === "delete" || isTyping(focused) ? undefined : command;

@@ -1,6 +1,6 @@
 import type { Canvas, CanvasKit, InputColor, Paragraph, Path, TypefaceFontProvider } from "canvaskit-wasm";
 import type { Color } from "./document.ts";
-import { around, type Look, type Node, type Rect } from "./scene.ts";
+import { around, grown, type Look, type Node, type Rect } from "./scene.ts";
 
 export type Engine = { CK: CanvasKit; fonts: TypefaceFontProvider };
 
@@ -16,11 +16,6 @@ export function createEngine(CK: CanvasKit, font: ArrayBuffer): Engine {
 
 const overlaps = (a: Rect, b: Rect) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-
-const grown = ({ x, y, width, height }: Rect, stroke: Look["stroke"]): Rect => {
-  const by = (stroke?.width ?? 0) / 2;
-  return { x: x - by, y: y - by, width: width + by * 2, height: height + by * 2 };
-};
 
 export function drawVisible(canvas: Canvas, marks: Mark[], visible: Rect) {
   for (const mark of marks) if (overlaps(mark.reach, visible)) mark.draw(canvas, visible);

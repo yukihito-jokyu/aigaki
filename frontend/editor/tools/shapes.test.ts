@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Contents } from "../../render/document.ts";
+import { commandOfKey } from "../../sync/commands.ts";
+import type { Tool } from "./frames.ts";
+import { dragTo, pressAt, release } from "./gestures.ts";
+import { element, everyKind, file, rectangle } from "./sample.ts";
+import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
+import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, withDrawn } from "./shapes.ts";
+
+const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
+
+function draw(tool: Tool, document: Contents, from: [number, number], to: [number, number], zoom = 1): Drawn | undefined {
+  const pressed = pressAt(tool, { x: from[0], y: from[1] }, pieces(document), [], false, undefined, zoom);
+  const released = release(dragTo(pressed, { x: to[0], y: to[1] }, zoom), zoom, document, pieces(document));
+  assert.ok("place" in released);
+  return released.place;
+}
+
+const box = ({ x, y, width, height }: Drawn) => [x, y, width, height];
+const blank = () => file({}, []);
+
+test("図形のツールで引くと、その図形を、見える色で置く", () => {
+  const at = { x: 10, y: 20, width: 30, height: 40 };
+  const [fill, stroke] = [{ direct: { r: 217, g: 217, b: 217, a: 255 } }, { color: { direct: { r: 29, g: 36, b: 51, a: 255 } }, width: 1 }];
+  assert.deepEqual([NEW_FILL, NEW_STROKE], [fill, stroke]);
+  assert.deepEqual(
+    SHAPES.map(({ shape }) => draw(shape, blank(), [10, 20], [40, 60])),
+    [
+      { ...at, rectangle: { fill, opacity: 100, cornerRadius: { direct: 0 } } },
+      { ...at, ellipse: { fill, opacity: 100 } },
+      { ...at, line: { stroke, opacity: 100, rising: false } },
+      { ...at, polygon: { fill, opacity: 100, sides: 5 } },
+    ],
+  );
+});
+
+test("図形も、どの向きへ引いても、角から角までになる。直線は、引いた向きを残す", () => {
+  const corners: [number, number][] = [[10, 20], [310, 20], [310, 220], [10, 220]];
+  for (const { shape } of SHAPES) {
+    const drawn = corners.map((from, i) => draw(shape, blank(), from, corners[(i + 2) % 4]!)!);
+    for (const [i, one] of drawn.entries()) assert.deepEqual(box(one), [10, 20, 300, 200], `${shape} を ${corners[i]} から`);
+    if (shape === "line") assert.deepEqual(drawn.map(({ line }) => line!.rising), [false, true, false, true]);
+  }
+});
+
+test("短すぎるドラッグでは図形を置かない。直線は、水平と垂直なら置く", () => {
+  const drawn = (to: [number, number], zoom = 1) => SHAPES.filter(({ shape }) => draw(shape, blank(), [0, 0], to, zoom)).map(({ shape }) => shape);
+  assert.deepEqual([drawn([0, 0]), drawn([3, 3])], [[], []]);
+  assert.deepEqual([drawn([50, 0]), drawn([0, 50]), drawn([50, 3])], [["line"], ["line"], ["line"]]);
+  assert.deepEqual([drawn([4, 4]).length, drawn([4, 4], 0.5).length], [4, 0]);
+  assert.deepEqual(box(draw("line", blank(), [10, 20], [60, 20])!), [10, 20, 50, 0]);
+});
+
+const nested = () =>
+  file(
+    {
+      back: element(100, 100, 300, 300, { frame: { mode: "" }, children: ["inner", "locked", "group"] }),
+      inner: element(50.5, 50.5, 100, 100, { frame: { mode: "" }, children: ["cover", "button"] }),
+      cover: element(0, 0, 40, 40, rectangle()),
+      button: element(60, 60, 1, 1, { instance: { component: "button", choice: null, texts: null } }),
+      locked: element(0, 200, 50, 50, { frame: { mode: "" }, locked: true }),
+      group: element(200, 200, 0, 0, { children: ["grouped"] }),
+      grouped: element(0, 0, 50, 50, { frame: { mode: "" } }),
+      root: element(0, 0, 30, 30, { frame: { mode: "" } }),
+    },
+    ["back"],
+    { components: { button: [{ choice: null, root: "root" }] } },
+  );
+
+test("図形は、押した所で一番手前のフレームの中に、その座標で置く。フレームの外ならページに置く", () => {
+  for (const [name, from, parent, x, y] of [
+    ["ページ", [10, 10], undefined, 10, 10],
+    ["フレーム", [110, 120], "back", 10, 20],
+    ["フレームの中のフレームにある要素の上", [160, 170], "inner", 10, 20],
+    ["共通部品の上", [220, 220], "inner", 70, 70],
+    ["ロック中のフレームの上", [110, 310], "back", 10, 210],
+    ["グループの中のフレーム", [310, 320], "grouped", 10, 20],
+  ] as const) {
+    for (const { shape } of SHAPES) {
+      const drawn = draw(shape, nested(), [...from], [from[0] + 500, from[1] + 30])!;
+      assert.deepEqual([drawn.parent, box(drawn)], [parent, [x, y, 500, 30]], `${name}の${shape}`);
+    }
+  }
+  assert.equal(draw("frame", nested(), [160, 170], [260, 270])!.parent, undefined, "フレームは、いつもページに置く");
+});
+
+test("ドラッグの途中と置いた直後は、置く要素を加えた文書を描く", () => {
+  const document = nested();
+  const page = document.pages![0]!;
+  for (const { shape } of SHAPES) {
+    const inside = withDrawn(document, page, { ...draw(shape, document, [160, 170], [190, 200])!, id: "new" });
+    assert.deepEqual(inside.elements!.inner!.children, ["cover", "button", "new"], shape);
+    assert.deepEqual(outlinesOf(inside, pieces(inside), ["new"], false).map(({ x, y, width, height }) => [x, y, width, height]), [[160.5, 170.5, 30, 30]], shape);
+    const outside = withDrawn(document, page, { ...draw(shape, document, [10, 10], [40, 40])!, id: "new" });
+    assert.equal(elementAt(pieces(outside), { x: 25, y: 25 }, 1), "new", shape);
+    assert.deepEqual(outside.pages![0]!.children, ["back", "new"], shape);
+  }
+  assert.deepEqual([page.children, document.elements!.inner!.children, "new" in document.elements!], [["back"], ["cover", "button"], false], "元の文書は変えない");
+
+  const drawn = { ...draw("ellipse", document, [160, 170], [190, 200])!, id: "new" };
+  const arrived = withDrawn(document, page, drawn);
+  assert.equal(withDrawn(arrived, arrived.pages![0]!, drawn), arrived, "もう届いた要素を、二重に加えない");
+  const gone = file({}, []);
+  assert.equal(withDrawn(gone, gone.pages![0]!, drawn), gone, "置く先のフレームがなくなった");
+});
+
+test("図形の名前は種類で決め、同じ親の中で空いている最も小さい番号にする", () => {
+  const named = (name: string) => element(0, 0, 10, 10, { ...rectangle(), name });
+  const document = file(
+    { frame: element(100, 100, 100, 100, { frame: { mode: "" }, children: ["one", "three"], name: "画面1" }), one: named("長方形1"), three: named("長方形3"), page: named("長方形1") },
+    ["frame", "page"],
+  );
+  const names = (at: [number, number]) =>
+    (["rectangle", "ellipse", "line", "polygon", "frame"] as const).map((tool) => nameOfNew(document, document.pages![0]!, draw(tool, document, at, [at[0] + 20, at[1] + 20])!));
+  assert.deepEqual(names([10, 50]), ["長方形2", "楕円1", "直線1", "多角形1", "画面2"]);
+  assert.deepEqual(names([150, 150]), ["長方形2", "楕円1", "直線1", "多角形1", "画面2"]);
+  document.elements!.page!.name = "長方形2";
+  assert.deepEqual([names([10, 50])[0], names([150, 150])[0]], ["長方形1", "長方形2"]);
+});
+
+test("図形のメニューに出すキーは、その図形を選ぶキーと同じにする", () => {
+  assert.deepEqual(SHAPES.map(({ name, key }) => [name, key]), [["長方形", "R"], ["楕円", "O"], ["直線", "L"], ["多角形", undefined]]);
+  for (const { shape, key } of SHAPES) {
+    if (key) assert.equal(commandOfKey({ key: key.toLowerCase(), metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }), shape);
+  }
+});
+
+test("4 種類とも、ドラッグで動かせて、フレームを動かすとついてくる", () => {
+  for (const id of ["shape", "circle", "falling", "rising", "star"]) {
+    const document = everyKind();
+    const { x, y, width, height } = document.elements![id]!;
+    const at = { x: 100 + x + width / 2, y: 100 + y + height / 2 };
+    const pressed = pressAt("select", at, pieces(document), [], false, undefined, 1);
+    assert.deepEqual(release(dragTo(pressed, { x: at.x + 5, y: at.y - 5 }, 1), 1, document, pieces(document)), {
+      move: { ids: [id], dx: 5, dy: -5 },
+      rects: { [id]: { x: x + 5, y: y - 5 } },
+    });
+    document.elements!.screen!.x += 40;
+    document.elements!.screen!.width = 1000;
+    const [moved] = outlinesOf(document, pieces(document), [id], true);
+    assert.deepEqual([moved!.x, moved!.width, moved!.height], [140 + x, width, height], id);
+  }
+});
