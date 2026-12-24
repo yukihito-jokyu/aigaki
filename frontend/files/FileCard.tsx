@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FolderIcon, MoreIcon } from "./icons.tsx";
 import { type File, type Folder, savedLabel } from "./library.ts";
 import { Thumbnail } from "./Thumbnail.tsx";
@@ -37,6 +37,11 @@ export function FileCard({ file, destinations, onOpen, ...actions }: FileCardPro
 type FileMenuProps = Omit<FileActions, "onOpen"> & { destinations: Folder[]; onClose: () => void };
 
 function FileMenu({ destinations, onRename, onSaveAs, onReveal, onMove, onClose }: FileMenuProps) {
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    menu.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, []);
+
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -48,7 +53,7 @@ function FileMenu({ destinations, onRename, onSaveAs, onReveal, onMove, onClose 
   return (
     <>
       <div className="menu-outside" onClick={onClose} />
-      <div className="menu" onClick={onClose}>
+      <div ref={menu} className="menu" onClick={onClose}>
         <button type="button" className="row" onClick={onRename}>
           名前を変える
         </button>

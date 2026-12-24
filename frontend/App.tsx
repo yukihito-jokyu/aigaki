@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
-import { type Failure, FailureDialog, NameDialog } from "./files/Dialogs.tsx";
+import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
@@ -19,11 +19,14 @@ export function App() {
   const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
+  const [naming, setNaming] = useState<Naming>();
   const [folderId, setFolderId] = useState<string>();
+  const [closed, setClosed] = useState<string[]>([]);
   const [unopened, setUnopened] = useState<Failure>();
   const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
   const failure = failureToShow(files, seen, chosen);
+  const covered = !!(copying || naming || failure);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
@@ -36,7 +39,7 @@ export function App() {
   useEffect(() =>
     documents.onCommand((command) => {
       if (undoTarget(command, document.activeElement) === "text") document.execCommand(command);
-      if (copying || failure || !editing) return;
+      if (covered || !editing) return;
       if (command === "save") documents.save(editing.document.id).catch(ignore);
       if (command === "saveAs") setCopying(editing);
     }),
@@ -48,7 +51,9 @@ export function App() {
       {screen.name === "files" ? (
         <FilesScreen
           folderId={folderId}
+          closed={closed}
           onFolder={setFolderId}
+          onClosed={setClosed}
           onOpen={({ id, name }) =>
             open(id).catch((error) => setUnopened({ title: `「${name}」を開けません`, reason: openFailure(error) }))
           }
@@ -60,7 +65,8 @@ export function App() {
           key={screen.fileId}
           fileId={screen.fileId}
           save={editing}
-          covered={!!(copying || failure)}
+          covered={covered}
+          onRename={(name) => setNaming(renaming(name, (name) => documents.renameFile(screen.fileId, name)))}
           onFailure={() => setChosen(screen.fileId)}
           onBack={() => setScreen({ name: "files" })}
         />
@@ -78,7 +84,7 @@ export function App() {
           }}
         />
       ) : (
-        failure && (
+        !naming && failure && (
           <SaveFailed
             key={failure.alert}
             failure={failure}
@@ -97,6 +103,7 @@ export function App() {
           />
         )
       )}
+      {naming && <NameDialog {...naming} onClose={() => setNaming(undefined)} />}
       {unopened && (
         <FailureDialog
           title={unopened.title}
