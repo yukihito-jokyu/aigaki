@@ -25,8 +25,9 @@ export type Released =
 const HANDLE_REACH = 6;
 
 export function handleAt(pieces: Piece[], outlines: Outline[], at: Point, zoom: number): Handle | undefined {
-  const under = new Set(piecesAt(pieces, at).map(({ node }) => node.id));
-  const pressed = outlines.filter(({ id }) => under.has(id));
+  const touched = piecesAt(pieces, at).map(({ node }) => node);
+  const under = new Set(touched.map(({ id }) => id));
+  const pressed = [...outlines.filter(({ id }) => under.has(id)), ...touched.slice(-1)];
   const reach = (side: "width" | "height") => Math.min(HANDLE_REACH, ...pressed.map((outline) => (outline[side] * zoom) / 2 - HANDLE_REACH));
   const [reachX, reachY] = [reach("width"), reach("height")];
   const [nearest] = outlines
@@ -39,7 +40,7 @@ export function handleAt(pieces: Piece[], outlines: Outline[], at: Point, zoom: 
         dy: Math.abs(at.y - (corner.includes("n") ? y : y + height)) * zoom,
       })),
     )
-    .filter(({ dx, dy }) => dx <= reachX && dy <= reachY)
+    .filter(({ dx, dy }) => dx < reachX && dy < reachY)
     .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
   return nearest && { id: nearest.id, corner: nearest.corner };
 }

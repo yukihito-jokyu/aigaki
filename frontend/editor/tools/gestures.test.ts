@@ -119,7 +119,7 @@ test("大きさは 0 で止まり、裏返らない", () => {
 test("ハンドルを押せる範囲は、倍率によらず画面の上で同じになる。要素の外側でも押せる", () => {
   const document = everyKind();
   const near = (distance: number, zoom: number) => handle(document, ["shape"], { x: 160 + distance, y: 160 }, zoom)?.corner;
-  assert.deepEqual([near(6, 1), near(7, 1), near(12, 0.5), near(13, 0.5), near(3, 2), near(4, 2)], ["se", undefined, "se", undefined, "se", undefined]);
+  assert.deepEqual([near(5, 1), near(7, 1), near(11, 0.5), near(13, 0.5), near(2.5, 2), near(4, 2)], ["se", undefined, "se", undefined, "se", undefined]);
   assert.equal(handle(document, [], { x: 160, y: 160 }), undefined, "ハンドルを出していない要素");
 });
 
@@ -157,7 +157,7 @@ test("小さい要素を並べて選んでも、内側を押すとまとめて�
       left: element(0, 0, 8, 8, rectangle()),
       right: element(12, 0, 8, 8, rectangle()),
       icon: element(100, 100, 12, 12, { frame: { mode: "" }, children: ["shape"] }),
-      shape: element(0, 0, 12, 12, rectangle()),
+      shape: element(0, 0, 100, 100, rectangle()),
     },
     ["left", "right", "icon"],
   );
@@ -170,7 +170,26 @@ test("小さい要素を並べて選んでも、内側を押すとまとめて�
     { id: "left", corner: "ne" },
     { id: "right", corner: "nw" },
   ]);
-  assert.equal(handle(document, ["icon"], { x: 106, y: 106 }), undefined, "中の要素に覆われた小さいフレーム");
+  assert.equal(handle(document, ["icon"], { x: 105, y: 105 }), undefined, "中の要素に覆われた小さいフレーム");
+});
+
+test("選んでいない小さい要素を押すと、近くの選んだ要素のハンドルが届いても、押した要素を選んで動かす", () => {
+  const document = file(
+    {
+      card: element(0, 0, 100, 100, rectangle()),
+      beside: element(102, 0, 12, 12, rectangle()),
+      badge: element(94, 94, 12, 12, rectangle()),
+      large: element(-50, 94, 56, 56, rectangle()),
+    },
+    ["card", "beside", "badge", "large"],
+  );
+  const start = { selected: ["card"], resizable: ["card"] };
+  assert.deepEqual(drag(document, [104, 4], [[114, 14]], start), {
+    move: { ids: ["beside"], dx: 10, dy: 10 },
+    rects: { beside: { x: 112, y: 10 } },
+  });
+  assert.deepEqual(drag(document, [100, 100], [], start), { select: ["badge"] });
+  assert.deepEqual(handle(document, ["card"], { x: 1, y: 99 }), { id: "card", corner: "sw" }, "普通の大きさの要素が重なった角");
 });
 
 test("動かすときも、選べなくなった要素と、祖先も選んでいる要素は送らない", () => {
