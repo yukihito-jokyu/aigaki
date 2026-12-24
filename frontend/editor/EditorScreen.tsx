@@ -77,7 +77,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
     edits.confirmThenEdit(send).catch((error) => {
-      setRefused(failure);
+      flushSync(() => setRefused(failure));
       throw error;
     });
   const place = (rect: Rect) => {
