@@ -3,6 +3,7 @@ package agentsocket_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -128,7 +129,7 @@ func TestOnlyTheBundledHelperStartedByAProductIsAccepted(t *testing.T) {
 		reason     error
 	}{
 		{"製品の外で動かした補助プログラム", "call", runtime, runtime, func(helper, _ string) string { return helper }, agentsocket.ErrNoProduct},
-		{"製品と同じ名前で署名した、偽の親", "parent", runtime, []string{"--options", "runtime", "--identifier", "codex"}, func(_, other string) string { return other }, agentsocket.ErrNoProduct},
+		{"製品と同じ名前で署名した、偽の親", "parent", runtime, []string{"--options", "runtime", "--identifier", "codex"}, func(_, other string) string { return other }, agentsocket.ErrUnverified},
 		{"別の場所にある、同じ中身の補助プログラム", "call", runtime, runtime, func(_, other string) string { return other }, agentsocket.ErrNotHelper},
 		{"ライブラリを差し込める署名の補助プログラム", "call", []string{"--identifier", "designctl"}, runtime, func(helper, _ string) string { return helper }, agentsocket.ErrNotHelper},
 		{"動かした後に、ファイルを入れ替えた補助プログラム", "call after the file is replaced", runtime, []string{"--options", "runtime", "--identifier", "other"}, func(helper, _ string) string { return helper }, agentsocket.ErrNotHelper},
@@ -150,6 +151,26 @@ func TestOnlyTheBundledHelperStartedByAProductIsAccepted(t *testing.T) {
 			detached(t, &response, c.runs(helper, other), c.role, folder, argument)
 			if response.Error != agent.SourceRejected || !strings.Contains(response.Reason, c.reason.Error()) {
 				t.Errorf("応答 = %+v, want 「%v」", response, c.reason)
+			}
+		})
+	}
+}
+
+func TestHelperStartedByAProductIsAccepted(t *testing.T) {
+	anyDeveloper := func(product access.Product) string { return fmt.Sprintf("identifier %q", product.Identifier) }
+	for _, product := range access.Products {
+		t.Run(product.Name, func(t *testing.T) {
+			folder := shortFolder(t)
+			place := must[string](t)(filepath.EvalSymlinks(filepath.Dir(folder)))
+			helper := program(t, filepath.Join(place, "designctl"), "--options", "runtime", "--identifier", "designctl")
+			parent := program(t, filepath.Join(place, "parent"), "--identifier", product.Identifier)
+			go agentsocket.Serve(folder, agentsocket.IdentifyBy(helper, anyDeveloper), func(source access.Source, _ agent.Request) agent.Response {
+				return agent.Response{Reason: string(source)}
+			})
+			var response agent.Response
+			detached(t, &response, parent, "parent", folder, helper)
+			if response.Reason != string(product.Source()) {
+				t.Errorf("応答 = %+v, want 接続元 %s", response, product.Source())
 			}
 		})
 	}

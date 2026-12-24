@@ -58,14 +58,18 @@ static bool isHelper(audit_token_t token, const char* helper) {
 	}
 }
 
-static bool isProduct(audit_token_t token, const char* identifier, const char* requirement) {
+static bool isNamed(audit_token_t token, const char* identifier) {
 	@autoreleasepool {
 		SecTaskRef task = SecTaskCreateWithAuditToken(NULL, token);
 		if (!task) return false;
 		NSString* named = [(NSString*)SecTaskCopySigningIdentifier(task, NULL) autorelease];
 		CFRelease(task);
-		// 実行ファイルを開く確認は、保護されたフォルダにある親で戻らないことがある。カーネルが持つ識別子で、先に絞る。
-		if (![named isEqualToString:@(identifier)]) return false;
+		return [named isEqualToString:@(identifier)];
+	}
+}
+
+static bool isSigned(audit_token_t token, const char* requirement) {
+	@autoreleasepool {
 		SecCodeRef running = NULL;
 		SecRequirementRef required = NULL;
 		bool valid = runningCode(token, &running)
@@ -91,8 +95,9 @@ import (
 )
 
 var (
-	ErrNotHelper = errors.New("アプリに同梱した補助プログラムからの依頼ではありません")
-	ErrNoProduct = errors.New("登録した製品が動かした補助プログラムではありません")
+	ErrNotHelper  = errors.New("アプリに同梱した補助プログラムからの依頼ではありません")
+	ErrNoProduct  = errors.New("登録した製品が動かした補助プログラムではありません")
+	ErrUnverified = errors.New("補助プログラムを動かした製品の署名を確かめられません。製品を更新したなら、製品を起動し直してください")
 )
 
 type Token C.audit_token_t
@@ -122,6 +127,10 @@ func Helper() (string, error) {
 }
 
 func Identify(helper string) func(Token) (access.Source, error) {
+	return identify(helper, developerID)
+}
+
+func identify(helper string, requirement func(access.Product) string) func(Token) (access.Source, error) {
 	return func(token Token) (access.Source, error) {
 		path := C.CString(helper)
 		defer C.free(unsafe.Pointer(path))
@@ -130,19 +139,32 @@ func Identify(helper string) func(Token) (access.Source, error) {
 		}
 		for C.parentToken((*C.audit_token_t)(&token)) {
 			for _, product := range access.Products {
-				if signedBy(token, product) {
-					return product.Source(), nil
+				// 実行ファイルを開く確認は、保護されたフォルダにある親で戻らないことがある。カーネルが持つ識別子で、先に絞る。
+				if !named(token, product.Identifier) {
+					continue
 				}
+				if !signed(token, requirement(product)) {
+					return "", ErrUnverified
+				}
+				return product.Source(), nil
 			}
 		}
 		return "", ErrNoProduct
 	}
 }
 
-func signedBy(token Token, product access.Product) bool {
-	identifier := C.CString(product.Identifier)
-	defer C.free(unsafe.Pointer(identifier))
-	requirement := C.CString(fmt.Sprintf(`identifier %q and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = %q`, product.Identifier, product.Team))
-	defer C.free(unsafe.Pointer(requirement))
-	return bool(C.isProduct(C.audit_token_t(token), identifier, requirement))
+func developerID(product access.Product) string {
+	return fmt.Sprintf(`identifier %q and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = %q`, product.Identifier, product.Team)
+}
+
+func named(token Token, identifier string) bool {
+	name := C.CString(identifier)
+	defer C.free(unsafe.Pointer(name))
+	return bool(C.isNamed(C.audit_token_t(token), name))
+}
+
+func signed(token Token, requirement string) bool {
+	required := C.CString(requirement)
+	defer C.free(unsafe.Pointer(required))
+	return bool(C.isSigned(C.audit_token_t(token), required))
 }
