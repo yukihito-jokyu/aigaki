@@ -86,8 +86,7 @@ func (op GroupElements) apply(d *draft) error {
 		at := d.origin(InElement(id))
 		corner = point{min(corner.x, at.x), min(corner.y, at.y)}
 	}
-	front := op.IDs[len(op.IDs)-1]
-	parent := d.places[front]
+	parent, front := d.sharedParent(op.IDs)
 	siblings, err := d.children(parent)
 	if err != nil {
 		return err
@@ -140,6 +139,23 @@ func (d *draft) origin(parent Parent) point {
 		at.y += d.elements[id].Y
 	}
 	return at
+}
+
+func (d *draft) sharedParent(ids []ElementID) (Parent, ElementID) {
+	holds := map[Parent]int{}
+	for _, id := range ids {
+		for id != "" {
+			holds[d.places[id]]++
+			id = d.places[id].element
+		}
+	}
+	front := ids[len(ids)-1]
+	parent := d.places[front]
+	for parent.element != "" && holds[parent] < len(ids) {
+		front = parent.element
+		parent = d.places[front]
+	}
+	return parent, front
 }
 
 func (d *draft) move(ids []ElementID, parent Parent, to point, index int) error {

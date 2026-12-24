@@ -131,15 +131,26 @@ func TestGroupingKeepsPositionsAndUngroupingRestoresTheDocument(t *testing.T) {
 	}
 }
 
-func TestGroupIsPlacedAtTheFrontmostElement(t *testing.T) {
-	got := apply(t, layers(), document.GroupElements{IDs: ids{"back", "inside", "last"}, As: "group"})
-
-	samePositions(t, "親が違う要素", got, layers())
-	checkChildren(t, "親が違う要素", got, map[document.ElementID]ids{
-		"page": {"screen", "front"}, "screen": {"first", "outer", "group", "detail"}, "outer": {"inner"}, "group": {"back", "inside", "last"},
-	})
-	if row := got.Elements["group"]; row.X != -10.2 || row.Y != -20.5 {
-		t.Errorf("グループの位置 = %v, %v, want 中の要素の左上 -10.2, -20.5", row.X, row.Y)
+func TestGroupIsPlacedInTheNearestParentOfAllElements(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		grouped ids
+		want    map[document.ElementID]ids
+		x, y    float64
+	}{
+		{"同じフレームの中", ids{"first", "inside", "deep"}, map[document.ElementID]ids{
+			"screen": {"outer", "group", "last", "detail"}, "outer": {"inner"}, "inner": nil, "group": {"first", "inside", "deep"},
+		}, -20.4, -73},
+		{"フレームの外と中", ids{"back", "last"}, map[document.ElementID]ids{
+			"page": {"screen", "group", "front"}, "screen": {"first", "outer", "detail"}, "group": {"back", "last"},
+		}, 0.1, 0.2},
+	} {
+		got := apply(t, layers(), document.GroupElements{IDs: c.grouped, As: "group"})
+		samePositions(t, c.name, got, layers())
+		checkChildren(t, c.name, got, c.want)
+		if row := got.Elements["group"]; row.X != c.x || row.Y != c.y {
+			t.Errorf("%s: グループの位置 = %v, %v, want 中の要素の左上 %v, %v", c.name, row.X, row.Y, c.x, c.y)
+		}
 	}
 }
 
@@ -194,7 +205,6 @@ func TestLayerOperationsRefuseInvalidTargets(t *testing.T) {
 		"ない親の中への移動":      {document.MoveElements{IDs: ids{"back"}, Parent: document.InElement("missing")}, document.ErrNotFound},
 		"使用中の識別子でのグループ化": {document.GroupElements{IDs: ids{"back"}, As: "front"}, document.ErrDuplicateID},
 		"空のグループ化":        {document.GroupElements{As: "group"}, document.ErrStructure},
-		"親と子のグループ化":      {document.GroupElements{IDs: ids{"screen", "last"}, As: "group"}, document.ErrStructure},
 		"原本の最上位のグループ化":   {document.GroupElements{IDs: ids{"root"}, As: "group"}, document.ErrStructure},
 		"原本の最上位の解除":      {document.UngroupElements{IDs: ids{"root"}}, document.ErrStructure},
 		"原本の最上位の順番":      {document.StepElements{IDs: ids{"root"}}, document.ErrStructure},
