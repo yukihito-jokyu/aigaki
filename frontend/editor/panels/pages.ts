@@ -24,15 +24,19 @@ export const pressPage = (pages: Page[], id: string, y: number): PageDrag => ({ 
 export const dragOn = (drag: PageDrag | undefined, pages: Page[]) =>
   drag?.order.length === pages.length && drag.order.every((id, at) => id === pages[at]!.id) ? drag : undefined;
 
+export const dragHeld = (drag: PageDrag | undefined, buttons: number) => (buttons & 1 ? drag : undefined);
+
+export const clickOpens = (detail: number, dragged: boolean) => detail === 0 || !dragged;
+
 function dropAt(rows: Span[], from: number, y: number): Drop | undefined {
   const above = rows.filter(({ top, bottom }) => y >= (top + bottom) / 2).length;
   const by = above > from ? above - from - 1 : above - from;
   return by === 0 ? undefined : { by, line: above === 0 ? rows[0]!.top : rows[above - 1]!.bottom };
 }
 
-export function dragTo(drag: PageDrag, rows: Span[], y: number): PageDrag {
+export function dragTo(drag: PageDrag, rows: Span[], y: number, listTop: number): PageDrag {
   const moved = drag.moved || Math.abs(y - drag.from) >= SMALLEST_DRAG;
-  return { ...drag, moved, drop: moved ? dropAt(rows, drag.order.indexOf(drag.id), y) : undefined };
+  return { ...drag, moved, drop: moved ? dropAt(rows, drag.order.indexOf(drag.id), y - listTop) : undefined };
 }
 
 const EDGE = 32;

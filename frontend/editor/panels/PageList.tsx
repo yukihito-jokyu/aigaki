@@ -2,7 +2,7 @@ import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 
 import { PlusIcon } from "../../files/icons.tsx";
 import { Menu } from "../../files/Menu.tsx";
 import type { Page } from "../../render/document.ts";
-import { allowed, dragOn, dragTo, type PageDrag, pressPage, scrollStep } from "./pages.ts";
+import { allowed, clickOpens, dragHeld, dragOn, dragTo, type PageDrag, pressPage, scrollStep } from "./pages.ts";
 
 const MENU_HEIGHT = 207;
 
@@ -34,11 +34,10 @@ export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, o
   if (drag !== pressed) setPressed(drag);
   const moving = !!drag?.moved;
 
-  const heightOf = (y: number) => y - list.current!.getBoundingClientRect().top;
   const follow = (now: PageDrag) => {
     const rows = [...list.current!.querySelectorAll<HTMLElement>(".row")];
     const spans = rows.map(({ offsetTop, offsetHeight }) => ({ top: offsetTop, bottom: offsetTop + offsetHeight }));
-    const next = dragTo(now, spans, heightOf(cursor.current));
+    const next = dragTo(now, spans, cursor.current, list.current!.getBoundingClientRect().top);
     if (next.moved) dragged.current = true;
     return next;
   };
@@ -46,11 +45,13 @@ export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, o
     dragged.current = false;
     if (event.button !== 0 || event.ctrlKey) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    setPressed(pressPage(pages, id, heightOf(event.clientY)));
+    setPressed(pressPage(pages, id, event.clientY));
   };
   const move = (event: PointerEvent) => {
     cursor.current = event.clientY;
-    if (drag) setPressed(follow(drag));
+    if (event.buttons === 0) dragged.current = false;
+    const held = dragHeld(drag, event.buttons);
+    setPressed(held && follow(held));
   };
   const finish = (event: PointerEvent) => {
     cursor.current = event.clientY;
@@ -109,7 +110,7 @@ export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, o
               onPointerUp={finish}
               onPointerCancel={() => setPressed(undefined)}
               onClick={(event) => {
-                if (event.detail === 0 || !dragged.current) onOpen(page.id);
+                if (clickOpens(event.detail, dragged.current)) onOpen(page.id);
               }}
               onContextMenu={(event) => {
                 event.preventDefault();

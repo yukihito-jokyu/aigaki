@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowed, dragOn, dragTo, openPage, pressPage, scrollStep, shownPage, withShownPage } from "./pages.ts";
+import { allowed, clickOpens, dragHeld, dragOn, dragTo, openPage, pressPage, scrollStep, shownPage, withShownPage } from "./pages.ts";
 
 const inOrder = (ids: string[]) => ids.map((id) => ({ id, name: "", mode: "", children: null }));
 
@@ -58,7 +58,7 @@ const ROWS = [
 const dropped = (id: string, y: number, ids = ["a", "b", "c"]) => {
   const pages = inOrder(ids);
   const drag = pressPage(pages, id, 1000);
-  return dragTo(drag, ROWS.slice(0, ids.length), y).drop;
+  return dragTo(drag, ROWS.slice(0, ids.length), y + 300, 300).drop;
 };
 
 test("ページを、カーソルに一番近い行の境目へ、1 回で移す", () => {
@@ -81,10 +81,27 @@ test("自分のすぐ上と下、1 ページだけのときは、移す先がな
 
 test("4 ポイント動くまではドラッグにせず、動いた後は、押した所に戻ってもドラッグのままにする", () => {
   const pressed = pressPage(inOrder(["a", "b", "c"]), "a", 14);
-  const near = dragTo(pressed, ROWS, 17.9);
-  const far = dragTo(near, ROWS, 18);
-  assert.deepEqual([near.moved, far.moved, dragTo(pressed, ROWS, 10).moved, dragTo(far, ROWS, 14).moved], [false, true, true, true]);
-  assert.equal(dragTo(pressPage(inOrder(["a", "b", "c"]), "a", 65), ROWS, 67).drop, undefined);
+  const near = dragTo(pressed, ROWS, 17.9, 0);
+  const far = dragTo(near, ROWS, 18, 0);
+  assert.deepEqual([near.moved, far.moved, dragTo(pressed, ROWS, 10, 0).moved, dragTo(far, ROWS, 14, 0).moved], [false, true, true, true]);
+  assert.equal(dragTo(pressPage(inOrder(["a", "b", "c"]), "a", 65), ROWS, 67, 0).drop, undefined);
+});
+
+test("押したまま一覧だけが動いても、ドラッグにしない。ドラッグの後は、動いた一覧の中で入る場所を決める", () => {
+  const pressed = pressPage(inOrder(["a", "b", "c"]), "a", 16);
+  const scrolled = dragTo(pressed, ROWS, 17, -100);
+  assert.deepEqual([scrolled.moved, scrolled.drop], [false, undefined]);
+  assert.deepEqual(dragTo(scrolled, ROWS, 20, -100).drop, { by: 2, line: 132 });
+});
+
+test("左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける", () => {
+  const drag = pressPage(inOrder(["a", "b"]), "a", 0);
+  assert.deepEqual([0, 1, 2, 3].map((buttons) => dragHeld(drag, buttons)), [undefined, drag, undefined, drag]);
+});
+
+test("ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える", () => {
+  const [mouse, keyboard] = [1, 0];
+  assert.deepEqual([clickOpens(mouse, true), clickOpens(mouse, false), clickOpens(keyboard, true)], [false, true, true]);
 });
 
 test("ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける", () => {
