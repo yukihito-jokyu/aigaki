@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
+import { areaOf, type Corner, draggedRects, dragTo, framesLeft, handleAt, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
 import { element, everyKind, file, rectangle } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf, type Point } from "./selection.ts";
 
@@ -72,6 +72,14 @@ test("選んでいない要素を押したら、押したときに選んで、�
     move: { ids: ["shape"], dx: 20, dy: -35 },
     rects: { shape: { x: 30, y: -25 } },
   });
+});
+
+test("フレームを出たとみなすのは、カーソルが端を越えたときだけにする", () => {
+  const document = everyKind();
+  const { x, y, width, height } = boxOf(document, "screen");
+  const leaves = (to: [number, number]) => framesLeft(dragTo(press(document, [120, 120]), point(to), 1), pieces(document));
+  for (const inside of [[x, 150], [x + width - 1, 150], [150, y], [150, y + height - 1]] as [number, number][]) assert.deepEqual(leaves(inside), [], `${inside}`);
+  for (const outside of [[x - 1, 150], [x + width, 150], [150, y - 1], [150, y + height]] as [number, number][]) assert.deepEqual(leaves(outside), ["screen"], `${outside}`);
 });
 
 test("選んだ要素のどれかを動かすと、親が違う要素も、画面の上で同じだけ動く", () => {
