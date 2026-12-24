@@ -647,6 +647,10 @@ func syncFolder(path string) error {
 	{"ゴミ箱に移せなければ、失敗を返す", trashing, "if code == 0 {", "if code == 0 || code == 4 {", "TestTrashExplainsWhyItFailed"},
 	{"ゴミ箱に移す権限がないことを、理由にする", trashing, "case C.NSFileWriteNoPermissionError:", "case 0:", "TestTrashExplainsWhyItFailed"},
 	{"ゴミ箱に移す空きがないことを、理由にする", trashing, "case C.NSFileWriteOutOfSpaceError:", "case 0:", "TestTrashExplainsWhyItFailed"},
+	{"フォルダを削除したら、すぐ上のフォルダを選ぶ", fileList, "all[at - 1] ?? all[at + 1]", "all[at + 1] ?? all[at - 1]", "選んでいたフォルダを削除したら、同じプロジェクトのすぐ上を選び、なければすぐ下、ほかになければ画面の先頭に任せる"},
+	{"上にフォルダがなければ、すぐ下のフォルダを選ぶ", fileList, "(all[at - 1] ?? all[at + 1])", "all[at - 1]", "選んでいたフォルダを削除したら、同じプロジェクトのすぐ上を選び、なければすぐ下、ほかになければ画面の先頭に任せる"},
+	{"空でなくて削除できない理由を書く", fileList, "  if (cause === \"notEmpty\") return \"中にファイルかフォルダがあります。空にしてから、もう一度試してください。\";\n", "", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
+	{"保存できずに削除できないときは、保存失敗の画面に任せる", fileList, "  if (cause === \"unsaved\") return undefined;\n", "", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
 
 	{"移したファイルを、元の識別子で見つける", managing, "return w.storage.Place(id, to)", "return errors.Join(w.storage.Place(id, to), w.storage.Record(Missing, file.Body))", "TestMovedFileKeepsItsIdentifier"},
 	{"同じ名前のファイルが複数あれば、選ばない", pointing, "	case 1:\n", "	default:\n", "TestUnresolvedTargetsChangeNothing"},

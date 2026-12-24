@@ -59,6 +59,7 @@ export function App() {
           }
           onCreate={create}
           onSaveAs={(document) => setCopying({ document, alert: 0 })}
+          onDeleted={() => setScreen({ name: "files" })}
         />
       ) : (
         <EditorScreen

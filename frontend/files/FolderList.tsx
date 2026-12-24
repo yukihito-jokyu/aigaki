@@ -1,5 +1,7 @@
-import { DownIcon, FolderIcon, PlusIcon, RightIcon } from "./icons.tsx";
+import { useState } from "react";
+import { DownIcon, FolderIcon, MoreIcon, PlusIcon, RightIcon } from "./icons.tsx";
 import type { Folder, Project } from "./library.ts";
+import { Menu } from "./Menu.tsx";
 
 type FolderListProps = {
   projects: Project[];
@@ -9,9 +11,13 @@ type FolderListProps = {
   onSelect: (folder: Folder) => void;
   onAddProject: () => void;
   onAddFolder: (project: Project, parent?: Folder) => void;
+  onRenameProject: (project: Project) => void;
+  onDeleteProject: (project: Project) => void;
+  onRenameFolder: (folder: Folder) => void;
+  onDeleteFolder: (project: Project, folder: Folder) => void;
 };
 
-export function FolderList({ projects, closed, selected, onToggle, onSelect, onAddProject, onAddFolder }: FolderListProps) {
+export function FolderList({ projects, closed, selected, onToggle, onSelect, onAddProject, onAddFolder, ...actions }: FolderListProps) {
   return (
     <nav className="sidebar" aria-label="プロジェクト">
       {projects.map((project) => (
@@ -21,6 +27,7 @@ export function FolderList({ projects, closed, selected, onToggle, onSelect, onA
               {closed.includes(project.id) ? <RightIcon /> : <DownIcon />}
               {project.name}
             </button>
+            <More name={project.name} onRename={() => actions.onRenameProject(project)} onDelete={() => actions.onDeleteProject(project)} />
             <button type="button" className="icon" aria-label={`「${project.name}」にフォルダを追加`} onClick={() => onAddFolder(project)}>
               <PlusIcon size={16} />
             </button>
@@ -37,9 +44,12 @@ export function FolderList({ projects, closed, selected, onToggle, onSelect, onA
                 <FolderIcon />
                 {folder.name}
               </button>
-              <button type="button" className="icon" aria-label={`「${folder.name}」の中にフォルダを追加`} onClick={() => onAddFolder(project, folder)}>
-                <PlusIcon size={16} />
-              </button>
+              <div className="tools">
+                <More name={folder.name} onRename={() => actions.onRenameFolder(folder)} onDelete={() => actions.onDeleteFolder(project, folder)} />
+                <button type="button" className="icon" aria-label={`「${folder.name}」の中にフォルダを追加`} onClick={() => onAddFolder(project, folder)}>
+                  <PlusIcon size={16} />
+                </button>
+              </div>
             </div>
           ))}
         </section>
@@ -49,5 +59,27 @@ export function FolderList({ projects, closed, selected, onToggle, onSelect, onA
         プロジェクトを追加
       </button>
     </nav>
+  );
+}
+
+function More({ name, onRename, onDelete }: { name: string; onRename: () => void; onDelete: () => void }) {
+  const [menu, setMenu] = useState(false);
+  return (
+    <>
+      <button type="button" className="icon more" aria-label={`「${name}」の操作`} aria-expanded={menu} onClick={() => setMenu(true)}>
+        <MoreIcon />
+      </button>
+      {menu && (
+        <Menu onClose={() => setMenu(false)}>
+          <button type="button" className="row" onClick={onRename}>
+            名前を変える
+          </button>
+          <hr />
+          <button type="button" className="row" onClick={onDelete}>
+            削除
+          </button>
+        </Menu>
+      )}
+    </>
   );
 }
