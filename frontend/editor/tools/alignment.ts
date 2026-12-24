@@ -27,10 +27,10 @@ const linesOf = (box: Rect, axis: Axis) => {
   ];
 };
 
-export function stopsOf(pieces: Piece[], ids: string[]): Stops | undefined {
+export function stopsOf(pieces: Piece[], ids: string[], left: string[] = []): Stops | undefined {
   const boxes = boxesOf(pieces);
   const moved = new Set(outermost(pieces, ids));
-  const parents = new Set(pieces.filter(({ node }) => moved.has(node.id)).map(({ within }) => within.at(-1)));
+  const parents = new Set(pieces.filter(({ node }) => moved.has(node.id)).map(({ within }) => within.filter((frame) => !left.includes(frame)).at(-1)));
   const beside = pieces.filter(
     ({ node, seen, within }) =>
       !moved.has(node.id) && seen.width > 0 && seen.height > 0 && (parents.has(node.id) || parents.has(within.at(-1))),

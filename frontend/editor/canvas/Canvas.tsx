@@ -9,7 +9,7 @@ import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { areaOf, type Corner, draggedRects, dragTo, framesLeft, handleAt, layered, newParents, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { outlinesOf, piecesOf } from "../tools/selection.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
@@ -23,7 +23,7 @@ type CanvasProps = {
   edits: Editing;
   onPlace: (frame: Rect) => Promise<void>;
   onSelect: (ids: string[]) => void;
-  onMove: (ids: string[], dx: number, dy: number) => Promise<void>;
+  onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Promise<void>;
   onChange: (changes: Rects) => Promise<void>;
 };
 
@@ -62,14 +62,16 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
     };
   }, [attempt]);
 
-  const page = snapshot.document.pages?.[0];
   const settled = useMemo(() => withRects(snapshot.document, settling), [snapshot, settling]);
+  const page = settled.pages?.[0];
   const pieces = useMemo(() => piecesOf(settled, page), [settled, page]);
   const carried = press?.kind === "move" ? press.ids : undefined;
-  const stops = useMemo(() => carried && stopsOf(pieces, carried), [pieces, carried]);
+  const left = carried ? framesLeft(press!, pieces) : [];
+  const stops = useMemo(() => carried && stopsOf(pieces, carried, left), [pieces, carried, left.join()]);
   const travel = useMemo(() => (press && view ? snapped(press, stops, view.zoom) : undefined), [press, stops, view]);
   const document = useMemo(() => (press ? withRects(settled, draggedRects(press, settled, pieces, travel)) : settled), [press, settled, pieces, travel]);
-  const shown = useMemo(() => (document === settled ? pieces : piecesOf(document, page)), [document, settled, pieces, page]);
+  const shownPage = document.pages?.[0];
+  const shown = useMemo(() => (document === settled ? pieces : piecesOf(document, shownPage)), [document, settled, pieces, shownPage]);
 
   useLayoutEffect(() => stage?.show({ ...snapshot, document }), [stage, document]);
 
@@ -113,7 +115,7 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
     if ("select" in released) onSelect(released.select);
     else if ("move" in released) {
       const { ids, dx, dy } = released.move;
-      settle(released.rects, () => onMove(ids, dx, dy));
+      settle(released.rects, () => onMove(ids, dx, dy, newParents(released.rects)));
     } else if ("resize" in released) settle(released.resize, () => onChange(released.resize));
     else if (released.place) place(released.place);
   };
@@ -132,10 +134,10 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
       {failed && (
         <RefreshFailed message="キャンバスを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />
       )}
-      {page && view && (
+      {shownPage && view && (
         <Frames
           document={document}
-          page={page}
+          page={shownPage}
           view={view}
           outlines={outlines}
           drawn={drawn}

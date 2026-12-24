@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { type Arrangement, arranged, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
-import { draggedRects, dragTo, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
+import { draggedRects, dragTo, framesLeft, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
 import { element, file, rectangle } from "./sample.ts";
-import { boxesOf, piecesOf } from "./selection.ts";
+import { boxesOf, elementAt, piecesOf } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const boxOf = (document: Contents, id: string) => boxesOf(pieces(document)).get(id)!;
@@ -12,11 +12,11 @@ const shape = (x: number, y: number, width: number, height: number, more = {}) =
 const frame = (x: number, y: number, width: number, height: number, children: string[], more = {}) =>
   element(x, y, width, height, { frame: { mode: "" }, children, ...more });
 
-const travel = (press: Press, document: Contents, ids: string[], zoom = 1) => snapped(press, stopsOf(pieces(document), ids), zoom);
+const travel = (press: Press, document: Contents, ids: string[], zoom = 1) => snapped(press, stopsOf(pieces(document), ids, framesLeft(press, pieces(document))), zoom);
 
-function carry(document: Contents, ids: string[], dx: number, dy: number, zoom = 1) {
+function carry(document: Contents, ids: string[], dx: number, dy: number, zoom = 1, grabbed = 0.5) {
   const { x, y, width, height } = boxOf(document, ids[0]!);
-  const from = { x: x + width / 2, y: y + height / 2 };
+  const from = { x: x + width * grabbed, y: y + height / 2 };
   const pressed = pressAt("select", from, pieces(document), ids, false);
   const dragged = dragTo(pressed, { x: from.x + dx, y: from.y + dy }, zoom);
   const released = release(dragged, zoom, document, pieces(document));
@@ -24,7 +24,7 @@ function carry(document: Contents, ids: string[], dx: number, dy: number, zoom =
   const { ids: moved, ...by } = released.move;
   const { guides, ...held } = travel(dragged, document, ids, zoom);
   assert.deepEqual(draggedRects(dragged, document, pieces(document), held), released.rects, "ドラッグの途中と、離したときの位置");
-  return { by, moved, guides, after: withRects(document, released.rects) };
+  return { by, moved, guides, into: newParents(released.rects), after: withRects(document, released.rects) };
 }
 
 const vertical = (x: number, top: number, bottom: number, center = false): Guide => ({ x, y: top, width: 0, height: bottom - top, center });
@@ -118,15 +118,54 @@ test("合わせる相手は、同じフレームの中で見えている要素�
     deep: shape(10, 10, 13, 13),
   };
   const document = file(
-    { screen: frame(0, 0, 300, 300, ["mover", ...Object.keys(others).filter((id) => id !== "deep")]), mover: shape(0, 0, 40, 20), ...others, next: shape(700, 500, 13, 13) },
+    { screen: frame(0, 0, 300, 300, ["mover", ...Object.keys(others).filter((id) => id !== "deep")]), mover: shape(0, 0, 40, 20), ...others, next: shape(150, 500, 13, 13) },
     ["screen", "next"],
   );
   const guides = (dx: number, dy: number) => carry(document, ["mover"], dx, dy).guides;
   assert.deepEqual(guides(100, 60), [], "非表示とロック中");
   assert.deepEqual([guides(400, 60), guides(60, 400)], [[], []], "フレームの右と下に切り取られた要素");
   assert.deepEqual(guides(210, 60), [], "別のフレームの中の要素");
-  assert.deepEqual(guides(700, 60), [], "フレームの外の要素");
+  assert.deepEqual(guides(150, 60), [], "フレームの外の要素");
   assert.deepEqual(guides(200, 60), [vertical(200, 60, 300)], "同じフレームの中のフレーム");
+});
+
+const leaving = () =>
+  file(
+    {
+      board: frame(0, 0, 700, 400, ["screen", "beside"]),
+      screen: frame(20, 20, 300, 300, ["group", "sibling"]),
+      group: element(10.25, 0, 0, 0, { children: ["mover"] }),
+      mover: shape(0, 10, 40, 40),
+      sibling: shape(200, 200, 50, 50),
+      beside: shape(500.5, 200, 33, 33),
+      loose: shape(800.125, 170, 77, 77),
+    },
+    ["board", "loose"],
+  );
+
+test("カーソルがフレームを出たら、移す先のフレームかページの直下の要素に合わせる。合わせて置いた要素は、見えて押せる", () => {
+  const cases: [string, [number, number], number, Guide[], string | undefined][] = [
+    ["フレームの中", [188, 100], 220, [vertical(220, 130, 270)], undefined],
+    ["フレームの中で、外の要素の位置", [265, 142], 295.25, [], undefined],
+    ["外側のフレームの中", [472, 100], 500.5, [vertical(500.5, 130, 233)], "board"],
+    ["外側のフレームの中で、出たフレームの要素の位置", [188, 281], 218.25, [], "board"],
+    ["ページの直下", [772, 60], 800.125, [vertical(800.125, 90, 247)], ""],
+    ["ページの直下で、出たフレームの端", [672, 90], 700, [vertical(700, 0, 400)], ""],
+  ];
+  for (const [name, [dx, dy], x, guides, into] of cases) {
+    const document = leaving();
+    const dragged = carry(document, ["mover"], dx, dy);
+    const box = boxOf(dragged.after, "mover");
+    assert.deepEqual([box.x, dragged.guides, dragged.into.mover], [x, guides, into], name);
+    assert.equal(elementAt(pieces(dragged.after), { x: box.x + 20, y: box.y + 20 }), "mover", name);
+  }
+});
+
+test("合わせて置いた結果、フレームの中に見える部分がなくなったら、フレームの外へ移す", () => {
+  const document = leaving();
+  const { after, guides, into } = carry(document, ["mover"], 287, 100, 1, 0.025);
+  assert.deepEqual([boxOf(after, "mover"), guides, into], [{ x: 320, y: 130, width: 40, height: 40 }, [vertical(320, 20, 320)], { mover: "board" }]);
+  assert.equal(elementAt(pieces(after), { x: 340, y: 150 }), "mover");
 });
 
 test("複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない", () => {
@@ -145,7 +184,7 @@ test("複数を動かすと、全体を囲む枠で合わせ、動かしてい�
   assert.deepEqual(carry(document, ["first", "second"], 220, 90).guides, [], "中の 1 つだけが合う位置");
   const near = carry(document, ["first", "second"], 3, 90);
   assert.deepEqual([near.by, near.guides], [{ dx: 3, dy: 90 }, []], "動かす前の自分の位置");
-  assert.deepEqual(carry(document, ["first", "second", "inner"], 28, 90).by, { dx: 28, dy: 90 }, "一緒に動く要素の、動かす前の位置");
+  assert.deepEqual(carry(document, ["first", "second", "inner"], 28, 10, 1, 0.1).by, { dx: 28, dy: 10 }, "一緒に動く要素の、動かす前の位置");
 });
 
 test("動かし始めるまでは、ガイドを出さない", () => {
@@ -263,6 +302,9 @@ test("揃えた位置と動かした位置に、計算の誤差を残さない",
   assert.deepEqual([by, after.elements!.mover!.x, after.elements!.mover!.y], [{ dx: 35.2, dy: 40 }, 45.3, 40.0625]);
   const upright = file({ mover: shape(0.0625, 10.1, 10, 10), target: shape(100, 45.3, 30, 30) }, ["target", "mover"]);
   assert.equal(carry(upright, ["mover"], 40, 34).after.elements!.mover!.y, 45.3);
+  const framed = file({ screen: frame(20.1, 20.1, 100, 100, ["mover"]), mover: shape(10.1, 10.1, 10, 10) }, ["screen"]);
+  const { x, y } = carry(framed, ["mover"], 300, 300).after.elements!.mover!;
+  assert.deepEqual([x, y], [330.2, 330.2], "フレームの外へ移した位置");
   const document = file({ base: shape(0.1, 0, 10, 10), other: frame(0.2, 0, 50, 50, ["child"]), child: shape(0.7, 0, 10, 10) }, ["base", "other"]);
   assert.deepEqual(arranged(document, pieces(document), ["base", "child"], { axis: "x", to: "start" }), { base: { x: 0.1 }, child: { x: -0.1 } });
 });
