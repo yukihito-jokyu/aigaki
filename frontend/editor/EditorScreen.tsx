@@ -9,7 +9,7 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel, type FrameChange } from "./panels/DesignPanel.tsx";
-import { fillOf, framesOf, nextName, type Tool, toolOf } from "./tools/frames.ts";
+import { fillOf, framesOf, nextName, selectionAfterRefusal, type Tool, toolOf } from "./tools/frames.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
@@ -46,7 +46,10 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
     setSelected(id);
     return change((revision) =>
       createFrame(fileId, revision, { id, page: page!.id, name: nextName(file!.document, page!), ...rect }),
-    );
+    ).catch((error) => {
+      setSelected((now) => selectionAfterRefusal(now, id, selected));
+      throw error;
+    });
   };
   const changeSelected = (to: FrameChange) => change((revision) => changeFrame(fileId, revision, frame!.id, to));
 

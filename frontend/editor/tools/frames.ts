@@ -26,7 +26,7 @@ export function fillOf(document: Contents, page: Page, id: string): Color | unde
   return shown?.type === "frame" ? shown.fill : undefined;
 }
 
-export function frameAt(document: Contents, page: Page, { x, y }: Point): string | undefined {
+function frameAt(document: Contents, page: Page, { x, y }: Point): string | undefined {
   return framesOf(document, page)
     .filter((frame) => x >= frame.x && x < frame.x + frame.width && y >= frame.y && y < frame.y + frame.height)
     .at(-1)?.id;
@@ -40,6 +40,12 @@ export function drawnFrame({ tool, from, to }: Press, zoom: number): Rect | unde
   if (tool !== "frame" || Math.min(width, height) * zoom < SMALLEST_DRAG) return undefined;
   return { x, y, width, height };
 }
+
+export const release = (press: Press, to: Point, zoom: number, document: Contents, page: Page): { select: string | undefined } | { place: Rect | undefined } =>
+  press.tool === "select" ? { select: frameAt(document, page, press.from) } : { place: drawnFrame({ ...press, to }, zoom) };
+
+export const selectionAfterRefusal = (now: string | undefined, refused: string, before: string | undefined) =>
+  now === refused ? before : now;
 
 export function nextName(document: Contents, page: Page): string {
   const names = new Set((page.children ?? []).map((id) => document.elements![id]!.name));

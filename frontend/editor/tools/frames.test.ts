@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { drawnFrame, fillOf, frameAt, framesOf, nextName, SIZES, toolOf } from "./frames.ts";
+import { drawnFrame, fillOf, framesOf, nextName, release, selectionAfterRefusal, SIZES, toolOf } from "./frames.ts";
 
 const element = (name: string, x: number, y: number, more: Partial<Element> = { frame: { mode: "" } }): Element => ({
   name,
@@ -47,6 +47,22 @@ test("選択のツールでドラッグしても、フレームにならない",
   assert.equal(drawnFrame({ tool: "select", from: { x: 0, y: 0 }, to: { x: 100, y: 100 } }, 1), undefined);
 });
 
+test("速いドラッグでも、ボタンを離した所までのフレームになる", () => {
+  const [document, shown] = page({});
+  const press = { tool: "frame", from: { x: 10, y: 20 }, to: { x: 10, y: 20 } } as const;
+  assert.deepEqual(release(press, { x: 310, y: 220 }, 1, document, shown), { place: { x: 10, y: 20, width: 300, height: 200 } });
+  assert.deepEqual(release({ ...press, to: { x: 110, y: 120 } }, { x: 310, y: 220 }, 1, document, shown), {
+    place: { x: 10, y: 20, width: 300, height: 200 },
+  });
+  assert.deepEqual(release({ ...press, to: { x: 310, y: 220 } }, { x: 11, y: 21 }, 1, document, shown), { place: undefined }, "押した所に戻して離したら、置かない");
+});
+
+test("置くのを断られたら、前の選択に戻す", () => {
+  assert.equal(selectionAfterRefusal("new", "new", "before"), "before");
+  assert.equal(selectionAfterRefusal("new", "new", undefined), undefined);
+  assert.equal(selectionAfterRefusal("chosen since", "new", "before"), "chosen since", "その間に選んだものは残す");
+});
+
 test("押した所で一番手前にある、見えているフレームを選ぶ", () => {
   const [document, shown] = page({
     back: element("奥", 0, 0),
@@ -54,10 +70,14 @@ test("押した所で一番手前にある、見えているフレームを選�
     hidden: element("非表示", 0, 0, { hidden: true, frame: { mode: "" } }),
     shape: element("図形", 0, 0, { rectangle: { cornerRadius: { direct: 0 } } }),
   });
-  const at = (x: number, y: number) => frameAt(document, shown, { x, y });
+  const at = (x: number, y: number, to = { x, y }) => {
+    const released = release({ tool: "select", from: { x, y }, to }, to, 1, document, shown);
+    return "select" in released ? released.select : "選択を変えない";
+  };
 
   assert.deepEqual([at(10, 10), at(60, 60), at(149, 149)], ["back", "front", "front"]);
   assert.deepEqual([at(0, 0), at(150, 60), at(-1, 10), at(120, 10)], ["back", undefined, undefined, undefined]);
+  assert.equal(at(10, 10, { x: 149, y: 149 }), "back", "離した所のフレームは選ばない");
   assert.deepEqual(framesOf(document, shown).map(({ id }) => id), ["back", "front"]);
 });
 

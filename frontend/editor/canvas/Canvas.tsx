@@ -6,7 +6,7 @@ import type { Rect } from "../../render/scene.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
-import { drawnFrame, frameAt, isEmpty, type Press, type Tool } from "../tools/frames.ts";
+import { drawnFrame, isEmpty, type Press, release, type Tool } from "../tools/frames.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
 
@@ -56,8 +56,7 @@ export function Canvas({ snapshot, tool, selected, onPlace, onSelect }: CanvasPr
 
   const { document } = snapshot;
   const page = document.pages?.[0];
-  const dragged = press && view && drawnFrame(press, view.zoom);
-  const drawn = dragged ?? placing;
+  const drawn = (press && view && drawnFrame(press, view.zoom)) ?? placing;
   const place = (frame: Rect) => {
     setPlacing(frame);
     onPlace(frame).catch(() => setPlacing(undefined));
@@ -76,11 +75,12 @@ export function Canvas({ snapshot, tool, selected, onPlace, onSelect }: CanvasPr
   const move = (event: PointerEvent) => {
     if (press && view) setPress({ ...press, to: pointed(event, view) });
   };
-  const finish = () => {
-    if (!press || !page) return;
+  const finish = (event: PointerEvent) => {
+    if (!press || !page || !view) return;
     setPress(undefined);
-    if (press.tool === "select") onSelect(frameAt(document, page, press.to));
-    else if (dragged) place(dragged);
+    const released = release(press, pointed(event, view), view.zoom, document, page);
+    if ("select" in released) onSelect(released.select);
+    else if (released.place) place(released.place);
   };
 
   return (
