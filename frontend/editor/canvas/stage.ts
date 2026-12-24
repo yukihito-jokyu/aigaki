@@ -7,6 +7,8 @@ import type { Cursor, Zoom } from "./zooming.ts";
 
 type Handlers = { onZoom: (zoom: number) => void; onFailure: (failed: boolean) => void };
 
+const WHEEL_PAUSE = 200;
+
 type PinchEvent = UIEvent & Cursor & { scale: number };
 
 export type Stage = ReturnType<typeof openStage>;
@@ -54,9 +56,13 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
     return { x: clientX - left, y: clientY - top };
   };
 
+  let zooming = false;
+  let wheeled = -Infinity;
   on<WheelEvent>(canvas, "wheel", (event) => {
     event.preventDefault();
-    if (event.metaKey) viewer.zoomBy(wheelZoom(event.deltaY), inCanvas(event));
+    if (event.timeStamp - wheeled > WHEEL_PAUSE) zooming = event.metaKey;
+    wheeled = event.timeStamp;
+    if (zooming) viewer.zoomBy(wheelZoom(event.deltaY), inCanvas(event));
     else viewer.pan(event.deltaX, event.deltaY);
   });
   let pinched = 1;
