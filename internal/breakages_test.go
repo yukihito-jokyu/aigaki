@@ -164,7 +164,7 @@ var breakages = []breakage{
 	{"別名で保存したら、ほかのファイルを保存できなくても、編集画面に移る", switching, "await closeOthers(copy).catch(ignore);\n        show(copy);", "await closeOthers(copy).then(() => show(copy), ignore);", "別名で保存したら、ほかのファイルを保存できなくても、新しいファイルの編集画面に移る"},
 	{"ファイルを作るか開く間は、次の操作を受け付けない", switching, "if (!running) await start(run);", "await start(run);", "ファイルを作るか開く間は、次の操作を受け付けない"},
 	{"ファイルを開けなかった後も、次の操作を受け付ける", switching, "run().finally(", "run().then(", "ファイルを開けなければ、失敗を返し、次の操作を受け付ける"},
-	{"別名で保存する処理は、開く処理を待つ", switching, "      while (running) await running;\n", "", "別名で保存する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
+	{"別名で保存する処理は、開く処理を待つ", switching, "    while (running) await running;\n", "", "別名で保存する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
 	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "focused?.matches(\"input\") ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
 	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
 	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
@@ -708,6 +708,7 @@ func syncFolder(path string) error {
 	{"コピーを作れなかったら、前に作った日時を出さない", saveLabels, "if (copyFailed) return", "if (copyFailed && !copiedAt) return", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
 	{"まだ作っていないコピーを、作れなかったと書かない", saveLabels, "\"作成中\"", "\"作成できません\"", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
 	{"復元したファイルを開いてから、編集画面に移る", switching, "change(await recover(copyId))", "show(await recover(copyId))", "復元したら、新しいファイルの編集画面に移る"},
+	{"復元する処理は、開く処理を待つ", switching, "afterOthers(async () => change(await recover(copyId)))", "alone(async () => change(await recover(copyId)))", "復元する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
 	{"復元できないことを、呼び出し側に伝える", switching, "change(await recover(copyId))", "recover(copyId).then(change, ignore)", "復元できなければ、失敗を返し、何も開かない"},
 }
 

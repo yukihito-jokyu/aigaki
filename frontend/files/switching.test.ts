@@ -76,6 +76,17 @@ test("別名で保存する処理は、開く処理が終わるのを待つ。�
   assert.equal(calls.join(", "), copied);
 });
 
+test("復元する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない", async () => {
+  const { calls, open, recover } = setUp();
+  const restored = "recover copy, openFile restored, closeOthers restored, show restored";
+  await Promise.all([open("b"), recover("copy")]);
+  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, ${restored}`);
+
+  calls.length = 0;
+  await Promise.all([recover("copy"), open("b")]);
+  assert.equal(calls.join(", "), restored);
+});
+
 test("ファイルを開けなければ、失敗を返し、次の操作を受け付ける", async () => {
   const { calls, open } = setUp("openFile");
   await assert.rejects(open("a"));

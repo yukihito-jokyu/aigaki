@@ -470,7 +470,12 @@ func TestRestoredEditsBecomeAnotherFile(t *testing.T) {
 	if !bytes.Equal(bytesOf(t, a.body(outsideID)), original) || a.file(t, outsideID) != listed {
 		t.Error("復元したら、元のファイルが変わった")
 	}
-	must[session.Snapshot](t)(a.OpenFile(id))
+	must[session.Snapshot](t)(a.OpenFile(outsideID))
+	check(t, a.screen().OpenFile(id))
+	check(t, a.screen().CloseOthers(id))
+	if current, err := a.CurrentFile(); err != nil || current != id || len(a.session.List()) != 1 {
+		t.Errorf("復元して開いた後の、現在のファイル = %q, %v, 開いているファイル = %d 件, want %q だけ", current, err, len(a.session.List()), id)
+	}
 	if left := a.Unsaved(); len(left) != 0 || len(a.copies(t)) != 0 {
 		t.Errorf("復元した後に残った提案 = %+v, コピー = %d 件", left, len(a.copies(t)))
 	}
