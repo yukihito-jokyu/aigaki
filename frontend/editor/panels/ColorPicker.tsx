@@ -4,6 +4,7 @@ import { isArrow, nudged, placeBeside, pressing, type Spot, spotAt } from "./pic
 
 type ColorPickerProps = {
   hex?: string;
+  drafting: boolean;
   field: RefObject<HTMLElement | null>;
   onPick: (hex: string, onSent: () => void) => void;
   onConfirm: () => void;
@@ -11,12 +12,12 @@ type ColorPickerProps = {
   children: ReactNode;
 };
 
-export function ColorPicker({ hex = "#ffffff", field, onPick, onConfirm, onClose, children }: ColorPickerProps) {
+export function ColorPicker({ hex = "#ffffff", drafting, field, onPick, onConfirm, onClose, children }: ColorPickerProps) {
   const picker = useRef<HTMLDivElement>(null);
   const [last, setLast] = useState(() => hsvOf(hex));
   const [press] = useState(pressing);
   const now = recall(last, hex);
-  if (now !== last) setLast(now);
+  if (!drafting && now !== last) setLast(now);
 
   const pick = (next: Hsv) =>
     press.pick((onSent) => {

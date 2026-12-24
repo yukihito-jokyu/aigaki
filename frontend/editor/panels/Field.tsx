@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Color } from "../../render/document.ts";
 import type { Editing } from "../../sync/editing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
-import { readHex } from "./color.ts";
+import { readHex, shownHex } from "./color.ts";
 import { hexOf, withHex } from "./values.ts";
 
 function useDraft(edits: Editing) {
@@ -24,8 +24,14 @@ type FieldProps<T> = {
   onSave: (value: T) => Promise<void>;
 };
 
-export function Field<T extends string | number>({ label, value, edits, read, onSave }: FieldProps<T>) {
-  const { text, change, confirm } = useDraft(edits);
+export function Field<T extends string | number>({ edits, ...rest }: FieldProps<T>) {
+  return <DraftField {...rest} draft={useDraft(edits)} />;
+}
+
+type DraftFieldProps<T> = Omit<FieldProps<T>, "edits"> & { draft: ReturnType<typeof useDraft> };
+
+function DraftField<T extends string | number>({ label, value, draft, read, onSave }: DraftFieldProps<T>) {
+  const { text, change, confirm } = draft;
   const type = (text: string) =>
     change(text, () => {
       const next = read(text);
@@ -48,10 +54,11 @@ export function Field<T extends string | number>({ label, value, edits, read, on
 type ColorFieldProps = { label: string; value?: Color; edits: Editing; onSave: (value: Color) => Promise<void> };
 
 export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
-  const { text, change, confirm } = useDraft(edits);
+  const draft = useDraft(edits);
+  const { text, change, confirm } = draft;
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLDivElement>(null);
-  const shown = text ?? (value && hexOf(value));
+  const shown = shownHex(text, value && hexOf(value));
   const save = (hex: string) => onSave(withHex(hex, value));
   const close = () => {
     confirm();
@@ -72,9 +79,10 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
       {open && (
         <ColorPicker
           hex={shown}
+          drafting={text !== undefined}
           field={field}
           onPick={(hex, onSent) =>
-            change(hex, () => {
+            change(hex.toUpperCase(), () => {
               onSent();
               return save(hex);
             })
@@ -82,7 +90,7 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
           onConfirm={confirm}
           onClose={close}
         >
-          <Field label="色" value={shown?.toUpperCase() ?? ""} edits={edits} read={readHex} onSave={save} />
+          <DraftField label="色" value={shown?.toUpperCase() ?? ""} draft={draft} read={readHex} onSave={save} />
         </ColorPicker>
       )}
     </div>

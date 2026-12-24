@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Hsv, hexFrom, hsvOf, readHex, recall } from "./color.ts";
+import { type Hsv, hexFrom, hsvOf, readHex, recall, shownHex } from "./color.ts";
 
 const hue = (hex: string, last: Hsv) => recall(last, hex).h;
 
@@ -39,6 +39,18 @@ test("選んだ位置は、同じ色の間は変えず、ほかの色になっ�
   const right = { h: 360, s: 0.501, v: 0.7 };
   assert.equal(recall(right, hexFrom(right)), right);
   assert.deepEqual(recall(right, "#00ff00"), { h: 120, s: 1, v: 1 });
+});
+
+test("打っている途中の 16 進の値は、読めれば選ぶ画面の色になり、読めなければ保存した色のままになる", () => {
+  assert.equal(shownHex("804040", "#ffffff"), "#804040");
+  assert.equal(shownHex("#804040", undefined), "#804040");
+  for (const text of [undefined, "", "80", "8040", "zzz"]) assert.equal(shownHex(text, "#ffffff"), "#ffffff", text);
+  assert.equal(shownHex(undefined, undefined), undefined);
+});
+
+test("16 進の値を打ってから色合いを選ぶと、打った色の鮮やかさと明るさを使う", () => {
+  const typed = recall(hsvOf("#ffffff"), shownHex("804040", "#ffffff")!);
+  assert.equal(hexFrom({ ...typed, h: 180 }), "#408080");
 });
 
 test("16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない", () => {

@@ -24,6 +24,8 @@ export function recall(last: Hsv, hex: string): Hsv {
   return { h: s ? h : last.h, s: v ? s : last.s, v };
 }
 
+export const shownHex = (draft: string | undefined, saved: string | undefined): string | undefined => readHex(draft ?? "") ?? saved;
+
 export function readHex(text: string): string | undefined {
   const digits = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/.exec(text.normalize("NFKC").trim().toLowerCase())?.[1];
   return digits && `#${digits.length === 3 ? digits.replace(/./g, "$&$&") : digits}`;
