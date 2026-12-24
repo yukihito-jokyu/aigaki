@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
-import type { Contents } from "../../render/document.ts";
+import CanvasKitInit from "canvaskit-wasm";
+import type { Contents, Element } from "../../render/document.ts";
+import { createEngine, createPainter } from "../../render/painter.ts";
+import { resolve } from "../../render/scene.ts";
 import { color, element, everyKind, file, rectangle, stroke } from "./sample.ts";
 import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf } from "./selection.ts";
 
@@ -73,6 +78,44 @@ test("楕円と多角形は、輪郭の外側では選べない。線があれ�
   assert.deepEqual(found(20), ["circle", undefined, "circle", "star", undefined, "star", "box", "box", undefined, undefined, "round"]);
 });
 
+test("図形は、描いた所だけを押せる。鋭い角も、平たい楕円も、描いた形に合わせる", async () => {
+  const CK = await CanvasKitInit();
+  const engine = createEngine(CK, new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer);
+  const size = 250;
+  const info = { width: size, height: size, colorType: CK.ColorType.RGBA_8888, alphaType: CK.AlphaType.Unpremul, colorSpace: CK.ColorSpace.SRGB };
+  const differences = (document: Contents) => {
+    const [painter, surface] = [createPainter(engine), CK.MakeSurface(size, size)!];
+    painter.show(resolve(document, document.pages![0]!));
+    painter.draw(surface.getCanvas(), CK.WHITE, { x: 0, y: 0 }, 1, info);
+    const pixels = surface.makeImageSnapshot().readPixels(0, 0, info) as Uint8Array;
+    painter.delete();
+    surface.delete();
+    const shown = pieces(document);
+    const count = { missed: 0, extra: 0 };
+    for (let i = 0; i < size * size; i++) {
+      const hit = elementAt(shown, { x: (i % size) + 0.5, y: Math.floor(i / size) + 0.5 }, 1);
+      if (pixels[i * 4 + 1] === 0 && !hit) count.missed++;
+      if (pixels[i * 4 + 1] === 255 && hit) count.extra++;
+    }
+    return count;
+  };
+  for (const [width, height] of [[120, 120], [200, 40], [30, 160]] as const) {
+    for (const thick of [0, 20, 40]) {
+      const look = { fill: { direct: color(1) }, stroke: { ...stroke, width: thick }, opacity: 100 };
+      const kinds: { [kind: string]: Partial<Element> } = {
+        ellipse: { ellipse: look },
+        sharp: { rectangle: { ...look, cornerRadius: { direct: 0 } } },
+        round: { rectangle: { ...look, cornerRadius: { direct: 30 } } },
+        ...Object.fromEntries([3, 5].map((sides) => [sides, { polygon: { ...look, sides } }])),
+      };
+      for (const [kind, more] of Object.entries(kinds)) {
+        const document = file({ a: element((size - width) / 2, (size - height) / 2, width, height, more) }, ["a"]);
+        assert.deepEqual(differences(document), { missed: 0, extra: 0 }, `${kind} ${width}×${height} 線 ${thick}`);
+      }
+    }
+  }
+});
+
 test("直線は、画面の上で線から 4 ポイント以内か、線の太さの中で選べる", () => {
   const line = (width: number, height: number, rising: boolean, thick: number) =>
     file({ line: element(100, 100, width, height, { line: { stroke: { ...stroke, width: thick }, opacity: 100, rising } }) }, ["line"]);
@@ -96,6 +139,15 @@ test("水平と垂直の直線も、範囲で選べる。フレームで切り�
   assert.deepEqual(inside(document, 0, 0, 100, 110), ["flat", "upright"]);
   assert.deepEqual(inside(document, 0, 0, 50, 110), ["upright"]);
   assert.deepEqual(inside(document, 280, 0, 100, 100), []);
+});
+
+test("フレームの端に接しただけの直線は、範囲で選ばない。端の上に置いた水平と垂直の直線は選ぶ", () => {
+  const chosen = (x: number, y: number, width: number, height: number) => {
+    const line = element(x, y, width, height, { line: { stroke, opacity: 100, rising: false } });
+    return inside(file({ screen: element(100, 100, 50, 50, { frame: { mode: "" }, children: ["line"] }), line }, ["screen"]), 90, 90, 200, 55);
+  };
+  assert.deepEqual([chosen(50, 10, 30, 0), chosen(50, 10, 30, 20), chosen(-30, 10, 30, 20), chosen(10, -20, 0, 20), chosen(60, 10, 0, 20)], [[], [], [], [], []]);
+  assert.deepEqual([chosen(10, 0, 30, 0), chosen(50, 10, 0, 20)], [["line"], ["line"]]);
 });
 
 test("範囲で選ぶのは、見えている部分がすべて入った要素にする。フレームが入ったら、中の要素は選ばない", () => {

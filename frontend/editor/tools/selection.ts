@@ -1,5 +1,5 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
-import { around, grown, type Look, type Node, type Point, type Rect, resolve } from "../../render/scene.ts";
+import { around, grown, type Look, MITER_LIMIT, type Node, type Point, type Rect, resolve } from "../../render/scene.ts";
 
 export type { Point };
 
@@ -47,6 +47,39 @@ function besides({ x, y }: Point, from: Point, to: Point): { along: number; dist
   return { along, distance: Math.hypot(x - from.x - dx * nearest, y - from.y - dy * nearest) };
 }
 
+function outlined(corners: Point[], by: number): Point[] {
+  const length = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
+  const points = corners.filter((at, i) => length(corners.at(i - 1)!, at) > 1e-6);
+  const normals = points.map((from, i) => {
+    const to = points[(i + 1) % points.length]!;
+    return { x: (to.y - from.y) / length(from, to), y: (from.x - to.x) / length(from, to) };
+  });
+  return points.flatMap((at, i) => {
+    const [before, after] = [normals.at(i - 1)!, normals[i]!];
+    const bend = 1 + before.x * after.x + before.y * after.y;
+    const pointed = (bend / 2) * MITER_LIMIT ** 2 >= 1;
+    const tips = pointed ? [{ x: (before.x + after.x) / bend, y: (before.y + after.y) / bend }] : [before, after];
+    return tips.map(({ x, y }) => ({ x: at.x + x * by, y: at.y + y * by }));
+  });
+}
+
+const holdsPoint = (corners: Point[], at: Point) =>
+  corners.every((from, i) => {
+    const to = corners[(i + 1) % corners.length]!;
+    return (to.x - from.x) * (at.y - from.y) >= (to.y - from.y) * (at.x - from.x);
+  });
+
+function fromEllipse(x: number, y: number, width: number, height: number): number {
+  const distance = (angle: number) => Math.hypot(Math.abs(x) - width * Math.cos(angle), Math.abs(y) - height * Math.sin(angle));
+  let [low, high] = [0, Math.PI / 2];
+  for (let i = 0; i < 30; i++) {
+    const third = (high - low) / 3;
+    if (distance(low + third) < distance(high - third)) high -= third;
+    else low += third;
+  }
+  return distance(low);
+}
+
 function covers(node: Node, at: Point, zoom: number): boolean {
   const { x, y, width, height } = node;
   const stroke = "stroke" in node ? node.stroke : undefined;
@@ -55,16 +88,13 @@ function covers(node: Node, at: Point, zoom: number): boolean {
     const { along, distance } = besides(at, ...node.ends);
     return distance * zoom <= LINE_REACH || (along >= 0 && along <= 1 && distance <= outside);
   }
+  if (node.type === "polygon") {
+    return (contains(node, at) && holdsPoint(node.corners, at)) || (outside > 0 && holdsPoint(outlined(node.corners, outside), at));
+  }
   if (!contains(grown(node, stroke), at)) return false;
   if (node.type === "ellipse") {
-    return Math.hypot((at.x - x - width / 2) / (width / 2 + outside), (at.y - y - height / 2) / (height / 2 + outside)) <= 1;
-  }
-  if (node.type === "polygon") {
-    const edges = node.corners.map((from, i) => [from, node.corners[(i + 1) % node.corners.length]!] as const);
-    return (
-      (contains(node, at) && edges.every(([from, to]) => (to.x - from.x) * (at.y - from.y) >= (to.y - from.y) * (at.x - from.x))) ||
-      edges.some(([from, to]) => besides(at, from, to).distance <= outside)
-    );
+    const [dx, dy] = [at.x - x - width / 2, at.y - y - height / 2];
+    return Math.hypot(dx / (width / 2), dy / (height / 2)) <= 1 || fromEllipse(dx, dy, width / 2, height / 2) <= outside;
   }
   const rounded = node.type === "rectangle" ? Math.min(node.radius, width / 2, height / 2) : 0;
   const dx = Math.max(x + rounded - at.x, at.x - (x + width - rounded), 0);
@@ -82,7 +112,7 @@ const encloses = (area: Rect, { x, y, width, height }: Rect) =>
 
 export function enclosed(pieces: Piece[], area: Rect): string[] {
   const visible = pieces.filter(({ node, seen }) =>
-    node.type === "line" ? seen.width >= 0 && seen.height >= 0 : seen.width > 0 && seen.height > 0,
+    (["width", "height"] as const).every((side) => seen[side] > 0 || (node.type === "line" && node[side] === 0 && seen[side] === 0)),
   );
   const outside = new Set(visible.filter(({ seen }) => !encloses(area, seen)).map(({ node }) => node.id));
   return outermost(pieces, visible.map(({ node }) => node.id).filter((id) => !outside.has(id)));
