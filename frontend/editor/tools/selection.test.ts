@@ -106,7 +106,7 @@ test("枠の大きさは、位置に小数があっても、文書の値と同�
         { label, fields },
         { label: typed, fields: typed },
         `X と Y が ${place} のとき、枠の下は「${label.join("、")}」、右の欄は「${fields.join("、")}」で、文書の値「${width} × ${height}」とそろわない。` +
-          "直し方: 枠の下が違うなら、frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す（rect.x - x + rect.width）。位置に大きさを足してから引くと、計算の誤差が残る。" +
+          "直し方: 枠の下が違うなら、frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す（rect.x - x + rect.width）。位置に大きさを足してから引くと、計算の誤差が残る。around が正しければ、scene.ts の resolve か selection.ts の outlinesOf が、文書の値を変えている。" +
           "右の欄が違うなら、frontend/editor/tools/selection.ts の chosenOf で、文書の値を計算せずに渡す",
       );
     }
