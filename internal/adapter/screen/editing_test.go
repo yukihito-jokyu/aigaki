@@ -194,36 +194,36 @@ func TestMoveAddsTheSameDistanceOnceToEachElement(t *testing.T) {
 	}
 }
 
-func TestElementsLeavingAFrameArePlacedInFrontOfIt(t *testing.T) {
+func TestElementsLeavingAFrameComeToTheFront(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		elements  ids
-		outOf     copies
+		into      copies
 		children  map[document.ElementID]ids
 		page      ids
 		positions map[document.ElementID][2]float64
 	}{
-		{"フレームの直下", ids{"linked"}, copies{"linked": "screen"},
-			map[document.ElementID]ids{"screen": {"group", "nested"}}, ids{"screen", "linked", "detail", "front"},
+		{"フレームの直下", ids{"linked"}, copies{"linked": ""},
+			map[document.ElementID]ids{"screen": {"group", "nested"}}, ids{"screen", "detail", "front", "linked"},
 			map[document.ElementID][2]float64{"linked": {-91.5, 216}}},
-		{"グループの最後の 1 つ", ids{"text"}, copies{"text": "screen"},
-			map[document.ElementID]ids{"group": nil}, ids{"screen", "text", "detail", "front"},
+		{"グループの最後の 1 つ", ids{"text"}, copies{"text": ""},
+			map[document.ElementID]ids{"group": nil}, ids{"screen", "detail", "front", "text"},
 			map[document.ElementID][2]float64{"text": {-88.5, 229}}},
-		{"内側のフレームから、外側のフレームへ", ids{"photo"}, copies{"photo": "nested"},
+		{"内側のフレームから、外側のフレームへ", ids{"photo"}, copies{"photo": "screen"},
 			map[document.ElementID]ids{"nested": nil, "screen": {"linked", "group", "nested", "photo"}}, ids{"screen", "detail", "front"},
 			map[document.ElementID][2]float64{"photo": {33.5, 51}}},
-		{"内側のフレームから、ページへ", ids{"photo"}, copies{"photo": "screen"},
-			map[document.ElementID]ids{"nested": nil}, ids{"screen", "photo", "detail", "front"},
+		{"内側のフレームから、ページへ", ids{"photo"}, copies{"photo": ""},
+			map[document.ElementID]ids{"nested": nil}, ids{"screen", "detail", "front", "photo"},
 			map[document.ElementID][2]float64{"photo": {-66.5, 251}}},
-		{"同じフレームから出る、親が違う要素", ids{"text", "linked"}, copies{"linked": "screen", "text": "screen"},
-			map[document.ElementID]ids{"screen": {"group", "nested"}, "group": nil}, ids{"screen", "linked", "text", "detail", "front"},
+		{"同じフレームから出る、親が違う要素", ids{"text", "linked"}, copies{"linked": "", "text": ""},
+			map[document.ElementID]ids{"screen": {"group", "nested"}, "group": nil}, ids{"screen", "detail", "front", "linked", "text"},
 			map[document.ElementID][2]float64{"linked": {-91.5, 216}, "text": {-88.5, 229}}},
-		{"親が違う複数の要素", ids{"front", "button", "photo", "text", "linked"}, copies{"linked": "screen", "text": "screen", "photo": "nested", "button": "detail"},
-			map[document.ElementID]ids{"screen": {"group", "nested", "photo"}, "group": nil, "nested": nil, "detail": nil}, ids{"screen", "linked", "text", "detail", "button", "front"},
+		{"親が違う複数の要素", ids{"front", "button", "photo", "text", "linked"}, copies{"linked": "", "text": "", "photo": "screen", "button": ""},
+			map[document.ElementID]ids{"screen": {"group", "nested", "photo"}, "group": nil, "nested": nil, "detail": nil}, ids{"screen", "detail", "front", "linked", "text", "button"},
 			map[document.ElementID][2]float64{"linked": {-91.5, 216}, "text": {-88.5, 229}, "photo": {33.5, 51}, "button": {5.5, 13}, "front": {1, 7.25}}},
 	} {
 		checkEdit(t, c.name,
-			func(d *screen.Documents) (int, error) { return d.MoveElements("file", 0, c.elements, 0.5, 7, c.outOf) },
+			func(d *screen.Documents) (int, error) { return d.MoveElements("file", 0, c.elements, 0.5, 7, c.into) },
 			func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
 				for id, at := range c.positions {
 					row := elements[id]
@@ -247,10 +247,10 @@ func TestFrameKeepsItsIncomingLinksWhenItLeaves(t *testing.T) {
 	contents.Elements["front"] = row
 	files, documents := openContents(t, contents)
 
-	must[int](t)(documents.MoveElements("file", 0, ids{"nested"}, 500, 0, copies{"nested": "screen"}))
+	must[int](t)(documents.MoveElements("file", 0, ids{"nested"}, 500, 0, copies{"nested": ""}))
 
 	got := contentsOf(t, files)
-	if want := (ids{"screen", "nested", "detail", "front"}); !slices.Equal(got.Pages["page"].Children, want) || !reflect.DeepEqual(got.Elements["front"], row) {
+	if want := (ids{"screen", "detail", "front", "nested"}); !slices.Equal(got.Pages["page"].Children, want) || !reflect.DeepEqual(got.Elements["front"], row) {
 		t.Errorf("ページの子 = %v, want %v。遷移を持つ要素 = %+v, want %+v", got.Pages["page"].Children, want, got.Elements["front"], row)
 	}
 }
@@ -363,13 +363,16 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 			return d.MoveElements("file", 1, ids{"far", "nested"}, 1, 1, nil)
 		}, document.ErrLocked},
 		{"ロック中のフレームから外へ出す", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"linked", "photo"}, 1, 1, copies{"linked": "screen", "photo": "nested"})
+			return d.MoveElements("file", 1, ids{"linked", "photo"}, 1, 1, copies{"linked": "", "photo": "screen"})
 		}, document.ErrLocked},
-		{"もうないフレームから外へ出す", func(d *screen.Documents) (int, error) {
+		{"もうないフレームへ移す", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "none"})
 		}, document.ErrNotFound},
-		{"共通部品の原本を、フレームの代わりに指す", func(d *screen.Documents) (int, error) {
+		{"共通部品の原本へ移す", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "original"})
+		}, document.ErrNotFound},
+		{"祖先ではないフレームへ移す", func(d *screen.Documents) (int, error) {
+			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "detail"})
 		}, document.ErrNotFound},
 		{"ロック中の親の中で複製する", func(d *screen.Documents) (int, error) {
 			return d.DuplicateElements("file", 1, copies{"far": "new", "photo": "new2"}, 1, 1)

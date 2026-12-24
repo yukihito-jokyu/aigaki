@@ -81,8 +81,8 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
     if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
   };
   const changeEach = (changes: { [id: string]: ElementChange }) => change((revision) => changeElements(fileId, revision, changes));
-  const move = (ids: string[], dx: number, dy: number, outOf: { [id: string]: string }) =>
-    change((revision) => moveElements(fileId, revision, ids, dx, dy, outOf));
+  const move = (ids: string[], dx: number, dy: number, into: { [id: string]: string }) =>
+    change((revision) => moveElements(fileId, revision, ids, dx, dy, into));
   const duplicate = (ids: string[]) => {
     const as = Object.fromEntries(ids.map((id) => [id, crypto.randomUUID() as string]));
     const copies = Object.values(as);
