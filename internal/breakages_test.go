@@ -450,7 +450,7 @@ func syncFolder(path string) error {
 	{"文書が届く前の複製も、続けて複製できる", selecting, "  ...selected.filter((id) => !document.elements?.[id]),\n", "", "複製と削除の対象には、まだ文書が届いていない複製も入れる。選べなくなった要素は入れない"},
 	{"選べなくなった要素を、複製と削除の対象にしない", selecting, "selected.filter((id) => !document.elements?.[id])", "selected.filter((id) => !pieces.some(({ node }) => node.id === id))", "複製と削除の対象には、まだ文書が届いていない複製も入れる。選べなくなった要素は入れない"},
 	{"変数を割り当てた塗りに、いまの色を出す", selecting, "\"fill\" in node ? node.fill : undefined", "(element.frame ?? element.rectangle)?.fill?.direct ?? undefined", "塗りの欄には、変数とモードを当てはめた、いまの色を出す"},
-	{"画面として扱うのは、ページの直下のフレームだけにする", selecting, " && !!page?.children?.includes(id)", "", "塗りの欄には、変数とモードを当てはめた、いまの色を出す"},
+	{"画面として扱うのは、ページの直下のフレームだけにする", selecting, " && placed.has(id)", "", "塗りの欄には、変数とモードを当てはめた、いまの色を出す"},
 	{"一覧を作れない文書でも、画面を止めない", selecting, "  } catch {\n    return [];\n  }", "  } catch (error) {\n    throw error;\n  }", "描く一覧を作れない文書では、何も選べない"},
 	{"選んだ要素の 1 つを押して離すと、それだけを選ぶ", gestures, "clicked: shift ? added : [pressed]", "clicked: added", "押して離すと、押した要素だけを選ぶ。何もない所では、選択を外す"},
 	{"Shift を押しながら押すと、選択に足す", gestures, "[...(shift ? selected : []), pressed]", "[pressed]", "Shift を押しながら押すか囲むと、いまの選択に足す"},
