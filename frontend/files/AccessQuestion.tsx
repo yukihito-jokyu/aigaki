@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { granted, type Permission } from "../sync/access.ts";
+import { useEffect, useState } from "react";
+import { granted, type Permission, whenAnswerable } from "../sync/access.ts";
 import { setAccess } from "../sync/documents.ts";
 
 const abilities: Record<string, string> = {
@@ -11,14 +11,16 @@ type AccessQuestionProps = { question: Permission; onAnswered: (allowed: boolean
 
 export function AccessQuestion({ question: { source, product, file }, onAnswered }: AccessQuestionProps) {
   const [level, setLevel] = useState("editable");
-  const [state, setState] = useState<"ready" | "saving" | "failed">("ready");
+  const [state, setState] = useState<"appeared" | "ready" | "saving" | "failed">("appeared");
+  const closed = state === "appeared" || state === "saving";
+  useEffect(() => whenAnswerable(() => setState("ready")), []);
   const answer = (level: string) => {
     setState("saving");
     setAccess(source, file.id, level).then(() => onAnswered(level in granted), () => setState("failed"));
   };
   return (
     <section className="notice" aria-label="AIからの確認">
-      <div>
+      <div role="alert">
         <h2>
           {product}に「{file.name}」を<span>許可しますか？</span>
         </h2>
@@ -39,10 +41,10 @@ export function AccessQuestion({ question: { source, product, file }, onAnswered
       <p>読み取った文字や画像は、AIの設定により外部へ<span>送られることがあります。</span></p>
       {state === "failed" && <p role="alert">許可を変えられませんでした。もう一度試してください。</p>}
       <div className="answers">
-        <button type="button" className="button quiet" disabled={state === "saving"} onClick={() => answer("denied")}>
+        <button type="button" className="button quiet" disabled={closed} onClick={() => answer("denied")}>
           許可しない
         </button>
-        <button type="button" className="button" disabled={state === "saving"} onClick={() => answer(level)}>
+        <button type="button" className="button" disabled={closed} onClick={() => answer(level)}>
           許可する
         </button>
       </div>

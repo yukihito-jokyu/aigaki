@@ -694,6 +694,7 @@ func syncFolder(path string) error {
 	{"前の版の索引に、許可の表を足す", catalog, "\t\tif version < catalogVersion {", "\t\tif version == 0 {", "TestPreviousIndexGainsPermissions"},
 	{"画面には、一覧にあるファイルの許可だけを出す", permitted, "\tif file < 0 || product < 0 {\n\t\treturn to\n\t}\n", "\tif product < 0 {\n\t\treturn to\n\t}\n\tfile = max(file, 0)\n", "TestScreenShowsAndChangesPermissions"},
 	{"編集画面の件数は、開いているファイルだけを数える", accessText, "permission.file.id === fileId && ", "", "編集画面には、開いているファイルを使える AI の件数と、できることを出す"},
+	{"出たばかりの確認は、答えを受け付けない", accessText, "setTimeout(ready, 500)", "setTimeout(ready, 0)", "確認が出てから 0.5 秒は、答えを受け付けない"},
 	{"名前を索引に書き終えたら、許可の一覧を読み直す", saveLabels, "${document.id} ${saved}", "${document.id}", "ファイルの保存が終わると、索引を読み直す合図が変わる"},
 	{"索引に書く前の編集では、許可の一覧を読み直さない", saveLabels, "({ document, saved }) => `${document.id} ${saved}`", "({ document, revision }) => `${document.id} ${revision}`", "ファイルの保存が終わると、索引を読み直す合図が変わる"},
 	{"許可しない組にも、言葉を付ける", accessText, "granted[level] ?? \"許可しない\"", "granted[level] ?? level", "できることは、3 つの言葉のどれかで出す"},
