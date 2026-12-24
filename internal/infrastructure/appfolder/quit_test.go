@@ -322,12 +322,12 @@ func TestQuittingConfirmsTheValueBeingTyped(t *testing.T) {
 	id := a.imported(t, outsideID)
 	documents := a.screen()
 	never := func() { t.Error("確定前の値がないのに、確定を頼んだ") }
-	if !a.AllSaved() || !a.ConfirmDraft(never) {
+	if !a.canQuit(5*time.Second) || !a.ConfirmDraft(never) {
 		t.Error("確定前の値も未保存の変更もないのに、終了できない")
 	}
 
 	documents.SetDraft("held")
-	if a.AllSaved() {
+	if a.canQuit(300 * time.Millisecond) {
 		t.Error("確定前の値があるのに、すぐに終了できると答えた")
 	}
 	var typed session.Snapshot
@@ -339,7 +339,7 @@ func TestQuittingConfirmsTheValueBeingTyped(t *testing.T) {
 	if typed.Revision == 0 {
 		t.Fatal("終了の前に、画面に確定を頼まなかった")
 	}
-	if !confirmed || !a.SaveAll() || !a.AllSaved() {
+	if !confirmed || !a.SaveAll() || !a.canQuit(5*time.Second) {
 		t.Error("値を確定して保存したのに、終了できない")
 	}
 	holds(t, a.body(id), typed.Document.Contents())
