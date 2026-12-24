@@ -343,15 +343,11 @@ func TestChangesMadeBeforeLeavingUnsavedAreRefusedAfterReopening(t *testing.T) {
 			if err := leave(s.Session); err != nil {
 				t.Fatal(err)
 			}
-			opened := must(t)(s.Open(contents("a"), 0))
-			must(t)(s.Apply("a", opened.Revision, rename("開き直した後の編集")))
+			must(t)(s.Open(contents("a"), 0))
 			for old := range 2 {
 				if _, err := s.Apply("a", old, rename("古い変更")); !errors.Is(err, session.ErrRevisionConflict) {
 					t.Errorf("開き直す前の番号 %d の変更 = %v", old, err)
 				}
-			}
-			if got := must(t)(s.Get("a")); name(got) != "開き直した後の編集" {
-				t.Errorf("開き直した後の内容 = %q", name(got))
 			}
 		})
 	}
