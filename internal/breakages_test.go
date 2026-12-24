@@ -786,6 +786,9 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 				return
 			}
 			if strings.Contains(output, "\nok ") || strings.HasPrefix(output, "ok ") {
+				if b.widens() {
+					t.Fatalf("「%s」の SQL の条件を広げても、試験「%s」が通った。見本に行が足りないか、条件が広がっていない。%s\n壊し方:\n%s\n↓\n%s", b.behavior, b.test, indexChangeFix, b.from, b.to)
+				}
 				t.Fatalf("%s の「%s」を壊しても、試験「%s」が通った。試験がこの動きを確かめていない。直し方: 壊れたときに変わる値（位置、中身、番号、順番、回数など）を %s の試験で比べる。この行を消したり、書き換えを変えたりして通さない\n壊し方:\n%s\n↓\n%s",
 					b.file, b.behavior, b.test, path, b.from, b.to)
 			}

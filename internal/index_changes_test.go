@@ -22,7 +22,7 @@ const indexChangeFix = `行を絞る SQL が、ほかの行まで変えても、
 var (
 	rowChange = regexp.MustCompile(`(?i)\b(UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b`)
 	narrowed  = regexp.MustCompile(`(?i)\bWHERE\b`)
-	sqlError  = regexp.MustCompile(`constraint failed|syntax error|no such (column|table)`)
+	sqlError  = regexp.MustCompile(`constraint failed|syntax error|incomplete input|unrecognized token|no such (column|table|function)|sub-select returns|misuse of aggregate|not enough args`)
 )
 
 func (b breakage) widens() bool { return strings.HasPrefix(b.to, b.from+" OR ") }
@@ -84,11 +84,14 @@ const removed = "DELETE FROM folders WHERE id = ?"
 
 func TestWideningStoppedBySQLIsFound(t *testing.T) {
 	const from = "DELETE FROM projects WHERE id = ?"
-	for _, wider := range []string{" OR true", " OR missing", " OR id IN missing", " OR )"} {
-		b := breakage{file: catalog, from: from, to: from + wider, test: "TestOnlyEmptyPlacesAreDeleted"}
-		if output := runGo(t, b.file, b, b.apply(t)); !b.stoppedBySQL(output) {
-			t.Errorf("「%s」が SQL のエラーで止まったことを見つけない。直し方: internal/index_changes_test.go の sqlError に、いまのエラーの文を足す\n%s", wider, output)
-		}
+	for _, wider := range []string{" OR true", " OR missing", " OR id IN missing", " OR )", " OR (true", " OR #", " OR missing()", " OR id IN (SELECT id, name FROM projects)", " OR count(id)", " OR id = ?"} {
+		t.Run(wider, func(t *testing.T) {
+			t.Parallel()
+			b := breakage{file: catalog, from: from, to: from + wider, test: "TestOnlyEmptyPlacesAreDeleted"}
+			if output := runGo(t, b.file, b, b.apply(t)); !b.stoppedBySQL(output) {
+				t.Errorf("SQL のエラーで止まったことを見つけない。直し方: internal/index_changes_test.go の sqlError に、いまのエラーの文を足す\n%s", output)
+			}
+		})
 	}
 }
 
