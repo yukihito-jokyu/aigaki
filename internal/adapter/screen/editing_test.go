@@ -192,11 +192,24 @@ func TestMoveAddsTheSameDistanceOnceToEachElement(t *testing.T) {
 
 func TestMoveLeavesNoCalculationError(t *testing.T) {
 	files, documents := openPage(t, map[document.ElementID]document.Element{
-		"shape": {Attributes: document.Attributes{X: 10.1, Y: -0.0625, Content: document.Rectangle{CornerRadius: document.Direct(0.0)}}},
+		"shape": {Attributes: document.Attributes{X: 10.1, Y: 10.1, Content: document.Rectangle{CornerRadius: document.Direct(0.0)}}},
 	}, "shape")
-	must[int](t)(documents.MoveElements("file", 0, []document.ElementID{"shape"}, 35.2, 0))
-	if got := contentsOf(t, files).Elements["shape"]; got.X != 45.3 || got.Y != -0.0625 {
-		t.Errorf("動かした位置 = %v, %v, want 45.3, -0.0625", got.X, got.Y)
+	must[int](t)(documents.MoveElements("file", 0, []document.ElementID{"shape"}, 35.2, 35.2))
+	if got := contentsOf(t, files).Elements["shape"]; got.X != 45.3 || got.Y != 45.3 {
+		t.Errorf("動かした位置 = %v, %v, want 45.3, 45.3", got.X, got.Y)
+	}
+}
+
+func TestMoveKeepsTheDirectionThatDidNotMove(t *testing.T) {
+	files, documents := openPage(t, map[document.ElementID]document.Element{
+		"shape": {Attributes: document.Attributes{X: 0.1234567, Y: 0.7654321, Content: document.Rectangle{CornerRadius: document.Direct(0.0)}}},
+	}, "shape")
+	revision := must[int](t)(documents.MoveElements("file", 0, []document.ElementID{"shape"}, 20, 0))
+	if got := contentsOf(t, files).Elements["shape"]; got.X != 20.123457 || got.Y != 0.7654321 {
+		t.Errorf("横に動かした位置 = %v, %v, want 20.123457, 0.7654321", got.X, got.Y)
+	}
+	if again := must[int](t)(documents.MoveElements("file", revision, []document.ElementID{"shape"}, 0, 0)); again != revision {
+		t.Errorf("動かしていないのに、番号が %d から %d になった", revision, again)
 	}
 }
 

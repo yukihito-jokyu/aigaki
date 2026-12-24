@@ -1,6 +1,6 @@
 import type { Contents } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
-import { snap, type Snapped, type Stops, stopsOf, tidy } from "./alignment.ts";
+import { shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { elementAt, enclosed, outermost, type Outline, type Piece, piecesAt, type Point, targetsOf } from "./selection.ts";
 
@@ -83,7 +83,7 @@ export function draggedRects(press: Press, document: Contents, pieces: Piece[], 
   if (!press.moved) return {};
   const element = (id: string) => document.elements![id]!;
   if (press.kind === "move") {
-    return Object.fromEntries(outermost(pieces, press.ids).map((id) => [id, { x: tidy(element(id).x + dx), y: tidy(element(id).y + dy) }]));
+    return Object.fromEntries(outermost(pieces, press.ids).map((id) => [id, { x: shifted(element(id).x, dx), y: shifted(element(id).y, dy) }]));
   }
   if (press.kind === "resize" && element(press.id)) return { [press.id]: resized(element(press.id), press.corner, dx, dy) };
   return {};

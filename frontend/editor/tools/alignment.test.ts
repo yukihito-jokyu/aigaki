@@ -112,7 +112,8 @@ test("合わせる相手は、同じフレームの中で見えている要素�
   const others = {
     hidden: shape(100, 100, 13, 13, { hidden: true }),
     locked: shape(100, 100, 13, 13, { locked: true }),
-    outside: shape(400, 100, 13, 13),
+    right: shape(400, 100, 13, 13),
+    below: shape(100, 400, 13, 13),
     card: frame(200, 200, 100, 100, ["deep"]),
     deep: shape(10, 10, 13, 13),
   };
@@ -122,7 +123,7 @@ test("合わせる相手は、同じフレームの中で見えている要素�
   );
   const guides = (dx: number, dy: number) => carry(document, ["mover"], dx, dy).guides;
   assert.deepEqual(guides(100, 60), [], "非表示とロック中");
-  assert.deepEqual(guides(400, 60), [], "フレームの外に切り取られた要素");
+  assert.deepEqual([guides(400, 60), guides(60, 400)], [[], []], "フレームの右と下に切り取られた要素");
   assert.deepEqual(guides(210, 60), [], "別のフレームの中の要素");
   assert.deepEqual(guides(700, 60), [], "フレームの外の要素");
   assert.deepEqual(guides(200, 60), [vertical(200, 60, 300)], "同じフレームの中のフレーム");
@@ -209,16 +210,17 @@ function gapsAfter(document: Contents, ids: string[], axis: Axis) {
   return { changed: Object.keys(changes), gaps: boxes.slice(1).map((box, i) => box[axis] - (boxes[i]![axis] + boxes[i]![length])) };
 }
 
+const spaced = (places: [at: number, length: number][], axis: Axis) => {
+  const entries = places.map(([at, length], i) => [`e${i}`, axis === "x" ? shape(at, 7 * i, length, 5) : shape(7 * i, at, 5, length)] as const);
+  return file(Object.fromEntries(entries), entries.map(([id]) => id).reverse());
+};
+
 test("等間隔にすると、両端の要素を動かさず、間の要素だけを動かして、間隔を等しくする", () => {
-  const spaced = (places: [at: number, length: number][], axis: Axis) => {
-    const entries = places.map(([at, length], i) => [`e${i}`, axis === "x" ? shape(at, 7 * i, length, 5) : shape(7 * i, at, 5, length)] as const);
-    return file(Object.fromEntries(entries), entries.map(([id]) => id).reverse());
-  };
   const cases: [string, [number, number][], number[], number][] = [
     ["大きさが違う", [[-50, 20], [0, 60], [70, 10], [190, 40]], [1, 2], 50],
     ["割り切れない", [[0, 10], [15, 10], [40, 10], [100, 10]], [1, 2], 70 / 3],
-    ["重なっている", [[0, 100], [10, 100], [60, 100]], [1], -70],
-    ["右端の要素が、左端の順では最後でない", [[0, 100], [60, 20], [50, 350]], [1], -35],
+    ["右端の要素が、左端の順では最後でない", [[0, 10], [60, 10], [50, 100]], [1], 15],
+    ["ぴったり並ぶ", [[0, 10], [12, 10], [20, 10]], [1], 0],
     ["もう等しい", [[0, 10], [20, 10], [40, 10]], [1], 10],
   ];
   for (const axis of ["x", "y"] as const) {
@@ -226,6 +228,20 @@ test("等間隔にすると、両端の要素を動かさず、間の要素だ�
       const { changed, gaps } = gapsAfter(spaced(places, axis), places.map((_, i) => `e${i}`), axis);
       assert.deepEqual(changed, moved.map((i) => `e${i}`), `${axis} ${name}`);
       for (const each of gaps) assert.ok(Math.abs(each - gap) < 1e-5, `${axis} ${name}: 間隔 ${gaps}`);
+    }
+  }
+});
+
+test("重なりが避けられなければ、等間隔にしても動かさない", () => {
+  const cases: [string, [number, number][]][] = [
+    ["背景と、その上の 3 個", [[0, 390], [20, 100], [140, 100], [260, 100]]],
+    ["長い要素どうしが重なっている", [[0, 24], [10, 200], [20, 200]]],
+    ["少しだけ足りない", [[0, 100], [90, 100], [199, 100]]],
+  ];
+  for (const axis of ["x", "y"] as const) {
+    for (const [name, places] of cases) {
+      const document = spaced(places, axis);
+      assert.deepEqual(arranged(document, pieces(document), places.map((_, i) => `e${i}`), { axis, to: "even" }), {}, `${axis} ${name}`);
     }
   }
 });
@@ -245,6 +261,22 @@ test("揃えた位置と動かした位置に、計算の誤差を残さない",
   const fractions = file({ mover: shape(10.1, 0.0625, 10, 10), target: shape(45.3, 100, 30, 30) }, ["target", "mover"]);
   const { by, after } = carry(fractions, ["mover"], 34, 40);
   assert.deepEqual([by, after.elements!.mover!.x, after.elements!.mover!.y], [{ dx: 35.2, dy: 40 }, 45.3, 40.0625]);
+  const upright = file({ mover: shape(0.0625, 10.1, 10, 10), target: shape(100, 45.3, 30, 30) }, ["target", "mover"]);
+  assert.equal(carry(upright, ["mover"], 40, 34).after.elements!.mover!.y, 45.3);
   const document = file({ base: shape(0.1, 0, 10, 10), other: frame(0.2, 0, 50, 50, ["child"]), child: shape(0.7, 0, 10, 10) }, ["base", "other"]);
   assert.deepEqual(arranged(document, pieces(document), ["base", "child"], { axis: "x", to: "start" }), { base: { x: 0.1 }, child: { x: -0.1 } });
+});
+
+test("動かしていない向きの値と、もう揃っている位置は変えない", () => {
+  const fine = file({ mover: shape(0.1234567, 0.7654321, 10, 10) }, ["mover"]);
+  const moved = (dx: number, dy: number) => {
+    const { x, y } = carry(fine, ["mover"], dx, dy).after.elements!.mover!;
+    return [x, y];
+  };
+  assert.deepEqual([moved(20, 0), moved(0, 20)], [[20.123457, 0.7654321], [0.1234567, 20.765432]]);
+
+  const center = (document: Contents) => withRects(document, arranged(document, pieces(document), ["first", "second"], { axis: "x", to: "center" }));
+  const once = center(file({ first: shape(33.333333, 0, 10, 10), second: shape(100, 0, 31, 10) }, ["first", "second"]));
+  assert.notEqual(once.elements!.first!.x, 33.333333);
+  assert.deepEqual(center(once), once);
 });

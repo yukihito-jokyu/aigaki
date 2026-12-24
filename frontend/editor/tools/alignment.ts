@@ -16,6 +16,8 @@ const SNAP_REACH = 4;
 
 export const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
 
+export const shifted = (at: number, by: number) => (Math.abs(by) < 2e-6 ? at : tidy(at + by));
+
 const linesOf = (box: Rect, axis: Axis) => {
   const [at, length] = [box[axis], box[LENGTHS[axis]]];
   return [
@@ -84,6 +86,7 @@ function spread(boxes: Box[], axis: Axis) {
   const last = rest.reduce((far, box) => (end(box) > end(far) ? box : far));
   const between = rest.filter((box) => box !== last);
   const gap = (last[axis] - end(first!) - between.reduce((sum, box) => sum + box[length], 0)) / (between.length + 1);
+  if (gap < 0) return [];
   let next = end(first!) + gap;
   return between.map((box) => {
     const by = next - box[axis];
@@ -102,5 +105,5 @@ export function arranged(document: Contents, pieces: Piece[], selected: string[]
     to === "even"
       ? spread(boxes, axis)
       : boxes.map((box) => ({ id: box.id, by: whole[axis] - box[axis] + (whole[length] - box[length]) * SHARES[to] }));
-  return Object.fromEntries(moves.map(({ id, by }) => [id, { [axis]: tidy(document.elements![id]![axis] + by) }]));
+  return Object.fromEntries(moves.map(({ id, by }) => [id, { [axis]: shifted(document.elements![id]![axis], by) }]));
 }
