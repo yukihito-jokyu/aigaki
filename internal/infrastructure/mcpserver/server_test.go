@@ -1,6 +1,7 @@
 package mcpserver_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -26,8 +27,12 @@ func TestToolsCallTheSameOperations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != 1 || tools.Tools[0].Name != "app_status" || len(called) != 0 {
-		t.Fatalf("道具 = %+v、一覧を返す前後の依頼 = %v", tools.Tools, called)
+	var names []string
+	for _, tool := range tools.Tools {
+		names = append(names, tool.Name)
+	}
+	if !slices.Equal(names, []string{"app_status", "document_inspect"}) || len(called) != 0 {
+		t.Fatalf("道具 = %v、一覧を返す前後の依頼 = %v", names, called)
 	}
 
 	for _, c := range []struct {
