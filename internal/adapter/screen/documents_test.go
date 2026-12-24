@@ -46,7 +46,7 @@ func TestScreenReceivesDocumentsAndChangesAsJSON(t *testing.T) {
 		want  string
 	}{
 		{"Get()", file, `{"document":{"id":"b","name":"B","mode":"light","pages":[{"id":"page","mode":"","children":["shape"]}],` +
-			`"elements":{"shape":{"x":0,"y":0,"width":0,"height":0,"hidden":false,"children":null,"rectangle":{"cornerRadius":{"direct":0}}}},` +
+			`"elements":{"shape":{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"children":null,"rectangle":{"cornerRadius":{"direct":0}}}},` +
 			`"components":{},"colors":{},"numbers":{}},"revision":1}`},
 		{"通知", change, `{"fileId":"b","revision":1,"sequence":1}`},
 		{"Saves()", documents.Saves(), `{"files":[{"document":{"id":"a","name":"A"},"revision":0,"saved":0,"state":"idle","alert":0,"reason":"","savedAt":0,"stoppedQuit":false},{"document":{"id":"b","name":"B"},"revision":1,"saved":0,"state":"idle","alert":0,"reason":"","savedAt":0,"stoppedQuit":false}],"sequence":1}`},
@@ -103,7 +103,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 			"p2": {},
 		},
 		Elements: map[document.ElementID]document.Element{
-			"group":  {Attributes: document.Attributes{X: 1, Y: -2, Width: 3, Height: 4, Hidden: true, Content: document.Group{}}, Children: []document.ElementID{"shape", "photo"}},
+			"group":  {Attributes: document.Attributes{Name: "まとまり", X: 1, Y: -2, Width: 3, Height: 4, Hidden: true, Content: document.Group{}}, Children: []document.ElementID{"shape", "photo"}},
 			"shape":  {Attributes: document.Attributes{Content: document.Rectangle{Fill: &accent, CornerRadius: document.FromVariable[float64]("radius")}}},
 			"photo":  {Attributes: document.Attributes{Content: document.Image{Asset: "asset"}}},
 			"placed": {Attributes: document.Attributes{Content: document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"label": "保存"}}}},
@@ -126,13 +126,13 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const plain = `"x":0,"y":0,"width":0,"height":0,"hidden":false,"children":null,`
+	const plain = `"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"children":null,`
 	elements := map[document.ElementID]string{
-		"group":  `{"x":1,"y":-2,"width":3,"height":4,"hidden":true,"children":["shape","photo"]}`,
+		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"children":["shape","photo"]}`,
 		"shape":  `{` + plain + `"rectangle":{"fill":{"variable":"accent"},"cornerRadius":{"variable":"radius"}}}`,
 		"photo":  `{` + plain + `"image":{}}`,
 		"placed": `{` + plain + `"instance":{"component":"button","choice":["通常"],"texts":{"label":"保存"}}}`,
-		"root":   `{"x":0,"y":0,"width":0,"height":0,"hidden":false,"children":["label"],"frame":{"mode":"dark","fill":{"variable":"accent"}}}`,
+		"root":   `{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"children":["label"],"frame":{"mode":"dark","fill":{"variable":"accent"}}}`,
 		"label":  `{` + plain + `"text":{"text":"文字","role":"label","color":{"direct":{"r":1,"g":2,"b":3,"a":4}},"fontSize":{"direct":16}}}`,
 	}
 	if len(file.Document.Elements) != len(elements) {

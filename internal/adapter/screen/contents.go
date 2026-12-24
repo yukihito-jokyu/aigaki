@@ -20,6 +20,7 @@ type Page struct {
 }
 
 type Element struct {
+	Name      string               `json:"name"`
 	X         float64              `json:"x"`
 	Y         float64              `json:"y"`
 	Width     float64              `json:"width"`
@@ -113,7 +114,7 @@ func contents(doc document.Document) Contents {
 }
 
 func element(row document.Element) Element {
-	to := Element{X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, Hidden: row.Hidden, Children: row.Children}
+	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, Hidden: row.Hidden, Children: row.Children}
 	switch content := row.Content.(type) {
 	case document.Frame:
 		to.Frame = &Frame{string(content.Mode), fill(content.Fill)}
