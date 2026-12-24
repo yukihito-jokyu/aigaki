@@ -11,6 +11,8 @@ import { destinations, type File, type Folder, importFailure, type Project } fro
 type FilesScreenProps = {
   folderId?: string;
   onFolder: (folderId: string) => void;
+  changes: number;
+  onChange: () => void;
   onOpen: (file: File) => void;
   onCreate: (folderId: string, name: string) => Promise<void>;
   onSaveAs: (file: File) => void;
@@ -18,8 +20,7 @@ type FilesScreenProps = {
   onAccess: () => void;
 };
 
-export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs, access, onAccess }: FilesScreenProps) {
-  const [changes, setChanges] = useState(0);
+export function FilesScreen({ folderId, onFolder, changes, onChange, onOpen, onCreate, onSaveAs, access, onAccess }: FilesScreenProps) {
   const latest = useLatest(documents.library, changes);
   const [naming, setNaming] = useState<Naming>();
   const [failure, setFailure] = useState<Failure>();
@@ -32,7 +33,7 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs, ac
 
   const change = async (run: Promise<unknown>) => {
     await run;
-    setChanges((changes) => changes + 1);
+    onChange();
   };
   const failAs = (title: string) => () => setFailure({ title, reason: "もう一度試してください。" });
 

@@ -10,7 +10,7 @@ import { switching } from "./files/switching.ts";
 import { fileAccess, type Permission } from "./sync/access.ts";
 import { undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
-import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
+import { failureToShow, lostByQuitting, type Save, savedRevisions } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 type Screen = { name: "files" } | { name: "access" } | { name: "editor"; fileId: string };
@@ -23,13 +23,14 @@ export function App() {
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [folderId, setFolderId] = useState<string>();
+  const [changes, setChanges] = useState(0);
   const [unopened, setUnopened] = useState<Failure>();
   const [allowed, setAllowed] = useState<Permission>();
   const latest = useLatest(documents.allSaves, screen);
-  const access = useLatest(documents.access, screen);
+  const files = (latest.status === "ready" && latest.value.files) || [];
+  const access = useLatest(documents.access, screen, changes, savedRevisions(files));
   const permissions = access.status === "loading" ? undefined : access.value;
   const question = permissions?.questions?.[0];
-  const files = (latest.status === "ready" && latest.value.files) || [];
   const failure = failureToShow(files, seen, chosen);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
@@ -65,6 +66,8 @@ export function App() {
             setFolderId(id);
             showFiles();
           }}
+          changes={changes}
+          onChange={() => setChanges((changes) => changes + 1)}
           onOpen={({ id, name }) =>
             open(id).catch((error) => setUnopened({ title: `「${name}」を開けません`, reason: openFailure(error) }))
           }
