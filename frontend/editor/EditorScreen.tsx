@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
-import { FailureDialog, NameDialog } from "../files/Dialogs.tsx";
+import { FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
 import type { Rect } from "../render/scene.ts";
 import { commandOfKey, elementCommand, isTyping, undoTarget } from "../sync/commands.ts";
 import {
@@ -16,6 +16,7 @@ import {
   onCommand,
   placeElements,
   redo,
+  renameFile,
   save as saveFile,
   setDraft,
   stepElements,
@@ -51,12 +52,12 @@ type EditorScreenProps = {
   fileId: string;
   save?: Save;
   covered: boolean;
-  onRename: (name: string) => void;
+  onNaming: (naming: Naming) => void;
   onFailure: () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
@@ -66,7 +67,6 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   const [selectionBefore] = useState(fallbacks);
   const [refused, setRefused] = useState<typeof NOT_CHANGED>();
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
-  const [naming, setNaming] = useState<string>();
 
   const page = file?.document.pages?.[0];
   const tool = toolOf(chosen, page);
@@ -128,8 +128,12 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   const act = (action: Action, ids: string[]) => {
     const send = (edit: (revision: number) => Promise<number>) => void change(edit).catch(ignore);
     switch (action) {
-      case "rename":
-        return setNaming(ids[0]);
+      case "rename": {
+        const { id, element } = layers.get(ids[0]!)!;
+        return onNaming(
+          renaming(element.name, (name) => edits.confirmThenEdit((revision) => changeElements(fileId, revision, { [id]: { name } }))),
+        );
+      }
       case "duplicate":
         return duplicate(ids);
       case "group":
@@ -158,7 +162,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
     edits.finish().then(onBack, ignore);
   };
   const editSelected = (command: string | undefined) => {
-    if (!file || covered || refused || naming) return false;
+    if (!file || covered || refused) return false;
     const chosenCommand = elementCommand(command, document.activeElement);
     const ids = targetsOf(file.document, pieces, selected);
     if (!chosenCommand || ids.length === 0) return false;
@@ -181,7 +185,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
       editSelected(command);
-      if (!file || covered || refused || naming || undoTarget(command, document.activeElement) !== "file") return;
+      if (!file || covered || refused || undoTarget(command, document.activeElement) !== "file") return;
       edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
     }),
   );
@@ -205,7 +209,11 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
           </button>
           <h1 className="name">
             {file && (
-              <button type="button" title="名前を変える" onClick={() => onRename(file.document.name)}>
+              <button
+                type="button"
+                title="名前を変える"
+                onClick={() => onNaming(renaming(file.document.name, (name) => renameFile(fileId, name)))}
+              >
                 {file.document.name}
               </button>
             )}
@@ -234,7 +242,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
           {file && (
             <Canvas
               snapshot={file}
-              covered={covered || !!refused || !!naming}
+              covered={covered || !!refused}
               tool={tool}
               selected={selected}
               edits={edits}
@@ -250,16 +258,6 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
       </div>
       {menu && actions.length > 0 && (
         <LayerMenu {...menu} actions={actions} onAct={(action) => act(action, menu.ids.filter((id) => layers.has(id)))} onClose={() => setMenu(undefined)} />
-      )}
-      {naming && (
-        <NameDialog
-          title="名前を変える"
-          action="変える"
-          name={layers.get(naming)?.element.name ?? ""}
-          failed="名前を変えられませんでした。"
-          save={(name) => edits.confirmThenEdit((revision) => changeElements(fileId, revision, { [naming]: { name } }))}
-          onClose={() => setNaming(undefined)}
-        />
       )}
       {refused && (
         <FailureDialog {...refused} onClose={() => setRefused(undefined)} />
