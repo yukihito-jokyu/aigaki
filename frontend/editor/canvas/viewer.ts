@@ -1,7 +1,8 @@
 import type { Page, Snapshot } from "../../render/document.ts";
 import { type Node, type Rect, resolve } from "../../render/scene.ts";
 import { recall, remember } from "./remembered.ts";
-import { fit, pan, type Size, type View, zoomTo } from "./view.ts";
+import { center, fit, nextZoom, type Point, pan, type Size, type View, zoomTo } from "./view.ts";
+import type { Zoom } from "./zooming.ts";
 
 export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | undefined, onChange: (view: View) => void) {
   let size: Size | undefined;
@@ -34,8 +35,10 @@ export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | 
     },
     view: () => view,
     pan: (dx: number, dy: number) => change((view) => pan(view, dx, dy)),
-    zoomBy: (factor: number, at: { x: number; y: number }) => change((view) => zoomTo(view, view.zoom * factor, at)),
-    actualSize: () => change((view, size) => zoomTo(view, 1, { x: size.width / 2, y: size.height / 2 })),
+    zoomBy: (factor: number, at: Point) => change((view) => zoomTo(view, view.zoom * factor, at)),
+    zoomStep: (direction: Zoom, at?: Point) =>
+      change((view, size) => zoomTo(view, nextZoom(view.zoom, direction), at ?? center(size))),
+    actualSize: () => change((view, size) => zoomTo(view, 1, center(size))),
     fit: (content = shown?.content) => change((_, size) => fit(content, size)),
   };
 }
