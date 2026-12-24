@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
-import { color, element, everyKind, file, rectangle } from "./sample.ts";
+import { color, element, everyKind, file, picture, rectangle } from "./sample.ts";
 import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
@@ -81,7 +81,7 @@ test("置いた共通部品は、部品 1 つとして選び、枠は描かれ�
   assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 80, height: 30, handles: false }]);
 
   document.elements!.root = element(0, 0, 1, 1, { children: ["caption", "icon"] });
-  document.elements!.icon = element(0, 0, 10, 10, { image: {} });
+  document.elements!.icon = element(0, 0, 10, 10, { image: picture(10, 10) });
   assert.deepEqual([at(document, 180, 210), at(document, 112, 202), at(document, 150, 210)], ["button", "button", "screen"]);
   assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 100, height: 25, handles: false }]);
   assert.deepEqual(inside(document, 105, 195, 90, 40), [], "一部だけ入った");

@@ -1,17 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FailureDialog } from "../files/Dialogs.tsx";
 import type { Rect } from "../render/scene.ts";
 import { commandOfKey, elementCommand, isTyping, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
+  chooseImage,
   createFrame,
   deleteElements,
   duplicateElements,
   moveElements,
   oneFile,
   onCommand,
+  placeImages,
   redo,
+  replaceImage,
   save as saveFile,
   setDraft,
   undo,
@@ -24,7 +27,8 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import type { ElementChange } from "./panels/values.ts";
 import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
-import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
+import { notTaken, type Refused, type Spot, spotOfTool } from "./tools/pictures.ts";
+import { chosenOf, type Point, piecesOf, targetsOf } from "./tools/selection.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
@@ -55,6 +59,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   const [selected, setSelected] = useState<string[]>([]);
   const [selectionBefore] = useState(fallbacks);
   const [refused, setRefused] = useState<typeof NOT_CHANGED>();
+  const middle = useRef<() => Point | undefined>(null);
 
   const page = file?.document.pages?.[0];
   const tool = toolOf(chosen, page);
@@ -77,6 +82,27 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
       setSelected(selectionBefore(placed, selected));
       throw error;
     });
+  };
+  const takeImages = (send: (revision: number) => Promise<{ revision: number; placed: string[] | null; refused: Refused[] | null }>) => {
+    change(async (revision) => {
+      const taken = await send(revision);
+      if (taken.placed) {
+        setChosen(undefined);
+        setSelected(taken.placed);
+      }
+      if (taken.refused) setRefused(notTaken(taken.refused));
+      return taken.revision;
+    }).catch(ignore);
+  };
+  const placeDropped = (received: string, spot: Spot) => takeImages((revision) => placeImages(fileId, revision, received, spot));
+  const placeChosen = async () => {
+    const received = await chooseImage();
+    const seen = middle.current?.();
+    if (received && file && page && seen) placeDropped(received, spotOfTool(file.document, page, pieces, selected, seen));
+  };
+  const replace = async (image: string) => {
+    const received = await chooseImage();
+    if (received) takeImages((revision) => replaceImage(fileId, revision, received, image));
   };
   const leave = () => {
     if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
@@ -159,7 +185,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
             </span>
           )}
         </div>
-        <ToolBar tool={tool} onChoose={setChosen} />
+        <ToolBar tool={tool} onChoose={setChosen} onImage={() => placeChosen().catch(ignore)} />
         <div className="side" />
       </header>
       <div className="workspace">
@@ -174,14 +200,16 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
               tool={tool}
               selected={selected}
               edits={edits}
+              middle={middle}
               onPlace={place}
               onSelect={setSelected}
               onMove={move}
               onChange={changeEach}
+              onImages={placeDropped}
             />
           )}
         </main>
-        <DesignPanel chosen={chosenElements} edits={edits} onChange={changeEach} />
+        <DesignPanel chosen={chosenElements} edits={edits} onChange={changeEach} onReplace={(image) => replace(image).catch(ignore)} />
       </div>
       {refused && (
         <FailureDialog {...refused} onClose={() => setRefused(undefined)} />

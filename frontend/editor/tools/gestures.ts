@@ -1,6 +1,7 @@
-import type { Contents } from "../../render/document.ts";
+import type { Contents, Element } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
+import { cents, sized } from "./pictures.ts";
 import { contains, elementAt, enclosed, outermost, type Outline, type Piece, piecesAt, type Point, showsIn, targetsOf } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
@@ -63,11 +64,18 @@ export function dragTo(press: Press, to: Point, zoom: number): Press {
 
 const distanceOf = ({ from, to }: Press) => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
 
-function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: number): Partial<Rect> {
+function resized(element: Element, corner: Corner, dx: number, dy: number): Partial<Rect> {
+  const { x, y, width, height, image } = element;
   const west = width === 0 ? dx < 0 : corner.includes("w");
   const north = height === 0 ? dy < 0 : corner.includes("n");
   const left = Math.min(dx, width);
   const top = Math.min(dy, height);
+  if (image) {
+    const free = { width: Math.max(0, west ? width - dx : width + dx), height: Math.max(0, north ? height - dy : height + dy) };
+    const side = free.width / image.width > free.height / image.height ? "width" : "height";
+    const size = { width, height, ...sized(element, side, free[side]) };
+    return { ...size, ...(west && { x: cents(x + width - size.width) }), ...(north && { y: cents(y + height - size.height) }) };
+  }
   return {
     ...(west ? { x: x + left, width: width - left } : { width: Math.max(0, width + dx) }),
     ...(north ? { y: y + top, height: height - top } : { height: Math.max(0, height + dy) }),
