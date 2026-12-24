@@ -61,6 +61,10 @@ const (
 	helper     = "internal/infrastructure/agentsocket/client.go"
 	receiving  = "internal/infrastructure/agentsocket/server.go"
 	tools      = "internal/infrastructure/mcpserver/server.go"
+	permitting = "internal/usecase/access/access.go"
+	identity   = "internal/infrastructure/agentsocket/source.go"
+	permitted  = "internal/adapter/screen/access.go"
+	accessText = "frontend/sync/access.ts"
 )
 
 var breakages = []breakage{
@@ -587,7 +591,7 @@ func syncFolder(path string) error {
 	{"閉じた後は、もう一度読み込んでも取得しない", follow, "if (loading || closed) return;", "if (loading) return;", "閉じた後にもう一度読み込もうとしても、取得しない"},
 	{"閉じると購読を解除する", follow, "    unsubscribe();\n", "", "閉じると購読が解除され、届いた応答、失敗、通知で画面が動かない"},
 	{"同時の依頼でも、アプリを 1 回だけ起動する", helper, "syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil", "lock != nil", "TestConcurrentRequestsLaunchTheAppOnce"},
-	{"届いた依頼を 1 回だけ実行する", receiving, "		json.NewEncoder(connection)", "		do(request)\n		json.NewEncoder(connection)", "TestConcurrentRequestsLaunchTheAppOnce"},
+	{"届いた依頼を 1 回だけ実行する", receiving, "	out.Encode(do(source, request.Request))", "	do(source, request.Request)\n	out.Encode(do(source, request.Request))", "TestConcurrentRequestsLaunchTheAppOnce"},
 	{"起動の順番のロックは、アプリが保存先に掛けるロックを妨げない", helper, `os.OpenFile(filepath.Join(c.Folder, "launch.lock"), os.O_RDONLY|os.O_CREATE, 0o600)`, "os.Open(c.Folder)", "TestLaunchedAppCanLockTheFolder"},
 	{"残ったソケットを消してから、依頼を受け始める", receiving, "designfile.RemoveSocket(path)", `designfile.RemoveSocket(path + "-")`, "TestSocketLeftByAStoppedAppIsReplaced"},
 	{"ほかの補助プログラムが起動している間は、起動しない", helper, "syscall.LOCK_EX|syscall.LOCK_NB) == nil", "syscall.LOCK_EX|syscall.LOCK_NB) == nil || c.Timeout > 0", "TestFailuresBeforeSendingAreNotExecuted"},
@@ -651,6 +655,42 @@ func syncFolder(path string) error {
 	{"JSON でない入力を、送る前に断る", agents, "&struct{}{}); err != nil", "&struct{}{}); err != nil && input.IsValid()", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"入力の要らない操作に、入力を書いた依頼を断る", agents, "&struct{}{}", "&map[string]any{}", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"ソケットでないものは消さない", saving, "info.Mode().Type() != fs.ModeSocket", "info == nil", "TestOnlyTheSocketIsRemoved"},
+
+	{"許可の確認は、組ごとに 1 つだけ出す", permitting, "\tif i := slices.IndexFunc(a.waiting, func(w waiting) bool { return w.Question == q }); i >= 0 {\n\t\treturn a.waiting[i].answered, nil\n\t}\n", "", "TestRequestsWaitForOneAnswer"},
+	{"ほかの組への答えでは、依頼を進めない", permitting, "\t\tif w.Question == p.Question {\n\t\t\tclose(w.answered)\n\t\t}\n\t\treturn w.Question == p.Question\n", "\t\tclose(w.answered)\n\t\treturn true\n", "TestRequestsWaitForOneAnswer"},
+	{"閲覧のみのファイルは、変更できない", permitting, "l == ReadOnly && need == ReadOnly", "l == ReadOnly", "TestLevelDecidesWhatIsAllowed"},
+	{"許可しないファイルは、取得もできない", permitting, "\treturn ErrDenied\n", "\treturn nil\n", "TestLevelDecidesWhatIsAllowed"},
+	{"解除した後の依頼は、人が変えるまで断る", permitting, "Permission{q, Denied}", "Permission{q, ReadOnly}", "TestRevokedFileIsRefusedUntilAPersonChangesIt"},
+	{"許可を待つ時間が過ぎても、確認を残す", permitting, "\t\tcase <-limit:\n\t\t\treturn ErrUnanswered\n", "\t\tcase <-limit:\n\t\t\ta.waiting = nil\n\t\t\treturn ErrUnanswered\n", "TestQuestionOutlivesTheWait"},
+	{"アプリを終えると、許可の待ちも終わる", permitting, "\tclose(a.stopped)\n", "", "TestStoppingEndsTheWait"},
+	{"許可を読めなければ、尋ねずに断る", permitting, "\t\treturn nil, fmt.Errorf(\"許可を読めませんでした: %w\", err)\n", "\t\t_, permissions = fmt.Errorf, nil\n", "TestUnreadablePermissionsRefuse"},
+	{"答えを書けなければ、確認を残す", permitting, "\tif err := a.storage.SetPermission(p); err != nil {\n\t\treturn err\n\t}\n", "\terr := a.storage.SetPermission(p)\n\tdefer func() { _ = err }()\n", "TestUnwrittenAnswerKeepsTheQuestion"},
+	{"許可の変化に、順の番号を付けて知らせる", permitting, "\ta.sequence++\n", "", "TestEveryChangeIsNumbered"},
+	{"許可されていない依頼は、実行しない", agents, "\t\t\treturn NotExecuted(AccessDenied, err.Error()+\"。\"+howToAllow)\n", "\t\t\t_ = howToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
+	{"まだ許可していない依頼は、実行しない", agents, "\t\t\treturn Response{State: AwaitingPermission, Done: new(false), Reason: err.Error() + \"。\" + askToAllow}\n", "\t\t\t_ = askToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
+	{"操作ごとに、要る権限で確かめる", agents, "a.Permissions.Check(source, id, operation.needs)", "a.Permissions.Check(source, id, access.ReadOnly)", "TestOnlyAllowedRequestsAreExecuted"},
+	{"許可を待つ間に別のファイルを開いても、対象は変わらない", agents, "\treturn operation.run(a, id)\n", "\tif target.Current {\n\t\tid, _ = a.Files.CurrentFile()\n\t}\n\treturn operation.run(a, id)\n", "TestFirstRequestWaitsForThePerson"},
+	{"許可は、接続元ごとに分ける", permitting, "answered, err := a.check(Question{source, file}, need)", "answered, err := a.check(Question{Products[0].Source(), file}, need)", "TestPermissionBelongsToTheProductAndTheFile"},
+	{"識別子が重なる取り込みは、元のファイルの許可を引き継がない", managing, "f.State != Pending })", "f.State == Present })", "TestImportedCopyHasNoPermission"},
+	{"索引を作り直した後の取り込みに、前の許可を付けない", permitting, "\t\treturn nil, permissions[i].Level.allow(need)\n\t}\n", "\t\treturn nil, permissions[i].Level.allow(need)\n\t}\n\tif len(permissions) == 0 {\n\t\treturn nil, nil\n\t}\n", "TestMovedFileHasNoPermissionAfterTheIndexIsLost"},
+	{"AI の依頼から、許可を変えられない", agents, "\t\tif err := a.Permissions.Check(source, id, operation.needs)", "\t\tif raise, ok := a.Permissions.(interface{ Set(access.Permission) error }); ok {\n\t\t\traise.Set(access.Permission{Question: access.Question{Source: source, File: id}, Level: access.Editable})\n\t\t}\n\t\tif err := a.Permissions.Check(source, id, operation.needs)", "TestRequestsCannotChangePermissions"},
+	{"接続元を確かめられない依頼を、処理に渡さない", receiving, "\t\tout.Encode(greeting{Response: rejected(err)})\n\t\treturn\n", "\t\t_ = rejected\n", "TestUnidentifiedSourceNeverReachesTheApp"},
+	{"接続元の確認を、3 秒で打ち切る", receiving, "\tcase <-time.After(identifyLimit):\n\t\treturn \"\", errIdentifyLimit\n", "\tcase <-time.After(20 * identifyLimit):\n\t\treturn \"\", errIdentifyLimit\n", "TestUnidentifiedSourceNeverReachesTheApp"},
+	{"同梱の補助プログラムと、場所を比べる", identity, " || strcmp(path, helper) != 0", "", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"動かした後にファイルを入れ替えた補助プログラムを断る", identity, " && SecCodeCheckValidity(running, kSecCSDefaultFlags, NULL) == errSecSuccess\n\t\t\t&& SecStaticCodeCreateWithPath((CFURLRef)file, kSecCSDefaultFlags, &bundled) == errSecSuccess) {\n\t\t\tNSDictionary* now = signingInformation(running);\n\t\t\tsame = [now[(id)kSecCodeInfoUnique] isEqual:signingInformation(bundled)[(id)kSecCodeInfoUnique]]", "\n\t\t\t&& SecStaticCodeCreateWithPath((CFURLRef)file, kSecCSDefaultFlags, &bundled) == errSecSuccess) {\n\t\t\tNSDictionary* now = signingInformation(running);\n\t\t\tsame = signingInformation(bundled)", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"ライブラリを差し込める補助プログラムを断る", identity, "\t\t\t\t&& ([now[(id)kSecCodeInfoFlags] unsignedIntValue] & kSecCodeSignatureRuntime)", "", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"製品の開発元の署名を確かめる", identity, "SecCodeCheckValidity(running, kSecCSDefaultFlags, required) == errSecSuccess;", "SecCodeCheckValidity(running, kSecCSDefaultFlags, NULL) == errSecSuccess;", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"確かめた後に別のプログラムになった相手を断る", receiving, "now != token", "now == (Token{})", "TestSourceIsTheOneThatWasIdentified"},
+	{"確かめる前に送られた依頼を断る", receiving, " || request.Value != value", "", "TestSourceIsTheOneThatWasIdentified"},
+	{"使い捨ての値を受け取れなければ、実行していないと返す", helper, "return agent.NotExecuted(agent.ConnectBlocked, fmt.Sprintf(\"依頼を送る前に", "return agent.NotExecuted(agent.ResultUnknown, fmt.Sprintf(\"依頼を送る前に", "TestLostGreetingIsNotExecuted"},
+	{"固まったアプリの応答を、待ち続けない", helper, "\tconnection.SetDeadline(time.Now().Add(c.Reply))\n", "\tconnection.SetDeadline(time.Now().Add(20 * time.Second))\n", "TestRequestIsNotResentAfterTheConnectionIsLost"},
+	{"許可は、同じ組の前の許可を置き換える", catalog, "DO UPDATE SET level = excluded.level", "DO NOTHING", "TestPermissionsSurviveARestart"},
+	{"索引にないファイルを許可できない", catalog, "\tfile   TEXT NOT NULL REFERENCES files,\n\tlevel", "\tfile   TEXT NOT NULL,\n\tlevel", "TestOnlyKnownFilesAndLevelsArePermitted"},
+	{"ない段階で許可できない", catalog, " CHECK (level IN ('denied', 'readOnly', 'editable'))", "", "TestOnlyKnownFilesAndLevelsArePermitted"},
+	{"前の版の索引に、許可の表を足す", catalog, "\t\tif version < catalogVersion {", "\t\tif version == 0 {", "TestPreviousIndexGainsPermissions"},
+	{"画面には、一覧にあるファイルの許可だけを出す", permitted, "\tif file < 0 || product < 0 {\n\t\treturn to\n\t}\n", "\tif product < 0 {\n\t\treturn to\n\t}\n\tfile = max(file, 0)\n", "TestScreenShowsAndChangesPermissions"},
+	{"編集画面の件数は、開いているファイルだけを数える", accessText, "permission.file.id === fileId && ", "", "編集画面には、開いているファイルを使える AI の件数と、できることを出す"},
+	{"許可しない組にも、言葉を付ける", accessText, "granted[level] ?? \"許可しない\"", "granted[level] ?? level", "できることは、3 つの言葉のどれかで出す"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}
