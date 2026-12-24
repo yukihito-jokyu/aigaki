@@ -468,15 +468,15 @@ func syncFolder(path string) error {
 	{"右のハンドルで、幅を負にしない", gestures, "Math.max(0, width + dx)", "width + dx", "大きさは 0 で止まり、裏返らない"},
 	{"左のハンドルで、幅を負にしない", gestures, "Math.min(dx, width)", "dx", "大きさは 0 で止まり、裏返らない"},
 	{"ハンドルを押せる範囲を、画面の上の長さで決める", gestures, "(corner.includes(\"w\") ? x : x + width)) * zoom", "(corner.includes(\"w\") ? x : x + width))", "ハンドルを押せる範囲は、倍率によらず画面の上で同じになる。要素の外側でも押せる"},
-	{"小さい要素の内側を押したら、大きさを変えない", gestures, "(outline[side] * zoom) / 2 - HANDLE_REACH", "HANDLE_REACH", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
+	{"小さい要素の内側を押したら、大きさを変えない", gestures, "(outline[side] * zoom) / 2 - HANDLE_REACH", "HANDLE_REACH", "画面の上で幅か高さが 12 以下の要素は、選んだ要素とどう重なっても、内側のどこを押しても動く"},
 	{"要素が小さいかどうかを、画面の上の長さで決める", gestures, "(outline[side] * zoom) / 2 - HANDLE_REACH", "outline[side] / 2 - HANDLE_REACH", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
 	{"普通の大きさの要素は、角の内側からも大きさを変えられる", gestures, "(outline[side] * zoom) / 2 - HANDLE_REACH", "0", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
-	{"最初の角ではなく、一番近い角の大きさを変える", gestures, "\n    .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy))", "", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
+	{"最初の角ではなく、一番近い角の大きさを変える", gestures, "\n    .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy))", "", "要素が並ぶか重なっていても、小さい要素の内側でなければ、一番近い角で大きさを変える"},
 	{"幅が 0 の要素を、左へも右へも広げられる", gestures, "width === 0 ? dx < 0 : corner.includes(\"w\")", "corner.includes(\"w\")", "大きさが 0 の要素は、どの側から押しても、引いた向きへ広げられる"},
 	{"高さが 0 の要素を、上へも下へも広げられる", gestures, "height === 0 ? dy < 0 : corner.includes(\"n\")", "corner.includes(\"n\")", "大きさが 0 の要素は、どの側から押しても、引いた向きへ広げられる"},
-	{"隣の要素のハンドルが届いても、押した要素を動かす", gestures, ".filter(({ dx, dy }) => dx < reachX && dy < reachY)", ".filter(({ id, dx, dy }) => (under.has(id) ? dx < reachX && dy < reachY : Math.max(dx, dy) < HANDLE_REACH))", "小さい要素を並べて選んでも、内側を押すとまとめて動き、間を押すと近いほうの大きさが変わる"},
-	{"中の要素に覆われた小さいフレームの大きさを、内側から変えない", gestures, "({ id }) => under.has(id)", "({ id }) => id === elementAt(pieces, at)", "小さい要素を並べて選んでも、内側を押すとまとめて動き、間を押すと近いほうの大きさが変わる"},
-	{"選んでいない小さい要素を押したら、近くの要素の大きさを変えない", gestures, ", ...touched.slice(-1)]", "]", "選んでいない小さい要素を押すと、近くの選んだ要素のハンドルが届いても、押した要素を選んで動かす"},
+	{"隣の要素のハンドルが届いても、押した要素を動かす", gestures, ".filter(({ dx, dy }) => dx < reachX && dy < reachY)", ".filter(({ id, dx, dy }) => (under.has(id) ? dx < reachX && dy < reachY : Math.max(dx, dy) < HANDLE_REACH))", "画面の上で幅か高さが 12 以下の要素は、選んだ要素とどう重なっても、内側のどこを押しても動く"},
+	{"中の要素に覆われた小さいフレームの大きさを、内側から変えない", gestures, "({ id }) => under.has(id)", "({ id }) => id === elementAt(pieces, at)", "画面の上で幅か高さが 12 以下の要素は、選んだ要素とどう重なっても、内側のどこを押しても動く"},
+	{"選んでいない小さい要素を押したら、近くの要素の大きさを変えない", gestures, ", ...touched.slice(-1)]", "]", "画面の上で幅か高さが 12 以下の要素は、選んだ要素とどう重なっても、内側のどこを押しても動く"},
 	{"選べなくなった要素を、移動の対象にしない", gestures, "targetsOf(document, pieces, press.ids)", "press.ids", "動かすときも、選べなくなった要素と、祖先も選んでいる要素は送らない"},
 	{"続けて操作しても、前の操作の仮の値を消さない", gestures, "{ ...below[id], ...rect }", "rect", "確定を待つ間に続けて操作しても、前の操作の仮の値を残す"},
 	{"ハンドルを押しただけでは、大きさを変えない", gestures, "  if (!press.moved) return {};\n", "", "ハンドルを押しただけなら、大きさを変えない"},
@@ -899,15 +899,10 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 			if !found {
 				t.Fatalf("試験「%s」が見つからない。直し方: 名前を変えたなら internal/breakages_test.go の行も変える。試験を消したなら、「%s」を確かめる別の試験を指す", b.test, b.behavior)
 			}
-			broken := b.apply(t)
-			var output string
-			var detected *regexp.Regexp
+			output := b.run(t, path)
+			detected := regexp.MustCompile(`(?m)^\s*--- FAIL: ` + regexp.QuoteMeta(b.test) + ` `)
 			if strings.HasSuffix(path, ".ts") {
-				output = runBrokenNode(t, path, b.file, broken)
 				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(toTAP.Replace(b.test)) + `$`)
-			} else {
-				output = runGo(t, path, b, broken)
-				detected = regexp.MustCompile(`(?m)^\s*--- FAIL: ` + b.test + ` `)
 			}
 			if detected.MatchString(output) {
 				return
@@ -921,7 +916,7 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 	}
 }
 
-func TestPastSaveMistakesExplainTheFix(t *testing.T) {
+func TestPastMistakesExplainTheFix(t *testing.T) {
 	tests := findTests(t)
 	for behavior, fix := range map[string]string{
 		"本体に入っている版を、最後に成功した保存から決めない":         "直し方: 本体に入っている版を、最後に成功した保存から決めない。",
@@ -929,6 +924,8 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 		"閉じる前の番号の変更は、開き直した後に通らない":            "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"保存せずに終了を選ぶ前の番号の変更は、開き直した後に通らない":     "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"別名で保存する前の番号の変更は、元のファイルを開き直した後に通らない": "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
+		"小さい要素の内側を押したら、大きさを変えない":             "直し方: frontend/editor/tools/gestures.ts の handleAt で、押した所で一番手前の要素と、押した所にある選んだ要素の、幅と高さのまん中の 12 ポイントを、ハンドルの範囲から除く。",
+		"選んでいない小さい要素を押したら、近くの要素の大きさを変えない":    "直し方: frontend/editor/tools/gestures.ts の handleAt で、押した所で一番手前の要素と、押した所にある選んだ要素の、幅と高さのまん中の 12 ポイントを、ハンドルの範囲から除く。",
 	} {
 		t.Run(behavior, func(t *testing.T) {
 			t.Parallel()
@@ -937,7 +934,7 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 				t.Fatalf("breakages に「%s」がない。直し方: 行の説明を変えたなら、この試験も変える", behavior)
 			}
 			b := breakages[i]
-			if output := runGo(t, tests[b.test], b, b.apply(t)); !strings.Contains(output, fix) {
+			if output := b.run(t, tests[toTAP.Replace(b.test)]); !strings.Contains(output, fix) {
 				t.Errorf("「%s」を壊したときの出力に「%s」がない。直し方: %s が失敗したら、この文を出す\n%s", behavior, fix, b.test, output)
 			}
 		})
@@ -960,6 +957,14 @@ func (b breakage) apply(t *testing.T) string {
 		t.Fatalf("「%s」を壊す場所が、%s に %d か所ある。直し方: internal/breakages_test.go の行の from を、いまのコードの、この動きを決めている 1 か所に合わせる。動きそのものをなくしたときだけ、設計書と一緒にこの行を消す\n%s", b.behavior, b.file, count, b.from)
 	}
 	return strings.Replace(string(source), b.from, b.to, 1)
+}
+
+func (b breakage) run(t *testing.T, path string) string {
+	t.Helper()
+	if strings.HasSuffix(path, ".ts") {
+		return runBrokenNode(t, path, b.file, b.apply(t))
+	}
+	return runGo(t, path, b, b.apply(t))
 }
 
 func runGo(t *testing.T, path string, b breakage, broken string) string {
