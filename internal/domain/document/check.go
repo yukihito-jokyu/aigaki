@@ -37,7 +37,10 @@ func (c *checker) pageOrder() error {
 	}
 	seen := map[PageID]bool{}
 	for _, id := range c.settings.PageOrder {
-		if id == "" || c.pages[id] == nil || seen[id] {
+		if id == "" {
+			return fmt.Errorf("ページの識別子: %w", ErrValue)
+		}
+		if c.pages[id] == nil || seen[id] {
 			return fmt.Errorf("ページの順番 %q: %w", id, ErrStructure)
 		}
 		seen[id] = true

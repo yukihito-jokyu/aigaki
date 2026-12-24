@@ -259,7 +259,7 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 		"ページの順番の空の識別子": {func(c *document.Contents) {
 			c.Pages[""] = document.Page{}
 			c.Settings.PageOrder = append(c.Settings.PageOrder, "")
-		}, document.ErrStructure},
+		}, document.ErrValue},
 		"ページの順番のないページ":  {func(c *document.Contents) { c.Settings.PageOrder[1] = "missing" }, document.ErrStructure},
 		"重複したページの順番":    {func(c *document.Contents) { c.Settings.PageOrder = append(c.Settings.PageOrder, "page1") }, document.ErrStructure},
 		"ページからたどれない循環":  {func(c *document.Contents) { c.Pages["page1"] = document.Page{}; children(c, "card", "list") }, document.ErrStructure},

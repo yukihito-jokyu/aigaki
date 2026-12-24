@@ -121,7 +121,7 @@ func TestInvalidPageOperationsAreRefused(t *testing.T) {
 	}{
 		"使用中の識別子での追加":              {sample(), nil, document.CreatePage{ID: "page2"}, document.ErrDuplicateID},
 		"使用中の識別子での複製":              {sample(), nil, document.DuplicatePage{ID: "page1", As: "page2"}, document.ErrDuplicateID},
-		"空の識別子での追加":                {sample(), nil, document.CreatePage{}, document.ErrStructure},
+		"空の識別子での追加":                {sample(), nil, document.CreatePage{}, document.ErrValue},
 		"ないページの名前の変更":              {sample(), nil, document.RenamePage{ID: "missing"}, document.ErrNotFound},
 		"ないページの移動":                 {sample(), nil, document.MovePage{ID: "missing"}, document.ErrNotFound},
 		"ないページの複製":                 {sample(), nil, document.DuplicatePage{ID: "missing", As: "new"}, document.ErrNotFound},
