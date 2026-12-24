@@ -1,13 +1,16 @@
+import type { Contents } from "../../render/document.ts";
 import { around, type Rect } from "../../render/scene.ts";
 import { boxesOf, outermost, type Piece } from "./selection.ts";
 
 const LENGTHS = { x: "width", y: "height" } as const;
-type Axis = keyof typeof LENGTHS;
+export type Axis = keyof typeof LENGTHS;
 
 type Stop = { by: number; at: number; center: boolean; box: Rect };
 export type Stops = { moving: Rect; x: Stop[]; y: Stop[] };
 export type Guide = Rect & { center: boolean };
 export type Snapped = { dx: number; dy: number; guides: Guide[] };
+
+export type Arrangement = { axis: Axis; to: "start" | "center" | "end" | "even" };
 
 const SNAP_REACH = 4;
 
@@ -64,4 +67,36 @@ export function snap(stops: Stops, dx: number, dy: number, zoom: number): Snappe
     return [...lines.values()];
   });
   return { dx: by.x, dy: by.y, guides };
+}
+
+type Box = Rect & { id: string };
+
+const SHARES = { start: 0, center: 0.5, end: 1 };
+
+function spread(boxes: Box[], axis: Axis) {
+  const length = LENGTHS[axis];
+  const end = (box: Box) => box[axis] + box[length];
+  const [first, ...rest] = [...boxes].sort((a, b) => a[axis] - b[axis]);
+  const last = rest.reduce((far, box) => (end(box) > end(far) ? box : far));
+  const between = rest.filter((box) => box !== last);
+  const gap = (last[axis] - end(first!) - between.reduce((sum, box) => sum + box[length], 0)) / (between.length + 1);
+  let next = end(first!) + gap;
+  return between.map((box) => {
+    const by = next - box[axis];
+    next += box[length] + gap;
+    return { id: box.id, by };
+  });
+}
+
+export function arranged(document: Contents, pieces: Piece[], selected: string[], { axis, to }: Arrangement): { [id: string]: Partial<Rect> } {
+  const known = boxesOf(pieces);
+  const boxes = outermost(pieces, selected).map((id) => ({ ...known.get(id)!, id }));
+  if (boxes.length < 2) return {};
+  const whole = around(boxes)!;
+  const length = LENGTHS[axis];
+  const moves =
+    to === "even"
+      ? spread(boxes, axis)
+      : boxes.map((box) => ({ id: box.id, by: whole[axis] - box[axis] + (whole[length] - box[length]) * SHARES[to] }));
+  return Object.fromEntries(moves.map(({ id, by }) => [id, { [axis]: tidy(document.elements![id]![axis] + by) }]));
 }

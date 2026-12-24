@@ -8,6 +8,8 @@ export const whenUnchanged = (send: (revision: number) => Promise<number>, act: 
   return next;
 };
 
+export const onLatest = <T>(load: () => Promise<T>, send: (now: T) => Promise<number>) => async () => send(await load());
+
 export function editing(report: (state: DraftState) => Promise<void>) {
   let revision = 0;
   let displayed = 0;
