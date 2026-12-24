@@ -65,7 +65,7 @@ sequenceDiagram
 | 8、10 から 14 | `internal/infrastructure/wails/app.go` |
 | 7 の表示、知らせる失敗の選び方、理由と日時の書き方、「保存せずに終了」を出す条件 | `frontend/sync/saves.ts` |
 | 16、17 の順番 | `frontend/sync/documents.ts` |
-| 取り消しとやり直しを、入力欄とファイルのどちらに行うか | `frontend/sync/commands.ts` |
+| 取り消しとやり直しを、入力欄とファイルのどちらに行うか。入力欄で、いまの欄だけを戻す処理 | `frontend/sync/commands.ts` |
 | 7、9、15、16 の画面 | `frontend/App.tsx`、`frontend/files/SaveDialogs.tsx`、`frontend/editor/EditorScreen.tsx` |
 
 ファイル名の横の表示は、次のように変わる。
