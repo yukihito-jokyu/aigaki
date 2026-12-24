@@ -24,6 +24,11 @@ type RenameFile struct {
 	Name string
 }
 
+type AddAsset struct {
+	ID    AssetID
+	Asset Asset
+}
+
 type CreateElement struct {
 	ID         ElementID
 	Parent     Parent
@@ -55,6 +60,16 @@ func (op RenameFile) apply(d *draft) error {
 	settings := *d.settings
 	settings.Name = op.Name
 	d.settings = &settings
+	return nil
+}
+
+func (op AddAsset) apply(d *draft) error {
+	if row := d.assets[op.ID]; row != nil && *row != op.Asset {
+		return ErrDuplicateID
+	}
+	if d.assets[op.ID] == nil {
+		d.assets[op.ID] = &op.Asset
+	}
 	return nil
 }
 

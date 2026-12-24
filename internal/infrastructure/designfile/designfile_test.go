@@ -104,6 +104,30 @@ func TestRandomDocumentsSurviveSaving(t *testing.T) {
 	}
 }
 
+func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
+	contents, originals := sample()
+	photo := contents.Elements["photo1"]
+	photo.Content = document.Image{Asset: "png"}
+	contents.Elements["photo1"] = photo
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 3), originals)
+	entries := unpack(t, path)
+	for _, e := range entries {
+		if strings.Contains(string(e.content), `"file":`) {
+			t.Errorf("%s に、版 1 にない項目がある", e.header.Name)
+		}
+	}
+	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(entries))
+	holds(t, path, snapshot(t, contents, 3), originals)
+
+	edited, _ := sample()
+	write(t, path, snapshot(t, edited, 4), originals)
+	holds(t, path, snapshot(t, edited, 4), originals)
+	if manifest := unpack(t, path)[0]; !strings.Contains(string(manifest.content), `"formatVersion":2`) {
+		t.Errorf("保存し直した manifest.json = %s, want 版 2", manifest.content)
+	}
+}
+
 func TestOnlyChangedFilesAreRewritten(t *testing.T) {
 	contents, originals := sample()
 	path := filepath.Join(t.TempDir(), "file.aigaki")
@@ -211,14 +235,14 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 		page1 = "pages/page1.json"
 		page2 = "pages/page2.json"
 	)
-	newer := replaceIn("manifest.json", `"formatVersion":1`, `"formatVersion":2,"後の版の項目":{}`)
+	newer := replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":3,"後の版の項目":{}`)
 	for _, c := range []struct {
 		name   string
 		damage func([]entry) []entry
 		reason string
 	}{
 		{"新しい版", func(e []entry) []entry { return with("後の版のファイル", nil)(newer(e)) }, designfile.ErrVersion.Error()},
-		{"版がない", replaceIn("manifest.json", `"formatVersion":1,`, ``), designfile.ErrVersion.Error()},
+		{"版がない", replaceIn("manifest.json", `"formatVersion":2,`, ``), designfile.ErrVersion.Error()},
 		{"負の番号", replaceIn("manifest.json", `"revision":7`, `"revision":-1`), session.ErrRevision.Error()},
 		{"int の上限の番号", replaceIn("manifest.json", `"revision":7`, fmt.Sprintf(`"revision":%d`, math.MaxInt)), session.ErrRevision.Error()},
 		{"int の上限の 1 つ前の番号", replaceIn("manifest.json", `"revision":7`, fmt.Sprintf(`"revision":%d`, math.MaxInt-1)), session.ErrRevision.Error()},

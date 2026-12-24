@@ -52,7 +52,13 @@ type Text struct {
 	FontSize Value[float64]    `json:"fontSize"`
 }
 
-type Image struct{}
+type Image struct {
+	Asset  document.AssetID `json:"asset"`
+	Type   string           `json:"type"`
+	File   string           `json:"file"`
+	Width  int              `json:"width"`
+	Height int              `json:"height"`
+}
 
 type Instance struct {
 	Component document.ComponentID         `json:"component"`
@@ -98,7 +104,7 @@ func contents(doc document.Document) Contents {
 		to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})
 	}
 	for id, row := range from.Elements {
-		to.Elements[id] = element(row)
+		to.Elements[id] = element(row, from.Assets)
 	}
 	for id, component := range from.Components {
 		for _, variant := range component.Variants {
@@ -114,7 +120,7 @@ func contents(doc document.Document) Contents {
 	return to
 }
 
-func element(row document.Element) Element {
+func element(row document.Element, assets map[document.AssetID]document.Asset) Element {
 	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, Hidden: row.Hidden, Locked: row.Locked, Children: row.Children}
 	switch content := row.Content.(type) {
 	case document.Frame:
@@ -124,7 +130,8 @@ func element(row document.Element) Element {
 	case document.Text:
 		to.Text = &Text{content.Text, content.Role, color(content.Color), number(content.FontSize)}
 	case document.Image:
-		to.Image = &Image{}
+		asset := assets[content.Asset]
+		to.Image = &Image{content.Asset, string(asset.Type), content.File, asset.Width, asset.Height}
 	case document.Instance:
 		to.Instance = &Instance{content.Component, content.Choice, content.Texts}
 	}

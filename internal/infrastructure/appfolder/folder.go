@@ -133,13 +133,11 @@ func (f *Folder) Load(id document.FileID) (session.Snapshot, error) {
 	return version, err
 }
 
-func (f *Folder) Images(from document.Document) workspace.Images {
-	return func(id document.AssetID) (io.ReadCloser, error) {
-		content, err := readBody(f, from.ID(), func(body *designfile.Opened) ([]byte, error) {
-			return designfile.ReadImage(body, id, from.Contents().Assets[id].Type)
-		})
-		return io.NopCloser(bytes.NewReader(content)), err
-	}
+func (f *Folder) Image(from document.FileID, id document.AssetID, kind document.AssetType) (io.ReadCloser, error) {
+	content, err := readBody(f, from, func(body *designfile.Opened) ([]byte, error) {
+		return designfile.ReadImage(body, id, kind)
+	})
+	return io.NopCloser(bytes.NewReader(content)), err
 }
 
 func (f *Folder) Save(version session.Snapshot, images workspace.Images) (workspace.Body, error) {

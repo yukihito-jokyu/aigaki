@@ -3,6 +3,7 @@ package document
 import (
 	"crypto/rand"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 )
@@ -87,6 +88,7 @@ type Text struct {
 
 type Image struct {
 	Asset AssetID
+	File  string
 }
 
 type Instance struct {
@@ -190,6 +192,16 @@ func (d Document) Contents() Contents {
 		Numbers:    values(d.tables.numbers),
 		Assets:     values(d.tables.assets),
 	}
+}
+
+func (c *Contents) DropUnusedAssets() {
+	used := map[AssetID]bool{}
+	for _, row := range c.Elements {
+		if image, ok := row.Content.(Image); ok {
+			used[image.Asset] = true
+		}
+	}
+	maps.DeleteFunc(c.Assets, func(id AssetID, _ Asset) bool { return !used[id] })
 }
 
 func rows[K comparable, V any](values map[K]V) map[K]*V {

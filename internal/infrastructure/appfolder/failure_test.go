@@ -104,11 +104,14 @@ func (f *faulty) Load(id document.FileID) (version session.Snapshot, err error) 
 	return version, err
 }
 
-func (f *faulty) Images(from document.Document) workspace.Images {
-	return func(id document.AssetID) (image io.ReadCloser, err error) {
-		err = f.try("Images", func() error { image, err = f.Folder.Images(from)(id); return err })
-		return image, err
-	}
+func (f *faulty) Image(from document.FileID, id document.AssetID, kind document.AssetType) (image io.ReadCloser, err error) {
+	err = f.try("Image", func() error { image, err = f.Folder.Image(from, id, kind); return err })
+	return image, err
+}
+
+func (f *faulty) LoadImage(path string) (asset document.Asset, content []byte, err error) {
+	err = f.try("LoadImage", func() error { asset, content, err = f.Folder.LoadImage(path); return err })
+	return asset, content, err
 }
 
 func (f *faulty) Save(version session.Snapshot, images workspace.Images) (body workspace.Body, err error) {
@@ -132,6 +135,7 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	must[document.FileID](t)(prepared.Import(outside(t, outsideID), signup))
 	check(t, prepared.storage.Close())
 	source := outside(t, "IMPORTEDAAAAAAAAAAAAAAAAAA")
+	photo := imageFile(t, "写真.png", pngOf(3, 2))
 
 	operations := map[string]func(a app) error{
 		"List":          func(a app) error { _, err := a.List(); return err },
@@ -153,6 +157,8 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 			return err
 		},
 		"CurrentFile": func(a app) error { _, err := a.CurrentFile(); return err },
+		"TakeImage":   func(a app) error { _, _, err := a.TakeImage(outsideID, photo); return err },
+		"Image":       func(a app) error { _, err := a.Image(outsideID, "photo", document.PNG); return err },
 	}
 	situations := map[string]func(a app) (during func()){
 		"開いていない": func(app) func() { return nil },

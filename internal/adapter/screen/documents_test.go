@@ -109,7 +109,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		Elements: map[document.ElementID]document.Element{
 			"group":  {Attributes: document.Attributes{Name: "まとまり", X: 1, Y: -2, Width: 3, Height: 4, Hidden: true, Locked: true, Content: document.Group{}}, Children: []document.ElementID{"shape", "photo"}},
 			"shape":  {Attributes: document.Attributes{Content: document.Rectangle{Fill: &accent, CornerRadius: document.FromVariable[float64]("radius")}}},
-			"photo":  {Attributes: document.Attributes{Content: document.Image{Asset: "asset"}}},
+			"photo":  {Attributes: document.Attributes{Content: document.Image{Asset: "asset", File: "写真.png"}}},
 			"placed": {Attributes: document.Attributes{Content: document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"label": "保存"}}}},
 			"root":   {Attributes: document.Attributes{Content: document.Frame{Mode: document.Dark, Fill: &accent}}, Children: []document.ElementID{"label"}},
 			"label":  {Attributes: document.Attributes{Content: document.Text{Text: "文字", Role: "label", Color: document.Direct(document.Color{R: 1, G: 2, B: 3, A: 4}), FontSize: document.Direct(16.0)}}},
@@ -120,7 +120,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		}},
 		Colors:  map[document.VariableID]document.Variable[document.Color]{"accent": {Light: document.Color{R: 5}, Dark: document.Color{A: 6}}},
 		Numbers: map[document.VariableID]document.Variable[float64]{"radius": {Light: 7, Dark: 8}},
-		Assets:  map[document.AssetID]document.Asset{"asset": {Type: document.PNG, Width: 1, Height: 1}},
+		Assets:  map[document.AssetID]document.Asset{"asset": {Type: document.JPEG, Width: 5, Height: 6}},
 	}, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	elements := map[document.ElementID]string{
 		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"locked":true,"children":["shape","photo"]}`,
 		"shape":  `{` + plain + `"rectangle":{"fill":{"variable":"accent"},"cornerRadius":{"variable":"radius"}}}`,
-		"photo":  `{` + plain + `"image":{}}`,
+		"photo":  `{` + plain + `"image":{"asset":"asset","type":"jpeg","file":"写真.png","width":5,"height":6}}`,
 		"placed": `{` + plain + `"instance":{"component":"button","choice":["通常"],"texts":{"label":"保存"}}}`,
 		"root":   `{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":["label"],"frame":{"mode":"dark","fill":{"variable":"accent"}}}`,
 		"label":  `{` + plain + `"text":{"text":"文字","role":"label","color":{"direct":{"r":1,"g":2,"b":3,"a":4}},"fontSize":{"direct":16}}}`,

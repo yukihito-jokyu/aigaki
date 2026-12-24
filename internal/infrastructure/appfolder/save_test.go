@@ -360,7 +360,7 @@ func TestFailedSaveKeepsTheBodyAndCanBeSavedAs(t *testing.T) {
 			func(path string) error { return os.Chmod(path, 0o600) }},
 		{"本体の manifest.json が壊れている", false,
 			func(path string) error {
-				return replaceIn(path, `"formatVersion":1`, `"formatVersion":x`)
+				return replaceIn(path, `"formatVersion":2`, `"formatVersion":x`)
 			}, nil},
 		{"本体が別のファイルになっている", false, func(path string) error {
 			other := design("OTHERAAAAAAAAAAAAAAAAAAAAA", "別のファイル")
@@ -418,6 +418,7 @@ func TestFailedSaveKeepsTheBodyAndCanBeSavedAs(t *testing.T) {
 			check(t, a.CloseFile(copied))
 			if failure.undo != nil {
 				check(t, failure.undo(a.body(id)))
+				contents.DropUnusedAssets()
 				if reopened := must[session.Snapshot](t)(a.OpenFile(id)); !reflect.DeepEqual(reopened.Document.Contents(), contents) {
 					t.Errorf("別名で保存した後に、元のファイルを開き直した内容 = %+v, want %+v", reopened.Document.Contents(), contents)
 				}
@@ -608,11 +609,12 @@ func TestUndoAndRedoAreSavedAfterEveryFailure(t *testing.T) {
 					now, want = must[session.Snapshot](t)(a.session.Redo(id, now.Revision)), after
 				}
 				check(t, a.CloseFile(id))
+				holds(t, body, want)
 				reopened := must[session.Snapshot](t)(a.OpenFile(id))
+				want.DropUnusedAssets()
 				if !reflect.DeepEqual(reopened.Document.Contents(), want) {
 					t.Errorf("開き直した内容が違う\n got %+v\nwant %+v", reopened.Document.Contents(), want)
 				}
-				holds(t, body, want)
 			})
 		}
 	}
