@@ -303,7 +303,7 @@ func TestLeavingWaitsForTheSave(t *testing.T) {
 func TestQuittingWaitsForOtherWrites(t *testing.T) {
 	a := startSaving(t, t.TempDir())
 	a.imported(t, outsideID)
-	if !a.canQuit() {
+	if !a.canQuit(5 * time.Second) {
 		t.Error("保存済みなのに、終了できないと答えた")
 	}
 	a.writing.intercept(func(session.Snapshot) error {
@@ -392,7 +392,7 @@ func TestFailedSaveKeepsTheBodyAndCanBeSavedAs(t *testing.T) {
 			if first.Alert == 0 || first.Revision != edited.Revision || first.Saved != 0 {
 				t.Errorf("失敗した後の状態 = %+v", first)
 			}
-			if a.AllSaved() || a.SaveAll() {
+			if a.canQuit(300*time.Millisecond) || a.SaveAll() {
 				t.Error("保存に失敗したまま終了できる")
 			}
 			if err := a.CloseFile(id); err == nil {
