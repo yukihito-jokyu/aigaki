@@ -48,6 +48,7 @@ const (
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
 	singleRead = "internal/single_read_test.go"
+	strictRead = "internal/strict_input_test.go"
 	pointing   = "internal/usecase/workspace/target.go"
 	agents     = "internal/adapter/agent/agent.go"
 	helper     = "internal/infrastructure/agentsocket/client.go"
@@ -376,6 +377,12 @@ var breakages = []breakage{
 	{"開かなくなった関数を、開いてよい関数に残さない", singleRead, "times[function] == 0", "times[function] < 0", "TestSplitReadsAreFound"},
 	{"分けて読むのを止めたら、直し方を伝える", singleRead, "append(problems, singleReadFix)", "problems", "TestSplitReadsAreFound"},
 	{"型が合わずに止まるときも、直し方を伝える", singleRead, "!finished", "finished && false", "TestTypeErrorsExplainHowToReadOnce"},
+	{"決めた関数のほかで、依頼の JSON を読むのを止める", strictRead, "!slices.Contains(readers, function)", "false", "TestLooseInputIsFound"},
+	{"入れ子の中身を後から読むのも見つける", strictRead, `"encoding/json/v2.UnmarshalDecode", `, "", "TestLooseInputIsFound"},
+	{"項目を 1 つずつ読むのも見つける", strictRead, `, "(*encoding/json/jsontext.Decoder).ReadToken"`, "", "TestLooseInputIsFound"},
+	{"渡された Decoder で読むのも見つける", strictRead, `"(*encoding/json.Decoder).Decode", `, "", "TestLooseInputIsFound"},
+	{"JSON を読まなくなった関数を、読んでよい関数に残さない", strictRead, "!used[function]", "false", "TestLooseInputIsFound"},
+	{"知らない項目を断らない読み方を止めたら、直し方を伝える", strictRead, "append(problems, strictInputFix)", "problems", "TestLooseInputIsFound"},
 
 	{"保存していない変更があれば閉じない", files, "closing.Saved != closing.Revision", "false", "TestSavedRevisionTrailsTheCommittedOne"},
 	{"保存中に確定した変更を、保存済みに数えない", files, "Idle, file.attempted, 0", "Idle, file.Revision, 0", "TestSavedRevisionTrailsTheCommittedOne"},
@@ -520,10 +527,10 @@ var breakages = []breakage{
 	{"対象を 1 回だけ決め、処理の前に決め直さない", agents, "	return operation.run(a, id)", "	if operation.onFile {\n		id, _ = a.resolve(target)\n	}\n	return operation.run(a, id)", "TestTargetIsDecidedOnce"},
 	{"前のファイルを閉じるまでは、前のファイルを現在のファイルとする", pointing, "open[0]", "open[len(open)-1]", "TestCurrentFileIsTheOneNotYetClosed"},
 	{"ファイルの指定は、値が空でも 1 つだけを受ける", agents, "len(given) > 1", "len(given) > 1 && target.FileID != \"\" && target.Current", "TestOnlyOneTargetIsAccepted"},
-	{"知らない項目があれば、その名前を示して断る", agents, "&target, json.RejectUnknownMembers(true)", "&target", "TestOnlyOneTargetIsAccepted"},
-	{"項目の名前の、大文字と小文字を区別する", agents, "&target, json.RejectUnknownMembers(true)", "&target, json.RejectUnknownMembers(true), json.MatchCaseInsensitiveNames(true)", "TestOnlyOneTargetIsAccepted"},
-	{"同じ項目が重なった指定を断る", agents, "	if err = json.Unmarshal(input, &given); err == nil {\n		err = json.Unmarshal(input, &target, json.RejectUnknownMembers(true))", "	if err = json.Unmarshal(input, &given, jsontext.AllowDuplicateNames(true)); err == nil {\n		err = json.Unmarshal(input, &target, json.RejectUnknownMembers(true), jsontext.AllowDuplicateNames(true))", "TestOnlyOneTargetIsAccepted"},
-	{"文字として読めない名前を、別の文字に置き換えて探さない", agents, "	if err = json.Unmarshal(input, &given); err == nil {\n		err = json.Unmarshal(input, &target, json.RejectUnknownMembers(true))", "	if err = json.Unmarshal(input, &given, jsontext.AllowInvalidUTF8(true)); err == nil {\n		err = json.Unmarshal(input, &target, json.RejectUnknownMembers(true), jsontext.AllowInvalidUTF8(true))", "TestOnlyOneTargetIsAccepted"},
+	{"知らない項目があれば、その名前を示して断る", agents, "into, json.RejectUnknownMembers(true)", "into", "TestOnlyOneTargetIsAccepted"},
+	{"項目の名前の、大文字と小文字を区別する", agents, "json.RejectUnknownMembers(true)", "json.RejectUnknownMembers(true), json.MatchCaseInsensitiveNames(true)", "TestOnlyOneTargetIsAccepted"},
+	{"同じ項目が重なった指定を断る", agents, "json.RejectUnknownMembers(true)", "json.RejectUnknownMembers(true), jsontext.AllowDuplicateNames(true)", "TestOnlyOneTargetIsAccepted"},
+	{"文字として読めない名前を、別の文字に置き換えて探さない", agents, "json.RejectUnknownMembers(true)", "json.RejectUnknownMembers(true), jsontext.AllowInvalidUTF8(true)", "TestOnlyOneTargetIsAccepted"},
 	{"指定の誤りに、正しい書き方を返す", agents, "return target, fmt.Errorf(\"%w\\n%s\", err, howToPoint)", "return target, err", "TestOnlyOneTargetIsAccepted"},
 	{"MCP に示す入力の形でも、知らない項目を認めない", agents, "\"additionalProperties\":false,\"minProperties\"", "\"minProperties\"", "TestOnlyOneTargetIsAccepted"},
 	{"MCP に示す入力の形でも、2 つ以上の指定を認めない", agents, ",\"maxProperties\":1", "", "TestOnlyOneTargetIsAccepted"},
@@ -531,8 +538,8 @@ var breakages = []breakage{
 	{"MCP に示す入力の形でも、空の階層の名前を認めない", agents, "\"minItems\":1,", "", "TestOnlyOneTargetIsAccepted"},
 	{"ファイルを指定しない依頼を断る", agents, "len(target.Path) == 0 && !target.Current", "len(target.Path) == 0 && !target.Current && len(given) > 0", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"値が空の指定を断る", agents, "len(target.Path) == 0 && !target.Current", "len(target.Path) == 0 && !target.Current && len(given) == 0", "TestOnlyOneTargetIsAccepted"},
-	{"JSON でない入力を、送る前に断る", agents, "&struct{}{}, json.RejectUnknownMembers(true)); err != nil", "&struct{}{}, json.RejectUnknownMembers(true)); err != nil && input.IsValid()", "TestFailuresBeforeSendingAreNotExecuted"},
-	{"入力の要らない操作に、入力を書いた依頼を断る", agents, "&struct{}{}, json.RejectUnknownMembers(true)", "&struct{}{}", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"JSON でない入力を、送る前に断る", agents, "&struct{}{}); err != nil", "&struct{}{}); err != nil && input.IsValid()", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"入力の要らない操作に、入力を書いた依頼を断る", agents, "&struct{}{}", "&map[string]any{}", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"ソケットでないものは消さない", saving, "info.Mode().Type() != fs.ModeSocket", "info == nil", "TestOnlyTheSocketIsRemoved"},
 }
 
