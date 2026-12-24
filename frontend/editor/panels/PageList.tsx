@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { PlusIcon } from "../../files/icons.tsx";
 import { Menu } from "../../files/Menu.tsx";
 import type { Page } from "../../render/document.ts";
@@ -19,6 +19,10 @@ type PageListProps = {
 
 export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, onMove, onDelete }: PageListProps) {
   const [menu, setMenu] = useState<{ page: Page; x: number; y: number }>();
+  const shownRow = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    shownRow.current?.scrollIntoView({ block: "nearest" });
+  }, [shown?.id]);
   const can = allowed(pages, menu?.page.id ?? "");
   return (
     <nav className="sidebar pages" aria-label="ページ">
@@ -32,6 +36,7 @@ export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, o
         {pages.map((page) => (
           <button
             key={page.id}
+            ref={page.id === shown?.id ? shownRow : undefined}
             type="button"
             className="row"
             aria-current={page.id === shown?.id}
