@@ -1,4 +1,5 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
+import { SMALLEST_DRAG } from "../tools/frames.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -52,6 +53,11 @@ export const ancestorsOf = (layers: Layers, ids: string[]): string[] => [...new 
 
 export const sameRows = (a: Layer[], b: Layer[]): boolean =>
   a.length === b.length && a.every(({ id, within, fixed }, index) => id === b[index]!.id && within.length === b[index]!.within.length && fixed === b[index]!.fixed);
+
+export type RowPress = { ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] };
+
+export const pulled = (press: RowPress, { buttons, clientY }: { buttons: number; clientY: number }, at: number): RowPress | undefined =>
+  buttons & 1 ? { ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG } : undefined;
 
 export const endsDrag = (dragged: boolean, { detail }: { detail: number }): boolean => dragged && detail > 0;
 

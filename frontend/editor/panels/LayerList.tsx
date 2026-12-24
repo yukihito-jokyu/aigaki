@@ -1,9 +1,8 @@
 import { memo, type MouseEvent, type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LayerIcon } from "../../files/icons.tsx";
 import type { Element } from "../../render/document.ts";
-import { SMALLEST_DRAG } from "../tools/frames.ts";
 import { toggled } from "../tools/selection.ts";
-import { ancestorsOf, type Drop, dropAt, endsDrag, type Fix, type Layer, type Layers, rowsOf, sameRows } from "./layers.ts";
+import { ancestorsOf, type Drop, dropAt, endsDrag, type Fix, type Layer, type Layers, pulled, type RowPress, rowsOf, sameRows } from "./layers.ts";
 
 const ROW = 34;
 const INDENT = 18;
@@ -68,7 +67,7 @@ export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }
   const dragged = useRef(false);
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const [revealed, setRevealed] = useState<{ selected?: string[]; ancestors: string }>({ ancestors: "" });
-  const [press, setPress] = useState<{ ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] }>();
+  const [press, setPress] = useState<RowPress>();
 
   const above = useMemo(() => ancestorsOf(layers, selected), [layers, selected]);
   const ancestors = above.join();
@@ -94,18 +93,16 @@ export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }
     dragged.current = false;
     const layer = layerAt(event);
     if (event.button !== 0 || event.ctrlKey || !layer || layer.fixed || !(event.target as HTMLElement).closest(".row")) return;
-    const at = heightOf(event);
-    setPress({ ids: added(layer.id, event.shiftKey), from: at, at, moved: false, rows });
+    setPress({ ids: added(layer.id, event.shiftKey), from: event.clientY, at: heightOf(event), moved: false, rows });
   };
   const move = (event: PointerEvent) => {
     if (!press) return;
-    const at = heightOf(event);
-    const moved = press.moved || Math.abs(at - press.from) * ROW >= SMALLEST_DRAG;
-    if (moved && !press.moved) {
+    const next = pulled(press, event, heightOf(event));
+    if (next?.moved && !press.moved) {
       list.current!.setPointerCapture(event.pointerId);
       onSelect(press.ids);
     }
-    setPress({ ...press, at, moved });
+    setPress(next);
   };
   const finish = (event: PointerEvent) => {
     setPress(undefined);

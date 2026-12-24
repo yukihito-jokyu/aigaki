@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { element, everyKind, file, rectangle } from "../tools/sample.ts";
 import { chosenOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, dropAt, editable, endsDrag, layersOf, rowsOf, sameRows, ungrouped } from "./layers.ts";
+import { type Action, actionsOf, ancestorsOf, dropAt, editable, endsDrag, layersOf, pulled, rowsOf, sameRows, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -156,6 +156,16 @@ test("非表示かロック中の要素のメニューには、元に戻す操�
 
 test("グループを解除したら、中の要素を選ぶ。一緒に選んでいた要素は残す", () => {
   assert.deepEqual(ungrouped(layers(nested()), ["group", "front", "inner", "gone"]), ["label", "front", "dot", "gone"]);
+});
+
+test("行のドラッグは、画面の上で 4 ポイント動いたら始め、ボタンを押していなければやめる", () => {
+  const press = { ids: ["photo"], from: 200, at: 3, moved: false, rows: [] };
+  const held = (clientY: number, buttons = 1) => ({ clientY, buttons });
+  assert.deepEqual(pulled(press, held(203), 3.1), { ...press, at: 3.1 });
+  assert.deepEqual(pulled(press, held(201), 5), { ...press, at: 5 }, "押したまま一覧がスクロールした");
+  assert.deepEqual([pulled(press, held(204), 3.2)?.moved, pulled(press, held(196), 2.8)?.moved], [true, true]);
+  assert.equal(pulled({ ...press, moved: true }, held(200), 3)?.moved, true, "動き始めた後に戻した");
+  assert.deepEqual([pulled({ ...press, moved: true }, held(260, 0), 4), pulled(press, held(260, 2), 4)], [undefined, undefined]);
 });
 
 test("ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける", () => {
