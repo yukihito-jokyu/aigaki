@@ -9,6 +9,7 @@ const MIN_ZOOM = 0.01;
 const MAX_ZOOM = 64;
 const STEPS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48].flatMap((step) => [step, 1 / step]);
 const MARGIN = 48;
+const WHEEL_REACH = 30;
 
 export const pan = (view: View, dx: number, dy: number): View => ({
   ...view,
@@ -29,6 +30,8 @@ export const nextZoom = (zoom: number, direction: Zoom): number =>
   direction === "zoomIn"
     ? Math.min(...STEPS.filter((step) => step > zoom))
     : Math.max(...STEPS.filter((step) => step < zoom));
+
+export const wheelZoom = (deltaY: number): number => Math.exp(Math.min(WHEEL_REACH, Math.max(-WHEEL_REACH, -deltaY)) / 100);
 
 export const center = ({ width, height }: Size): Point => ({ x: width / 2, y: height / 2 });
 

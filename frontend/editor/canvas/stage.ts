@@ -1,6 +1,7 @@
 import type { Snapshot } from "../../render/document.ts";
 import { createPainter, type Engine } from "../../render/painter.ts";
 import { createScreen } from "../../render/webgl.ts";
+import { wheelZoom } from "./view.ts";
 import { createViewer } from "./viewer.ts";
 import type { Cursor, Zoom } from "./zooming.ts";
 
@@ -55,7 +56,8 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
 
   on<WheelEvent>(canvas, "wheel", (event) => {
     event.preventDefault();
-    viewer.pan(event.deltaX, event.deltaY);
+    if (event.metaKey) viewer.zoomBy(wheelZoom(event.deltaY), inCanvas(event));
+    else viewer.pan(event.deltaX, event.deltaY);
   });
   let pinched = 1;
   on(canvas, "gesturestart", (event) => {
