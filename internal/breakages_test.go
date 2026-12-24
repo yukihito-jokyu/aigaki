@@ -779,6 +779,9 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 				output = runGo(t, path, b, broken)
 				detected = regexp.MustCompile(`(?m)^\s*--- FAIL: ` + b.test + ` `)
 			}
+			if b.stoppedBySQL(output) {
+				t.Fatalf("「%s」を壊した SQL が、一覧を比べる前にエラーで止まった。%s\n%s", b.behavior, indexChangeFix, output)
+			}
 			if detected.MatchString(output) {
 				return
 			}
