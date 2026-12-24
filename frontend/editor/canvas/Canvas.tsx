@@ -7,7 +7,7 @@ import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, type Tool } from "../tools/frames.ts";
-import { areaOf, draggedRects, dragTo, framesOutOf, handleAt, layered, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
+import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
 import { type Corner, outlinesOf, piecesOf } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
 import { openStage, type Stage } from "./stage.ts";
@@ -23,7 +23,7 @@ type CanvasProps = {
   edits: Editing;
   onPlace: (placed: Drawn & { id: string }) => Promise<void>;
   onSelect: (ids: string[]) => void;
-  onMove: (ids: string[], dx: number, dy: number, outOf: { [id: string]: string }) => Promise<void>;
+  onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Promise<void>;
   onChange: (changes: Rects) => Promise<void>;
 };
 
@@ -122,7 +122,7 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
     if ("select" in released) onSelect(released.select);
     else if ("move" in released) {
       const { ids, dx, dy } = released.move;
-      settle(released.rects, () => onMove(ids, dx, dy, framesOutOf(released.rects)));
+      settle(released.rects, () => onMove(ids, dx, dy, newParents(released.rects)));
     } else if ("resize" in released) settle(released.resize, () => onChange(released.resize));
     else if (released.place) place(released.place);
   };

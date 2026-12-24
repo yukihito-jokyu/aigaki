@@ -124,7 +124,7 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 	})
 }
 
-func (d *Documents) MoveElements(id document.FileID, revision int, elements []document.ElementID, dx, dy float64, outOf map[document.ElementID]document.ElementID) (int, error) {
+func (d *Documents) MoveElements(id document.FileID, revision int, elements []document.ElementID, dx, dy float64, into map[document.ElementID]document.ElementID) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
 		var operations []document.Operation
 		moved := outermost(now, elements)
@@ -134,10 +134,13 @@ func (d *Documents) MoveElements(id document.FileID, revision int, elements []do
 			to.Y += dy
 			operations = append(operations, document.UpdateElement{ID: element, Attributes: to})
 		}
-		for _, element := range slices.Backward(moved) {
-			if frame, leaving := outOf[element]; leaving {
-				parent, index := placeOf(now, frame)
-				operations = append(operations, document.MoveElements{IDs: []document.ElementID{element}, Parent: parent, Index: index + 1})
+		added := map[document.Parent]int{}
+		for _, element := range moved {
+			if frame, leaving := into[element]; leaving {
+				to := ancestorOf(now, element, frame)
+				added[placeOf(now, element).parent]--
+				operations = append(operations, document.MoveElements{IDs: []document.ElementID{element}, Parent: to.parent, Index: to.children + added[to.parent]})
+				added[to.parent]++
 			}
 		}
 		return operations
@@ -326,16 +329,33 @@ func outermost(now document.Contents, elements []document.ElementID) []document.
 	return found
 }
 
-func placeOf(now document.Contents, id document.ElementID) (document.Parent, int) {
+type place struct {
+	parent   document.Parent
+	element  document.ElementID
+	children int
+}
+
+func placeOf(now document.Contents, id document.ElementID) place {
 	for page, row := range now.Pages {
-		if index := slices.Index(row.Children, id); index >= 0 {
-			return document.InPage(page), index
+		if slices.Contains(row.Children, id) {
+			return place{parent: document.InPage(page), children: len(row.Children)}
 		}
 	}
 	for parent, row := range now.Elements {
-		if index := slices.Index(row.Children, id); index >= 0 {
-			return document.InElement(parent), index
+		if slices.Contains(row.Children, id) {
+			return place{parent: document.InElement(parent), element: parent, children: len(row.Children)}
 		}
 	}
-	return document.Parent{}, 0
+	return place{}
+}
+
+func ancestorOf(now document.Contents, id, frame document.ElementID) place {
+	at := placeOf(now, id)
+	for at.element != frame && at.element != "" {
+		at = placeOf(now, at.element)
+	}
+	if at.element != frame {
+		return place{}
+	}
+	return at
 }
