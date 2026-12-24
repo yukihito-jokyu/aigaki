@@ -96,17 +96,26 @@ func (s *Session) open(doc document.Document, revision int) (Snapshot, error) {
 }
 
 func (s *Session) Close(id document.FileID) (Snapshot, error) {
+	closed, _, err := s.CloseReversibly(id)
+	return closed, err
+}
+
+func (s *Session) CloseReversibly(id document.FileID) (closed Snapshot, reopen func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	closing, err := s.find(id)
 	if err != nil {
-		return Snapshot{}, err
+		return Snapshot{}, nil, err
 	}
 	if closing.Saved != closing.Revision {
-		return Snapshot{}, ErrUnsaved
+		return Snapshot{}, nil, ErrUnsaved
 	}
 	s.close(id, closing)
-	return closing.Snapshot, nil
+	return closing.Snapshot, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.files = append(s.files, closing)
+	}, nil
 }
 
 func (s *Session) Discard(ids []document.FileID) {

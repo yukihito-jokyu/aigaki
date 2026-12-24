@@ -279,6 +279,38 @@ func TestHistoryLastsUntilTheFileIsClosed(t *testing.T) {
 	}
 }
 
+func TestReopenedFileContinuesWhereItWasClosed(t *testing.T) {
+	s := start(t, "a", "b")
+	must(t)(s.Apply("a", 0, rename("1")))
+	must(t)(s.Apply("a", 1, rename("2")))
+	must(t)(s.Undo("a", 2))
+	if _, _, err := s.CloseReversibly("a"); !errors.Is(err, session.ErrUnsaved) {
+		t.Errorf("未保存のファイルの CloseReversibly() = %v", err)
+	}
+	s.StartSave("a", true)
+	s.FinishSave("a", true, nil)
+	before := s.state(t, "a")
+
+	_, reopen, err := s.CloseReversibly("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Apply("a", 3, rename("閉じている間")); !errors.Is(err, session.ErrNotOpen) {
+		t.Errorf("閉じている間の Apply() = %v", err)
+	}
+	reopen()
+	if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
+		t.Errorf("元に戻したファイル = %+v, want %+v", got, before)
+	}
+	if got := must(t)(s.Redo("a", 3)); name(got) != "2" {
+		t.Errorf("元に戻した後の Redo() = %q, want 2", name(got))
+	}
+	must(t)(s.Undo("a", 4))
+	if got := must(t)(s.Undo("a", 5)); name(got) != name(must(t)(s.Get("b"))) {
+		t.Errorf("元に戻した後の Undo() = %q", name(got))
+	}
+}
+
 func explainReusedRevision(t *testing.T) {
 	if t.Failed() {
 		t.Log("直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。close は、出した番号の次を unissued に残す。open は、ファイルに書かれた番号と unissued の大きいほうから始める。残さないと、閉じる前の番号が別の中身を指し、古い変更が新しい編集を消す。")
