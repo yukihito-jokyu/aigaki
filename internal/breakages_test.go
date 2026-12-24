@@ -36,6 +36,7 @@ const (
 	managing   = "internal/usecase/workspace/workspace.go"
 	appFolder  = "internal/infrastructure/appfolder/folder.go"
 	catalog    = "internal/infrastructure/appfolder/catalog.go"
+	failures   = "internal/infrastructure/appfolder/failure_test.go"
 	follow     = "frontend/sync/follow.ts"
 	saveLabels = "frontend/sync/saves.ts"
 	scene      = "frontend/render/scene.ts"
@@ -315,9 +316,27 @@ func syncFolder(path string) error {
 	{"ファイルの移動が、起動し直しても残る", managing, "	return w.storage.Place(id, to)\n", "	return nil\n", "TestRenamingAndMovingKeepTheID"},
 	{"名前の変更は、番号を進める", managing, "		return w.save(files, id, true)\n", "		renamed, err := files.Get(id)\n		if err != nil {\n			return err\n		}\n		renamed.Revision = current.Revision\n		_, err = w.storage.Save(renamed, w.storage.Images(renamed.Document))\n		return err\n", "TestRenamingAdvancesTheRevision"},
 	{"開いているファイルの名前の変更は、編集中の文書にも入る", managing, "		files := w.session\n		if !open {", "		files := w.session\n		if open = false; !open {", "TestRenamingAnOpenFileIsAnEdit"},
+	{"別名保存の途中の編集は、保存済みに数えない", files, "		opened.Revision++\n", "", "TestEditDuringSaveAsMovesToTheCopy"},
+	{"別名保存は、コピーを書き直さない", managing, "	return w.session.Switch(id, current.Revision, contents)\n", `	for {
+		newer, err := w.session.Get(id)
+		if err != nil || newer.Revision == current.Revision {
+			return w.session.Switch(id, current.Revision, contents)
+		}
+		as := contents.ID
+		current, contents = newer, newer.Document.Contents()
+		contents.ID, contents.Settings.Name = as, name
+		if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {
+			return session.Snapshot{}, err
+		}
+	}
+`, "TestFailuresLeaveNothingBehind"},
+	{"別名保存の途中で元のファイルが閉じても、コピーを開く", files, "	edited := err == nil && ", "	if err != nil {\n		return Snapshot{}, err\n	}\n	edited := err == nil && ", "TestFailuresLeaveNothingBehind"},
+	{"索引を書けなかった別名保存も、元のファイルを書き換えない", managing, "		return session.Snapshot{}, err\n	}\n	return w.session.Switch(", "		w.storage.Save(current, w.storage.Images(current.Document))\n		return session.Snapshot{}, err\n	}\n	return w.session.Switch(", "TestFailuresLeaveNothingBehind"},
+	{"新しい処理を、途中の失敗を調べる一覧に入れ忘れたら止める", managing, "func checkName(", "func (w *Workspace) Forgotten() error {\n	return nil\n}\n\nfunc checkName(", "TestFailuresLeaveNothingBehind"},
+	{"保存先の処理を、失敗させる一覧に入れ忘れたら止める", failures, "func (f *faulty) Place(", "func (f *faulty) forgotten(", "TestFailuresLeaveNothingBehind"},
 	{"別名保存は、まだ保存していない編集も写す", managing, "		return editing, true, nil\n", "		version, err = w.storage.Load(id)\n		version.Revision = editing.Revision\n		return version, true, err\n", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存の後は、元のファイルを閉じる", files, "	s.close(from, closing)\n", "", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
-	{"別名保存は、元のファイルを書き換えない", managing, "		opened, err := w.session.Switch(", "		w.storage.Save(current, w.storage.Images(current.Document))\n		opened, err := w.session.Switch(", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
+	{"別名保存は、元のファイルを書き換えない", managing, "	return w.session.Switch(", "	w.storage.Save(current, w.storage.Images(current.Document))\n	return w.session.Switch(", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存の途中の編集を失わない", files, "closing.Revision != base", "false", "TestEditDuringSaveAsMovesToTheCopy"},
 	{"取り込みは、文書と画像を同じファイルから読む", appFolder, "		content, err := designfile.ReadImage(source, ", "		again, err := designfile.Open(path)\n		if err != nil {\n			return nil, err\n		}\n		defer again.Close()\n		content, err := designfile.ReadImage(again, ", "TestImportReadsOneVersion"},
 	{"取り込みの途中で上書きされたファイルを拒む", reading, "	return from.archive.content(imageName(id, kind))\n", "	a, err := open(from.file)\n	if err != nil {\n		return nil, err\n	}\n	return a.content(imageName(id, kind))\n", "TestImportReadsOneVersion"},
@@ -351,11 +370,12 @@ func syncFolder(path string) error {
 	{"本体の中の識別子が違えば、その本体を読めないものとして扱う", appFolder, "summary.ID != id", "summary.ID == \"\"", "TestStartFollowsTheBodies"},
 	{"アプリが作った名前でないファイルを一覧に出さない", appFolder, "!found || !document.IsGenerated(id)", "!found", "TestStartFollowsTheBodies"},
 	{"本体がなくなっても、置き先を覚えておく", managing, "			gone = append(gone, file.Body)\n", "			gone = append(gone, file.Body)\n			w.storage.Place(file.ID, \"\")\n", "TestReturnedBodyGoesBackToItsFolder"},
+	{"起動の照合の途中で索引を書けなければ、起動をやめる", managing, "	return errors.Join(w.storage.Record(Present, present...), w.storage.Record(Missing, gone...))\n", "	w.storage.Record(Present, present...)\n	return w.storage.Record(Missing, gone...)\n", "TestNextStartFinishesAFailedOne"},
 	{"データベースでない索引を作り直す", catalog, "failure.Code == sqlite3.ErrNotADB", "false", "TestLostIndexIsRebuiltFromBodies"},
 	{"途中が壊れた索引を作り直す", catalog, "result != \"ok\"", "result == \"\"", "TestLostIndexIsRebuiltFromBodies"},
 	{"壊れた索引を消さずに残す", saving, "os.Rename(path, fmt.Sprintf(\"%s.broken-%016x\", path, rand.Uint64()))", "os.Remove(path)", "TestLostIndexIsRebuiltFromBodies"},
-	{"新しい版の索引を書き換えない", catalog, "version > catalogVersion", "version < 0", "TestNewerIndexIsLeftAlone"},
-	{"索引を開けずに起動をやめるときは、一時ファイルを消さない", appFolder, "	catalog, err := openCatalog(", "	designfile.RemoveUnfinished(documents)\n	catalog, err := openCatalog(", "TestRefusedStartKeepsUnfinishedFiles"},
+	{"新しい版の索引を書き換えない", catalog, "version > catalogVersion", "version < 0", "TestRefusedStartChangesNothing"},
+	{"索引を開けずに起動をやめるときは、一時ファイルを消さない", appFolder, "	catalog, err := openCatalog(", "	designfile.RemoveUnfinished(documents)\n	catalog, err := openCatalog(", "TestRefusedStartChangesNothing"},
 	{"保存と索引の間で止まっても、次の起動で一覧が本体と合う", managing, "			present = append(present, body.Body)\n", "			present = append(present, file.Body)\n", "TestKilledBetweenSteps"},
 	{"本体を書いた直後に止まっても、置き先を失わない", managing, "	if err := w.storage.Place(contents.ID, folder); err != nil {\n		return err\n	}\n	saved, err := w.storage.Save(session.Snapshot{Document: doc}, images)\n	if err != nil {\n		return err\n	}\n	return w.storage.Record(Present, saved)\n", "	saved, err := w.storage.Save(session.Snapshot{Document: doc}, images)\n	if err != nil {\n		return err\n	}\n	return errors.Join(w.storage.Record(Present, saved), w.storage.Place(contents.ID, folder))\n", "TestKilledBetweenSteps"},
 	{"書きかけの一時ファイルを、次の起動で消す", appFolder, "if err := designfile.RemoveUnfinished(documents); err != nil {", "if err := error(nil); err != nil {", "TestKilledBetweenSteps"},
@@ -423,7 +443,7 @@ func syncFolder(path string) error {
 	{"保存していない変更があれば閉じない", files, "closing.Saved != closing.Revision", "false", "TestSavedRevisionTrailsTheCommittedOne"},
 	{"保存中に確定した変更を、保存済みに数えない", files, "Idle, file.attempted, 0", "Idle, file.Revision, 0", "TestSavedRevisionTrailsTheCommittedOne"},
 	{"保存の状態が変わったら通知する", files, "		file.State, file.attempted = Saving, file.Revision\n		s.changed(file)\n", "		file.State, file.attempted = Saving, file.Revision\n", "TestNotificationFromBeforeClosingFindsNoOlderDocument"},
-	{"別のファイルに切り替わったら通知する", files, "	s.changed(s.files[len(s.files)-1])\n", "", "TestSwitchingFilesIsNotified"},
+	{"別のファイルに切り替わったら通知する", files, "	s.changed(opened)\n", "", "TestSwitchingFilesIsNotified"},
 	{"失敗した保存を、同じ番号のまま自動でやり直さない", files, " && (asked || file.attempted != file.Revision)", "", "TestFailedSaveWaitsForAChangeOrARequest"},
 	{"続けて失敗した自動保存は、もう一度知らせない", files, "if asked || file.Alert == 0 {", "if true {", "TestFailedSaveWaitsForAChangeOrARequest"},
 	{"利用者が頼んだ保存の失敗は、必ず知らせる", files, "if asked || file.Alert == 0 {", "if file.Alert == 0 {", "TestFailedSaveWaitsForAChangeOrARequest"},
@@ -436,8 +456,8 @@ func syncFolder(path string) error {
 	{"本体を書いている途中は、終了できると答えない", managing, "	if !w.mu.TryLock() {\n		return false\n	}\n	defer w.mu.Unlock()\n", "", "TestQuittingWaitsForOtherWrites"},
 	{"閉じる間に確定した変更も保存する", managing, "		if failure != nil {\n			return failure\n		}\n", "		return errors.Join(failure, err)\n", "TestChangeMadeWhileClosingIsSaved"},
 	{"保存に失敗したファイルがあれば、終了できると答えない", managing, "return f.Saved != f.Revision", "return false", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
-	{"保存に失敗したファイルを、別名で保存できる", managing, "	as := document.NewID[document.FileID]()\n", "	if err := w.save(w.session, id, true); err != nil {\n		return session.Snapshot{}, err\n	}\n	as := document.NewID[document.FileID]()\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
-	{"本体を書けなかった別名保存は、編集中のファイルを替えない", managing, "		if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {\n			return session.Snapshot{}, err\n		}\n", "		w.register(contents, file.Folder, w.storage.Images(current.Document))\n", "TestSaveAsRefusesToDropUnreadableImages"},
+	{"保存に失敗したファイルを、別名で保存できる", managing, "	contents := current.Document.Contents()\n", "	if err := w.save(w.session, id, true); err != nil {\n		return session.Snapshot{}, err\n	}\n	contents := current.Document.Contents()\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
+	{"本体を書けなかった別名保存は、編集中のファイルを替えない", managing, "	if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {\n		return session.Snapshot{}, err\n	}\n", "	w.register(contents, file.Folder, w.storage.Images(current.Document))\n", "TestSaveAsRefusesToDropUnreadableImages"},
 	{"別名で保存するとき、画像を読めない失敗を捨てない", appFolder, "			return designfile.ReadImage(body, id, from.Contents().Assets[id].Type)\n", "			content, _ := designfile.ReadImage(body, id, from.Contents().Assets[id].Type)\n			return content, nil\n", "TestSaveAsRefusesToDropUnreadableImages"},
 	{"別名で保存するとき、画像を取り違えない", appFolder, "	return func(id document.AssetID) (io.ReadCloser, error) {\n", "	return func(id document.AssetID) (io.ReadCloser, error) {\n		for other := range from.Contents().Assets {\n			id = min(id, other)\n		}\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
 	{"別名で保存した後に元のファイルを開き直すと、保存できなかった編集は出ない", managing, "	return err\n}\n\nfunc (w *Workspace) SavedAt(", "	if err != nil {\n		w.storage = tried{w.storage, version}\n	}\n	return err\n}\n\ntype tried struct {\n	Storage\n	version session.Snapshot\n}\n\nfunc (t tried) Load(id document.FileID) (session.Snapshot, error) {\n	if id == t.version.Document.ID() {\n		return t.version, nil\n	}\n	return t.Storage.Load(id)\n}\n\nfunc (w *Workspace) SavedAt(", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},

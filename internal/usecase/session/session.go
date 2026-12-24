@@ -124,28 +124,33 @@ func (s *Session) close(id document.FileID, closing *file) {
 	s.files = slices.DeleteFunc(s.files, func(f *file) bool { return f == closing })
 }
 
-func (s *Session) Switch(from document.FileID, base int, to document.Contents, revision int) (Snapshot, error) {
-	doc, err := document.New(to)
-	if err != nil {
-		return Snapshot{}, err
-	}
+func (s *Session) Switch(from document.FileID, base int, to document.Contents) (Snapshot, error) {
 	defer s.deliver()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	closing, err := s.find(from)
+	edited := err == nil && closing.Revision != base
+	if edited {
+		id, name := to.ID, to.Settings.Name
+		to = closing.Document.Contents()
+		to.ID, to.Settings.Name = id, name
+	}
+	doc, err := document.New(to)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	if closing.Revision != base {
-		return Snapshot{}, ErrRevisionConflict
-	}
-	opened, err := s.open(doc, revision)
-	if err != nil {
+	if _, err := s.open(doc, 0); err != nil {
 		return Snapshot{}, err
 	}
-	s.close(from, closing)
-	s.changed(s.files[len(s.files)-1])
-	return opened, nil
+	opened := s.files[len(s.files)-1]
+	if edited {
+		opened.Revision++
+	}
+	if closing != nil {
+		s.close(from, closing)
+	}
+	s.changed(opened)
+	return opened.Snapshot, nil
 }
 
 func (s *Session) List() []Snapshot {

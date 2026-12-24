@@ -124,7 +124,7 @@ func (a autosaved) until(t *testing.T, id document.FileID, what string, reached 
 func saved(s session.Save) bool  { return s.State == session.Idle && s.Saved == s.Revision }
 func failed(s session.Save) bool { return s.State == session.Failed }
 
-func (a autosaved) edit(t testing.TB, id document.FileID, name string) session.Snapshot {
+func (a app) edit(t testing.TB, id document.FileID, name string) session.Snapshot {
 	t.Helper()
 	for {
 		now := must[session.Snapshot](t)(a.session.Get(id))
@@ -722,6 +722,7 @@ func TestClosingWaitsForSaveAs(t *testing.T) {
 	if elementName(copied) != "写した後の編集" {
 		t.Errorf("別名保存の途中の編集 = %q", elementName(copied))
 	}
+	a.until(t, copied.Document.ID(), "別名で保存したファイルの保存済み", saved)
 	holds(t, a.body(copied.Document.ID()), copied.Document.Contents())
 	if editing := a.session.List(); len(editing) != 1 || editing[0].Document.ID() != copied.Document.ID() {
 		t.Errorf("別名保存の後に編集中のファイル = %+v", editing)
