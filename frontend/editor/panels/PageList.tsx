@@ -2,6 +2,7 @@ import { useState } from "react";
 import { PlusIcon } from "../../files/icons.tsx";
 import { Menu } from "../../files/Menu.tsx";
 import type { Page } from "../../render/document.ts";
+import { allowed } from "./pages.ts";
 
 const MENU_HEIGHT = 207;
 
@@ -18,7 +19,7 @@ type PageListProps = {
 
 export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, onMove, onDelete }: PageListProps) {
   const [menu, setMenu] = useState<{ page: Page; x: number; y: number }>();
-  const at = pages.findIndex(({ id }) => id === menu?.page.id);
+  const can = allowed(pages, menu?.page.id ?? "");
   return (
     <nav className="sidebar pages" aria-label="ページ">
       <section>
@@ -55,14 +56,14 @@ export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, o
           <button type="button" className="row" onClick={() => onDuplicate(menu.page.id)}>
             複製
           </button>
-          <button type="button" className="row" disabled={at === 0} onClick={() => onMove(menu.page.id, -1)}>
+          <button type="button" className="row" disabled={!can.up} onClick={() => onMove(menu.page.id, -1)}>
             上へ移す
           </button>
-          <button type="button" className="row" disabled={at === pages.length - 1} onClick={() => onMove(menu.page.id, 1)}>
+          <button type="button" className="row" disabled={!can.down} onClick={() => onMove(menu.page.id, 1)}>
             下へ移す
           </button>
           <hr />
-          <button type="button" className="row" disabled={pages.length === 1} onClick={() => onDelete(menu.page.id)}>
+          <button type="button" className="row" disabled={!can.remove} onClick={() => onDelete(menu.page.id)}>
             削除
           </button>
         </Menu>

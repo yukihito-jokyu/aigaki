@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openPage, shownPage, withShownPage } from "./pages.ts";
+import { allowed, openPage, shownPage, withShownPage } from "./pages.ts";
+
+const inOrder = (ids: string[]) => ids.map((id) => ({ id, name: "", mode: "", children: null }));
 
 const follow = (steps: (string | string[])[]) => {
   let opened: string[] = [];
@@ -8,7 +10,7 @@ const follow = (steps: (string | string[])[]) => {
   return steps.map((step) => {
     if (typeof step === "string") opened = openPage(opened, step);
     else order = step;
-    const pages = order.map((id) => ({ id, name: "", mode: "", children: null }));
+    const pages = inOrder(order);
     opened = withShownPage(opened, pages);
     return shownPage(opened, pages)?.id;
   });
@@ -32,4 +34,17 @@ test("出しているページを削除すると前に見ていたページを�
 
 test("前に見ていたページがなければ、先頭のページを出し、並べ替えても変えない", () => {
   assert.deepEqual(follow([["a", "b", "c"], ["b", "c"], ["c", "b"], ["a", "c", "b"]]), ["a", "b", "b", "a"]);
+});
+
+test("端のページはその向きに移せず、1 ページだけなら削除できない", () => {
+  const three = inOrder(["a", "b", "c"]);
+  assert.deepEqual(
+    ["a", "b", "c"].map((id) => allowed(three, id)),
+    [
+      { up: false, down: true, remove: true },
+      { up: true, down: true, remove: true },
+      { up: true, down: false, remove: true },
+    ],
+  );
+  assert.deepEqual(allowed(inOrder(["a"]), "a"), { up: false, down: false, remove: false });
 });
