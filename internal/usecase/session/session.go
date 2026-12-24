@@ -158,7 +158,9 @@ func (s *Session) Switch(from document.FileID, base int, to document.Contents) (
 func (s *Session) Show(id document.FileID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.shown = id
+	if _, err := s.find(id); err == nil {
+		s.shown = id
+	}
 }
 
 func (s *Session) Shown() (document.FileID, error) {

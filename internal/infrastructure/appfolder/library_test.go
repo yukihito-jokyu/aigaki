@@ -168,6 +168,22 @@ func TestCurrentFileIsTheOneOnScreen(t *testing.T) {
 	unsaved()
 	check(t, choose(quitOtherID))
 	is("前のファイルを保存できた後", quitOtherID)
+	documents.KeepEditing(outsideID)
+	is("もう閉じたファイルの編集に戻ろうとした後", quitOtherID)
+	alsoOpen := must[document.FileID](t)(documents.SaveAs(outsideID, "閉じたファイルの写し"))
+	is("開いていないファイルを別名で保存した後", alsoOpen)
+
+	unsaved(quitOtherID)
+	a.edit(t, quitOtherID, "閉じる途中の編集")
+	a.until(t, quitOtherID, "保存失敗", failed)
+	a.writing.intercept(func(session.Snapshot) error {
+		_, err := a.session.Close(alsoOpen)
+		return err
+	})
+	check(t, choose(outsideID))
+	is("前のファイルを閉じる間に、ほかの処理がもう 1 つを先に閉じた後", outsideID)
+	unsaved()
+	check(t, choose(quitOtherID))
 
 	check(t, documents.OpenFile(outsideID))
 	unsaved(outsideID, quitOtherID)
