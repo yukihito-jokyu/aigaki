@@ -102,8 +102,9 @@ type TrackProps = {
 };
 
 function Track({ className, label, value, text, max, at, onStart, onMove, onEnd }: TrackProps) {
-  const follow = ({ clientX, clientY, currentTarget }: PointerEvent) =>
-    onMove(spotAt(clientX, clientY, currentTarget.getBoundingClientRect()));
+  const follow = ({ clientX, clientY, currentTarget, pointerId }: PointerEvent) => {
+    if (currentTarget.hasPointerCapture(pointerId)) onMove(spotAt(clientX, clientY, currentTarget.getBoundingClientRect()));
+  };
   return (
     <div
       className={className}
