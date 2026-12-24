@@ -144,6 +144,9 @@ func TestGroupIsPlacedInTheNearestParentOfAllElements(t *testing.T) {
 		{"フレームの外と中", ids{"back", "last"}, map[document.ElementID]ids{
 			"page": {"screen", "group", "front"}, "screen": {"first", "outer", "detail"}, "group": {"back", "last"},
 		}, 0.1, 0.2},
+		{"親と子", ids{"screen", "last"}, map[document.ElementID]ids{
+			"page": {"back", "group", "front"}, "screen": {"first", "outer", "detail"}, "group": {"screen", "last"},
+		}, 10.3, 20.7},
 	} {
 		got := apply(t, layers(), document.GroupElements{IDs: c.grouped, As: "group"})
 		samePositions(t, c.name, got, layers())
