@@ -44,6 +44,7 @@ const (
 	painter    = "frontend/render/painter.ts"
 	commands   = "frontend/sync/commands.ts"
 	thumbnail  = "frontend/render/thumbnail.ts"
+	pixels     = "frontend/render/pixels.ts"
 	fileList   = "frontend/files/library.ts"
 	switching  = "frontend/files/switching.ts"
 	webgl      = "frontend/render/webgl.ts"
@@ -165,7 +166,21 @@ var breakages = []breakage{
 	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
 	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
 	{"縦長のページも、全体を枠に収める", thumbnail, ", box.height / content.height", "", "縦長のデザインも、一覧の見た目の枠に収まる大きさに縮めて描く"},
-	{"描いた一覧の見た目のメモリを残さない", thumbnail, "surface.dispose()", "surface.delete()", "一覧の見た目を何枚描いても、使うメモリが増えない"},
+	{"描いた一覧の見た目のメモリを残さない", pixels, "surface.dispose()", "surface.delete()", "一覧の見た目を何枚描いても、使うメモリが増えない"},
+	{"描く途中で例外が出ても、面を片付ける", pixels, "  try {\n    paint(canvas);\n", "  paint(canvas);\n  try {\n", "描く途中で例外が出ても、面のメモリを残さない"},
+	{"メモリに描く面を、ほかのファイルで作らせない", thumbnail, "    return { ...size, pixels: drawPixels(CK, size, (canvas) => painter.draw(canvas, CK.TRANSPARENT, content, scale, size)) };\n", `    const surface = CK.MakeSurface(size.width, size.height)!;
+    painter.draw(surface.getCanvas(), CK.TRANSPARENT, content, scale, size);
+    const image = surface.makeImageSnapshot();
+    const pixels = image.readPixels(0, 0, {
+      ...size,
+      colorType: CK.ColorType.RGBA_8888,
+      alphaType: CK.AlphaType.Unpremul,
+      colorSpace: CK.ColorSpace.SRGB,
+    })!;
+    image.delete();
+    surface.delete();
+    return { ...size, pixels: new Uint8ClampedArray(pixels) };
+`, "メモリに描く面を作るのは render/pixels.ts だけ"},
 	{"小さいデザインを、一覧の見た目で引き伸ばさない", thumbnail, "Math.min(1, ", "Math.min(", "小さいデザインは、一覧の見た目で引き伸ばさない"},
 	{"何も置いていないファイルの見た目を空にする", thumbnail, "return undefined;", "return { width: 1, height: 1, pixels: new Uint8ClampedArray(4) };", "何も置いていないファイルの見た目は、空にする"},
 	{"移動先の候補に、ほかのプロジェクトのフォルダを出さない", fileList, "projects?.find(({ folders }) => folders?.some(({ id }) => id === current))?.folders ?? []", "projects?.flatMap(({ folders }) => folders ?? []) ?? []", "移動先の候補は、同じプロジェクトの、いま入っていないフォルダだけにする"},
