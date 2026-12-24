@@ -41,8 +41,8 @@ function ShapeMenu({ current, onChoose, onClose }: { current: Tool; onChoose: (s
     const closeOnKey = ({ key }: KeyboardEvent) => {
       if (key === "Escape" || SHAPES.some((shape) => shape.key === key.toUpperCase())) onClose();
     };
-    window.addEventListener("keydown", closeOnKey);
-    return () => window.removeEventListener("keydown", closeOnKey);
+    window.addEventListener("keydown", closeOnKey, true);
+    return () => window.removeEventListener("keydown", closeOnKey, true);
   });
   return (
     <>
