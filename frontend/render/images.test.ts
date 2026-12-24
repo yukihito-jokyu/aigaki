@@ -134,6 +134,37 @@ test("PNG と JPEG 以外のデータと、届かなかったデータは、WebK
   assert.deepEqual(reached, ["png", "jpeg"]);
 });
 
+test("透明な部分がある画像を拡大、縮小しても、縁の色が変わらない", async () => {
+  const CK = await CanvasKitInit();
+  const size = { width: 40, height: 40 };
+  const colors = [[255, 0, 0, 255], [255, 0, 0, 128], [0, 0, 0, 0], [255, 0, 0, 255]];
+  const data = Uint8ClampedArray.from({ length: 40 * 40 * 4 }, (_, i) => colors[Math.floor((Math.floor(i / 4) % 40) / 10)]![i % 4]!);
+  const { fetch } = globalThis;
+  Object.assign(globalThis, {
+    fetch: async () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])),
+    createImageBitmap: async () => ({ close() {} }),
+    document: { createElement: () => ({ getContext: () => ({ drawImage() {}, getImageData: () => ({ data }) }) }) },
+  });
+  const image = (await decodeWith(CK)("logo", size))!;
+  Object.assign(globalThis, { fetch, createImageBitmap: undefined, document: undefined });
+
+  const surface = CK.MakeSurface(200, 200)!;
+  const drawn = (paper: number[], scale: number, at: number) => {
+    const canvas = surface.getCanvas();
+    canvas.clear(Float32Array.from(paper));
+    canvas.drawImageRectOptions(image, CK.XYWHRect(0, 0, 40, 40), CK.XYWHRect(at, at, 40 * scale, 40 * scale), CK.FilterMode.Linear, CK.MipmapMode.Linear);
+    const info = { width: 200, height: 200, alphaType: CK.AlphaType.Unpremul, colorType: CK.ColorType.RGBA_8888, colorSpace: CK.ColorSpace.SRGB };
+    return surface.makeImageSnapshot().readPixels(0, 0, info)!;
+  };
+  for (const scale of [1, 2, 4, 0.73]) {
+    for (const at of [0, 0.5, 3.3]) {
+      const reds = drawn([1, 0, 0, 1], scale, at).filter((_, i) => i % 4 === 0);
+      assert.ok(Math.min(...reds) >= 254, `${scale} 倍、位置 ${at} で、赤い紙に置いた赤い画像の縁が ${Math.min(...reds)} まで暗い`);
+    }
+  }
+  assert.deepEqual([...drawn([0, 0, 0, 1], 1, 0).subarray((5 * 200 + 15) * 4, (5 * 200 + 15) * 4 + 3)], [128, 0, 0], "半透明の色");
+});
+
 test("CanvasKit の中の復号を使わない", () => {
   const files = globSync("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,html}", {
     cwd: frontend,

@@ -958,6 +958,8 @@ func syncFolder(path string) error {
 	{"画像は 1 枚ずつ復号する", holding, "if (loading || closed || !next)", "if (closed || !next)", "画像を続けて頼まれても、同時に復号するのは 1 枚だけである"},
 	{"PNG と JPEG のほかの種類を、WebKit に渡さない", holding, "    if (!isPicture(new Uint8Array(await original.slice(0, 8).arrayBuffer()))) throw new Error(\"PNG でも JPEG でもありません\");\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
 	{"届かなかった元データを、WebKit に渡さない", holding, "    if (!response.ok) throw new Error(`画像を読み込めません: ${response.status}`);\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
+	{"透明な画素に、色の不透明度を掛けてから描く", holding, "    premultiply(data);\n", "", "透明な部分がある画像を拡大、縮小しても、縁の色が変わらない"},
+	{"半透明の色に、不透明度を 2 回掛けない", holding, "alphaType: CK.AlphaType.Premul", "alphaType: CK.AlphaType.Unpremul", "透明な部分がある画像を拡大、縮小しても、縁の色が変わらない"},
 	{"CanvasKit の中の、画像を読むライブラリを使わない", holding, "    const { data } = context.getImageData", "    CK.MakeImageFromEncoded(new Uint8Array());\n    const { data } = context.getImageData", "CanvasKit の中の復号を使わない"},
 	{"一覧の見た目は、画像がそろってから描く", thumbnail, "      while (await pictures.load());\n", "", "一覧の見た目には、画像がそろってから描いた絵を使う。画像の復号は 1 枚ずつ行う"},
 	{"一覧の見た目は、1 ファイルずつ描く", thumbnail, "const drawn = before.then(() => draw(engine, snapshot, box));", "const drawn = draw(engine, snapshot, box);", "一覧の見た目には、画像がそろってから描いた絵を使う。画像の復号は 1 枚ずつ行う"},

@@ -94,6 +94,14 @@ export function createPictures(decode: Decode, limit = MOST_BYTES) {
   };
 }
 
+function premultiply(pixels: Uint8ClampedArray) {
+  for (let at = 0; at < pixels.length; at += 4) {
+    const alpha = pixels[at + 3]!;
+    if (alpha === 255) continue;
+    for (let color = at; color < at + 3; color++) pixels[color] = (pixels[color]! * alpha) / 255;
+  }
+}
+
 export const decodeWith =
   (CK: CanvasKit): Decode =>
   async (source, { width, height }) => {
@@ -110,7 +118,8 @@ export const decodeWith =
     bitmap.close();
     const { data } = context.getImageData(0, 0, width, height);
     canvas.width = canvas.height = 0;
-    const info = { width, height, alphaType: CK.AlphaType.Unpremul, colorType: CK.ColorType.RGBA_8888, colorSpace: CK.ColorSpace.SRGB };
+    premultiply(data);
+    const info = { width, height, alphaType: CK.AlphaType.Premul, colorType: CK.ColorType.RGBA_8888, colorSpace: CK.ColorSpace.SRGB };
     const image = CK.MakeImage(info, data, width * 4);
     if (!image) throw new Error("画像を作れません");
     return image;
