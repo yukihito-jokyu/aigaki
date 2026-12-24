@@ -176,7 +176,8 @@ func TestRandomEditsStaySoundAndReversible(t *testing.T) {
 		}
 		for range 150 {
 			if e.IntN(50) == 0 {
-				must(t)(s.Close("a"))
+				saveAndClose(t, s.Session, "a")
+				notified = len(s.changes)
 				saved := pick(e, issued)
 				first := saved.Document.Contents()
 				opened := must(t)(s.Open(first, saved.Revision))

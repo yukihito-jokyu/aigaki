@@ -4,26 +4,30 @@ import (
 	"io/fs"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/usecase/session"
+	"aigaki/internal/usecase/workspace"
 )
 
 func init() {
 	application.RegisterEvent[screen.Change](screen.DocumentChanged)
+	application.RegisterEvent[string](screen.CommandChosen)
 }
 
 type App struct {
-	app    *application.App
-	window *application.WebviewWindow
+	app       *application.App
+	window    *application.WebviewWindow
+	workspace *workspace.Workspace
 }
 
 func New(assets fs.FS) *App {
 	a := &App{}
 	a.app = application.New(application.Options{
-		Name:   "aigaki",
-		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
-		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Name:       "aigaki",
+		Assets:     application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		ShouldQuit: a.shouldQuit,
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "dev.aigaki.app",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
@@ -35,6 +39,7 @@ func New(assets fs.FS) *App {
 			},
 		},
 	})
+	a.app.Menu.Set(a.menu())
 	a.window = a.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "aigaki",
 		Width:            1440,
@@ -43,14 +48,45 @@ func New(assets fs.FS) *App {
 		BackgroundColour: application.NewRGB(0xf8, 0xfc, 0xff),
 		URL:              "/",
 	})
+	a.window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		e.Cancel()
+		go a.app.Quit()
+	})
 	return a
+}
+
+func (a *App) menu() *application.Menu {
+	menu := application.DefaultApplicationMenu()
+	choose := func(command string) func(*application.Context) {
+		return func(*application.Context) { a.app.Event.Emit(screen.CommandChosen, command) }
+	}
+	file := menu.FindByRole(application.FileMenu).GetSubmenu()
+	file.Add("保存").SetAccelerator("CmdOrCtrl+s").OnClick(choose("save"))
+	file.Add("別名で保存…").SetAccelerator("CmdOrCtrl+Shift+s").OnClick(choose("saveAs"))
+	menu.FindByRole(application.Undo).SetRole(application.NoRole).SetLabel("取り消す").OnClick(choose("undo"))
+	menu.FindByRole(application.Redo).SetRole(application.NoRole).SetLabel("やり直す").OnClick(choose("redo"))
+	return menu
+}
+
+func (a *App) shouldQuit() bool {
+	if a.workspace.AllSaved() {
+		return true
+	}
+	quit := a.workspace.AskToQuit()
+	go func() {
+		if a.workspace.SaveAll(quit) {
+			a.app.Quit()
+		}
+	}()
+	return false
 }
 
 func (a *App) NotifyChange(change session.Change) {
 	a.app.Event.Emit(screen.DocumentChanged, screen.Change(change))
 }
 
-func (a *App) Run(documents *screen.Documents) error {
+func (a *App) Run(documents *screen.Documents, workspace *workspace.Workspace) error {
+	a.workspace = workspace
 	a.app.RegisterService(application.NewService(documents))
 	return a.app.Run()
 }

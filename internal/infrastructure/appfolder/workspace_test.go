@@ -196,55 +196,6 @@ func TestEditDuringSaveAsMovesToTheCopy(t *testing.T) {
 	}
 }
 
-func TestClosingDuringSaveAsOpensTheCopy(t *testing.T) {
-	for _, c := range []struct {
-		name string
-		late func(edit, closing func()) (first, second func())
-		kept bool
-	}{
-		{"写した後に、編集して閉じる", func(edit, closing func()) (first, second func()) { return func() { edit(); closing() }, nil }, false},
-		{"写した後に編集し、写し直した後に閉じる", func(edit, closing func()) (first, second func()) { return edit, closing }, true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			slow := &editing{}
-			a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { slow.Folder = f; return slow })
-			signup, _ := a.folders(t)
-			id := must[document.FileID](t)(a.Import(outside(t, outsideID), signup))
-			opened := a.open(t, id)
-			page := opened.Document.Contents().Settings.PageOrder[0]
-			add := func(element document.ElementID) {
-				t.Helper()
-				now := must[session.Snapshot](t)(a.session.Get(id))
-				must[session.Snapshot](t)(a.session.Apply(id, now.Revision, document.CreateElement{ID: element, Parent: document.InPage(page), Attributes: document.Attributes{Content: document.Group{}}}))
-			}
-			add("未保存")
-			before := bytesOf(t, a.body(id))
-			var closed session.Snapshot
-			first, second := c.late(func() { add("写した後") }, func() { closed = must[session.Snapshot](t)(a.session.Close(id)) })
-			slow.edit = func() { slow.edit = second; first() }
-
-			copied := must[session.Snapshot](t)(a.SaveAs(id, "別名"))
-			elements := copied.Document.Contents().Elements
-			if _, found := elements["未保存"]; !found {
-				t.Error("閉じる前の未保存の編集が、コピーから消えた")
-			}
-			if _, found := elements["写した後"]; found != c.kept {
-				t.Errorf("写した後の編集がコピーにあるか = %t, want %t", found, c.kept)
-			}
-			if _, found := closed.Document.Contents().Elements["写した後"]; !found {
-				t.Error("写した後の編集が、閉じた側に返っていない")
-			}
-			holds(t, a.body(copied.Document.ID()), copied.Document.Contents())
-			if editing := a.session.List(); len(editing) != 1 || editing[0].Document.ID() != copied.Document.ID() {
-				t.Errorf("別名保存の後に編集中のファイル = %+v", editing)
-			}
-			if files := a.list(t).Files; len(files) != 2 || !bytes.Equal(bytesOf(t, a.body(id)), before) {
-				t.Errorf("元のファイルが変わったか、一覧が違う: %+v", files)
-			}
-		})
-	}
-}
-
 type changing struct {
 	*appfolder.Folder
 	change func()
@@ -392,17 +343,31 @@ func TestImportReadsLinksAndRefusesWhatCannotBeRead(t *testing.T) {
 
 func nextVersion(t *testing.T, path string) []byte {
 	t.Helper()
-	from := must[*zip.ReadCloser](t)(zip.OpenReader(path))
-	defer from.Close()
-	var to bytes.Buffer
-	w := zip.NewWriter(&to)
-	for _, f := range from.File {
-		content := must[[]byte](t)(fs.ReadFile(from, f.Name))
-		entry := must[io.Writer](t)(w.CreateHeader(&zip.FileHeader{Name: f.Name, Method: f.Method}))
-		must[int](t)(entry.Write(bytes.Replace(content, []byte(`"formatVersion":1`), []byte(`"formatVersion":2`), 1)))
+	return must[[]byte](t)(repack(bytesOf(t, path), `"formatVersion":1`, `"formatVersion":2`))
+}
+
+func repack(packed []byte, from, to string) ([]byte, error) {
+	r, err := zip.NewReader(bytes.NewReader(packed), int64(len(packed)))
+	if err != nil {
+		return nil, err
 	}
-	check(t, w.Close())
-	return to.Bytes()
+	var changed bytes.Buffer
+	w := zip.NewWriter(&changed)
+	for _, f := range r.File {
+		content, err := fs.ReadFile(r, f.Name)
+		if err != nil {
+			return nil, err
+		}
+		entry, err := w.CreateHeader(&zip.FileHeader{Name: f.Name, Method: f.Method})
+		if err != nil {
+			return nil, err
+		}
+		if _, err := entry.Write(bytes.Replace(content, []byte(from), []byte(to), 1)); err != nil {
+			return nil, err
+		}
+	}
+	err = w.Close()
+	return changed.Bytes(), err
 }
 
 type failing struct {

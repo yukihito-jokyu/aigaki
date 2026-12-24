@@ -1,13 +1,32 @@
-import { useMemo } from "react";
-import { oneFile } from "../sync/documents.ts";
+import { useEffect, useMemo } from "react";
+import { oneFile, onCommand, redo, undo } from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
+import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 
-export function EditorScreen({ fileId, onBack }: { fileId: string; onBack: () => void }) {
+const ignore = () => {};
+
+type EditorScreenProps = {
+  fileId: string;
+  save?: Save;
+  covered: boolean;
+  onFailure: () => void;
+  onBack: () => void;
+};
+
+export function EditorScreen({ fileId, save, covered, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
+
+  useEffect(() =>
+    onCommand((command) => {
+      if (!file || covered) return;
+      if (command === "undo") undo(file.document.id, file.revision).catch(ignore);
+      if (command === "redo") redo(file.document.id, file.revision).catch(ignore);
+    }),
+  );
 
   return (
     <>
@@ -18,6 +37,17 @@ export function EditorScreen({ fileId, onBack }: { fileId: string; onBack: () =>
           </svg>
         </button>
         <h1>{file?.document.name}</h1>
+        {file && save && (
+          <span className="save-state" role="status">
+            {save.state === "failed" ? (
+              <button type="button" className="save-failed" onClick={onFailure}>
+                {saveLabel(save, file.revision)}
+              </button>
+            ) : (
+              saveLabel(save, file.revision)
+            )}
+          </span>
+        )}
       </header>
       <main className="editor" aria-label="キャンバス">
         {latest.status === "failed" && (
