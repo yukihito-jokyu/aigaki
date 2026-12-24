@@ -146,6 +146,12 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		"RenameFile":    func(a app) error { return a.RenameFile(outsideID, "後") },
 		"SaveAs":        func(a app) error { _, err := a.SaveAs(outsideID, "別名"); return err },
 		"Import":        func(a app) error { _, err := a.Import(source, checkout); return err },
+		"FindFile":      func(a app) error { _, err := a.FindFile(outsideID); return err },
+		"FileAt": func(a app) error {
+			_, err := a.FileAt([]string{"オンラインストア", "会員登録", "旅のしおり"})
+			return err
+		},
+		"CurrentFile": func(a app) error { _, err := a.CurrentFile(); return err },
 	}
 	situations := map[string]func(a app) (during func()){
 		"開いていない": func(app) func() { return nil },
