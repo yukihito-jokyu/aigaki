@@ -46,6 +46,7 @@ const (
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
 	singleRead = "internal/single_read_test.go"
+	strictRead = "internal/strict_input_test.go"
 	pointing   = "internal/usecase/workspace/target.go"
 	agents     = "internal/adapter/agent/agent.go"
 	helper     = "internal/infrastructure/agentsocket/client.go"
@@ -376,6 +377,10 @@ var breakages = []breakage{
 	{"開かなくなった関数を、開いてよい関数に残さない", singleRead, "times[function] == 0", "times[function] < 0", "TestSplitReadsAreFound"},
 	{"分けて読むのを止めたら、直し方を伝える", singleRead, "append(problems, singleReadFix)", "problems", "TestSplitReadsAreFound"},
 	{"型が合わずに止まるときも、直し方を伝える", singleRead, "!finished", "finished && false", "TestTypeErrorsExplainHowToReadOnce"},
+	{"決めた関数のほかで、依頼の JSON を読むのを止める", strictRead, "!slices.Contains(readers, function)", "false", "TestLooseInputIsFound"},
+	{"入れ子の中身を後から読むのも見つける", strictRead, `"encoding/json/v2.UnmarshalDecode", `, "", "TestLooseInputIsFound"},
+	{"JSON を読まなくなった関数を、読んでよい関数に残さない", strictRead, "!used[function]", "false", "TestLooseInputIsFound"},
+	{"知らない項目を断らない読み方を止めたら、直し方を伝える", strictRead, "append(problems, strictInputFix)", "problems", "TestLooseInputIsFound"},
 
 	{"通知の番号が今の表示より新しければ取り直す", follow, "revision > shown", "revision === shown + 1", "通知を 1 件落としても、次の通知で最新に戻る"},
 	{"古い通知と重複した通知では取り直さない", follow, "revision > shown", "true", "順番が入れ替わった通知と重複した通知では、取り直さず、古い内容に戻らない"},
