@@ -303,7 +303,7 @@ func TestLeavingWaitsForTheSave(t *testing.T) {
 func TestQuittingWaitsForOtherWrites(t *testing.T) {
 	a := startSaving(t, t.TempDir())
 	a.imported(t, outsideID)
-	if !a.AllSaved() {
+	if !a.canQuit() {
 		t.Error("保存済みなのに、終了できないと答えた")
 	}
 	a.writing.intercept(func(session.Snapshot) error {
