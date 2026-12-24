@@ -585,8 +585,12 @@ func TestUndoAndRedoAreSavedAfterEveryFailure(t *testing.T) {
 				} else {
 					check(t, failure.cause(body))
 				}
-				if err := a.Save(id); err == nil || !strings.Contains(err.Error(), failure.reason) {
+				err := a.Save(id)
+				if err == nil || !strings.Contains(err.Error(), failure.reason) {
 					t.Fatalf("%s段階で失敗させた保存 = %v, want 「%s」を含むエラー", failure.step, err, failure.reason)
+				}
+				if failure.replaced {
+					refuses(t, failure.step+"段階で失敗させた保存", err, os.ErrPermission)
 				}
 				storage.writing = nil
 				check(t, failure.repair(body))
