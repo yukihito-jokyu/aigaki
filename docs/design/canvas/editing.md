@@ -46,6 +46,7 @@ sequenceDiagram
 | 2 の枠、選択の枠、名前の表示 | `frontend/editor/tools/Frames.tsx` |
 | 3、4、6 の判定と、枠の大きさ、名前の決め方 | `frontend/editor/tools/frames.ts` |
 | 4、7、選んだフレームとツールの状態 | `frontend/editor/EditorScreen.tsx` |
+| 15 の受け取り | `frontend/editor/EditorScreen.tsx` |
 | 7、8 の欄 | `frontend/editor/panels/DesignPanel.tsx`、`frontend/editor/panels/Field.tsx` |
 | 8 の値の読み取り | `frontend/editor/panels/values.ts` |
 | 8 の色の確定、9、10、16 から 18 | `frontend/sync/editing.ts` |
@@ -104,6 +105,7 @@ sequenceDiagram
 |---|---|
 | 変更を確定できない（番号が違う、フレームがロック中である） | 文書は変わらない。欄を元の値に戻し、「変更できませんでした」と出す。置くのを断られたら、前の選択に戻す |
 | 確定前の値を断られて、⌘Z が続く | 取り消さない。取り消すと、断られた値の前の変更が消える |
+| 確定前の値を断られて、⌘S が続く | 確定済みの変更を保存する |
 | 取り消すものか、やり直すものがない | 何もしない |
 | ドラッグの途中で、macOS が操作を取り上げる | 置かずに、途中の枠を消す |
 

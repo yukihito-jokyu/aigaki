@@ -52,6 +52,10 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       await confirm();
       await edit(send);
     },
+    async save(write: () => Promise<void>) {
+      await confirm().catch(() => {});
+      await write();
+    },
     draft(wait?: number) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let held: { save: () => Promise<void> | undefined; drop: () => void } | undefined;

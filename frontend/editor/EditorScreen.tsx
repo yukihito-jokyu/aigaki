@@ -53,7 +53,6 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   };
   const leave = () => {
     if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
-    return edits.confirm();
   };
   const changeSelected = (to: FrameChange) => change((revision) => changeFrame(fileId, revision, frame!.id, to));
 
@@ -63,8 +62,14 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
 
   useEffect(() =>
     onCommand((command) => {
-      if (command === "confirm") leave().catch(ignore);
-      if (command === "save" && !covered) leave().catch(ignore).then(() => saveFile(fileId)).catch(ignore);
+      if (command === "confirm") {
+        leave();
+        edits.confirm().catch(ignore);
+      }
+      if (command === "save" && !covered) {
+        leave();
+        edits.save(() => saveFile(fileId)).catch(ignore);
+      }
       if (!file || covered || refused || undoTarget(command, document.activeElement) !== "file") return;
       edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
     }),

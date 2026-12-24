@@ -367,6 +367,8 @@ func syncFolder(path string) error {
 	{"取り消しの前に、確定前の値を確定する", edits, "      await confirm();\n", "", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
 	{"取り消しで進んだ番号を、次の取り消しに付ける", edits, "      await edit(send);\n", "      const known = revision;\n      await edit(() => send(known));\n", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
 	{"確定前の値が断られたら、その前の変更を取り消さない", edits, "      await confirm();\n", "      await confirm().catch(() => {});\n", "確定前の値が断られたら、その前の変更を取り消さない"},
+	{"保存の前に、確定前の値を確定する", edits, "      await confirm().catch(() => {});\n", "", "保存は、確定前の値が届いてから行い、断られても行う"},
+	{"確定前の値が断られても、保存する", edits, "await confirm().catch(() => {});", "await confirm();", "保存は、確定前の値が届いてから行い、断られても行う"},
 	{"確定した値が Go に届くまで、確定前の値があると知らせる", edits, "waiting.size + sending.size > 0", "waiting.size > 0", "確定前の値があるか、断られたかを、変わるたびに順番に知らせる"},
 	{"確定前の値があることを知らせる", edits, "waiting.size + sending.size > 0", "sending.size > 0", "確定前の値があるか、断られたかを、変わるたびに順番に知らせる"},
 	{"断られたことを知らせる", edits, "                refused = true;\n", "", "確定前の値があるか、断られたかを、変わるたびに順番に知らせる"},

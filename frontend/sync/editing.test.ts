@@ -113,6 +113,22 @@ test("確定は、すべての欄の値と、送っている途中の値が届�
   assert.deepEqual(accepted, ["名前", "幅", "色"]);
 });
 
+test("保存は、確定前の値が届いてから行い、断られても行う", async () => {
+  const { accepted, change } = file(5);
+  const { shown, save, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+  const write = async () => void accepted.push("保存");
+
+  hold(() => edit(change("幅")), () => {});
+  await save(write);
+  assert.deepEqual(accepted.splice(0), ["幅", "保存"]);
+
+  hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+  await save(write);
+  assert.deepEqual(accepted, ["保存"]);
+});
+
 test("確定前の値があるか、断られたかを、変わるたびに順番に知らせる", async () => {
   const { change } = file(5);
   const reports: DraftState[] = [];
