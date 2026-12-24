@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { undoTarget } from "./commands.ts";
+import { undoInField, undoTarget } from "./commands.ts";
 
 const focused = (type: "button" | "text") => ({ matches: (selector: string) => selector === "input" && type === "text" });
 
@@ -14,4 +14,81 @@ test("取り消しとやり直しは、文字の入力欄に入力中なら入�
 
 test("保存は、取り消しとして扱わない", () => {
   for (const command of ["save", "saveAs"]) assert.equal(undoTarget(command, focused("text")), undefined, command);
+});
+
+// WebKit と同じく、履歴はページに 1 つで、戻す欄に beforeinput を送ってから焦点を移す。中止された変更も、逆の操作で戻せる側に移す。
+function openPage() {
+  type Field = { value: string };
+  type Edit = { field: Field; at: number; text: string };
+  const history = { undo: [] as Edit[], redo: [] as Edit[] };
+  const page = Object.assign(new EventTarget(), {
+    activeElement: null as Element | null,
+    execCommand(command: string) {
+      const [from, to] = command === "undo" ? [history.undo, history.redo] : [history.redo, history.undo];
+      const edit = from.pop();
+      if (!edit) return false;
+      to.push(edit);
+      const { field, at, text } = edit;
+      const event = Object.defineProperty(new Event("beforeinput", { cancelable: true }), "target", { value: field });
+      if (!page.dispatchEvent(event)) return true;
+      field.value = field.value.slice(0, at) + (command === "undo" ? field.value.slice(at + text.length) : text + field.value.slice(at));
+      focus(field);
+      return true;
+    },
+  });
+  const focus = (field: Field) => {
+    page.activeElement = field as unknown as Element;
+  };
+  const type = (field: Field, text: string) => {
+    focus(field);
+    history.undo.push({ field, at: field.value.length, text });
+    history.redo = [];
+    field.value += text;
+  };
+  return { page, focus, type };
+}
+
+test("入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す", () => {
+  const { page, focus, type } = openPage();
+  const width = { value: "3" };
+  const name = { value: "画面" };
+  type(width, "20");
+  type(name, "1");
+  const after = (command: string) => {
+    const focused = page.activeElement;
+    undoInField(command, page);
+    assert.equal(page.activeElement, focused, "取り消しかやり直しで、別の欄に移った");
+    return [width.value, name.value];
+  };
+
+  assert.deepEqual(after("undo"), ["320", "画面"]);
+  assert.deepEqual(after("undo"), ["320", "画面"], "いまの欄に取り消すものがないときに、別の欄を戻した");
+  assert.deepEqual(after("redo"), ["320", "画面1"]);
+
+  after("undo");
+  focus(width);
+  assert.deepEqual(after("redo"), ["320", "画面"], "いまの欄にやり直すものがないときに、別の欄をやり直した");
+  assert.deepEqual(after("undo"), ["3", "画面"]);
+});
+
+test("別の欄で取り消しかやり直しを止めても、もとの欄に戻れば、入力した順に取り消してやり直せる", () => {
+  const { page, focus, type } = openPage();
+  const name = { value: "画面" };
+  const width = { value: "320" };
+  type(name, "1");
+  type(name, "a");
+
+  focus(width);
+  undoInField("undo", page);
+  focus(name);
+  undoInField("redo", page);
+  assert.equal(name.value, "画面1a", "止めた取り消しが、済んだものとして履歴に残った");
+  undoInField("undo", page);
+  assert.equal(name.value, "画面1");
+
+  focus(width);
+  undoInField("redo", page);
+  focus(name);
+  undoInField("undo", page);
+  assert.equal(name.value, "画面", "止めたやり直しが、済んだものとして履歴に残った");
 });
