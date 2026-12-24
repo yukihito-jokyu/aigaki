@@ -691,6 +691,10 @@ func syncFolder(path string) error {
 	{"本体がなくなっても、画像を使わないコピーは提案する", recovering, "if err == nil && (reflect", "if err != nil || (reflect", "TestCopyWithoutItsBody"},
 	{"コピーに印を付けられなくても、復元を提案する", recovering, "の復旧用コピーに印を付けられません: %v\", copied.File, err)\n", "の復旧用コピーに印を付けられません: %v\", copied.File, err)\n				continue\n", "TestStartGoesOnWhenCopiesCannotBeHandled"},
 	{"強制終了の前に作ったコピーから、編集を取り戻す", recovering, "err := w.storage.SaveCopy(copied.CopyName, version, at)", "err := error(nil)", "TestKilledAfterTheCopy"},
+	{"コピーを作れなかったら、前に作った日時を出さない", saveLabels, "if (copyFailed) return", "if (copyFailed && !copiedAt) return", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
+	{"まだ作っていないコピーを、作れなかったと書かない", saveLabels, "\"作成中\"", "\"作成できません\"", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
+	{"復元したファイルを開いてから、編集画面に移る", switching, "change(await recover(copyId))", "show(await recover(copyId))", "復元したら、新しいファイルの編集画面に移る"},
+	{"復元できないことを、呼び出し側に伝える", switching, "change(await recover(copyId))", "recover(copyId).then(change, ignore)", "復元できなければ、失敗を返し、何も開かない"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

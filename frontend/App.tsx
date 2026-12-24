@@ -3,6 +3,7 @@ import { EditorScreen } from "./editor/EditorScreen.tsx";
 import { type Failure, FailureDialog, NameDialog } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
+import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { switching } from "./files/switching.ts";
 import { undoTarget } from "./sync/commands.ts";
@@ -21,13 +22,14 @@ export function App() {
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [folderId, setFolderId] = useState<string>();
   const [unopened, setUnopened] = useState<Failure>();
+  const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
   const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
   const failure = failureToShow(files, seen, chosen);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
-  const [{ open, create, saveAs }] = useState(() => switching(documents, edit));
+  const [{ open, create, saveAs, recover }] = useState(() => switching(documents, edit));
   const answered = ({ alert }: Pick<Save, "alert">) => {
     setSeen((seen) => [...seen, alert]);
     setChosen(undefined);
@@ -41,6 +43,10 @@ export function App() {
       if (command === "saveAs") setCopying(editing);
     }),
   );
+
+  useEffect(() => {
+    documents.unsavedCopies().then((copies) => setUnsaved(copies ?? []), ignore);
+  }, []);
 
   return (
     <div className="window">
@@ -96,6 +102,14 @@ export function App() {
             onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
           />
         )
+      )}
+      {unsaved[0] && !copying && !failure && (
+        <RecoverDialog
+          key={unsaved[0].id}
+          unsaved={unsaved[0]}
+          recover={() => recover(unsaved[0].id)}
+          onClose={() => setUnsaved((all) => all.slice(1))}
+        />
       )}
       {unopened && (
         <FailureDialog

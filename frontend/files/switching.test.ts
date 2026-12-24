@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { switching } from "./switching.ts";
 
-const setUp = (failing: "closeOthers" | "openFile" | "" = "") => {
+const setUp = (failing: "closeOthers" | "openFile" | "recover" | "" = "") => {
   const calls: string[] = [];
   const answer = (name: string, id: string) => async (...args: string[]) => {
     calls.push([name, ...args].join(" "));
@@ -15,6 +15,7 @@ const setUp = (failing: "closeOthers" | "openFile" | "" = "") => {
     closeOthers: answer("closeOthers", ""),
     createFile: answer("createFile", "new"),
     saveAs: answer("saveAs", "copy"),
+    recover: answer("recover", "restored"),
   };
   return { calls, ...switching(files, (id) => calls.push(`show ${id}`)) };
 };
@@ -38,6 +39,20 @@ test("別名で保存したら、ほかのファイルを保存できなくて�
   await saveAs("a", "a コピー");
 
   assert.deepEqual(calls, ["saveAs a a コピー", "closeOthers copy", "show copy"]);
+});
+
+test("復元したら、新しいファイルの編集画面に移る", async () => {
+  const { calls, recover } = setUp();
+  await recover("copy");
+
+  assert.deepEqual(calls, ["recover copy", "openFile restored", "closeOthers restored", "show restored"]);
+});
+
+test("復元できなければ、失敗を返し、何も開かない", async () => {
+  const { calls, recover } = setUp("recover");
+  await assert.rejects(recover("copy"));
+
+  assert.deepEqual(calls, ["recover copy"]);
 });
 
 test("ファイルを作るか開く間は、次の操作を受け付けない", async () => {
