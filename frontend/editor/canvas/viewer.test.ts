@@ -194,12 +194,20 @@ test("カーソルがキャンバスの外にあるときは、表示の中央�
   near(viewer.view(), { x: x - 500, y: y - 400, zoom: 0.5 });
 });
 
-test("キーでの拡大縮小も、1% と 6400% で止まり、位置は動かない", () => {
+test("キーでの拡大縮小は、決めた倍率をすべて通って 1% と 6400% で止まり、位置は動かない", () => {
   const viewer = open(memory(), file("a", ["page"]));
-  for (const [direction, limit] of [["zoomIn", 64], ["zoomOut", 0.01]] as const) {
-    for (let i = 0; i < 40; i++) viewer.zoomStep(direction, { x: 300, y: 200 });
+  const larger = [1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48];
+  const passes = [
+    ["zoomIn", [...larger, 64]],
+    ["zoomOut", [...larger.map((step) => 1 / step), 0.01]],
+  ] as const;
+  for (const [direction, zooms] of passes) {
+    viewer.actualSize();
+    for (const zoom of zooms) {
+      viewer.zoomStep(direction, { x: 300, y: 200 });
+      assert.equal(viewer.view()!.zoom, zoom);
+    }
     const last = viewer.view()!;
-    assert.equal(last.zoom, limit);
 
     viewer.zoomStep(direction, { x: 300, y: 200 });
     near(viewer.view(), last);
