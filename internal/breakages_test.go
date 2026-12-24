@@ -29,6 +29,7 @@ const (
 	saves      = "internal/adapter/screen/saves.go"
 	browsing   = "internal/adapter/screen/library.go"
 	drawn      = "internal/adapter/screen/contents.go"
+	framing    = "internal/adapter/screen/editing.go"
 	saving     = "internal/infrastructure/designfile/write.go"
 	reading    = "internal/infrastructure/designfile/read.go"
 	format     = "internal/infrastructure/designfile/format.go"
@@ -41,6 +42,7 @@ const (
 	scene      = "frontend/render/scene.ts"
 	painter    = "frontend/render/painter.ts"
 	commands   = "frontend/sync/commands.ts"
+	edits      = "frontend/sync/editing.ts"
 	thumbnail  = "frontend/render/thumbnail.ts"
 	fileList   = "frontend/files/library.ts"
 	switching  = "frontend/files/switching.ts"
@@ -49,6 +51,8 @@ const (
 	view       = "frontend/editor/canvas/view.ts"
 	viewer     = "frontend/editor/canvas/viewer.ts"
 	remembered = "frontend/editor/canvas/remembered.ts"
+	frames     = "frontend/editor/tools/frames.ts"
+	values     = "frontend/editor/panels/values.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
@@ -156,8 +160,9 @@ var breakages = []breakage{
 	{"別名で保存したら、ほかのファイルを保存できなくても、編集画面に移る", switching, "await closeOthers(copy).catch(ignore);\n      show(copy);", "await closeOthers(copy).then(() => show(copy), ignore);", "別名で保存したら、ほかのファイルを保存できなくても、新しいファイルの編集画面に移る"},
 	{"ファイルを作るか開く間は、次の操作を受け付けない", switching, "if (busy) return;", "", "ファイルを作るか開く間は、次の操作を受け付けない"},
 	{"ファイルを開けなかった後も、次の操作を受け付ける", switching, "    try {\n      await run();\n    } finally {\n      busy = false;\n    }\n", "    await run();\n    busy = false;\n", "ファイルを開けなければ、失敗を返し、次の操作を受け付ける"},
-	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "focused?.matches(\"input\") ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
-	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "focused?.matches(\"input:not([type=color])\") ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"色の欄に留まっていても、取り消しはファイルに行う", commands, ":not([type=color])", "", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
 	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
 	{"縦長のページも、全体を枠に収める", thumbnail, ", box.height / content.height", "", "縦長のデザインも、一覧の見た目の枠に収まる大きさに縮めて描く"},
 	{"描いた一覧の見た目のメモリを残さない", thumbnail, "surface.dispose()", "surface.delete()", "一覧の見た目を何枚描いても、使うメモリが増えない"},
@@ -204,6 +209,7 @@ var breakages = []breakage{
 
 	{"動かした量を倍率で割る", view, "x: view.x + dx / view.zoom", "x: view.x + dx", "倍率 50% で画面上を 10 ポイント動かすと、文書上で 20 単位動く"},
 	{"ピンチの中心を保って拡大する", view, "x: view.x + at.x / view.zoom - at.x / next", "x: view.x", "ピンチの中心にある文書の点は、拡大縮小しても動かない"},
+	{"押した所を、倍率を通して文書の点に直す", view, "  y: view.y + at.y / view.zoom,\n", "  y: view.y + at.y,\n", "画面で押した所は、表示中の倍率と位置を通して文書の点になる"},
 	{"倍率に上限がある", view, "Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))", "Math.max(MIN_ZOOM, zoom)", "倍率は 1% から 6400% に収まり、限度を超えても位置は動かない"},
 	{"等倍は画面の中央を保つ", viewer, "zoomTo(view, 1, { x: size.width / 2, y: size.height / 2 })", "zoomTo(view, 1, { x: 0, y: 0 })", "等倍は、画面の中央に見えている点を保って 100% にする"},
 	{"全体表示は、横にも縦にも収める", view, "    Math.max(1, size.width - MARGIN * 2) / width,\n", "", "記録がなければ全体を表示し、動かした後も全体に戻せる"},
@@ -297,6 +303,47 @@ var breakages = []breakage{
 	{"壊れた画像を写す保存は失敗する", reading, "			if err := a.copy(io.Discard, item.name); err != nil {\n				return err\n			}\n", "", "TestBrokenImageIsNotCopied"},
 	{"required の一覧が文書と違う本体を上書きしない", saving, "err = current.checkRequired()", "err = nil", "TestBrokenManifestIsNotOverwritten"},
 	{"manifest.json の項目が欠けた本体は、ページも壊れていても上書きしない", reading, "	return a, a.same(manifestName, complete)", "	_ = complete\n	return a, nil", "TestBrokenManifestIsNotOverwritten"},
+
+	{"画面は、要素の名前を受け取る", drawn, "Element{Name: row.Name, X", "Element{X", "TestScreenReceivesEverythingItDraws"},
+	{"新しいフレームを、一番手前に置く", framing, "len(now.Pages[frame.Page].Children)", "0 * len(now.Pages[frame.Page].Children)", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
+	{"新しいフレームの背景は白にする", framing, "{R: 255, G: 255, B: 255, A: 255}", "{}", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
+	{"新しいフレームは、指定した位置に置く", framing, "X: frame.X, Y: frame.Y", "X: frame.Y, Y: frame.X", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
+	{"フレームの名前だけを変えられる", framing, "to.Name = *change.Name", "_ = *change.Name", "TestFrameChangeKeepsEverythingElse"},
+	{"フレームの幅だけを変えられる", framing, "to.Width = *change.Width", "_ = *change.Width", "TestFrameChangeKeepsEverythingElse"},
+	{"フレームの高さだけを変えられる", framing, "to.Height = *change.Height", "_ = *change.Height", "TestFrameChangeKeepsEverythingElse"},
+	{"フレームの背景色だけを変えられる", framing, "\t\t\tcontent.Fill = &fill\n", "\t\t\t_ = fill\n", "TestFrameChangeKeepsEverythingElse"},
+	{"フレームを変えても、画面に渡していない項目を残す", framing, "to := now.Elements[frame].Attributes\n", "to := now.Elements[frame].Attributes\n\t\tto.Click = nil\n", "TestFrameChangeKeepsEverythingElse"},
+	{"背景色を変えても、フレームのモードを残す", framing, "content.Fill = &fill", "content = document.Frame{Fill: &fill}", "TestFrameChangeKeepsEverythingElse"},
+	{"フレームの大きさを変えても、中の要素の大きさを変えない", framing, "\tchanged, err := d.session.Apply(id, revision, change(file.Document.Contents()))\n", "\toperations := []document.Operation{change(file.Document.Contents())}\n\tfor inside, row := range file.Document.Contents().Elements {\n\t\tif _, ok := row.Content.(document.Rectangle); ok {\n\t\t\trow.Width *= 2\n\t\t\toperations = append(operations, document.UpdateElement{ID: inside, Attributes: row.Attributes})\n\t\t}\n\t}\n\tchanged, err := d.session.Apply(id, revision, operations...)\n", "TestFrameChangeKeepsEverythingElse"},
+	{"画面が知っている番号で変更する", framing, "d.session.Apply(id, revision,", "d.session.Apply(id, file.Revision,", "TestRefusedFrameEditChangesNothing"},
+	{"フレームの背景色が、開き直しても残る", format, "Fill: decodeFill(e.Frame.Fill)", "Fill: nil", "TestFramesSurviveReopening"},
+	{"フレームの大きさが、開き直しても残る", format, "X:    e.X, Y: e.Y, Width: e.Width, Height: e.Height,", "X:    e.X, Y: e.Y, Width: 0, Height: 0,", "TestFramesSurviveReopening"},
+	{"前の変更の応答を待ってから、次の変更を送る", edits, "before.then(() => send(revision))", "send(revision)", "続けて送った変更は、画面の更新を待たずに、順番どおりにすべて確定する"},
+	{"次の変更に、前の変更で進んだ番号を付ける", edits, "send(revision)).then(learn)", "send(revision)).then(() => {})", "続けて送った変更は、画面の更新を待たずに、順番どおりにすべて確定する"},
+	{"知っている番号を、古い番号に戻さない", edits, "Math.max(revision, known)", "known", "取り消しなどで進んだ番号を表示した後は、その番号で変更する"},
+	{"表示した番号で変更する", edits, "    shown: learn,\n", "    shown: () => {},\n", "取り消しなどで進んだ番号を表示した後は、その番号で変更する"},
+	{"変更が断られた後も、次の変更を送る", edits, "before = sent.catch(() => {});", "before = sent;", "まだ表示していない変更があれば失敗を返し、表示した後の変更は受け付ける"},
+	{"左へドラッグしても、フレームを置ける", frames, "Math.round(Math.min(from.x, to.x))", "Math.round(from.x)", "どの向きにドラッグしても、角から角までのフレームになる"},
+	{"上へドラッグしても、フレームを置ける", frames, "Math.round(Math.min(from.y, to.y))", "Math.round(from.y)", "どの向きにドラッグしても、角から角までのフレームになる"},
+	{"置くフレームの位置を整数にする", frames, "Math.round(Math.min(from.x, to.x))", "Math.min(from.x, to.x)", "置くフレームの位置と大きさは、整数になる"},
+	{"押しただけでは、フレームを置かない", frames, " || Math.min(width, height) * zoom < SMALLEST_DRAG", "", "画面の上で 4 ポイントに満たないドラッグは、フレームにしない"},
+	{"ドラッグの短さを、画面の上の長さで決める", frames, "Math.min(width, height) * zoom", "Math.min(width, height)", "画面の上で 4 ポイントに満たないドラッグは、フレームにしない"},
+	{"選択のツールでは、フレームを置かない", frames, "tool !== \"frame\" || ", "", "選択のツールでドラッグしても、フレームにならない"},
+	{"重なったフレームは、手前のものを選ぶ", frames, ".at(-1)?.id", ".at(0)?.id", "押した所で一番手前にある、見えているフレームを選ぶ"},
+	{"非表示のフレームを選ばない", frames, "frame && !hidden", "frame", "押した所で一番手前にある、見えているフレームを選ぶ"},
+	{"フレームではない要素を選ばない", frames, "frame && !hidden", "!hidden", "押した所で一番手前にある、見えているフレームを選ぶ"},
+	{"ページにある名前を、新しいフレームに付けない", frames, "while (names.has(`画面${number}`)) number++;", "number = names.size + 1;", "フレームの名前は、ページの中で空いている最も小さい番号にする"},
+	{"ほかのページの名前は、番号に数えない", frames, "(page.children ?? []).map((id) => document.elements![id]!.name)", "Object.values(document.elements!).map((element) => element!.name)", "フレームの名前は、ページの中で空いている最も小さい番号にする"},
+	{"最初の画面に、スマホの大きさがある", frames, "{ name: \"スマホ\", width: 390, height: 844 }", "{ name: \"スマホ\", width: 375, height: 812 }", "最初の画面は、スマホ、Webサイト、正方形の大きさから選べる"},
+	{"全角の数字を読む", values, "text.normalize(\"NFKC\").trim()", "text.trim()", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
+	{"負の大きさを受け付けない", values, "/^\\d+", "/^-?\\d+", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
+	{"大きさを空にしても、0 にしない", values, "/^\\d+(\\.\\d+)?$/.test(plain) && ", "", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
+	{"空白だけの名前を受け付けない", values, "text.trim() ? text : undefined", "text ? text : undefined", "空白だけの名前は受け付けない"},
+	{"色を変えても、透明度を変えない", values, "a: now?.a ?? 255", "a: 255", "色は、選んだ値のとおりに変わり、透明度は変わらない"},
+	{"続けて選んだ色を、1 回だけ確定する", values, "    later(run: () => void) {\n      clearTimeout(timer);\n", "    later(run: () => void) {\n", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},
+	{"欄を離れて確定した色を、もう一度確定しない", values, "    waiting = undefined;\n", "", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},
+	{"描いた倍率と位置を伝える", stage, "    onView(view);\n", "", "描くたびに、描いた倍率と位置を伝える"},
+	{"最初の画面を置くとき、その大きさが収まる表示にする", viewer, "fit(content, size)", "fit(shown?.content, size)", "描くたびに、描いた倍率と位置を伝える"},
 
 	{"production のタグが付いたファイルも、内側だけを参照する", "internal/domain/document/production.go", "", "//go:build production\n\npackage document\n\nimport _ \"github.com/wailsapp/wails/v3/pkg/application\"\n", "TestLayersDependOnlyInward"},
 
