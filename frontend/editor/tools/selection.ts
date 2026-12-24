@@ -5,6 +5,8 @@ export type Point = { x: number; y: number };
 
 export type Piece = { node: Node; seen: Rect; within: string[] };
 
+export type Outline = Rect & { id: string; handles: boolean };
+
 export type Chosen = Element & { id: string; fill?: Color; screen: boolean };
 
 function overlap(a: Rect, b: Rect): Rect {
@@ -39,8 +41,9 @@ function covers({ node, seen }: Piece, { x, y }: Point): boolean {
   return Math.hypot(dx, dy) <= radius;
 }
 
-export const elementAt = (pieces: Piece[], at: Point): string | undefined =>
-  pieces.filter((piece) => covers(piece, at)).at(-1)?.node.id;
+export const piecesAt = (pieces: Piece[], at: Point): Piece[] => pieces.filter((piece) => covers(piece, at));
+
+export const elementAt = (pieces: Piece[], at: Point): string | undefined => piecesAt(pieces, at).at(-1)?.node.id;
 
 const encloses = (area: Rect, { x, y, width, height }: Rect) =>
   x >= area.x && y >= area.y && x + width <= area.x + area.width && y + height <= area.y + area.height;
@@ -57,8 +60,14 @@ export function outermost(pieces: Piece[], ids: string[]): string[] {
   return [...new Set(found.map(({ node }) => node.id))];
 }
 
-export const boxOf = (pieces: Piece[], id: string): Rect | undefined =>
-  around(pieces.filter(({ node }) => node.id === id).map(({ node }) => node));
+export function outlinesOf(document: Contents, pieces: Piece[], selected: string[], handles: boolean): Outline[] {
+  const boxes = new Map<string, Rect>();
+  for (const { node } of pieces) boxes.set(node.id, around([boxes.get(node.id) ?? node, node])!);
+  return selected.flatMap((id) => {
+    const box = boxes.get(id);
+    return box ? [{ ...box, id, handles: handles && resizable(document.elements![id]!) }] : [];
+  });
+}
 
 export function chosenOf(document: Contents, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
   const nodes = new Map(pieces.map(({ node }) => [node.id, node]));

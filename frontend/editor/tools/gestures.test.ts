@@ -3,16 +3,22 @@ import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, type Press, pressAt, release, withRects } from "./gestures.ts";
 import { element, everyKind, file, rectangle } from "./sample.ts";
-import { boxOf, piecesOf, type Point } from "./selection.ts";
+import { outlinesOf, piecesOf, type Point } from "./selection.ts";
 
 type Start = { selected?: string[]; shift?: boolean; zoom?: number; resizable?: string[] };
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const point = ([x, y]: [number, number]): Point => ({ x, y });
+const boxOf = (document: Contents, id: string) => {
+  const [{ x, y, width, height }] = outlinesOf(document, pieces(document), [id], true);
+  return { x, y, width, height };
+};
+const handle = (document: Contents, resizable: string[], at: Point, zoom = 1) =>
+  handleAt(pieces(document), outlinesOf(document, pieces(document), resizable, true), at, zoom);
 
 function press(document: Contents, from: [number, number], { selected = [], shift = false, zoom = 1, resizable = [] }: Start = {}) {
   const shown = pieces(document);
-  return pressAt("select", point(from), shown, selected, shift, handleAt(shown, resizable, point(from), zoom));
+  return pressAt("select", point(from), shown, selected, shift, handle(document, resizable, point(from), zoom));
 }
 
 function drag(document: Contents, from: [number, number], path: [number, number][], start: Start = {}) {
@@ -61,10 +67,8 @@ test("選んだ要素のどれかを動かすと、親が違う要素も、画�
   assert.ok("move" in released);
   assert.deepEqual(released.move, { ids: selected, dx: 30, dy: -10 });
 
-  const before = pieces(document);
-  const after = pieces(withRects(document, released.rects));
   for (const id of selected) {
-    const [from, to] = [boxOf(before, id)!, boxOf(after, id)!];
+    const [from, to] = [boxOf(document, id), boxOf(withRects(document, released.rects), id)];
     assert.deepEqual([to.x - from.x, to.y - from.y], [30, -10], id);
   }
 });
@@ -74,7 +78,7 @@ test("親と子を一緒に選んでも、子が二重に動かない", () => {
   const released = drag(document, [105, 105], [[115, 115]], { selected: ["shape", "screen", "label"] });
   assert.ok("move" in released);
   assert.deepEqual(released.rects, { screen: { x: 110, y: 110 } });
-  assert.deepEqual(boxOf(pieces(withRects(document, released.rects)), "shape"), { x: 120, y: 120, width: 50, height: 50 });
+  assert.deepEqual(boxOf(withRects(document, released.rects), "shape"), { x: 120, y: 120, width: 50, height: 50 });
 });
 
 test("画面の上で 4 ポイント動くまでは動かさない。動き始めたら、4 ポイント以内に戻しても動かす", () => {
@@ -100,7 +104,7 @@ test("角のハンドルは、向かい側の角を動かさずに、変わる�
     ["se", [160, 160], { width: 57, height: 45 }],
   ];
   for (const [corner, [x, y], shape] of corners) {
-    assert.deepEqual(handleAt(pieces(document), ["shape"], { x, y }, 1), { id: "shape", corner });
+    assert.deepEqual(handle(document, ["shape"], { x, y }), { id: "shape", corner });
     assert.deepEqual(drag(document, [x, y], [[x + 7, y - 5]], { selected: ["shape", "front"], resizable: ["shape", "front"] }), { resize: { shape } }, corner);
   }
 });
@@ -114,9 +118,59 @@ test("大きさは 0 で止まり、裏返らない", () => {
 
 test("ハンドルを押せる範囲は、倍率によらず画面の上で同じになる。要素の外側でも押せる", () => {
   const document = everyKind();
-  const near = (distance: number, zoom: number) => handleAt(pieces(document), ["shape"], { x: 160 + distance, y: 160 }, zoom)?.corner;
+  const near = (distance: number, zoom: number) => handle(document, ["shape"], { x: 160 + distance, y: 160 }, zoom)?.corner;
   assert.deepEqual([near(6, 1), near(7, 1), near(12, 0.5), near(13, 0.5), near(3, 2), near(4, 2)], ["se", undefined, "se", undefined, "se", undefined]);
-  assert.equal(handleAt(pieces(document), [], { x: 160, y: 160 }, 1), undefined, "ハンドルを出していない要素");
+  assert.equal(handle(document, [], { x: 160, y: 160 }), undefined, "ハンドルを出していない要素");
+});
+
+test("選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える", () => {
+  for (const zoom of [0.1, 0.42, 1, 4]) {
+    for (const size of [4, 8, 12, 13, 24, 100]) {
+      const side = size / zoom;
+      const document = file({ small: element(100, 100, side, side, rectangle()) }, ["small"]);
+      const cornerAt = (x: number, y: number) => handle(document, ["small"], { x: 100 + x / zoom, y: 100 + y / zoom }, zoom)?.corner;
+      const name = `画面の上で ${size}、倍率 ${zoom}`;
+      assert.equal(cornerAt(size / 2, size / 2), undefined, name);
+      assert.deepEqual([cornerAt(-3, -2), cornerAt(size + 3, -2), cornerAt(-3, size + 2), cornerAt(size + 3, size + 2)], ["nw", "ne", "sw", "se"], name);
+      const inside = [cornerAt(1, 1), cornerAt(size - 1, 1), cornerAt(1, size - 1), cornerAt(size - 1, size - 1)];
+      assert.deepEqual(inside, size < 24 ? [undefined, undefined, undefined, undefined] : ["nw", "ne", "sw", "se"], name);
+      if (size >= 24) assert.deepEqual([cornerAt(5, 5), cornerAt(size - 5, size - 5), cornerAt(7, 7)], ["nw", "se", undefined], name);
+    }
+  }
+});
+
+test("大きさが 0 の要素は、どの側から押しても、引いた向きへ広げられる", () => {
+  for (const [x, y] of [[0, 0], [-3, -3], [3, -3], [-3, 3], [3, 3]] as const) {
+    const start = { selected: ["shape"], resizable: ["shape"] };
+    const pulled = (width: number, height: number, dx: number, dy: number) =>
+      drag(file({ shape: element(100, 100, width, height, rectangle()) }, ["shape"]), [100 + x, 100 + y], [[100 + x + dx, 100 + y + dy]], start);
+    const name = `${x}, ${y}`;
+    assert.deepEqual(pulled(0, 0, 50, 30), { resize: { shape: { width: 50, height: 30 } } }, name);
+    assert.deepEqual(pulled(0, 0, -50, -30), { resize: { shape: { x: 50, width: 50, y: 70, height: 30 } } }, name);
+    assert.deepEqual(pulled(0, 80, 50, 0), { resize: { shape: { width: 50, y: 100, height: 80 } } }, name);
+  }
+});
+
+test("小さい要素を並べて選んでも、内側を押すとまとめて動き、間を押すと近いほうの大きさが変わる", () => {
+  const document = file(
+    {
+      left: element(0, 0, 8, 8, rectangle()),
+      right: element(12, 0, 8, 8, rectangle()),
+      icon: element(100, 100, 12, 12, { frame: { mode: "" }, children: ["shape"] }),
+      shape: element(0, 0, 12, 12, rectangle()),
+    },
+    ["left", "right", "icon"],
+  );
+  const both = { selected: ["left", "right"], resizable: ["left", "right"] };
+  assert.deepEqual(drag(document, [7, 4], [[17, 4]], both), {
+    move: { ids: ["left", "right"], dx: 10, dy: 0 },
+    rects: { left: { x: 10, y: 0 }, right: { x: 22, y: 0 } },
+  });
+  assert.deepEqual([handle(document, both.resizable, { x: 9, y: 0 }), handle(document, both.resizable, { x: 11, y: 0 })], [
+    { id: "left", corner: "ne" },
+    { id: "right", corner: "nw" },
+  ]);
+  assert.equal(handle(document, ["icon"], { x: 106, y: 106 }), undefined, "中の要素に覆われた小さいフレーム");
 });
 
 test("動かすときも、選べなくなった要素と、祖先も選んでいる要素は送らない", () => {
@@ -134,7 +188,6 @@ test("動かすときも、選べなくなった要素と、祖先も選んで�
   }
 });
 
-
 test("確定を待つ間に続けて操作しても、前の操作の仮の値を残す", () => {
   const document = everyKind();
   const wider = layered({ front: { x: 1 } }, { shape: { width: 150 } });
@@ -142,7 +195,6 @@ test("確定を待つ間に続けて操作しても、前の操作の仮の値�
   assert.deepEqual(layered(wider, { shape: { width: 80 } }), { front: { x: 1 }, shape: { width: 80 } });
   assert.equal(withRects(document, wider).elements!.shape!.width, 150);
 });
-
 
 test("ハンドルを押しただけなら、大きさを変えない", () => {
   assert.deepEqual(drag(everyKind(), [160, 160], [[162, 160]], { selected: ["shape"], resizable: ["shape"] }), { resize: {} });

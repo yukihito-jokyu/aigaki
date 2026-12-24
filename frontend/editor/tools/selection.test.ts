@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { color, element, everyKind, file, rectangle } from "./sample.ts";
-import { boxOf, chosenOf, elementAt, enclosed, outermost, piecesOf, resizable, targetsOf } from "./selection.ts";
+import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const at = (document: Contents, x: number, y: number) => elementAt(pieces(document), { x, y });
 const inside = (document: Contents, x: number, y: number, width: number, height: number) =>
   enclosed(pieces(document), { x, y, width, height });
+const outlines = (document: Contents, ...ids: string[]) => outlinesOf(document, pieces(document), ids, true);
 
 test("押した所で一番手前にある要素を選ぶ。フレームの中の要素も、どの種類でも選べる", () => {
   const document = everyKind();
@@ -77,16 +78,30 @@ test("見えない要素は、範囲で選ばない", () => {
 
 test("置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする", () => {
   const document = everyKind();
-  assert.deepEqual(boxOf(pieces(document), "button"), { x: 110, y: 200, width: 80, height: 30 });
+  assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 80, height: 30, handles: false }]);
 
   document.elements!.root = element(0, 0, 1, 1, { children: ["caption", "icon"] });
   document.elements!.icon = element(0, 0, 10, 10, { image: {} });
   assert.deepEqual([at(document, 180, 210), at(document, 112, 202), at(document, 150, 210)], ["button", "button", "screen"]);
-  assert.deepEqual(boxOf(pieces(document), "button"), { x: 110, y: 200, width: 100, height: 25 });
+  assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 100, height: 25, handles: false }]);
   assert.deepEqual(inside(document, 105, 195, 90, 40), [], "一部だけ入った");
   assert.deepEqual(inside(document, 105, 195, 110, 40), ["button"]);
   assert.equal(resizable(document.elements!.button!), false);
   assert.equal(resizable(document.elements!.label!), true);
+});
+
+test("枠の大きさは、位置に小数があっても、文書の値と同じになる", () => {
+  const document = file(
+    {
+      screen: element(10.5, 0.1, 300, 300, { frame: { mode: "" }, children: ["shape"] }),
+      shape: element(109.5, 119.9, 45.3, 0.1, rectangle()),
+    },
+    ["screen"],
+  );
+  assert.deepEqual(outlines(document, "shape", "none", "screen").map(({ id, width, height }) => [id, width, height]), [
+    ["shape", 45.3, 0.1],
+    ["screen", 300, 300],
+  ]);
 });
 
 test("祖先も選んでいる要素は、祖先だけを対象にする。グループを挟んでも同じにする", () => {

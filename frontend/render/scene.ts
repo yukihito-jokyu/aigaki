@@ -72,7 +72,7 @@ export function around(rects: Rect[]): Rect | undefined {
   return {
     x,
     y,
-    width: Math.max(...rects.map((rect) => rect.x + rect.width)) - x,
-    height: Math.max(...rects.map((rect) => rect.y + rect.height)) - y,
+    width: Math.max(...rects.map((rect) => rect.x - x + rect.width)),
+    height: Math.max(...rects.map((rect) => rect.y - y + rect.height)),
   };
 }

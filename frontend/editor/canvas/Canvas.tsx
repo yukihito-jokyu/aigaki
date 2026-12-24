@@ -9,7 +9,7 @@ import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
 import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
-import { boxOf, piecesOf, resizable } from "../tools/selection.ts";
+import { outlinesOf, piecesOf } from "../tools/selection.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
 
@@ -72,11 +72,7 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
   useEffect(() => setPlacing(undefined), [snapshot]);
 
   const drawn = (press?.kind === "place" && view && drawnFrame(press, view.zoom)) || placing;
-  const outlines = selected.flatMap((id) => {
-    const box = boxOf(shown, id);
-    return box ? [{ ...box, id, handles: tool === "select" && resizable(document.elements![id]!) }] : [];
-  });
-  const handles = outlines.filter(({ handles }) => handles).map(({ id }) => id);
+  const outlines = useMemo(() => outlinesOf(document, shown, selected, tool === "select"), [document, shown, selected, tool]);
   const settle = (rects: Rects, send: () => Promise<void>) => {
     const mine = layered(settling, rects);
     setSettling(mine);
@@ -96,7 +92,7 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
     if (!view || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
     host.current!.setPointerCapture(event.pointerId);
     const at = pointed(event, view);
-    const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, handles, at, view.zoom));
+    const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom));
     setPress(next);
     if (next.kind === "move") onSelect(next.ids);
   };
@@ -104,7 +100,7 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
     if (!view) return;
     const at = pointed(event, view);
     if (press) setPress(dragTo(press, at, view.zoom));
-    else setHovered(handleAt(pieces, handles, at, view.zoom)?.corner);
+    else setHovered(handleAt(pieces, outlines, at, view.zoom)?.corner);
   };
   const finish = (event: PointerEvent) => {
     if (!press || !view) return;

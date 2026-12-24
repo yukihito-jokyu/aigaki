@@ -3,8 +3,7 @@ import type { Rect } from "../../render/scene.ts";
 import type { View } from "../canvas/view.ts";
 import { framesOf } from "./frames.ts";
 import { CORNERS } from "./gestures.ts";
-
-export type Outline = Rect & { id: string; handles: boolean };
+import type { Outline } from "./selection.ts";
 
 type FramesProps = { document: Contents; page: Page; view: View; outlines: Outline[]; drawn?: Rect; area?: Rect };
 

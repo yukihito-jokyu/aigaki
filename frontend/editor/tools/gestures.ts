@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { boxOf, elementAt, enclosed, outermost, type Piece, type Point, targetsOf } from "./selection.ts";
+import { elementAt, enclosed, outermost, type Outline, type Piece, piecesAt, type Point, targetsOf } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -24,14 +24,24 @@ export type Released =
 
 const HANDLE_REACH = 6;
 
-export function handleAt(pieces: Piece[], resizable: string[], at: Point, zoom: number): Handle | undefined {
-  const near = (a: number, b: number) => Math.abs(a - b) * zoom <= HANDLE_REACH;
-  for (const id of resizable) {
-    const box = boxOf(pieces, id);
-    const corner = box && CORNERS.find((corner) => near(at.x, corner.includes("w") ? box.x : box.x + box.width) && near(at.y, corner.includes("n") ? box.y : box.y + box.height));
-    if (corner) return { id, corner };
-  }
-  return undefined;
+export function handleAt(pieces: Piece[], outlines: Outline[], at: Point, zoom: number): Handle | undefined {
+  const under = new Set(piecesAt(pieces, at).map(({ node }) => node.id));
+  const pressed = outlines.filter(({ id }) => under.has(id));
+  const reach = (side: "width" | "height") => Math.min(HANDLE_REACH, ...pressed.map((outline) => (outline[side] * zoom) / 2 - HANDLE_REACH));
+  const [reachX, reachY] = [reach("width"), reach("height")];
+  const [nearest] = outlines
+    .filter(({ handles }) => handles)
+    .flatMap(({ id, x, y, width, height }) =>
+      CORNERS.map((corner) => ({
+        id,
+        corner,
+        dx: Math.abs(at.x - (corner.includes("w") ? x : x + width)) * zoom,
+        dy: Math.abs(at.y - (corner.includes("n") ? y : y + height)) * zoom,
+      })),
+    )
+    .filter(({ dx, dy }) => dx <= reachX && dy <= reachY)
+    .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+  return nearest && { id: nearest.id, corner: nearest.corner };
 }
 
 export function pressAt(tool: Tool, at: Point, pieces: Piece[], selected: string[], shift: boolean, handle?: Handle): Press {
@@ -52,11 +62,13 @@ export function dragTo(press: Press, to: Point, zoom: number): Press {
 const distanceOf = ({ from, to }: Press) => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
 
 function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: number): Partial<Rect> {
+  const west = width === 0 ? dx < 0 : corner.includes("w");
+  const north = height === 0 ? dy < 0 : corner.includes("n");
   const left = Math.min(dx, width);
   const top = Math.min(dy, height);
   return {
-    ...(corner.includes("w") ? { x: x + left, width: width - left } : { width: Math.max(0, width + dx) }),
-    ...(corner.includes("n") ? { y: y + top, height: height - top } : { height: Math.max(0, height + dy) }),
+    ...(west ? { x: x + left, width: width - left } : { width: Math.max(0, width + dx) }),
+    ...(north ? { y: y + top, height: height - top } : { height: Math.max(0, height + dy) }),
   };
 }
 
