@@ -12,7 +12,7 @@ export const common = <T>(values: T[]): T | Mixed => (values.every((value) => va
 export const readName = (text: string): string | undefined => (text.trim() ? text : undefined);
 
 export function readPosition(text: string): number | undefined {
-  const plain = text.normalize("NFKC").trim();
+  const plain = text.normalize("NFKC").replace("−", "-").trim();
   const position = Number(plain);
   return /^-?\d+(\.\d+)?$/.test(plain) && Number.isFinite(position) ? position : undefined;
 }
