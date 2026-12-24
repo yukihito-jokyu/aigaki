@@ -86,6 +86,11 @@ export function release(press: Press, zoom: number, document: Contents, pieces: 
   return press.moved ? { move: { ids: targetsOf(document, pieces, press.ids), ...distanceOf(press) }, rects } : { select: press.clicked };
 }
 
+export const layered = (below: Rects, above: Rects): Rects => ({
+  ...below,
+  ...Object.fromEntries(Object.entries(above).map(([id, rect]) => [id, { ...below[id], ...rect }])),
+});
+
 export function withRects(document: Contents, rects: Rects): Contents {
   const moved = Object.entries(rects).filter(([id]) => document.elements?.[id]);
   if (moved.length === 0) return document;

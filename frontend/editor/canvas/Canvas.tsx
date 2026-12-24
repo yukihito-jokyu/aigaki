@@ -8,7 +8,7 @@ import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
+import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
 import { boxOf, piecesOf, resizable } from "../tools/selection.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
@@ -78,7 +78,7 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
   });
   const handles = outlines.filter(({ handles }) => handles).map(({ id }) => id);
   const settle = (rects: Rects, send: () => Promise<void>) => {
-    const mine = { ...settling, ...rects };
+    const mine = layered(settling, rects);
     setSettling(mine);
     hold(send, () => setSettling((now) => (now === mine ? UNMOVED : now)));
     confirm();

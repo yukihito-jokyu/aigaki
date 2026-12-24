@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, type Press, pressAt, release, withRects } from "./gestures.ts";
+import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, type Press, pressAt, release, withRects } from "./gestures.ts";
 import { element, everyKind, file, rectangle } from "./sample.ts";
 import { boxOf, piecesOf, type Point } from "./selection.ts";
 
@@ -132,6 +132,15 @@ test("動かすときも、選べなくなった要素と、祖先も選んで�
       rects: { front: { x: 430, y: 100 } },
     }, JSON.stringify(state));
   }
+});
+
+
+test("確定を待つ間に続けて操作しても、前の操作の仮の値を残す", () => {
+  const document = everyKind();
+  const wider = layered({ front: { x: 1 } }, { shape: { width: 150 } });
+  assert.deepEqual(layered(wider, { shape: { x: 30, y: 10 } }), { front: { x: 1 }, shape: { width: 150, x: 30, y: 10 } });
+  assert.deepEqual(layered(wider, { shape: { width: 80 } }), { front: { x: 1 }, shape: { width: 80 } });
+  assert.equal(withRects(document, wider).elements!.shape!.width, 150);
 });
 
 
