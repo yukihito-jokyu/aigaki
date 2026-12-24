@@ -235,10 +235,33 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	}
 }
 
+func TestFailedFirstFolderLeavesNothingBehind(t *testing.T) {
+	for failing := 1; ; failing++ {
+		faults := &faulty{called: map[string]bool{}}
+		a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { faults.Folder = f; return faults })
+		shop := must[workspace.ProjectID](t)(a.CreateProject("オンラインストア"))
+		must[document.FileID](t)(a.Import(outside(t, outsideID), ""))
+		index := a.list(t)
+
+		faults.calls, faults.failing = nil, failing
+		_, err := a.CreateFolder(shop, "", "会員登録")
+		faults.failing = 0
+		if len(faults.calls) < failing {
+			check(t, err)
+			return
+		}
+		refuses(t, faults.calls[failing-1]+" が失敗した最初のフォルダ", err, syscall.ENOSPC)
+		if left := a.list(t); !reflect.DeepEqual(left, index) {
+			t.Errorf("最初のフォルダを作れなかったのに、一覧が変わった: %+v, want %+v\n%s", left, index, leftoverFix)
+		}
+	}
+}
+
 func TestNextStartFinishesAFailedOne(t *testing.T) {
 	const found document.FileID = "FOUNDAAAAAAAAAAAAAAAAAAAAA"
 	for failing := 1; ; failing++ {
 		a := start(t, t.TempDir())
+		a.folders(t)
 		must[document.FileID](t)(a.Import(outside(t, outsideID), ""))
 		check(t, os.Remove(a.body(outsideID)))
 		write(t, a.body(found), design(found, "本体だけ"), 4)
