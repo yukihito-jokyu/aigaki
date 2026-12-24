@@ -39,6 +39,18 @@ export function importFailure({ cause }: Error): string {
   return cause === "space" ? failureReason({ reason: cause }) : BROKEN;
 }
 
+const DELETIONS = {
+  ファイル: "Macのゴミ箱に移します。",
+  フォルダ: "空のフォルダだけを削除できます。削除すると元に戻せません。",
+  プロジェクト: "フォルダのないプロジェクトだけを削除できます。削除すると元に戻せません。",
+};
+
+export const deletion = (kind: keyof typeof DELETIONS, name: string) => ({
+  title: `「${name}」を削除しますか？`,
+  text: DELETIONS[kind],
+  action: `${kind}を削除`,
+});
+
 export function deleteFailure({ cause }: Error): string | undefined {
   if (cause === "unsaved") return undefined;
   if (cause === "notEmpty") return "中にファイルかフォルダがあります。空にしてから、もう一度試してください。";

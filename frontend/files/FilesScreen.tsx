@@ -6,7 +6,7 @@ import { ConfirmDialog, type Confirming, type Failure, FailureDialog, NameDialog
 import { FileCard } from "./FileCard.tsx";
 import { FolderList } from "./FolderList.tsx";
 import { PlusIcon } from "./icons.tsx";
-import { deleteFailure, destinations, type File, type Folder, importFailure, opened, type Project, selectedAfterDeleting, toggled } from "./library.ts";
+import { deleteFailure, deletion, destinations, type File, type Folder, importFailure, opened, type Project, selectedAfterDeleting, toggled } from "./library.ts";
 
 type FilesScreenProps = {
   folderId?: string;
@@ -59,11 +59,9 @@ export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCr
     });
   const rename = (named: { id: string; name: string }, save: (id: string, name: string) => Promise<unknown>) =>
     setNaming(renaming(named.name, (name) => change(save(named.id, name))));
-  const confirmDeleting = (kind: string, name: string, text: string, run: () => Promise<unknown>) =>
+  const confirmDeleting = (kind: Parameters<typeof deletion>[0], name: string, run: () => Promise<unknown>) =>
     setConfirming({
-      title: `「${name}」を削除しますか？`,
-      text,
-      action: `${kind}を削除`,
+      ...deletion(kind, name),
       run: () =>
         change(run()).catch((error) => {
           const reason = deleteFailure(error);
@@ -71,16 +69,14 @@ export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCr
         }),
     });
   const deleteFile = (file: File) =>
-    confirmDeleting("ファイル", file.name, "Macのゴミ箱に移します。", () => documents.deleteFile(file.id).finally(onDeleted));
+    confirmDeleting("ファイル", file.name, () => documents.deleteFile(file.id).finally(onDeleted));
   const deleteFolder = (project: Project, target: Folder) =>
-    confirmDeleting("フォルダ", target.name, "空のフォルダだけを削除できます。削除すると元に戻せません。", async () => {
+    confirmDeleting("フォルダ", target.name, async () => {
       await documents.deleteFolder(target.id);
       if (target.id === folder?.id) onFolder(selectedAfterDeleting(project, target.id));
     });
   const deleteProject = (project: Project) =>
-    confirmDeleting("プロジェクト", project.name, "フォルダのないプロジェクトだけを削除できます。削除すると元に戻せません。", () =>
-      documents.deleteProject(project.id),
-    );
+    confirmDeleting("プロジェクト", project.name, () => documents.deleteProject(project.id));
   const bringIn = async (into: Folder) => {
     const path = await documents.chooseFile();
     if (path) await change(documents.importFile(path, into.id));

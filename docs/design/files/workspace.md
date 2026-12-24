@@ -75,7 +75,7 @@ sequenceDiagram
 | 25 | `internal/infrastructure/designfile/trash.go`。`internal/infrastructure/wails/app.go` が、画面の窓口に渡す |
 | 画面の窓口と、画面に渡す一覧の型 | `internal/adapter/screen/library.go` |
 | 失敗の理由の分け方と、画面への渡し方 | `internal/adapter/screen/saves.go` |
-| 開けない理由、取り込めない理由、削除できない理由の文、フォルダを削除した後に選ぶフォルダ | `frontend/files/library.ts` |
+| 開けない理由、取り込めない理由、削除できない理由と、削除の確認の文、フォルダを削除した後に選ぶフォルダ | `frontend/files/library.ts` |
 | 取り込むファイルを選ぶダイアログ、「Finderで表示」 | `internal/infrastructure/wails/app.go` |
 | 16、17、21、28 と、一覧の操作 | `frontend/files/FilesScreen.tsx`、`frontend/files/Thumbnail.tsx` |
 | 18 | `frontend/render/thumbnail.ts` |
