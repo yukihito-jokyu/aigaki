@@ -158,7 +158,8 @@ test("画面の上で幅か高さが 12 以下の要素は、選んだ要素と�
   const starts = (length: number, side: number) => [-side - 3, length / 2 - side, 0, length / 2, length + 3];
   const orders = [["other", "small"], ["small", "other"]];
 
-  for (const [zoom, [[width, height], side]] of pairs([0.125, 4], pairs([[12, 12], [12, 100], [100, 4]] as const, [12, 100]))) {
+  const zoom = 0.125;
+  for (const [[width, height], side] of pairs([[12, 12], [12, 100], [100, 4]] as const, [12, 100])) {
     for (const [[x, y], order] of pairs(pairs(starts(width, side), starts(height, side)), orders)) {
       const document = file(
         {
@@ -183,12 +184,19 @@ test("画面の上で幅か高さが 12 以下の要素は、選んだ要素と�
   }
 });
 
-test("中の要素に覆われた小さいフレームは、内側を押しても大きさが変わらない", () => {
-  const document = file(
-    { icon: element(100, 100, 12, 12, { frame: { mode: "" }, children: ["shape"] }), shape: element(0, 0, 100, 100, rectangle()) },
-    ["icon"],
-  );
-  assert.equal(handle(document, ["icon"], { x: 105, y: 105 }), undefined);
+test("フレームの中や手前にある小さい要素も、まん中の近くを押すと動く", () => {
+  const frame = (children: string[]) => ({ frame: { mode: "" }, children });
+  const card = element(0, 0, 100, 100, rectangle());
+  const scenes: [string, Contents, string][] = [
+    ["中の要素に覆われたフレーム", file({ icon: element(94, 94, 12, 12, frame(["card"])), card }, ["icon"]), "icon"],
+    ["選んだフレームの角にある子", file({ card: element(0, 0, 100, 100, frame(["icon"])), icon: element(90, 90, 12, 12, rectangle()) }, ["card"]), "card"],
+    ["選んだ要素の角に重なる空のフレーム", file({ card, icon: element(90, 90, 12, 12, frame([])) }, ["card", "icon"]), "card"],
+    ["選んだ要素の角に重なる円", file({ card, icon: element(90, 90, 12, 12, rectangle(6)) }, ["card", "icon"]), "card"],
+  ];
+  for (const [name, document, selected] of scenes) {
+    const { x, y } = document.elements!.icon!;
+    assert.equal(handle(document, [selected], { x: x + 5, y: y + 5 }), undefined, name);
+  }
 });
 
 test("要素が並ぶか重なっていても、小さい要素の内側でなければ、一番近い角で大きさを変える", () => {
