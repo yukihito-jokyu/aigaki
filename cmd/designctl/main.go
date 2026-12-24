@@ -23,14 +23,17 @@ func main() {
 		log.Fatal(err)
 	}
 	client := agentsocket.Client{Folder: folder, Launch: launch, Timeout: 15 * time.Second}
-	operation := strings.Join(os.Args[1:], " ")
+	operation, input := "", ""
+	if len(os.Args) > 1 {
+		operation, input = os.Args[1], strings.Join(os.Args[2:], " ")
+	}
 	if operation == "mcp" {
 		if err := mcpserver.Run(context.Background(), &mcp.StdioTransport{}, client.Call); err != nil {
 			log.Fatal(err)
 		}
 		return
 	}
-	response := client.Call(agent.Request{Operation: operation})
+	response := client.Call(agent.Request{Operation: operation, Input: json.RawMessage(input)})
 	if err := json.NewEncoder(os.Stdout).Encode(response); err != nil {
 		log.Fatal(err)
 	}
