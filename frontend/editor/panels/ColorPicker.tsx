@@ -47,11 +47,12 @@ export function ColorPicker({ hex = "#ffffff", drafting, field, onPick, onConfir
   useEffect(() => picker.current!.querySelector<HTMLElement>("[role=slider]")!.focus(), []);
 
   useEffect(() => {
+    const covered = () => document.querySelector("dialog[open]");
     const closeOutside = ({ target }: Event) => {
-      if (!field.current!.contains(target as Node)) onClose();
+      if (!covered() && !field.current!.contains(target as Node)) onClose();
     };
     const closeOnEscape = ({ key, keyCode }: KeyboardEvent) => {
-      if (key !== "Escape" || keyCode === 229) return;
+      if (key !== "Escape" || keyCode === 229 || covered()) return;
       field.current!.querySelector("button")!.focus();
       onClose();
     };
