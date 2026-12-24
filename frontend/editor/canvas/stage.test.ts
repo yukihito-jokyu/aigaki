@@ -93,8 +93,11 @@ test("キーでの拡大縮小は、カーソルの下を動かさない。カ�
 test("⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす", () => {
   const stage = openStage(host, engine, { onZoom() {}, onFailure() {} });
   stage.show(snapshot);
-  const turn = (deltaY: number, metaKey: boolean) =>
-    canvas.dispatchEvent(Object.assign(new Event("wheel"), { deltaX: 0, deltaY, metaKey, clientX: 60, clientY: 98 }));
+  let now = 0;
+  const turn = (deltaY: number, metaKey: boolean, after = 201) => {
+    const event = Object.assign(new Event("wheel"), { deltaX: 0, deltaY, metaKey, clientX: 60, clientY: 98 });
+    canvas.dispatchEvent(Object.defineProperty(event, "timeStamp", { value: (now += after) }));
+  };
   const under = () => [remembered.x + 50 / remembered.zoom, remembered.y + 20 / remembered.zoom].map((at) => Math.round(at * 1000) / 1000);
   const zoomed = (deltaY: number) => {
     stage.actualSize();
@@ -110,6 +113,13 @@ test("⌘ を押しながらホイールを回すと、カーソルの下を動�
   const { x, y } = remembered;
   turn(10, false);
   assert.deepEqual(remembered, { x, y: y + 10, zoom: 1 });
+
+  for (let i = 0; i < 3; i++) turn(10, true, 200);
+  assert.deepEqual(remembered, { x, y: y + 40, zoom: 1 }, "動かしている途中で ⌘ を押した");
+
+  turn(-10, true);
+  turn(-10, false, 200);
+  assert.equal(Math.round(remembered.zoom * 100), 122, "拡大している途中で ⌘ を離した");
 });
 
 const unavailable = {
