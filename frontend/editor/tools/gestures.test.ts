@@ -167,11 +167,11 @@ test("画面の上で幅か高さが 12 以下の要素は、選んだ要素と�
         },
         order,
       );
-      for (const [[right, down], selected] of pairs(pairs([0, width / 2, width - 1], [0, height / 2, height - 1]), [["small"], ["other"], order])) {
+      for (const [[right, down], selected] of pairs(pairs([0, width / 2, width - 1], [0, height / 2, height - 1]), [["small"], ["other"], ...orders])) {
         const covered = order[1] === "other" && right >= x && right < x + side && down >= y && down < y + side;
         if (covered && !selected.includes("small")) continue;
         const pressed = covered ? "other" : "small";
-        const ids = selected.includes(pressed) ? selected : [pressed];
+        const ids = selected.length > 1 ? order : [pressed];
         const released = drag(document, [right / zoom, down / zoom], [[(right + 16) / zoom, (down + 16) / zoom]], { selected, resizable: selected, zoom });
         if ("move" in released && isDeepStrictEqual(released.move, { ids, dx: 16 / zoom, dy: 16 / zoom })) continue;
         assert.fail(
@@ -181,6 +181,14 @@ test("画面の上で幅か高さが 12 以下の要素は、選んだ要素と�
       }
     }
   }
+});
+
+test("中の要素に覆われた小さいフレームは、内側を押しても大きさが変わらない", () => {
+  const document = file(
+    { icon: element(100, 100, 12, 12, { frame: { mode: "" }, children: ["shape"] }), shape: element(0, 0, 100, 100, rectangle()) },
+    ["icon"],
+  );
+  assert.equal(handle(document, ["icon"], { x: 105, y: 105 }), undefined);
 });
 
 test("要素が並ぶか重なっていても、小さい要素の内側でなければ、一番近い角で大きさを変える", () => {

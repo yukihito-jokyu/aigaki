@@ -475,7 +475,7 @@ func syncFolder(path string) error {
 	{"幅が 0 の要素を、左へも右へも広げられる", gestures, "width === 0 ? dx < 0 : corner.includes(\"w\")", "corner.includes(\"w\")", "大きさが 0 の要素は、どの側から押しても、引いた向きへ広げられる"},
 	{"高さが 0 の要素を、上へも下へも広げられる", gestures, "height === 0 ? dy < 0 : corner.includes(\"n\")", "corner.includes(\"n\")", "大きさが 0 の要素は、どの側から押しても、引いた向きへ広げられる"},
 	{"隣の要素のハンドルが届いても、押した要素を動かす", gestures, ".filter(({ dx, dy }) => dx < reachX && dy < reachY)", ".filter(({ id, dx, dy }) => (under.has(id) ? dx < reachX && dy < reachY : Math.max(dx, dy) < HANDLE_REACH))", "画面の上で幅か高さが 12 以下の要素は、選んだ要素とどう重なっても、内側のどこを押しても動く"},
-	{"中の要素に覆われた小さいフレームの大きさを、内側から変えない", gestures, "({ id }) => under.has(id)", "({ id }) => id === elementAt(pieces, at)", "画面の上で幅か高さが 12 以下の要素は、選んだ要素とどう重なっても、内側のどこを押しても動く"},
+	{"中の要素に覆われた小さいフレームの大きさを、内側から変えない", gestures, "({ id }) => under.has(id)", "({ id }) => id === elementAt(pieces, at)", "中の要素に覆われた小さいフレームは、内側を押しても大きさが変わらない"},
 	{"選んでいない小さい要素を押したら、近くの要素の大きさを変えない", gestures, ", ...touched.slice(-1)]", "]", "画面の上で幅か高さが 12 以下の要素は、選んだ要素とどう重なっても、内側のどこを押しても動く"},
 	{"選べなくなった要素を、移動の対象にしない", gestures, "targetsOf(document, pieces, press.ids)", "press.ids", "動かすときも、選べなくなった要素と、祖先も選んでいる要素は送らない"},
 	{"続けて操作しても、前の操作の仮の値を消さない", gestures, "{ ...below[id], ...rect }", "rect", "確定を待つ間に続けて操作しても、前の操作の仮の値を残す"},
