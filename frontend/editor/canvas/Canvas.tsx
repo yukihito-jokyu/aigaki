@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Page, Snapshot } from "../../render/document.ts";
 import { loadEngine } from "../../render/load.ts";
@@ -51,7 +51,7 @@ export function Canvas({ snapshot, page, tool, selected, onPlace, onSelect }: Ca
     };
   }, [attempt]);
 
-  useEffect(() => stage?.show(snapshot, page), [stage, snapshot, page]);
+  useLayoutEffect(() => stage?.show(snapshot, page), [stage, snapshot, page]);
 
   useEffect(() => setPlacing(undefined), [snapshot, page]);
 
