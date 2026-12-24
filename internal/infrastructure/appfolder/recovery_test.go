@@ -48,6 +48,12 @@ func (a autosaved) failToSave(t *testing.T, id document.FileID, name string) ses
 	return last
 }
 
+func (w *writing) triedCopies() []int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.copied)
+}
+
 func (w *writing) refuseCopies(copying func(session.Snapshot) error, removing error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -194,6 +200,7 @@ func TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater(t *testing.T) {
 	if save := at("コピー=true 失敗=false"); save.CopiedAt < started || save.CopiedAt > time.Now().UnixMilli() {
 		t.Errorf("コピーの日時 = %d, want %d 以後", save.CopiedAt, started)
 	}
+	a.tick()
 
 	a.writing.refuseCopies(noSpace, nil)
 	_, before := a.session.Saves()
@@ -204,11 +211,8 @@ func TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater(t *testing.T) {
 		t.Errorf("コピーに失敗した後の通し番号 = %d, want 編集と保存の失敗の後にも進む（前は %d）", after, before)
 	}
 	time.Sleep(200 * time.Millisecond)
-	a.writing.mu.Lock()
-	tried := slices.Clone(a.writing.copied)
-	a.writing.mu.Unlock()
-	if !slices.Equal(tried, []int{1, 2}) {
-		t.Errorf("コピーを試した番号 = %v, want [1 2]。失敗の通知のたびに、同じ版を試している", tried)
+	if tried := a.writing.triedCopies(); !slices.Equal(tried, []int{1, 2}) {
+		t.Errorf("コピーを試した番号 = %v, want [1 2]。10 秒ごとか、失敗の通知のたびに、同じ版を書いている", tried)
 	}
 
 	a.writing.refuseCopies(nil, nil)
@@ -219,6 +223,27 @@ func TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater(t *testing.T) {
 	a.writing.refuseCopies(noSpace, nil)
 	a.failToSave(t, id, "コピーも作れない編集")
 	at("コピー=false 失敗=true")
+}
+
+func TestAutoSaveCopiesOnlyFailedFiles(t *testing.T) {
+	a := startSaving(t, t.TempDir())
+	id := a.imported(t, outsideID)
+	started, release := a.writing.hold(t)
+	a.edit(t, id, "保存できる編集")
+	<-started
+	a.edit(t, id, "次に保存する編集")
+	started, finish := a.writing.hold(t)
+	release()
+	<-started
+	time.Sleep(200 * time.Millisecond)
+	if save := a.save(t, id); save.Saved != 1 || save.State != session.Saving {
+		t.Fatalf("保存の状態 = %s、保存済み %d 番, want 2 番を保存している途中", save.State, save.Saved)
+	}
+	if tried := a.writing.triedCopies(); len(tried) != 0 {
+		t.Errorf("保存に失敗していないのに、自動保存の後にコピーを書いた番号 = %v", tried)
+	}
+	finish()
+	a.until(t, id, "保存済み", saved)
 }
 
 func TestCopyIsRemovedOnceTheEditsAreSaved(t *testing.T) {
