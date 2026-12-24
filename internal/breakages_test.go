@@ -675,6 +675,7 @@ func syncFolder(path string) error {
 	{"本体にないと決めたことを、次の起動まで残す", recovering, "if err := w.storage.KeepCopy(copied.CopyName); err != nil {", "if err := error(nil); err != nil {", "TestOnlyEditsMissingFromTheBodyAreOffered"},
 	{"「保存せずに終了」を選んだら、コピーも消す", managing, "	w.mu.Unlock()\n	w.protect(anyFile)\n", "	w.mu.Unlock()\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
 	{"「保存せずに終了」は、書いている途中のコピーを待って消す", managing, "	w.protect(anyFile)\n", "	if w.copying.TryLock() {\n		w.copying.Unlock()\n		w.protect(anyFile)\n	}\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"コピーを書けなくても、前に書けたコピーを残す", recovering, "の復旧用コピーを作れません: %v\", id, err)\n", "の復旧用コピーを作れません: %v\", id, err)\n		w.storage.RemoveCopy(copied.CopyName)\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
 	{"前の起動のコピーを、新しいコピーで上書きしない", recovering, "ID: document.NewID[CopyID]()", "ID: \"COPY\"", "TestLaterFailureKeepsTheDeferredCopy"},
 	{"復元したファイルには、新しい識別子を付ける", recovering, "contents.ID, contents.Settings.Name = document.NewID[document.FileID](), restoredName(original)", "contents.Settings.Name = restoredName(original)", "TestRestoredEditsBecomeAnotherFile"},
 	{"復元したファイルは、元のファイルと同じフォルダに置く", recovering, "w.register(contents, original.Folder,", "w.register(contents, index.Folders[0].ID,", "TestRestoredEditsBecomeAnotherFile"},

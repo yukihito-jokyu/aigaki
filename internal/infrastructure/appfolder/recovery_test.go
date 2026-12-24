@@ -288,6 +288,19 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 			a.screen().Discard([]document.FileID{outsideID})
 			return a, nil
 		}},
+		{"「保存せずに終了」を選んだが、コピーを消せない", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
+			last := a.failToSave(t, outsideID, "捨てる編集")
+			a.writing.refuseCopies(nil, keepCopy)
+			a.screen().Discard([]document.FileID{outsideID})
+			return a, &last
+		}},
+		{"前のコピーの後に、コピーを書けなくなって止まる", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
+			copied := a.failToSave(t, outsideID, "コピーに入った編集")
+			a.writing.refuseCopies(noSpace, nil)
+			a.edit(t, outsideID, "コピーに入らない編集")
+			a.until(t, outsideID, "コピーの失敗", func(s session.Save) bool { return s.CopyFailure != nil })
+			return a, &copied
+		}},
 		{"コピーを書いている途中に「保存せずに終了」を選ぶ", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			copying := make(chan struct{})
 			a.writing.refuseCopies(func(session.Snapshot) error {
