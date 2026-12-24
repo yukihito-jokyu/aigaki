@@ -2,7 +2,7 @@ import { memo, type MouseEvent, type PointerEvent, useLayoutEffect, useMemo, use
 import { LayerIcon } from "../../files/icons.tsx";
 import type { Element } from "../../render/document.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
-import { ancestorsOf, type Drop, dropAt, type Fix, type Layer, type Layers, rowsOf, sameRows } from "./layers.ts";
+import { ancestorsOf, type Drop, dropAt, endsDrag, type Fix, type Layer, type Layers, rowsOf, sameRows } from "./layers.ts";
 
 const ROW = 34;
 const INDENT = 18;
@@ -116,7 +116,7 @@ export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }
   const click = (event: MouseEvent) => {
     const layer = layerAt(event);
     const button = (event.target as HTMLElement).closest("button");
-    if (dragged.current || !layer || !button) return;
+    if (endsDrag(dragged.current, event) || !layer || !button) return;
     const { id, fixed, fix } = layer;
     if (button.dataset.toggle !== undefined) {
       setOpened((now) => {

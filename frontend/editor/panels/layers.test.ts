@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { element, everyKind, file, rectangle } from "../tools/sample.ts";
 import { chosenOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, dropAt, editable, layersOf, rowsOf, sameRows, ungrouped } from "./layers.ts";
+import { type Action, actionsOf, ancestorsOf, dropAt, editable, endsDrag, layersOf, rowsOf, sameRows, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -156,6 +156,12 @@ test("非表示かロック中の要素のメニューには、元に戻す操�
 
 test("グループを解除したら、中の要素を選ぶ。一緒に選んでいた要素は残す", () => {
   assert.deepEqual(ungrouped(layers(nested()), ["group", "front", "inner", "gone"]), ["label", "front", "dot", "gone"]);
+});
+
+test("ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける", () => {
+  const mouse = { detail: 1 };
+  const keyboard = { detail: 0 };
+  assert.deepEqual([endsDrag(true, mouse), endsDrag(true, keyboard), endsDrag(false, mouse), endsDrag(false, keyboard)], [true, false, false, false]);
 });
 
 test("一覧を作れない文書でも、画面を止めない", () => {

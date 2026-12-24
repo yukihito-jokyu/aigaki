@@ -531,6 +531,8 @@ func syncFolder(path string) error {
 	{"もうない要素だけなら、項目を出さない", layerList, "if (!first) return [];", "if (!first) return [\"delete\"];", "メニューには、選んだ要素に効く操作だけを出す"},
 	{"非表示かロック中の要素に、ほかの操作を出さない", layerList, "if (chosen.some(({ fixed }) => fixed))", "if (chosen.length < 0)", "非表示かロック中の要素のメニューには、元に戻す操作だけを出す"},
 	{"解除した後は、中の要素を選ぶ", layerList, "return element?.group ? (element.children ?? []) : [id];", "return element?.group ? [] : [id];", "グループを解除したら、中の要素を選ぶ。一緒に選んでいた要素は残す"},
+	{"ドラッグの直後も、キーボードで行を選べる", layerList, "dragged && detail > 0", "dragged", "ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける"},
+	{"ドラッグの終わりのクリックで、行を選び直さない", layerList, "dragged && detail > 0", "false", "ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける"},
 	{"入れ子が深すぎる文書でも、一覧の処理で止まらない", layerList, "  } catch {\n    return new Map();\n  }", "  } catch (error) {\n    throw error;\n  }", "一覧を作れない文書でも、画面を止めない"},
 	{"選べなくなった要素の設定を出さない", selecting, "const node = nodes.get(id);", "const node = nodes.get(id) ?? (document.elements![id] && ({} as Node));", "文書から消えた要素と、選べなくなった要素は、選んでいないものとする"},
 	{"文書が届く前の複製も、続けて複製できる", selecting, "  ...selected.filter((id) => !document.elements?.[id]),\n", "", "複製と削除の対象には、まだ文書が届いていない複製も入れる。選べなくなった要素は入れない"},

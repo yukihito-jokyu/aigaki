@@ -53,6 +53,8 @@ export const ancestorsOf = (layers: Layers, ids: string[]): string[] => [...new 
 export const sameRows = (a: Layer[], b: Layer[]): boolean =>
   a.length === b.length && a.every(({ id, within, fixed }, index) => id === b[index]!.id && within.length === b[index]!.within.length && fixed === b[index]!.fixed);
 
+export const endsDrag = (dragged: boolean, { detail }: { detail: number }): boolean => dragged && detail > 0;
+
 export type Drop = { parent?: string; before?: string; row: number; depth: number; inside: boolean };
 
 export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string>, moving: string[], at: number): Drop | undefined {
