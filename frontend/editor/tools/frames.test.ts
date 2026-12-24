@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { drawnFrame, framesOf, nextName, selectionAfterRefusal, SIZES, toolOf } from "./frames.ts";
+import { drawnFrame, fallbacks, framesOf, nextName, SIZES, toolOf } from "./frames.ts";
 
 const element = (name: string, x: number, y: number, more: Partial<Element> = { frame: { mode: "" } }): Element => ({
   name,
@@ -46,8 +46,17 @@ test("画面の上で 4 ポイントに満たないドラッグは、フレー�
 
 test("置くか複製するのを断られたら、前の選択に戻す", () => {
   const [placed, before, since] = [["new"], ["before", "other"], ["chosen since"]];
-  assert.equal(selectionAfterRefusal(placed, placed, before), before);
-  assert.equal(selectionAfterRefusal(since, placed, before), since, "その間に選んだものは残す");
+  const selectionBefore = fallbacks()(placed, before);
+  assert.equal(selectionBefore(placed), before);
+  assert.equal(selectionBefore(since), since, "その間に選んだものは残す");
+});
+
+test("続けて複製して、どれも複製できなければ、最初の選択に戻す", () => {
+  const [first, copies, copiesOfCopies, later] = [["deleted"], ["copy"], ["copy of copy"], ["later"]];
+  const selectionBefore = fallbacks();
+  assert.equal(selectionBefore(copies, first)(copiesOfCopies), copiesOfCopies);
+  assert.equal(selectionBefore(copiesOfCopies, copies)(copiesOfCopies), first);
+  assert.equal(fallbacks()(later, copies)(later), copies, "前の複製は確定した");
 });
 
 test("名前を出すのは、ページの直下にある、見えているフレームだけにする", () => {

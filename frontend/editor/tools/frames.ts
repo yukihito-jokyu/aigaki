@@ -29,8 +29,14 @@ export function drawnFrame({ from, to }: { from: Point; to: Point }, zoom: numbe
   return { x, y, width, height };
 }
 
-export const selectionAfterRefusal = <T>(now: T, refused: T, before: T): T =>
-  now === refused ? before : now;
+export function fallbacks() {
+  const known = new WeakMap<string[], string[]>();
+  return (refused: string[], before: string[]) => {
+    const back = known.get(before) ?? before;
+    known.set(refused, back);
+    return (now: string[]) => (now === refused ? back : now);
+  };
+}
 
 export function nextName(document: Contents, page: Page): string {
   const names = new Set((page.children ?? []).map((id) => document.elements![id]!.name));

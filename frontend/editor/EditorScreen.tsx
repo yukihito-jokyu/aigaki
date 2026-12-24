@@ -23,7 +23,7 @@ import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import type { ElementChange } from "./panels/values.ts";
-import { nextName, selectionAfterRefusal, type Tool, toolOf } from "./tools/frames.ts";
+import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
 import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
@@ -52,6 +52,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   const [edits] = useState(() => editing(setDraft));
   const [chosen, setChosen] = useState<Tool>();
   const [selected, setSelected] = useState<string[]>([]);
+  const [selectionBefore] = useState(fallbacks);
   const [refused, setRefused] = useState<typeof NOT_CHANGED>();
 
   const page = file?.document.pages?.[0];
@@ -72,7 +73,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
     return change((revision) =>
       createFrame(fileId, revision, { id, page: page!.id, name: nextName(file!.document, page!), ...rect }),
     ).catch((error) => {
-      setSelected((now) => selectionAfterRefusal(now, placed, selected));
+      setSelected(selectionBefore(placed, selected));
       throw error;
     });
   };
@@ -84,10 +85,13 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   const duplicate = (ids: string[]) => {
     const as = Object.fromEntries(ids.map((id) => [id, crypto.randomUUID() as string]));
     const copies = Object.values(as);
+    const giveUp = () => setSelected(selectionBefore(copies, selected));
     flushSync(() => setSelected(copies));
-    change((revision) => duplicateElements(fileId, revision, as, BESIDE, BESIDE)).catch(() =>
-      setSelected((now) => selectionAfterRefusal(now, copies, selected)),
-    );
+    change(async (revision) => {
+      const changed = await duplicateElements(fileId, revision, as, BESIDE, BESIDE);
+      if (changed === revision) giveUp();
+      return changed;
+    }).catch(giveUp);
   };
   const remove = (ids: string[]) => {
     change((revision) => deleteElements(fileId, revision, ids), NOT_DELETED).catch(ignore);
