@@ -21,6 +21,7 @@ type breakage struct {
 
 const (
 	operations = "internal/domain/document/operations.go"
+	layering   = "internal/domain/document/layers.go"
 	apply      = "internal/domain/document/apply.go"
 	check      = "internal/domain/document/check.go"
 	patch      = "internal/domain/document/patch.go"
@@ -31,6 +32,7 @@ const (
 	browsing   = "internal/adapter/screen/library.go"
 	drawn      = "internal/adapter/screen/contents.go"
 	framing    = "internal/adapter/screen/editing.go"
+	arranging  = "internal/adapter/screen/layers.go"
 	saving     = "internal/infrastructure/designfile/write.go"
 	reading    = "internal/infrastructure/designfile/read.go"
 	format     = "internal/infrastructure/designfile/format.go"
@@ -81,6 +83,22 @@ var breakages = []breakage{
 	{"祖先がロック中なら変更できない", operations, "id = d.places[id].element {", "id = \"\" {", "TestLockedElementsCannotBeEdited"},
 	{"ロック中の子孫があれば削除できない", operations, "		if d.elements[id].Locked {\n			return ErrLocked\n		}\n	}\n	if err := d.remove", "		_ = id\n	}\n	if err := d.remove", "TestLockedElementsCannotBeEdited"},
 	{"移動は指定した順番に入る", operations, "slices.Insert(*siblings, index, id)", "slices.Insert(*siblings, 0, id)", "TestMoveReordersFromBackToFront"},
+	{"親を移っても、横の位置が変わらない", layering, "rebased(row.X, from[i].x, to.x)", "row.X", "TestMovingToAnotherParentKeepsThePosition"},
+	{"親を移っても、縦の位置が変わらない", layering, "rebased(row.Y, from[i].y, to.y)", "row.Y", "TestMovingToAnotherParentKeepsThePosition"},
+	{"位置は、離れた祖先まで足して求める", layering, "d.elements[id] != nil; id = d.places[id].element {", "id == parent.element && d.elements[id] != nil; id = d.places[id].element {", "TestMovingToAnotherParentKeepsThePosition"},
+	{"同じ親の中で動かした要素の位置を、計算し直さない", layering, "	if from == to {\n		return value\n	}\n", "", "TestMovingToAnotherParentKeepsThePosition"},
+	{"まとめて移した要素は、渡した順に並ぶ", layering, "d.insert(parent, index+i, id)", "d.insert(parent, index+i*0, id)", "TestMovingToAnotherParentKeepsThePosition"},
+	{"グループにして解除すると、小数の位置も元の値に戻る", layering, "math.Round(value*1e6) / 1e6", "value", "TestGroupingKeepsPositionsAndUngroupingRestoresTheDocument"},
+	{"グループは、一番手前の要素の所に置く", layering, "front := op.IDs[len(op.IDs)-1]", "front := op.IDs[0]", "TestGroupIsPlacedAtTheFrontmostElement"},
+	{"グループの左上は、中の要素の左上に合わせる", layering, "corner = point{min(corner.x, at.x), min(corner.y, at.y)}", "corner = at", "TestGroupIsPlacedAtTheFrontmostElement"},
+	{"解除した中の要素は、グループがあった順番に入る", layering, "d.origin(parent), slices.Index(*siblings, id))", "d.origin(parent), slices.Index(*siblings, id)*0)", "TestUngroupingPutsTheContentsInItsPlace"},
+	{"非表示のグループを解除しても、中の要素が現れない", layering, "row.Hidden = row.Hidden || group.Hidden", "_ = row.Hidden", "TestUngroupingPutsTheContentsInItsPlace"},
+	{"手前へ動かすと、1 つ手前の要素と入れ替わる", layering, "		if op.Forward {\n			slices.Reverse(*siblings)\n		}\n		for i", "		for i", "TestStepMovesOnePlaceInEachParent"},
+	{"選んだ要素どうしは、追い越さない", layering, " && !moving[back] {", " && back != \"\" {", "TestStepMovesOnePlaceInEachParent"},
+	{"使用中の識別子では、グループを作れない", layering, "	if d.elements[op.As] != nil {\n		return ErrDuplicateID\n	}\n", "", "TestLayerOperationsRefuseInvalidTargets"},
+	{"グループでない要素は解除できない", layering, "			return ErrType\n", "			continue\n", "TestLayerOperationsRefuseInvalidTargets"},
+	{"ロック中の要素は、順番を変えられない", layering, "	for _, id := range op.IDs {\n		if err := d.writable(id); err != nil {\n			return err\n		}\n		moving[id]", "	for _, id := range op.IDs {\n		if err := d.writable(id); err != nil && err != ErrLocked {\n			return err\n		}\n		moving[id]", "TestLayerOperationsRefuseLockedElements"},
+	{"中にロック中の要素があるグループは、解除できない", layering, "		if err := d.writable(id); err != nil {\n			return err\n		}\n		from[i]", "		if err := d.writable(id); err != nil && d.elements[id] == nil {\n			return err\n		}\n		from[i]", "TestLayerOperationsRefuseLockedElements"},
 	{"複製の中の遷移は、複製の中を指す", operations, "link.Frame = frame\n", "_ = frame\n", "TestDuplicateRenewsIDsAndRetargetsInnerLinks"},
 	{"複製は、右へずらす量だけずれる", operations, "d.elements[as].X += op.DX", "_ = op.DX", "TestElementsDuplicatedTogetherPointToEachOther"},
 	{"複製は、下へずらす量だけずれる", operations, "d.elements[as].Y += op.DY", "_ = op.DY", "TestElementsDuplicatedTogetherPointToEachOther"},
@@ -106,7 +124,7 @@ var breakages = []breakage{
 	{"競合した変更は、移動も反映しない", files, "	return s.commit(id, base, func(f *file) (document.Document, bool, error) {\n		next, patch, err", `	s.mu.Lock()
 	if f, err := s.find(id); err == nil && f.Revision != base {
 		moves := slices.DeleteFunc(slices.Clone(operations), func(operation document.Operation) bool {
-			_, move := operation.(document.MoveElement)
+			_, move := operation.(document.MoveElements)
 			return !move
 		})
 		if moved, _, err := f.Document.Apply(moves...); err == nil {
@@ -387,6 +405,20 @@ func syncFolder(path string) error {
 	{"もうない要素は、削除の対象から除く", framing, "roots := outermost(now, elements)\n", "roots := append(outermost(now, elements), slices.DeleteFunc(slices.Clone(elements), func(id document.ElementID) bool { _, found := now.Elements[id]; return found })...)\n", "TestNothingLeftToEditIsNotAChange"},
 	{"画面が知っている番号で変更する", framing, "d.session.Apply(id, revision,", "d.session.Apply(id, file.Revision,", "TestRefusedEditChangesNothing"},
 	{"塗りのない種類に、塗りを付けない", framing, "\t\treturn content\n\t}\n\treturn nil\n", "\t\treturn content\n\t}\n\treturn content\n", "TestRefusedEditChangesNothing"},
+	{"移す先の番号は、動かす要素を除いて数える", arranging, "slices.Index(staying, *to.Before)", "slices.Index(children, *to.Before)", "TestPlacingFindsThePositionInTheCurrentDocument"},
+	{"前に入れる要素を指定しなければ、一番手前に入れる", arranging, "index := len(staying)", "index := 0", "TestPlacingFindsThePositionInTheCurrentDocument"},
+	{"指定した要素の前に入れる", arranging, "slices.Index(staying, *to.Before)", "slices.Index(staying, *to.Before) + 1", "TestPlacingFindsThePositionInTheCurrentDocument"},
+	{"「背面へ」は、手前に動かさない", arranging, "Forward: forward", "Forward: true", "TestOrderVisibilityAndLockAreOneChange"},
+	{"隠した要素の中の要素には、印を付けない", framing, "found = append(found, id)\n			} else {", "found = append(found, id)\n			}\n			if len(now.Elements[id].Children) > 0 {", "TestOrderVisibilityAndLockAreOneChange"},
+	{"隠すと、非表示になる", arranging, "to.Hidden = hidden", "_ = hidden", "TestOrderVisibilityAndLockAreOneChange"},
+	{"ロックすると、ロック中になる", arranging, "to.Locked = locked", "_ = locked", "TestOrderVisibilityAndLockAreOneChange"},
+	{"非表示の要素を、表示に戻せる", arranging, "to.Hidden = hidden", "to.Hidden = to.Hidden || hidden", "TestShowingAndUnlockingBringBackTheDocument"},
+	{"親と一緒に選んだ子は、親ごとグループに入れる", arranging, "grouped := outermost(now, elements)", "grouped := slices.DeleteFunc(slices.Clone(elements), func(id document.ElementID) bool { return len(now.Elements[id].Children) > 0 })", "TestGroupingAndUngroupingAreOneChange"},
+	{"グループでない要素を一緒に選んでも、グループを解除する", arranging, "slices.DeleteFunc(outermost(now, elements), func", "slices.DeleteFunc(outermost(now, elements)[:min(1, len(elements))], func", "TestGroupingAndUngroupingAreOneChange"},
+	{"もうない要素だけなら、グループを作らない", arranging, "		if len(grouped) == 0 {\n			return nil\n		}\n", "", "TestLayerEditsSkipElementsThatAreGone"},
+	{"もうない要素の前へは移さない", arranging, "slices.Index(staying, *to.Before)", "max(0, slices.Index(staying, *to.Before))", "TestRefusedLayerEditsChangeNothing"},
+	{"ロック中の要素は、画面からの操作でも隠せない", operations, "} else if err := d.writable(op.ID); err != nil {", "} else if err := d.writable(op.ID); err != nil && !op.Attributes.Hidden {", "TestRefusedLayerEditsChangeNothing"},
+	{"画面は、グループかどうかを受け取る", drawn, "		to.Group = &Group{}\n", "", "TestScreenReceivesEverythingItDraws"},
 	{"画面は、ロック中かどうかを受け取る", drawn, "Locked: row.Locked, ", "", "TestScreenReceivesEverythingItDraws"},
 	{"フレームの名前が、開き直しても残る", managing, "\treturn w.session.Open(version.Document.Contents(), version.Revision)\n", "\tcontents := version.Document.Contents()\n\tfor id, row := range contents.Elements {\n\t\trow.Name = \"\"\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
 	{"フレームの大きさが、開き直しても残る", managing, "\treturn w.session.Open(version.Document.Contents(), version.Revision)\n", "\tcontents := version.Document.Contents()\n\tfor id, row := range contents.Elements {\n\t\trow.Width, row.Height = 0, 0\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},

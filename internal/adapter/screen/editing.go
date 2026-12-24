@@ -52,15 +52,9 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 }
 
 func (d *Documents) MoveElements(id document.FileID, revision int, elements []document.ElementID, dx, dy float64) (int, error) {
-	return d.edit(id, revision, func(now document.Contents) []document.Operation {
-		var operations []document.Operation
-		for _, element := range outermost(now, elements) {
-			to := now.Elements[element].Attributes
-			to.X += dx
-			to.Y += dy
-			operations = append(operations, document.UpdateElement{ID: element, Attributes: to})
-		}
-		return operations
+	return d.update(id, revision, elements, func(to *document.Attributes) {
+		to.X += dx
+		to.Y += dy
 	})
 }
 
@@ -93,6 +87,18 @@ func (d *Documents) DeleteElements(id document.FileID, revision int, elements []
 			operations = append(operations, document.DeleteElement{ID: element})
 		}
 		return operations
+	})
+}
+
+func (d *Documents) update(id document.FileID, revision int, elements []document.ElementID, change func(*document.Attributes)) (int, error) {
+	return d.edit(id, revision, func(now document.Contents) []document.Operation {
+		var updates document.UpdateElements
+		for _, element := range outermost(now, elements) {
+			to := now.Elements[element].Attributes
+			change(&to)
+			updates = append(updates, document.UpdateElement{ID: element, Attributes: to})
+		}
+		return []document.Operation{updates}
 	})
 }
 
@@ -140,11 +146,15 @@ func filled(content document.Content, fill document.Value[document.Color]) docum
 }
 
 func outermost(now document.Contents, elements []document.ElementID) []document.ElementID {
+	wanted := make(map[document.ElementID]bool, len(elements))
+	for _, id := range elements {
+		wanted[id] = true
+	}
 	var found []document.ElementID
 	var visit func(ids []document.ElementID)
 	visit = func(ids []document.ElementID) {
 		for _, id := range ids {
-			if slices.Contains(elements, id) {
+			if wanted[id] {
 				found = append(found, id)
 			} else {
 				visit(now.Elements[id].Children)

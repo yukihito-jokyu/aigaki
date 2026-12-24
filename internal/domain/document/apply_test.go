@@ -42,8 +42,8 @@ func TestEditsChangeOnlyTheirTargets(t *testing.T) {
 		document.CreateElement{ID: "new", Parent: document.InElement("list"), Index: 1, Attributes: rectangle("新しい図形")},
 		rename(sample(), "title", "見出し 2"),
 		document.DeleteElement{ID: "card"},
-		document.MoveElement{ID: "open", Parent: document.InElement("list"), Index: 0},
-		document.MoveElement{ID: "title", Parent: document.InPage("page2"), Index: 1},
+		document.MoveElements{IDs: []document.ElementID{"open"}, Parent: document.InElement("list"), Index: 0},
+		document.MoveElements{IDs: []document.ElementID{"title"}, Parent: document.InPage("page2"), Index: 1},
 	)
 
 	want := sample()
@@ -96,18 +96,18 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 		reason    error
 	}{
 		"ない要素の変更":       {document.UpdateElement{ID: "missing", Attributes: rectangle("")}, document.ErrNotFound},
-		"ない要素の移動":       {document.MoveElement{ID: "missing", Parent: page}, document.ErrNotFound},
+		"ない要素の移動":       {document.MoveElements{IDs: []document.ElementID{"missing"}, Parent: page}, document.ErrNotFound},
 		"ない要素の複製":       {document.DuplicateElements{As: map[document.ElementID]document.ElementID{"missing": "new"}}, document.ErrNotFound},
 		"ないページへの作成":     {create(document.InPage("missing"), 0, rectangle("")), document.ErrNotFound},
 		"ない要素の中への作成":    {create(document.InElement("missing"), 0, rectangle("")), document.ErrNotFound},
 		"使用中の識別子での作成":   {document.CreateElement{ID: "title", Parent: page, Attributes: rectangle("")}, document.ErrDuplicateID},
 		"使用中の識別子での複製":   {document.DuplicateElements{As: map[document.ElementID]document.ElementID{"card": "title"}}, document.ErrDuplicateID},
-		"自分の中への移動":      {document.MoveElement{ID: "list", Parent: document.InElement("list")}, document.ErrStructure},
-		"子孫の中への移動":      {document.MoveElement{ID: "list", Parent: document.InElement("card")}, document.ErrStructure},
+		"自分の中への移動":      {document.MoveElements{IDs: []document.ElementID{"list"}, Parent: document.InElement("list")}, document.ErrStructure},
+		"子孫の中への移動":      {document.MoveElements{IDs: []document.ElementID{"list"}, Parent: document.InElement("card")}, document.ErrStructure},
 		"負の順番":          {create(page, -1, rectangle("")), document.ErrStructure},
 		"末尾を越える順番":      {create(page, 3, rectangle("")), document.ErrStructure},
-		"同じ親の末尾を越える移動":  {document.MoveElement{ID: "list", Parent: page, Index: 2}, document.ErrStructure},
-		"原本の中への部品の移動":   {document.MoveElement{ID: "button", Parent: document.InElement("root")}, document.ErrStructure},
+		"同じ親の末尾を越える移動":  {document.MoveElements{IDs: []document.ElementID{"list"}, Parent: page, Index: 2}, document.ErrStructure},
+		"原本の中への部品の移動":   {document.MoveElements{IDs: []document.ElementID{"button"}, Parent: document.InElement("root")}, document.ErrStructure},
 		"原本の最上位の削除":     {document.DeleteElement{ID: "root"}, document.ErrStructure},
 		"行き先のフレームの削除":   {document.DeleteElement{ID: "detail"}, document.ErrReference},
 		"個別の文言がある文字の削除": {document.DeleteElement{ID: "label"}, document.ErrReference},
@@ -161,12 +161,12 @@ func TestLockedElementsCannotBeEdited(t *testing.T) {
 		"変更":           {"title", rename(locked(sample(), "title"), "title", "変更")},
 		"解除と同時の変更":     {"title", rename(sample(), "title", "変更")},
 		"削除":           {"title", document.DeleteElement{ID: "title"}},
-		"移動":           {"title", document.MoveElement{ID: "title", Parent: document.InPage("page2")}},
+		"移動":           {"title", document.MoveElements{IDs: []document.ElementID{"title"}, Parent: document.InPage("page2")}},
 		"親がロック中の変更":    {"list", rename(sample(), "photo", "変更")},
 		"親がロック中の削除":    {"list", document.DeleteElement{ID: "photo"}},
-		"親がロック中の移動":    {"list", document.MoveElement{ID: "photo", Parent: document.InPage("page2")}},
+		"親がロック中の移動":    {"list", document.MoveElements{IDs: []document.ElementID{"photo"}, Parent: document.InPage("page2")}},
 		"ロック中の親の中への作成": {"list", document.CreateElement{ID: "new", Parent: document.InElement("card"), Attributes: rectangle("")}},
-		"ロック中の親の中への移動": {"list", document.MoveElement{ID: "button", Parent: document.InElement("list")}},
+		"ロック中の親の中への移動": {"list", document.MoveElements{IDs: []document.ElementID{"button"}, Parent: document.InElement("list")}},
 		"ロック中の親の中での複製": {"list", document.DuplicateElements{As: map[document.ElementID]document.ElementID{"photo": "new"}}},
 		"ロック中の子孫がある削除": {"photo", document.DeleteElement{ID: "list"}},
 	}
@@ -197,7 +197,7 @@ func TestLockedElementsCannotBeEdited(t *testing.T) {
 		}
 	})
 	t.Run("ロック中の子は親と一緒に動く", func(t *testing.T) {
-		got := apply(t, locked(sample(), "photo"), document.MoveElement{ID: "card", Parent: document.InPage("page2")})
+		got := apply(t, locked(sample(), "photo"), document.MoveElements{IDs: []document.ElementID{"card"}, Parent: document.InPage("page2")})
 		if !got.Elements["photo"].Locked || !slices.Equal(got.Pages["page2"].Children, []document.ElementID{"card", "button"}) {
 			t.Errorf("Contents() = %+v", got)
 		}
@@ -206,7 +206,7 @@ func TestLockedElementsCannotBeEdited(t *testing.T) {
 
 func TestMoveReordersFromBackToFront(t *testing.T) {
 	for index, want := range [][]document.ElementID{{"title", "card", "open"}, {"card", "title", "open"}, {"card", "open", "title"}} {
-		got := apply(t, sample(), document.MoveElement{ID: "title", Parent: document.InElement("list"), Index: index})
+		got := apply(t, sample(), document.MoveElements{IDs: []document.ElementID{"title"}, Parent: document.InElement("list"), Index: index})
 		if children := got.Elements["list"].Children; !slices.Equal(children, want) {
 			t.Errorf("%d 番への移動 = %v, want %v", index, children, want)
 		}

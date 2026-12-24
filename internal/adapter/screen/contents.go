@@ -33,6 +33,7 @@ type Element struct {
 	Text      *Text                `json:"text,omitempty"`
 	Image     *Image               `json:"image,omitempty"`
 	Instance  *Instance            `json:"instance,omitempty"`
+	Group     *Group               `json:"group,omitempty"`
 }
 
 type Frame struct {
@@ -59,6 +60,8 @@ type Instance struct {
 	Choice    []string                     `json:"choice"`
 	Texts     map[document.TextRole]string `json:"texts"`
 }
+
+type Group struct{}
 
 type Variant struct {
 	Choice []string           `json:"choice"`
@@ -127,6 +130,8 @@ func element(row document.Element) Element {
 		to.Image = &Image{}
 	case document.Instance:
 		to.Instance = &Instance{content.Component, content.Choice, content.Texts}
+	case document.Group:
+		to.Group = &Group{}
 	}
 	return to
 }

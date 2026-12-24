@@ -67,7 +67,10 @@ func (a *App) menu() *application.Menu {
 	file.Add("別名で保存…").SetAccelerator("CmdOrCtrl+Shift+s").OnClick(choose("saveAs"))
 	menu.FindByRole(application.Undo).SetRole(application.NoRole).SetLabel("取り消す").OnClick(choose("undo"))
 	menu.FindByRole(application.Redo).SetRole(application.NoRole).SetLabel("やり直す").OnClick(choose("redo"))
-	menu.FindByRole(application.EditMenu).GetSubmenu().Add("複製").SetAccelerator("CmdOrCtrl+d").OnClick(choose("duplicate"))
+	edit := menu.FindByRole(application.EditMenu).GetSubmenu()
+	edit.Add("複製").SetAccelerator("CmdOrCtrl+d").OnClick(choose("duplicate"))
+	edit.Add("グループにする").SetAccelerator("CmdOrCtrl+g").OnClick(choose("group"))
+	edit.Add("グループを解除").SetAccelerator("CmdOrCtrl+Shift+g").OnClick(choose("ungroup"))
 	return menu
 }
 

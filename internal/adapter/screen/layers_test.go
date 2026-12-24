@@ -1,0 +1,257 @@
+package screen_test
+
+import (
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"testing"
+
+	"aigaki/internal/adapter/screen"
+	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/session"
+)
+
+type elementRows = map[document.ElementID]document.Element
+type pageRows = map[document.PageID]document.Page
+
+func at(id document.ElementID) *document.ElementID { return &id }
+
+func edit(rows elementRows, id document.ElementID, change func(*document.Element)) {
+	row := rows[id]
+	change(&row)
+	rows[id] = row
+}
+
+func place(rows elementRows, id document.ElementID, x, y float64) {
+	edit(rows, id, func(row *document.Element) { row.X, row.Y = x, y })
+}
+
+func children(rows elementRows, id document.ElementID, now ...document.ElementID) {
+	edit(rows, id, func(row *document.Element) { row.Children = now })
+}
+
+func TestPlacingFindsThePositionInTheCurrentDocument(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		moved  ids
+		to     screen.Place
+		change func(elementRows, pageRows)
+	}{
+		{"同じ親の手前の端へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("screen")}, func(rows elementRows, _ pageRows) {
+			children(rows, "screen", "group", "nested", "linked")
+		}},
+		{"同じ親の別の要素の前へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("screen"), Before: at("nested")}, func(rows elementRows, _ pageRows) {
+			children(rows, "screen", "group", "linked", "nested")
+		}},
+		{"別のフレームへ", ids{"linked"}, screen.Place{Page: "page", Parent: at("detail"), Before: at("button")}, func(rows elementRows, _ pageRows) {
+			children(rows, "screen", "group", "nested")
+			children(rows, "detail", "linked", "button")
+			place(rows, "linked", -92, 209)
+		}},
+		{"選んだ順でなく、いまの並びのまま、ページへ", ids{"nested", "text", "group"}, screen.Place{Page: "page", Before: at("detail")}, func(rows elementRows, pages pageRows) {
+			children(rows, "screen", "linked")
+			pages["page"] = document.Page{Children: ids{"screen", "group", "nested", "detail", "front"}}
+			place(rows, "group", -90, 220)
+			place(rows, "nested", -70, 240)
+		}},
+	} {
+		checkEdit(t, c.name, func(d *screen.Documents) (int, error) { return d.PlaceElements("file", 0, c.moved, c.to) }, c.change)
+	}
+}
+
+func TestOrderVisibilityAndLockAreOneChange(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		run    func(*screen.Documents) (int, error)
+		change func(elementRows, pageRows)
+	}{
+		{"手前へ", func(d *screen.Documents) (int, error) { return d.StepElements("file", 0, ids{"linked", "text"}, true) }, func(rows elementRows, _ pageRows) {
+			children(rows, "screen", "group", "linked", "nested")
+		}},
+		{"背面へ", func(d *screen.Documents) (int, error) {
+			return d.StepElements("file", 0, ids{"nested", "front"}, false)
+		}, func(rows elementRows, pages pageRows) {
+			children(rows, "screen", "linked", "nested", "group")
+			pages["page"] = document.Page{Children: ids{"screen", "front", "detail"}}
+		}},
+		{"隠す", func(d *screen.Documents) (int, error) {
+			return d.HideElements("file", 0, ids{"text", "group", "button"}, true)
+		}, func(rows elementRows, _ pageRows) {
+			for _, id := range (ids{"group", "button"}) {
+				edit(rows, id, func(row *document.Element) { row.Hidden = true })
+			}
+		}},
+		{"ロックする", func(d *screen.Documents) (int, error) {
+			return d.LockElements("file", 0, ids{"photo", "nested", "front"}, true)
+		}, func(rows elementRows, _ pageRows) {
+			for _, id := range (ids{"nested", "front"}) {
+				edit(rows, id, func(row *document.Element) { row.Locked = true })
+			}
+		}},
+	} {
+		checkEdit(t, c.name, c.run, c.change)
+	}
+}
+
+func TestShowingAndUnlockingBringBackTheDocument(t *testing.T) {
+	files, documents := openContents(t, everyKind())
+	hidden := must[int](t)(documents.HideElements("file", 0, ids{"photo"}, true))
+	shown := must[int](t)(documents.HideElements("file", hidden, ids{"photo"}, false))
+	locked := must[int](t)(documents.LockElements("file", shown, ids{"photo"}, true))
+	unlocked := must[int](t)(documents.LockElements("file", locked, ids{"photo"}, false))
+	if got := contentsOf(t, files); unlocked != 4 || !reflect.DeepEqual(got, everyKind()) {
+		t.Errorf("元に戻した後は番号 %d の %+v", unlocked, got)
+	}
+}
+
+func TestGroupingAndUngroupingAreOneChange(t *testing.T) {
+	checkEdit(t, "グループにする", func(d *screen.Documents) (int, error) {
+		return d.GroupElements("file", 0, ids{"nested", "photo", "linked"}, "new", "グループ1")
+	}, func(rows elementRows, _ pageRows) {
+		children(rows, "screen", "group", "new")
+		rows["new"] = document.Element{Attributes: document.Attributes{Name: "グループ1", X: 8, Y: 9, Content: document.Group{}}, Children: ids{"linked", "nested"}}
+		place(rows, "linked", 0, 0)
+		place(rows, "nested", 22, 31)
+	})
+	checkEdit(t, "グループを解除する", func(d *screen.Documents) (int, error) {
+		return d.UngroupElements("file", 0, ids{"linked", "group", "detail"})
+	}, func(rows elementRows, _ pageRows) {
+		children(rows, "screen", "linked", "text", "nested")
+		delete(rows, "group")
+		place(rows, "text", 11, 22)
+	})
+}
+
+type layerEdit struct {
+	name string
+	run  func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error)
+}
+
+var layerEdits = []layerEdit{
+	{"移す", func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error) {
+		return d.PlaceElements(file, revision, ids{id}, screen.Place{Page: "other"})
+	}},
+	{"順番を変える", func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error) {
+		return d.StepElements(file, revision, ids{id}, true)
+	}},
+	{"グループにする", func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error) {
+		return d.GroupElements(file, revision, ids{id}, "new", "グループ1")
+	}},
+	{"グループを解除する", func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error) {
+		return d.UngroupElements(file, revision, ids{id})
+	}},
+	{"隠す", func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error) {
+		return d.HideElements(file, revision, ids{id}, true)
+	}},
+	{"ロックする", func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error) {
+		return d.LockElements(file, revision, ids{id}, true)
+	}},
+}
+
+func TestLayerEditsSkipElementsThatAreGone(t *testing.T) {
+	files, documents := openContents(t, everyKind())
+	for _, c := range layerEdits {
+		if revision, err := c.run(documents, "file", 0, "none"); revision != 0 || err != nil {
+			t.Errorf("もうない要素を%s = %d, %v, want 0, nil", c.name, revision, err)
+		}
+	}
+	if got := contentsOf(t, files); !reflect.DeepEqual(got, everyKind()) {
+		t.Errorf("文書 = %+v", got)
+	}
+}
+
+func TestRefusedLayerEditsChangeNothing(t *testing.T) {
+	type refusal struct {
+		name   string
+		locked ids
+		run    func(*screen.Documents) (int, error)
+		want   error
+	}
+	var cases []refusal
+	for _, edit := range layerEdits {
+		on := func(file document.FileID, revision int, id document.ElementID) func(*screen.Documents) (int, error) {
+			return func(d *screen.Documents) (int, error) { return edit.run(d, file, revision, id) }
+		}
+		cases = append(cases,
+			refusal{"古い番号で" + edit.name, nil, on("file", 0, "group"), session.ErrRevisionConflict},
+			refusal{"開いていないファイルで" + edit.name, nil, on("closed", 1, "group"), session.ErrNotOpen},
+			refusal{"ロック中の要素を" + edit.name, ids{"group"}, on("file", 1, "group"), document.ErrLocked},
+			refusal{"親がロック中の要素を" + edit.name, ids{"screen"}, on("file", 1, "group"), document.ErrLocked},
+		)
+	}
+	to := func(moved document.ElementID, place screen.Place) func(*screen.Documents) (int, error) {
+		return func(d *screen.Documents) (int, error) { return d.PlaceElements("file", 1, ids{"far", moved}, place) }
+	}
+	cases = append(cases,
+		refusal{"ロック中の親の中へ移す", ids{"detail"}, to("linked", screen.Place{Page: "page", Parent: at("detail")}), document.ErrLocked},
+		refusal{"自分の中へ移す", nil, to("screen", screen.Place{Page: "page", Parent: at("screen")}), document.ErrStructure},
+		refusal{"子孫の中へ移す", nil, to("screen", screen.Place{Page: "page", Parent: at("group")}), document.ErrStructure},
+		refusal{"子を持てない要素の中へ移す", nil, to("linked", screen.Place{Page: "page", Parent: at("front")}), document.ErrType},
+		refusal{"もうない親の中へ移す", nil, to("linked", screen.Place{Page: "page", Parent: at("none")}), document.ErrNotFound},
+		refusal{"もうない要素の前へ移す", nil, to("linked", screen.Place{Page: "page", Before: at("none")}), document.ErrStructure},
+		refusal{"配置した部品を原本の中へ移す", nil, to("button", screen.Place{Page: "page", Parent: at("original")}), document.ErrStructure},
+		refusal{"中にロック中の要素があるグループを解除する", ids{"text"}, func(d *screen.Documents) (int, error) {
+			return d.UngroupElements("file", 1, ids{"group"})
+		}, document.ErrLocked},
+		refusal{"ロック中の親の中でロックを解除する", ids{"screen", "text"}, func(d *screen.Documents) (int, error) {
+			return d.LockElements("file", 1, ids{"text"}, false)
+		}, document.ErrLocked},
+		refusal{"ロック中の要素を表示する", ids{"text"}, func(d *screen.Documents) (int, error) {
+			return d.HideElements("file", 1, ids{"text"}, false)
+		}, document.ErrLocked},
+	)
+	for _, c := range cases {
+		contents := everyKind()
+		edit(contents.Elements, "original", func(row *document.Element) { row.Content = document.Frame{} })
+		edit(contents.Elements, "text", func(row *document.Element) { row.Hidden = true })
+		for _, id := range c.locked {
+			edit(contents.Elements, id, func(row *document.Element) { row.Locked = true })
+		}
+		files, documents := openContents(t, contents)
+		must[session.Snapshot](t)(files.Apply("file", 0, document.RenameFile{Name: "進めた"}))
+		before := contentsOf(t, files)
+		if _, err := c.run(documents); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, err, c.want)
+		}
+		if after := must[session.Snapshot](t)(files.Get("file")); after.Revision != 1 || !reflect.DeepEqual(after.Document.Contents(), before) {
+			t.Errorf("%s: 断ったのに、番号 %d の %+v になった", c.name, after.Revision, after.Document.Contents())
+		}
+	}
+}
+
+func BenchmarkLayerEditsOfEveryElement(b *testing.B) {
+	contents := everyKind()
+	list := slices.Clone(contents.Pages["page"].Children)
+	var all ids
+	for i := range 1000 {
+		id := document.ElementID(fmt.Sprint("row", i))
+		all = append(all, id)
+		contents.Elements[id] = document.Element{Attributes: document.Attributes{X: float64(i), Content: document.Rectangle{}}}
+	}
+	contents.Pages["page"] = document.Page{Children: append(list, all...)}
+	for name, run := range map[string]func(*screen.Documents) (int, error){
+		"group": func(d *screen.Documents) (int, error) { return d.GroupElements("file", 0, all, "new", "") },
+		"step":  func(d *screen.Documents) (int, error) { return d.StepElements("file", 0, all, false) },
+		"place": func(d *screen.Documents) (int, error) {
+			return d.PlaceElements("file", 0, all, screen.Place{Page: "page", Parent: at("screen")})
+		},
+		"hide": func(d *screen.Documents) (int, error) { return d.HideElements("file", 0, all, true) },
+		"lock": func(d *screen.Documents) (int, error) { return d.LockElements("file", 0, all, true) },
+	} {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				b.StopTimer()
+				files := session.New(func(session.Change) {})
+				if _, err := files.Open(contents, 0); err != nil {
+					b.Fatal(err)
+				}
+				documents := screen.NewDocuments(files, nil, nil)
+				b.StartTimer()
+				if _, err := run(documents); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
