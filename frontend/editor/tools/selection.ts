@@ -38,7 +38,7 @@ export function piecesOf(document: Contents, page?: Page): Piece[] {
   }
 }
 
-const contains = (rect: Rect, { x, y }: Point) => x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height;
+export const contains = (rect: Rect, { x, y }: Point) => x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height;
 
 function besides({ x, y }: Point, from: Point, to: Point): { along: number; distance: number } {
   const [dx, dy] = [to.x - from.x, to.y - from.y];
@@ -63,11 +63,13 @@ function outlined(corners: Point[], by: number): Point[] {
   });
 }
 
-const holdsPoint = (corners: Point[], at: Point) =>
+const everyEdge = (corners: Point[], inward: (depthOf: (at: Point) => number) => boolean) =>
   corners.every((from, i) => {
     const to = corners[(i + 1) % corners.length]!;
-    return (to.x - from.x) * (at.y - from.y) >= (to.y - from.y) * (at.x - from.x);
+    return inward((at) => (to.x - from.x) * (at.y - from.y) - (to.y - from.y) * (at.x - from.x));
   });
+
+const holdsPoint = (corners: Point[], at: Point) => everyEdge(corners, (depthOf) => depthOf(at) >= 0);
 
 function fromEllipse(x: number, y: number, width: number, height: number): number {
   const distance = (angle: number) => Math.hypot(Math.abs(x) - width * Math.cos(angle), Math.abs(y) - height * Math.sin(angle));
@@ -100,6 +102,20 @@ function covers(node: Node, at: Point, zoom: number): boolean {
   const dx = Math.max(x + rounded - at.x, at.x - (x + width - rounded), 0);
   const dy = Math.max(y + rounded - at.y, at.y - (y + height - rounded), 0);
   return rounded === 0 || Math.hypot(dx, dy) <= rounded + outside;
+}
+
+export function showsIn(range: Rect, node: Node): boolean {
+  const seen = overlap(node, range);
+  if (seen.width < Math.min(node.width, 1) / 2 || seen.height < Math.min(node.height, 1) / 2) return false;
+  if (node.width === 0 || node.height === 0) return true;
+  if (node.type === "line" || node.type === "polygon") {
+    const { x, y, width, height } = range;
+    const corners = [{ x, y }, { x: x + width, y }, { x, y: y + height }, { x: x + width, y: y + height }];
+    return everyEdge(node.type === "line" ? node.ends : node.corners, (depthOf) => corners.some((corner) => depthOf(corner) > 0));
+  }
+  const nearest = (start: number, length: number, center: number) => Math.min(Math.max(center, start), start + length);
+  const at = { x: nearest(seen.x, seen.width, node.x + node.width / 2), y: nearest(seen.y, seen.height, node.y + node.height / 2) };
+  return covers(node, at, 1);
 }
 
 export const piecesAt = (pieces: Piece[], at: Point, zoom: number): Piece[] =>

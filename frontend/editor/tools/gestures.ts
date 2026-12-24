@@ -1,7 +1,7 @@
 import type { Contents, Element } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { type Corner, elementAt, enclosed, outermost, type Outline, type Piece, piecesAt, type Point, targetsOf } from "./selection.ts";
+import { contains, type Corner, elementAt, enclosed, outermost, type Outline, type Piece, piecesAt, type Point, showsIn, targetsOf } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing, placingAt } from "./shapes.ts";
 
 export type Handle = { id: string; corner: Corner };
@@ -13,7 +13,7 @@ export type Press = { from: Point; to: Point; moved: boolean } & (
   | ({ kind: "resize" } & Handle)
 );
 
-export type Rects = { [id: string]: Partial<Rect> & { rising?: boolean } };
+export type Rects = { [id: string]: Partial<Rect> & { rising?: boolean; outOf?: string } };
 
 export type Released =
   | { select: string[] }
@@ -60,7 +60,8 @@ export function pressAt(
   const pressed = elementAt(pieces, at, zoom);
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
   const added = selected.includes(pressed) ? selected : [...(shift ? selected : []), pressed];
-  return { ...start, kind: "move", ids: added, clicked: shift ? added : [pressed] };
+  const toggled = added === selected ? selected.filter((id) => id !== pressed) : added;
+  return { ...start, kind: "move", ids: added, clicked: shift ? toggled : [pressed] };
 }
 
 export function dragTo(press: Press, to: Point, zoom: number): Press {
@@ -93,12 +94,42 @@ function relined({ x, y, width, height }: Rect, rising: boolean, corner: Corner,
   return { x: across.start, width: across.size, y: down.start, height: down.size, rising: rising !== (across.over !== down.over) };
 }
 
+const parentsIn = ({ elements }: Contents) =>
+  new Map(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
+
+function framesLeft({ from, to }: Press, pieces: Piece[], dx: number, dy: number) {
+  const parts = new Map<string, Piece[]>();
+  for (const piece of pieces) parts.set(piece.node.id, [...(parts.get(piece.node.id) ?? []), piece]);
+  return (id: string): string | undefined => {
+    const own = parts.get(id)!;
+    const { within } = own[0]!;
+    const stays = within.map((frame) => {
+      const { seen } = parts.get(frame)![0]!;
+      const cursorLeft = contains(seen, from) && !contains(seen, to);
+      return !cursorLeft && own.some(({ node }) => showsIn({ ...seen, x: seen.x - dx, y: seen.y - dy }, node));
+    });
+    return within[stays.lastIndexOf(true) + 1];
+  };
+}
+
 export function draggedRects(press: Press, document: Contents, pieces: Piece[]): Rects {
   if (!press.moved) return {};
   const { dx, dy } = distanceOf(press);
   const element = (id: string) => document.elements![id]!;
   if (press.kind === "move") {
-    return Object.fromEntries(outermost(pieces, press.ids).map((id) => [id, { x: element(id).x + dx, y: element(id).y + dy }]));
+    const frameLeft = framesLeft(press, pieces, dx, dy);
+    const parents = parentsIn(document);
+    const carried = outermost(pieces, press.ids).map((id) => {
+      const outOf = frameLeft(id);
+      const at = { x: element(id).x + dx, y: element(id).y + dy };
+      for (let inside = id; outOf && inside !== outOf; ) {
+        inside = parents.get(inside)!;
+        at.x += element(inside).x;
+        at.y += element(inside).y;
+      }
+      return [id, { ...at, ...(outOf && { outOf }) }];
+    });
+    return Object.fromEntries(carried.reverse());
   }
   if (press.kind === "resize" && element(press.id)) {
     const { line } = element(press.id);
@@ -127,13 +158,34 @@ export const layered = (below: Rects, above: Rects): Rects => ({
   ...Object.fromEntries(Object.entries(above).map(([id, rect]) => [id, { ...below[id], ...rect }])),
 });
 
+export const framesOutOf = (rects: Rects): { [id: string]: string } =>
+  Object.fromEntries(Object.entries(rects).flatMap(([id, { outOf }]) => (outOf ? [[id, outOf]] : [])));
+
 export function withRects(document: Contents, rects: Rects): Contents {
   const moved = Object.entries(rects).filter(([id]) => document.elements?.[id]);
   if (moved.length === 0) return document;
-  const changed = (element: Element, { rising, ...rect }: Rects[string]): Element => ({
+  const changed = (element: Element, { rising, outOf, ...rect }: Rects[string]): Element => ({
     ...element,
     ...rect,
     ...(rising !== undefined && element.line && { line: { ...element.line, rising } }),
   });
-  return { ...document, elements: { ...document.elements, ...Object.fromEntries(moved.map(([id, rect]) => [id, changed(document.elements![id]!, rect)])) } };
+  const elements = Object.fromEntries(moved.map(([id, rect]) => [id, changed(document.elements![id]!, rect)]));
+  const frames = Object.entries(framesOutOf(rects)).filter(([id, frame]) => document.elements![id] && document.elements![frame]);
+  return takenOut({ ...document, elements: { ...document.elements, ...elements } }, new Map(frames));
+}
+
+function takenOut(document: Contents, frames: Map<string, string>): Contents {
+  if (frames.size === 0) return document;
+  const inFrontOf = new Map<string, string[]>();
+  for (const [id, frame] of [...frames].reverse()) {
+    const placed = inFrontOf.get(frame) ?? [];
+    placed.push(id);
+    inFrontOf.set(frame, placed);
+  }
+  const reordered = <T extends { children: string[] | null }>(row: T): T => ({
+    ...row,
+    children: (row.children ?? []).flatMap((id) => [...(frames.has(id) ? [] : [id]), ...(inFrontOf.get(id) ?? [])]),
+  });
+  const elements = Object.entries(document.elements!).map(([id, element]) => [id, reordered(element!)]);
+  return { ...document, pages: document.pages!.map(reordered), elements: Object.fromEntries(elements) };
 }

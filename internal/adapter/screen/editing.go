@@ -124,14 +124,21 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 	})
 }
 
-func (d *Documents) MoveElements(id document.FileID, revision int, elements []document.ElementID, dx, dy float64) (int, error) {
+func (d *Documents) MoveElements(id document.FileID, revision int, elements []document.ElementID, dx, dy float64, outOf map[document.ElementID]document.ElementID) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
 		var operations []document.Operation
-		for _, element := range outermost(now, elements) {
+		moved := outermost(now, elements)
+		for _, element := range moved {
 			to := now.Elements[element].Attributes
 			to.X += dx
 			to.Y += dy
 			operations = append(operations, document.UpdateElement{ID: element, Attributes: to})
+		}
+		for _, element := range slices.Backward(moved) {
+			if frame, leaving := outOf[element]; leaving {
+				parent, index := placeOf(now, frame)
+				operations = append(operations, document.MoveElements{IDs: []document.ElementID{element}, Parent: parent, Index: index + 1})
+			}
 		}
 		return operations
 	})
@@ -317,4 +324,18 @@ func outermost(now document.Contents, elements []document.ElementID) []document.
 		visit(now.Pages[page].Children)
 	}
 	return found
+}
+
+func placeOf(now document.Contents, id document.ElementID) (document.Parent, int) {
+	for page, row := range now.Pages {
+		if index := slices.Index(row.Children, id); index >= 0 {
+			return document.InPage(page), index
+		}
+	}
+	for parent, row := range now.Elements {
+		if index := slices.Index(row.Children, id); index >= 0 {
+			return document.InElement(parent), index
+		}
+	}
+	return document.Parent{}, 0
 }
