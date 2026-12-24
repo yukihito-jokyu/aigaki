@@ -64,7 +64,9 @@ func (w *Workspace) protect(due func(session.Save) bool) {
 		}
 	}
 	for id, copied := range w.copies {
-		if slices.ContainsFunc(files, func(f session.Save) bool { return f.Document.ID() == id && f.Saved < copied.revision }) {
+		if slices.ContainsFunc(files, func(f session.Save) bool {
+			return f.Document.ID() == id && f.Saved < copied.revision || f.From == id && f.Revision > max(f.Saved, f.Copied)
+		}) {
 			continue
 		}
 		if err := w.storage.RemoveCopy(copied.CopyName); err != nil {

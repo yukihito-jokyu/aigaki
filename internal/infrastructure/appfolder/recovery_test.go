@@ -54,6 +54,27 @@ func (w *writing) refuseCopies(copying func(session.Snapshot) error, removing er
 	w.copying, w.removing = copying, removing
 }
 
+func (a autosaved) editDuringSaveAs(t *testing.T) (last session.Snapshot, copied document.FileID) {
+	t.Helper()
+	a.failToSave(t, outsideID, "別名で保存する前の編集")
+	started, release := a.writing.hold(t)
+	moved := make(chan session.Snapshot)
+	go func() {
+		version, _ := a.SaveAs(outsideID, "別名")
+		moved <- version
+	}()
+	<-started
+	last = a.edit(t, outsideID, "別名で保存する間の編集")
+	a.tick()
+	a.writing.refuseCopies(noSpace, nil)
+	a.writing.intercept(noSpace)
+	release()
+	copied = (<-moved).Document.ID()
+	a.until(t, copied, "保存にもコピーにも失敗した状態", failed)
+	a.tick()
+	return last, copied
+}
+
 func TestEveryUnsavedEditIsCopiedWithin30Seconds(t *testing.T) {
 	const limit, length = 30 * time.Second, 95
 	for _, c := range []struct {
@@ -225,6 +246,15 @@ func TestCopyIsRemovedOnceTheEditsAreSaved(t *testing.T) {
 	if copies := a.copies(t); len(copies) != 0 {
 		t.Errorf("別名で保存した後に残った、元のファイルのコピー = %d 件", len(copies))
 	}
+
+	must[session.Snapshot](t)(a.OpenFile(id))
+	_, copied := a.editDuringSaveAs(t)
+	a.writing.refuseCopies(nil, nil)
+	a.tick()
+	a.tick()
+	if copies := a.copies(t); len(copies) != 1 || copies[0].File != copied {
+		t.Errorf("別名で保存する間の編集を、新しいファイルのコピーに書けた後のコピー = %+v, want %q の 1 件", copies, copied)
+	}
 }
 
 func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
@@ -329,6 +359,24 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 			a.writing.intercept(nil)
 			must[session.Snapshot](t)(a.SaveAs(outsideID, "別名"))
 			a.tick()
+			return a, nil
+		}},
+		{"別名で保存する間の編集を、新しいファイルの本体にもコピーにも書けない", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
+			last, _ := a.editDuringSaveAs(t)
+			return a, &last
+		}},
+		{"別名で保存する間の編集をどこにも書けないまま、「保存せずに終了」を選ぶ", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
+			_, copied := a.editDuringSaveAs(t)
+			a.screen().Discard([]document.FileID{copied})
+			return a, nil
+		}},
+		{"ほかのファイルのコピーを書けないまま、「保存せずに終了」を選ぶ", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
+			a.failToSave(t, outsideID, "捨てる編集")
+			a.writing.intercept(nil)
+			a.imported(t, quitOtherID)
+			a.writing.refuseCopies(noSpace, nil)
+			a.failToSave(t, quitOtherID, "コピーを書けない編集")
+			a.screen().Discard([]document.FileID{outsideID})
 			return a, nil
 		}},
 		{"前から印のあるコピーと同じ内容を、保存し直す", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {

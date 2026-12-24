@@ -51,6 +51,7 @@ type Save struct {
 	Copied      int
 	CopiedAt    time.Time
 	CopyFailure error
+	From        document.FileID
 	attempted   int
 }
 
@@ -150,6 +151,7 @@ func (s *Session) Switch(from document.FileID, base int, to document.Contents) (
 	opened := s.files[len(s.files)-1]
 	if edited {
 		opened.Revision++
+		opened.From = from
 	}
 	if closing != nil {
 		s.close(from, closing)
