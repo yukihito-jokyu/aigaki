@@ -39,8 +39,9 @@ export function Canvas({ snapshot, covered }: { snapshot: Snapshot; covered: boo
 
   useEffect(() =>
     onCommand((command) => {
-      const direction = zoomToRun(command, covered);
-      if (direction) stage?.zoomStep(direction, cursor());
+      const zoom = zoomToRun(command, covered);
+      if (zoom === "actualSize") stage?.actualSize();
+      else if (zoom) stage?.zoomStep(zoom, cursor());
     }),
   );
 
