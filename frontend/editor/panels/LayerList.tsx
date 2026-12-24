@@ -2,9 +2,8 @@ import { memo, type MouseEvent, type PointerEvent, useLayoutEffect, useMemo, use
 import { LayerIcon } from "../../files/icons.tsx";
 import type { Element } from "../../render/document.ts";
 import { toggled } from "../tools/selection.ts";
-import { ancestorsOf, type Drop, dropAt, endsDrag, type Fix, type Layer, type Layers, pulled, type RowPress, rowsOf, sameRows } from "./layers.ts";
+import { ancestorsOf, type Drop, dropAt, endsDrag, type Fix, heightIn, type Layer, type Layers, lineIn, opening, picked, pulled, type RowPress, rowsOf, sameRows } from "./layers.ts";
 
-const ROW = 34;
 const INDENT = 18;
 
 const OPENED = "M6 9l6 6 6-6";
@@ -65,6 +64,7 @@ type LayerListProps = {
 export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }: LayerListProps) {
   const list = useRef<HTMLDivElement>(null);
   const dragged = useRef(false);
+  const cursor = useRef(0);
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const [revealed, setRevealed] = useState<{ selected?: string[]; ancestors: string }>({ ancestors: "" });
   const [press, setPress] = useState<RowPress>();
@@ -73,7 +73,7 @@ export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }
   const ancestors = above.join();
   if (revealed.selected !== selected || revealed.ancestors !== ancestors) {
     setRevealed({ selected, ancestors });
-    setOpened(new Set([...opened, ...above]));
+    setOpened(opening(opened, above, !!press?.moved));
   }
   const rows = useMemo(() => rowsOf(layers, opened), [layers, opened]);
   if (press && !sameRows(press.rows, rows)) setPress(undefined);
@@ -86,18 +86,19 @@ export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }
   }, [selected, ancestors]);
 
   const layerAt = ({ target }: MouseEvent) => layers.get((target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id ?? "");
-  const heightOf = ({ clientY }: MouseEvent) => (clientY - list.current!.getBoundingClientRect().top + list.current!.scrollTop) / ROW;
-  const added = (id: string, shift: boolean) => (selected.includes(id) ? selected : [...(shift ? selected : []), id]);
+  const heightOf = (y: number) => heightIn(list.current!.getBoundingClientRect(), list.current!.scrollTop, y);
 
   const start = (event: PointerEvent) => {
     dragged.current = false;
     const layer = layerAt(event);
     if (event.button !== 0 || event.ctrlKey || !layer || layer.fixed || !(event.target as HTMLElement).closest(".row")) return;
-    setPress({ ids: added(layer.id, event.shiftKey), from: event.clientY, at: heightOf(event), moved: false, rows });
+    cursor.current = event.clientY;
+    setPress({ ids: picked(layers, selected, layer.id, event.shiftKey), from: event.clientY, at: heightOf(event.clientY), moved: false, rows });
   };
   const move = (event: PointerEvent) => {
     if (!press) return;
-    const next = pulled(press, event, heightOf(event));
+    cursor.current = event.clientY;
+    const next = pulled(press, event, heightOf(event.clientY));
     if (next?.moved && !press.moved) {
       list.current!.setPointerCapture(event.pointerId);
       onSelect(press.ids);
@@ -108,7 +109,7 @@ export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }
     setPress(undefined);
     if (!press?.moved) return;
     dragged.current = true;
-    const to = dropAt(layers, rows, opened, press.ids, heightOf(event));
+    const to = dropAt(layers, rows, opened, press.ids, heightOf(event.clientY));
     if (to) onPlace(press.ids, to);
   };
   const click = (event: MouseEvent) => {
@@ -139,11 +140,12 @@ export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }
         onPointerMove={move}
         onPointerUp={finish}
         onPointerCancel={() => setPress(undefined)}
+        onScroll={() => setPress((now) => now && { ...now, at: heightOf(cursor.current) })}
         onClick={click}
         onContextMenu={(event) => {
           event.preventDefault();
           const layer = layerAt(event);
-          if (layer && !press) onMenu(layer.fixed ? [layer.id] : added(layer.id, false), event.clientX, event.clientY);
+          if (layer && !press) onMenu(layer.fixed ? [layer.id] : picked(layers, selected, layer.id, false), event.clientX, event.clientY);
         }}
       >
         {rows.map((layer, index) => (
@@ -155,7 +157,7 @@ export function LayerList({ layers, selected, onSelect, onMenu, onPlace, onFix }
             target={!!drop?.inside && drop.row === index}
           />
         ))}
-        {drop && !drop.inside && <div className="drop-line" style={{ top: Math.max(0, drop.row * ROW - 2), left: 12 + drop.depth * INDENT }} />}
+        {drop && !drop.inside && <div className="drop-line" style={{ top: lineIn(list.current!.clientHeight, list.current!.scrollTop, drop.row), left: 12 + drop.depth * INDENT }} />}
       </div>
     </nav>
   );

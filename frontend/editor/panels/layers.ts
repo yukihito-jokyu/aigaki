@@ -51,8 +51,22 @@ export const rowsOf = (layers: Layers, opened: ReadonlySet<string>): Layer[] =>
 
 export const ancestorsOf = (layers: Layers, ids: string[]): string[] => [...new Set(ids.flatMap((id) => layers.get(id)?.within ?? []))];
 
+export const opening = (opened: ReadonlySet<string>, above: string[], dragging: boolean): ReadonlySet<string> =>
+  dragging ? opened : new Set([...opened, ...above]);
+
 export const sameRows = (a: Layer[], b: Layer[]): boolean =>
   a.length === b.length && a.every(({ id, within, fixed }, index) => id === b[index]!.id && within.length === b[index]!.within.length && fixed === b[index]!.fixed);
+
+export const picked = (layers: Layers, selected: string[], id: string, adding: boolean): string[] =>
+  editable(layers, selected.includes(id) ? selected : [...(adding ? selected : []), id]);
+
+export const ROW = 34;
+
+export const heightIn = ({ top, height }: { top: number; height: number }, scrolled: number, y: number): number =>
+  Math.min(Math.max(y - top, 0) + scrolled, Math.ceil(height + scrolled)) / ROW;
+
+export const lineIn = (height: number, scrolled: number, row: number): number =>
+  Math.min(Math.max(row * ROW - 2, scrolled), scrolled + height - 2);
 
 export type RowPress = { ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] };
 

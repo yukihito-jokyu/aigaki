@@ -33,7 +33,7 @@ import { LayerMenu } from "./panels/LayerMenu.tsx";
 import { type Action, actionsOf, type Drop, editable, layersOf, ungrouped } from "./panels/layers.ts";
 import type { ElementChange } from "./panels/values.ts";
 import { fallbacks, nextName, numbered, type Tool, toolOf } from "./tools/frames.ts";
-import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
+import { chosenOf, menuTargets, piecesOf, targetsOf } from "./tools/selection.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
@@ -149,9 +149,8 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
     }
   };
   const openMenu = (ids: string[], x: number, y: number) => {
-    const shown = editable(layers, ids);
-    if (shown.length > 0) setSelected(ids);
-    setMenu({ ids: shown.length > 0 ? shown : ids, x, y });
+    if (editable(layers, ids).length > 0) setSelected(ids);
+    setMenu({ ids: menuTargets(file!.document, pieces, ids), x, y });
   };
   const back = () => {
     leave();

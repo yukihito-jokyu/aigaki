@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { element, everyKind, file, rectangle } from "../tools/sample.ts";
-import { chosenOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, dropAt, editable, endsDrag, layersOf, pulled, rowsOf, sameRows, ungrouped } from "./layers.ts";
+import { chosenOf, menuTargets, piecesOf } from "../tools/selection.ts";
+import { type Action, actionsOf, ancestorsOf, dropAt, editable, endsDrag, heightIn, layersOf, lineIn, opening, picked, pulled, rowsOf, sameRows, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -148,6 +148,16 @@ test("メニューには、選んだ要素に効く操作だけを出す", () =>
   assert.equal(actions(document, "gone", "dot"), "rename duplicate group hide lock delete", "もうない要素は数えない");
 });
 
+test("祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする", () => {
+  const document = nested();
+  const targets = (...ids: string[]) => menuTargets(document, piecesOf(document, document.pages![0]), ids);
+  assert.deepEqual(targets("screen", "group", "front"), ["screen", "front"]);
+  assert.equal(actions(document, ...targets("detail", "inner")), "rename duplicate group backward hide lock delete", "解除できないグループ");
+  assert.deepEqual(ungrouped(layers(document), targets("inner", "dot")), ["dot"], "グループと、その中の要素");
+  change(document, "photo", { locked: true });
+  assert.deepEqual([targets("photo", "front"), targets("photo")], [["front"], ["photo"]]);
+});
+
 test("非表示かロック中の要素のメニューには、元に戻す操作だけを出す", () => {
   const only = (state: Partial<Element>): Action[] => actionsOf(layers(change(nested(), "screen", state)), ["screen"]);
   assert.deepEqual([only({ hidden: true }), only({ locked: true }), only({ hidden: true, locked: true })], [["show"], ["unlock"], ["unlock"]]);
@@ -156,6 +166,34 @@ test("非表示かロック中の要素のメニューには、元に戻す操�
 
 test("グループを解除したら、中の要素を選ぶ。一緒に選んでいた要素は残す", () => {
   assert.deepEqual(ungrouped(layers(nested()), ["group", "front", "inner", "gone"]), ["label", "front", "dot", "gone"]);
+});
+
+test("選択に選べない要素が残っていても、ドラッグの線と結果は、動く要素だけで決まる", () => {
+  for (const state of [{ hidden: true }, { locked: true }]) {
+    const document = change(nested(), "photo", state);
+    const moving = picked(layers(document), ["photo", "button"], "button", false);
+    assert.deepEqual(moving, ["button"]);
+    assert.deepEqual(drop(document, moving, "photo", 0.9), { parent: "screen", before: "photo" });
+    assert.deepEqual(picked(layers(document), ["photo", "button"], "shape", true), ["button", "shape"]);
+    assert.deepEqual(picked(layers(document), ["photo", "button"], "shape", false), ["shape"]);
+  }
+});
+
+test("落とす所は、カーソルの下の行にし、一覧の外では、見えている端の行にする", () => {
+  const box = { top: 100, height: 136 };
+  assert.deepEqual([heightIn(box, 0, 151), heightIn(box, 68, 151)], [1.5, 3.5], "カーソルを動かさずに 2 行分スクロールした");
+  assert.deepEqual([heightIn(box, 136, 40), heightIn(box, 136, 900)], [4, 8]);
+  assert.equal(heightIn({ top: 100, height: 135.6 }, 204, 900), 10, "端数のある高さで下端まで動かした一覧の下は、最後の行より下");
+});
+
+test("落とす所の線は、一覧の見えている範囲に出す", () => {
+  assert.deepEqual([lineIn(136, 0, 0), lineIn(136, 0, 2), lineIn(136, 40, 1), lineIn(136, 40, 6)], [0, 66, 40, 174]);
+});
+
+test("ドラッグの途中は、選んだ要素の親を開かない", () => {
+  const opened = new Set(["screen"]);
+  assert.equal(opening(opened, ["group"], true), opened);
+  assert.deepEqual(opening(opened, ["group"], false), new Set(["screen", "group"]));
 });
 
 test("行のドラッグは、画面の上で 4 ポイント動いたら始め、ボタンを押していなければやめる", () => {
