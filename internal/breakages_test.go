@@ -57,6 +57,7 @@ const (
 	frames     = "frontend/editor/tools/frames.ts"
 	selecting  = "frontend/editor/tools/selection.ts"
 	gestures   = "frontend/editor/tools/gestures.ts"
+	aligning   = "frontend/editor/tools/alignment.ts"
 	values     = "frontend/editor/panels/values.ts"
 	sections   = "frontend/editor/panels/sections.ts"
 	changes    = "internal/file_changes_test.go"
@@ -373,7 +374,7 @@ func syncFolder(path string) error {
 	{"要素を変えても、画面に渡していない項目を残す", framing, "to document.Attributes) document.Attributes {\n", "to document.Attributes) document.Attributes {\n\tto.Click = nil\n", "TestChangeKeepsEverythingElse"},
 	{"フレームの大きさを変えても、中の要素を変えない", framing, "operations = append(operations, document.UpdateElement{ID: element, Attributes: change.of(now.Elements[element].Attributes)})", "operations = append(operations, document.UpdateElement{ID: element, Attributes: change.of(now.Elements[element].Attributes)})\n\t\t\tfor _, inside := range now.Elements[element].Children {\n\t\t\t\tif _, listed := changes[inside]; !listed {\n\t\t\t\t\trow := now.Elements[inside].Attributes\n\t\t\t\t\trow.Width *= 2\n\t\t\t\t\toperations = append(operations, document.UpdateElement{ID: inside, Attributes: row})\n\t\t\t\t}\n\t\t\t}", "TestChangeKeepsEverythingElse"},
 	{"選んだ要素を、1 件の変更で変える", framing, "\tchanged, err := d.session.Apply(id, revision, change(file.Document.Contents())...)\n\treturn changed.Revision, err\n", "\tfor _, operation := range change(file.Document.Contents()) {\n\t\tchanged, err := d.session.Apply(id, revision, operation)\n\t\tif err != nil {\n\t\t\treturn 0, err\n\t\t}\n\t\trevision = changed.Revision\n\t}\n\treturn revision, nil\n", "TestChangeKeepsEverythingElse"},
-	{"動かす前の位置に、動かした量を足す", framing, "to.X += dx", "to.X = dx", "TestMoveAddsTheSameDistanceOnceToEachElement"},
+	{"動かす前の位置に、動かした量を足す", framing, "to.X + dx", "dx", "TestMoveAddsTheSameDistanceOnceToEachElement"},
 	{"動かした要素の子を、二重に動かさない", framing, "\t\t\t\tfound = append(found, id)\n\t\t\t} else {\n\t\t\t\tvisit(now.Elements[id].Children)\n\t\t\t}\n", "\t\t\t\tfound = append(found, id)\n\t\t\t}\n\t\t\tvisit(now.Elements[id].Children)\n", "TestMoveAddsTheSameDistanceOnceToEachElement"},
 	{"グループの中の要素も動かす", framing, "\t\t\t\tvisit(now.Elements[id].Children)\n", "\t\t\t\t_ = visit\n", "TestMoveAddsTheSameDistanceOnceToEachElement"},
 	{"いま見ているページにない要素も、複製する", framing, "\tfor _, page := range now.Settings.PageOrder {\n", "\tfor _, page := range now.Settings.PageOrder[:1] {\n", "TestDuplicateIsPlacedInFrontOfTheOriginal"},
@@ -497,6 +498,30 @@ func syncFolder(path string) error {
 	{"画面とほかの要素を一緒に選んだら、画面として扱わない", sections, "others.length === 0 && ", "", "複数を選ぶと、すべてに当てはまる設定だけを出す"},
 	{"複数を選んだら、名前を出さない", sections, "chosen.length === 1 ? chosen[0]!.name : undefined", "chosen[0]?.name", "名前は、1 個を選んだときだけ出す"},
 	{"まとめて色を変えるとき、透明度をそろえない", sections, "withHex(hex, fill)", "withHex(hex, chosen[0]!.fill)", "まとめて色を変えても、それぞれの透明度を残す"},
+	{"左と上の端が合ったことを示す", aligning, "    { at, center: false },\n", "", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"右と下の端が合ったことを示す", aligning, "    { at: at + length, center: false },\n", "", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"中心が合ったことを示す", aligning, "    { at: at + length / 2, center: true },\n", "", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"端と中心は合わせない", aligning, "line.center === center", "line.center === line.center", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"左右の位置を合わせる", aligning, "x: along(\"x\")", "x: []", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"上下の位置を合わせる", aligning, "y: along(\"y\")", "y: []", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"近いかどうかを、画面の上の長さで決める", aligning, "SNAP_REACH / zoom", "SNAP_REACH", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"近づいたら、ぴったり合う位置に置く", aligning, "near = { by: tidy(stop.by), distance }", "near = { by: Math.round(by), distance }", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"合っていない線のガイドを出さない", aligning, ">= 0.001) continue", ">= 6) continue", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"ガイドを、合った相手までのばす", aligning, "...around([known, box])!", "...known", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"ボタンを離したときも、ガイドで合わせた位置に置く", gestures, "  const { dx, dy } = press.snapped;\n  return press.moved", "  const { dx, dy } = distanceOf(press);\n  return press.moved", "端どうしか中心どうしが画面の上で 4 ポイント以内に近づくと、ぴったり合う位置に置き、ガイドを出す"},
+	{"ドラッグの途中も、ガイドで合わせた位置に描く", gestures, "    const { dx, dy } = press.snapped;\n    return Object", "    const { dx, dy } = distanceOf(press);\n    return Object", "親のフレームの端と中央にも合う。合った線は、相手と動かした要素の両方にかかる長さで、すべて出す"},
+	{"親のフレームにも合わせる", aligning, "parents.has(node.id) || ", "", "親のフレームの端と中央にも合う。合った線は、相手と動かした要素の両方にかかる長さで、すべて出す"},
+	{"合った線を、1 本だけでなくすべて出す", aligning, "return [...lines.values()];", "return [...lines.values()].slice(0, 1);", "親のフレームの端と中央にも合う。合った線は、相手と動かした要素の両方にかかる長さで、すべて出す"},
+	{"最後に見つけた線ではなく、いちばん近い線に合わせる", aligning, "distance <= near.distance", "distance <= SNAP_REACH / zoom", "いちばん近い線に合わせる"},
+	{"切り取られて見えない要素に合わせない", aligning, "seen.width > 0 && seen.height > 0 && ", "", "合わせる相手は、同じフレームの中で見えている要素だけにする"},
+	{"別のフレームの中の要素に合わせない", aligning, " && (parents.has(node.id) || parents.has(within.at(-1)))", "", "合わせる相手は、同じフレームの中で見えている要素だけにする"},
+	{"動かしている要素の、前の位置に合わせない", aligning, "!moved.has(node.id) && ", "", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
+	{"複数を、1 つ目の枠ではなく全体の枠で合わせる", aligning, "around([...moved].map((id) => boxes.get(id)!))!", "boxes.get([...moved][0]!)!", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
+	{"祖先と一緒に動く要素の周りに合わせない", aligning, "new Set(outermost(pieces, ids))", "new Set(ids)", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
+	{"動かし始めるまで、ガイドを出さない", gestures, " || !next.moved) return next;", ") return next;", "動かし始めるまでは、ガイドを出さない"},
+	{"合わせた量に、計算の誤差を残さない", aligning, "Math.round(value * 1e6) / 1e6", "value", "動かした位置に、計算の誤差を残さない"},
+	{"動かした位置に、計算の誤差を残さない", gestures, "x: tidy(element(id).x + dx)", "x: element(id).x + dx", "動かした位置に、計算の誤差を残さない"},
+	{"動かして確定した位置に、計算の誤差を残さない", framing, "math.Round(value*1e6) / 1e6", "math.Round(value*1e15) / 1e15", "TestMoveLeavesNoCalculationError"},
 	{"空白だけの名前を受け付けない", values, "text.trim() ? text : undefined", "text ? text : undefined", "空白だけの名前は受け付けない"},
 	{"色を変えても、透明度を変えない", values, "a: now?.a ?? 255", "a: 255", "色は、選んだ値のとおりに変わり、透明度は変わらない"},
 	{"続けて選んだ色を、1 回だけ確定する", edits, "          clearTimeout(timer);\n", "", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},

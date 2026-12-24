@@ -462,6 +462,13 @@ button {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
+.guide {
+  position: absolute;
+  min-width: 1px;
+  min-height: 1px;
+  background: #d6336c;
+}
+
 .size {
   position: absolute;
   top: calc(100% + 11.5px);

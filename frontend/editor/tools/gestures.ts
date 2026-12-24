@@ -1,5 +1,6 @@
 import type { Contents } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
+import { snap, type Snapped, type Stops, stopsOf, tidy } from "./alignment.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { elementAt, enclosed, outermost, type Outline, type Piece, piecesAt, type Point, targetsOf } from "./selection.ts";
 
@@ -10,7 +11,7 @@ export type Handle = { id: string; corner: Corner };
 export type Press = { from: Point; to: Point; moved: boolean } & (
   | { kind: "place" }
   | { kind: "area"; kept: string[] }
-  | { kind: "move"; ids: string[]; clicked: string[] }
+  | { kind: "move"; ids: string[]; clicked: string[]; stops: Stops; snapped: Snapped }
   | ({ kind: "resize" } & Handle)
 );
 
@@ -52,12 +53,15 @@ export function pressAt(tool: Tool, at: Point, pieces: Piece[], selected: string
   const pressed = elementAt(pieces, at);
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
   const added = selected.includes(pressed) ? selected : [...(shift ? selected : []), pressed];
-  return { ...start, kind: "move", ids: added, clicked: shift ? added : [pressed] };
+  const snapped = { dx: 0, dy: 0, guides: [] };
+  return { ...start, kind: "move", ids: added, clicked: shift ? added : [pressed], stops: stopsOf(pieces, added), snapped };
 }
 
 export function dragTo(press: Press, to: Point, zoom: number): Press {
   const distance = Math.max(Math.abs(to.x - press.from.x), Math.abs(to.y - press.from.y));
-  return { ...press, to, moved: press.moved || distance * zoom >= SMALLEST_DRAG };
+  const next = { ...press, to, moved: press.moved || distance * zoom >= SMALLEST_DRAG };
+  if (next.kind !== "move" || !next.moved) return next;
+  return { ...next, snapped: snap(next.stops, to.x - press.from.x, to.y - press.from.y, zoom) };
 }
 
 const distanceOf = ({ from, to }: Press) => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
@@ -75,12 +79,15 @@ function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: 
 
 export function draggedRects(press: Press, document: Contents, pieces: Piece[]): Rects {
   if (!press.moved) return {};
-  const { dx, dy } = distanceOf(press);
   const element = (id: string) => document.elements![id]!;
   if (press.kind === "move") {
-    return Object.fromEntries(outermost(pieces, press.ids).map((id) => [id, { x: element(id).x + dx, y: element(id).y + dy }]));
+    const { dx, dy } = press.snapped;
+    return Object.fromEntries(outermost(pieces, press.ids).map((id) => [id, { x: tidy(element(id).x + dx), y: tidy(element(id).y + dy) }]));
   }
-  if (press.kind === "resize" && element(press.id)) return { [press.id]: resized(element(press.id), press.corner, dx, dy) };
+  if (press.kind === "resize" && element(press.id)) {
+    const { dx, dy } = distanceOf(press);
+    return { [press.id]: resized(element(press.id), press.corner, dx, dy) };
+  }
   return {};
 }
 
@@ -96,7 +103,8 @@ export function release(press: Press, zoom: number, document: Contents, pieces: 
   if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press))])] };
   const rects = draggedRects(press, document, pieces);
   if (press.kind === "resize") return { resize: rects };
-  return press.moved ? { move: { ids: targetsOf(document, pieces, press.ids), ...distanceOf(press) }, rects } : { select: press.clicked };
+  const { dx, dy } = press.snapped;
+  return press.moved ? { move: { ids: targetsOf(document, pieces, press.ids), dx, dy }, rects } : { select: press.clicked };
 }
 
 export const layered = (below: Rects, above: Rects): Rects => ({

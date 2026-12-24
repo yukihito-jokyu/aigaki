@@ -190,6 +190,16 @@ func TestMoveAddsTheSameDistanceOnceToEachElement(t *testing.T) {
 	}
 }
 
+func TestMoveLeavesNoCalculationError(t *testing.T) {
+	files, documents := openPage(t, map[document.ElementID]document.Element{
+		"shape": {Attributes: document.Attributes{X: 10.1, Y: -0.0625, Content: document.Rectangle{CornerRadius: document.Direct(0.0)}}},
+	}, "shape")
+	must[int](t)(documents.MoveElements("file", 0, []document.ElementID{"shape"}, 35.2, 0))
+	if got := contentsOf(t, files).Elements["shape"]; got.X != 45.3 || got.Y != -0.0625 {
+		t.Errorf("動かした位置 = %v, %v, want 45.3, -0.0625", got.X, got.Y)
+	}
+}
+
 func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 	files, documents := openContents(t, everyKind())
 	revision := must[int](t)(documents.DuplicateElements("file", 0, copies{"screen": "screen2", "detail": "detail2", "linked": "linked2", "far": "far2", "none": "none2"}, 16, 16))

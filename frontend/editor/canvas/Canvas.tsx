@@ -5,6 +5,7 @@ import { loadEngine } from "../../render/load.ts";
 import type { Rect } from "../../render/scene.ts";
 import type { Editing } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
+import type { Guide } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
@@ -14,6 +15,7 @@ import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
 
 const UNMOVED: Rects = {};
+const NO_GUIDES: Guide[] = [];
 
 type CanvasProps = {
   snapshot: Snapshot;
@@ -129,7 +131,15 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
         <RefreshFailed message="キャンバスを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />
       )}
       {page && view && (
-        <Frames document={document} page={page} view={view} outlines={outlines} drawn={drawn} area={press?.kind === "area" ? areaOf(press) : undefined} />
+        <Frames
+          document={document}
+          page={page}
+          view={view}
+          outlines={outlines}
+          drawn={drawn}
+          area={press?.kind === "area" ? areaOf(press) : undefined}
+          guides={press?.kind === "move" ? press.snapped.guides : NO_GUIDES}
+        />
       )}
       {page && isEmpty(page) && !drawn && (
         <FirstScreen

@@ -60,9 +60,14 @@ export function outermost(pieces: Piece[], ids: string[]): string[] {
   return [...new Set(found.map(({ node }) => node.id))];
 }
 
-export function outlinesOf(document: Contents, pieces: Piece[], selected: string[], handles: boolean): Outline[] {
+export function boxesOf(pieces: Piece[]): Map<string, Rect> {
   const boxes = new Map<string, Rect>();
   for (const { node } of pieces) boxes.set(node.id, around([boxes.get(node.id) ?? node, node])!);
+  return boxes;
+}
+
+export function outlinesOf(document: Contents, pieces: Piece[], selected: string[], handles: boolean): Outline[] {
+  const boxes = boxesOf(pieces);
   return selected.flatMap((id) => {
     const box = boxes.get(id);
     return box ? [{ ...box, id, handles: handles && resizable(document.elements![id]!) }] : [];

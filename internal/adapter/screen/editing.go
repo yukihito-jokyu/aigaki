@@ -2,6 +2,7 @@ package screen
 
 import (
 	"maps"
+	"math"
 	"slices"
 
 	"aigaki/internal/domain/document"
@@ -56,12 +57,16 @@ func (d *Documents) MoveElements(id document.FileID, revision int, elements []do
 		var operations []document.Operation
 		for _, element := range outermost(now, elements) {
 			to := now.Elements[element].Attributes
-			to.X += dx
-			to.Y += dy
+			to.X = tidy(to.X + dx)
+			to.Y = tidy(to.Y + dy)
 			operations = append(operations, document.UpdateElement{ID: element, Attributes: to})
 		}
 		return operations
 	})
+}
+
+func tidy(value float64) float64 {
+	return math.Round(value*1e6) / 1e6
 }
 
 func (d *Documents) DuplicateElements(id document.FileID, revision int, as map[document.ElementID]document.ElementID, dx, dy float64) (int, error) {

@@ -1,0 +1,67 @@
+import { around, type Rect } from "../../render/scene.ts";
+import { boxesOf, outermost, type Piece } from "./selection.ts";
+
+const LENGTHS = { x: "width", y: "height" } as const;
+type Axis = keyof typeof LENGTHS;
+
+type Stop = { by: number; at: number; center: boolean; box: Rect };
+export type Stops = { moving: Rect; x: Stop[]; y: Stop[] };
+export type Guide = Rect & { center: boolean };
+export type Snapped = { dx: number; dy: number; guides: Guide[] };
+
+const SNAP_REACH = 4;
+
+export const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
+
+const linesOf = (box: Rect, axis: Axis) => {
+  const [at, length] = [box[axis], box[LENGTHS[axis]]];
+  return [
+    { at, center: false },
+    { at: at + length, center: false },
+    { at: at + length / 2, center: true },
+  ];
+};
+
+export function stopsOf(pieces: Piece[], ids: string[]): Stops {
+  const boxes = boxesOf(pieces);
+  const moved = new Set(outermost(pieces, ids));
+  const parents = new Set(pieces.filter(({ node }) => moved.has(node.id)).map(({ within }) => within.at(-1)));
+  const beside = pieces.filter(
+    ({ node, seen, within }) =>
+      !moved.has(node.id) && seen.width > 0 && seen.height > 0 && (parents.has(node.id) || parents.has(within.at(-1))),
+  );
+  const others = [...new Set(beside.map(({ node }) => node.id))].map((id) => boxes.get(id)!);
+  const moving = around([...moved].map((id) => boxes.get(id)!))!;
+  const along = (axis: Axis) => {
+    const mine = linesOf(moving, axis);
+    return others.flatMap((box) =>
+      linesOf(box, axis).flatMap(({ at, center }) =>
+        mine.filter((line) => line.center === center).map((line) => ({ by: at - line.at, at, center, box })),
+      ),
+    );
+  };
+  return { moving, x: along("x"), y: along("y") };
+}
+
+export function snap(stops: Stops, dx: number, dy: number, zoom: number): Snapped {
+  const nearest = (axis: Axis, by: number) => {
+    let near = { by: Math.round(by), distance: SNAP_REACH / zoom };
+    for (const stop of stops[axis]) {
+      const distance = Math.abs(stop.by - by);
+      if (distance <= near.distance) near = { by: tidy(stop.by), distance };
+    }
+    return near.by;
+  };
+  const by = { x: nearest("x", dx), y: nearest("y", dy) };
+  const moved = { ...stops.moving, x: stops.moving.x + by.x, y: stops.moving.y + by.y };
+  const guides = (["x", "y"] as const).flatMap((axis) => {
+    const lines = new Map<number, Guide>();
+    for (const { by: distance, at, center, box } of stops[axis]) {
+      if (Math.abs(distance - by[axis]) >= 0.001) continue;
+      const known = lines.get(tidy(at)) ?? moved;
+      lines.set(tidy(at), { ...around([known, box])!, [axis]: at, [LENGTHS[axis]]: 0, center });
+    }
+    return [...lines.values()];
+  });
+  return { dx: by.x, dy: by.y, guides };
+}
