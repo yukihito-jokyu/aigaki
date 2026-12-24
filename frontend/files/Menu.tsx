@@ -1,6 +1,13 @@
-import { type ReactNode, useEffect } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
 
-export function Menu({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+type MenuProps = { style?: CSSProperties; onClose: () => void; children: ReactNode };
+
+export function Menu({ style, onClose, children }: MenuProps) {
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    menu.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, []);
+
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -12,7 +19,7 @@ export function Menu({ onClose, children }: { onClose: () => void; children: Rea
   return (
     <>
       <div className="menu-outside" onClick={onClose} />
-      <div className="menu" onClick={onClose}>
+      <div ref={menu} className="menu" style={style} onClick={onClose}>
         {children}
       </div>
     </>

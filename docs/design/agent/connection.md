@@ -150,7 +150,7 @@ stateDiagram-v2
 - 人がターミナルから直接動かした補助プログラムと、シェルが終わって親子関係が切れたコマンドは、製品が親にいないので拒否される。
 - Codex のコマンドラインはサンドボックスの中で動き、既定ではソケットにつながらない。利用者が `permissions.<名前>.network.unix_sockets` でパスを許可し、`network.enabled=true` と `network_proxy` を有効にすると、つながる。`network_proxy` を有効にしないと、外部への TCP 接続と、許可していないソケットへの接続も通る。それでも、中からアプリは起動できない（`kLSNoExecutableErr`）。既定の設定でアプリが終了していると、前に動いたアプリのソケットが残っていれば `CONNECT_BLOCKED`、なければ `APP_START_FAILED` になる。
 
-基本設計書 第8.4節の結果の一覧には、`APP_START_FAILED`、`CONNECT_BLOCKED`、`RESULT_UNKNOWN`、`SOURCE_REJECTED` と、描画の失敗を足す必要がある。描画の失敗の試作の名前は、`RENDER_FAILED`、`RENDER_TIMEOUT` である。
+基本設計書 第8.4節の結果の一覧には、`SOURCE_REJECTED` と、描画の失敗を足す必要がある。描画の失敗の試作の名前は、`RENDER_FAILED`、`RENDER_TIMEOUT` である。
 
 ## まだ決めていないこと
 

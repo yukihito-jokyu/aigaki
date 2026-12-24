@@ -13,11 +13,12 @@ type EditorScreenProps = {
   save?: Save;
   covered: boolean;
   access: ReactNode;
+  onRename: (name: string) => void;
   onFailure: () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, access, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, access, onRename, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
@@ -38,7 +39,13 @@ export function EditorScreen({ fileId, save, covered, access, onFailure, onBack 
             <path d="M15 6l-6 6 6 6" />
           </svg>
         </button>
-        <h1>{file?.document.name}</h1>
+        <h1 className="name">
+          {file && (
+            <button type="button" title="名前を変える" onClick={() => onRename(file.document.name)}>
+              {file.document.name}
+            </button>
+          )}
+        </h1>
         {file && save && (
           <span className="save-state" role="status">
             {save.state === "failed" ? (
@@ -56,7 +63,7 @@ export function EditorScreen({ fileId, save, covered, access, onFailure, onBack 
         {latest.status === "failed" && (
           <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
         )}
-        {file && <Canvas snapshot={file} />}
+        {file && <Canvas snapshot={file} covered={covered} />}
       </main>
     </>
   );

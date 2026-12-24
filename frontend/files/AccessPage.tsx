@@ -19,31 +19,33 @@ export function AccessPage({ latest }: { latest: Latest<Permissions> }) {
         <p>許可したファイルだけを、AIが読み書きできます。新しいファイルは、AIが使おうとしたときに右上で確認します。</p>
       </header>
       {latest.status === "failed" && <RefreshFailed message="許可の一覧を読み込めませんでした。" onRetry={latest.retry} />}
-      {permissions &&
-        (permissions.decided ? (
-          <table className="permissions">
-            <thead>
-              <tr>
-                <th scope="col">接続先</th>
-                <th scope="col">ファイル</th>
-                <th scope="col">できること</th>
-                <th scope="col" />
-              </tr>
-            </thead>
-            <tbody>
-              {permissions.decided.map((permission) => (
-                <PermissionRow
-                  key={`${permission.source} ${permission.file.id}`}
-                  permission={permission}
-                  onChange={(level) => change(setAccess(permission.source, permission.file.id, level))}
-                  onRevoke={() => change(revokeAccess(permission.source, permission.file.id))}
-                />
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <Empty title="まだ許可したファイルがありません">AIがはじめてファイルを使うときに、右上に確認が出ます。</Empty>
-        ))}
+      <div className="list">
+        {permissions &&
+          (permissions.decided ? (
+            <table className="permissions">
+              <thead>
+                <tr>
+                  <th scope="col">接続先</th>
+                  <th scope="col">ファイル</th>
+                  <th scope="col">できること</th>
+                  <th scope="col" />
+                </tr>
+              </thead>
+              <tbody>
+                {permissions.decided.map((permission) => (
+                  <PermissionRow
+                    key={`${permission.source} ${permission.file.id}`}
+                    permission={permission}
+                    onChange={(level) => change(setAccess(permission.source, permission.file.id, level))}
+                    onRevoke={() => change(revokeAccess(permission.source, permission.file.id))}
+                  />
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <Empty title="まだ許可したファイルがありません">AIがはじめてファイルを使うときに、右上に確認が出ます。</Empty>
+          ))}
+      </div>
       {failed && (
         <FailureDialog title="許可を変えられませんでした" reason="もう一度試してください。" onClose={() => setFailed(false)} />
       )}
