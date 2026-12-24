@@ -923,7 +923,7 @@ func TestPastMistakesExplainTheFix(t *testing.T) {
 		"枠の幅に、計算の誤差を出さない":                    "直し方: 枠の下が違うなら、frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す",
 		"枠の高さに、計算の誤差を出さない":                   "直し方: 枠の下が違うなら、frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す",
 		"右の欄の大きさに、計算の誤差を出さない":                "右の欄が違うなら、frontend/editor/tools/selection.ts の chosenOf で、文書の値を計算せずに渡す",
-		"マイナス記号を、負の数として読む":                   "直し方: 日本語入力で入る数字と記号は、frontend/editor/panels/values.ts の readPosition で、半角の数字と「-」に直してから読む",
+		"マイナス記号を、負の数として読む":                   "直し方: frontend/editor/panels/values.ts の readPosition か readLength を直す。日本語入力で入る数字と記号は、半角の数字と「-」に直してから読む",
 		"本体に入っている版を、最後に成功した保存から決めない":         "直し方: 本体に入っている版を、最後に成功した保存から決めない。",
 		"CRC が 0 の項目も、中身の CRC を確かめる":         "直し方: ZIP の中身は、internal/infrastructure/designfile/read.go の archive.content か archive.copy で読む。",
 		"閉じる前の番号の変更は、開き直した後に通らない":            "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",

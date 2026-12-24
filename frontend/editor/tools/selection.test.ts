@@ -92,7 +92,7 @@ test("置いた共通部品は、部品 1 つとして選び、枠は描かれ�
 
 test("枠の大きさは、位置に小数があっても、文書の値と同じになる", () => {
   const sized = ["screen", "shape", "label", "photo", "front"];
-  const lengths = [0, 0.1, 7.25, 45.3, 100.1, 390];
+  const lengths = [0, 0.1, 100 / 3, 45.3, 100.1, 390];
   for (const place of [-20.7, 0.1, 10.5, 120, 1234.56]) {
     for (const [i, width] of lengths.entries()) {
       const document = everyKind();

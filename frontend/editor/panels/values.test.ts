@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { common, hexOf, MIXED, readLength, readName, readPosition, withHex } from "./values.ts";
 
 const unread = (text: string) =>
-  `「${text}」を数として読まず、欄が元の値に戻る。直し方: 日本語入力で入る数字と記号は、frontend/editor/panels/values.ts の readPosition で、半角の数字と「-」に直してから読む`;
+  `「${text}」を、書いたとおりの数として読まない。直し方: frontend/editor/panels/values.ts の readPosition か readLength を直す。日本語入力で入る数字と記号は、半角の数字と「-」に直してから読む`;
 
 test("大きさは、0 以上の数だけを受け付け、全角の数字も読む", () => {
   const accepted = { "390": 390, "0": 0, " 12.5 ": 12.5, "８４４": 844, "１２．５": 12.5 };
