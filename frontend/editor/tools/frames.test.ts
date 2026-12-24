@@ -15,7 +15,7 @@ const element = (name: string, x: number, y: number, more: Partial<Element> = { 
 });
 
 const page = (elements: { [id: string]: Element }, children = Object.keys(elements)) => {
-  const shown = { id: "page", mode: "", children };
+  const shown = { id: "page", name: "", mode: "", children };
   const document: Contents = { id: "a", name: "", mode: "light", pages: [shown], elements, components: {}, colors: {}, numbers: {} };
   return [document, shown] as const;
 };

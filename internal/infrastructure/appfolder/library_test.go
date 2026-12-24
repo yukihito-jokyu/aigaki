@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"syscall"
 	"testing"
@@ -210,5 +211,52 @@ func TestFramesSurviveReopening(t *testing.T) {
 		if got := reopened[id].Attributes; !reflect.DeepEqual(got, frame) {
 			t.Errorf("開き直した後の %s = %+v, want %+v", id, got, frame)
 		}
+	}
+}
+
+func TestPagesSurviveReopening(t *testing.T) {
+	a := start(t, t.TempDir())
+	folder, _ := a.folders(t)
+	file := must[document.FileID](t)(a.screen().CreateFile(folder, "無題"))
+	if err := a.screen().OpenFile(file); err != nil {
+		t.Fatal(err)
+	}
+	first := must[screen.ContentsSnapshot](t)(a.screen().Get(file)).Document.Pages[0].ID
+	revision := 0
+	edit := func(changed int, err error) {
+		t.Helper()
+		revision = must[int](t)(changed, err)
+	}
+	place := func(page document.PageID, frame document.ElementID) {
+		t.Helper()
+		edit(a.screen().CreateFrame(file, revision, screen.NewFrame{ID: frame, Page: page, Name: string(frame), Width: 390, Height: 844}))
+	}
+	place(first, "入力")
+	edit(a.screen().CreatePage(file, revision, "added"))
+	place("added", "確認")
+	edit(a.screen().RenamePage(file, revision, "added", "確認のページ"))
+	edit(a.screen().MovePage(file, revision, "added", -1))
+	edit(a.screen().DuplicatePage(file, revision, "added", "copy"))
+	edit(a.screen().DeletePage(file, revision, first))
+	if err := a.CloseFile(file); err != nil {
+		t.Fatal(err)
+	}
+
+	a = a.restart(t)
+	listed := must[screen.ContentsSnapshot](t)(a.screen().ReadFile(file)).Document
+	reopened := must[session.Snapshot](t)(a.OpenFile(file)).Document.Contents()
+	if want := []document.PageID{"added", "copy"}; !slices.Equal(reopened.Settings.PageOrder, want) {
+		t.Fatalf("開き直した後のページ = %v, want %v", reopened.Settings.PageOrder, want)
+	}
+	if listed.Pages[0].ID != "added" {
+		t.Errorf("一覧の見た目に使う最初のページ = %s, want added", listed.Pages[0].ID)
+	}
+	if added, copied := reopened.Pages["added"], reopened.Pages["copy"]; added.Name != "確認のページ" || copied.Name != "確認のページ コピー" ||
+		!slices.Equal(added.Children, []document.ElementID{"確認"}) || len(copied.Children) != 1 || copied.Children[0] == "確認" {
+		t.Errorf("開き直した後のページ = %+v と %+v", added, copied)
+	}
+	copied := reopened.Pages["copy"].Children[0]
+	if len(reopened.Elements) != 2 || reopened.Elements["確認"].Name != "確認" || !reflect.DeepEqual(reopened.Elements[copied], reopened.Elements["確認"]) {
+		t.Errorf("開き直した後の要素 = %+v", reopened.Elements)
 	}
 }

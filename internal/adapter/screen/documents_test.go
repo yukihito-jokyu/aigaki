@@ -45,7 +45,7 @@ func TestScreenReceivesDocumentsAndChangesAsJSON(t *testing.T) {
 		value any
 		want  string
 	}{
-		{"Get()", file, `{"document":{"id":"b","name":"B","mode":"light","pages":[{"id":"page","mode":"","children":["shape"]}],` +
+		{"Get()", file, `{"document":{"id":"b","name":"B","mode":"light","pages":[{"id":"page","name":"","mode":"","children":["shape"]}],` +
 			`"elements":{"shape":{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"children":null,"rectangle":{"cornerRadius":{"direct":0}}}},` +
 			`"components":{},"colors":{},"numbers":{}},"revision":1}`},
 		{"通知", change, `{"fileId":"b","revision":1,"sequence":1}`},
@@ -103,7 +103,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		ID:       "file",
 		Settings: document.Settings{Name: "見本", Mode: document.Dark, PageOrder: []document.PageID{"p2", "p1"}},
 		Pages: map[document.PageID]document.Page{
-			"p1": {Mode: document.Light, Children: []document.ElementID{"group", "placed"}},
+			"p1": {Name: "一覧", Mode: document.Light, Children: []document.ElementID{"group", "placed"}},
 			"p2": {},
 		},
 		Elements: map[document.ElementID]document.Element{
@@ -149,7 +149,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	}
 	file.Document.Elements = nil
 	const want = `{"document":{"id":"file","name":"見本","mode":"dark",` +
-		`"pages":[{"id":"p2","mode":"","children":null},{"id":"p1","mode":"light","children":["group","placed"]}],"elements":null,` +
+		`"pages":[{"id":"p2","name":"","mode":"","children":null},{"id":"p1","name":"一覧","mode":"light","children":["group","placed"]}],"elements":null,` +
 		`"components":{"button":[{"choice":["通常"],"root":"root"}]},` +
 		`"colors":{"accent":{"light":{"r":5,"g":0,"b":0,"a":0},"dark":{"r":0,"g":0,"b":0,"a":6}}},` +
 		`"numbers":{"radius":{"light":7,"dark":8}}},"revision":0}`

@@ -48,6 +48,10 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       displayed = known;
       dropSeen();
     },
+    confirmThenEdit(send: (revision: number) => Promise<number>) {
+      confirm().catch(() => {});
+      return edit(send);
+    },
     async step(send: (revision: number) => Promise<number>) {
       await confirm();
       await edit(send);

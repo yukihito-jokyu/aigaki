@@ -30,7 +30,7 @@ const { CK } = engine;
 const host = { prepend() {}, clientWidth: 200, clientHeight: 100 } as unknown as HTMLElement;
 const red = { r: 255, g: 0, b: 0, a: 255 };
 const square = { x: 0, y: 0, width: 50, height: 50, hidden: false, children: null, rectangle: { fill: { direct: red }, cornerRadius: { direct: 0 } } };
-const pages = [{ id: "page", mode: "", children: ["square"] }];
+const pages = [{ id: "page", name: "", mode: "", children: ["square"] }];
 const snapshot: Snapshot = { revision: 1, document: { id: "a", name: "", mode: "light", pages, elements: { square }, components: {}, colors: {}, numbers: {} } };
 
 const withWebGL = (made: object) => ({
@@ -125,7 +125,7 @@ test("描く要素の一覧を作る途中で例外が出たら、例外を漏�
   const elements = Object.fromEntries(
     Array.from({ length: depth }, (_, i): [string, Element] => [i, { ...group, children: i + 1 < depth ? [`${i + 1}`] : null }]),
   );
-  const pages = [{ id: "page", mode: "", children: ["0"] }];
+  const pages = [{ id: "page", name: "", mode: "", children: ["0"] }];
 
   stage.show({ revision: 1, document: { id: "a", name: "", mode: "light", pages, elements, components: {}, colors: {}, numbers: {} } });
 

@@ -24,7 +24,7 @@ const file = (children: string[], elements: Contents["elements"], rest: Partial<
   id: "file",
   name: "",
   mode: "light",
-  pages: [{ id: "page", mode: "", children }],
+  pages: [{ id: "page", name: "", mode: "", children }],
   elements,
   components: {},
   colors: { accent: { light: red, dark: blue } },
