@@ -45,7 +45,7 @@ function Settings({ chosen, edits, onChange }: DesignPanelProps) {
       {sectionsOf(chosen).map(({ title, items, paint, open, removable }) => (
         <section key={title}>
           <div className="section-head">
-            <h2>{title}</h2>
+            <h2 className={paint && !open ? "closed" : undefined}>{title}</h2>
             {paint && removable && (
               <button
                 type="button"

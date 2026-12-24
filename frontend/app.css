@@ -631,6 +631,10 @@ button {
   line-height: 32px;
 }
 
+.settings h2.closed {
+  font-weight: 400;
+}
+
 .two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
