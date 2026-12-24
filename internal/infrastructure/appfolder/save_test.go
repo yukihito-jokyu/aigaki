@@ -312,9 +312,23 @@ func TestQuittingWaitsForOtherWrites(t *testing.T) {
 	must[document.FileID](t)(a.CreateFile("", "作っている途中のファイル"))
 }
 
+func TestClosingRetriesAFailedSave(t *testing.T) {
+	a := startSaving(t, t.TempDir())
+	id := a.imported(t, outsideID)
+	a.writing.intercept(noSpace)
+	last := a.edit(t, id, "失敗した編集")
+	a.until(t, id, "保存失敗", failed)
+	a.writing.intercept(nil)
+	check(t, a.CloseFile(id))
+	holds(t, a.body(id), last.Document.Contents())
+}
+
 func TestChangeMadeWhileClosingIsSaved(t *testing.T) {
 	a := startSaving(t, t.TempDir())
 	id := a.imported(t, outsideID)
+	a.writing.intercept(noSpace)
+	a.edit(t, id, "閉じる前の変更")
+	a.until(t, id, "保存失敗", failed)
 	var last session.Snapshot
 	a.writing.intercept(func(version session.Snapshot) error {
 		if version.Revision < 3 {
@@ -322,7 +336,6 @@ func TestChangeMadeWhileClosingIsSaved(t *testing.T) {
 		}
 		return nil
 	})
-	a.edit(t, id, "閉じる前の変更")
 	within(t, "閉じる処理", func() { check(t, a.CloseFile(id)) })
 	holds(t, a.body(id), last.Document.Contents())
 }

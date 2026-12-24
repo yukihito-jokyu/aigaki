@@ -74,8 +74,9 @@ func (a *App) shouldQuit() bool {
 	if a.workspace.AllSaved() {
 		return true
 	}
+	quit := a.workspace.AskToQuit()
 	go func() {
-		if a.workspace.SaveAll() {
+		if a.workspace.SaveAll(quit) {
 			a.app.Quit()
 		}
 	}()

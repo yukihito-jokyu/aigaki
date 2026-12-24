@@ -16,7 +16,7 @@ const ignore = () => {};
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
-  const [seen, setSeen] = useState(0);
+  const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [folderId, setFolderId] = useState<string>();
@@ -29,7 +29,7 @@ export function App() {
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
   const [{ open, create, saveAs }] = useState(() => switching(documents, edit));
   const answered = ({ alert }: Pick<Save, "alert">) => {
-    setSeen((seen) => Math.max(seen, alert));
+    setSeen((seen) => [...seen, alert]);
     setChosen(undefined);
   };
 
