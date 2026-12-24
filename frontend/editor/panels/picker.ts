@@ -26,16 +26,19 @@ export const nudged = (at: Spot, key: string, step: number): Spot => ({
 });
 
 export function pressing() {
-  let pressed = false;
+  let pressed: string | undefined;
   return {
-    start() {
-      pressed = true;
+    start(by: string) {
+      pressed = by;
     },
     pick(choose: (onSent: () => void) => void) {
       if (pressed)
         choose(() => {
-          pressed = false;
+          pressed = undefined;
         });
+    },
+    release(by: string, confirm: () => void) {
+      if (pressed === by) confirm();
     },
   };
 }

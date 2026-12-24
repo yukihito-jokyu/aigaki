@@ -25,7 +25,7 @@ export function ColorPicker({ hex = "#ffffff", drafting, field, onPick, onConfir
       onPick(hexFrom(next), onSent);
     });
   const { h, s, v } = now;
-  const track = { onStart: press.start, onEnd: onConfirm };
+  const track = { onStart: press.start, onRelease: (key: string) => press.release(key, onConfirm), onEnd: onConfirm };
   const colors = { "--color": hex, "--hue": hexFrom({ h, s: 1, v: 1 }) } as CSSProperties;
 
   useLayoutEffect(() => {
@@ -98,12 +98,13 @@ type TrackProps = {
   text: string;
   max: number;
   at: Spot;
-  onStart: () => void;
+  onStart: (by: string) => void;
   onMove: (to: Spot) => void;
+  onRelease: (key: string) => void;
   onEnd: () => void;
 };
 
-function Track({ className, label, value, text, max, at, onStart, onMove, onEnd }: TrackProps) {
+function Track({ className, label, value, text, max, at, onStart, onMove, onRelease, onEnd }: TrackProps) {
   const follow = ({ clientX, clientY, currentTarget, pointerId }: PointerEvent) => {
     if (currentTarget.hasPointerCapture(pointerId)) onMove(spotAt(clientX, clientY, currentTarget.getBoundingClientRect()));
   };
@@ -121,7 +122,7 @@ function Track({ className, label, value, text, max, at, onStart, onMove, onEnd 
         if (event.button !== 0) return;
         event.currentTarget.focus();
         event.currentTarget.setPointerCapture(event.pointerId);
-        onStart();
+        onStart("pointer");
         follow(event);
       }}
       onPointerMove={(event) => (event.buttons & 1 ? follow(event) : event.currentTarget.releasePointerCapture(event.pointerId))}
@@ -130,12 +131,10 @@ function Track({ className, label, value, text, max, at, onStart, onMove, onEnd 
       onKeyDown={(event) => {
         if (!isArrow(event.key) || event.metaKey) return;
         event.preventDefault();
-        if (!event.repeat) onStart();
+        if (!event.repeat) onStart(event.key);
         onMove(nudged(at, event.key, 1 / max));
       }}
-      onKeyUp={({ key }) => {
-        if (isArrow(key)) onEnd();
-      }}
+      onKeyUp={({ key }) => onRelease(key)}
       onBlur={onEnd}
     >
       <i style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }} />

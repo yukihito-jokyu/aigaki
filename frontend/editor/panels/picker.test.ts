@@ -25,7 +25,7 @@ function drag() {
   const saved: string[] = [];
   const edits = editing(async () => {});
   const { hold, confirm } = edits.draft();
-  const { start, pick } = pressing();
+  const { start, pick, release } = pressing();
   const move = (color: string) =>
     pick((onSent) =>
       hold(
@@ -37,13 +37,13 @@ function drag() {
         () => {},
       ),
     );
-  return { saved, edits, start, move, release: confirm };
+  return { saved, edits, start, move, release: confirm, keyUp: (key: string) => release(key, confirm) };
 }
 
 test("1 回のドラッグは、離したときに、最後の色だけを確定する", () => {
   const { saved, start, move, release } = drag();
   move("押す前");
-  start();
+  start("pointer");
   for (const color of ["赤", "緑", "青"]) move(color);
   assert.deepEqual(saved, []);
   release();
@@ -51,20 +51,41 @@ test("1 回のドラッグは、離したときに、最後の色だけを確定
   move("離した後");
   release();
   assert.deepEqual(saved, ["青"]);
-  start();
+  start("pointer");
   move("白");
   release();
   assert.deepEqual(saved, ["青", "白"]);
 });
 
-test("ドラッグの途中で取り消したら、つかんだままの色を後から書かない", async () => {
-  const { saved, edits, start, move, release } = drag();
-  start();
-  move("赤");
-  await edits.step(async () => saved.push("取り消し"));
-  move("つかんだままの色");
-  release();
-  assert.deepEqual(saved, ["赤", "取り消し"]);
+test("ドラッグの途中で取り消し、保存、終了をしたら、つかんだままの色を後から書かない", async () => {
+  const commands = {
+    取り消し: ({ edits, saved }: ReturnType<typeof drag>) => edits.step(async () => saved.push("取り消し")),
+    保存: ({ edits, saved }: ReturnType<typeof drag>) => edits.save(async () => void saved.push("保存")),
+    終了: ({ edits, saved }: ReturnType<typeof drag>) => edits.confirm().then(() => void saved.push("終了")),
+  };
+  for (const [name, run] of Object.entries(commands)) {
+    const dragged = drag();
+    const { saved, start, move, release } = dragged;
+    start("pointer");
+    move("赤");
+    await run(dragged);
+    move("つかんだままの色");
+    release();
+    assert.deepEqual(saved, ["赤", name]);
+  }
+});
+
+test("矢印キーを 2 つ押したら、後から押したキーを離すまで動かし、1 回だけ確定する", () => {
+  const { saved, start, move, keyUp } = drag();
+  start("ArrowRight");
+  move("右");
+  start("ArrowDown");
+  move("右と下");
+  keyUp("ArrowRight");
+  assert.deepEqual(saved, []);
+  move("右と、さらに下");
+  keyUp("ArrowDown");
+  assert.deepEqual(saved, ["右と、さらに下"]);
 });
 
 test("選ぶ画面は、欄のすぐ下に開き、ウィンドウの端では切れない所に開く", () => {
