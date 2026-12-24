@@ -1,7 +1,8 @@
 import type { Editing } from "../../sync/editing.ts";
-import { type Chosen, resizable } from "../tools/selection.ts";
+import type { Chosen } from "../tools/selection.ts";
 import { ColorField, Field } from "./Field.tsx";
-import { common, type ElementChange, hexOf, readLength, readName, readPosition, withHex } from "./values.ts";
+import { changeAll, fillAll, nameOf, sectionsOf } from "./sections.ts";
+import { common, type ElementChange, hexOf, readLength, readName, readPosition } from "./values.ts";
 
 type DesignPanelProps = {
   chosen: Chosen[];
@@ -24,53 +25,48 @@ export function DesignPanel({ chosen, edits, onChange }: DesignPanelProps) {
   );
 }
 
+const LABELS = { x: "X", y: "Y", width: "幅", height: "高さ" };
+
 function Settings({ chosen, edits, onChange }: DesignPanelProps) {
-  const [first, ...others] = chosen;
-  const only = others.length === 0 ? first : undefined;
-  const sized = chosen.every(resizable);
-  const save = (changeOf: (element: Chosen) => ElementChange) =>
-    onChange(Object.fromEntries(chosen.map((element) => [element.id, changeOf(element)])));
-  const field = (label: string, item: "x" | "y" | "width" | "height", read: (text: string) => number | undefined) => (
-    <Field label={label} value={common(chosen.map((element) => element[item]))} edits={edits} read={read} onSave={(value) => save(() => ({ [item]: value }))} />
-  );
-  const position = (
-    <div className="two">
-      {field("X", "x", readPosition)}
-      {field("Y", "y", readPosition)}
-    </div>
-  );
-  const size = (
-    <div className="two">
-      {field("幅", "width", readLength)}
-      {field("高さ", "height", readLength)}
-    </div>
-  );
-  const color = common(chosen.map(({ fill }) => fill && hexOf(fill)));
+  const name = nameOf(chosen);
   return (
     <div className="settings">
-      {only && <Field label="名前" value={only.name} edits={edits} read={readName} onSave={(name) => save(() => ({ name }))} />}
-      <section>
-        <h2>{sized && !only?.screen ? "位置とサイズ" : "位置"}</h2>
-        {position}
-        {sized && !only?.screen && size}
-      </section>
-      {only?.screen && (
-        <section>
-          <h2>画面の大きさ</h2>
-          {size}
-          <p>
-            変えても、中の要素の大きさは
-            <wbr />
-            変わりません。
-          </p>
-        </section>
+      {name !== undefined && (
+        <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange(changeAll(chosen, () => ({ name })))} />
       )}
-      {chosen.every(({ frame, rectangle }) => frame || rectangle) && (
-        <section>
-          <h2>{only?.screen ? "背景" : "塗り"}</h2>
-          <ColorField label="色" value={color} edits={edits} onSave={(hex) => save(({ fill }) => ({ fill: withHex(hex, fill) }))} />
+      {sectionsOf(chosen).map(({ title, lengths }) => (
+        <section key={title}>
+          <h2>{title}</h2>
+          {lengths.length > 0 ? (
+            <div className="two">
+              {lengths.map((item) => (
+                <Field
+                  key={item}
+                  label={LABELS[item]}
+                  value={common(chosen.map((element) => element[item]))}
+                  edits={edits}
+                  read={item === "x" || item === "y" ? readPosition : readLength}
+                  onSave={(value) => onChange(changeAll(chosen, () => ({ [item]: value })))}
+                />
+              ))}
+            </div>
+          ) : (
+            <ColorField
+              label="色"
+              value={common(chosen.map(({ fill }) => fill && hexOf(fill)))}
+              edits={edits}
+              onSave={(hex) => onChange(fillAll(chosen, hex))}
+            />
+          )}
+          {title === "画面の大きさ" && (
+            <p>
+              変えても、中の要素の大きさは
+              <wbr />
+              変わりません。
+            </p>
+          )}
         </section>
-      )}
+      ))}
     </div>
   );
 }

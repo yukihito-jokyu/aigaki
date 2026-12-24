@@ -58,6 +58,7 @@ const (
 	selecting  = "frontend/editor/tools/selection.ts"
 	gestures   = "frontend/editor/tools/gestures.ts"
 	values     = "frontend/editor/panels/values.ts"
+	sections   = "frontend/editor/panels/sections.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
@@ -470,6 +471,12 @@ func syncFolder(path string) error {
 	{"負の位置を受け付ける", values, "/^-?\\d+", "/^\\d+", "位置は、負の数も受け付け、全角の数字も読む"},
 	{"1 つでも違う値があれば、混在にする", values, "values.every(", "values.some(", "選んだ要素の値がすべて同じならその値、1 つでも違えば混在になる"},
 	{"「混在」という名前を、混在と区別する", values, "unique symbol = Symbol(\"混在\")", "string = \"混在\"", "選んだ要素の値がすべて同じならその値、1 つでも違えば混在になる"},
+	{"共通部品を選んだら、大きさを出さない", sections, "chosen.every(resizable)", "chosen.length > 0", "1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す"},
+	{"ページの直下のフレームは、画面として設定を出す", sections, "&& !!first?.screen", "&& !first", "1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す"},
+	{"塗りのない種類を一緒に選んだら、塗りを出さない", sections, "chosen.every(({ frame, rectangle }) => frame || rectangle)", "chosen.some(({ frame, rectangle }) => frame || rectangle)", "複数を選ぶと、すべてに当てはまる設定だけを出す"},
+	{"画面とほかの要素を一緒に選んだら、画面として扱わない", sections, "others.length === 0 && ", "", "複数を選ぶと、すべてに当てはまる設定だけを出す"},
+	{"複数を選んだら、名前を出さない", sections, "chosen.length === 1 ? chosen[0]!.name : undefined", "chosen[0]?.name", "名前は、1 個を選んだときだけ出す"},
+	{"まとめて色を変えるとき、透明度をそろえない", sections, "withHex(hex, fill)", "withHex(hex, chosen[0]!.fill)", "まとめて色を変えても、それぞれの透明度を残す"},
 	{"空白だけの名前を受け付けない", values, "text.trim() ? text : undefined", "text ? text : undefined", "空白だけの名前は受け付けない"},
 	{"色を変えても、透明度を変えない", values, "a: now?.a ?? 255", "a: 255", "色は、選んだ値のとおりに変わり、透明度は変わらない"},
 	{"続けて選んだ色を、1 回だけ確定する", edits, "          clearTimeout(timer);\n", "", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},
