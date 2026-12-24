@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FailureDialog, NameDialog } from "../files/Dialogs.tsx";
-import type { Page } from "../render/document.ts";
+import { FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
 import type { Rect } from "../render/scene.ts";
 import { isTyping, undoTarget } from "../sync/commands.ts";
 import {
@@ -13,6 +12,7 @@ import {
   oneFile,
   onCommand,
   redo,
+  renameFile,
   renamePage,
   save as saveFile,
   setDraft,
@@ -35,12 +35,12 @@ type EditorScreenProps = {
   fileId: string;
   save?: Save;
   covered: boolean;
-  onRename: (name: string) => void;
+  onNaming: (naming: Naming) => void;
   onFailure: () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
@@ -48,7 +48,6 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   const [working, setWorking] = useState<Working>({});
   const [refused, setRefused] = useState(false);
   const [opened, setOpened] = useState<string[]>([]);
-  const [naming, setNaming] = useState<Page>();
 
   const pages = file?.document.pages ?? [];
   const known = withShownPage(opened, pages);
@@ -102,7 +101,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
         leave();
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
-      if (!file || undoTarget(command, document.activeElement, covered || refused || !!naming) !== "file") return;
+      if (!file || undoTarget(command, document.activeElement, covered || refused) !== "file") return;
       edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
     }),
   );
@@ -118,7 +117,11 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
           </button>
           <h1 className="name">
             {file && (
-              <button type="button" title="名前を変える" onClick={() => onRename(file.document.name)}>
+              <button
+                type="button"
+                title="名前を変える"
+                onClick={() => onNaming(renaming(file.document.name, (name) => renameFile(fileId, name)))}
+              >
                 {file.document.name}
               </button>
             )}
@@ -144,7 +147,9 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
           shown={page}
           onOpen={open}
           onAdd={() => addPage((revision, id) => createPage(fileId, revision, id))}
-          onRename={setNaming}
+          onRename={({ id, name }) =>
+            onNaming(renaming(name, (name) => edits.edit((revision) => renamePage(fileId, revision, id, name))))
+          }
           onDuplicate={(original) => addPage((revision, id) => duplicatePage(fileId, revision, original, id))}
           onMove={(id, by) => changePages((revision) => movePage(fileId, revision, id, by))}
           onDelete={(id) => changePages((revision) => deletePage(fileId, revision, id))}
@@ -157,7 +162,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
             <Canvas
               snapshot={file}
               page={page}
-              covered={covered || refused || !!naming}
+              covered={covered || refused}
               tool={tool}
               selected={selected}
               onPlace={place}
@@ -167,16 +172,6 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
         </main>
         <DesignPanel frame={frame} fill={frame && fillOf(file.document, page, frame.id)} edits={edits} onChange={changeSelected} />
       </div>
-      {naming && (
-        <NameDialog
-          title="名前を変える"
-          action="変える"
-          name={naming.name}
-          failed="名前を変えられませんでした。"
-          save={(name) => edits.edit((revision) => renamePage(fileId, revision, naming.id, name))}
-          onClose={() => setNaming(undefined)}
-        />
-      )}
       {refused && (
         <FailureDialog title="変更できませんでした" reason="もう一度試してください。" onClose={() => setRefused(false)} />
       )}
