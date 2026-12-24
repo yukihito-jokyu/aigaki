@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
-import { type Arrangement, arranged, type Axis, type Guide, stopsOf } from "./alignment.ts";
+import { type Arrangement, arranged, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
 import { draggedRects, dragTo, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
 import { element, file, rectangle } from "./sample.ts";
 import { boxesOf, piecesOf } from "./selection.ts";
@@ -93,6 +93,14 @@ test("親のフレームの端と中央にも合う。合った線は、相手�
 
   const row = file({ first: shape(0, 0, 50, 30), second: shape(100, 0, 50, 30), third: shape(200, 100, 50, 30) }, ["first", "second", "third"]);
   assert.deepEqual(carry(row, ["third"], 30, -98).guides, [horizontal(0, 0, 280), horizontal(30, 0, 280), horizontal(15, 0, 280, true)]);
+});
+
+test("中心が合ったら、大きさの代わりに、中央に揃ったと出す", () => {
+  const box = { x: 0, y: 0, width: 220, height: 45.3 };
+  assert.deepEqual(
+    [[], [vertical(0, 0, 9), horizontal(0, 0, 9)], [vertical(0, 0, 9), horizontal(0, 0, 9, true)]].map((guides) => labelOf(box, guides)),
+    ["220 × 45.3", "220 × 45.3", "中央に揃いました"],
+  );
 });
 
 test("いちばん近い線に合わせる", () => {

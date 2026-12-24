@@ -70,6 +70,9 @@ export function snap(stops: Stops, dx: number, dy: number, zoom: number): Snappe
   return { dx: by.x, dy: by.y, guides };
 }
 
+export const labelOf = ({ width, height }: Rect, guides: Guide[]) =>
+  guides.some(({ center }) => center) ? "中央に揃いました" : `${width} × ${height}`;
+
 type Box = Rect & { id: string };
 
 const SHARES = { start: 0, center: 0.5, end: 1 };

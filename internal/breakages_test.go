@@ -512,6 +512,8 @@ func syncFolder(path string) error {
 	{"ドラッグの途中も、離したときと同じ位置に描く", gestures, "pieces: Piece[], { dx, dy } = distanceOf(press)): Rects {", "pieces: Piece[]): Rects {\n  const { dx, dy } = distanceOf(press);", "親のフレームの端と中央にも合う。合った線は、相手と動かした要素の両方にかかる長さで、すべて出す"},
 	{"親のフレームにも合わせる", aligning, "parents.has(node.id) || ", "", "親のフレームの端と中央にも合う。合った線は、相手と動かした要素の両方にかかる長さで、すべて出す"},
 	{"合った線を、1 本だけでなくすべて出す", aligning, "return [...lines.values()];", "return [...lines.values()].slice(0, 1);", "親のフレームの端と中央にも合う。合った線は、相手と動かした要素の両方にかかる長さで、すべて出す"},
+	{"端だけが合ったときは、中央に揃ったと出さない", aligning, "guides.some(({ center }) => center)", "guides.length > 0", "中心が合ったら、大きさの代わりに、中央に揃ったと出す"},
+	{"縦か横の中心が合ったら、中央に揃ったと出す", aligning, "guides.some(({ center }) => center)", "false", "中心が合ったら、大きさの代わりに、中央に揃ったと出す"},
 	{"最後に見つけた線ではなく、いちばん近い線に合わせる", aligning, "distance <= near.distance", "distance <= SNAP_REACH / zoom", "いちばん近い線に合わせる"},
 	{"切り取られて見えない要素に合わせない", aligning, "seen.width > 0 && seen.height > 0 && ", "", "合わせる相手は、同じフレームの中で見えている要素だけにする"},
 	{"別のフレームの中の要素に合わせない", aligning, " && (parents.has(node.id) || parents.has(within.at(-1)))", "", "合わせる相手は、同じフレームの中で見えている要素だけにする"},

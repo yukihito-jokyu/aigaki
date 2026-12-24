@@ -1,7 +1,7 @@
 import type { Contents, Page } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import type { View } from "../canvas/view.ts";
-import type { Guide } from "./alignment.ts";
+import { type Guide, labelOf } from "./alignment.ts";
 import { framesOf } from "./frames.ts";
 import { CORNERS } from "./gestures.ts";
 import type { Outline } from "./selection.ts";
@@ -30,9 +30,7 @@ export function Frames({ document, page, view, outlines, drawn, area, guides }: 
         <div key={outline.id} className="outline" style={place(outline)}>
           {outline.handles && CORNERS.map((corner) => <i key={corner} className={corner} />)}
           {shown.length === 1 && (
-            <span className="size">
-              {guides.some(({ center }) => center) ? "中央に揃いました" : `${outline.width} × ${outline.height}`}
-            </span>
+            <span className="size">{labelOf(outline, guides)}</span>
           )}
         </div>
       ))}
