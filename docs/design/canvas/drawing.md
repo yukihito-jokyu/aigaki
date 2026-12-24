@@ -64,6 +64,7 @@ sequenceDiagram
 | 決定 | 理由 |
 |---|---|
 | canvaskit-wasm 0.42.0 の標準ビルドを使う | 目標の速さに届いた。full ビルドを使わない理由は [export.md](../output/export.md) に書く |
+| メモリに描いて画素を受け取る処理は、`frontend/render/pixels.ts` の `drawPixels` だけに置き、面を作ってから片付けるまでをその中で済ませる。描く途中で例外が出ても片付ける。ほかで作っていないことは、`frontend/render/pixels.test.ts` が調べる | `MakeSurface` の面を `delete()` で片付けると、画素のメモリが残る。`dispose()` なら残らない（[測定](https://github.com/yukihito-jokyu/aigaki/issues/103#issuecomment-8018545640)）。GPU の面は `delete()` でも残らないので、対象にしない |
 | 取り込む画像は、渡す前に先頭のバイトを調べ、PNG と JPEG だけを通す | `MakeImageFromEncoded` は中身で形式を見分け、WebP、GIF、BMP、ICO も読む。使わない読み込み処理が、外から来たファイルで動く |
 | 書体も先頭のバイトを調べ、WOFF と WOFF2 を通さない | 中の Brotli に、範囲外へ書き込む脆弱性がある（[一覧](../../../internal/bundled_libraries_test.go)） |
 | 新しい版が出たら、npm の `gitHead` が指す Skia の `DEPS` で中のライブラリの版を調べ、[一覧](../app.md#同梱する-c-のライブラリ)を書き直して上げる | 中の版はアプリの側で上げられない |
