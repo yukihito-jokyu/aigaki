@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { destinations, importFailure, openFailure, savedLabel } from "./library.ts";
+import { destinations, importFailure, opened, openFailure, savedLabel, toggled } from "./library.ts";
 
 const folder = (id: string, depth = 0) => ({ id, name: id, depth });
 const file = (folder: string) => ({ id: "file", name: "商品画面", folder, revision: 0, savedAt: 0 });
@@ -17,6 +17,18 @@ test("移動先の候補は、同じプロジェクトの、いま入ってい�
 
   assert.deepEqual(destinations(library, file("中")).map(({ id }) => id), ["商品", "会員登録"]);
   assert.deepEqual(destinations(library, file("トップ")), []);
+});
+
+test("プロジェクトの名前を押すと、そのプロジェクトだけを閉じ、もう一度押すと開く", () => {
+  const closed = toggled(["personal"], "shop");
+
+  assert.deepEqual(closed, ["personal", "shop"]);
+  assert.deepEqual(toggled(closed, "shop"), ["personal"]);
+});
+
+test("フォルダを足したプロジェクトだけを開き、開いていれば開いたままにする", () => {
+  assert.deepEqual(opened(["shop", "personal"], "shop"), ["personal"]);
+  assert.deepEqual(opened(["personal"], "shop"), ["personal"]);
 });
 
 test("更新日時は、今日なら時刻、昨日なら「昨日」、それより前なら日付で出す", () => {

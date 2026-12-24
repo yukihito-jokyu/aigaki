@@ -71,6 +71,8 @@ func (a *App) menu() *application.Menu {
 	edit.Add("複製").SetAccelerator("CmdOrCtrl+d").OnClick(choose("duplicate"))
 	edit.Add("グループにする").SetAccelerator("CmdOrCtrl+g").OnClick(choose("group"))
 	edit.Add("グループを解除").SetAccelerator("CmdOrCtrl+Shift+g").OnClick(choose("ungroup"))
+	menu.FindByRole(application.ZoomIn).SetRole(application.NoRole).SetLabel("拡大").OnClick(choose("zoomIn"))
+	menu.FindByRole(application.ZoomOut).SetRole(application.NoRole).SetLabel("縮小").OnClick(choose("zoomOut"))
 	return menu
 }
 

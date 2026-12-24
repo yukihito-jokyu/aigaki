@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import type { Snapshot } from "../../render/document.ts";
 import { loadEngine } from "../../render/load.ts";
 import type { Rect } from "../../render/scene.ts";
+import { onCommand } from "../../sync/documents.ts";
 import type { Editing } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
@@ -12,11 +13,15 @@ import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParent
 import { outlinesOf, piecesOf } from "../tools/selection.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
+import { followCursor, zoomToRun } from "./zooming.ts";
+
+const cursor = followCursor(document.documentElement);
 
 const UNMOVED: Rects = {};
 
 type CanvasProps = {
   snapshot: Snapshot;
+  covered: boolean;
   tool: Tool;
   selected: string[];
   edits: Editing;
@@ -27,7 +32,7 @@ type CanvasProps = {
   onMenu: (ids: string[], x: number, y: number) => void;
 };
 
-export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onMove, onChange, onMenu }: CanvasProps) {
+export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange, onMenu }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -121,6 +126,13 @@ export function Canvas({ snapshot, tool, selected, edits, onPlace, onSelect, onM
     } else if ("resize" in released) settle(released.resize, () => onChange(released.resize));
     else if (released.place) place(released.place);
   };
+
+  useEffect(() =>
+    onCommand((command) => {
+      const direction = zoomToRun(command, covered);
+      if (direction) stage?.zoomStep(direction, cursor());
+    }),
+  );
 
   return (
     <div

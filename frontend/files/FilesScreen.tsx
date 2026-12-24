@@ -2,21 +2,23 @@ import { type ReactNode, useState } from "react";
 import * as documents from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { useLatest } from "../sync/useLatest.ts";
-import { type Failure, FailureDialog, NameDialog, type Naming } from "./Dialogs.tsx";
+import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./Dialogs.tsx";
 import { FileCard } from "./FileCard.tsx";
 import { FolderList } from "./FolderList.tsx";
 import { PlusIcon } from "./icons.tsx";
-import { destinations, type File, type Folder, importFailure, type Project } from "./library.ts";
+import { destinations, type File, type Folder, importFailure, opened, type Project, toggled } from "./library.ts";
 
 type FilesScreenProps = {
   folderId?: string;
+  closed: string[];
   onFolder: (folderId: string) => void;
+  onClosed: (closed: string[]) => void;
   onOpen: (file: File) => void;
   onCreate: (folderId: string, name: string) => Promise<void>;
   onSaveAs: (file: File) => void;
 };
 
-export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: FilesScreenProps) {
+export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCreate, onSaveAs }: FilesScreenProps) {
   const [changes, setChanges] = useState(0);
   const latest = useLatest(documents.library, changes);
   const [naming, setNaming] = useState<Naming>();
@@ -48,16 +50,12 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: 
       action: "追加",
       name: "",
       failed: "フォルダを追加できませんでした。",
-      save: (name) => change(documents.createFolder(project.id, parent?.id ?? "", name).then(onFolder)),
+      save: async (name) => {
+        await change(documents.createFolder(project.id, parent?.id ?? "", name).then(onFolder));
+        onClosed(opened(closed, project.id));
+      },
     });
-  const rename = (file: File) =>
-    setNaming({
-      title: "名前を変える",
-      action: "変える",
-      name: file.name,
-      failed: "名前を変えられませんでした。",
-      save: (name) => change(documents.renameFile(file.id, name)),
-    });
+  const rename = (file: File) => setNaming(renaming(file.name, (name) => change(documents.renameFile(file.id, name))));
   const bringIn = async (into: Folder) => {
     const path = await documents.chooseFile();
     if (path) await change(documents.importFile(path, into.id));
@@ -67,7 +65,9 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: 
     <div className="files">
       <FolderList
         projects={projects}
+        closed={closed}
         selected={folder}
+        onToggle={({ id }) => onClosed(toggled(closed, id))}
         onSelect={({ id }) => onFolder(id)}
         onAddProject={addProject}
         onAddFolder={addFolder}
@@ -98,24 +98,26 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: 
                 </button>
               </div>
             </header>
-            {files.length > 0 ? (
-              <ul className="cards">
-                {files.map((file) => (
-                  <FileCard
-                    key={file.id}
-                    file={file}
-                    destinations={destinations(library!, file)}
-                    onOpen={() => onOpen(file)}
-                    onRename={() => rename(file)}
-                    onSaveAs={() => onSaveAs(file)}
-                    onReveal={() => documents.revealFile(file.id).catch(failAs(`「${file.name}」をFinderで表示できません`))}
-                    onMove={(to) => change(documents.moveFile(file.id, to.id)).catch(failAs(`「${file.name}」を移せません`))}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <Empty title="まだファイルがありません">「新規ファイル」から作れます。</Empty>
-            )}
+            <div key={folder.id} className="list">
+              {files.length > 0 ? (
+                <ul className="cards">
+                  {files.map((file) => (
+                    <FileCard
+                      key={file.id}
+                      file={file}
+                      destinations={destinations(library!, file)}
+                      onOpen={() => onOpen(file)}
+                      onRename={() => rename(file)}
+                      onSaveAs={() => onSaveAs(file)}
+                      onReveal={() => documents.revealFile(file.id).catch(failAs(`「${file.name}」をFinderで表示できません`))}
+                      onMove={(to) => change(documents.moveFile(file.id, to.id)).catch(failAs(`「${file.name}」を移せません`))}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <Empty title="まだファイルがありません">「新規ファイル」から作れます。</Empty>
+              )}
+            </div>
           </>
         )}
         {library && !folder && (
@@ -141,15 +143,17 @@ type StartProps = { project?: Project; strays: number; onAddProject: () => void;
 
 function Start({ project, strays, onAddProject, onAddFolder }: StartProps) {
   return (
-    <div className="start">
-      <Empty title={project ? "まだフォルダがありません" : "まだプロジェクトがありません"}>
-        {project ? "ファイルは、フォルダの中に作ります。" : "プロジェクトを追加し、その中にフォルダを作ると、ファイルを作れます。"}
-      </Empty>
-      {strays > 0 && <p>置き場所のわからないファイルが {strays} 個あります。フォルダを作ると、その中に入ります。</p>}
-      <button type="button" className="button large create" onClick={() => (project ? onAddFolder(project) : onAddProject())}>
-        <PlusIcon size={19} stroke={2.4} />
-        {project ? "フォルダを追加" : "プロジェクトを追加"}
-      </button>
+    <div className="list">
+      <div className="start">
+        <Empty title={project ? "まだフォルダがありません" : "まだプロジェクトがありません"}>
+          {project ? "ファイルは、フォルダの中に作ります。" : "プロジェクトを追加し、その中にフォルダを作ると、ファイルを作れます。"}
+        </Empty>
+        {strays > 0 && <p>置き場所のわからないファイルが {strays} 個あります。フォルダを作ると、その中に入ります。</p>}
+        <button type="button" className="button large create" onClick={() => (project ? onAddFolder(project) : onAddProject())}>
+          <PlusIcon size={19} stroke={2.4} />
+          {project ? "フォルダを追加" : "プロジェクトを追加"}
+        </button>
+      </div>
     </div>
   );
 }
