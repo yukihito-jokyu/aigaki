@@ -48,6 +48,8 @@ func TestEachPageEditIsUndoneOnce(t *testing.T) {
 		{"名前の変更", func(d *screen.Documents) (int, error) { return d.RenamePage("file", 0, "乙", "丁") }, []string{"甲", "丁", "丙"}},
 		{"上への移動", func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "乙", -1) }, []string{"乙", "甲", "丙"}},
 		{"下への移動", func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "乙", 1) }, []string{"甲", "丙", "乙"}},
+		{"末尾への移動", func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "甲", 2) }, []string{"乙", "丙", "甲"}},
+		{"先頭への移動", func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "丙", -2) }, []string{"丙", "甲", "乙"}},
 		{"複製", func(d *screen.Documents) (int, error) { return d.DuplicatePage("file", 0, "乙", "copy") }, []string{"甲", "乙", "乙 コピー", "丙"}},
 		{"削除", func(d *screen.Documents) (int, error) { return d.DeletePage("file", 0, "乙") }, []string{"甲", "丙"}},
 	} {

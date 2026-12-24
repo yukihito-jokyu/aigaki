@@ -430,6 +430,7 @@ func syncFolder(path string) error {
 	{"ほかのページからの遷移を、黙って外して削除しない", operations, "	return d.erase(d.subtree(page.Children...))\n", "	for id, row := range d.elements {\n		if link, ok := row.Click.(GoTo); ok && d.places[link.Frame].page == op.ID {\n			unlinked := clone(*row)\n			unlinked.Click = nil\n			d.elements[id] = &unlinked\n		}\n	}\n	return d.erase(d.subtree(page.Children...))\n", "TestInvalidPageOperationsAreRefused"},
 	{"削除したページは、1 回の取り消しで戻る", paging, "	return d.edit(id, revision, func(document.Contents) document.Operation {\n		return document.DeletePage", "	revision, err := d.RenamePage(id, revision, page, \"\")\n	if err != nil {\n		return 0, err\n	}\n	return d.edit(id, revision, func(document.Contents) document.Operation {\n		return document.DeletePage", "TestEachPageEditIsUndoneOnce"},
 	{"ページを、選んだ向きに 1 つ移す", paging, "page) + by}", "page) - by}", "TestEachPageEditIsUndoneOnce"},
+	{"ページを、離れた順番へ 1 回で移す", paging, "page) + by}", "page) + max(-1, min(by, 1))}", "TestEachPageEditIsUndoneOnce"},
 	{"続けて追加しても、ページの名前は重ならない", paging, "for used[numbered(number)] {", "for number < 2 && used[numbered(number)] {", "TestNewPagesTakeTheSmallestUnusedName"},
 	{"新しいページの名前は、空いている最も小さい番号にする", paging, "number := 1\n", "number := len(now.Pages)\n", "TestNewPagesTakeTheSmallestUnusedName"},
 	{"複製したページの名前に「コピー」を付ける", paging, ".Name + \" コピー\"", ".Name", "TestNewPagesTakeTheSmallestUnusedName"},
