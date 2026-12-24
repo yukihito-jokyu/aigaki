@@ -21,19 +21,25 @@ const (
 	leftoverFix = `失敗を返す処理は、途中までの変更を残さない。残すと、やり直したときに同じものが 2 つできる。直し方:
 - 失敗しうる確認と読み込みを、最初の書き込みより前に移す。
 - 書き込みを 1 回にまとめる。本体を書く間に確定した編集は、書き直さずに、開いているファイルの未保存の編集にする。自動保存が書く。
+- 開いているファイルを閉じるか変えるのは、失敗しうる処理が終わった後にする。先に閉じるなら、失敗したときに、session.Close が返す関数で元の位置に戻す。
 - 残すと決めるなら、人と決めて、docs/design/files の設計書の「失敗したとき」に書き、failure_test.go の decided に理由と一緒に足す。`
 	operationFix = "直し方: failure_test.go の operations に、この処理が成功する呼び出しを 1 行足す"
 	callFix      = "直し方: failure_test.go の faulty に、この処理を try で包むメソッドを足し、operations のどれかから呼ばれるようにする"
 )
 
 const (
-	listed  = "一覧の変化"
-	added   = "増えたファイル"
-	changed = "変わったファイル"
-	removed = "消えたファイル"
+	listed    = "一覧の変化"
+	added     = "増えたファイル"
+	changed   = "変わったファイル"
+	removed   = "消えたファイル"
+	arranged  = "開いているファイルの並びの変化"
+	edited    = "開いているファイルの中身の変化"
+	saveState = "保存の状態の変化"
 )
 
 const bodyWins = "名前と番号は本体が正しく、索引は写しである。次の起動で、索引が本体に合う（workspace.md）"
+
+const saveIsShown = "本体を書けなければ保存失敗、書けたら保存済みにする（autosave.md）"
 
 var decided = []struct {
 	operation, call string
@@ -44,7 +50,11 @@ var decided = []struct {
 	{"Import", "Record", []string{added}, bodyWins},
 	{"SaveAs", "Record", []string{added}, bodyWins},
 	{"Save", "Record", []string{changed}, bodyWins},
-	{"RenameFile", "Record", []string{changed}, bodyWins},
+	{"RenameFile", "Record", []string{changed, edited, saveState}, bodyWins},
+	{"RenameFile", "Save", []string{edited, saveState}, "開いているファイルの名前の変更は、未保存の編集として残し、保存失敗の画面で知らせる（workspace.md）"},
+	{"Save", "", []string{saveState}, saveIsShown},
+	{"CloseFile", "", []string{saveState}, saveIsShown},
+	{"DeleteFile", "", []string{saveState}, saveIsShown},
 	{"CloseFile", "", []string{listed, changed}, "閉じる間に編集が確定すると、保存をやり直す。やり直しが失敗しても、直前の本体を残す（autosave.md）"},
 	{"DeleteFile", "", []string{listed, changed}, "保存していない編集は、ゴミ箱に移す前に本体に書く。移せなくても、書けた編集は残す（workspace.md）"},
 }
@@ -148,6 +158,8 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	shop := prepared.list(t).Projects[0].ID
 	empty := must[workspace.ProjectID](t)(prepared.CreateProject("空のプロジェクト"))
 	must[document.FileID](t)(prepared.Import(outside(t, outsideID), signup))
+	first := must[document.FileID](t)(prepared.CreateFile(signup, "先に開くファイル"))
+	last := must[document.FileID](t)(prepared.CreateFile(signup, "後に開くファイル"))
 	check(t, prepared.storage.Close())
 	source := outside(t, "IMPORTEDAAAAAAAAAAAAAAAAAA")
 
@@ -202,9 +214,18 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		faults := &faulty{called: called}
 		a := startWith(t, folder, func(f *appfolder.Folder) workspace.Storage { faults.Folder = f; return faults })
 		defer a.storage.Close()
-		faults.during = situations[situation](a)
+		a.open(t, first)
+		during := situations[situation](a)
+		a.open(t, last)
 		documents := filepath.Join(folder, "documents")
 		index, bodies := a.list(t), tree(t, documents)
+		files, _ := a.session.Saves()
+		if during != nil {
+			faults.during = func() {
+				during()
+				files, _ = a.session.Saves()
+			}
+		}
 
 		faults.calls, faults.failing = nil, failing
 		err := operations[operation](a)
@@ -220,6 +241,8 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		if !reflect.DeepEqual(a.list(t), index) {
 			left = append(left, listed)
 		}
+		now, _ := a.session.Saves()
+		left = append(left, disturbed(files, now)...)
 		for _, d := range decided {
 			if d.operation == operation && (d.call == "" || reached && d.call == calls[failing-1]) {
 				left = slices.DeleteFunc(left, func(kind string) bool { return slices.Contains(d.left, kind) })
@@ -294,6 +317,23 @@ func TestNextStartFinishesAFailedOne(t *testing.T) {
 		refuses(t, faults.calls[failing-1]+" が失敗した起動", err, syscall.ENOSPC)
 		a.restart(t).matchesBodies(t)
 	}
+}
+
+func disturbed(before, after []session.Save) (left []string) {
+	if !slices.EqualFunc(before, after, func(a, b session.Save) bool { return a.Document.ID() == b.Document.ID() }) {
+		return []string{arranged}
+	}
+	for i, old := range before {
+		now := after[i]
+		if !reflect.DeepEqual(old.Snapshot, now.Snapshot) {
+			left = append(left, edited)
+		}
+		old.Snapshot = now.Snapshot
+		if !reflect.DeepEqual(old, now) {
+			left = append(left, saveState)
+		}
+	}
+	return left
 }
 
 func leftovers(before, after map[string]string) (left []string) {
