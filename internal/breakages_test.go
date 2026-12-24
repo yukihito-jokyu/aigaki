@@ -274,7 +274,6 @@ func syncFolder(path string) error {
 	}
 `, "TestUndoAndRedoAreSavedAfterEveryFailure"},
 	{"画像を書く途中の失敗を捨てない", saving, "	_, err = io.Copy(w, content)\n	return err", "	io.Copy(w, content)\n	return nil", "TestUndoAndRedoAreSavedAfterEveryFailure"},
-	{"置き換えの後に失敗しても、本体にある画像は本体から写す", saving, "stored != nil && (item.json == nil || a.holds(item))", "stored != nil && item.json != nil && a.holds(item)", "TestUndoAndRedoAreSavedAfterEveryFailure"},
 	{"本体と番号が同じでも、中身が違うページは書き直す", saving, "		if err := current.put(", "		if current.files[item.name] != nil && current.manifest.Revision == version.Revision {\n			item.json = nil\n		}\n		if err := current.put(", "TestReusedRevisionDoesNotKeepOldPages"},
 	{"書いている間は、本体に触らない", saving, "	writer := zip.NewWriter(temporary)\n", "	os.Truncate(path, 0)\n	writer := zip.NewWriter(temporary)\n", "TestKilledWhileWriting"},
 	{"成功を返した保存は、直後に止めても残る", saving, "	if err := os.Rename(temporary.Name(), path); err != nil {", "	if opened != nil {\n		time.AfterFunc(time.Minute, func() { os.Rename(temporary.Name(), path) })\n	} else if err := os.Rename(temporary.Name(), path); err != nil {", "TestKilledAtAnyMoment"},

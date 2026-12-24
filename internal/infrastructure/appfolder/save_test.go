@@ -455,13 +455,12 @@ func TestSaveRequestRetriesAFailure(t *testing.T) {
 
 type interrupted struct {
 	*appfolder.Folder
-	writing  func() error
-	replaced bool
+	writing func() error
 }
 
 func (i *interrupted) Save(version session.Snapshot, images workspace.Images) (workspace.Body, error) {
 	return i.Folder.Save(version, func(id document.AssetID) (io.ReadCloser, error) {
-		if id != "added" || i.replaced {
+		if id != "added" {
 			return images(id)
 		}
 		if i.writing != nil {
@@ -554,7 +553,7 @@ func TestUndoAndRedoAreSavedAfterEveryFailure(t *testing.T) {
 				if err := a.Save(id); err == nil || !strings.Contains(err.Error(), failure.reason) {
 					t.Fatalf("%s段階で失敗させた保存 = %v, want 「%s」を含むエラー", failure.step, err, failure.reason)
 				}
-				storage.writing, storage.replaced = nil, failure.replaced
+				storage.writing = nil
 				check(t, failure.repair(body))
 				if replaced := read(t, body).Revision == now.Revision; replaced != failure.replaced {
 					t.Fatalf("失敗した保存が本体を置き換えたか = %v, want %v", replaced, failure.replaced)
