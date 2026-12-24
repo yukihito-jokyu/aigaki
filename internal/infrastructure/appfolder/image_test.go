@@ -515,13 +515,19 @@ func TestScreenReceivesTheOriginalOfAnImage(t *testing.T) {
 		}
 	}
 	shows("保存する前")
+	if code, _, _ := get(string(outsideID), asset, "html"); code != http.StatusNotFound {
+		t.Errorf("PNG と JPEG のほかの種類で頼んだ画像 = %d", code)
+	}
+	if _, _, header := get(string(outsideID), asset, document.PNG); header.Get("Content-Type") != "image/png" {
+		t.Errorf("PNG として頼んだ画像の種類 = %q", header.Get("Content-Type"))
+	}
 	check(t, p.CloseFile(outsideID))
 	shows("閉じた後")
 	check(t, os.WriteFile(filepath.Join(p.path, "外.aigaki"), bytesOf(t, p.body(outsideID)), 0o600))
 	for _, none := range []struct {
 		file, asset string
 		kind        document.AssetType
-	}{{string(outsideID), "ない", document.PNG}, {"../外", "photo", document.PNG}, {string(outsideID), asset, "jpeg/../html"}} {
+	}{{string(outsideID), "ない", document.PNG}, {"../外", "photo", document.PNG}} {
 		if code, _, _ := get(none.file, none.asset, none.kind); code != http.StatusNotFound {
 			t.Errorf("渡さない画像 %+v = %d", none, code)
 		}
