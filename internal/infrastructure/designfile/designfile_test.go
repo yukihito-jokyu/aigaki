@@ -120,7 +120,13 @@ func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
-	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(unpack(t, path)))
+	entries := unpack(t, path)
+	for _, e := range entries {
+		if strings.Contains(string(e.content), `"opacity":100`) {
+			t.Errorf("%s に、省くはずの不透明度 100 がある", e.header.Name)
+		}
+	}
+	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(entries))
 	holds(t, path, snapshot(t, contents, 3), originals)
 
 	edited, _ := sample()

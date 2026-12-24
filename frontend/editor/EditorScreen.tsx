@@ -123,7 +123,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       const command = commandOfKey(event);
-      const drawing = file && !covered && !refused ? toolCommand(command, document.activeElement) : undefined;
+      const drawing = toolCommand(command, document.activeElement, !!file && !covered && !refused);
       if (drawing) setChosen(drawing);
       if (drawing || editSelected(command)) event.preventDefault();
     };

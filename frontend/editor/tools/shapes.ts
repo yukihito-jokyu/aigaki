@@ -16,6 +16,8 @@ export const SHAPES: { shape: Shape; name: string; key?: string }[] = [
   { shape: "polygon", name: "多角形" },
 ];
 
+export const shapeShown = (tool: Tool): Shape => SHAPES.find(({ shape }) => shape === tool)?.shape ?? "rectangle";
+
 const solid = (r: number, g: number, b: number): { direct: Color } => ({ direct: { r, g, b, a: 255 } });
 
 export const NEW_FILL = solid(217, 217, 217);

@@ -6,7 +6,7 @@ import type { Tool } from "./frames.ts";
 import { dragTo, pressAt, release } from "./gestures.ts";
 import { element, everyKind, file, rectangle } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
-import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, withDrawn } from "./shapes.ts";
+import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, shapeShown, withDrawn } from "./shapes.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 
@@ -33,6 +33,11 @@ test("図形のツールで引くと、その図形を、見える色で置く",
       { ...at, polygon: { fill, opacity: 100, sides: 5 } },
     ],
   );
+});
+
+test("図形のボタンには、選んでいる図形の絵を出し、選んでいなければ長方形にする", () => {
+  const tools: Tool[] = ["select", "frame", "rectangle", "ellipse", "line", "polygon"];
+  assert.deepEqual(tools.map(shapeShown), ["rectangle", "rectangle", "rectangle", "ellipse", "line", "polygon"]);
 });
 
 test("図形も、どの向きへ引いても、角から角までになる。直線は、引いた向きを残す", () => {

@@ -23,5 +23,5 @@ export type KeyCommand = typeof KEYS extends Map<unknown, infer Command> ? Comma
 export const commandOfKey = ({ key, metaKey, ctrlKey, altKey, shiftKey }: Key): KeyCommand | undefined =>
   metaKey || ctrlKey || altKey || shiftKey ? undefined : (KEYS as Map<string, KeyCommand>).get(key.toLowerCase());
 
-export const toolCommand = (command: KeyCommand | undefined, focused: Pick<Element, "matches"> | null): Exclude<KeyCommand, "delete"> | undefined =>
-  command === "delete" || isTyping(focused) ? undefined : command;
+export const toolCommand = (command: KeyCommand | undefined, focused: Pick<Element, "matches"> | null, ready: boolean): Exclude<KeyCommand, "delete"> | undefined =>
+  !ready || command === "delete" || isTyping(focused) ? undefined : command;

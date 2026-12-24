@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import type { Tool } from "./frames.ts";
-import { SHAPES, type Shape } from "./shapes.ts";
+import { SHAPES, type Shape, shapeShown } from "./shapes.ts";
 
 const ICONS: { [tool in Tool]: ReactNode } = {
   select: <path d="M6 4l12 8-5.500 1.500L10 19z" />,
@@ -13,14 +13,14 @@ const ICONS: { [tool in Tool]: ReactNode } = {
 
 export function ToolBar({ tool: current, onChoose }: { tool: Tool; onChoose: (tool: Tool) => void }) {
   const [menu, setMenu] = useState(false);
-  const shape = SHAPES.find(({ shape }) => shape === current)?.shape;
+  const shape = shapeShown(current);
   return (
     <div className="tools" role="group" aria-label="ツール">
       <ToolButton name="選択" tool="select" pressed={current === "select"} onClick={() => onChoose("select")} />
       <ToolButton name="フレーム" tool="frame" pressed={current === "frame"} onClick={() => onChoose("frame")} />
       <div className="shapes">
-        <ToolButton name="図形" tool={shape ?? "rectangle"} pressed={!!shape} open={menu} onClick={() => setMenu(!menu)} />
-        {menu && <ShapeMenu current={shape} onChoose={onChoose} onClose={() => setMenu(false)} />}
+        <ToolButton name="図形" tool={shape} pressed={shape === current} open={menu} onClick={() => setMenu(!menu)} />
+        {menu && <ShapeMenu current={current} onChoose={onChoose} onClose={() => setMenu(false)} />}
       </div>
     </div>
   );
@@ -36,7 +36,7 @@ function ToolButton({ name, tool, pressed, open, onClick }: ToolButtonProps) {
   );
 }
 
-function ShapeMenu({ current, onChoose, onClose }: { current?: Shape; onChoose: (shape: Shape) => void; onClose: () => void }) {
+function ShapeMenu({ current, onChoose, onClose }: { current: Tool; onChoose: (shape: Shape) => void; onClose: () => void }) {
   useEffect(() => {
     const closeOnKey = ({ key }: KeyboardEvent) => {
       if (key === "Escape" || SHAPES.some((shape) => shape.key === key.toUpperCase())) onClose();
