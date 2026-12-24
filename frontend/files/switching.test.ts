@@ -65,6 +65,17 @@ test("ファイルを作るか開く間は、次の操作を受け付けない",
   assert.deepEqual(calls, ["openFile a", "closeOthers a", "show a"]);
 });
 
+test("別名で保存する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない", async () => {
+  const { calls, open, saveAs } = setUp();
+  const copied = "saveAs c c コピー, closeOthers copy, show copy";
+  await Promise.all([open("b"), saveAs("c", "c コピー")]);
+  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, ${copied}`);
+
+  calls.length = 0;
+  await Promise.all([saveAs("c", "c コピー"), open("b")]);
+  assert.equal(calls.join(", "), copied);
+});
+
 test("ファイルを開けなければ、失敗を返し、次の操作を受け付ける", async () => {
   const { calls, open } = setUp("openFile");
   await assert.rejects(open("a"));

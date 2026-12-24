@@ -81,7 +81,8 @@ func (d *Documents) SaveAs(id document.FileID, name string) (document.FileID, er
 	return copied.Document.ID(), nil
 }
 
-func (d *Documents) KeepEditing() {
+func (d *Documents) KeepEditing(id document.FileID) {
+	d.session.Show(id)
 	d.session.KeepEditing()
 }
 

@@ -32,7 +32,7 @@ func (a autosaved) shown(t *testing.T, id document.FileID) screen.Save {
 
 func (a autosaved) keepEditing(t *testing.T) {
 	t.Helper()
-	within(t, "編集に戻る処理", a.screen().KeepEditing)
+	within(t, "編集に戻る処理", func() { a.screen().KeepEditing(outsideID) })
 }
 
 func (a autosaved) askToQuit() (saveAll func() bool) {

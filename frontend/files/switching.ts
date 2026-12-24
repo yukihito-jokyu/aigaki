@@ -9,15 +9,16 @@ type Files = {
 const ignore = () => {};
 
 export function switching({ openFile, closeOthers, createFile, saveAs, recover }: Files, show: (id: string) => void) {
-  let busy = false;
+  let running: Promise<void> | undefined;
+  const start = (run: () => Promise<void>) => {
+    const started = run().finally(() => {
+      running = undefined;
+    });
+    running = started.catch(ignore);
+    return started;
+  };
   const alone = async (run: () => Promise<void>) => {
-    if (busy) return;
-    busy = true;
-    try {
-      await run();
-    } finally {
-      busy = false;
-    }
+    if (!running) await start(run);
   };
   const change = async (id: string) => {
     await openFile(id);
@@ -28,9 +29,12 @@ export function switching({ openFile, closeOthers, createFile, saveAs, recover }
     create: (folderId: string, name: string) => alone(async () => change(await createFile(folderId, name))),
     recover: (copyId: string) => alone(async () => change(await recover(copyId))),
     saveAs: async (id: string, name: string) => {
-      const copy = await saveAs(id, name);
-      await closeOthers(copy).catch(ignore);
-      show(copy);
+      while (running) await running;
+      await start(async () => {
+        const copy = await saveAs(id, name);
+        await closeOthers(copy).catch(ignore);
+        show(copy);
+      });
     },
   };
 }
