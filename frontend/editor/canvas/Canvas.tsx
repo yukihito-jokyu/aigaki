@@ -6,7 +6,7 @@ import type { Rect } from "../../render/scene.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
-import { drawnFrame, isEmpty, type Press, release, type Tool } from "../tools/frames.ts";
+import { drawnFrame, isEmpty, type Press, pressOn, release, type Tool } from "../tools/frames.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
 
@@ -25,7 +25,7 @@ export function Canvas({ snapshot, page, tool, selected, onPlace, onSelect }: Ca
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>();
-  const [press, setPress] = useState<Press>();
+  const [pressed, setPress] = useState<Press>();
   const [placing, setPlacing] = useState<Rect>();
 
   useEffect(() => {
@@ -55,6 +55,9 @@ export function Canvas({ snapshot, page, tool, selected, onPlace, onSelect }: Ca
 
   useEffect(() => setPlacing(undefined), [snapshot, page]);
 
+  const press = pressOn(pressed, page?.id);
+  if (press !== pressed) setPress(press);
+
   const { document } = snapshot;
   const drawn = (press && view && drawnFrame(press, view.zoom)) ?? placing;
   const place = (frame: Rect) => {
@@ -67,10 +70,10 @@ export function Canvas({ snapshot, page, tool, selected, onPlace, onSelect }: Ca
     return toDocument(view, { x: event.clientX - left, y: event.clientY - top });
   };
   const start = (event: PointerEvent) => {
-    if (!view || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
+    if (!page || !view || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
     host.current!.setPointerCapture(event.pointerId);
     const at = pointed(event, view);
-    setPress({ tool, from: at, to: at });
+    setPress({ page: page.id, tool, from: at, to: at });
   };
   const move = (event: PointerEvent) => {
     if (press && view) setPress({ ...press, to: pointed(event, view) });
