@@ -310,7 +310,6 @@ button {
   border-radius: 28px;
   background: var(--surface);
   box-shadow: var(--shadow-stage);
-  word-break: auto-phrase;
 }
 
 .header ~ .notice {
@@ -333,6 +332,10 @@ button {
 
 .notice h2 + p {
   margin-top: 4px;
+}
+
+.notice span {
+  display: inline-block;
 }
 
 .notice [role="alert"] {

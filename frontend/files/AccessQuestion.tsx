@@ -20,7 +20,7 @@ export function AccessQuestion({ question: { source, product, file }, onAnswered
     <section className="notice" aria-label="AIからの確認">
       <div>
         <h2>
-          {product}に「{file.name}」を許可しますか？
+          {product}に「{file.name}」を<span>許可しますか？</span>
         </h2>
         <p>はじめて使うファイルです。</p>
       </div>
@@ -36,7 +36,7 @@ export function AccessQuestion({ question: { source, product, file }, onAnswered
           </label>
         ))}
       </div>
-      <p>読み取った文字や画像は、AIの設定により外部へ送られることがあります。</p>
+      <p>読み取った文字や画像は、AIの設定により外部へ<span>送られることがあります。</span></p>
       {state === "failed" && <p role="alert">許可を変えられませんでした。もう一度試してください。</p>}
       <div className="answers">
         <button type="button" className="button quiet" disabled={state === "saving"} onClick={() => answer("denied")}>
@@ -57,7 +57,7 @@ export function AccessAllowed({ permission: { product, file }, onShow, onClose }
     <section className="notice" role="status">
       <div>
         <h2>
-          {product}に「{file.name}」を許可しました
+          {product}に「{file.name}」を<span>許可しました</span>
         </h2>
         <p>あとから、AI接続の画面で変更や解除ができます。</p>
       </div>
