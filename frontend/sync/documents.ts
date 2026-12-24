@@ -1,6 +1,6 @@
 import { Application, Events } from "@wailsio/runtime";
 import { Documents, type Library, type Saves } from "../bindings/aigaki/internal/adapter/screen";
-import { CommandChosen, DocumentChanged } from "../bindings/events";
+import { CommandChosen, DocumentChanged, FilesDropped } from "../bindings/events";
 import type * as render from "../render/document.ts";
 import type { Source } from "./follow.ts";
 
@@ -28,6 +28,9 @@ export const allSaves: Source<Saves> = {
 
 export const onCommand = (run: (command: string) => void) => Events.On(CommandChosen, ({ data }) => run(data));
 
+export const onFilesDropped = (run: (drop: { received: string; x: number; y: number }) => void) =>
+  Events.On(FilesDropped, ({ data }) => run(data));
+
 export const {
   Save: save,
   SaveAs: saveAs,
@@ -36,6 +39,10 @@ export const {
   Undo: undo,
   Redo: redo,
   CreateFrame: createFrame,
+  ChooseImage: chooseImage,
+  TakeImages: takeImages,
+  PlaceImages: placeImages,
+  ReplaceImage: replaceImage,
   ChangeElements: changeElements,
   MoveElements: moveElements,
   DuplicateElements: duplicateElements,

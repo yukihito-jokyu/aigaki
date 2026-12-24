@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
-import { element, everyKind, file, rectangle } from "./sample.ts";
+import { element, everyKind, file, picture, rectangle } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf, type Point } from "./selection.ts";
 
 type Start = { selected?: string[]; shift?: boolean; zoom?: number; resizable?: string[] };
@@ -281,6 +281,38 @@ test("角のハンドルは、向かい側の角を動かさずに、変わる�
     assert.deepEqual(handle(document, ["shape"], { x, y }), { id: "shape", corner });
     assert.deepEqual(drag(document, [x, y], [[x + 7, y - 5]], { selected: ["shape", "front"], resizable: ["shape", "front"] }), { resize: { shape } }, corner);
   }
+});
+
+test("画像は、どの角を何度ドラッグしても、元の画像の縦横比を保ち、向かい側の角を動かさない", () => {
+  const start = { selected: ["photo"], resizable: ["photo"] };
+  const pulled = (rect: { x: number; y: number; width: number; height: number }, corner: Corner, dx: number, dy: number) => {
+    const { x, y, width, height } = rect;
+    const from: [number, number] = [corner.includes("w") ? x : x + width, corner.includes("n") ? y : y + height];
+    const document = file({ photo: element(x, y, width, height, { image: picture(400, 300) }) }, ["photo"]);
+    const released = drag(document, from, [[from[0] + dx, from[1] + dy]], start);
+    assert.ok("resize" in released);
+    return { ...rect, ...released.resize.photo };
+  };
+  const at = { x: 100, y: 100, width: 80, height: 60 };
+  for (const [corner, dx, dy, want] of [
+    ["se", 40, 0, { x: 100, y: 100, width: 120, height: 90 }],
+    ["se", 0, 30, { x: 100, y: 100, width: 120, height: 90 }],
+    ["se", 0, 10, { x: 100, y: 100, width: 93.33, height: 70 }],
+    ["se", -40, -10, { x: 100, y: 100, width: 66.67, height: 50 }],
+    ["nw", -40, 0, { x: 60, y: 70, width: 120, height: 90 }],
+    ["ne", 0, -30, { x: 100, y: 70, width: 120, height: 90 }],
+    ["sw", -40, 0, { x: 60, y: 100, width: 120, height: 90 }],
+    ["se", -500, -500, { x: 100, y: 100, width: 0, height: 0 }],
+    ["nw", 500, 500, { x: 180, y: 160, width: 0, height: 0 }],
+  ] as const) {
+    assert.deepEqual(pulled(at, corner, dx, dy), want, `${corner} を ${dx}, ${dy}`);
+  }
+
+  let rect: typeof at = at;
+  for (let i = 0; i < 200; i++) rect = pulled(rect, (["nw", "ne", "sw", "se"] as const)[i % 4]!, ((i * 37) % 23) - 11, ((i * 53) % 19) - 9);
+  assert.ok(rect.width > 20 && Math.abs(rect.width / 4 - rect.height / 3) < 0.01, `${rect.width} × ${rect.height}`);
+  const grown = pulled(pulled(rect, "se", -900, -900), "se", 40, 1);
+  assert.deepEqual([grown.width, grown.height], [40, 30], "0 まで縮めた後も、元の比に戻る");
 });
 
 test("大きさは 0 で止まり、裏返らない", () => {

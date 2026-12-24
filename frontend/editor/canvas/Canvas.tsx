@@ -1,16 +1,17 @@
-import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Snapshot } from "../../render/document.ts";
 import { loadEngine } from "../../render/load.ts";
 import type { Rect } from "../../render/scene.ts";
-import { onCommand } from "../../sync/documents.ts";
+import { onCommand, onFilesDropped } from "../../sync/documents.ts";
 import type { Editing } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
 import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
-import { outlinesOf, piecesOf } from "../tools/selection.ts";
+import { type Spot, spotAt } from "../tools/pictures.ts";
+import { outlinesOf, type Point, piecesOf } from "../tools/selection.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
 import { followCursor, zoomToRun } from "./zooming.ts";
@@ -25,13 +26,15 @@ type CanvasProps = {
   tool: Tool;
   selected: string[];
   edits: Editing;
+  middle: Ref<() => Point | undefined>;
   onPlace: (frame: Rect) => Promise<void>;
   onSelect: (ids: string[]) => void;
   onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Promise<void>;
   onChange: (changes: Rects) => Promise<void>;
+  onImages: (received: string, spot: Spot) => void;
 };
 
-export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange }: CanvasProps) {
+export function Canvas({ snapshot, covered, tool, selected, edits, middle, onPlace, onSelect, onMove, onChange, onImages }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -90,6 +93,18 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
     onPlace(frame).catch(() => setPlacing(undefined));
   };
 
+  useImperativeHandle(middle, () => () => {
+    const { clientWidth, clientHeight } = host.current!;
+    return view && toDocument(view, { x: clientWidth / 2, y: clientHeight / 2 });
+  });
+  useEffect(() =>
+    onFilesDropped(({ received, x, y }) => {
+      if (!page || !view) return;
+      const { left, top } = host.current!.getBoundingClientRect();
+      onImages(received, spotAt(settled, page, pieces, toDocument(view, { x: x - left, y: y - top })));
+    }),
+  );
+
   const pointed = (event: PointerEvent, view: View) => {
     const { left, top } = host.current!.getBoundingClientRect();
     return toDocument(view, { x: event.clientX - left, y: event.clientY - top });
@@ -131,6 +146,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
     <div
       className="canvas"
       data-tool={tool}
+      data-file-drop-target
       data-corner={press?.kind === "resize" ? press.corner : hovered}
       ref={host}
       onPointerDown={start}

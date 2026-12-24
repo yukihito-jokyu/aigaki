@@ -1,4 +1,5 @@
 import type { Snapshot } from "../../render/document.ts";
+import { createPictures } from "../../render/images.ts";
 import { createPainter, type Engine } from "../../render/painter.ts";
 import { createScreen } from "../../render/webgl.ts";
 import { type View, wheelZoom } from "./view.ts";
@@ -18,7 +19,8 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
   const canvas = document.createElement("canvas");
   host.prepend(canvas);
   const paper = CK.parseColorString(getComputedStyle(host).getPropertyValue("--bg-soft").trim());
-  const painter = createPainter(engine);
+  const pictures = createPictures(engine.decode);
+  const painter = createPainter(engine, pictures);
   const screen = createScreen(CK, canvas);
   const closing = new AbortController();
   let frame = 0;
@@ -39,6 +41,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
     if (pixels.width === 0 || pixels.height === 0) return;
     const drawn = screen.draw(pixels, (surface) => painter.draw(surface, paper, view, view.zoom * density, pixels));
     onFailure(!drawn);
+    pictures.load().then((arrived) => arrived && redraw());
   };
   const redraw = () => {
     frame ||= requestAnimationFrame(draw);
@@ -122,6 +125,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
       density.removeEventListener("change", densityChanged);
       observer.disconnect();
       cancelAnimationFrame(frame);
+      pictures.delete();
       painter.delete();
       screen.release();
       canvas.remove();

@@ -25,7 +25,7 @@ var ErrOtherFile = errors.New("保存先が別のファイルになっていま�
 
 func Write(path string, version session.Snapshot, original func(document.AssetID) (io.ReadCloser, error)) (err error) {
 	savedAt := time.Now().UTC()
-	items, err := encode(version, savedAt)
+	items, err := encode(formatVersion, version, savedAt)
 	if err != nil {
 		return err
 	}

@@ -84,17 +84,19 @@ type Storage interface {
 	Bodies() ([]FoundBody, error)
 	HasBody(document.FileID) (bool, error)
 	Load(document.FileID) (session.Snapshot, error)
-	Images(document.Document) Images
+	Image(document.FileID, document.AssetID, document.AssetType) (io.ReadCloser, error)
 	Save(session.Snapshot, Images) (Body, error)
 	LoadOutside(path string) (session.Snapshot, Images, io.Closer, error)
+	LoadImage(path string) (document.Asset, []byte, error)
 }
 
 type Workspace struct {
-	storage Storage
-	session *session.Session
-	mu      sync.Mutex
-	draftMu sync.Mutex
-	draft   *draft
+	storage   Storage
+	session   *session.Session
+	mu        sync.Mutex
+	draftMu   sync.Mutex
+	draft     *draft
+	originals originals
 }
 
 func Open(storage Storage, session *session.Session) (*Workspace, error) {
@@ -285,7 +287,9 @@ func (w *Workspace) OpenFile(id document.FileID) (session.Snapshot, error) {
 	if err != nil {
 		return session.Snapshot{}, err
 	}
-	return w.session.Open(version.Document.Contents(), version.Revision)
+	contents := version.Document.Contents()
+	contents.DropUnusedAssets()
+	return w.session.Open(contents, version.Revision)
 }
 
 func (w *Workspace) ReadFile(id document.FileID) (session.Snapshot, error) {
@@ -296,6 +300,7 @@ func (w *Workspace) ReadFile(id document.FileID) (session.Snapshot, error) {
 func (w *Workspace) CloseFile(id document.FileID) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	defer w.dropClosedOriginals()
 	for {
 		failure := w.save(w.session, id, true)
 		_, err := w.session.Close(id)
@@ -357,6 +362,7 @@ func (w *Workspace) Discard(ids []document.FileID) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.session.Discard(ids)
+	w.dropClosedOriginals()
 }
 
 func (w *Workspace) save(files *session.Session, id document.FileID, asked bool) error {
@@ -364,7 +370,7 @@ func (w *Workspace) save(files *session.Session, id document.FileID, asked bool)
 	if err != nil || !due {
 		return err
 	}
-	saved, err := w.storage.Save(version, w.storage.Images(version.Document))
+	saved, err := w.storage.Save(version, w.images(version.Document))
 	files.FinishSave(id, asked, err)
 	if err == nil {
 		err = w.storage.Record(Present, saved)
@@ -429,9 +435,11 @@ func (w *Workspace) SaveAs(id document.FileID, name string) (session.Snapshot, e
 	}
 	contents := current.Document.Contents()
 	contents.ID, contents.Settings.Name = document.NewID[document.FileID](), name
-	if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {
+	if err := w.register(contents, file.Folder, w.images(current.Document)); err != nil {
 		return session.Snapshot{}, err
 	}
+	defer w.dropClosedOriginals()
+	w.originals.share(id, contents.ID)
 	return w.session.Switch(id, current.Revision, contents)
 }
 

@@ -17,9 +17,15 @@ import (
 	"aigaki/internal/usecase/session"
 )
 
-const maxJSONSize = 64 << 20
+const (
+	MostImageBytes = 256 << 20
+	maxJSONSize    = 64 << 20
+)
 
-var ErrVersion = errors.New("この版の形式には対応していません")
+var (
+	ErrVersion    = errors.New("この版の形式には対応していません")
+	ErrImageBytes = fmt.Errorf("画像が %d MB を超えています", MostImageBytes>>20)
+)
 
 type Opened struct {
 	archive archive
@@ -113,7 +119,7 @@ func open(f *os.File) (archive, error) {
 	if err := json.Unmarshal(content, &format); err != nil {
 		return archive{}, fmt.Errorf("%s: %w", manifestName, err)
 	}
-	if format.Version != formatVersion {
+	if format.Version < oldestVersion || format.Version > formatVersion {
 		return archive{}, fmt.Errorf("%w: %d", ErrVersion, format.Version)
 	}
 	if err := a.decode(manifestName, &a.manifest); err != nil {
@@ -134,6 +140,9 @@ func (a archive) checkSizes() error {
 		if strings.HasPrefix(name, imageFolder) {
 			if file.Method != zip.Store {
 				return fmt.Errorf("%q が圧縮されています", name)
+			}
+			if file.CompressedSize64 > MostImageBytes {
+				return fmt.Errorf("%q: %w", name, ErrImageBytes)
 			}
 			continue
 		}
@@ -219,7 +228,7 @@ func (a archive) checkRequired() error {
 	if err != nil {
 		return nil
 	}
-	items, err := encode(version, a.manifest.SavedAt)
+	items, err := encode(a.manifest.FormatVersion, version, a.manifest.SavedAt)
 	if err != nil {
 		return err
 	}
@@ -286,7 +295,7 @@ func (a archive) contents() (document.Contents, error) {
 }
 
 func (a archive) matches(version session.Snapshot) error {
-	items, err := encode(version, a.manifest.SavedAt)
+	items, err := encode(a.manifest.FormatVersion, version, a.manifest.SavedAt)
 	if err != nil {
 		return err
 	}

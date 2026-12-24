@@ -7,6 +7,8 @@ import (
 
 type Mac interface {
 	ChooseFile() (path string, err error)
+	ChooseImage() (received string, err error)
+	Received(received string) (paths []string)
 	Reveal(document.FileID) error
 }
 

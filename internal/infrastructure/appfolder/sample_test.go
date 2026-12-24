@@ -22,7 +22,13 @@ import (
 const outsideID document.FileID = "OUTSIDEAAAAAAAAAAAAAAAAAAA"
 
 func picture(id document.AssetID) []byte {
-	return bytes.Repeat([]byte("PNG の元データ "+id), 20)
+	return append(pngOf(20, 10), "PNG の元データ "+id...)
+}
+
+func otherEnd(content []byte) []byte {
+	other := bytes.Clone(content)
+	other[len(other)-1] ^= 1
+	return other
 }
 
 type app struct {

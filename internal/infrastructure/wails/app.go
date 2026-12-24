@@ -1,7 +1,9 @@
 package wails
 
 import (
+	"crypto/rand"
 	"io/fs"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -15,6 +17,7 @@ import (
 func init() {
 	application.RegisterEvent[screen.Change](screen.DocumentChanged)
 	application.RegisterEvent[string](screen.CommandChosen)
+	application.RegisterEvent[screen.Drop](screen.FilesDropped)
 }
 
 type App struct {
@@ -22,6 +25,7 @@ type App struct {
 	window    *application.WebviewWindow
 	workspace *workspace.Workspace
 	path      func(document.FileID) string
+	received  sync.Map
 }
 
 func New(assets fs.FS) *App {
@@ -48,13 +52,24 @@ func New(assets fs.FS) *App {
 		Height:           900,
 		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHidden},
 		BackgroundColour: application.NewRGB(0xf8, 0xfc, 0xff),
+		EnableFileDrop:   true,
 		URL:              "/",
 	})
 	a.window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
 		go a.app.Quit()
 	})
+	a.window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		at := e.Context().DropTargetDetails()
+		a.app.Event.Emit(screen.FilesDropped, screen.Drop{Received: a.receive(e.Context().DroppedFiles()...), X: at.X, Y: at.Y})
+	})
 	return a
+}
+
+func (a *App) receive(paths ...string) string {
+	received := rand.Text()
+	a.received.Store(received, paths)
+	return received
 }
 
 func (a *App) menu() *application.Menu {
@@ -95,12 +110,26 @@ func (a *App) ChooseFile() (string, error) {
 	return a.app.Dialog.OpenFile().AddFilter("デザインファイル", "*.aigaki").AttachToWindow(a.window).PromptForSingleSelection()
 }
 
+func (a *App) ChooseImage() (string, error) {
+	path, err := a.app.Dialog.OpenFile().AddFilter("画像", "*.png;*.jpg;*.jpeg").AttachToWindow(a.window).PromptForSingleSelection()
+	if path == "" || err != nil {
+		return "", err
+	}
+	return a.receive(path), nil
+}
+
+func (a *App) Received(received string) []string {
+	paths, _ := a.received.LoadAndDelete(received)
+	found, _ := paths.([]string)
+	return found
+}
+
 func (a *App) Reveal(id document.FileID) error {
 	return a.app.Env.OpenFileManager(a.path(id), true)
 }
 
 func (a *App) Run(documents *screen.Documents, workspace *workspace.Workspace, path func(document.FileID) string) error {
 	a.workspace, a.path = workspace, path
-	a.app.RegisterService(application.NewServiceWithOptions(documents, application.ServiceOptions{MarshalError: screen.MarshalError}))
+	a.app.RegisterService(application.NewServiceWithOptions(documents, application.ServiceOptions{MarshalError: screen.MarshalError, Route: screen.ImageRoute}))
 	return a.app.Run()
 }

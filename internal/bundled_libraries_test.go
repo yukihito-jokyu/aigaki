@@ -15,7 +15,8 @@ import (
 const (
 	unknown  = "不明"
 	harmless = "影響しない"
-	accepted = "人が受け入れた（2026-12-23、#68）。#26、#27、#28 に着手する前と、配布の前に見直す"
+	accepted = "人が受け入れた（2026-12-23、#68）。#26、#27 に着手する前と、配布の前に見直す"
+	waiting  = "人の判断待ち（#28）。それまでの判断は「受け入れる」（2026-12-23、#68）"
 	outside  = "パッケージのフォルダの外にあり、中身を確かめられない"
 )
 
@@ -60,7 +61,7 @@ var bundles = []bundle{
 		"2026-12-23",
 		[]library{
 			{"Skia", "マイルストーン 153 の e2def78", "https://github.com/google/skia/blob/e2def78fa232884d4aedcf3ad92d4a0dd673b898/include/core/SkMilestone.h", []vulnerability{
-				{"Chrome 152 以降で直った 61 件（番号は #68 のコメント）", "56 件は、標準ビルドに入るソースを、このビルドより後のコミットで直している。5 件は、直したコミットが見つからない。アプリの描画で起きるかは分からない", accepted},
+				{"Chrome 152 以降で直った 61 件（番号は #68 のコメント）", "56 件は、標準ビルドに入るソースを、このビルドより後のコミットで直している。5 件は、直したコミットが見つからない。アプリの描画で起きるかは分からない。外から来た画像は、WebKit が復号した画素だけを渡す（#28）", waiting},
 				{"Chrome 156 以降で直った 18 件（番号は #68 のコメント）", "直したのは Graphite、Vulkan、Rust の ICC の処理だけで、標準ビルドに入らない", harmless},
 			}},
 			{"FreeType", "2.14.2 の後の 264b5fb", "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/include/freetype/freetype.h", []vulnerability{

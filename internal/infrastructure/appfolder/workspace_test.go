@@ -242,7 +242,7 @@ func TestImportReadsOneVersion(t *testing.T) {
 func withOtherPhoto(t *testing.T, path string) []byte {
 	t.Helper()
 	photo := picture("photo")
-	other := bytes.ToLower(photo)
+	other := otherEnd(photo)
 	sum := func(b []byte) []byte { return binary.LittleEndian.AppendUint32(nil, crc32.ChecksumIEEE(b)) }
 	changed := bytes.ReplaceAll(bytes.ReplaceAll(bytesOf(t, path), photo, other), sum(photo), sum(other))
 	copied := filepath.Join(t.TempDir(), "別の版.aigaki")
@@ -350,7 +350,7 @@ func TestImportReadsLinksAndRefusesWhatCannotBeRead(t *testing.T) {
 
 func nextVersion(t *testing.T, path string) []byte {
 	t.Helper()
-	return must[[]byte](t)(repack(bytesOf(t, path), `"formatVersion":1`, `"formatVersion":2`))
+	return must[[]byte](t)(repack(bytesOf(t, path), `"formatVersion":2`, `"formatVersion":3`))
 }
 
 func repack(packed []byte, from, to string) ([]byte, error) {

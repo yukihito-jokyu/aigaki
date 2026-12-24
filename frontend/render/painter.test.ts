@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit, { type Canvas } from "canvaskit-wasm";
 import type { Color } from "./document.ts";
+import { createPictures } from "./images.ts";
 import { createEngine, createPainter, drawVisible, frameMark, type Mark } from "./painter.ts";
 import type { Node } from "./scene.ts";
 
@@ -30,7 +31,7 @@ function draw(paint: (canvas: Canvas) => void) {
 }
 
 function show(nodes: Node[], view = { x: 0, y: 0 }, scale = 1) {
-  const painter = createPainter(engine);
+  const painter = createPainter(engine, createPictures(engine.decode));
   painter.show(nodes);
   const at = draw((canvas) => painter.draw(canvas, PAPER, view, scale, SIZE));
   painter.delete();
@@ -74,7 +75,7 @@ test("文字は指定した幅で折り返す", () => {
 });
 
 test("文字は、置いた位置に、色と大きさのとおりに描く", () => {
-  const painter = createPainter(engine);
+  const painter = createPainter(engine, createPictures(engine.decode));
   const look = (color: Color, fontSize: number) => {
     painter.show([{ ...box(0, 40, 90, 20), type: "text", text: "国", color, fontSize }]);
     const at = draw((canvas) => painter.draw(canvas, PAPER, { x: 0, y: 0 }, 1, SIZE));
@@ -163,7 +164,7 @@ function countCalls(canvas: Canvas) {
 }
 
 test("画面の外の要素とフレームは描かない", () => {
-  const painter = createPainter(engine);
+  const painter = createPainter(engine, createPictures(engine.decode));
   painter.show([
     rectangle(box(0, 0, 10, 10), red),
     rectangle(box(200, 0, 10, 10), red),
@@ -191,7 +192,7 @@ test("要素の枠からはみ出した文字は、枠が画面の外でも描�
 test("文字の並びは、変わった要素だけ作り直し、使わなくなったものを解放する", (t) => {
   const make = t.mock.method(CK.ParagraphBuilder, "MakeFromFontProvider");
   const built = () => make.mock.callCount();
-  const painter = createPainter(engine);
+  const painter = createPainter(engine, createPictures(engine.decode));
   const texts = Array.from({ length: 50 }, (_, i) => label(box(0, i * 20, 90, 20), `文字 ${i}`));
   painter.show(texts);
   assert.equal(built(), 50);
@@ -201,5 +202,29 @@ test("文字の並びは、変わった要素だけ作り直し、使わなく�
 
   painter.show(texts);
   assert.equal(built(), 52, "使わなくなった「文字 7」は解放済みなので、もう一度作る");
+  painter.delete();
+});
+
+test("画像は、届くまで灰色の枠を描き、届いたら要素の大きさに合わせて描く", async () => {
+  const sizes: object[] = [];
+  const pictures = createPictures(async (_, size) => {
+    sizes.push(size);
+    const pixels = Array.from({ length: size.width * size.height }, (_, i) => (i % size.width < size.width / 2 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const info = { ...size, colorType: CK.ColorType.RGBA_8888, alphaType: CK.AlphaType.Unpremul, colorSpace: CK.ColorSpace.SRGB };
+    return CK.MakeImage(info, new Uint8Array(pixels.flat()), size.width * 4)!;
+  });
+  const painter = createPainter(engine, pictures);
+  painter.show([{ ...box(10, 20, 20, 10), id: "", locked: false, type: "image", picture: { source: "photo", width: 80, height: 40 } }]);
+  const drawn = () => {
+    const at = draw((canvas) => painter.draw(canvas, PAPER, { x: 0, y: 0 }, 2, SIZE));
+    return [at(24, 50), at(56, 50), at(16, 50), at(64, 50), at(40, 36), at(40, 64)];
+  };
+  const [red, blue, gray] = [[255, 0, 0], [0, 0, 255], [226, 230, 235]];
+
+  assert.deepEqual(drawn(), [gray, gray, paper, paper, paper, paper]);
+  assert.equal(await pictures.load(), true);
+  assert.deepEqual(drawn(), [red, blue, paper, paper, paper, paper]);
+  assert.deepEqual(sizes, [{ width: 40, height: 20 }]);
+  pictures.delete();
   painter.delete();
 });

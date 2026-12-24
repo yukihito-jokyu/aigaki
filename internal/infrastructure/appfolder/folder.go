@@ -133,13 +133,11 @@ func (f *Folder) Load(id document.FileID) (session.Snapshot, error) {
 	return version, err
 }
 
-func (f *Folder) Images(from document.Document) workspace.Images {
-	return func(id document.AssetID) (io.ReadCloser, error) {
-		content, err := readBody(f, from.ID(), func(body *designfile.Opened) ([]byte, error) {
-			return designfile.ReadImage(body, id, from.Contents().Assets[id].Type)
-		})
-		return io.NopCloser(bytes.NewReader(content)), err
-	}
+func (f *Folder) Image(from document.FileID, id document.AssetID, kind document.AssetType) (io.ReadCloser, error) {
+	content, err := readBody(f, from, func(body *designfile.Opened) ([]byte, error) {
+		return designfile.ReadImage(body, id, kind)
+	})
+	return io.NopCloser(bytes.NewReader(content)), err
 }
 
 func (f *Folder) Save(version session.Snapshot, images workspace.Images) (workspace.Body, error) {
@@ -166,8 +164,13 @@ func (f *Folder) LoadOutside(path string) (session.Snapshot, workspace.Images, i
 	if err != nil {
 		return session.Snapshot{}, nil, nil, errors.Join(err, source.Close())
 	}
+	rows := version.Document.Contents().Assets
 	images := func(id document.AssetID) (io.ReadCloser, error) {
-		content, err := designfile.ReadImage(source, id, version.Document.Contents().Assets[id].Type)
+		row := rows[id]
+		content, err := designfile.ReadImage(source, id, row.Type)
+		if err == nil {
+			err = checkImage(id, row, content)
+		}
 		return io.NopCloser(bytes.NewReader(content)), err
 	}
 	return version, images, source, nil

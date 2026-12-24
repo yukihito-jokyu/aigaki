@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { everyKind } from "../tools/sample.ts";
 import { chosenOf, piecesOf } from "../tools/selection.ts";
-import { fillAll, nameOf, sectionsOf } from "./sections.ts";
+import { fillAll, nameOf, pictureOf, sectionsOf } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -34,6 +34,12 @@ test("複数を選ぶと、すべてに当てはまる設定だけを出す", ()
 test("名前は、1 個を選んだときだけ出す", () => {
   assert.equal(nameOf(choose("screen")), "一覧");
   assert.equal(nameOf(choose("screen", "front")), undefined);
+});
+
+test("画像の名前と元の大きさは、画像を 1 個だけ選んだときに出す", () => {
+  assert.deepEqual(pictureOf(choose("photo")), { asset: "photo", type: "png", file: "写真.png", width: 100, height: 100 });
+  assert.equal(pictureOf(choose("shape")), undefined);
+  assert.equal(pictureOf(choose("photo", "shape")), undefined);
 });
 
 test("まとめて色を変えても、それぞれの透明度を残す", () => {
