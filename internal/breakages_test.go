@@ -463,6 +463,7 @@ func syncFolder(path string) error {
 	{"右のハンドルで、幅を負にしない", gestures, "Math.max(0, width + dx)", "width + dx", "大きさは 0 で止まり、裏返らない"},
 	{"左のハンドルで、幅を負にしない", gestures, "Math.min(dx, width)", "dx", "大きさは 0 で止まり、裏返らない"},
 	{"ハンドルを押せる範囲を、画面の上の長さで決める", gestures, "Math.abs(a - b) * zoom <= HANDLE_REACH", "Math.abs(a - b) <= HANDLE_REACH", "ハンドルを押せる範囲は、倍率によらず画面の上で同じになる。要素の外側でも押せる"},
+	{"選べなくなった要素を、移動の対象にしない", gestures, "targetsOf(document, pieces, press.ids)", "press.ids", "動かすときも、選べなくなった要素と、祖先も選んでいる要素は送らない"},
 	{"ハンドルを押しただけでは、大きさを変えない", gestures, "  if (!press.moved) return {};\n", "", "ハンドルを押しただけなら、大きさを変えない"},
 	{"フレームのツールでは、要素の上から始めても置く", gestures, "  if (tool === \"frame\") return { ...start, kind: \"place\" };\n", "  if (tool === \"frame\" && !elementAt(pieces, at)) return { ...start, kind: \"place\" };\n", "フレームのツールでは、要素の上から始めても、離した所までのフレームを置く"},
 	{"ドラッグの途中で大きさの対象が消えても、止まらない", gestures, "press.kind === \"resize\" && element(press.id)", "press.kind === \"resize\"", "ドラッグの途中で対象がなくなったら、残った要素だけを動かす"},

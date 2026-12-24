@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { boxOf, elementAt, enclosed, outermost, type Piece, type Point } from "./selection.ts";
+import { boxOf, elementAt, enclosed, outermost, type Piece, type Point, targetsOf } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -83,7 +83,7 @@ export function release(press: Press, zoom: number, document: Contents, pieces: 
   if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press))])] };
   const rects = draggedRects(press, document, pieces);
   if (press.kind === "resize") return { resize: rects };
-  return press.moved ? { move: { ids: press.ids, ...distanceOf(press) }, rects } : { select: press.clicked };
+  return press.moved ? { move: { ids: targetsOf(document, pieces, press.ids), ...distanceOf(press) }, rects } : { select: press.clicked };
 }
 
 export function withRects(document: Contents, rects: Rects): Contents {

@@ -119,6 +119,22 @@ test("ハンドルを押せる範囲は、倍率によらず画面の上で同�
   assert.equal(handleAt(pieces(document), [], { x: 160, y: 160 }, 1), undefined, "ハンドルを出していない要素");
 });
 
+test("動かすときも、選べなくなった要素と、祖先も選んでいる要素は送らない", () => {
+  for (const state of [{ hidden: true }, { locked: true }]) {
+    const document = everyKind();
+    document.elements!.shape = { ...document.elements!.shape!, ...state };
+    assert.deepEqual(drag(document, [420, 120], [[450, 120]], { selected: ["shape", "photo", "screen", "front"] }), {
+      move: { ids: ["screen", "front"], dx: 30, dy: 0 },
+      rects: { screen: { x: 130, y: 100 }, front: { x: 430, y: 100 } },
+    }, JSON.stringify(state));
+    assert.deepEqual(drag(document, [420, 120], [[450, 120]], { selected: ["shape", "front"] }), {
+      move: { ids: ["front"], dx: 30, dy: 0 },
+      rects: { front: { x: 430, y: 100 } },
+    }, JSON.stringify(state));
+  }
+});
+
+
 test("ハンドルを押しただけなら、大きさを変えない", () => {
   assert.deepEqual(drag(everyKind(), [160, 160], [[162, 160]], { selected: ["shape"], resizable: ["shape"] }), { resize: {} });
 });
