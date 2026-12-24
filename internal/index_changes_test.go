@@ -29,7 +29,7 @@ func TestEveryNarrowedChangeIsWidened(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var problems []string
+	sources := map[string]string{}
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
@@ -38,14 +38,15 @@ func TestEveryNarrowedChangeIsWidened(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		problems = append(problems, unwidened(t, filepath.Join("internal", path), string(source), breakages)...)
+		sources[filepath.Join("internal", path)] = string(source)
 	}
-	if len(problems) > 0 {
-		t.Error(strings.Join(append(problems, indexChangeFix), "\n"))
+	if problems := findUnwidened(t, sources, breakages); problems != "" {
+		t.Error(problems)
 	}
 }
 
 func TestUnwidenedChangesAreFound(t *testing.T) {
+	foundAt := regexp.MustCompile(`catalog\.go:\d+:`)
 	const before = `package appfolder
 
 const upsert = "INSERT INTO files (id) VALUES (?) ON CONFLICT (id) DO UPDATE SET folder = excluded.folder"
@@ -70,12 +71,27 @@ const removed = "DELETE FROM folders WHERE id = ?"
 		{"1 つの文字列に 2 つの文がある", "package appfolder\n\nconst two = `UPDATE files SET folder = NULL; DELETE FROM folders WHERE id = ?`\n", nil, []string{"catalog.go:3:"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			problems := unwidened(t, catalog, c.source, c.rows)
-			if !slices.EqualFunc(problems, c.want, strings.Contains) {
-				t.Errorf("条件を広げる行がない SQL = %q, want %q", problems, c.want)
+			problems := findUnwidened(t, map[string]string{catalog: c.source}, c.rows)
+			if found := foundAt.FindAllString(problems, -1); !slices.Equal(found, c.want) {
+				t.Errorf("条件を広げる行がない SQL = %q, want %q\n%s", found, c.want, problems)
+			}
+			if explained := strings.Contains(problems, "breakages に、SQL の条件を広げる行を足し"); explained != (len(c.want) > 0) {
+				t.Errorf("直し方が出た = %t\n%s", explained, problems)
 			}
 		})
 	}
+}
+
+func findUnwidened(t *testing.T, sources map[string]string, rows []breakage) string {
+	t.Helper()
+	var problems []string
+	for path, source := range sources {
+		problems = append(problems, unwidened(t, path, source, rows)...)
+	}
+	if len(problems) == 0 {
+		return ""
+	}
+	return strings.Join(append(problems, indexChangeFix), "\n")
 }
 
 func unwidened(t *testing.T, path, source string, rows []breakage) (problems []string) {
