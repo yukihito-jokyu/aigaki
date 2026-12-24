@@ -39,10 +39,12 @@ func TestScreenListsFoldersInOrder(t *testing.T) {
 }
 
 func TestStrayFilesGoToTheFirstFolder(t *testing.T) {
-	const stray, late document.FileID = "STRAYAAAAAAAAAAAAAAAAAAAAA", "LATEAAAAAAAAAAAAAAAAAAAAAA"
+	const stray, late, returned document.FileID = "STRAYAAAAAAAAAAAAAAAAAAAAA", "LATEAAAAAAAAAAAAAAAAAAAAAA", "RETURNEDAAAAAAAAAAAAAAAAAA"
 	a := start(t, t.TempDir())
 	write(t, a.body(stray), design(stray, "置き先のないファイル"), 0)
+	write(t, a.body(returned), design(returned, "最初のフォルダを作った後に戻ったファイル"), 0)
 	a = a.restart(t)
+	check(t, a.DeleteFile(returned, a.trash))
 	if file := a.file(t, stray); file.Folder != "" {
 		t.Errorf("フォルダがないときの置き先 = %q", file.Folder)
 	}
@@ -54,8 +56,9 @@ func TestStrayFilesGoToTheFirstFolder(t *testing.T) {
 	}
 	top := must[workspace.FolderID](t)(a.CreateFolder(empty, "", "画面の先頭のフォルダ"))
 	write(t, a.body(late), design(late, "後から見つかったファイル"), 0)
+	a.putBack(t, returned)
 	a = a.restart(t)
-	for id, want := range map[document.FileID]workspace.FolderID{stray: first, late: top} {
+	for id, want := range map[document.FileID]workspace.FolderID{stray: first, late: top, returned: top} {
 		if file := a.file(t, id); file.Folder != want {
 			t.Errorf("%s の置き先 = %q, want %q", file.Name, file.Folder, want)
 		}
