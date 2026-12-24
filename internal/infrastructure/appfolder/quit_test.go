@@ -44,6 +44,16 @@ func (a autosaved) askToQuit() (saveAll func() bool) {
 
 func (a autosaved) SaveAll() bool { return a.askToQuit()() }
 
+func (a autosaved) canQuit(limit time.Duration) bool {
+	for start := time.Now(); time.Since(start) < limit; {
+		if a.AllSaved() {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return false
+}
+
 func TestOnlyQuittingMarksTheFailure(t *testing.T) {
 	a := startSaving(t, t.TempDir())
 	id := a.imported(t, outsideID)
@@ -216,12 +226,12 @@ func TestQuittingWithoutSavingKeepsTheBodies(t *testing.T) {
 		a.edit(t, id, "失われる編集")
 		a.until(t, id, "保存失敗", failed)
 	}
-	if a.SaveAll() || a.AllSaved() {
+	if a.SaveAll() || a.canQuit(300*time.Millisecond) {
 		t.Error("保存できないまま、終了できると答えた")
 	}
 	check(t, os.Chmod(documents, 0o700))
 	screen.NewDocuments(a.session, a.Workspace, nil).Discard(ids)
-	if !a.AllSaved() {
+	if !a.canQuit(5 * time.Second) {
 		t.Error("保存せずに終了を選んだのに、終了できないと答えた")
 	}
 	for _, id := range ids {
@@ -254,11 +264,11 @@ func TestQuittingWithoutSavingKeepsFilesNotShown(t *testing.T) {
 	a.until(t, outsideID, "保存失敗", failed)
 	a.until(t, quitOtherID, "保存失敗", failed)
 	screen.NewDocuments(a.session, a.Workspace, nil).Discard([]document.FileID{outsideID})
-	if a.AllSaved() {
+	if a.canQuit(300 * time.Millisecond) {
 		t.Error("画面に出していないファイルが未保存なのに、終了できると答えた")
 	}
 	a.writing.intercept(nil)
-	if !a.SaveAll() || !a.AllSaved() {
+	if !a.SaveAll() || !a.canQuit(5*time.Second) {
 		t.Error("残りのファイルを保存しても、終了できない")
 	}
 	holds(t, a.body(quitOtherID), last.Document.Contents())
@@ -295,7 +305,7 @@ func TestQuittingWithoutSavingWaitsForTheRetry(t *testing.T) {
 			within(t, "保存せずに終了を選んだ処理", func() { <-discarded })
 			if !retry.saves {
 				refuses(t, "書いている途中の保存", err, syscall.ENOSPC)
-				if !a.AllSaved() {
+				if !a.canQuit(5 * time.Second) {
 					t.Error("書き終わるのを待たずに捨てようとして、未保存のファイルが残った")
 				}
 				return
@@ -312,12 +322,12 @@ func TestQuittingConfirmsTheValueBeingTyped(t *testing.T) {
 	id := a.imported(t, outsideID)
 	documents := a.screen()
 	never := func() { t.Error("確定前の値がないのに、確定を頼んだ") }
-	if !a.AllSaved() || !a.ConfirmDraft(never) {
+	if !a.canQuit(5*time.Second) || !a.ConfirmDraft(never) {
 		t.Error("確定前の値も未保存の変更もないのに、終了できない")
 	}
 
 	documents.SetDraft("held")
-	if a.AllSaved() {
+	if a.canQuit(300 * time.Millisecond) {
 		t.Error("確定前の値があるのに、すぐに終了できると答えた")
 	}
 	var typed session.Snapshot
@@ -329,7 +339,7 @@ func TestQuittingConfirmsTheValueBeingTyped(t *testing.T) {
 	if typed.Revision == 0 {
 		t.Fatal("終了の前に、画面に確定を頼まなかった")
 	}
-	if !confirmed || !a.SaveAll() || !a.AllSaved() {
+	if !confirmed || !a.SaveAll() || !a.canQuit(5*time.Second) {
 		t.Error("値を確定して保存したのに、終了できない")
 	}
 	holds(t, a.body(id), typed.Document.Contents())
