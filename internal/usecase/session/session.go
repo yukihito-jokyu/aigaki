@@ -57,6 +57,7 @@ type Session struct {
 	files      []*file
 	unissued   map[document.FileID]int
 	quitting   bool
+	returned   int
 	sequence   int
 	unsent     []Change
 	delivering bool
@@ -278,16 +279,30 @@ func (s *Session) FinishSave(id document.FileID, asked bool, failure error) {
 	}
 }
 
-func (s *Session) SetQuitting(quitting bool) {
+func (s *Session) AskToQuit() (quit int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.quitting = quitting
+	return s.returned
+}
+
+func (s *Session) KeepQuitting(quit int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.quitting = quit == s.returned
+	return s.quitting
+}
+
+func (s *Session) StopQuitting() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.quitting = false
 }
 
 func (s *Session) KeepEditing() {
 	defer s.deliver()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.returned++
 	s.quitting = false
 	for _, file := range s.files {
 		if file.StoppedQuit {

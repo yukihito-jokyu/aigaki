@@ -286,17 +286,23 @@ func (w *Workspace) Save(id document.FileID) error {
 	return w.save(w.session, id, true)
 }
 
-func (w *Workspace) SaveAll() (ok bool) {
+func (w *Workspace) AskToQuit() (quit int) {
+	return w.session.AskToQuit()
+}
+
+func (w *Workspace) SaveAll(quit int) (ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.session.SetQuitting(true)
-	defer w.session.SetQuitting(false)
+	defer w.session.StopQuitting()
 	files, _ := w.session.Saves()
 	for _, file := range files {
+		if !w.session.KeepQuitting(quit) {
+			return false
+		}
 		w.save(w.session, file.Document.ID(), true)
 	}
 	files, _ = w.session.Saves()
-	return !slices.ContainsFunc(files, func(f session.Save) bool { return f.State == session.Failed })
+	return w.session.KeepQuitting(quit) && !slices.ContainsFunc(files, func(f session.Save) bool { return f.State == session.Failed })
 }
 
 func (w *Workspace) AllSaved() bool {
