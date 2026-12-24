@@ -6,17 +6,19 @@ import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "
 import { FileCard } from "./FileCard.tsx";
 import { FolderList } from "./FolderList.tsx";
 import { PlusIcon } from "./icons.tsx";
-import { destinations, type File, type Folder, importFailure, type Project } from "./library.ts";
+import { destinations, type File, type Folder, importFailure, opened, type Project, toggled } from "./library.ts";
 
 type FilesScreenProps = {
   folderId?: string;
+  closed: string[];
   onFolder: (folderId: string) => void;
+  onClosed: (closed: string[]) => void;
   onOpen: (file: File) => void;
   onCreate: (folderId: string, name: string) => Promise<void>;
   onSaveAs: (file: File) => void;
 };
 
-export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: FilesScreenProps) {
+export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCreate, onSaveAs }: FilesScreenProps) {
   const [changes, setChanges] = useState(0);
   const latest = useLatest(documents.library, changes);
   const [naming, setNaming] = useState<Naming>();
@@ -48,7 +50,10 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: 
       action: "追加",
       name: "",
       failed: "フォルダを追加できませんでした。",
-      save: (name) => change(documents.createFolder(project.id, parent?.id ?? "", name).then(onFolder)),
+      save: async (name) => {
+        await change(documents.createFolder(project.id, parent?.id ?? "", name).then(onFolder));
+        onClosed(opened(closed, project.id));
+      },
     });
   const rename = (file: File) => setNaming(renaming(file.name, (name) => change(documents.renameFile(file.id, name))));
   const bringIn = async (into: Folder) => {
@@ -60,7 +65,9 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: 
     <div className="files">
       <FolderList
         projects={projects}
+        closed={closed}
         selected={folder}
+        onToggle={({ id }) => onClosed(toggled(closed, id))}
         onSelect={({ id }) => onFolder(id)}
         onAddProject={addProject}
         onAddFolder={addFolder}

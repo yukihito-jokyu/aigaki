@@ -170,6 +170,10 @@ var breakages = []breakage{
 	{"何も置いていないファイルの見た目を空にする", thumbnail, "return undefined;", "return { width: 1, height: 1, pixels: new Uint8ClampedArray(4) };", "何も置いていないファイルの見た目は、空にする"},
 	{"移動先の候補に、ほかのプロジェクトのフォルダを出さない", fileList, "projects?.find(({ folders }) => folders?.some(({ id }) => id === current))?.folders ?? []", "projects?.flatMap(({ folders }) => folders ?? []) ?? []", "移動先の候補は、同じプロジェクトの、いま入っていないフォルダだけにする"},
 	{"移動先の候補に、いま入っているフォルダを出さない", fileList, "id !== current", "id !== \"\"", "移動先の候補は、同じプロジェクトの、いま入っていないフォルダだけにする"},
+	{"プロジェクトの名前を押すと、中のフォルダを閉じる", fileList, "[...closed, projectId]", "closed", "プロジェクトの名前を押すと、そのプロジェクトだけを閉じ、もう一度押すと開く"},
+	{"閉じたプロジェクトの名前を押すと、開く", fileList, "? opened(closed, projectId) :", "? closed :", "プロジェクトの名前を押すと、そのプロジェクトだけを閉じ、もう一度押すと開く"},
+	{"プロジェクトを閉じても、ほかのプロジェクトの開閉を変えない", fileList, "[...closed, projectId]", "[projectId]", "プロジェクトの名前を押すと、そのプロジェクトだけを閉じ、もう一度押すと開く"},
+	{"フォルダを足しても、ほかのプロジェクトは閉じたままにする", fileList, "closed.filter((id) => id !== projectId)", "[]", "フォルダを足したプロジェクトだけを開き、開いていれば開いたままにする"},
 	{"昨日の更新は「昨日」と出す", fileList, "now.getDate() - 1", "now.getDate() - 2", "更新日時は、今日なら時刻、昨日なら「昨日」、それより前なら日付で出す"},
 	{"去年までの更新日時には、年を付ける", fileList, "at.getFullYear() === now.getFullYear()", "at.getFullYear() <= now.getFullYear()", "更新日時は、今日なら時刻、昨日なら「昨日」、それより前なら日付で出す"},
 

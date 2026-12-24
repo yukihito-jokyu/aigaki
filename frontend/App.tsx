@@ -21,6 +21,7 @@ export function App() {
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [naming, setNaming] = useState<Naming>();
   const [folderId, setFolderId] = useState<string>();
+  const [closed, setClosed] = useState<string[]>([]);
   const [unopened, setUnopened] = useState<Failure>();
   const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
@@ -50,7 +51,9 @@ export function App() {
       {screen.name === "files" ? (
         <FilesScreen
           folderId={folderId}
+          closed={closed}
           onFolder={setFolderId}
+          onClosed={setClosed}
           onOpen={({ id, name }) =>
             open(id).catch((error) => setUnopened({ title: `「${name}」を開けません`, reason: openFailure(error) }))
           }

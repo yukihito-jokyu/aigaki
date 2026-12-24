@@ -130,6 +130,10 @@ button {
   font-weight: 700;
 }
 
+.fold {
+  margin-left: -12px;
+}
+
 .folder {
   position: relative;
 }
