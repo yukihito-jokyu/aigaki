@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"io/fs"
 	"maps"
 	"net/http"
@@ -25,6 +26,7 @@ import (
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
 	"aigaki/internal/infrastructure/appfolder"
+	"aigaki/internal/infrastructure/designfile"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -58,30 +60,13 @@ func withHeader(width, height uint32) []byte {
 	return slices.Concat(content[:signature], chunk("IHDR", append(size, 8, 6, 0, 0, 0)), content[header:])
 }
 
-func exif(order binary.AppendByteOrder, mark string, value uint16) []byte {
-	content := append([]byte(mark), order.AppendUint16(nil, 42)...)
-	content = order.AppendUint32(content, 8)
-	content = order.AppendUint16(content, 2)
-	for _, entry := range [][2]uint16{{0x0100, 1}, {0x0112, value}} {
-		content = order.AppendUint16(content, entry[0])
-		content = order.AppendUint16(content, 3)
-		content = order.AppendUint32(content, 1)
-		content = order.AppendUint16(content, entry[1])
-		content = order.AppendUint16(content, 0)
-	}
-	return content
+func between(content []byte, at int, more ...[]byte) []byte {
+	return slices.Concat(content[:at], slices.Concat(more...), content[at:])
 }
 
-func pngTurned(value uint16) []byte {
-	content := pngOf(3, 2)
-	return slices.Concat(content[:header], chunk("eXIf", exif(binary.BigEndian, "MM", value)), content[header:])
-}
-
-func jpegTurned(turn []byte) []byte {
-	content := jpegOf(3, 2)
-	body := append([]byte("Exif\x00\x00"), turn...)
-	segment := append([]byte{0xff, 0xe1}, binary.BigEndian.AppendUint16(nil, uint16(len(body)+2))...)
-	return slices.Concat(content[:2], segment, body, content[2:])
+func frameHeader(width, height uint16) []byte {
+	size := binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16([]byte{0xff, 0xc0, 0, 11, 8}, height), width)
+	return append(size, 1, 1, 0x11, 0)
 }
 
 func imageFile(t testing.TB, name string, content []byte) string {
@@ -98,45 +83,39 @@ func TestImagesAreReadByTheirContents(t *testing.T) {
 	check(t, png.Encode(&paletted, palette))
 	progressive := bytes.Replace(jpegOf(3, 2), []byte{0xff, 0xc0}, []byte{0xff, 0xc2}, 1)
 	flat := func(kind document.AssetType) document.Asset { return document.Asset{Type: kind, Width: 3, Height: 2} }
-	plain := pngOf(3, 2)
-	end := len(plain) - 12
-	turnedLate := slices.Concat(plain[:end], chunk("eXIf", exif(binary.BigEndian, "MM", 6)), plain[end:])
+	plain, photo := pngOf(3, 2), jpegOf(3, 2)
+	scan := bytes.Index(photo, []byte{0xff, 0xda})
 	type sample struct {
 		content []byte
 		want    document.Asset
 		err     error
 	}
 	samples := map[string]sample{
-		"写真.png":       {pngOf(3, 2), flat(document.PNG), nil},
-		"写真.jpg":       {jpegOf(3, 2), flat(document.JPEG), nil},
-		"中身は JPEG.png": {jpegOf(3, 2), flat(document.JPEG), nil},
-		"中身は PNG.pdf":  {pngOf(3, 2), flat(document.PNG), nil},
-		"パレット.png":     {paletted.Bytes(), flat(document.PNG), nil},
-		"順に細かくなる.jpg":  {progressive, flat(document.JPEG), nil},
-		"絵の後に向き.png":   {turnedLate, flat(document.PNG), nil},
-		"続きがある.png":    {append(pngOf(3, 2), "続き"...), flat(document.PNG), nil},
-		"続きがある.jpg":    {append(jpegOf(3, 2), "続き"...), flat(document.JPEG), nil},
-		"上限.png":       {withHeader(10_000, 10_000), document.Asset{Type: document.PNG, Width: 10_000, Height: 10_000}, nil},
-		"上限を超える.png":   {withHeader(10_000, 10_001), document.Asset{}, workspace.ErrImageTooLarge},
-		"桁があふれる.png":   {withHeader(1<<31, 1<<31), document.Asset{}, workspace.ErrImageTooLarge},
-		"幅がない.png":     {withHeader(0, 2), document.Asset{}, workspace.ErrImageBroken},
-		"高さがない.jpg":    {jpegOf(3, 0), document.Asset{}, workspace.ErrImageBroken},
-		"絵がない.png":     {slices.Concat(pngOf(3, 2)[:header], chunk("IEND", nil)), document.Asset{}, workspace.ErrImageBroken},
-		"文書.pdf":       {[]byte("%PDF-1.7\n1 0 obj\n"), document.Asset{}, workspace.ErrImageType},
-		"文字だけ.png":     {[]byte("これは文字だけのファイル"), document.Asset{}, workspace.ErrImageType},
-		"動く絵.gif":      {[]byte("GIF89a\x03\x00\x02\x00\x80\x00\x00"), document.Asset{}, workspace.ErrImageType},
-		"新しい形.webp":    {[]byte("RIFF\x24\x00\x00\x00WEBPVP8 "), document.Asset{}, workspace.ErrImageType},
-		"空.png":        {nil, document.Asset{}, workspace.ErrImageType},
-	}
-	for value := range uint16(11) {
-		want := flat(document.PNG)
-		if value >= 5 && value <= 8 {
-			want.Width, want.Height = 2, 3
-		}
-		samples[fmt.Sprintf("向き%d.png", value)] = sample{pngTurned(value), want, nil}
-		want.Type = document.JPEG
-		samples[fmt.Sprintf("向き%d.jpg", value)] = sample{jpegTurned(exif(binary.BigEndian, "MM", value)), want, nil}
-		samples[fmt.Sprintf("逆順の向き%d.jpg", value)] = sample{jpegTurned(exif(binary.LittleEndian, "II", value)), want, nil}
+		"写真.png":          {pngOf(3, 2), flat(document.PNG), nil},
+		"写真.jpg":          {jpegOf(3, 2), flat(document.JPEG), nil},
+		"中身は JPEG.png":    {jpegOf(3, 2), flat(document.JPEG), nil},
+		"中身は PNG.pdf":     {pngOf(3, 2), flat(document.PNG), nil},
+		"パレット.png":        {paletted.Bytes(), flat(document.PNG), nil},
+		"順に細かくなる.jpg":     {progressive, flat(document.JPEG), nil},
+		"続きがある.png":       {append(pngOf(3, 2), "続き"...), flat(document.PNG), nil},
+		"続きがある.jpg":       {append(jpegOf(3, 2), "続き"...), flat(document.JPEG), nil},
+		"上限.png":          {withHeader(10_000, 10_000), document.Asset{Type: document.PNG, Width: 10_000, Height: 10_000}, nil},
+		"上限を超える.png":      {withHeader(10_000, 10_001), document.Asset{}, workspace.ErrImageTooLarge},
+		"桁があふれる.png":      {withHeader(1<<31, 1<<31), document.Asset{}, workspace.ErrImageTooLarge},
+		"幅がない.png":        {withHeader(0, 2), document.Asset{}, workspace.ErrImageBroken},
+		"高さがない.jpg":       {jpegOf(3, 0), document.Asset{}, workspace.ErrImageBroken},
+		"絵がない.png":        {slices.Concat(pngOf(3, 2)[:header], chunk("IEND", nil)), document.Asset{}, workspace.ErrImageBroken},
+		"寸法が後にある.png":     {between(plain, signature, chunk("tEXt", []byte("a\x00b"))), document.Asset{}, workspace.ErrImageBroken},
+		"寸法が短い.png":       {slices.Concat(plain[:signature], chunk("IHDR", plain[signature+8:signature+16]), plain[header:]), document.Asset{}, workspace.ErrImageBroken},
+		"寸法が絵の前に 2 つ.png": {between(plain, header, plain[signature:header]), document.Asset{}, workspace.ErrImageBroken},
+		"寸法が絵の後に 2 つ.png": {between(plain, len(plain)-12, plain[signature:header]), document.Asset{}, workspace.ErrImageBroken},
+		"寸法が絵の前に 2 つ.jpg": {between(photo, scan, frameHeader(10, 10)), document.Asset{}, workspace.ErrImageBroken},
+		"寸法が絵の後に 2 つ.jpg": {between(photo, len(photo)-2, frameHeader(10, 10)), document.Asset{}, workspace.ErrImageBroken},
+		"文書.pdf":          {[]byte("%PDF-1.7\n1 0 obj\n"), document.Asset{}, workspace.ErrImageType},
+		"文字だけ.png":        {[]byte("これは文字だけのファイル"), document.Asset{}, workspace.ErrImageType},
+		"動く絵.gif":         {[]byte("GIF89a\x03\x00\x02\x00\x80\x00\x00"), document.Asset{}, workspace.ErrImageType},
+		"新しい形.webp":       {[]byte("RIFF\x24\x00\x00\x00WEBPVP8 "), document.Asset{}, workspace.ErrImageType},
+		"空.png":           {nil, document.Asset{}, workspace.ErrImageType},
 	}
 	for name, s := range samples {
 		asset, content, err := folder.LoadImage(imageFile(t, name, s.content))
@@ -146,6 +125,11 @@ func TestImagesAreReadByTheirContents(t *testing.T) {
 		if err == nil && !bytes.Equal(content, s.content) {
 			t.Errorf("%s の元データが違う", name)
 		}
+	}
+	heavy := imageFile(t, "重い.png", pngOf(3, 2))
+	check(t, os.Truncate(heavy, designfile.MostImageBytes+1))
+	if _, _, err := folder.LoadImage(heavy); !errors.Is(err, workspace.ErrImageTooLarge) {
+		t.Errorf("上限より 1 バイト大きいファイル = %v", err)
 	}
 	if _, _, err := folder.LoadImage(t.TempDir()); !errors.Is(err, workspace.ErrImageType) {
 		t.Errorf("フォルダ = %v", err)
@@ -157,17 +141,11 @@ func TestImagesAreReadByTheirContents(t *testing.T) {
 
 func TestImagesCutAnywhereAreRefused(t *testing.T) {
 	folder := start(t, t.TempDir()).storage
-	turn := exif(binary.LittleEndian, "II", 6)
-	for name, content := range map[string][]byte{"切れた.png": pngTurned(6), "切れた.jpg": jpegTurned(turn)} {
+	for name, content := range map[string][]byte{"切れた.png": pngOf(3, 2), "切れた.jpg": jpegOf(3, 2)} {
 		for length := range content {
 			if _, _, err := folder.LoadImage(imageFile(t, name, content[:length])); !errors.Is(err, workspace.ErrImageBroken) && !errors.Is(err, workspace.ErrImageType) {
 				t.Errorf("%s の先頭 %d バイト = %v", name, length, err)
 			}
-		}
-	}
-	for length := range turn {
-		if _, _, err := folder.LoadImage(imageFile(t, "向きの途中.jpg", jpegTurned(turn[:length]))); err != nil {
-			t.Errorf("向きの情報が %d バイトで終わる JPEG = %v", length, err)
 		}
 	}
 	damaged := pngOf(3, 2)
@@ -215,9 +193,21 @@ func (p placing) now(t testing.TB) session.Snapshot {
 	return must[session.Snapshot](t)(p.session.Get(outsideID))
 }
 
-func (p placing) place(t testing.TB, at screen.ImagePlace, paths ...string) screen.TakenImages {
+func (p placing) take(t testing.TB, paths ...string) (seen []screen.SeenImage) {
 	t.Helper()
-	return must[screen.TakenImages](t)(p.screen.PlaceImages(outsideID, p.now(t).Revision, p.receive(paths...), at))
+	taken := p.screen.TakeImages(outsideID, p.receive(paths...))
+	if taken.Refused != nil {
+		t.Fatalf("画像を取り込めない: %+v", taken.Refused)
+	}
+	for _, image := range taken.Images {
+		seen = append(seen, screen.SeenImage{Asset: image.Asset, File: image.File})
+	}
+	return seen
+}
+
+func (p placing) place(t testing.TB, at screen.ImagePlace, paths ...string) []document.ElementID {
+	t.Helper()
+	return must[screen.PlacedImages](t)(p.screen.PlaceImages(outsideID, p.now(t).Revision, p.take(t, paths...), at)).Placed
 }
 
 func (p placing) attributes(t testing.TB, id document.ElementID) document.Attributes {
@@ -252,9 +242,9 @@ func TestDroppedImagesAreCenteredAndShiftedInOneChange(t *testing.T) {
 	}))
 	before := p.now(t).Document.Contents()
 
-	taken := p.place(t, screen.ImagePlace{Page: "first", X: 50, Y: -40}, imageFile(t, "旅.の.写真.png", pngOf(401, 300)), imageFile(t, ".jpg", jpegOf(20, 10)))
-	small, inside := taken.Placed, p.place(t, screen.ImagePlace{Page: "first", Parent: &frame, X: 150, Y: 100},
-		imageFile(t, "横長.png", pngOf(900, 300)), imageFile(t, "縦長.png", pngOf(300, 700)), imageFile(t, "収まる.png", pngOf(300, 200))).Placed
+	small := p.place(t, screen.ImagePlace{Page: "first", X: 50, Y: -40}, imageFile(t, "旅.の.写真.png", pngOf(401, 300)), imageFile(t, ".jpg", jpegOf(20, 10)))
+	inside := p.place(t, screen.ImagePlace{Page: "first", Parent: &frame, X: 150, Y: 100},
+		imageFile(t, "横長.png", pngOf(900, 300)), imageFile(t, "縦長.png", pngOf(300, 700)), imageFile(t, "収まる.png", pngOf(300, 200)))
 	type rect struct{ x, y, width, height float64 }
 	for i, want := range []struct {
 		id   document.ElementID
@@ -295,30 +285,112 @@ func TestRefusedFilesAreNamedWithReasons(t *testing.T) {
 	}
 	want := []screen.RefusedImage{{File: "資料.pdf", Reason: "type"}, {File: "切れた.png", Reason: "broken"}, {File: "巨大.png", Reason: "large"}, {File: "読めない.png", Reason: "unreadable"}}
 
-	none := p.place(t, screen.ImagePlace{Page: "first"}, refused...)
-	if !reflect.DeepEqual(none, screen.TakenImages{Revision: before.Revision, Refused: want}) || !reflect.DeepEqual(p.now(t), before) {
-		t.Errorf("取り込めないファイルだけを置いた結果 = %+v", none)
+	taken := p.screen.TakeImages(outsideID, p.receive(append(refused, imageFile(t, "写真.jpg", jpegOf(3, 2)))...))
+	if !reflect.DeepEqual(taken.Refused, want) || !reflect.DeepEqual(p.now(t), before) {
+		t.Errorf("取り込めないファイル = %+v", taken.Refused)
 	}
-	some := p.place(t, screen.ImagePlace{Page: "first"}, append(refused, imageFile(t, "写真.png", pngOf(3, 2)))...)
-	if !reflect.DeepEqual(some.Refused, want) || len(some.Placed) != 1 || some.Revision != before.Revision+1 {
-		t.Errorf("1 つだけ取り込める結果 = %+v", some)
+	if len(taken.Images) != 1 || taken.Images[0] != (screen.Image{Asset: workspace.ImageID(jpegOf(3, 2)), Type: "jpeg", File: "写真.jpg", Width: 3, Height: 2}) {
+		t.Errorf("取り込めたファイル = %+v", taken.Images)
 	}
-	if replaced := must[screen.TakenImages](t)(p.screen.ReplaceImage(outsideID, some.Revision, p.receive(refused[0]), some.Placed[0])); !reflect.DeepEqual(replaced, screen.TakenImages{Revision: some.Revision, Refused: want[:1]}) {
-		t.Errorf("PDF に差し替えた結果 = %+v", replaced)
+	if _, err := p.screen.PlaceImages(outsideID, before.Revision, []screen.SeenImage{{Asset: "受け取っていない"}}, screen.ImagePlace{Page: "first"}); !errors.Is(err, document.ErrValue) || !reflect.DeepEqual(p.now(t), before) {
+		t.Errorf("受け取っていない画像を置いた結果 = %v", err)
+	}
+}
+
+func TestTurnedImagesArePlacedOnTheirSide(t *testing.T) {
+	p := startPlacing(t)
+	turned := func(name string, content []byte) screen.SeenImage {
+		seen := p.take(t, imageFile(t, name, content))[0]
+		seen.Turned = true
+		return seen
+	}
+	size := func(id document.ElementID) [4]float64 {
+		attributes := p.attributes(t, id)
+		row := p.now(t).Document.Contents().Assets[attributes.Content.(document.Image).Asset]
+		return [4]float64{attributes.Width, attributes.Height, float64(row.Width), float64(row.Height)}
+	}
+	placed := must[screen.PlacedImages](t)(p.screen.PlaceImages(outsideID, p.now(t).Revision, []screen.SeenImage{turned("横倒し.jpg", jpegOf(30, 20))}, screen.ImagePlace{Page: "first"}))
+	if got, want := size(placed.Placed[0]), ([4]float64{20, 30, 20, 30}); got != want {
+		t.Errorf("横倒しの画像 = %v, want %v", got, want)
+	}
+	must[int](t)(p.screen.ReplaceImage(outsideID, placed.Revision, turned("横倒し.png", pngOf(40, 10)), "photo"))
+	if got, want := size("photo"), ([4]float64{20, 80, 10, 40}); got != want {
+		t.Errorf("横倒しの画像に差し替えた結果 = %v, want %v", got, want)
+	}
+}
+
+func forged(t *testing.T, a app, id document.AssetID, row document.Asset, content []byte) (document.FileID, error) {
+	t.Helper()
+	contents := design(outsideID, "もらった")
+	contents.Assets = map[document.AssetID]document.Asset{id: row}
+	contents.Elements["photo"] = document.Element{Attributes: document.Attributes{Width: 3, Height: 2, Content: document.Image{Asset: id}}}
+	path := filepath.Join(t.TempDir(), "もらった.aigaki")
+	doc := must[document.Document](t)(document.New(contents))
+	check(t, designfile.Write(path, session.Snapshot{Document: doc}, func(document.AssetID) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(content)), nil
+	}))
+	return a.Import(path, "")
+}
+
+func TestImportedImagesAreCheckedLikePlacedOnes(t *testing.T) {
+	real := pngOf(3, 2)
+	row := document.Asset{Type: document.PNG, Width: 3, Height: 2}
+	fake := append(pngOf(3, 2), "偽物"...)
+	for name, c := range map[string]struct {
+		id      document.AssetID
+		row     document.Asset
+		content []byte
+		want    error
+	}{
+		"本物":        {workspace.ImageID(real), row, real, nil},
+		"横倒しの行":     {workspace.ImageID(real), row.Turned(), real, nil},
+		"ほかの形の識別子":  {"photo", row, fake, nil},
+		"識別子と違う中身":  {workspace.ImageID(real), row, fake, appfolder.ErrOtherImage},
+		"寸法が違う行":    {workspace.ImageID(real), document.Asset{Type: document.PNG, Width: 30, Height: 2}, real, appfolder.ErrOtherImage},
+		"種類が違う行":    {"photo", row, jpegOf(3, 2), appfolder.ErrOtherImage},
+		"切れた画像":     {"photo", row, real[:60], workspace.ErrImageBroken},
+		"HTML":      {"photo", row, []byte("<html>"), workspace.ErrImageType},
+		"1 億画素を超える": {"photo", document.Asset{Type: document.PNG, Width: 20_000, Height: 20_000}, withHeader(20_000, 20_000), workspace.ErrImageTooLarge},
+	} {
+		a := start(t, t.TempDir())
+		_, err := forged(t, a, c.id, c.row, c.content)
+		if !errors.Is(err, c.want) {
+			t.Errorf("%s = %v, want %v", name, err, c.want)
+		}
+		if files := a.list(t).Files; (len(files) == 1) != (c.want == nil) {
+			t.Errorf("%s を取り込んだ後の一覧 = %+v", name, files)
+		}
+	}
+}
+
+func TestImageAlreadyInTheFileKeepsItsRow(t *testing.T) {
+	p := startPlacing(t)
+	content := pngOf(3, 2)
+	row := document.Asset{Type: document.PNG, Width: 2, Height: 3}
+	id := must[document.FileID](t)(forged(t, p.app, workspace.ImageID(content), row, content))
+	open := must[session.Snapshot](t)(p.OpenFile(id))
+	var seen []screen.SeenImage
+	for _, image := range p.screen.TakeImages(id, p.receive(imageFile(t, "同じ.png", content), imageFile(t, "別.png", pngOf(5, 5)))).Images {
+		seen = append(seen, screen.SeenImage{Asset: image.Asset, File: image.File})
+	}
+	placed := must[screen.PlacedImages](t)(p.screen.PlaceImages(id, open.Revision, seen, screen.ImagePlace{Page: "first"})).Placed
+	contents := must[session.Snapshot](t)(p.session.Get(id)).Document.Contents()
+	if same := contents.Elements[placed[0]]; len(placed) != 2 || same.Width != 2 || same.Height != 3 || contents.Assets[workspace.ImageID(content)] != row {
+		t.Errorf("行がある画像を置いた結果 = %+v", contents)
 	}
 }
 
 func TestSameImageIsStoredOnce(t *testing.T) {
 	p := startPlacing(t)
 	content := pngOf(3, 2)
-	first := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "元.png", content), imageFile(t, "写し.png", content)).Placed
+	first := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "元.png", content), imageFile(t, "写し.png", content))
 	asset := p.assetOf(t, first[0])
 	images := map[string][]byte{"photo": picture("photo"), asset: content}
 	p.saves(t, outsideID, images)
 
 	check(t, p.CloseFile(outsideID))
 	must[session.Snapshot](t)(p.OpenFile(outsideID))
-	again := p.place(t, screen.ImagePlace{Page: "second"}, imageFile(t, "後.png", content)).Placed
+	again := p.place(t, screen.ImagePlace{Page: "second"}, imageFile(t, "後.png", content))
 	if got := p.assetOf(t, again[0]); got != asset {
 		t.Errorf("開き直した後の画像 = %q, want %q", got, asset)
 	}
@@ -333,7 +405,7 @@ func TestSameImageIsStoredOnce(t *testing.T) {
 func TestDeletedImageReturnsUntilTheFileIsClosed(t *testing.T) {
 	p := startPlacing(t)
 	content := jpegOf(3, 2)
-	placed := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "写真.jpg", content)).Placed[0]
+	placed := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "写真.jpg", content))[0]
 	asset := p.assetOf(t, placed)
 	images := map[string][]byte{"photo": picture("photo"), asset: content}
 	p.saves(t, outsideID, images)
@@ -353,7 +425,7 @@ func TestDeletedImageReturnsUntilTheFileIsClosed(t *testing.T) {
 func TestImageIsSavedAgainAfterUndoAndRedo(t *testing.T) {
 	p := startPlacing(t)
 	content := pngOf(3, 2)
-	placed := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "写真.png", content)).Placed[0]
+	placed := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "写真.png", content))[0]
 	asset := p.assetOf(t, placed)
 	check(t, p.Save(outsideID))
 	must[int](t)(p.screen.Undo(outsideID, p.now(t).Revision))
@@ -366,7 +438,7 @@ func TestImagePlacedBeforeSavingIsInTheCopy(t *testing.T) {
 	p := startPlacing(t)
 	content := pngOf(3, 2)
 	path := imageFile(t, "写真.png", content)
-	placed := p.place(t, screen.ImagePlace{Page: "first"}, path).Placed[0]
+	placed := p.place(t, screen.ImagePlace{Page: "first"}, path)[0]
 	asset := p.assetOf(t, placed)
 	check(t, os.Remove(path))
 	copied := must[document.FileID](t)(p.screen.SaveAs(outsideID, "別名"))
@@ -392,7 +464,7 @@ func TestImagePlacedWhileSavingAsMovesToTheCopy(t *testing.T) {
 	content := pngOf(3, 2)
 	var placed document.ElementID
 	storage.during = func() {
-		placed = p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "途中.png", content)).Placed[0]
+		placed = p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "途中.png", content))[0]
 	}
 	copied := must[document.FileID](t)(p.screen.SaveAs(outsideID, "別名"))
 	image := must[session.Snapshot](t)(p.session.Get(copied)).Document.Contents().Elements[placed].Content.(document.Image)
@@ -402,14 +474,14 @@ func TestImagePlacedWhileSavingAsMovesToTheCopy(t *testing.T) {
 func TestReplacedImageKeepsItsCornerAndWidth(t *testing.T) {
 	p := startPlacing(t)
 	before := p.attributes(t, "photo")
-	replaced := must[screen.TakenImages](t)(p.screen.ReplaceImage(outsideID, p.now(t).Revision, p.receive(imageFile(t, "後.jpg", jpegOf(30, 70))), "photo"))
+	replaced := must[int](t)(p.screen.ReplaceImage(outsideID, p.now(t).Revision, p.take(t, imageFile(t, "後.jpg", jpegOf(30, 70)))[0], "photo"))
 	want := before
 	want.Height = 46.67
 	want.Content = document.Image{Asset: document.AssetID(p.assetOf(t, "photo")), File: "後.jpg"}
 	if got := p.attributes(t, "photo"); got != want || want.Content == before.Content {
 		t.Errorf("差し替えた画像 = %+v, want %+v", got, want)
 	}
-	must[int](t)(p.screen.Undo(outsideID, replaced.Revision))
+	must[int](t)(p.screen.Undo(outsideID, replaced))
 	if got := p.attributes(t, "photo"); got != before {
 		t.Errorf("取り消した画像 = %+v, want %+v", got, before)
 	}
@@ -418,12 +490,12 @@ func TestReplacedImageKeepsItsCornerAndWidth(t *testing.T) {
 func TestScreenReceivesTheOriginalOfAnImage(t *testing.T) {
 	p := startPlacing(t)
 	content := jpegOf(3, 2)
-	placed := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "写真.jpg", content)).Placed[0]
-	get := func(asset string, kind document.AssetType) (int, []byte) {
-		asked := url.Values{"file": {string(outsideID)}, "asset": {asset}, "type": {string(kind)}}
+	placed := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "写真.jpg", content))[0]
+	get := func(file, asset string, kind document.AssetType) (int, []byte, http.Header) {
+		asked := url.Values{"file": {file}, "asset": {asset}, "type": {string(kind)}}
 		answer := httptest.NewRecorder()
 		p.screen.ServeHTTP(answer, httptest.NewRequest(http.MethodGet, "/?"+asked.Encode(), nil))
-		return answer.Code, answer.Body.Bytes()
+		return answer.Code, answer.Body.Bytes(), answer.Result().Header
 	}
 	asset := p.assetOf(t, placed)
 	shows := func(when string) {
@@ -433,15 +505,25 @@ func TestScreenReceivesTheOriginalOfAnImage(t *testing.T) {
 			if id == asset {
 				kind = document.JPEG
 			}
-			if code, got := get(id, kind); code != http.StatusOK || !bytes.Equal(got, want) {
+			code, got, header := get(string(outsideID), id, kind)
+			if code != http.StatusOK || !bytes.Equal(got, want) {
 				t.Errorf("%sの画像 %q = %d, %d バイト", when, id, code, len(got))
+			}
+			if header.Get("Content-Type") != "image/"+string(kind) || header.Get("X-Content-Type-Options") != "nosniff" {
+				t.Errorf("%sの画像 %q のヘッダー = %v", when, id, header)
 			}
 		}
 	}
 	shows("保存する前")
 	check(t, p.CloseFile(outsideID))
 	shows("閉じた後")
-	if code, _ := get("ない", document.PNG); code != http.StatusNotFound {
-		t.Errorf("ない画像 = %d", code)
+	check(t, os.WriteFile(filepath.Join(p.path, "外.aigaki"), bytesOf(t, p.body(outsideID)), 0o600))
+	for _, none := range []struct {
+		file, asset string
+		kind        document.AssetType
+	}{{string(outsideID), "ない", document.PNG}, {"../外", "photo", document.PNG}, {string(outsideID), asset, "jpeg/../html"}} {
+		if code, _, _ := get(none.file, none.asset, none.kind); code != http.StatusNotFound {
+			t.Errorf("渡さない画像 %+v = %d", none, code)
+		}
 	}
 }

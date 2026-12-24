@@ -1,4 +1,4 @@
-import type { Picture } from "./images.ts";
+import { type Picture, sourceOf } from "./images.ts";
 import type { Color, Contents, Modes, Page, Value } from "./document.ts";
 
 export type Rect = { x: number; y: number; width: number; height: number };
@@ -53,7 +53,7 @@ export function resolve(document: Contents, page: Page): Node[] {
       ];
     }
     if (image) {
-      const source = `/images?${new URLSearchParams({ file: document.id, asset: image.asset, type: image.type })}`;
+      const source = sourceOf(document.id, image);
       return [{ ...box, type: "image", picture: { source, width: image.width, height: image.height } }];
     }
     if (instance) {

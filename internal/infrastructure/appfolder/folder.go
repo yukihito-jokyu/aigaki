@@ -164,8 +164,13 @@ func (f *Folder) LoadOutside(path string) (session.Snapshot, workspace.Images, i
 	if err != nil {
 		return session.Snapshot{}, nil, nil, errors.Join(err, source.Close())
 	}
+	rows := version.Document.Contents().Assets
 	images := func(id document.AssetID) (io.ReadCloser, error) {
-		content, err := designfile.ReadImage(source, id, version.Document.Contents().Assets[id].Type)
+		row := rows[id]
+		content, err := designfile.ReadImage(source, id, row.Type)
+		if err == nil {
+			err = checkImage(id, row, content)
+		}
 		return io.NopCloser(bytes.NewReader(content)), err
 	}
 	return version, images, source, nil

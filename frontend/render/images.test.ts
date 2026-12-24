@@ -3,14 +3,14 @@ import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit, { type Image } from "canvaskit-wasm";
-import { createPictures, decodeWith } from "./images.ts";
+import { createPictures, decodeWith, sizeSeen } from "./images.ts";
 
 const frontend = join(import.meta.dirname, "..");
 const MB = 2 ** 20;
 
 type Size = { width: number; height: number };
 
-function recorded(limit?: number, broken: string[] = []) {
+function recorded(limit?: number, broken: string[] = [], unreached = new Set<string>()) {
   const decoded: string[] = [];
   const alive = new Set<string>();
   let running = 0;
@@ -19,7 +19,8 @@ function recorded(limit?: number, broken: string[] = []) {
     assert.equal(++running, 1, "2 枚を同時に復号した");
     await Promise.resolve();
     running--;
-    if (broken.includes(source)) throw new Error("壊れた画像");
+    if (unreached.has(source)) throw new Error("届かない");
+    if (broken.includes(source)) return undefined;
     const name = `${source} ${width}×${height}`;
     alive.add(name);
     return { name, delete: () => assert.ok(alive.delete(name), `${name} を 2 回放した`) } as unknown as Image;
@@ -91,6 +92,16 @@ test("復号できない画像は、1 回だけ試してあきらめ、ほかの
   assert.deepEqual(decoded, ["broken 10×10", "good 10×10"]);
 });
 
+test("元データが届かなかった画像は覚えず、次に描くときにもう一度試す。ほかの画像は待たせない", async () => {
+  const unreached = new Set(["late"]);
+  const { pictures, show, decoded } = recorded(undefined, [], unreached);
+  const both: Parameters<typeof show>[0] = { late: [10, 10, 1], good: [10, 10, 1] };
+  assert.deepEqual(await show(both), [undefined, "good 10×10"]);
+  unreached.clear();
+  assert.deepEqual(await show(both), ["late 10×10", "good 10×10"]);
+  assert.deepEqual(decoded, ["late 10×10", "good 10×10", "late 10×10", "late 10×10"]);
+});
+
 test("画像を続けて頼まれても、同時に復号するのは 1 枚だけである", async () => {
   const { pictures, decoded } = recorded();
   for (const source of ["a", "b"]) pictures.use({ source, width: 1, height: 1 }, 1);
@@ -120,18 +131,26 @@ test("PNG と JPEG 以外のデータと、届かなかったデータは、WebK
     missing: [[0xff, 0xd8, 0xff, 0xe0], 404],
   };
   const reached: string[] = [];
+  const failed: string[] = [];
   const { fetch } = globalThis;
+  let asked = "";
   Object.assign(globalThis, {
-    fetch: async (name: string) => new Response(new Uint8Array(kinds[name]![0]), { status: kinds[name]![1] ?? 200 }),
+    fetch: async (name: string) => {
+      asked = name;
+      return new Response(new Uint8Array(kinds[name]![0]), { status: kinds[name]![1] ?? 200 });
+    },
     createImageBitmap: async () => {
-      throw new Error("ここまで届いた");
+      reached.push(asked);
+      throw new Error("復号できない");
     },
   });
   for (const name of Object.keys(kinds)) {
-    await decodeWith(CK)(name, { width: 1, height: 1 }).catch(({ message }) => message === "ここまで届いた" && reached.push(name));
+    const nothing = [await decodeWith(CK)(name, { width: 1, height: 1 }).catch(() => failed.push(name)), await sizeSeen(name).catch(() => failed.push(name))];
+    if (name !== "missing") assert.deepEqual(nothing, [undefined, undefined], name);
   }
   Object.assign(globalThis, { fetch, createImageBitmap: undefined });
-  assert.deepEqual(reached, ["png", "jpeg"]);
+  assert.deepEqual(reached, ["png", "png", "jpeg", "jpeg"]);
+  assert.deepEqual(failed, ["missing", "missing"], "届かなかったデータは、復号できないデータと区別する");
 });
 
 test("透明な部分がある画像を拡大、縮小しても、縁の色が変わらない", async () => {

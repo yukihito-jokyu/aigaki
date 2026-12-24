@@ -17,9 +17,15 @@ import (
 	"aigaki/internal/usecase/session"
 )
 
-const maxJSONSize = 64 << 20
+const (
+	MostImageBytes = 256 << 20
+	maxJSONSize    = 64 << 20
+)
 
-var ErrVersion = errors.New("この版の形式には対応していません")
+var (
+	ErrVersion    = errors.New("この版の形式には対応していません")
+	ErrImageBytes = fmt.Errorf("画像が %d MB を超えています", MostImageBytes>>20)
+)
 
 type Opened struct {
 	archive archive
@@ -134,6 +140,9 @@ func (a archive) checkSizes() error {
 		if strings.HasPrefix(name, imageFolder) {
 			if file.Method != zip.Store {
 				return fmt.Errorf("%q が圧縮されています", name)
+			}
+			if file.CompressedSize64 > MostImageBytes {
+				return fmt.Errorf("%q: %w", name, ErrImageBytes)
 			}
 			continue
 		}

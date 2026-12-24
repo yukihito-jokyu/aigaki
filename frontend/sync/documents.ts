@@ -40,6 +40,7 @@ export const {
   Redo: redo,
   CreateFrame: createFrame,
   ChooseImage: chooseImage,
+  TakeImages: takeImages,
   PlaceImages: placeImages,
   ReplaceImage: replaceImage,
   ChangeElements: changeElements,

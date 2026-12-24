@@ -3,19 +3,27 @@ package appfolder
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"hash/crc32"
 	"io"
 	"os"
+	"regexp"
 
 	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/designfile"
 	"aigaki/internal/usecase/workspace"
 )
 
 const (
-	mostPixels     = 100_000_000
-	pngSignature   = "\x89PNG\r\n\x1a\n"
-	jpegSignature  = "\xff\xd8\xff"
-	orientationTag = 0x0112
+	mostPixels    = 100_000_000
+	pngSignature  = "\x89PNG\r\n\x1a\n"
+	jpegSignature = "\xff\xd8\xff"
+)
+
+var (
+	ErrOtherImage = errors.New("画像の中身が、文書に書かれた画像と違います")
+
+	hash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 func (f *Folder) LoadImage(path string) (document.Asset, []byte, error) {
@@ -35,30 +43,62 @@ func (f *Folder) LoadImage(path string) (document.Asset, []byte, error) {
 	if _, err := io.CopyN(&content, file, int64(len(pngSignature))); err != nil && err != io.EOF {
 		return document.Asset{}, nil, err
 	}
-	kind, size := document.PNG, pngSize
-	switch head := content.Bytes(); {
-	case bytes.HasPrefix(head, []byte(jpegSignature)):
-		kind, size = document.JPEG, jpegSize
-	case !bytes.HasPrefix(head, []byte(pngSignature)):
-		return document.Asset{}, nil, workspace.ErrImageType
+	if _, _, err := kindOf(content.Bytes()); err != nil {
+		return document.Asset{}, nil, err
+	}
+	if info.Size() > designfile.MostImageBytes {
+		return document.Asset{}, nil, workspace.ErrImageTooLarge
 	}
 	content.Grow(int(info.Size()) + bytes.MinRead)
 	if _, err := content.ReadFrom(file); err != nil {
 		return document.Asset{}, nil, err
 	}
-	width, height, complete := size(content.Bytes())
+	asset, err := measure(content.Bytes())
+	return asset, content.Bytes(), err
+}
+
+type sizeOf func(content []byte) (width, height uint32, complete bool)
+
+func kindOf(content []byte) (document.AssetType, sizeOf, error) {
+	switch {
+	case bytes.HasPrefix(content, []byte(pngSignature)):
+		return document.PNG, pngSize, nil
+	case bytes.HasPrefix(content, []byte(jpegSignature)):
+		return document.JPEG, jpegSize, nil
+	}
+	return "", nil, workspace.ErrImageType
+}
+
+func measure(content []byte) (document.Asset, error) {
+	kind, size, err := kindOf(content)
+	if err != nil {
+		return document.Asset{}, err
+	}
+	width, height, complete := size(content)
 	switch {
 	case !complete || width == 0 || height == 0:
-		return document.Asset{}, nil, workspace.ErrImageBroken
+		return document.Asset{}, workspace.ErrImageBroken
 	case uint64(width)*uint64(height) > mostPixels:
-		return document.Asset{}, nil, workspace.ErrImageTooLarge
+		return document.Asset{}, workspace.ErrImageTooLarge
 	}
-	return document.Asset{Type: kind, Width: int(width), Height: int(height)}, content.Bytes(), nil
+	return document.Asset{Type: kind, Width: int(width), Height: int(height)}, nil
+}
+
+func checkImage(id document.AssetID, row document.Asset, content []byte) error {
+	asset, err := measure(content)
+	if err != nil {
+		return err
+	}
+	if row != asset && row != asset.Turned() || hash.MatchString(string(id)) && id != workspace.ImageID(content) {
+		return ErrOtherImage
+	}
+	return nil
 }
 
 func pngSize(content []byte) (width, height uint32, complete bool) {
-	var drawn, turned bool
-	for rest := content[len(pngSignature):]; len(rest) >= 12; {
+	first := content[len(pngSignature):]
+	drawn := false
+	for rest := first; len(rest) >= 12; {
 		length := uint64(binary.BigEndian.Uint32(rest))
 		if length > uint64(len(rest)-12) {
 			return 0, 0, false
@@ -67,21 +107,16 @@ func pngSize(content []byte) (width, height uint32, complete bool) {
 		if crc32.ChecksumIEEE(named) != binary.BigEndian.Uint32(sum) {
 			return 0, 0, false
 		}
-		body := named[4:]
 		switch string(named[:4]) {
 		case "IHDR":
-			if length < 8 {
+			body := named[4:]
+			if length != 13 || len(rest) != len(first) {
 				return 0, 0, false
 			}
 			width, height = binary.BigEndian.Uint32(body), binary.BigEndian.Uint32(body[4:])
-		case "eXIf":
-			turned = !drawn && onItsSide(body)
 		case "IDAT":
 			drawn = true
 		case "IEND":
-			if turned {
-				width, height = height, width
-			}
 			return width, height, drawn
 		}
 		rest = sum[4:]
@@ -90,7 +125,7 @@ func pngSize(content []byte) (width, height uint32, complete bool) {
 }
 
 func jpegSize(content []byte) (width, height uint32, complete bool) {
-	var drawn, turned bool
+	var sized, drawn bool
 	for rest := content[2:]; ; {
 		mark := bytes.IndexByte(rest, 0xff)
 		if mark < 0 || mark+1 == len(rest) {
@@ -105,9 +140,6 @@ func jpegSize(content []byte) (width, height uint32, complete bool) {
 			rest = rest[mark+2:]
 			continue
 		case kind == 0xd9:
-			if turned {
-				width, height = height, width
-			}
 			return width, height, drawn
 		}
 		segment := rest[mark+2:]
@@ -121,46 +153,14 @@ func jpegSize(content []byte) (width, height uint32, complete bool) {
 		body := segment[2:length]
 		switch kind {
 		case 0xc0, 0xc1, 0xc2:
-			if len(body) < 5 {
+			if sized || len(body) < 5 {
 				return 0, 0, false
 			}
+			sized = true
 			height, width = uint32(binary.BigEndian.Uint16(body[1:])), uint32(binary.BigEndian.Uint16(body[3:]))
-		case 0xe1:
-			if exif, found := bytes.CutPrefix(body, []byte("Exif\x00\x00")); found {
-				turned = onItsSide(exif)
-			}
 		case 0xda:
 			drawn = true
 		}
 		rest = segment[length:]
 	}
-}
-
-func onItsSide(exif []byte) bool {
-	var order binary.ByteOrder
-	switch {
-	case bytes.HasPrefix(exif, []byte("MM\x00*")):
-		order = binary.BigEndian
-	case bytes.HasPrefix(exif, []byte("II*\x00")):
-		order = binary.LittleEndian
-	}
-	if order == nil || len(exif) < 8 {
-		return false
-	}
-	at := uint64(order.Uint32(exif[4:]))
-	if at+2 > uint64(len(exif)) {
-		return false
-	}
-	entries := exif[at+2:]
-	for range order.Uint16(exif[at:]) {
-		if len(entries) < 12 {
-			return false
-		}
-		if order.Uint16(entries) == orientationTag {
-			value := order.Uint16(entries[8:])
-			return value >= 5 && value <= 8
-		}
-		entries = entries[12:]
-	}
-	return false
 }

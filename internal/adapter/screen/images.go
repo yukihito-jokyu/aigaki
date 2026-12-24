@@ -32,9 +32,8 @@ type ImagePlace struct {
 }
 
 type TakenImages struct {
-	Revision int                  `json:"revision"`
-	Placed   []document.ElementID `json:"placed"`
-	Refused  []RefusedImage       `json:"refused"`
+	Images  []Image        `json:"images"`
+	Refused []RefusedImage `json:"refused"`
 }
 
 type RefusedImage struct {
@@ -42,19 +41,36 @@ type RefusedImage struct {
 	Reason string `json:"reason"`
 }
 
-type taken struct {
-	id    document.AssetID
-	asset document.Asset
-	file  string
+type SeenImage struct {
+	Asset  document.AssetID `json:"asset"`
+	File   string           `json:"file"`
+	Turned bool             `json:"turned"`
+}
+
+type PlacedImages struct {
+	Revision int                  `json:"revision"`
+	Placed   []document.ElementID `json:"placed"`
 }
 
 func (d *Documents) ChooseImage() (string, error) {
 	return d.mac.ChooseImage()
 }
 
-func (d *Documents) PlaceImages(id document.FileID, revision int, received string, at ImagePlace) (TakenImages, error) {
-	images, refused := d.take(id, received)
-	result := TakenImages{Refused: refused}
+func (d *Documents) TakeImages(into document.FileID, received string) (taken TakenImages) {
+	for _, path := range d.mac.Received(received) {
+		file := filepath.Base(path)
+		id, asset, err := d.workspace.TakeImage(into, path)
+		if err != nil {
+			taken.Refused = append(taken.Refused, RefusedImage{file, refusal(err)})
+			continue
+		}
+		taken.Images = append(taken.Images, Image{id, string(asset.Type), file, asset.Width, asset.Height})
+	}
+	return taken
+}
+
+func (d *Documents) PlaceImages(id document.FileID, revision int, images []SeenImage, at ImagePlace) (PlacedImages, error) {
+	var result PlacedImages
 	var err error
 	result.Revision, err = d.edit(id, revision, func(now document.Contents) []document.Operation {
 		parent, siblings := document.InPage(at.Page), now.Pages[at.Page].Children
@@ -65,20 +81,21 @@ func (d *Documents) PlaceImages(id document.FileID, revision int, received strin
 		}
 		var operations []document.Operation
 		for i, image := range images {
-			width, height := float64(image.asset.Width), float64(image.asset.Height)
+			asset := d.asset(id, now, image)
+			width, height := float64(asset.Width), float64(asset.Height)
 			scale := min(1, room.Width/width, room.Height/height)
 			width, height = cents(width*scale), cents(height*scale)
 			element := document.NewID[document.ElementID]()
 			result.Placed = append(result.Placed, element)
-			operations = append(operations, document.AddAsset{ID: image.id, Asset: image.asset}, document.CreateElement{
+			operations = append(operations, document.AddAsset{ID: image.Asset, Asset: asset}, document.CreateElement{
 				ID:     element,
 				Parent: parent,
 				Index:  len(siblings) + i,
 				Attributes: document.Attributes{
-					Name: layerName(image.file),
+					Name: layerName(image.File),
 					X:    math.Round(at.X-width/2) + float64(apart*i), Y: math.Round(at.Y-height/2) + float64(apart*i),
 					Width: width, Height: height,
-					Content: document.Image{Asset: image.id, File: image.file},
+					Content: document.Image{Asset: image.Asset, File: image.File},
 				},
 			})
 		}
@@ -87,32 +104,25 @@ func (d *Documents) PlaceImages(id document.FileID, revision int, received strin
 	return result, err
 }
 
-func (d *Documents) ReplaceImage(id document.FileID, revision int, received string, element document.ElementID) (TakenImages, error) {
-	images, refused := d.take(id, received)
-	changed, err := d.edit(id, revision, func(now document.Contents) []document.Operation {
-		var operations []document.Operation
-		for _, image := range images {
-			to := now.Elements[element].Attributes
-			to.Height = cents(to.Width * float64(image.asset.Height) / float64(image.asset.Width))
-			to.Content = document.Image{Asset: image.id, File: image.file}
-			operations = append(operations, document.AddAsset{ID: image.id, Asset: image.asset}, document.UpdateElement{ID: element, Attributes: to})
-		}
-		return operations
+func (d *Documents) ReplaceImage(id document.FileID, revision int, image SeenImage, element document.ElementID) (int, error) {
+	return d.edit(id, revision, func(now document.Contents) []document.Operation {
+		asset := d.asset(id, now, image)
+		to := now.Elements[element].Attributes
+		to.Height = cents(to.Width * float64(asset.Height) / float64(asset.Width))
+		to.Content = document.Image{Asset: image.Asset, File: image.File}
+		return []document.Operation{document.AddAsset{ID: image.Asset, Asset: asset}, document.UpdateElement{ID: element, Attributes: to}}
 	})
-	return TakenImages{Revision: changed, Refused: refused}, err
 }
 
-func (d *Documents) take(into document.FileID, received string) (images []taken, refused []RefusedImage) {
-	for _, path := range d.mac.Received(received) {
-		file := filepath.Base(path)
-		id, asset, err := d.workspace.TakeImage(into, path)
-		if err != nil {
-			refused = append(refused, RefusedImage{file, refusal(err)})
-			continue
-		}
-		images = append(images, taken{id, asset, file})
+func (d *Documents) asset(file document.FileID, now document.Contents, image SeenImage) document.Asset {
+	if row, held := now.Assets[image.Asset]; held {
+		return row
 	}
-	return images, refused
+	asset := d.workspace.Taken(file, image.Asset)
+	if image.Turned {
+		return asset.Turned()
+	}
+	return asset
 }
 
 func refusal(err error) string {
@@ -140,11 +150,18 @@ func cents(length float64) float64 {
 
 func (d *Documents) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	asked := r.URL.Query()
-	image, err := d.workspace.Image(document.FileID(asked.Get("file")), document.AssetID(asked.Get("asset")), document.AssetType(asked.Get("type")))
+	file, kind := document.FileID(asked.Get("file")), document.AssetType(asked.Get("type"))
+	if !document.IsGenerated(file) || kind != document.PNG && kind != document.JPEG {
+		http.NotFound(w, r)
+		return
+	}
+	image, err := d.workspace.Image(file, document.AssetID(asked.Get("asset")), kind)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	defer image.Close()
+	w.Header().Set("Content-Type", "image/"+string(kind))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	io.Copy(w, image)
 }

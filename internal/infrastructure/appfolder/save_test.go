@@ -435,7 +435,7 @@ func TestSaveAsRefusesToDropUnreadableImages(t *testing.T) {
 	}{
 		{"本体を開けない", func(path string, _ []byte) error { return os.Chmod(path, 0) }, os.ErrPermission},
 		{"画像の CRC が合わない", func(path string, content []byte) error {
-			return os.WriteFile(path, bytes.Replace(content, picture("photo"), bytes.ToLower(picture("photo")), 1), 0o600)
+			return os.WriteFile(path, bytes.Replace(content, picture("photo"), otherEnd(picture("photo")), 1), 0o600)
 		}, zip.ErrChecksum},
 	} {
 		t.Run(broken.name, func(t *testing.T) {

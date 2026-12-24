@@ -460,6 +460,49 @@ func TestCompressedImageIsNotUnpacked(t *testing.T) {
 	}
 }
 
+type sparse struct{ *os.File }
+
+func (s sparse) Write(b []byte) (int, error) {
+	if len(b) < 1<<20 {
+		return s.File.Write(b)
+	}
+	_, err := s.Seek(int64(len(b)), io.SeekCurrent)
+	return len(b), err
+}
+
+func TestLargeImageIsNotRead(t *testing.T) {
+	contents, originals := sample()
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 1), originals)
+	entries := unpack(t, path)
+	for size, want := range map[uint64]error{designfile.MostImageBytes: zip.ErrChecksum, designfile.MostImageBytes + 1: designfile.ErrImageBytes} {
+		file, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		to := zip.NewWriter(sparse{file})
+		for _, e := range entries {
+			if e.header.Name == "assets/png.png" {
+				e.content = make([]byte, size)
+			}
+			length := uint64(len(e.content))
+			w, err := to.CreateRaw(&zip.FileHeader{Name: e.header.Name, CRC32: e.header.CRC32, CompressedSize64: length, UncompressedSize64: length})
+			if err == nil {
+				_, err = w.Write(e.content)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := errors.Join(to.Close(), file.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := opened(path, designfile.Read); !errors.Is(err, want) {
+			t.Errorf("%d バイトの画像 = %v, want %v", size, err, want)
+		}
+	}
+}
+
 func corruptZeroCRC(t *testing.T, path string) {
 	t.Helper()
 	var packed bytes.Buffer

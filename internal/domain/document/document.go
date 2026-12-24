@@ -133,6 +133,10 @@ type Asset struct {
 	Width, Height int
 }
 
+func (a Asset) Turned() Asset {
+	return Asset{Type: a.Type, Width: a.Height, Height: a.Width}
+}
+
 type Document struct {
 	id     FileID
 	tables tables

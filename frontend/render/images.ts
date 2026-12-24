@@ -2,9 +2,9 @@ import type { CanvasKit, Image } from "canvaskit-wasm";
 
 export type Picture = { source: string; width: number; height: number };
 
-type Size = { width: number; height: number };
+export type Size = { width: number; height: number };
 
-export type Decode = (source: string, size: Size) => Promise<Image>;
+export type Decode = (source: string, size: Size) => Promise<Image | undefined>;
 
 export type Pictures = ReturnType<typeof createPictures>;
 
@@ -16,7 +16,9 @@ const SIGNATURES = [
   [0xff, 0xd8, 0xff],
 ];
 
-export const isPicture = (head: Uint8Array) => SIGNATURES.some((signature) => signature.every((byte, at) => head[at] === byte));
+const isPicture = (head: Uint8Array) => SIGNATURES.some((signature) => signature.every((byte, at) => head[at] === byte));
+
+export const sourceOf = (file: string, { asset, type }: { asset: string; type: string }) => `/images?${new URLSearchParams({ file, asset, type })}`;
 
 const sizeOf = ({ width, height }: Size, parts: number): Size => ({
   width: Math.max(1, Math.round(width / parts)),
@@ -42,6 +44,7 @@ function plan(used: Used[], limit: number): Map<string, number> {
 
 export function createPictures(decode: Decode, limit = MOST_BYTES) {
   const held = new Map<string, { image?: Image; parts: number; bytes: number }>();
+  const missed = new Set<string>();
   let used = new Map<string, Used>();
   let loading = false;
   let closed = false;
@@ -60,6 +63,7 @@ export function createPictures(decode: Decode, limit = MOST_BYTES) {
   return {
     begin() {
       used = new Map();
+      missed.clear();
     },
     use(picture: Picture, scale: number): Image | undefined {
       used.set(picture.source, { ...picture, scale: Math.max(scale, used.get(picture.source)?.scale ?? 0) });
@@ -67,17 +71,20 @@ export function createPictures(decode: Decode, limit = MOST_BYTES) {
     },
     async load(): Promise<boolean> {
       const wanted = plan([...used.values()], limit);
-      const next = [...wanted].find(([source, parts]) => !(held.has(source) && held.get(source)!.parts <= parts));
+      const next = [...wanted].find(([source, parts]) => !missed.has(source) && !(held.has(source) && held.get(source)!.parts <= parts));
       if (loading || closed || !next) return false;
       const [source, parts] = next;
       const size = sizeOf(used.get(source)!, parts);
       loading = true;
-      const image = await decode(source, size).catch(() => undefined);
+      const image = await decode(source, size).catch(() => {
+        missed.add(source);
+      });
       loading = false;
       if (closed) {
         image?.delete();
         return false;
       }
+      if (missed.has(source)) return this.load();
       if (!image) {
         held.set(source, { bytes: 0, ...held.get(source), parts: 0 });
         return true;
@@ -94,6 +101,22 @@ export function createPictures(decode: Decode, limit = MOST_BYTES) {
   };
 }
 
+async function bitmapOf(source: string, options?: ImageBitmapOptions): Promise<ImageBitmap | undefined> {
+  const response = await fetch(source);
+  if (!response.ok) throw new Error(`画像を読み込めません: ${response.status}`);
+  const original = await response.blob();
+  if (!isPicture(new Uint8Array(await original.slice(0, 8).arrayBuffer()))) return undefined;
+  return createImageBitmap(original, options).catch(() => undefined);
+}
+
+export async function sizeSeen(source: string): Promise<Size | undefined> {
+  const bitmap = await bitmapOf(source);
+  if (!bitmap) return undefined;
+  const { width, height } = bitmap;
+  bitmap.close();
+  return { width, height };
+}
+
 function premultiply(pixels: Uint8ClampedArray) {
   for (let at = 0; at < pixels.length; at += 4) {
     const alpha = pixels[at + 3]!;
@@ -105,11 +128,8 @@ function premultiply(pixels: Uint8ClampedArray) {
 export const decodeWith =
   (CK: CanvasKit): Decode =>
   async (source, { width, height }) => {
-    const response = await fetch(source);
-    if (!response.ok) throw new Error(`画像を読み込めません: ${response.status}`);
-    const original = await response.blob();
-    if (!isPicture(new Uint8Array(await original.slice(0, 8).arrayBuffer()))) throw new Error("PNG でも JPEG でもありません");
-    const bitmap = await createImageBitmap(original, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" });
+    const bitmap = await bitmapOf(source, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" });
+    if (!bitmap) return undefined;
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -120,7 +140,5 @@ export const decodeWith =
     canvas.width = canvas.height = 0;
     premultiply(data);
     const info = { width, height, alphaType: CK.AlphaType.Premul, colorType: CK.ColorType.RGBA_8888, colorSpace: CK.ColorSpace.SRGB };
-    const image = CK.MakeImage(info, data, width * 4);
-    if (!image) throw new Error("画像を作れません");
-    return image;
+    return CK.MakeImage(info, data, width * 4) ?? undefined;
   };

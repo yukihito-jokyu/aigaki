@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FailureDialog } from "../files/Dialogs.tsx";
+import { sizeSeen, sourceOf } from "../render/images.ts";
 import type { Rect } from "../render/scene.ts";
 import { commandOfKey, elementCommand, isTyping, undoTarget } from "../sync/commands.ts";
 import {
@@ -17,6 +18,7 @@ import {
   replaceImage,
   save as saveFile,
   setDraft,
+  takeImages,
   undo,
 } from "../sync/documents.ts";
 import { editing, whenUnchanged } from "../sync/editing.ts";
@@ -27,7 +29,7 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import type { ElementChange } from "./panels/values.ts";
 import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
-import { notTaken, type Refused, type Spot, spotOfTool } from "./tools/pictures.ts";
+import { lookAt, notTaken, type Seen, type Spot, spotOfTool } from "./tools/pictures.ts";
 import { chosenOf, type Point, piecesOf, targetsOf } from "./tools/selection.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
@@ -83,18 +85,22 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
       throw error;
     });
   };
-  const takeImages = (send: (revision: number) => Promise<{ revision: number; placed: string[] | null; refused: Refused[] | null }>) => {
+  const take = (received: string, send: (revision: number, seen: Seen[]) => Promise<{ revision: number; placed?: string[] | null }>) => {
     change(async (revision) => {
-      const taken = await send(revision);
-      if (taken.placed) {
+      const taken = await takeImages(fileId, received);
+      const { seen, refused } = await lookAt(taken.images ?? [], (image) => sizeSeen(sourceOf(fileId, image)));
+      const all = [...(taken.refused ?? []), ...refused];
+      if (all.length > 0) setRefused(notTaken(all));
+      if (seen.length === 0) return revision;
+      const sent = await send(revision, seen);
+      if (sent.placed) {
         setChosen(undefined);
-        setSelected(taken.placed);
+        setSelected(sent.placed);
       }
-      if (taken.refused) setRefused(notTaken(taken.refused));
-      return taken.revision;
+      return sent.revision;
     }).catch(ignore);
   };
-  const placeDropped = (received: string, spot: Spot) => takeImages((revision) => placeImages(fileId, revision, received, spot));
+  const placeDropped = (received: string, spot: Spot) => take(received, (revision, seen) => placeImages(fileId, revision, seen, spot));
   const placeChosen = async () => {
     const received = await chooseImage();
     const seen = middle.current?.();
@@ -102,7 +108,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   };
   const replace = async (image: string) => {
     const received = await chooseImage();
-    if (received) takeImages((revision) => replaceImage(fileId, revision, received, image));
+    if (received) take(received, async (revision, [seen]) => ({ revision: await replaceImage(fileId, revision, seen!, image) }));
   };
   const leave = () => {
     if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();

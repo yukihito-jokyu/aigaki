@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
+import { lookAt, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
 import { element, everyKind, picture } from "./sample.ts";
 import { piecesOf } from "./selection.ts";
 
@@ -46,7 +46,50 @@ test("取り込めないファイルは、名前と理由を 1 行ずつ出す",
   assert.deepEqual(notTaken(refused).reason.split("\n"), [
     "「type.pdf」は、PNG でも JPEG でもありません。",
     "「broken.pdf」は、途中で切れているか、壊れています。",
-    "「large.pdf」は、1 億画素を超えています。",
+    "「large.pdf」は、1 億画素か 256 MB を超えています。",
     "「unreadable.pdf」を読み込めませんでした。",
   ]);
+});
+
+test("画面が復号した寸法が、元の寸法と同じ比か、縦横を入れ替えた比の画像だけを置く", async () => {
+  const sizes: { [file: string]: [width: number, height: number] | undefined | "届かない" } = {
+    "同じ.png": [60, 40],
+    "横倒し.jpg": [40, 60],
+    "密度が 2 倍.jpg": [30, 20],
+    "密度が 2 倍の横倒し.jpg": [20, 30],
+    "割り切れない密度.jpg": [43, 28],
+    "縦と横で密度が違う.jpg": [30, 40],
+    "別の寸法.jpg": [30, 80],
+    "復号できない.png": undefined,
+    "届かない.png": "届かない",
+  };
+  let looking = 0;
+  const taken = Object.keys(sizes).map((file) => ({ asset: `${file} の元データ`, type: "png", file, width: 60, height: 40 }));
+  const { seen, refused } = await lookAt(taken, async ({ file }) => {
+    assert.equal(++looking, 1, "2 枚を同時に復号した");
+    await Promise.resolve();
+    looking--;
+    const size = sizes[file];
+    if (size === "届かない") throw new Error(size);
+    return size && { width: size[0], height: size[1] };
+  });
+  assert.deepEqual(
+    seen.map(({ asset, file, turned }) => [asset, file, turned]),
+    [["同じ.png", false], ["横倒し.jpg", true], ["密度が 2 倍.jpg", false], ["密度が 2 倍の横倒し.jpg", true], ["割り切れない密度.jpg", false]].map(([file, turned]) => [`${file} の元データ`, file, turned]),
+  );
+  assert.deepEqual(refused, [
+    { file: "縦と横で密度が違う.jpg", reason: "unreadable" },
+    { file: "別の寸法.jpg", reason: "unreadable" },
+    { file: "復号できない.png", reason: "broken" },
+    { file: "届かない.png", reason: "unreadable" },
+  ]);
+});
+
+test("正方形に近い画像も、縦横の入れ替わりを見分ける", async () => {
+  for (const [width, height] of [[1, 2], [100, 101], [10_000, 9_999]] as const) {
+    const image = { asset: "", type: "png", file: "", width, height };
+    const turned = async (size: { width: number; height: number }) => (await lookAt([image], async () => size)).seen.map(({ turned }) => turned);
+    assert.deepEqual(await turned({ width, height }), [false]);
+    assert.deepEqual(await turned({ width: height, height: width }), [true]);
+  }
 });
