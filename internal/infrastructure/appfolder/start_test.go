@@ -450,7 +450,7 @@ func TestKilledWhileManaging(t *testing.T) {
 		index := must[workspace.Index](t)(storage.Index())
 		check(t, storage.Close())
 		for _, file := range index.Files {
-			if summary, err := designfile.Summarize(a.body(file.ID)); err == nil && (file.Body != workspace.Body(summary) || file.State != workspace.Present) {
+			if summary, err := opened(a.body(file.ID), designfile.Summarize); err == nil && (file.Body != workspace.Body(summary) || file.State != workspace.Present) {
 				stale++
 			}
 		}

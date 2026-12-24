@@ -155,7 +155,21 @@ func outside(t testing.TB, id document.FileID) string {
 
 func read(t testing.TB, path string) session.Snapshot {
 	t.Helper()
-	return must[session.Snapshot](t)(designfile.Read(path))
+	return must[session.Snapshot](t)(opened(path, designfile.Read))
+}
+
+func opened[T any](path string, read func(*designfile.Opened) (T, error)) (T, error) {
+	file, err := designfile.Open(path)
+	if err != nil {
+		var none T
+		return none, err
+	}
+	defer file.Close()
+	return read(file)
+}
+
+func image(path string, id document.AssetID, kind document.AssetType) ([]byte, error) {
+	return opened(path, func(file *designfile.Opened) ([]byte, error) { return designfile.ReadImage(file, id, kind) })
 }
 
 func holds(t testing.TB, path string, want document.Contents) {
@@ -164,7 +178,7 @@ func holds(t testing.TB, path string, want document.Contents) {
 		t.Errorf("%s の中身が違う\n got %+v\nwant %+v", filepath.Base(path), got, want)
 	}
 	for id, asset := range want.Assets {
-		if content, err := designfile.ReadImage(path, id, asset.Type); err != nil || !bytes.Equal(content, photo) {
+		if content, err := image(path, id, asset.Type); err != nil || !bytes.Equal(content, photo) {
 			t.Errorf("画像 %q が元データと違う: %d バイト, %v", id, len(content), err)
 		}
 	}
@@ -187,7 +201,7 @@ func (a app) matchesBodies(t testing.TB) {
 			t.Errorf("documents に、本体でない %q が残っている", entry.Name())
 			continue
 		}
-		summary := must[designfile.Summary](t)(designfile.Summarize(filepath.Join(a.path, "documents", entry.Name())))
+		summary := must[designfile.Summary](t)(opened(filepath.Join(a.path, "documents", entry.Name()), designfile.Summarize))
 		if got, found := listed[document.FileID(name)]; !found || got != workspace.Body(summary) {
 			t.Errorf("一覧の %+v が、本体の %+v と違う", got, summary)
 		}

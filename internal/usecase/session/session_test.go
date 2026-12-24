@@ -87,7 +87,7 @@ func saveAndClose(t *testing.T, s *session.Session, id document.FileID) session.
 	if _, _, err := s.StartSave(id, true); err != nil {
 		t.Fatal(err)
 	}
-	s.FinishSave(id, true, true)
+	s.FinishSave(id, true, nil)
 	return must(t)(s.Close(id))
 }
 
@@ -571,13 +571,13 @@ func TestSavedRevisionTrailsTheCommittedOne(t *testing.T) {
 	expect("42 の保存中", progress{session.Saving, 42, 41, false})
 	must(t)(s.Apply("a", 42, rename("43")))
 	expect("42 の保存中に 43 を確定した後", progress{session.Saving, 43, 41, false})
-	s.FinishSave("a", false, true)
+	s.FinishSave("a", false, nil)
 	expect("42 の保存が終わった後", progress{session.Idle, 43, 42, false})
 	if _, err := s.Close("a"); !errors.Is(err, session.ErrUnsaved) {
 		t.Errorf("未保存のファイルの Close() = %v", err)
 	}
 	begin(43)
-	s.FinishSave("a", false, false)
+	s.FinishSave("a", false, errors.ErrUnsupported)
 	expect("43 の保存に失敗した後", progress{session.Failed, 43, 42, true})
 	if _, err := s.Close("a"); !errors.Is(err, session.ErrUnsaved) {
 		t.Errorf("保存に失敗したファイルの Close() = %v", err)
@@ -587,7 +587,7 @@ func TestSavedRevisionTrailsTheCommittedOne(t *testing.T) {
 	if _, due, err := s.StartSave("a", false); err != nil || !due {
 		t.Fatalf("取り消した後の StartSave() = %t, %v", due, err)
 	}
-	s.FinishSave("a", false, true)
+	s.FinishSave("a", false, nil)
 	expect("44 の保存が終わった後", progress{session.Idle, 44, 44, false})
 	for _, asked := range []bool{false, true} {
 		if _, due, err := s.StartSave("a", asked); err != nil || due {
@@ -604,7 +604,7 @@ func TestFailedSaveWaitsForAChangeOrARequest(t *testing.T) {
 		if _, due, err := s.StartSave("a", asked); err != nil || !due {
 			t.Fatalf("StartSave(%t) = %t, %v", asked, due, err)
 		}
-		s.FinishSave("a", asked, false)
+		s.FinishSave("a", asked, errors.ErrUnsupported)
 		files, _ := s.Saves()
 		return files[0].Alert
 	}

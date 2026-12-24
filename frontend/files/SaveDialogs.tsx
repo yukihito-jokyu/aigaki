@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { failureReason, lastSaved, type Save } from "../sync/saves.ts";
 
 function Modal({ onCancel, children }: { onCancel?: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -17,11 +18,24 @@ function Modal({ onCancel, children }: { onCancel?: () => void; children: ReactN
   );
 }
 
-export function SaveFailed({ name, onRetry, onSaveAs, onReturn }: { name: string; onRetry: () => void; onSaveAs: () => void; onReturn: () => void }) {
+type SaveFailedProps = {
+  failure: Save;
+  lost: string[];
+  onRetry: () => void;
+  onSaveAs: () => void;
+  onReturn: () => void;
+  onQuit: () => void;
+};
+
+export function SaveFailed({ failure, lost, onRetry, onSaveAs, onReturn, onQuit }: SaveFailedProps) {
   return (
     <Modal onCancel={onReturn}>
-      <h2>「{name}」を保存できませんでした</h2>
-      <p>編集中の内容は残っています。</p>
+      <h2>「{failure.document.name}」を保存できませんでした</h2>
+      <p>{failureReason(failure)}編集中の内容は残っています。</p>
+      <p className="last-saved">
+        <span>最後に保存できた内容</span>
+        {lastSaved(failure, new Date())}
+      </p>
       <div className="actions">
         <button type="button" className="button quiet" onClick={onReturn}>
           編集に戻る
@@ -33,6 +47,14 @@ export function SaveFailed({ name, onRetry, onSaveAs, onReturn }: { name: string
           もう一度保存
         </button>
       </div>
+      {lost.length > 0 && (
+        <div className="quit">
+          <button type="button" onClick={onQuit}>
+            保存せずに終了
+          </button>
+          <p>{lost.map((name) => `「${name}」`).join("")}の保存できていない編集は失われます。</p>
+        </div>
+      )}
     </Modal>
   );
 }

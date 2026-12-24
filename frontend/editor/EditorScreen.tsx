@@ -3,10 +3,19 @@ import { oneFile, onCommand, redo, undo } from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
+import { Canvas } from "./canvas/Canvas.tsx";
 
 const ignore = () => {};
 
-export function EditorScreen({ fileId, save, covered, onBack }: { fileId: string; save?: Save; covered: boolean; onBack: () => void }) {
+type EditorScreenProps = {
+  fileId: string;
+  save?: Save;
+  covered: boolean;
+  onFailure: () => void;
+  onBack: () => void;
+};
+
+export function EditorScreen({ fileId, save, covered, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
@@ -20,8 +29,8 @@ export function EditorScreen({ fileId, save, covered, onBack }: { fileId: string
   );
 
   return (
-    <div className="screen">
-      <header className="bar">
+    <>
+      <header className="header">
         <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={onBack}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M15 6l-6 6 6 6" />
@@ -30,16 +39,22 @@ export function EditorScreen({ fileId, save, covered, onBack }: { fileId: string
         <h1>{file?.document.name}</h1>
         {file && save && (
           <span className="save-state" role="status">
-            {saveLabel(save, file.revision)}
+            {save.state === "failed" ? (
+              <button type="button" className="save-failed" onClick={onFailure}>
+                {saveLabel(save, file.revision)}
+              </button>
+            ) : (
+              saveLabel(save, file.revision)
+            )}
           </span>
         )}
       </header>
-      <main className="editor">
+      <main className="editor" aria-label="キャンバス">
         {latest.status === "failed" && (
           <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
         )}
-        {file && <p>変更番号 {file.revision}</p>}
+        {file && <Canvas snapshot={file} />}
       </main>
-    </div>
+    </>
   );
 }

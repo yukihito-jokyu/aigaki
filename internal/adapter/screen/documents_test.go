@@ -46,9 +46,11 @@ func TestScreenReceivesDocumentsAndChangesAsJSON(t *testing.T) {
 		want  string
 	}{
 		{"List()", documents.List(), `[{"document":{"id":"a","name":"A"},"revision":0},{"document":{"id":"b","name":"B"},"revision":1}]`},
-		{"Get()", file, `{"document":{"id":"b","name":"B"},"revision":1}`},
+		{"Get()", file, `{"document":{"id":"b","name":"B","mode":"light","pages":[{"id":"page","mode":"","children":["shape"]}],` +
+			`"elements":{"shape":{"x":0,"y":0,"width":0,"height":0,"hidden":false,"children":null,"rectangle":{"cornerRadius":{"direct":0}}}},` +
+			`"components":{},"colors":{},"numbers":{}},"revision":1}`},
 		{"通知", change, `{"fileId":"b","revision":1,"sequence":1}`},
-		{"Saves()", documents.Saves(), `{"files":[{"document":{"id":"a","name":"A"},"revision":0,"saved":0,"state":"idle","alert":0},{"document":{"id":"b","name":"B"},"revision":1,"saved":0,"state":"idle","alert":0}],"sequence":1}`},
+		{"Saves()", documents.Saves(), `{"files":[{"document":{"id":"a","name":"A"},"revision":0,"saved":0,"state":"idle","alert":0,"reason":"","savedAt":0,"stoppedQuit":false},{"document":{"id":"b","name":"B"},"revision":1,"saved":0,"state":"idle","alert":0,"reason":"","savedAt":0,"stoppedQuit":false}],"sequence":1}`},
 	} {
 		if got, err := json.Marshal(c.value); err != nil || string(got) != c.want {
 			t.Errorf("%s = %s, %v, want %s", c.name, got, err, c.want)
@@ -88,5 +90,67 @@ func TestScreenUndoesOnlyWhatItShows(t *testing.T) {
 		if shown, err := documents.Get("a"); err != nil || shown.Document.Name != step.want {
 			t.Errorf("%d 番目の%sの後の名前 = %q, %v, want %q", i, step.name, shown.Document.Name, err, step.want)
 		}
+	}
+}
+
+func TestScreenReceivesEverythingItDraws(t *testing.T) {
+	accent := document.FromVariable[document.Color]("accent")
+	files := session.New(func(session.Change) {})
+	_, err := files.Open(document.Contents{
+		ID:       "file",
+		Settings: document.Settings{Name: "見本", Mode: document.Dark, PageOrder: []document.PageID{"p2", "p1"}},
+		Pages: map[document.PageID]document.Page{
+			"p1": {Mode: document.Light, Children: []document.ElementID{"group", "placed"}},
+			"p2": {},
+		},
+		Elements: map[document.ElementID]document.Element{
+			"group":  {Attributes: document.Attributes{X: 1, Y: -2, Width: 3, Height: 4, Hidden: true, Content: document.Group{}}, Children: []document.ElementID{"shape", "photo"}},
+			"shape":  {Attributes: document.Attributes{Content: document.Rectangle{Fill: &accent, CornerRadius: document.FromVariable[float64]("radius")}}},
+			"photo":  {Attributes: document.Attributes{Content: document.Image{Asset: "asset"}}},
+			"placed": {Attributes: document.Attributes{Content: document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"label": "保存"}}}},
+			"root":   {Attributes: document.Attributes{Content: document.Frame{Mode: document.Dark, Fill: &accent}}, Children: []document.ElementID{"label"}},
+			"label":  {Attributes: document.Attributes{Content: document.Text{Text: "文字", Role: "label", Color: document.Direct(document.Color{R: 1, G: 2, B: 3, A: 4}), FontSize: document.Direct(16.0)}}},
+		},
+		Components: map[document.ComponentID]document.Component{"button": {
+			Axes:     []document.Axis{{Name: "状態", Options: []string{"通常"}}},
+			Variants: []document.Variant{{Choice: []string{"通常"}, Root: "root"}},
+		}},
+		Colors:  map[document.VariableID]document.Variable[document.Color]{"accent": {Light: document.Color{R: 5}, Dark: document.Color{A: 6}}},
+		Numbers: map[document.VariableID]document.Variable[float64]{"radius": {Light: 7, Dark: 8}},
+		Assets:  map[document.AssetID]document.Asset{"asset": {Type: document.PNG, Width: 1, Height: 1}},
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := screen.NewDocuments(files, nil).Get("file")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const plain = `"x":0,"y":0,"width":0,"height":0,"hidden":false,"children":null,`
+	elements := map[document.ElementID]string{
+		"group":  `{"x":1,"y":-2,"width":3,"height":4,"hidden":true,"children":["shape","photo"]}`,
+		"shape":  `{` + plain + `"rectangle":{"fill":{"variable":"accent"},"cornerRadius":{"variable":"radius"}}}`,
+		"photo":  `{` + plain + `"image":{}}`,
+		"placed": `{` + plain + `"instance":{"component":"button","choice":["通常"],"texts":{"label":"保存"}}}`,
+		"root":   `{"x":0,"y":0,"width":0,"height":0,"hidden":false,"children":["label"],"frame":{"mode":"dark","fill":{"variable":"accent"}}}`,
+		"label":  `{` + plain + `"text":{"text":"文字","role":"label","color":{"direct":{"r":1,"g":2,"b":3,"a":4}},"fontSize":{"direct":16}}}`,
+	}
+	if len(file.Document.Elements) != len(elements) {
+		t.Errorf("要素は %d 個、want %d", len(file.Document.Elements), len(elements))
+	}
+	for id, want := range elements {
+		if got, err := json.Marshal(file.Document.Elements[id]); err != nil || string(got) != want {
+			t.Errorf("要素 %s = %s, %v, want %s", id, got, err, want)
+		}
+	}
+	file.Document.Elements = nil
+	const want = `{"document":{"id":"file","name":"見本","mode":"dark",` +
+		`"pages":[{"id":"p2","mode":"","children":null},{"id":"p1","mode":"light","children":["group","placed"]}],"elements":null,` +
+		`"components":{"button":[{"choice":["通常"],"root":"root"}]},` +
+		`"colors":{"accent":{"light":{"r":5,"g":0,"b":0,"a":0},"dark":{"r":0,"g":0,"b":0,"a":6}}},` +
+		`"numbers":{"radius":{"light":7,"dark":8}}},"revision":0}`
+	if got, err := json.Marshal(file); err != nil || string(got) != want {
+		t.Errorf("Get() = %s, %v, want %s", got, err, want)
 	}
 }

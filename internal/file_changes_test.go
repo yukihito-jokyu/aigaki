@@ -43,13 +43,6 @@ type change struct {
 }
 
 func TestFilesAreChangedOnlyInDesignfile(t *testing.T) {
-	// go test は、テストが開いたファイルとフォルダだけをキャッシュの判定に使い、go list が読むものは見ない。
-	// パッケージのフォルダは findChanges も開くが、増えたパッケージはここで開かないと見つからない。
-	for _, dir := range []string{".", "../cmd"} {
-		if err := filepath.WalkDir(dir, func(_ string, _ fs.DirEntry, err error) error { return err }); err != nil {
-			t.Fatal(err)
-		}
-	}
 	inside, outside := 0, 0
 	for _, c := range findChanges(t, "..") {
 		if c.pkg == designfile {
@@ -165,35 +158,8 @@ func findChanges(t *testing.T, dir string) []change {
 	t.Helper()
 	var found []change
 	for _, build := range builds {
-		var own []listed
-		outside := map[string]bool{}
-		for _, p := range list(t, dir, slices.Concat(build.flags, []string{"-deps", "./cmd/...", "./internal/..."})) {
-			if strings.HasPrefix(p.ImportPath+"/", "aigaki/") {
-				own = append(own, p)
-				if _, err := os.ReadDir(p.Dir); err != nil {
-					t.Fatal(err)
-				}
-				for _, imported := range p.Imports {
-					if imported != "C" && !strings.HasPrefix(imported+"/", "aigaki/") {
-						outside[imported] = true
-					}
-				}
-			}
-		}
-		exports := map[string]string{}
-		args := slices.Concat(build.flags, []string{"-export"})
-		for pkg := range outside {
-			args = append(args, pkg)
-		}
-		for _, p := range list(t, dir, args) {
-			exports[p.ImportPath] = p.Export
-		}
-		positions := token.NewFileSet()
-		imports := checked{importer.ForCompiler(positions, "gc", func(path string) (io.ReadCloser, error) {
-			return os.Open(exports[path])
-		}), map[string]*types.Package{}}
-		for _, p := range own {
-			for _, c := range imports.check(t, positions, p) {
+		for _, p := range load(t, dir, build.flags) {
+			for _, c := range p.changes() {
 				if !slices.Contains(found, c) {
 					found = append(found, c)
 				}
@@ -201,6 +167,60 @@ func findChanges(t *testing.T, dir string) []change {
 		}
 	}
 	return found
+}
+
+type source struct {
+	pkg       string
+	files     []*ast.File
+	info      *types.Info
+	positions *token.FileSet
+}
+
+func (s source) at(n ast.Node) string {
+	return s.positions.Position(n.Pos()).String()
+}
+
+func load(t *testing.T, dir string, flags []string) []source {
+	t.Helper()
+	// go test は、テストが開いたファイルとフォルダだけをキャッシュの判定に使い、go list が読むものは見ない。
+	// パッケージのフォルダは下でも開くが、増えたパッケージはここで開かないと見つからない。
+	for _, folder := range []string{"internal", "cmd"} {
+		if err := filepath.WalkDir(filepath.Join(dir, folder), func(_ string, _ fs.DirEntry, err error) error { return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var own []listed
+	outside := map[string]bool{}
+	for _, p := range list(t, dir, slices.Concat(flags, []string{"-deps", "./cmd/...", "./internal/..."})) {
+		if strings.HasPrefix(p.ImportPath+"/", "aigaki/") {
+			own = append(own, p)
+			if _, err := os.ReadDir(p.Dir); err != nil {
+				t.Fatal(err)
+			}
+			for _, imported := range p.Imports {
+				if imported != "C" && !strings.HasPrefix(imported+"/", "aigaki/") {
+					outside[imported] = true
+				}
+			}
+		}
+	}
+	exports := map[string]string{}
+	args := slices.Concat(flags, []string{"-export"})
+	for pkg := range outside {
+		args = append(args, pkg)
+	}
+	for _, p := range list(t, dir, args) {
+		exports[p.ImportPath] = p.Export
+	}
+	positions := token.NewFileSet()
+	imports := checked{importer.ForCompiler(positions, "gc", func(path string) (io.ReadCloser, error) {
+		return os.Open(exports[path])
+	}), map[string]*types.Package{}}
+	var sources []source
+	for _, p := range own {
+		sources = append(sources, imports.check(t, positions, p))
+	}
+	return sources
 }
 
 type checked struct {
@@ -215,7 +235,7 @@ func (c checked) Import(path string) (*types.Package, error) {
 	return c.outside.Import(path)
 }
 
-func (c checked) check(t *testing.T, positions *token.FileSet, p listed) []change {
+func (c checked) check(t *testing.T, positions *token.FileSet, p listed) source {
 	t.Helper()
 	var files []*ast.File
 	for _, name := range slices.Concat(p.GoFiles, p.CgoFiles) {
@@ -225,14 +245,18 @@ func (c checked) check(t *testing.T, positions *token.FileSet, p listed) []chang
 		}
 		files = append(files, file)
 	}
-	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}
+	info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}
 	config := types.Config{Importer: c, FakeImportC: true}
 	pkg, err := config.Check(p.ImportPath, positions, files, info)
 	if err != nil {
 		t.Fatalf("%s の型を調べられない: %v", p.ImportPath, err)
 	}
 	c.own[p.ImportPath] = pkg
+	return source{p.ImportPath, files, info, positions}
+}
 
+func (s source) changes() []change {
+	info := s.info
 	var found []change
 	harmless := map[*ast.Ident]bool{}
 	report := func(id *ast.Ident, from string) {
@@ -240,10 +264,10 @@ func (c checked) check(t *testing.T, positions *token.FileSet, p listed) []chang
 		plain := strings.ToLower(strings.ReplaceAll(id.Name, "_", ""))
 		_, opens := flagArgument[name]
 		if slices.Contains(changers, from) && (slices.Contains(changing, plain) || opens && !harmless[id]) {
-			found = append(found, change{p.ImportPath, positions.Position(id.Pos()).String(), name})
+			found = append(found, change{s.pkg, s.at(id), name})
 		}
 	}
-	for _, file := range files {
+	for _, file := range s.files {
 		ast.Inspect(file, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.CallExpr:
