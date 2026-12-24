@@ -370,9 +370,17 @@ button {
 }
 
 .sidebar.pages {
-  padding-top: 16px;
+  padding-top: 0;
   contain: size;
   overflow-y: auto;
+  scroll-padding-top: 48px;
+}
+
+.pages .project {
+  position: sticky;
+  top: 0;
+  padding-top: 16px;
+  background: var(--surface);
 }
 
 .editor {
