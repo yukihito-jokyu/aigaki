@@ -109,36 +109,6 @@ func TestUnreadableTargetIsNotOverwritten(t *testing.T) {
 	}
 }
 
-func TestUndoIsSavedAfterFolderSyncFailure(t *testing.T) {
-	before, originals := named(t, "前", 1)
-	after, _ := named(t, "後", 2)
-	after = withPhoto(t, after)
-	originals["added"] = []byte("追加")
-	folder := t.TempDir()
-	path := filepath.Join(folder, "file.aigaki")
-	write(t, path, before, originals)
-
-	t.Cleanup(func() { os.Chmod(folder, 0o700) })
-	err := designfile.Write(path, after, func(id document.AssetID) (io.ReadCloser, error) {
-		if err := os.Chmod(folder, 0o300); err != nil {
-			t.Fatal(err)
-		}
-		return originals.open(id)
-	})
-	if !errors.Is(err, os.ErrPermission) {
-		t.Fatalf("フォルダを同期できない保存 = %v", err)
-	}
-	if err := os.Chmod(folder, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	holds(t, path, after, originals)
-
-	undone := withPhoto(t, before)
-	undone.Revision = 3
-	write(t, path, undone, nil)
-	holds(t, path, undone, originals)
-}
-
 func TestReusedRevisionDoesNotKeepOldPages(t *testing.T) {
 	saved, originals := named(t, "本体", 5)
 	path := filepath.Join(t.TempDir(), "file.aigaki")

@@ -279,7 +279,14 @@ func TestHistoryLastsUntilTheFileIsClosed(t *testing.T) {
 	}
 }
 
+func explainReusedRevision(t *testing.T) {
+	if t.Failed() {
+		t.Log("直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。close は、出した番号の次を unissued に残す。open は、ファイルに書かれた番号と unissued の大きいほうから始める。残さないと、閉じる前の番号が別の中身を指し、古い変更が新しい編集を消す。")
+	}
+}
+
 func TestChangesMadeBeforeClosingAreRefusedAfterReopening(t *testing.T) {
+	defer explainReusedRevision(t)
 	other := contents("a")
 	other.Elements["shape"] = document.Element{Attributes: named("差し替えた内容")}
 	tests := map[string]struct {
@@ -311,6 +318,36 @@ func TestChangesMadeBeforeClosingAreRefusedAfterReopening(t *testing.T) {
 					t.Errorf("開き直した後の内容 = %q", name(got))
 				}
 				seen = append(seen, opened, edited)
+			}
+		})
+	}
+}
+
+func TestChangesMadeBeforeLeavingUnsavedAreRefusedAfterReopening(t *testing.T) {
+	defer explainReusedRevision(t)
+	for title, leave := range map[string]func(*session.Session) error{
+		"保存せずに終了": func(s *session.Session) error {
+			_, _, err := s.StartSave("a", true)
+			s.FinishSave("a", true, errors.ErrUnsupported)
+			s.Discard([]document.FileID{"a"})
+			return err
+		},
+		"別名で保存": func(s *session.Session) error {
+			_, err := s.Switch("a", 1, contents("b"))
+			return err
+		},
+	} {
+		t.Run(title, func(t *testing.T) {
+			s := start(t, "a")
+			must(t)(s.Apply("a", 0, rename("保存していない編集")))
+			if err := leave(s.Session); err != nil {
+				t.Fatal(err)
+			}
+			must(t)(s.Open(contents("a"), 0))
+			for old := range 2 {
+				if _, err := s.Apply("a", old, rename("古い変更")); !errors.Is(err, session.ErrRevisionConflict) {
+					t.Errorf("開き直す前の番号 %d の変更 = %v", old, err)
+				}
 			}
 		})
 	}
@@ -632,7 +669,7 @@ func TestFailedSaveWaitsForAChangeOrARequest(t *testing.T) {
 func TestSwitchingFilesIsNotified(t *testing.T) {
 	s := start(t, "a")
 	must(t)(s.Apply("a", 0, rename("1")))
-	must(t)(s.Switch("a", 1, contents("b"), 0))
+	must(t)(s.Switch("a", 1, contents("b")))
 	if want := (session.Change{FileID: "b", Sequence: 2}); len(s.changes) != 2 || s.changes[1] != want {
 		t.Errorf("通知 = %+v, want 最後が %+v", s.changes, want)
 	}

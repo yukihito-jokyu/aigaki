@@ -190,6 +190,10 @@ func TestEditDuringSaveAsMovesToTheCopy(t *testing.T) {
 	if len(copied.Document.Contents().Elements) != 1 {
 		t.Error("別名保存の途中の編集が、編集中のファイルから消えた")
 	}
+	if files, _ := a.session.Saves(); len(files) != 1 || saved(files[0]) {
+		t.Errorf("書いた後の編集があるのに、保存済みになった: %+v", files)
+	}
+	check(t, a.Save(copied.Document.ID()))
 	holds(t, a.body(copied.Document.ID()), copied.Document.Contents())
 	if files := a.list(t).Files; len(files) != 2 {
 		t.Errorf("別名保存の後の一覧 = %+v", files)
@@ -237,6 +241,7 @@ func TestImportReadsOneVersion(t *testing.T) {
 
 func withOtherPhoto(t *testing.T, path string) []byte {
 	t.Helper()
+	photo := picture("photo")
 	other := bytes.ToLower(photo)
 	sum := func(b []byte) []byte { return binary.LittleEndian.AppendUint32(nil, crc32.ChecksumIEEE(b)) }
 	changed := bytes.ReplaceAll(bytes.ReplaceAll(bytesOf(t, path), photo, other), sum(photo), sum(other))
