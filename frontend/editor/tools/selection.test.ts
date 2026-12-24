@@ -99,7 +99,7 @@ test("枠の大きさは、位置に小数があっても、文書の値と同�
       const height = lengths.at(-1 - i)!;
       for (const id of sized) Object.assign(document.elements![id]!, { x: place, y: place, width, height });
       const texts = (rects: { id: string; width: number; height: number }[]) => rects.map((rect) => `${rect.id} ${rect.width} × ${rect.height}`);
-      const label = texts(outlines(document, ...sized));
+      const label = texts(outlines(document, ...sized, "none"));
       const fields = texts(chosenOf(document, document.pages![0], pieces(document), sized));
       const typed = sized.map((id) => `${id} ${width} × ${height}`);
       assert.deepEqual(
