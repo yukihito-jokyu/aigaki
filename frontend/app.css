@@ -285,8 +285,6 @@ button {
 
 .level {
   position: relative;
-  font-size: 12.8px;
-  line-height: 16.64px;
 }
 
 .level .menu {
@@ -294,6 +292,8 @@ button {
   right: auto;
   left: 0;
   width: 144px;
+  font-size: 12.8px;
+  line-height: 16.64px;
 }
 
 .notice {
