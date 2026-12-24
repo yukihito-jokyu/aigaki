@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { drawnFrame, frameAt, framesOf, nextName, SIZES } from "./frames.ts";
+import { drawnFrame, fillOf, frameAt, framesOf, nextName, SIZES, toolOf } from "./frames.ts";
 
 const element = (name: string, x: number, y: number, more: Partial<Element> = { frame: { mode: "" } }): Element => ({
   name,
@@ -59,6 +59,27 @@ test("押した所で一番手前にある、見えているフレームを選�
   assert.deepEqual([at(10, 10), at(60, 60), at(149, 149)], ["back", "front", "front"]);
   assert.deepEqual([at(0, 0), at(150, 60), at(-1, 10), at(120, 10)], ["back", undefined, undefined, undefined]);
   assert.deepEqual(framesOf(document, shown).map(({ id }) => id), ["back", "front"]);
+});
+
+test("ツールを選んでいなければ、要素がないページではフレーム、あれば選択のツールになる", () => {
+  const [, empty] = page({});
+  const [, placed] = page({ a: element("画面1", 0, 0) });
+
+  assert.deepEqual([toolOf(undefined, empty), toolOf(undefined, placed), toolOf(undefined)], ["frame", "select", "select"]);
+  assert.deepEqual([toolOf("select", empty), toolOf("frame", placed)], ["select", "frame"]);
+});
+
+test("背景の欄には、変数とモードを当てはめた、いまの色を出す", () => {
+  const color = (r: number) => ({ r, g: 0, b: 0, a: 255 });
+  const [document, shown] = page({
+    direct: element("直接", 0, 0, { frame: { mode: "", fill: { direct: color(1) } } }),
+    light: element("変数", 0, 0, { frame: { mode: "", fill: { variable: "accent" } } }),
+    dark: element("変数のダーク", 0, 0, { frame: { mode: "dark", fill: { variable: "accent" } } }),
+    none: element("背景なし", 0, 0),
+  });
+  document.colors = { accent: { light: color(2), dark: color(3) } };
+
+  assert.deepEqual(["direct", "light", "dark", "none"].map((id) => fillOf(document, shown, id)), [color(1), color(2), color(3), undefined]);
 });
 
 test("フレームの名前は、ページの中で空いている最も小さい番号にする", () => {

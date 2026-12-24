@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { FailureDialog } from "../files/Dialogs.tsx";
-import { type Rect, resolve } from "../render/scene.ts";
+import type { Rect } from "../render/scene.ts";
 import { undoTarget } from "../sync/commands.ts";
 import { changeFrame, createFrame, oneFile, onCommand, redo, undo } from "../sync/documents.ts";
 import { editing } from "../sync/editing.ts";
@@ -9,7 +9,7 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel, type FrameChange } from "./panels/DesignPanel.tsx";
-import { framesOf, isEmpty, nextName, type Tool } from "./tools/frames.ts";
+import { fillOf, framesOf, nextName, type Tool, toolOf } from "./tools/frames.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
@@ -32,9 +32,8 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   const [refused, setRefused] = useState(false);
 
   const page = file?.document.pages?.[0];
-  const tool = chosen ?? (page && isEmpty(page) ? "frame" : "select");
+  const tool = toolOf(chosen, page);
   const frame = file && page && framesOf(file.document, page).find(({ id }) => id === selected);
-  const [drawn] = frame ? resolve(file.document, { ...page, children: [frame.id] }) : [];
 
   const change = (send: (revision: number) => Promise<number>) =>
     edits.edit(send).catch((error) => {
@@ -95,7 +94,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
           )}
           {file && <Canvas snapshot={file} tool={tool} selected={selected} onPlace={place} onSelect={setSelected} />}
         </main>
-        <DesignPanel frame={frame} fill={drawn?.type === "frame" ? drawn.fill : undefined} onChange={changeSelected} />
+        <DesignPanel frame={frame} fill={frame && fillOf(file.document, page, frame.id)} onChange={changeSelected} />
       </div>
       {refused && (
         <FailureDialog title="変更できませんでした" reason="もう一度試してください。" onClose={() => setRefused(false)} />

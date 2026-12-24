@@ -1,5 +1,5 @@
-import type { Contents, Element, Page } from "../../render/document.ts";
-import type { Rect } from "../../render/scene.ts";
+import type { Color, Contents, Element, Page } from "../../render/document.ts";
+import { type Rect, resolve } from "../../render/scene.ts";
 
 export type Tool = "select" | "frame";
 type Point = { x: number; y: number };
@@ -17,6 +17,14 @@ export const isEmpty = (page: Page) => !page.children?.length;
 
 export const framesOf = (document: Contents, page: Page): (Element & { id: string })[] =>
   (page.children ?? []).map((id) => ({ id, ...document.elements![id]! })).filter(({ frame, hidden }) => frame && !hidden);
+
+export const toolOf = (chosen: Tool | undefined, page?: Page): Tool =>
+  chosen ?? (page && isEmpty(page) ? "frame" : "select");
+
+export function fillOf(document: Contents, page: Page, id: string): Color | undefined {
+  const [shown] = resolve(document, { ...page, children: [id] });
+  return shown?.type === "frame" ? shown.fill : undefined;
+}
 
 export function frameAt(document: Contents, page: Page, { x, y }: Point): string | undefined {
   return framesOf(document, page)
