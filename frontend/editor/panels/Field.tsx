@@ -1,13 +1,13 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Color } from "../../render/document.ts";
 import type { Editing } from "../../sync/editing.ts";
+import { ColorPicker } from "./ColorPicker.tsx";
+import { readHex } from "./color.ts";
 import { hexOf, withHex } from "./values.ts";
 
-const SETTLED = 300;
-
-function useDraft(edits: Editing, wait?: number) {
+function useDraft(edits: Editing) {
   const [text, setText] = useState<string>();
-  const [{ hold, confirm }] = useState(() => edits.draft(wait));
+  const [{ hold, confirm }] = useState(() => edits.draft());
   useEffect(() => confirm, [confirm]);
   const change = (next: string, save: () => Promise<void> | undefined) => {
     setText(next);
@@ -48,20 +48,44 @@ export function Field<T extends string | number>({ label, value, edits, read, on
 type ColorFieldProps = { label: string; value?: Color; edits: Editing; onSave: (value: Color) => Promise<void> };
 
 export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
-  const { text, change, confirm } = useDraft(edits, SETTLED);
+  const { text, change, confirm } = useDraft(edits);
+  const [open, setOpen] = useState(false);
+  const field = useRef<HTMLDivElement>(null);
   const shown = text ?? (value && hexOf(value));
-  const pick = (hex: string) => change(hex, () => onSave(withHex(hex, value)));
+  const save = (hex: string) => onSave(withHex(hex, value));
+  const close = () => {
+    confirm();
+    setOpen(false);
+  };
   return (
-    <Labeled label={label}>
-      <span className="color">
-        <span className="swatch" style={{ background: shown }} />
-        {shown?.toUpperCase() ?? "なし"}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-      </span>
-      <input type="color" value={shown ?? "#ffffff"} onChange={(event) => pick(event.target.value)} onBlur={confirm} />
-    </Labeled>
+    <div className="color-field" ref={field}>
+      <button type="button" className="field" aria-haspopup="dialog" aria-expanded={open} onClick={open ? close : () => setOpen(true)}>
+        <span>{label}</span>
+        <span className="color">
+          <span className="swatch" style={{ background: shown }} />
+          {shown?.toUpperCase() ?? "なし"}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </span>
+      </button>
+      {open && (
+        <ColorPicker
+          hex={shown}
+          field={field}
+          onPick={(hex, onSent) =>
+            change(hex, () => {
+              onSent();
+              return save(hex);
+            })
+          }
+          onConfirm={confirm}
+          onClose={close}
+        >
+          <Field label="色" value={shown?.toUpperCase() ?? ""} edits={edits} read={readHex} onSave={save} />
+        </ColorPicker>
+      )}
+    </div>
   );
 }
 
