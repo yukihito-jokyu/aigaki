@@ -21,6 +21,7 @@ type breakage struct {
 
 const (
 	operations = "internal/domain/document/operations.go"
+	layering   = "internal/domain/document/layers.go"
 	apply      = "internal/domain/document/apply.go"
 	check      = "internal/domain/document/check.go"
 	patch      = "internal/domain/document/patch.go"
@@ -81,6 +82,11 @@ var breakages = []breakage{
 	{"祖先がロック中なら変更できない", operations, "id = d.places[id].element {", "id = \"\" {", "TestLockedElementsCannotBeEdited"},
 	{"ロック中の子孫があれば削除できない", operations, "		if d.elements[id].Locked {\n			return ErrLocked\n		}\n	}\n	if err := d.remove", "		_ = id\n	}\n	if err := d.remove", "TestLockedElementsCannotBeEdited"},
 	{"移動は指定した順番に入る", operations, "slices.Insert(*siblings, index, id)", "slices.Insert(*siblings, 0, id)", "TestMoveReordersFromBackToFront"},
+	{"親を移っても、横の位置が変わらない", layering, "rebased(row.X, from[i].x, to.x)", "row.X", "TestMovingToAnotherParentKeepsThePosition"},
+	{"親を移っても、縦の位置が変わらない", layering, "rebased(row.Y, from[i].y, to.y)", "row.Y", "TestMovingToAnotherParentKeepsThePosition"},
+	{"位置は、離れた祖先まで足して求める", layering, "d.elements[id] != nil; id = d.places[id].element {", "id == parent.element && d.elements[id] != nil; id = d.places[id].element {", "TestMovingToAnotherParentKeepsThePosition"},
+	{"同じ親の中で動かした要素の位置を、計算し直さない", layering, "	if from == to {\n		return value\n	}\n", "", "TestMovingToAnotherParentKeepsThePosition"},
+	{"まとめて移した要素は、渡した順に並ぶ", layering, "d.insert(parent, index+i, id)", "d.insert(parent, index+i*0, id)", "TestMovingToAnotherParentKeepsThePosition"},
 	{"複製の中の遷移は、複製の中を指す", operations, "link.Frame = frame\n", "_ = frame\n", "TestDuplicateRenewsIDsAndRetargetsInnerLinks"},
 	{"複製は、右へずらす量だけずれる", operations, "d.elements[as].X += op.DX", "_ = op.DX", "TestElementsDuplicatedTogetherPointToEachOther"},
 	{"複製は、下へずらす量だけずれる", operations, "d.elements[as].Y += op.DY", "_ = op.DY", "TestElementsDuplicatedTogetherPointToEachOther"},
