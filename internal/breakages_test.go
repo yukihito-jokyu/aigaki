@@ -50,6 +50,7 @@ const (
 	fileList   = "frontend/files/library.ts"
 	switching  = "frontend/files/switching.ts"
 	webgl      = "frontend/render/webgl.ts"
+	canvas     = "frontend/editor/canvas/Canvas.tsx"
 	stage      = "frontend/editor/canvas/stage.ts"
 	view       = "frontend/editor/canvas/view.ts"
 	viewer     = "frontend/editor/canvas/viewer.ts"
@@ -439,18 +440,22 @@ func syncFolder(path string) error {
 	{"範囲に触れただけの要素を選ばない", selecting, "!encloses(area, seen)", "overlap(area, seen).width <= 0 || overlap(area, seen).height <= 0", "範囲で選ぶのは、見えている部分がすべて入った要素にする。フレームが入ったら、中の要素は選ばない"},
 	{"切り取られて見えない部分を、範囲の判定に数えない", selecting, "filter(({ seen }) => !encloses(area, seen))", "filter(({ node }) => !encloses(area, node))", "範囲で選ぶのは、見えている部分がすべて入った要素にする。フレームが入ったら、中の要素は選ばない"},
 	{"フレームを範囲で選んだら、中の要素を選ばない", selecting, "return outermost(pieces, visible.map(({ node }) => node.id).filter((id) => !outside.has(id)));", "return visible.map(({ node }) => node.id).filter((id) => !outside.has(id));", "範囲で選ぶのは、見えている部分がすべて入った要素にする。フレームが入ったら、中の要素は選ばない"},
+	{"範囲に入った要素を、要素ごとに全要素から探さない", selecting, "(id) => !outside.has(id)", "(id) => !visible.some(({ node, seen }) => node.id === id && !encloses(area, seen))", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"見えない要素を、範囲で選ばない", selecting, "filter(({ seen }) => seen.width > 0 && seen.height > 0)", "filter(() => true)", "見えない要素は、範囲で選ばない"},
 	{"部品の一部だけが範囲に入っても、選ばない", selecting, "(id) => !outside.has(id)", "(id) => outside.size >= 0", "置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする"},
 	{"部品の枠は、中のすべての要素を囲む", selecting, "around([boxes.get(node.id) ?? node, node])!", "boxes.get(node.id) ?? around([node])!", "置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする"},
+	{"選んだ要素の枠を、要素ごとに全要素から探さない", selecting, "const box = boxes.get(id);", "const box = around(pieces.filter(({ node }) => node.id === id).map(({ node }) => node));", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"枠の幅に、計算の誤差を出さない", scene, "rect.x - x + rect.width", "rect.x + rect.width - x", "枠の大きさは、位置に小数があっても、文書の値と同じになる"},
 	{"枠の高さに、計算の誤差を出さない", scene, "rect.y - y + rect.height", "rect.y + rect.height - y", "枠の大きさは、位置に小数があっても、文書の値と同じになる"},
 	{"共通部品の大きさは変えられない", selecting, "=> !instance", "=> !instance || true", "置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする"},
 	{"祖先も選んでいる要素を、対象から除く", selecting, " && !within.some((id) => wanted.has(id))", "", "祖先も選んでいる要素は、祖先だけを対象にする。グループを挟んでも同じにする"},
+	{"動かす対象を、選んだ識別子の一覧から要素ごとに探さない", selecting, "wanted.has(node.id) &&", "ids.includes(node.id) &&", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"選べなくなった要素の設定を出さない", selecting, "const node = nodes.get(id);", "const node = nodes.get(id) ?? (document.elements![id] && ({} as Node));", "文書から消えた要素と、選べなくなった要素は、選んでいないものとする"},
 	{"文書が届く前の複製も、続けて複製できる", selecting, "  ...selected.filter((id) => !document.elements?.[id]),\n", "", "複製と削除の対象には、まだ文書が届いていない複製も入れる。選べなくなった要素は入れない"},
 	{"選べなくなった要素を、複製と削除の対象にしない", selecting, "selected.filter((id) => !document.elements?.[id])", "selected.filter((id) => !pieces.some(({ node }) => node.id === id))", "複製と削除の対象には、まだ文書が届いていない複製も入れる。選べなくなった要素は入れない"},
 	{"変数を割り当てた塗りに、いまの色を出す", selecting, "\"fill\" in node ? node.fill : undefined", "(element.frame ?? element.rectangle)?.fill?.direct ?? undefined", "塗りの欄には、変数とモードを当てはめた、いまの色を出す"},
 	{"画面として扱うのは、ページの直下のフレームだけにする", selecting, " && placed.has(id)", "", "塗りの欄には、変数とモードを当てはめた、いまの色を出す"},
+	{"ページの直下かどうかを、選んだ要素ごとにページの一覧から探さない", selecting, "placed.has(id)", "!!page?.children?.includes(id)", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"一覧を作れない文書でも、画面を止めない", selecting, "  } catch {\n    return [];\n  }", "  } catch (error) {\n    throw error;\n  }", "描く一覧を作れない文書では、何も選べない"},
 	{"選んだ要素の 1 つを押して離すと、それだけを選ぶ", gestures, "clicked: shift ? added : [pressed]", "clicked: added", "押して離すと、押した要素だけを選ぶ。何もない所では、選択を外す"},
 	{"Shift を押しながら押すと、選択に足す", gestures, "[...(shift ? selected : []), pressed]", "[pressed]", "Shift を押しながら押すか囲むと、いまの選択に足す"},
@@ -475,6 +480,7 @@ func syncFolder(path string) error {
 	{"幅が 0 の要素を、左へも右へも広げられる", gestures, "width === 0 ? dx < 0 : corner.includes(\"w\")", "corner.includes(\"w\")", "大きさが 0 の要素は、どの側から押しても、引いた向きへ広げられる"},
 	{"高さが 0 の要素を、上へも下へも広げられる", gestures, "height === 0 ? dy < 0 : corner.includes(\"n\")", "corner.includes(\"n\")", "大きさが 0 の要素は、どの側から押しても、引いた向きへ広げられる"},
 	{"隣の要素のハンドルが届いても、押した要素を動かす", gestures, ".filter(({ dx, dy }) => dx < reachX && dy < reachY)", ".filter(({ id, dx, dy }) => (under.has(id) ? dx < reachX && dy < reachY : Math.max(dx, dy) < HANDLE_REACH))", "小さい要素を並べて選んでも、内側を押すとまとめて動き、間を押すと近いほうの大きさが変わる"},
+	{"ハンドルの位置を、選んだ要素ごとに全要素から探さない", gestures, ".flatMap(({ id, x, y, width, height }) =>\n", ".map(({ id }) => pieces.filter(({ node }) => node.id === id)[0]!.node)\n    .flatMap(({ id, x, y, width, height }) =>\n", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"中の要素に覆われた小さいフレームの大きさを、内側から変えない", gestures, "({ id }) => under.has(id)", "({ id }) => id === elementAt(pieces, at)", "小さい要素を並べて選んでも、内側を押すとまとめて動き、間を押すと近いほうの大きさが変わる"},
 	{"選んでいない小さい要素を押したら、近くの要素の大きさを変えない", gestures, ", ...touched.slice(-1)]", "]", "選んでいない小さい要素を押すと、近くの選んだ要素のハンドルが届いても、押した要素を選んで動かす"},
 	{"選べなくなった要素を、移動の対象にしない", gestures, "targetsOf(document, pieces, press.ids)", "press.ids", "動かすときも、選べなくなった要素と、祖先も選んでいる要素は送らない"},
@@ -483,6 +489,9 @@ func syncFolder(path string) error {
 	{"フレームのツールでは、要素の上から始めても置く", gestures, "  if (tool === \"frame\") return { ...start, kind: \"place\" };\n", "  if (tool === \"frame\" && !elementAt(pieces, at)) return { ...start, kind: \"place\" };\n", "フレームのツールでは、要素の上から始めても、離した所までのフレームを置く"},
 	{"ドラッグの途中で大きさの対象が消えても、止まらない", gestures, "press.kind === \"resize\" && element(press.id)", "press.kind === \"resize\"", "ドラッグの途中で対象がなくなったら、残った要素だけを動かす"},
 	{"もうない要素に、仮の位置を当てない", gestures, "Object.entries(rects).filter(([id]) => document.elements?.[id])", "Object.entries(rects)", "仮の位置と大きさは、描く文書だけに当て、元の文書を変えない"},
+	{"仮の位置を当てる要素を、動かす要素ごとに文書の一覧から探さない", gestures, "filter(([id]) => document.elements?.[id])", "filter(([id]) => Object.keys(document.elements ?? {}).includes(id))", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
+	{"カーソルの処理に新しい関数を足したら、読む回数の見本にも入れる", gestures, "export const areaOf", "export const boxOf = (pieces: Piece[], id: string) => pieces.find(({ node }) => node.id === id)?.node;\n\nexport const areaOf", "frontend/editor/tools の関数は、すべて読む回数の見本に入れる"},
+	{"キャンバスの部品の中で、選んだ要素ごとに枠を探さない", canvas, "const outlines = useMemo(() => outlinesOf(document, shown, selected, tool === \"select\"), [document, shown, selected, tool]);", "const outlines = selected.flatMap((id) => {\n    const box = boxOf(shown, id);\n    return box ? [{ ...box, id, handles: tool === \"select\" && resizable(document.elements![id]!) }] : [];\n  });", "Canvas.tsx は、要素の一覧を自分で回さない"},
 	{"全角の数字を読む", values, "text.normalize(\"NFKC\")", "text", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
 	{"負の大きさを受け付けない", values, "length !== undefined && length >= 0", "length !== undefined", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
 	{"大きさを空にしても、0 にしない", values, "/^-?\\d+(\\.\\d+)?$/.test(plain) && ", "", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
