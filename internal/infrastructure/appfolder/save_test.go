@@ -350,7 +350,7 @@ func TestFailedSaveKeepsTheBodyAndCanBeSavedAs(t *testing.T) {
 			}, nil},
 		{"本体が別のファイルになっている", false, func(path string) error {
 			other := design("OTHERAAAAAAAAAAAAAAAAAAAAA", "別のファイル")
-			delete(other.Assets, "photo")
+			clear(other.Assets)
 			other.Elements["photo"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}}
 			doc, err := document.New(other)
 			return errors.Join(err, os.Remove(path), designfile.Write(path, session.Snapshot{Document: doc}, nil))
@@ -360,7 +360,7 @@ func TestFailedSaveKeepsTheBodyAndCanBeSavedAs(t *testing.T) {
 			a := startSaving(t, t.TempDir())
 			contents := design(outsideID, "旅のしおり")
 			if !failure.photo {
-				delete(contents.Assets, "photo")
+				clear(contents.Assets)
 				contents.Elements["photo"] = document.Element{Attributes: document.Attributes{Name: "写真", Content: document.Group{}}}
 			}
 			source := t.TempDir() + "/持ち込み.aigaki"
@@ -468,7 +468,7 @@ func (i *interrupted) Save(version session.Snapshot, images workspace.Images) (w
 				return io.NopCloser(iotest.ErrReader(err)), nil
 			}
 		}
-		return io.NopCloser(bytes.NewReader(photo)), nil
+		return io.NopCloser(bytes.NewReader(picture(id))), nil
 	})
 }
 
