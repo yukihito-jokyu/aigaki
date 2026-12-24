@@ -23,7 +23,7 @@ type Client struct {
 }
 
 func (c Client) Call(request agent.Request) agent.Response {
-	if _, err := agent.Find(request.Operation); err != nil {
+	if _, _, err := agent.Find(request); err != nil {
 		return agent.NotExecuted(agent.InvalidOperation, err.Error())
 	}
 	connection, code, err := c.connect()

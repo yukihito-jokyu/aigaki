@@ -16,10 +16,10 @@ func Run(ctx context.Context, transport mcp.Transport, call func(agent.Request) 
 		tool := &mcp.Tool{
 			Name:        strings.ReplaceAll(operation.Name, ".", "_"),
 			Description: operation.Description,
-			InputSchema: json.RawMessage(`{"type":"object"}`),
+			InputSchema: operation.InputSchema(),
 		}
-		server.AddTool(tool, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			response := call(agent.Request{Operation: operation.Name})
+		server.AddTool(tool, func(_ context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			response := call(agent.Request{Operation: operation.Name, Input: request.Params.Arguments})
 			text, err := json.Marshal(response)
 			if err != nil {
 				return nil, err
