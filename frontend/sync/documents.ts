@@ -34,6 +34,8 @@ export const {
   KeepEditing: keepEditing,
   Undo: undo,
   Redo: redo,
+  CreateFrame: createFrame,
+  ChangeFrame: changeFrame,
   CreateProject: createProject,
   CreateFolder: createFolder,
   CreateFile: createFile,

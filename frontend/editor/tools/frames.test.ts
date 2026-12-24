@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Contents, Element } from "../../render/document.ts";
+import { drawnFrame, frameAt, framesOf, nextName, SIZES } from "./frames.ts";
+
+const element = (name: string, x: number, y: number, more: Partial<Element> = { frame: { mode: "" } }): Element => ({
+  name,
+  x,
+  y,
+  width: 100,
+  height: 100,
+  hidden: false,
+  children: null,
+  ...more,
+});
+
+const page = (elements: { [id: string]: Element }, children = Object.keys(elements)) => {
+  const shown = { id: "page", mode: "", children };
+  const document: Contents = { id: "a", name: "", mode: "light", pages: [shown], elements, components: {}, colors: {}, numbers: {} };
+  return [document, shown] as const;
+};
+
+const drag = (from: [number, number], to: [number, number], zoom = 1) =>
+  drawnFrame({ tool: "frame", from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] } }, zoom);
+
+test("どの向きにドラッグしても、角から角までのフレームになる", () => {
+  const corners: [number, number][] = [[10, 20], [310, 20], [310, 220], [10, 220]];
+  for (const [i, from] of corners.entries()) {
+    assert.deepEqual(drag(from, corners[(i + 2) % 4]), { x: 10, y: 20, width: 300, height: 200 }, `${from} から`);
+  }
+});
+
+test("置くフレームの位置と大きさは、整数になる", () => {
+  assert.deepEqual(drag([0.4, 1.6], [99.7, 50.2]), { x: 0, y: 2, width: 100, height: 48 });
+});
+
+test("画面の上で 4 ポイントに満たないドラッグは、フレームにしない", () => {
+  assert.equal(drag([0, 0], [0, 0]), undefined);
+  assert.equal(drag([0, 0], [3, 300]), undefined);
+  assert.equal(drag([0, 0], [300, 3]), undefined);
+  assert.deepEqual(drag([0, 0], [4, 4]), { x: 0, y: 0, width: 4, height: 4 });
+  assert.equal(drag([0, 0], [4, 4], 0.5), undefined);
+  assert.deepEqual(drag([0, 0], [2, 2], 2), { x: 0, y: 0, width: 2, height: 2 });
+});
+
+test("選択のツールでドラッグしても、フレームにならない", () => {
+  assert.equal(drawnFrame({ tool: "select", from: { x: 0, y: 0 }, to: { x: 100, y: 100 } }, 1), undefined);
+});
+
+test("押した所で一番手前にある、見えているフレームを選ぶ", () => {
+  const [document, shown] = page({
+    back: element("奥", 0, 0),
+    front: element("手前", 50, 50),
+    hidden: element("非表示", 0, 0, { hidden: true, frame: { mode: "" } }),
+    shape: element("図形", 0, 0, { rectangle: { cornerRadius: { direct: 0 } } }),
+  });
+  const at = (x: number, y: number) => frameAt(document, shown, { x, y });
+
+  assert.deepEqual([at(10, 10), at(60, 60), at(149, 149)], ["back", "front", "front"]);
+  assert.deepEqual([at(0, 0), at(150, 60), at(-1, 10), at(120, 10)], ["back", undefined, undefined, undefined]);
+  assert.deepEqual(framesOf(document, shown).map(({ id }) => id), ["back", "front"]);
+});
+
+test("フレームの名前は、ページの中で空いている最も小さい番号にする", () => {
+  assert.equal(nextName(...page({})), "画面1");
+  assert.equal(nextName(...page({ a: element("画面1", 0, 0), b: element("画面3", 0, 0) })), "画面2");
+  assert.equal(nextName(...page({ a: element("画面1", 0, 0), other: element("画面2", 0, 0) }, ["a"])), "画面2");
+});
+
+test("最初の画面は、スマホ、Webサイト、正方形の大きさから選べる", () => {
+  assert.deepEqual(SIZES, [
+    { name: "スマホ", width: 390, height: 844 },
+    { name: "Webサイト", width: 1440, height: 900 },
+    { name: "正方形", width: 800, height: 800 },
+  ]);
+});

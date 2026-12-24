@@ -22,6 +22,11 @@ export function zoomTo(view: View, zoom: number, at: { x: number; y: number }): 
   };
 }
 
+export const toDocument = (view: View, at: { x: number; y: number }) => ({
+  x: view.x + at.x / view.zoom,
+  y: view.y + at.y / view.zoom,
+});
+
 export function fit(content: Rect | undefined, size: Size): View {
   const { x, y, width, height } = content ?? { x: 0, y: 0, width: 0, height: 0 };
   const zoom = Math.min(

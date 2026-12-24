@@ -37,6 +37,6 @@ export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | 
     pan: (dx: number, dy: number) => change((view) => pan(view, dx, dy)),
     zoomBy: (factor: number, at: { x: number; y: number }) => change((view) => zoomTo(view, view.zoom * factor, at)),
     actualSize: () => change((view, size) => zoomTo(view, 1, { x: size.width / 2, y: size.height / 2 })),
-    fit: () => change((_, size) => fit(shown!.content, size)),
+    fit: (content = shown?.content) => change((_, size) => fit(content, size)),
   };
 }

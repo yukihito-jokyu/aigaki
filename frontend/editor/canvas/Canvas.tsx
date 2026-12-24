@@ -1,15 +1,31 @@
-import { useEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Snapshot } from "../../render/document.ts";
 import { loadEngine } from "../../render/load.ts";
+import type { Rect } from "../../render/scene.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
+import { FirstScreen } from "../tools/FirstScreen.tsx";
+import { Frames } from "../tools/Frames.tsx";
+import { drawnFrame, frameAt, isEmpty, type Press, type Tool } from "../tools/frames.ts";
 import { openStage, type Stage } from "./stage.ts";
+import { toDocument, type View } from "./view.ts";
 
-export function Canvas({ snapshot }: { snapshot: Snapshot }) {
+type CanvasProps = {
+  snapshot: Snapshot;
+  tool: Tool;
+  selected?: string;
+  onPlace: (frame: Rect) => Promise<void>;
+  onSelect: (id?: string) => void;
+};
+
+export function Canvas({ snapshot, tool, selected, onPlace, onSelect }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
-  const [zoom, setZoom] = useState<number>();
+  const [view, setView] = useState<View>();
+  const [press, setPress] = useState<Press>();
+  const [placing, setPlacing] = useState<Rect>();
 
   useEffect(() => {
     let opened: Stage | undefined;
@@ -17,7 +33,10 @@ export function Canvas({ snapshot }: { snapshot: Snapshot }) {
     loadEngine().then(
       (engine) => {
         if (closed) return;
-        opened = openStage(host.current!, engine, { onZoom: setZoom, onFailure: setFailed });
+        opened = openStage(host.current!, engine, {
+          onView: (view) => flushSync(() => setView(view)),
+          onFailure: setFailed,
+        });
         setStage(opened);
       },
       () => {
@@ -33,14 +52,64 @@ export function Canvas({ snapshot }: { snapshot: Snapshot }) {
 
   useEffect(() => stage?.show(snapshot), [stage, snapshot]);
 
+  useEffect(() => setPlacing(undefined), [snapshot]);
+
+  const { document } = snapshot;
+  const page = document.pages?.[0];
+  const dragged = press && view && drawnFrame(press, view.zoom);
+  const drawn = dragged ?? placing;
+  const place = (frame: Rect) => {
+    setPlacing(frame);
+    onPlace(frame).catch(() => setPlacing(undefined));
+  };
+
+  const pointed = (event: PointerEvent, view: View) => {
+    const { left, top } = host.current!.getBoundingClientRect();
+    return toDocument(view, { x: event.clientX - left, y: event.clientY - top });
+  };
+  const start = (event: PointerEvent) => {
+    if (!view || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
+    host.current!.setPointerCapture(event.pointerId);
+    const at = pointed(event, view);
+    setPress({ tool, from: at, to: at });
+  };
+  const move = (event: PointerEvent) => {
+    if (press && view) setPress({ ...press, to: pointed(event, view) });
+  };
+  const finish = () => {
+    if (!press || !page) return;
+    setPress(undefined);
+    if (press.tool === "select") onSelect(frameAt(document, page, press.to));
+    else if (dragged) place(dragged);
+  };
+
   return (
-    <div className="canvas" ref={host}>
+    <div
+      className="canvas"
+      data-tool={tool}
+      ref={host}
+      onPointerDown={start}
+      onPointerMove={move}
+      onPointerUp={finish}
+      onPointerCancel={() => setPress(undefined)}
+    >
       {failed && (
         <RefreshFailed message="キャンバスを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />
       )}
-      {zoom !== undefined && (
+      {page && view && <Frames document={document} page={page} view={view} selected={selected} drawn={drawn} />}
+      {page && isEmpty(page) && !drawn && (
+        <FirstScreen
+          tool={tool}
+          onChoose={(size) => {
+            const frame = { x: 0, y: 0, ...size };
+            stage?.fit(frame);
+            place(frame);
+          }}
+        />
+      )}
+      {view && (
         <div className="zoom">
-          <span>{Math.round(zoom * 100)}%</span>
+          <span>{Math.round(view.zoom * 100)}%</span>
           <button type="button" onClick={() => stage?.actualSize()}>
             等倍
           </button>

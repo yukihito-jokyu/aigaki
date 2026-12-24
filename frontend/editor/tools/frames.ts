@@ -1,0 +1,41 @@
+import type { Contents, Element, Page } from "../../render/document.ts";
+import type { Rect } from "../../render/scene.ts";
+
+export type Tool = "select" | "frame";
+type Point = { x: number; y: number };
+export type Press = { tool: Tool; from: Point; to: Point };
+
+export const SIZES = [
+  { name: "スマホ", width: 390, height: 844 },
+  { name: "Webサイト", width: 1440, height: 900 },
+  { name: "正方形", width: 800, height: 800 },
+];
+
+const SMALLEST_DRAG = 4;
+
+export const isEmpty = (page: Page) => !page.children?.length;
+
+export const framesOf = (document: Contents, page: Page): (Element & { id: string })[] =>
+  (page.children ?? []).map((id) => ({ id, ...document.elements![id]! })).filter(({ frame, hidden }) => frame && !hidden);
+
+export function frameAt(document: Contents, page: Page, { x, y }: Point): string | undefined {
+  return framesOf(document, page)
+    .filter((frame) => x >= frame.x && x < frame.x + frame.width && y >= frame.y && y < frame.y + frame.height)
+    .at(-1)?.id;
+}
+
+export function drawnFrame({ tool, from, to }: Press, zoom: number): Rect | undefined {
+  const x = Math.round(Math.min(from.x, to.x));
+  const y = Math.round(Math.min(from.y, to.y));
+  const width = Math.round(Math.max(from.x, to.x)) - x;
+  const height = Math.round(Math.max(from.y, to.y)) - y;
+  if (tool !== "frame" || Math.min(width, height) * zoom < SMALLEST_DRAG) return undefined;
+  return { x, y, width, height };
+}
+
+export function nextName(document: Contents, page: Page): string {
+  const names = new Set((page.children ?? []).map((id) => document.elements![id]!.name));
+  let number = 1;
+  while (names.has(`画面${number}`)) number++;
+  return `画面${number}`;
+}

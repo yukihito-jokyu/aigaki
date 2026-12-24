@@ -1,10 +1,16 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { FailureDialog } from "../files/Dialogs.tsx";
+import { type Rect, resolve } from "../render/scene.ts";
 import { undoTarget } from "../sync/commands.ts";
-import { oneFile, onCommand, redo, undo } from "../sync/documents.ts";
+import { changeFrame, createFrame, oneFile, onCommand, redo, undo } from "../sync/documents.ts";
+import { editing } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
+import { DesignPanel, type FrameChange } from "./panels/DesignPanel.tsx";
+import { framesOf, isEmpty, nextName, type Tool } from "./tools/frames.ts";
+import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
 
@@ -20,10 +26,38 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
+  const [edits] = useState(editing);
+  const [chosen, setChosen] = useState<Tool>();
+  const [selected, setSelected] = useState<string>();
+  const [refused, setRefused] = useState(false);
+
+  const page = file?.document.pages?.[0];
+  const tool = chosen ?? (page && isEmpty(page) ? "frame" : "select");
+  const frame = file && page && framesOf(file.document, page).find(({ id }) => id === selected);
+  const [drawn] = frame ? resolve(file.document, { ...page, children: [frame.id] }) : [];
+
+  const change = (send: (revision: number) => Promise<number>) =>
+    edits.edit(send).catch((error) => {
+      setRefused(true);
+      throw error;
+    });
+  const place = (rect: Rect) => {
+    const id = crypto.randomUUID();
+    setChosen(undefined);
+    setSelected(id);
+    return change((revision) =>
+      createFrame(fileId, revision, { id, page: page!.id, name: nextName(file!.document, page!), ...rect }),
+    );
+  };
+  const changeSelected = (to: FrameChange) => change((revision) => changeFrame(fileId, revision, frame!.id, to));
+
+  useEffect(() => {
+    if (file) edits.shown(file.revision);
+  }, [edits, file]);
 
   useEffect(() =>
     onCommand((command) => {
-      if (!file || covered || undoTarget(command, document.activeElement) !== "file") return;
+      if (!file || covered || refused || undoTarget(command, document.activeElement) !== "file") return;
       if (command === "undo") undo(file.document.id, file.revision).catch(ignore);
       if (command === "redo") redo(file.document.id, file.revision).catch(ignore);
     }),
@@ -32,30 +66,40 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   return (
     <>
       <header className="header">
-        <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={onBack}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M15 6l-6 6 6 6" />
-          </svg>
-        </button>
-        <h1>{file?.document.name}</h1>
-        {file && save && (
-          <span className="save-state" role="status">
-            {save.state === "failed" ? (
-              <button type="button" className="save-failed" onClick={onFailure}>
-                {saveLabel(save, file.revision)}
-              </button>
-            ) : (
-              saveLabel(save, file.revision)
-            )}
-          </span>
-        )}
+        <div className="side">
+          <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={onBack}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+          </button>
+          <h1>{file?.document.name}</h1>
+          {file && save && (
+            <span className="save-state" role="status">
+              {save.state === "failed" ? (
+                <button type="button" className="save-failed" onClick={onFailure}>
+                  {saveLabel(save, file.revision)}
+                </button>
+              ) : (
+                saveLabel(save, file.revision)
+              )}
+            </span>
+          )}
+        </div>
+        <ToolBar tool={tool} onChoose={setChosen} />
+        <div className="side" />
       </header>
-      <main className="editor" aria-label="キャンバス">
-        {latest.status === "failed" && (
-          <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
-        )}
-        {file && <Canvas snapshot={file} />}
-      </main>
+      <div className="workspace">
+        <main className="editor" aria-label="キャンバス">
+          {latest.status === "failed" && (
+            <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
+          )}
+          {file && <Canvas snapshot={file} tool={tool} selected={selected} onPlace={place} onSelect={setSelected} />}
+        </main>
+        <DesignPanel frame={frame} fill={drawn?.type === "frame" ? drawn.fill : undefined} onChange={changeSelected} />
+      </div>
+      {refused && (
+        <FailureDialog title="変更できませんでした" reason="もう一度試してください。" onClose={() => setRefused(false)} />
+      )}
     </>
   );
 }
