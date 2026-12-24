@@ -371,6 +371,7 @@ func syncFolder(path string) error {
 	{"失敗を返した処理は、保存の状態を変えない", managing, "	contents := current.Document.Contents()\n", "	w.session.StartSave(id, true)\n	contents := current.Document.Contents()\n", "TestFailuresLeaveNothingBehind"},
 	{"ゴミ箱に移せなかった削除は、ほかの開いているファイルを閉じない", managing, "	if err := trash(id); err != nil {\n", "	if err := trash(id); err != nil {\n		w.session.Close(w.session.List()[0].Document.ID())\n", "TestFailuresLeaveNothingBehind"},
 	{"削除の失敗を、保存の失敗にしない", managing, "		reopen()\n		return err\n", "		reopen()\n		w.session.FinishSave(id, true, err)\n		return err\n", "TestFailuresLeaveNothingBehind"},
+	{"書く間に編集があった保存に失敗しても、保存中のまま残さない", files, "	s.changed(file)\n	file.Failure = failure\n", "	if failure != nil && file.Revision != file.attempted {\n		return\n	}\n	s.changed(file)\n	file.Failure = failure\n", "TestFailuresLeaveNothingBehind"},
 	{"保存に失敗しても、ほかのファイルを保存失敗にしない", managing, "	files.FinishSave(id, asked, err)\n", "	files.FinishSave(id, asked, err)\n	for _, other := range files.List() {\n		files.FinishSave(other.Document.ID(), asked, err)\n	}\n", "TestFailuresLeaveNothingBehind"},
 	{"別名保存は、まだ保存していない編集も写す", managing, "		return editing, true, nil\n", "		version, err = w.storage.Load(id)\n		version.Revision = editing.Revision\n		return version, true, err\n", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存の後は、元のファイルを閉じる", files, "	s.close(from, closing)\n", "", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},

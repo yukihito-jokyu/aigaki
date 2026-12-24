@@ -346,11 +346,12 @@ func disturbed(before, after []session.Save, unwritten bool) (left []string) {
 		if unwritten {
 			want = session.Failed
 		}
-		if !reflect.DeepEqual(old, now) {
+		altered := !reflect.DeepEqual(old, now)
+		if altered {
 			left = append(left, saveState)
-			if now.State != want {
-				left = append(left, wrongState)
-			}
+		}
+		if now.State == session.Saving || altered && (now.State != want || (now.Failure != nil) != unwritten) {
+			left = append(left, wrongState)
 		}
 	}
 	return left
