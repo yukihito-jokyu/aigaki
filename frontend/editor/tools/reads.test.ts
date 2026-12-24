@@ -1,31 +1,11 @@
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
-import { createRequire, registerHooks } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
-import { renderToString } from "react-dom/server";
-import { transformSync } from "rolldown/utils";
-import type { Snapshot } from "../../render/document.ts";
-import type { Editing } from "../../sync/editing.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, toolOf } from "./frames.ts";
 import { areaOf, draggedRects, dragTo, handleAt, layered, type Press, pressAt, release, withRects } from "./gestures.ts";
 import { element, file, rectangle } from "./sample.ts";
 import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesAt, piecesOf, resizable, targetsOf } from "./selection.ts";
-
-registerHooks({
-  resolve: (name, context, next) => (name.endsWith("?url") ? { url: "data:text/javascript,export default ''", shortCircuit: true } : next(name, context)),
-  load: (url, context, next) =>
-    url.endsWith(".tsx")
-      ? { format: "module", source: transformSync(url, readFileSync(new URL(url), "utf8")).code, shortCircuit: true }
-      : next(url, context),
-});
-
-const everyState = Object.assign([], { x: 0, y: 0, width: 10, height: 10, zoom: 1 });
-const React = createRequire(import.meta.url)("react");
-React.useState = (initial?: any) => [initial === undefined ? everyState : initial instanceof Function ? initial() : initial, () => {}];
-globalThis.HTMLCanvasElement = class {} as typeof HTMLCanvasElement;
-const { Canvas } = await import("../canvas/Canvas.tsx");
-const { Frames } = await import("./Frames.tsx");
 
 const READERS = [
   "includes", "indexOf", "lastIndexOf", "find", "findIndex", "findLast", "findLastIndex", "some", "every",
@@ -77,20 +57,7 @@ function everythingSelected(screens: number) {
 
 type Sample = ReturnType<typeof everythingSelected>;
 
-function useCanvas({ document, selected, at }: Sample, press: Press) {
-  Object.assign(everyState, press);
-  const edits = { draft: () => ({ hold() {}, confirm() {} }) } as unknown as Editing;
-  const [onSelect, onChange] = [() => {}, async () => {}];
-  const canvas = Canvas({ snapshot: { document } as Snapshot, tool: "select", selected, edits, onPlace: onChange, onSelect, onMove: onChange, onChange });
-  canvas.props.ref.current = { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture() {} };
-  const event = { button: 0, target: new HTMLCanvasElement(), clientX: at.x, clientY: at.y };
-  for (const on of ["onPointerDown", "onPointerMove", "onPointerUp"]) canvas.props[on](event);
-  return canvas;
-}
-
 const calls: { [name: string]: (sample: Sample) => unknown } = {
-  Canvas: (sample) => sample.presses.map((press) => renderToString(React.createElement(() => useCanvas(sample, press)))),
-  Frames: (sample) => renderToString(React.createElement(Frames, { ...sample, view: { x: 0, y: 0, zoom: 1 } })),
   piecesOf: ({ document, page }) => piecesOf(document, page),
   piecesAt: ({ pieces, at }) => piecesAt(pieces, at),
   elementAt: ({ pieces, at }) => elementAt(pieces, at),
@@ -140,5 +107,18 @@ test("frontend/editor/tools の関数は、すべて読む回数の見本に入�
     functions.filter((name) => !calls[name]),
     [],
     "読む回数を確かめていない関数がある。直し方: frontend/editor/tools/reads.test.ts の calls に、everythingSelected の要素をすべて渡して呼ぶ行を足す",
+  );
+});
+
+test("Canvas.tsx と Frames.tsx は、要素の一覧の中を自分で探さない", () => {
+  const search = "flatMap|filter|find\\w*|some|every|forEach|reduce\\w*|includes|indexOf|lastIndexOf";
+  const searchesIn = (path: string, methods: string) =>
+    readFileSync(join(import.meta.dirname, path), "utf8").match(new RegExp(`^.*(?:\\.(?:${methods})\\b|\\bArray\\.from\\b|\\b(?:for|while) \\().*$`, "gm")) ?? [];
+  assert.deepEqual(
+    [...searchesIn("../canvas/Canvas.tsx", `${search}|map`), ...searchesIn("Frames.tsx", search)],
+    [],
+    "部品の中の繰り返しは、カーソルを動かすたびに走るのに、読む回数を試験で確かめられない。" +
+      "直し方: 繰り返しを frontend/editor/tools の関数に移し、選んだ要素の一覧を 1 回の呼び出しで渡す（例: selection.ts の outlinesOf）。" +
+      "その関数を、frontend/editor/tools/reads.test.ts の calls に足す",
   );
 });
