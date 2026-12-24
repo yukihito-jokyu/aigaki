@@ -31,6 +31,7 @@ const (
 	browsing   = "internal/adapter/screen/library.go"
 	drawn      = "internal/adapter/screen/contents.go"
 	framing    = "internal/adapter/screen/editing.go"
+	paging     = "internal/adapter/screen/pages.go"
 	saving     = "internal/infrastructure/designfile/write.go"
 	reading    = "internal/infrastructure/designfile/read.go"
 	format     = "internal/infrastructure/designfile/format.go"
@@ -56,6 +57,7 @@ const (
 	remembered = "frontend/editor/canvas/remembered.ts"
 	frames     = "frontend/editor/tools/frames.ts"
 	values     = "frontend/editor/panels/values.ts"
+	pages      = "frontend/editor/panels/pages.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
@@ -69,14 +71,14 @@ const (
 )
 
 var breakages = []breakage{
-	{"削除すると子孫も消える", operations, "	for _, id := range subtree {\n		delete(d.elements, id)\n	}", "	for _, id := range d.elements[op.ID].Children {\n		if err := d.insert(d.places[op.ID], 0, id); err != nil {\n			return err\n		}\n	}\n	delete(d.elements, op.ID)", "TestEditsChangeOnlyTheirTargets"},
+	{"削除すると子孫も消える", operations, "	return d.erase(subtree)\n", "	for _, id := range d.elements[subtree[0]].Children {\n		if err := d.insert(d.places[op.ID], 0, id); err != nil {\n			return err\n		}\n	}\n	delete(d.elements, op.ID)\n	return nil\n", "TestEditsChangeOnlyTheirTargets"},
 	{"1 件でも失敗したら全件を反映しない", apply, "return Document{}, Patch{}, &OperationError{i, err}\n		}\n		places", "continue\n		}\n		places", "TestOneFailureDiscardsTheWholeBatch"},
 	{"使用中の識別子では作れない", operations, "	if d.elements[op.ID] != nil {\n		return ErrDuplicateID\n	}\n", "	if row := d.elements[op.ID]; row != nil {\n		d.elements[op.ID] = &Element{Attributes: op.Attributes, Children: row.Children}\n		return nil\n	}\n", "TestInvalidOperationsAreRefused"},
 	{"長さに使う変数は、ダークの値も負にできない", check, "{c.numbers[id].Light, c.numbers[id].Dark}", "{c.numbers[id].Light}", "TestEveryValueIsCheckedDirectlyAndThroughVariables"},
 	{"使われている変数を負に変えられない", check, "slices.Min(possible) < 0", "!bound && direct < 0", "TestVariableInUseCannotBecomeNegative"},
 	{"参照は操作が 1 つ終わるたびに確かめる", apply, "check(next.tables)\n		if err != nil {", "check(next.tables)\n		if err != nil && i == len(operations)-1 {", "TestLinkedFrameIsDeletedTogetherWithItsLinks"},
 	{"祖先がロック中なら変更できない", operations, "id = d.places[id].element {", "id = \"\" {", "TestLockedElementsCannotBeEdited"},
-	{"ロック中の子孫があれば削除できない", operations, "		if d.elements[id].Locked {\n			return ErrLocked\n		}\n	}\n	if err := d.remove", "		_ = id\n	}\n	if err := d.remove", "TestLockedElementsCannotBeEdited"},
+	{"ロック中の子孫があれば削除できない", operations, "	return d.erase(subtree)\n", "	for _, id := range subtree {\n		delete(d.elements, id)\n	}\n	return nil\n", "TestLockedElementsCannotBeEdited"},
 	{"移動は指定した順番に入る", operations, "slices.Insert(*siblings, index, id)", "slices.Insert(*siblings, 0, id)", "TestMoveReordersFromBackToFront"},
 	{"複製の中の遷移は、複製の中を指す", operations, "				link.Frame = frame\n", "				_ = frame\n", "TestDuplicateRenewsIDsAndRetargetsInnerLinks"},
 	{"たどれない要素がある文書は開けない", check, "len(c.places) != len(c.elements)", "false", "TestNewRefusesBrokenDocuments"},
@@ -154,7 +156,7 @@ var breakages = []breakage{
 
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
 
-	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, page.Name, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, page.Name, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
 
 	{"一覧の見た目は、最初のページを描く", thumbnail, "document.pages?.[0]", "document.pages?.at(-1)", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
 	{"一覧の見た目は、ページの全体を枠に収める", thumbnail, "box.width / content.width, ", "", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
@@ -407,6 +409,39 @@ func syncFolder(path string) error {
 	{"欄を離れて確定した色を、もう一度確定しない", edits, "        held = undefined;\n", "", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},
 	{"描いた倍率と位置を伝える", stage, "    onView(view);\n", "", "描くたびに、描いた倍率と位置を伝える"},
 	{"最初の画面を置くとき、その大きさが収まる表示にする", viewer, "fit(content, size)", "fit(shown?.content, size)", "描くたびに、描いた倍率と位置を伝える"},
+
+	{"新しいページを、末尾に足す", operations, "len(d.settings.PageOrder), Page{Name", "0, Page{Name", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページの名前だけを変える", operations, "	page := *d.pages[op.ID]\n", "	page := Page{Children: d.pages[op.ID].Children}\n", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページの移動は、指定した順番に入る", operations, "slices.Insert(settings.PageOrder, index, id)", "slices.Insert(settings.PageOrder, 0, id)", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページの削除で、中の要素をほかのページに移さない", operations, "	return d.erase(d.subtree(page.Children...))\n", "	rest := clone(*d.pages[d.settings.PageOrder[0]])\n	rest.Children = append(rest.Children, page.Children...)\n	d.pages[d.settings.PageOrder[0]] = &rest\n	return nil\n", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページを変えても、前の版のページの順番は変わらない", operations, "	settings := clone(*d.settings)\n	settings.PageOrder = slices.DeleteFunc", "	settings := *d.settings\n	settings.PageOrder = slices.DeleteFunc", "TestPageEditsChangeOnlyTheirPage"},
+	{"複製したページの要素に、新しい識別子を付ける", operations, "	copies := newIDs(d.subtree(original.Children...))\n	d.copyAs(copies)\n	page := clone(*original)\n	page.Name = op.Name\n	retarget(page.Children, copies)\n", "	page := clone(*original)\n	page.Name = op.Name\n	d.pages[op.ID] = &Page{Name: original.Name, Mode: original.Mode}\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"複製したページのフレームどうしの遷移は、複製の中を指す", operations, "	copies := newIDs(d.subtree(original.Children...))\n	d.copyAs(copies)\n", "	copies := newIDs(d.subtree(original.Children...))\n	for _, child := range original.Children {\n		part := map[ElementID]ElementID{}\n		for _, id := range d.subtree(child) {\n			part[id] = copies[id]\n		}\n		d.copyAs(part)\n	}\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"複製しても、範囲の外への遷移を残す", operations, "				row.Click = link\n			}\n", "				row.Click = link\n			} else {\n				row.Click = nil\n			}\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"複製したページを、元のページのすぐ下に置く", operations, "slices.Index(d.settings.PageOrder, op.ID)+1, page)", "len(d.settings.PageOrder), page)", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"最後の 1 ページは削除できない", check, "len(c.settings.PageOrder) == 0", "false", "TestInvalidPageOperationsAreRefused"},
+	{"ページがない文書は開けない", check, "len(c.settings.PageOrder) == 0", "false", "TestNewRefusesBrokenDocuments"},
+	{"ロック中の要素があるページは削除できない", operations, "	return d.erase(d.subtree(page.Children...))\n", "	for _, id := range d.subtree(page.Children...) {\n		delete(d.elements, id)\n	}\n	return nil\n", "TestInvalidPageOperationsAreRefused"},
+	{"ほかのページからの遷移を、黙って外して削除しない", operations, "	return d.erase(d.subtree(page.Children...))\n", "	for id, row := range d.elements {\n		if link, ok := row.Click.(GoTo); ok && d.places[link.Frame].page == op.ID {\n			unlinked := clone(*row)\n			unlinked.Click = nil\n			d.elements[id] = &unlinked\n		}\n	}\n	return d.erase(d.subtree(page.Children...))\n", "TestInvalidPageOperationsAreRefused"},
+	{"削除したページは、1 回の取り消しで戻る", paging, "	return d.edit(id, revision, func(document.Contents) document.Operation {\n		return document.DeletePage", "	revision, err := d.RenamePage(id, revision, page, \"\")\n	if err != nil {\n		return 0, err\n	}\n	return d.edit(id, revision, func(document.Contents) document.Operation {\n		return document.DeletePage", "TestEachPageEditIsUndoneOnce"},
+	{"ページを、選んだ向きに 1 つ移す", paging, "page) + by}", "page) - by}", "TestEachPageEditIsUndoneOnce"},
+	{"続けて追加しても、ページの名前は重ならない", paging, "for used[numbered(number)] {", "for number < 2 && used[numbered(number)] {", "TestNewPagesTakeTheSmallestUnusedName"},
+	{"新しいページの名前は、空いている最も小さい番号にする", paging, "number := 1\n", "number := len(now.Pages)\n", "TestNewPagesTakeTheSmallestUnusedName"},
+	{"複製したページの名前に「コピー」を付ける", paging, ".Name + \" コピー\"", ".Name", "TestNewPagesTakeTheSmallestUnusedName"},
+	{"ページも、画面が知っている番号で変更する", paging, "by int) (int, error) {\n", "by int) (int, error) {\n	if now, err := d.session.Get(id); err == nil {\n		revision = now.Revision\n	}\n", "TestRefusedPageEditChangesNothing"},
+	{"画面は、ページの名前を受け取る", drawn, "page.Name, string", "\"\", string", "TestScreenReceivesEverythingItDraws"},
+	{"ページの名前が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	for id, page := range contents.Pages {\n		page.Name = \"\"\n		contents.Pages[id] = page\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"ページの順番が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	if order := contents.Settings.PageOrder; len(order) == 2 {\n		order[0], order[1] = order[1], order[0]\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"追加や複製をしたページと要素が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	if order := contents.Settings.PageOrder; len(order) == 2 {\n		contents.Settings.PageOrder = order[:1]\n		for _, id := range contents.Pages[order[1]].Children {\n			delete(contents.Elements, id)\n		}\n		delete(contents.Pages, order[1])\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"選んだページを出す", pages, "opened.find((id) => pages.some((page) => page.id === id))", "pages.find(({ id }) => opened.includes(id))?.id", "ファイルを開くと先頭のページを出し、選ぶとそのページに変わる"},
+	{"最初に出したページも、並べ替えで変えない", pages, "pages.find(({ id }) => id === existing(pages, opened))", "opened.length > 1 ? pages.find(({ id }) => id === existing(pages, opened)) : pages[0]", "ページを並べ替えても、出しているページは変わらない"},
+	{"ページの追加を取り消すと、前に見ていたページに戻る", pages, "[id, ...opened.filter((other) => other !== id)]", "[id]", "追加したページは、文書に入ったときから出し、取り消すと前に見ていたページに戻り、やり直すとまた出す"},
+	{"ページを削除すると、前に見ていたページを出す", pages, "[id, ...opened.filter((other) => other !== id)]", "[id]", "出しているページを削除すると前に見ていたページを出し、取り消すと削除したページに戻る"},
+	{"最初に出したページの削除も、取り消すとそのページに戻る", pages, "[...opened, pages[0]!.id]", "[pages[0]!.id, ...opened]", "前に見ていたページがなければ、先頭のページを出し、並べ替えても変えない"},
+	{"ページを変える前に、確定前の値を確定する", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return edit(send);", "ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る"},
+	{"確定前の値が断られても、ページを変える", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return confirm().then(() => edit(send));", "ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る"},
+	{"ページを変えた直後の取り消しは、その変更を取り消す", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return confirm()\n        .catch(() => {})\n        .then(() => edit(send));", "ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る"},
+	{"選んだページの要素だけを描く", viewer, "page = document.pages?.[0]) {\n", "page = document.pages?.[0]) {\n      page = document.pages?.[0];\n", "選んだページの要素だけを描き、倍率と位置もそのページのものにする"},
 
 	{"production のタグが付いたファイルも、内側だけを参照する", "internal/domain/document/production.go", "", "//go:build production\n\npackage document\n\nimport _ \"github.com/wailsapp/wails/v3/pkg/application\"\n", "TestLayersDependOnlyInward"},
 
