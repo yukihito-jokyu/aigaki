@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import CanvasKitInit, { type Image } from "canvaskit-wasm";
+import { createPictures, decodeWith } from "./images.ts";
+
+const frontend = join(import.meta.dirname, "..");
+const MB = 2 ** 20;
+
+type Size = { width: number; height: number };
+
+function recorded(limit?: number, broken: string[] = []) {
+  const decoded: string[] = [];
+  const alive = new Set<string>();
+  let running = 0;
+  const pictures = createPictures(async (source, { width, height }: Size) => {
+    decoded.push(`${source} ${width}×${height}`);
+    assert.equal(++running, 1, "2 枚を同時に復号した");
+    await Promise.resolve();
+    running--;
+    if (broken.includes(source)) throw new Error("壊れた画像");
+    const name = `${source} ${width}×${height}`;
+    alive.add(name);
+    return { name, delete: () => assert.ok(alive.delete(name), `${name} を 2 回放した`) } as unknown as Image;
+  }, limit);
+  const show = async (shown: { [source: string]: [width: number, height: number, scale: number] }) => {
+    const use = () => {
+      pictures.begin();
+      const drawn = Object.entries(shown).map(([source, [width, height, scale]]) => pictures.use({ source, width, height }, scale));
+      return drawn.map((image) => {
+        const name = (image as unknown as { name: string } | undefined)?.name;
+        assert.ok(name === undefined || alive.has(name), `放した ${name} を描いた`);
+        return name;
+      });
+    };
+    use();
+    for (let i = 0; i < 20 && (await pictures.load()); i++) use();
+    return use();
+  };
+  return { pictures, decoded, alive, show };
+}
+
+test("画像は、表示に足りる一番小さい大きさで持ち、足りなくなったときだけ復号し直す", async () => {
+  const { show, decoded } = recorded();
+  const at = (scale: number) => show({ photo: [4000, 3000, scale] });
+
+  assert.deepEqual(await at(0.2), ["photo 1000×750"]);
+  assert.deepEqual(await at(0.25), ["photo 1000×750"]);
+  assert.deepEqual(await at(0.26), ["photo 2000×1500"]);
+  assert.deepEqual(await at(0.1), ["photo 2000×1500"], "縮小したときは、持っている画像を使う");
+  assert.deepEqual(await at(8), ["photo 4000×3000"], "元の大きさより大きくしない");
+  assert.equal(decoded.length, 3);
+});
+
+test("同じ画像を違う大きさで何か所に描いても、大きいほうを 1 つだけ持つ", async () => {
+  const { pictures, decoded } = recorded();
+  for (const scale of [0.1, 1, 0.3]) pictures.use({ source: "photo", width: 80, height: 40 }, scale);
+  while (await pictures.load());
+  assert.deepEqual(decoded, ["photo 80×40"]);
+});
+
+test("持つ画像の合計は上限を超えず、見えていない画像から、古い順に放す", async () => {
+  const { show, alive } = recorded(3 * 400);
+  for (const source of ["a", "b", "c"]) await show({ [source]: [10, 10, 1] });
+  assert.deepEqual([...alive], ["a 10×10", "b 10×10", "c 10×10"]);
+  await show({ a: [10, 10, 1], d: [10, 10, 1] });
+  assert.deepEqual([...alive], ["a 10×10", "c 10×10", "d 10×10"]);
+});
+
+test("見えている画像だけで上限を超えるときは、すべてを小さくして、どれも描く", async () => {
+  const { show } = recorded(900);
+  assert.deepEqual(await show({ a: [10, 10, 1], b: [10, 10, 1] }), ["a 10×10", "b 10×10"]);
+  const all = Object.fromEntries(["a", "b", "c", "d"].map((source) => [source, [10, 10, 1] as [number, number, number]]));
+  assert.deepEqual(await show(all), ["a 5×5", "b 10×10", "c 5×5", "d 5×5"], "足りない分だけ、大きい画像を小さくし直す");
+});
+
+test("1 億画素の画像も、細長い画像も、上限に収まる大きさで持つ", async () => {
+  const { show } = recorded();
+  assert.deepEqual(await show({ huge: [10_000, 10_000, 1] }), ["huge 5000×5000"]);
+  assert.deepEqual(await show({ wide: [20_000, 40, 1] }), ["wide 5000×10"]);
+  assert.deepEqual(await show({ line: [20_000, 1, 1] }), ["line 5000×1"]);
+  assert.deepEqual(await show({ point: [300, 200, 0] }), ["point 1×1"]);
+  assert.ok(5000 * 5000 * 4 <= 256 * MB);
+});
+
+test("復号できない画像は、1 回だけ試してあきらめ、ほかの画像は描く", async () => {
+  const { show, decoded } = recorded(undefined, ["broken"]);
+  assert.deepEqual(await show({ broken: [10, 10, 1], good: [10, 10, 1] }), [undefined, "good 10×10"]);
+  await show({ broken: [10, 10, 1], good: [10, 10, 1] });
+  assert.deepEqual(decoded, ["broken 10×10", "good 10×10"]);
+});
+
+test("画像を続けて頼まれても、同時に復号するのは 1 枚だけである", async () => {
+  const { pictures, decoded } = recorded();
+  for (const source of ["a", "b"]) pictures.use({ source, width: 1, height: 1 }, 1);
+  assert.deepEqual(await Promise.all([pictures.load(), pictures.load()]), [true, false]);
+  assert.deepEqual(decoded, ["a 1×1"]);
+});
+
+test("片付けた後に届いた画像も放す", async () => {
+  const { pictures, alive } = recorded();
+  pictures.use({ source: "held", width: 1, height: 1 }, 1);
+  await pictures.load();
+  pictures.use({ source: "late", width: 1, height: 1 }, 1);
+  const late = pictures.load();
+  pictures.delete();
+  assert.equal(await late, false);
+  assert.deepEqual([...alive], []);
+});
+
+test("PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない", async () => {
+  const CK = await CanvasKitInit();
+  const kinds: { [name: string]: [bytes: number[], status?: number] } = {
+    png: [[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]],
+    jpeg: [[0xff, 0xd8, 0xff, 0xe0]],
+    webp: [[...Buffer.from("RIFF    WEBPVP8 ")]],
+    gif: [[...Buffer.from("GIF89a")]],
+    empty: [[]],
+    missing: [[0xff, 0xd8, 0xff, 0xe0], 404],
+  };
+  const reached: string[] = [];
+  const { fetch } = globalThis;
+  Object.assign(globalThis, {
+    fetch: async (name: string) => new Response(new Uint8Array(kinds[name]![0]), { status: kinds[name]![1] ?? 200 }),
+    createImageBitmap: async () => {
+      throw new Error("ここまで届いた");
+    },
+  });
+  for (const name of Object.keys(kinds)) {
+    await decodeWith(CK)(name, { width: 1, height: 1 }).catch(({ message }) => message === "ここまで届いた" && reached.push(name));
+  }
+  Object.assign(globalThis, { fetch, createImageBitmap: undefined });
+  assert.deepEqual(reached, ["png", "jpeg"]);
+});
+
+test("CanvasKit の中の復号を使わない", () => {
+  const files = globSync("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,html}", {
+    cwd: frontend,
+    exclude: ["node_modules/**", "dist/**", "bindings/**", "**/*.test.ts"],
+  });
+  const uses = files.flatMap((file) =>
+    [...readFileSync(join(frontend, file), "utf8").matchAll(/MakeImageFromEncoded|MakeAnimatedImageFromEncoded/g)].map(([name]) => `${file} の ${name}`),
+  );
+  assert.deepEqual(
+    uses,
+    [],
+    `外から来た画像が、CanvasKit の中の画像を読むライブラリを通る: ${uses.join("、")}。` +
+      "直し方: frontend/render/images.ts の decodeWith で、WebKit が復号した画素を渡す",
+  );
+});

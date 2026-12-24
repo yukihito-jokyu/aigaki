@@ -1,17 +1,18 @@
-import type { Canvas, CanvasKit, InputColor, Paragraph, TypefaceFontProvider } from "canvaskit-wasm";
+import type { Canvas, CanvasKit, Image, InputColor, Paragraph, TypefaceFontProvider } from "canvaskit-wasm";
 import type { Color } from "./document.ts";
+import { type Decode, decodeWith, type Pictures } from "./images.ts";
 import { around, type Node, type Rect } from "./scene.ts";
 
-export type Engine = { CK: CanvasKit; fonts: TypefaceFontProvider };
+export type Engine = { CK: CanvasKit; fonts: TypefaceFontProvider; decode: Decode };
 
 export type Mark = { reach: Rect; draw: (canvas: Canvas, visible: Rect) => void };
 
 const FONT = "Noto Sans JP";
 
-export function createEngine(CK: CanvasKit, font: ArrayBuffer): Engine {
+export function createEngine(CK: CanvasKit, font: ArrayBuffer, decode = decodeWith(CK)): Engine {
   const fonts = CK.TypefaceFontProvider.Make();
   fonts.registerFont(font, FONT);
-  return { CK, fonts };
+  return { CK, fonts, decode };
 }
 
 const overlaps = (a: Rect, b: Rect) =>
@@ -39,11 +40,12 @@ export function frameMark(CK: CanvasKit, frame: Rect, fill: Color | undefined, c
 
 const colorOf = (CK: CanvasKit, { r, g, b, a }: Color) => CK.Color(r, g, b, a / 255);
 
-export function createPainter({ CK, fonts }: Engine) {
+export function createPainter({ CK, fonts }: Engine, pictures: Pictures) {
   const paint = new CK.Paint();
   paint.setAntiAlias(true);
   let paragraphs = new Map<string, Paragraph>();
   let marks: Mark[] = [];
+  let shown = 1;
 
   const layOut = (text: string, color: Color, fontSize: number, width: number) => {
     const style = new CK.ParagraphStyle({
@@ -56,6 +58,11 @@ export function createPainter({ CK, fonts }: Engine) {
     builder.delete();
     paragraph.layout(width);
     return paragraph;
+  };
+
+  const drawPicture = (canvas: Canvas, image: Image, rect: Float32Array) => {
+    const whole = CK.XYWHRect(0, 0, image.width(), image.height());
+    canvas.drawImageRectOptions(image, whole, rect, CK.FilterMode.Linear, CK.MipmapMode.Linear);
   };
 
   return {
@@ -99,6 +106,9 @@ export function createPainter({ CK, fonts }: Engine) {
             return {
               reach: node,
               draw: (canvas) => {
+                const { picture } = node;
+                const image = pictures.use(picture, shown * Math.max(width / picture.width, height / picture.height));
+                if (image) return drawPicture(canvas, image, rect);
                 paint.setStyle(CK.PaintStyle.Fill);
                 paint.setColor(CK.Color(226, 230, 235));
                 canvas.drawRect(rect, paint);
@@ -118,6 +128,8 @@ export function createPainter({ CK, fonts }: Engine) {
     },
 
     draw(canvas: Canvas, paper: InputColor, view: { x: number; y: number }, scale: number, pixels: { width: number; height: number }) {
+      shown = scale;
+      pictures.begin();
       canvas.save();
       canvas.clear(paper);
       canvas.scale(scale, scale);

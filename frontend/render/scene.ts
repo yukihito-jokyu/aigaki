@@ -1,3 +1,4 @@
+import type { Picture } from "./images.ts";
 import type { Color, Contents, Modes, Page, Value } from "./document.ts";
 
 export type Rect = { x: number; y: number; width: number; height: number };
@@ -7,7 +8,7 @@ export type Node = Rect & { id: string; locked: boolean } &
     | { type: "frame"; fill?: Color; children: Node[] }
     | { type: "rectangle"; fill?: Color; radius: number }
     | { type: "text"; text: string; color: Color; fontSize: number }
-    | { type: "image" }
+    | { type: "image"; picture: Picture }
   );
 
 type Place = { x: number; y: number; mode: string; texts: { [role: string]: string | undefined }; locked: boolean; instance?: string };
@@ -51,7 +52,10 @@ export function resolve(document: Contents, page: Page): Node[] {
         },
       ];
     }
-    if (image) return [{ ...box, type: "image" }];
+    if (image) {
+      const source = `/images?${new URLSearchParams({ file: document.id, asset: image.asset, type: image.type })}`;
+      return [{ ...box, type: "image", picture: { source, width: image.width, height: image.height } }];
+    }
     if (instance) {
       const choice = instance.choice ?? [];
       const variant = document.components![instance.component]!.find((variant) =>

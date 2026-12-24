@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Element, Snapshot } from "../../render/document.ts";
+import { createPictures } from "../../render/images.ts";
 import { createEngine, createPainter } from "../../render/painter.ts";
 import { around } from "../../render/scene.ts";
 import { toDocument, type View } from "./view.ts";
@@ -122,7 +123,8 @@ test("記録がなければ全体を表示し、動かした後も全体に戻�
 test("最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない", async () => {
   const CK = await CanvasKitInit();
   const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
-  const painter = createPainter(createEngine(CK, new Uint8Array(font).buffer));
+  const engine = createEngine(CK, new Uint8Array(font).buffer);
+  const painter = createPainter(engine, createPictures(engine.decode));
   const lines = (count: number) => ({
     text: Array(count).fill("国").join("\n"),
     role: "",

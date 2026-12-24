@@ -16,7 +16,7 @@ export type Element = {
   frame?: { mode: string; fill?: Value<Color> | null } | null;
   rectangle?: { fill?: Value<Color> | null; cornerRadius: Value<number> } | null;
   text?: { text: string; role: string; color: Value<Color>; fontSize: Value<number> } | null;
-  image?: object | null;
+  image?: { asset: string; type: string; file: string; width: number; height: number } | null;
   instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;
 };
 
