@@ -3,22 +3,27 @@ import { flushSync } from "react-dom";
 import type { Snapshot } from "../../render/document.ts";
 import { loadEngine } from "../../render/load.ts";
 import type { Rect } from "../../render/scene.ts";
+import { onCommand } from "../../sync/documents.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Press, release, type Tool } from "../tools/frames.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
+import { followCursor, zoomToRun } from "./zooming.ts";
+
+const cursor = followCursor(document.documentElement);
 
 type CanvasProps = {
   snapshot: Snapshot;
+  covered: boolean;
   tool: Tool;
   selected?: string;
   onPlace: (frame: Rect) => Promise<void>;
   onSelect: (id?: string) => void;
 };
 
-export function Canvas({ snapshot, tool, selected, onPlace, onSelect }: CanvasProps) {
+export function Canvas({ snapshot, covered, tool, selected, onPlace, onSelect }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -82,6 +87,13 @@ export function Canvas({ snapshot, tool, selected, onPlace, onSelect }: CanvasPr
     if ("select" in released) onSelect(released.select);
     else if (released.place) place(released.place);
   };
+
+  useEffect(() =>
+    onCommand((command) => {
+      const direction = zoomToRun(command, covered);
+      if (direction) stage?.zoomStep(direction, cursor());
+    }),
+  );
 
   return (
     <div
