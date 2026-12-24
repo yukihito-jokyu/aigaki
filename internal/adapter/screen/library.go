@@ -1,10 +1,7 @@
 package screen
 
 import (
-	"errors"
-
 	"aigaki/internal/domain/document"
-	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
 
@@ -105,7 +102,7 @@ func (d *Documents) OpenFile(id document.FileID) error {
 func (d *Documents) CloseOthers(kept document.FileID) error {
 	for _, file := range d.session.List() {
 		if id := file.Document.ID(); id != kept {
-			if err := d.workspace.CloseFile(id); err != nil && !errors.Is(err, session.ErrNotOpen) {
+			if err := d.workspace.CloseFile(id); err != nil {
 				return err
 			}
 		}
