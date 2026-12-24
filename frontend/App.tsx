@@ -10,7 +10,7 @@ import { switching } from "./files/switching.ts";
 import { fileAccess, type Permission } from "./sync/access.ts";
 import { undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
-import { failureToShow, lostByQuitting, type Save, savedRevisions } from "./sync/saves.ts";
+import { failureToShow, indexWrites, lostByQuitting, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 type Screen = { name: "files" } | { name: "access" } | { name: "editor"; fileId: string };
@@ -28,7 +28,7 @@ export function App() {
   const [allowed, setAllowed] = useState<Permission>();
   const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
-  const access = useLatest(documents.access, screen, changes, savedRevisions(files));
+  const access = useLatest(documents.access, screen, indexWrites(changes, files));
   const permissions = access.status === "loading" ? undefined : access.value;
   const question = permissions?.questions?.[0];
   const failure = failureToShow(files, seen, chosen);

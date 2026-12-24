@@ -15,7 +15,8 @@ export function saveLabel({ state, saved, revision }: Save, shown: number): stri
   return saved === revision && saved === shown ? "保存済み" : "未保存";
 }
 
-export const savedRevisions = (files: Save[]): string => files.map(({ document, saved }) => `${document.id} ${saved}`).join();
+export const indexWrites = (changes: number, files: Save[]): string =>
+  [changes, ...files.map(({ document, saved }) => `${document.id} ${saved}`)].join();
 
 export function failureToShow(files: Save[], seen: number[], chosen?: string): Save | undefined {
   return (

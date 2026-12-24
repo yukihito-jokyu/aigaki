@@ -39,6 +39,7 @@ sequenceDiagram
 | 5、6 | `frontend/files/AccessQuestion.tsx` |
 | 10 | `frontend/files/AccessPage.tsx` |
 | 編集画面の件数と権限、確認の選び方 | `frontend/sync/access.ts`、`frontend/App.tsx` |
+| 名前が変わったときに一覧を読み直す合図 | `frontend/sync/saves.ts` の `indexWrites` |
 
 接続元とファイルの組は、次の状態を移る。
 
