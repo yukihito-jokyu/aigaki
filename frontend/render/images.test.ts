@@ -70,9 +70,14 @@ test("持つ画像の合計は上限を超えず、見えていない画像か�
 });
 
 test("見えている画像だけで上限を超えるときは、すべてを小さくして、どれも描く", async () => {
-  const { show } = recorded(900);
+  const { pictures, show } = recorded(900);
   assert.deepEqual(await show({ a: [10, 10, 1], b: [10, 10, 1] }), ["a 10×10", "b 10×10"]);
   const all = Object.fromEntries(["a", "b", "c", "d"].map((source) => [source, [10, 10, 1] as [number, number, number]]));
+  pictures.begin();
+  const seen = () => ["a", "b", "c", "d"].map((source) => pictures.use({ source, width: 10, height: 10 }, 1) !== undefined);
+  const steps = [seen()];
+  while (await pictures.load()) steps.push(seen());
+  assert.deepEqual(steps, [[true, true, false, false], [true, true, true, false], [false, true, true, true], [true, true, true, true]], "上限に収めるために、見えていた a を先に放す");
   assert.deepEqual(await show(all), ["a 5×5", "b 10×10", "c 5×5", "d 5×5"], "足りない分だけ、大きい画像を小さくし直す");
 });
 
@@ -129,6 +134,7 @@ test("PNG と JPEG 以外のデータと、届かなかったデータは、WebK
     gif: [[...Buffer.from("GIF89a")]],
     empty: [[]],
     missing: [[0xff, 0xd8, 0xff, 0xe0], 404],
+    unreached: [[0xff, 0xd8, 0xff, 0xe0], 503],
   };
   const reached: string[] = [];
   const failed: string[] = [];
@@ -146,11 +152,11 @@ test("PNG と JPEG 以外のデータと、届かなかったデータは、WebK
   });
   for (const name of Object.keys(kinds)) {
     const nothing = [await decodeWith(CK)(name, { width: 1, height: 1 }).catch(() => failed.push(name)), await sizeSeen(name).catch(() => failed.push(name))];
-    if (name !== "missing") assert.deepEqual(nothing, [undefined, undefined], name);
+    if (name !== "unreached") assert.deepEqual(nothing, [undefined, undefined], name);
   }
   Object.assign(globalThis, { fetch, createImageBitmap: undefined });
   assert.deepEqual(reached, ["png", "png", "jpeg", "jpeg"]);
-  assert.deepEqual(failed, ["missing", "missing"], "届かなかったデータは、復号できないデータと区別する");
+  assert.deepEqual(failed, ["unreached", "unreached"], "届かなかったデータは、ないデータと復号できないデータから区別する");
 });
 
 test("透明な部分がある画像を拡大、縮小しても、縁の色が変わらない", async () => {

@@ -104,6 +104,7 @@ func TestImagesAreReadByTheirContents(t *testing.T) {
 		"桁があふれる.png":      {withHeader(1<<31, 1<<31), document.Asset{}, workspace.ErrImageTooLarge},
 		"幅がない.png":        {withHeader(0, 2), document.Asset{}, workspace.ErrImageBroken},
 		"高さがない.jpg":       {jpegOf(3, 0), document.Asset{}, workspace.ErrImageBroken},
+		"絵が壊れている.png":     {slices.Concat(plain[:header], chunk("IDAT", []byte("壊れた絵")), chunk("IEND", nil)), flat(document.PNG), nil},
 		"絵がない.png":        {slices.Concat(pngOf(3, 2)[:header], chunk("IEND", nil)), document.Asset{}, workspace.ErrImageBroken},
 		"寸法が後にある.png":     {between(plain, signature, chunk("tEXt", []byte("a\x00b"))), document.Asset{}, workspace.ErrImageBroken},
 		"寸法が短い.png":       {slices.Concat(plain[:signature], chunk("IHDR", plain[signature+8:signature+16]), plain[header:]), document.Asset{}, workspace.ErrImageBroken},

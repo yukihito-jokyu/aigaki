@@ -976,6 +976,7 @@ func syncFolder(path string) error {
 	{"届かなかった元データを、WebKit に渡さない", holding, "  if (!response.ok) throw new Error(`画像を読み込めません: ${response.status}`);\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
 	{"届かなかった画像があっても、ほかの画像を待たせない", holding, "if (missed.has(source)) return this.load();", "if (missed.has(source)) return false;", "元データが届かなかった画像は覚えず、次に描くときにもう一度試す。ほかの画像は待たせない"},
 	{"届かなかった画像を、次に描くときにもう一度試す", holding, "      missed.clear();\n", "", "元データが届かなかった画像は覚えず、次に描くときにもう一度試す。ほかの画像は待たせない"},
+	{"ない画像を、描くたびに取り直さない", holding, "  if (response.status === 404) return undefined;\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
 	{"復号できない画像を、届かなかった画像と区別する", holding, "createImageBitmap(original, options).catch(() => undefined)", "createImageBitmap(original, options)", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
 	{"透明な画素に、色の不透明度を掛けてから描く", holding, "    premultiply(data);\n", "", "透明な部分がある画像を拡大、縮小しても、縁の色が変わらない"},
 	{"半透明の色に、不透明度を 2 回掛けない", holding, "alphaType: CK.AlphaType.Premul", "alphaType: CK.AlphaType.Unpremul", "透明な部分がある画像を拡大、縮小しても、縁の色が変わらない"},

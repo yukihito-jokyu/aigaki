@@ -103,6 +103,7 @@ export function createPictures(decode: Decode, limit = MOST_BYTES) {
 
 async function bitmapOf(source: string, options?: ImageBitmapOptions): Promise<ImageBitmap | undefined> {
   const response = await fetch(source);
+  if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`画像を読み込めません: ${response.status}`);
   const original = await response.blob();
   if (!isPicture(new Uint8Array(await original.slice(0, 8).arrayBuffer()))) return undefined;
