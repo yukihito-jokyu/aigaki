@@ -23,7 +23,7 @@ import (
 
 func (a app) copies(t testing.TB) []workspace.Copy {
 	t.Helper()
-	return must[[]workspace.Copy](t)(a.storage.Copies())
+	return slices.DeleteFunc(must[[]workspace.Copy](t)(a.storage.Copies()), func(c workspace.Copy) bool { return c.Failure != nil })
 }
 
 func (a app) tick() {
@@ -229,10 +229,17 @@ func TestCopyIsRemovedOnceTheEditsAreSaved(t *testing.T) {
 
 func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 	keepCopy := errors.New("コピーを消せない")
-	later := func(edits int) func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
+	copies := func(a autosaved) string { return filepath.Join(a.path, "recovery", string(outsideID)) }
+	onlyCopy := func(a autosaved) string {
+		return filepath.Join(copies(a), must[[]os.DirEntry](t)(os.ReadDir(copies(a)))[0].Name())
+	}
+	body := func(a autosaved) string { return a.body(outsideID) }
+	later := func(edits int, path func(a autosaved) string, duringStart os.FileMode) func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 		return func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			last := a.failToSave(t, outsideID, "復元したい編集")
+			check(t, os.Chmod(path(a), duringStart))
 			a = a.crash(t)
+			check(t, os.Chmod(path(a), 0o700))
 			must[session.Snapshot](t)(a.OpenFile(outsideID))
 			for i := range edits {
 				a.edit(t, outsideID, fmt.Sprint("元のファイルの編集 ", i))
@@ -281,8 +288,11 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 			}
 			return a, &last
 		}},
-		{"「あとで」の後に、同じ番号の別の内容を保存する", later(1)},
-		{"「あとで」の後に、コピーより大きい番号を保存する", later(3)},
+		{"「あとで」の後に、同じ番号の別の内容を保存する", later(1, body, 0o600)},
+		{"「あとで」の後に、コピーより大きい番号を保存する", later(3, body, 0o600)},
+		{"起動のときに本体を読めず、その後に、コピーより大きい番号を保存する", later(3, body, 0)},
+		{"起動のときにコピーを読めず、その後に、コピーより大きい番号を保存する", later(3, onlyCopy, 0)},
+		{"起動のときに印を付けられず、その後に、同じ番号の別の内容を保存する", later(1, copies, 0o500)},
 		{"「保存せずに終了」を選ぶ", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			a.failToSave(t, outsideID, "捨てる編集")
 			a.screen().Discard([]document.FileID{outsideID})
@@ -479,8 +489,8 @@ func TestDamagedCopyStopsNothingElse(t *testing.T) {
 			}
 			must[document.FileID](t)(a.Recover(a.Unsaved()[0].ID))
 			must[session.Snapshot](t)(a.OpenFile(outsideID))
-			if _, err := os.Lstat(path); err != nil {
-				t.Errorf("壊れたコピーを消した: %v", err)
+			if left := must[[]os.DirEntry](t)(os.ReadDir(copies)); len(left) != 1 {
+				t.Errorf("壊れたコピーと一緒に残ったファイル = %v, want 壊れたコピーだけ", left)
 			}
 			if _, err := os.Lstat(unfinished); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("書きかけの一時ファイルが残った: %v", err)

@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"reflect"
@@ -25,6 +26,7 @@ type Copy struct {
 	CopyName
 	session.Snapshot
 	SavedAt time.Time
+	Failure error
 }
 
 type written struct {
@@ -95,20 +97,22 @@ func (w *Workspace) findUnsaved() {
 		log.Printf("復旧用コピーを調べられません: %v", err)
 	}
 	for _, copied := range copies {
-		body, err := w.storage.Load(copied.File)
-		contents, saved := copied.Document.Contents(), document.Contents{}
-		if err == nil {
-			saved = body.Document.Contents()
-		}
-		if err == nil && (reflect.DeepEqual(contents, saved) || !copied.Kept && body.Revision > copied.Revision) {
-			if err := w.storage.RemoveCopy(copied.CopyName); err != nil {
-				log.Printf("ファイル %s の復旧用コピーを消せません: %v", copied.File, err)
+		failure := copied.Failure
+		if failure == nil {
+			body, err := w.storage.Load(copied.File)
+			contents, saved := copied.Document.Contents(), document.Contents{}
+			if err == nil {
+				saved = body.Document.Contents()
 			}
-			continue
-		}
-		if !hasImages(saved, contents) {
-			log.Printf("ファイル %s の復旧用コピーは、本体に画像がないので復元できません: %v", copied.File, err)
-			continue
+			if err == nil && (reflect.DeepEqual(contents, saved) || !copied.Kept && body.Revision > copied.Revision) {
+				if err := w.storage.RemoveCopy(copied.CopyName); err != nil {
+					log.Printf("ファイル %s の復旧用コピーを消せません: %v", copied.File, err)
+				}
+				continue
+			}
+			if !hasImages(saved, contents) {
+				failure = errors.Join(errors.New("本体に画像がありません"), err)
+			}
 		}
 		if !copied.Kept {
 			if err := w.storage.KeepCopy(copied.CopyName); err != nil {
@@ -116,6 +120,10 @@ func (w *Workspace) findUnsaved() {
 			} else {
 				copied.Kept = true
 			}
+		}
+		if failure != nil {
+			log.Printf("ファイル %s の復旧用コピーは、まだ復元できません: %v", copied.File, failure)
+			continue
 		}
 		w.unsaved = append(w.unsaved, copied)
 	}

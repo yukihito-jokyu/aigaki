@@ -50,28 +50,23 @@ func (f *Folder) Copies() ([]workspace.Copy, error) {
 				continue
 			}
 			id, marked := strings.CutSuffix(name, kept)
-			copied, err := f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id), Kept: marked})
-			if err != nil {
-				log.Printf("復旧用コピー %s を読めません: %v", filepath.Join(path, entry.Name()), err)
-				continue
-			}
-			copies = append(copies, copied)
+			copies = append(copies, f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id), Kept: marked}))
 		}
 	}
 	return copies, nil
 }
 
-func (f *Folder) readCopy(name workspace.CopyName) (workspace.Copy, error) {
+func (f *Folder) readCopy(name workspace.CopyName) workspace.Copy {
 	opened, err := designfile.Open(f.copyPath(name))
 	if err != nil {
-		return workspace.Copy{}, err
+		return workspace.Copy{CopyName: name, Failure: err}
 	}
 	defer opened.Close()
 	version, at, err := designfile.ReadCopy(opened)
 	if err == nil && version.Document.ID() != name.File {
 		err = designfile.ErrOtherFile
 	}
-	return workspace.Copy{CopyName: name, Snapshot: version, SavedAt: at}, err
+	return workspace.Copy{CopyName: name, Snapshot: version, SavedAt: at, Failure: err}
 }
 
 func (f *Folder) SaveCopy(name workspace.CopyName, version session.Snapshot, at time.Time) error {
