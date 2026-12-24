@@ -1,6 +1,7 @@
 package document
 
 import (
+	"maps"
 	"math"
 	"slices"
 )
@@ -101,6 +102,7 @@ func (op GroupElements) apply(d *draft) error {
 }
 
 func (op UngroupElements) apply(d *draft) error {
+	d.places = maps.Clone(d.places)
 	for _, id := range op.IDs {
 		if err := d.writable(id); err != nil {
 			return err
@@ -125,6 +127,7 @@ func (op UngroupElements) apply(d *draft) error {
 			row := *d.elements[child]
 			row.Hidden = row.Hidden || group.Hidden
 			d.elements[child] = &row
+			d.places[child] = parent
 		}
 	}
 	return nil

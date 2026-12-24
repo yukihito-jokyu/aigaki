@@ -144,6 +144,9 @@ func TestGroupIsPlacedInTheNearestParentOfAllElements(t *testing.T) {
 		{"フレームの外と中", ids{"back", "last"}, map[document.ElementID]ids{
 			"page": {"screen", "group", "front"}, "screen": {"first", "outer", "detail"}, "group": {"back", "last"},
 		}, 0.1, 0.2},
+		{"足し引きで端数が出る位置", ids{"first", "inside"}, map[document.ElementID]ids{
+			"screen": {"outer", "group", "last", "detail"}, "outer": {"inner"}, "group": {"first", "inside"},
+		}, 6.2, 2.2},
 		{"親と子", ids{"screen", "last"}, map[document.ElementID]ids{
 			"page": {"back", "group", "front"}, "screen": {"first", "outer", "detail"}, "group": {"screen", "last"},
 		}, 10.3, 20.7},
@@ -172,6 +175,27 @@ func TestUngroupingPutsTheContentsInItsPlace(t *testing.T) {
 	got = apply(t, hidden, document.UngroupElements{IDs: ids{"outer"}})
 	if !got.Elements["inside"].Hidden || !got.Elements["inner"].Hidden || got.Elements["last"].Hidden {
 		t.Errorf("非表示のグループを解除した後の要素 = %+v", got.Elements)
+	}
+}
+
+func TestUngroupingNestedGroupsAtOnce(t *testing.T) {
+	for name, groups := range map[string]ids{"外側から": {"outer", "inner"}, "内側から": {"inner", "outer"}} {
+		before := open(t, layers())
+		after, _, err := before.Apply(document.UngroupElements{IDs: groups})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := after.Contents()
+		samePositions(t, name, got, layers())
+		checkChildren(t, name, got, map[document.ElementID]ids{"screen": {"first", "inside", "deep", "last", "detail"}})
+		for _, id := range groups {
+			if _, found := got.Elements[id]; found {
+				t.Errorf("%s: 解除したグループ %s が残った", name, id)
+			}
+		}
+		if _, _, err := before.Apply(document.GroupElements{IDs: ids{"deep"}, As: "group"}); err != nil {
+			t.Errorf("%s: 解除した後の、元の文書への操作 = %v", name, err)
+		}
 	}
 }
 
