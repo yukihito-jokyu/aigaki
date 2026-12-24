@@ -31,6 +31,7 @@ type ElementChange struct {
 	Height       *float64 `json:"height,omitempty"`
 	Fill         *Color   `json:"fill,omitempty"`
 	NoFill       bool     `json:"noFill,omitempty"`
+	AddStroke    *Stroke  `json:"addStroke,omitempty"`
 	StrokeColor  *Color   `json:"strokeColor,omitempty"`
 	StrokeWidth  *float64 `json:"strokeWidth,omitempty"`
 	NoStroke     bool     `json:"noStroke,omitempty"`
@@ -200,7 +201,7 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	if c.NoFill {
 		to.Content = filled(to.Content, nil)
 	}
-	if c.StrokeColor != nil || c.StrokeWidth != nil || c.NoStroke {
+	if c.AddStroke != nil || c.StrokeColor != nil || c.StrokeWidth != nil || c.NoStroke {
 		to.Content = c.stroked(to.Content)
 	}
 	if c.Opacity != nil {
@@ -248,13 +249,13 @@ func (c ElementChange) stroked(content document.Content) document.Content {
 }
 
 func (c ElementChange) stroke(now *document.Stroke) *document.Stroke {
-	if c.NoStroke {
+	if now == nil {
+		now = strokeOf(c.AddStroke)
+	}
+	if now == nil || c.NoStroke {
 		return nil
 	}
-	var to document.Stroke
-	if now != nil {
-		to = *now
-	}
+	to := *now
 	if c.StrokeColor != nil {
 		to.Color = document.Direct(document.Color(*c.StrokeColor))
 	}

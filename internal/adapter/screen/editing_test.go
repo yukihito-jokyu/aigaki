@@ -172,6 +172,7 @@ func checkEdit(t *testing.T, name string, run func(*screen.Documents) (int, erro
 func TestChangeKeepsEverythingElse(t *testing.T) {
 	name, x, y, width, height := "後", -1.5, 0.0, 0.0, 12.5
 	sides, rising := 8, true
+	added := &screen.Stroke{Color: screen.Value[screen.Color]{Direct: &screen.Color{R: 255, A: 128}}, Width: 2}
 	fill := document.Direct(document.Color{R: 5, G: 6, B: 7, A: 8})
 	bound := document.Stroke{Color: document.FromVariable[document.Color]("accent"), Width: 1}
 	color := &screen.Color{R: 5, G: 6, B: 7, A: 8}
@@ -210,19 +211,15 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 			"circle": func(a *document.Attributes) { a.Content = document.Ellipse{Opacity: 100} },
 			"star":   func(*document.Attributes) {},
 		}},
-		{"線を付ける", changes{"front": {StrokeColor: color, StrokeWidth: &height}, "circle": {StrokeColor: color, StrokeWidth: &height}, "star": {StrokeColor: color, StrokeWidth: &height}, "rule": {StrokeColor: color, StrokeWidth: &height}}, map[document.ElementID]func(*document.Attributes){
+		{"線がなければ付け、あれば残す", changes{"front": {AddStroke: added, StrokeWidth: &height}, "circle": {AddStroke: added, StrokeColor: color}, "star": {AddStroke: added}, "rule": {AddStroke: added}}, map[document.ElementID]func(*document.Attributes){
 			"front": func(a *document.Attributes) {
-				a.Content = document.Rectangle{Stroke: &document.Stroke{Color: fill, Width: 12.5}}
+				a.Content = document.Rectangle{Stroke: &document.Stroke{Color: red, Width: 12.5}}
 			},
 			"circle": func(a *document.Attributes) {
-				a.Content = document.Ellipse{Fill: &red, Stroke: &document.Stroke{Color: fill, Width: 12.5}, Opacity: 100}
+				a.Content = document.Ellipse{Fill: &red, Stroke: &document.Stroke{Color: fill, Width: 2}, Opacity: 100}
 			},
-			"star": func(a *document.Attributes) {
-				a.Content = document.Polygon{Stroke: &document.Stroke{Color: fill, Width: 12.5}, Opacity: 100, Sides: 5}
-			},
-			"rule": func(a *document.Attributes) {
-				a.Content = document.Line{Stroke: document.Stroke{Color: fill, Width: 12.5}, Opacity: 100}
-			},
+			"star": func(*document.Attributes) {},
+			"rule": func(*document.Attributes) {},
 		}},
 		{"線の太さだけ", changes{"linked": {StrokeWidth: &height}, "rule": {StrokeWidth: &height}}, map[document.ElementID]func(*document.Attributes){
 			"linked": func(a *document.Attributes) {
@@ -413,7 +410,7 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		}, document.ErrType},
 		{"直線に塗りを付ける", refused(changes{"rule": {Fill: &screen.Color{}}}), document.ErrType},
 		{"直線の線を外す", refused(changes{"rule": {NoStroke: true}}), document.ErrType},
-		{"フレームに線を付ける", refused(changes{"screen": {StrokeColor: &screen.Color{}, StrokeWidth: &one}}), document.ErrType},
+		{"フレームに線を付ける", refused(changes{"screen": {AddStroke: &screen.Stroke{}}}), document.ErrType},
 		{"フレームに不透明度を付ける", refused(changes{"screen": {Opacity: &one}}), document.ErrType},
 		{"楕円に角丸を付ける", refused(changes{"circle": {CornerRadius: &one}}), document.ErrType},
 		{"長方形に角の数を付ける", refused(changes{"front": {Sides: &sides}}), document.ErrType},
