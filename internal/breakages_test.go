@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -49,6 +50,7 @@ const (
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
 	singleRead = "internal/single_read_test.go"
+	strictRead = "internal/strict_input_test.go"
 	pointing   = "internal/usecase/workspace/target.go"
 	agents     = "internal/adapter/agent/agent.go"
 	helper     = "internal/infrastructure/agentsocket/client.go"
@@ -106,6 +108,8 @@ var breakages = []breakage{
 	{"中身が変わらない変更では、履歴は動かない", files, "	if changed {\n", "	if !changed {\n		file.redo = nil\n	}\n	if changed {\n", "TestChangeWithoutEffectLeavesHistoryAlone"},
 	{"開いているファイルをもう一度開いても、履歴は消えない", files, "	if _, err := s.find(doc.ID()); err == nil {\n", "	if open, err := s.find(doc.ID()); err == nil {\n		open.undo, open.redo = nil, nil\n", "TestHistoryLastsUntilTheFileIsClosed"},
 	{"閉じる前の番号の変更は、開き直した後に通らない", files, "	s.unissued[id] = closing.Revision + 1\n", "", "TestChangesMadeBeforeClosingAreRefusedAfterReopening"},
+	{"保存せずに終了を選ぶ前の番号の変更は、開き直した後に通らない", files, "			s.close(id, file)\n", "			s.close(id, file)\n			s.unissued[id] = file.Revision\n", "TestChangesMadeBeforeLeavingUnsavedAreRefusedAfterReopening"},
+	{"別名で保存する前の番号の変更は、元のファイルを開き直した後に通らない", files, "	s.close(from, closing)\n", "	s.close(from, closing)\n	s.unissued[from] = closing.Revision\n", "TestChangesMadeBeforeLeavingUnsavedAreRefusedAfterReopening"},
 	{"編集せずに閉じても、開き直すと別の番号になる", files, "closing.Revision + 1", "closing.Revision", "TestReplacedFileOpensWithAnotherRevision"},
 	{"閉じたファイルの番号は、ほかのファイルに響かない", files, "	s.unissued[id] = closing.Revision + 1\n", "	s.unissued[\"b\"] = closing.Revision + 1\n", "TestClosingOneFileLeavesOtherRevisionsAlone"},
 	{"閉じる前の通知が後から届いても、古い文書を返さない", files, "max(revision, s.unissued[doc.ID()])", "revision", "TestNotificationFromBeforeClosingFindsNoOlderDocument"},
@@ -241,7 +245,39 @@ var breakages = []breakage{
 	{"画像の元データがないことを、理由として返す", saving, "画像の元データを読めません: %w", "画像の元データを読めません: %v", "TestFailedSavesKeepTheLastFile"},
 	{"ZIP として開けない本体を上書きしない", saving, "		current, err = open(body)\n", "		current, err = open(body)\n		if errors.Is(err, zip.ErrFormat) {\n			current, err = archive{manifest: manifestJSON{FileID: version.Document.ID()}}, nil\n		}\n", "TestUnreadableTargetIsNotOverwritten"},
 	{"新しい版の本体を上書きしない", saving, "		current, err = open(body)\n", "		current, err = open(body)\n		if errors.Is(err, ErrVersion) {\n			current, err = archive{manifest: manifestJSON{FileID: version.Document.ID()}}, nil\n		}\n", "TestUnreadableTargetIsNotOverwritten"},
-	{"置き換えの後にフォルダを同期できなければ、失敗を返す", saving, "	return syncFolder(folder)", "	syncFolder(folder)\n	return nil", "TestUndoIsSavedAfterFolderSyncFailure"},
+	{"置き換えの後にフォルダを同期できなければ、失敗を返す", saving, "	return syncFolder(folder)", "	syncFolder(folder)\n	return nil", "TestUndoAndRedoAreSavedAfterEveryFailure"},
+	{"置き換えの後にフォルダを同期できない理由を、権限の問題と見分けられる", saving, "	return syncFolder(folder)", "	if err := syncFolder(folder); err != nil {\n		return errors.New(err.Error())\n	}\n	return nil", "TestUndoAndRedoAreSavedAfterEveryFailure"},
+	{"本体に入っている版を、最後に成功した保存から決めない", saving, `	if a.files[item.name].UncompressedSize64 != uint64(len(item.json)) {
+		return false
+	}
+	content, err := a.content(item.name)
+	return err == nil && bytes.Equal(content, item.json)
+}
+
+func syncFolder(path string) error {
+	folder, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+`, `	if a.manifest.Revision == 0 {
+		base[item.name], _ = a.content(item.name)
+	}
+	next[item.name] = item.json
+	return bytes.Equal(base[item.name], item.json)
+}
+
+var base, next = map[string][]byte{}, map[string][]byte{}
+
+func syncFolder(path string) error {
+	folder, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	for name, content := range next {
+		base[name] = content
+	}
+`, "TestUndoAndRedoAreSavedAfterEveryFailure"},
+	{"画像を書く途中の失敗を捨てない", saving, "	_, err = io.Copy(w, content)\n	return err", "	io.Copy(w, content)\n	return nil", "TestUndoAndRedoAreSavedAfterEveryFailure"},
 	{"本体と番号が同じでも、中身が違うページは書き直す", saving, "		if err := current.put(", "		if current.files[item.name] != nil && current.manifest.Revision == version.Revision {\n			item.json = nil\n		}\n		if err := current.put(", "TestReusedRevisionDoesNotKeepOldPages"},
 	{"書いている間は、本体に触らない", saving, "	writer := zip.NewWriter(temporary)\n", "	os.Truncate(path, 0)\n	writer := zip.NewWriter(temporary)\n", "TestKilledWhileWriting"},
 	{"成功を返した保存は、直後に止めても残る", saving, "	if err := os.Rename(temporary.Name(), path); err != nil {", "	if opened != nil {\n		time.AfterFunc(time.Minute, func() { os.Rename(temporary.Name(), path) })\n	} else if err := os.Rename(temporary.Name(), path); err != nil {", "TestKilledAtAnyMoment"},
@@ -304,6 +340,7 @@ var breakages = []breakage{
 	{"別名保存の途中の編集を失わない", files, "closing.Revision != base", "false", "TestEditDuringSaveAsMovesToTheCopy"},
 	{"取り込みは、文書と画像を同じファイルから読む", appFolder, "		content, err := designfile.ReadImage(source, ", "		again, err := designfile.Open(path)\n		if err != nil {\n			return nil, err\n		}\n		defer again.Close()\n		content, err := designfile.ReadImage(again, ", "TestImportReadsOneVersion"},
 	{"取り込みの途中で上書きされたファイルを拒む", reading, "	return from.archive.content(imageName(id, kind))\n", "	a, err := open(from.file)\n	if err != nil {\n		return nil, err\n	}\n	return a.content(imageName(id, kind))\n", "TestImportReadsOneVersion"},
+	{"取り込むとき、画像を取り違えない", appFolder, "	images := func(id document.AssetID) (io.ReadCloser, error) {\n", "	images := func(id document.AssetID) (io.ReadCloser, error) {\n		for other := range version.Document.Contents().Assets {\n			id = min(id, other)\n		}\n", "TestImportedDuplicateBecomesAnotherFile"},
 	{"識別子が重なる取り込みは、別の識別子にする", managing, "if taken || !document.IsGenerated(contents.ID)", "if !document.IsGenerated(contents.ID)", "TestImportedDuplicateBecomesAnotherFile"},
 	{"識別子が重なる取り込みは、別の名前にする", managing, "\" コピー\"", "\"\"", "TestImportedDuplicateBecomesAnotherFile"},
 	{"索引にない本体とも、識別子の重なりを確かめる", managing, "	return w.storage.HasBody(id)\n", "	return false, nil\n", "TestImportedDuplicateBecomesAnotherFile"},
@@ -396,6 +433,12 @@ var breakages = []breakage{
 	{"開かなくなった関数を、開いてよい関数に残さない", singleRead, "times[function] == 0", "times[function] < 0", "TestSplitReadsAreFound"},
 	{"分けて読むのを止めたら、直し方を伝える", singleRead, "append(problems, singleReadFix)", "problems", "TestSplitReadsAreFound"},
 	{"型が合わずに止まるときも、直し方を伝える", singleRead, "!finished", "finished && false", "TestTypeErrorsExplainHowToReadOnce"},
+	{"決めた関数のほかで、依頼の JSON を読むのを止める", strictRead, "!slices.Contains(readers, function)", "false", "TestLooseInputIsFound"},
+	{"入れ子の中身を後から読むのも見つける", strictRead, `"encoding/json/v2.UnmarshalDecode", `, "", "TestLooseInputIsFound"},
+	{"項目を 1 つずつ読むのも見つける", strictRead, `, "(*encoding/json/jsontext.Decoder).ReadToken"`, "", "TestLooseInputIsFound"},
+	{"渡された Decoder で読むのも見つける", strictRead, `"(*encoding/json.Decoder).Decode", `, "", "TestLooseInputIsFound"},
+	{"JSON を読まなくなった関数を、読んでよい関数に残さない", strictRead, "!used[function]", "false", "TestLooseInputIsFound"},
+	{"知らない項目を断らない読み方を止めたら、直し方を伝える", strictRead, "append(problems, strictInputFix)", "problems", "TestLooseInputIsFound"},
 
 	{"保存していない変更があれば閉じない", files, "closing.Saved != closing.Revision", "false", "TestSavedRevisionTrailsTheCommittedOne"},
 	{"保存中に確定した変更を、保存済みに数えない", files, "Idle, file.attempted, 0", "Idle, file.Revision, 0", "TestSavedRevisionTrailsTheCommittedOne"},
@@ -415,6 +458,9 @@ var breakages = []breakage{
 	{"保存に失敗したファイルがあれば、終了できると答えない", managing, "return f.Saved != f.Revision", "return false", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
 	{"保存に失敗したファイルを、別名で保存できる", managing, "	contents := current.Document.Contents()\n", "	if err := w.save(w.session, id, true); err != nil {\n		return session.Snapshot{}, err\n	}\n	contents := current.Document.Contents()\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
 	{"本体を書けなかった別名保存は、編集中のファイルを替えない", managing, "	if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {\n		return session.Snapshot{}, err\n	}\n", "	w.register(contents, file.Folder, w.storage.Images(current.Document))\n", "TestSaveAsRefusesToDropUnreadableImages"},
+	{"別名で保存するとき、画像を読めない失敗を捨てない", appFolder, "			return designfile.ReadImage(body, id, from.Contents().Assets[id].Type)\n", "			content, _ := designfile.ReadImage(body, id, from.Contents().Assets[id].Type)\n			return content, nil\n", "TestSaveAsRefusesToDropUnreadableImages"},
+	{"別名で保存するとき、画像を取り違えない", appFolder, "	return func(id document.AssetID) (io.ReadCloser, error) {\n", "	return func(id document.AssetID) (io.ReadCloser, error) {\n		for other := range from.Contents().Assets {\n			id = min(id, other)\n		}\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
+	{"別名で保存した後に元のファイルを開き直すと、保存できなかった編集は出ない", managing, "	return err\n}\n\nfunc (w *Workspace) SavedAt(", "	if err != nil {\n		w.storage = tried{w.storage, version}\n	}\n	return err\n}\n\ntype tried struct {\n	Storage\n	version session.Snapshot\n}\n\nfunc (t tried) Load(id document.FileID) (session.Snapshot, error) {\n	if id == t.version.Document.ID() {\n		return t.version, nil\n	}\n	return t.Storage.Load(id)\n}\n\nfunc (w *Workspace) SavedAt(", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
 	{"頼まれた保存は、失敗した番号をもう一度書く", managing, "	return w.save(w.session, id, true)\n", "	return w.save(w.session, id, false)\n", "TestSaveRequestRetriesAFailure"},
 	{"終了の前に、すべてのファイルを保存する", managing, "		w.save(w.session, file.Document.ID(), true)\n", "		_ = file\n", "TestOneFailureDoesNotStopOtherFiles"},
 	{"保存に失敗したファイルがあれば、終了しない", managing, "return f.State == session.Failed", "return false", "TestOneFailureDoesNotStopOtherFiles"},
@@ -448,6 +494,7 @@ var breakages = []breakage{
 	{"最後に保存できた日時がわからなければ、日時を渡さない", saves, "; !at.IsZero() {", "; true {", "TestScreenReceivesWhyAndWhatIsStillSaved"},
 	{"保存せずに終了を選んだら、終了できる", managing, "	w.session.Discard(ids)\n", "", "TestQuittingWithoutSavingKeepsTheBodies"},
 	{"保存せずに終了を選んだら、本体を変えない", managing, "	w.session.Discard(ids)\n", "	for _, id := range ids {\n		if version, err := w.session.Get(id); err == nil {\n			w.storage.Save(version, w.storage.Images(version.Document))\n		}\n	}\n	w.session.Discard(ids)\n", "TestQuittingWithoutSavingKeepsTheBodies"},
+	{"保存せずに終了を選んだ後に開き直すと、捨てた編集は出ない", files, "	s.files = append(s.files, &file{Save: Save{Snapshot: opened, State: Idle, Saved: opened.Revision, attempted: opened.Revision}})\n	return opened, nil\n}\n", "	if left := last[[2]any{s, doc.ID()}]; left != nil {\n		opened.Document = left.Document\n	}\n	s.files = append(s.files, &file{Save: Save{Snapshot: opened, State: Idle, Saved: opened.Revision, attempted: opened.Revision}})\n	last[[2]any{s, doc.ID()}] = s.files[len(s.files)-1]\n	return opened, nil\n}\n\nvar last = map[[2]any]*file{}\n", "TestQuittingWithoutSavingKeepsTheBodies"},
 	{"保存せずに終了を選んでも、画面に出していないファイルは捨てない", saves, "	d.workspace.Discard(ids)\n", "	for _, file := range d.session.List() {\n		ids = append(ids, file.Document.ID())\n	}\n	d.workspace.Discard(ids)\n", "TestQuittingWithoutSavingKeepsFilesNotShown"},
 	{"保存せずに終了を選ぶ間に保存できたファイルは、その後の編集も捨てない", files, "err == nil && file.State == Failed", "err == nil", "TestQuittingWithoutSavingWaitsForTheRetry"},
 	{"保存せずに終了を選んだら、書いている途中の保存を待ってから捨てる", managing, "	w.mu.Lock()\n	defer w.mu.Unlock()\n	w.session.Discard(ids)\n", "	w.session.Discard(ids)\n", "TestQuittingWithoutSavingWaitsForTheRetry"},
@@ -540,10 +587,10 @@ var breakages = []breakage{
 	{"対象を 1 回だけ決め、処理の前に決め直さない", agents, "	return operation.run(a, id)", "	if operation.onFile {\n		id, _ = a.resolve(target)\n	}\n	return operation.run(a, id)", "TestTargetIsDecidedOnce"},
 	{"前のファイルを閉じるまでは、前のファイルを現在のファイルとする", pointing, "open[0]", "open[len(open)-1]", "TestCurrentFileIsTheOneNotYetClosed"},
 	{"ファイルの指定は、値が空でも 1 つだけを受ける", agents, "len(given) > 1", "len(given) > 1 && target.FileID != \"\" && target.Current", "TestOnlyOneTargetIsAccepted"},
-	{"知らない項目があれば、その名前を示して断る", agents, "&target, json.RejectUnknownMembers(true)", "&target", "TestOnlyOneTargetIsAccepted"},
-	{"項目の名前の、大文字と小文字を区別する", agents, "&target, json.RejectUnknownMembers(true)", "&target, json.RejectUnknownMembers(true), json.MatchCaseInsensitiveNames(true)", "TestOnlyOneTargetIsAccepted"},
-	{"同じ項目が重なった指定を断る", agents, "	if err = json.Unmarshal(input, &given); err == nil {\n		err = json.Unmarshal(input, &target, json.RejectUnknownMembers(true))", "	if err = json.Unmarshal(input, &given, jsontext.AllowDuplicateNames(true)); err == nil {\n		err = json.Unmarshal(input, &target, json.RejectUnknownMembers(true), jsontext.AllowDuplicateNames(true))", "TestOnlyOneTargetIsAccepted"},
-	{"文字として読めない名前を、別の文字に置き換えて探さない", agents, "	if err = json.Unmarshal(input, &given); err == nil {\n		err = json.Unmarshal(input, &target, json.RejectUnknownMembers(true))", "	if err = json.Unmarshal(input, &given, jsontext.AllowInvalidUTF8(true)); err == nil {\n		err = json.Unmarshal(input, &target, json.RejectUnknownMembers(true), jsontext.AllowInvalidUTF8(true))", "TestOnlyOneTargetIsAccepted"},
+	{"知らない項目があれば、その名前を示して断る", agents, "into, json.RejectUnknownMembers(true)", "into", "TestOnlyOneTargetIsAccepted"},
+	{"項目の名前の、大文字と小文字を区別する", agents, "json.RejectUnknownMembers(true)", "json.RejectUnknownMembers(true), json.MatchCaseInsensitiveNames(true)", "TestOnlyOneTargetIsAccepted"},
+	{"同じ項目が重なった指定を断る", agents, "json.RejectUnknownMembers(true)", "json.RejectUnknownMembers(true), jsontext.AllowDuplicateNames(true)", "TestOnlyOneTargetIsAccepted"},
+	{"文字として読めない名前を、別の文字に置き換えて探さない", agents, "json.RejectUnknownMembers(true)", "json.RejectUnknownMembers(true), jsontext.AllowInvalidUTF8(true)", "TestOnlyOneTargetIsAccepted"},
 	{"指定の誤りに、正しい書き方を返す", agents, "return target, fmt.Errorf(\"%w\\n%s\", err, howToPoint)", "return target, err", "TestOnlyOneTargetIsAccepted"},
 	{"MCP に示す入力の形でも、知らない項目を認めない", agents, "\"additionalProperties\":false,\"minProperties\"", "\"minProperties\"", "TestOnlyOneTargetIsAccepted"},
 	{"MCP に示す入力の形でも、2 つ以上の指定を認めない", agents, ",\"maxProperties\":1", "", "TestOnlyOneTargetIsAccepted"},
@@ -551,8 +598,8 @@ var breakages = []breakage{
 	{"MCP に示す入力の形でも、空の階層の名前を認めない", agents, "\"minItems\":1,", "", "TestOnlyOneTargetIsAccepted"},
 	{"ファイルを指定しない依頼を断る", agents, "len(target.Path) == 0 && !target.Current", "len(target.Path) == 0 && !target.Current && len(given) > 0", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"値が空の指定を断る", agents, "len(target.Path) == 0 && !target.Current", "len(target.Path) == 0 && !target.Current && len(given) == 0", "TestOnlyOneTargetIsAccepted"},
-	{"JSON でない入力を、送る前に断る", agents, "&struct{}{}, json.RejectUnknownMembers(true)); err != nil", "&struct{}{}, json.RejectUnknownMembers(true)); err != nil && input.IsValid()", "TestFailuresBeforeSendingAreNotExecuted"},
-	{"入力の要らない操作に、入力を書いた依頼を断る", agents, "&struct{}{}, json.RejectUnknownMembers(true)", "&struct{}{}", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"JSON でない入力を、送る前に断る", agents, "&struct{}{}); err != nil", "&struct{}{}); err != nil && input.IsValid()", "TestFailuresBeforeSendingAreNotExecuted"},
+	{"入力の要らない操作に、入力を書いた依頼を断る", agents, "&struct{}{}", "&map[string]any{}", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"ソケットでないものは消さない", saving, "info.Mode().Type() != fs.ModeSocket", "info == nil", "TestOnlyTheSocketIsRemoved"},
 }
 
@@ -649,6 +696,29 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 					b.file, b.behavior, b.test, path, b.from, b.to)
 			}
 			t.Fatalf("「%s」を壊した %s で、試験「%s」が判定まで進まなかった。直し方: コンパイルでき、止まらずに終わる書き換えに、internal/breakages_test.go の行を直す\n%s", b.behavior, b.file, b.test, output)
+		})
+	}
+}
+
+func TestPastSaveMistakesExplainTheFix(t *testing.T) {
+	tests := findTests(t)
+	for behavior, fix := range map[string]string{
+		"本体に入っている版を、最後に成功した保存から決めない":         "直し方: 本体に入っている版を、最後に成功した保存から決めない。",
+		"CRC が 0 の項目も、中身の CRC を確かめる":         "直し方: ZIP の中身は、internal/infrastructure/designfile/read.go の archive.content か archive.copy で読む。",
+		"閉じる前の番号の変更は、開き直した後に通らない":            "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
+		"保存せずに終了を選ぶ前の番号の変更は、開き直した後に通らない":     "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
+		"別名で保存する前の番号の変更は、元のファイルを開き直した後に通らない": "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
+	} {
+		t.Run(behavior, func(t *testing.T) {
+			t.Parallel()
+			i := slices.IndexFunc(breakages, func(b breakage) bool { return b.behavior == behavior })
+			if i < 0 {
+				t.Fatalf("breakages に「%s」がない。直し方: 行の説明を変えたなら、この試験も変える", behavior)
+			}
+			b := breakages[i]
+			if output := runGo(t, tests[b.test], b, b.apply(t)); !strings.Contains(output, fix) {
+				t.Errorf("「%s」を壊したときの出力に「%s」がない。直し方: %s が失敗したら、この文を出す\n%s", behavior, fix, b.test, output)
+			}
 		})
 	}
 }

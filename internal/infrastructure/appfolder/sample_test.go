@@ -21,7 +21,9 @@ import (
 
 const outsideID document.FileID = "OUTSIDEAAAAAAAAAAAAAAAAAAA"
 
-var photo = bytes.Repeat([]byte("PNG の元データ"), 20)
+func picture(id document.AssetID) []byte {
+	return bytes.Repeat([]byte("PNG の元データ "+id), 20)
+}
 
 type app struct {
 	*workspace.Workspace
@@ -131,7 +133,10 @@ func design(id document.FileID, name string) document.Contents {
 		Components: map[document.ComponentID]document.Component{},
 		Colors:     map[document.VariableID]document.Variable[document.Color]{},
 		Numbers:    map[document.VariableID]document.Variable[float64]{},
-		Assets:     map[document.AssetID]document.Asset{"photo": {Type: document.PNG, Width: 20, Height: 10}},
+		Assets: map[document.AssetID]document.Asset{
+			"photo": {Type: document.PNG, Width: 20, Height: 10},
+			"logo":  {Type: document.PNG, Width: 20, Height: 10},
+		},
 	}
 }
 
@@ -139,8 +144,8 @@ func write(t testing.TB, path string, contents document.Contents, revision int) 
 	t.Helper()
 	doc, err := document.New(contents)
 	if err == nil {
-		err = designfile.Write(path, session.Snapshot{Document: doc, Revision: revision}, func(document.AssetID) (io.ReadCloser, error) {
-			return io.NopCloser(bytes.NewReader(photo)), nil
+		err = designfile.Write(path, session.Snapshot{Document: doc, Revision: revision}, func(id document.AssetID) (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(picture(id))), nil
 		})
 	}
 	check(t, err)
@@ -178,7 +183,7 @@ func holds(t testing.TB, path string, want document.Contents) {
 		t.Errorf("%s の中身が違う\n got %+v\nwant %+v", filepath.Base(path), got, want)
 	}
 	for id, asset := range want.Assets {
-		if content, err := image(path, id, asset.Type); err != nil || !bytes.Equal(content, photo) {
+		if content, err := image(path, id, asset.Type); err != nil || !bytes.Equal(content, picture(id)) {
 			t.Errorf("画像 %q が元データと違う: %d バイト, %v", id, len(content), err)
 		}
 	}

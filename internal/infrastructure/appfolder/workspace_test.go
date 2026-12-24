@@ -241,6 +241,7 @@ func TestImportReadsOneVersion(t *testing.T) {
 
 func withOtherPhoto(t *testing.T, path string) []byte {
 	t.Helper()
+	photo := picture("photo")
 	other := bytes.ToLower(photo)
 	sum := func(b []byte) []byte { return binary.LittleEndian.AppendUint32(nil, crc32.ChecksumIEEE(b)) }
 	changed := bytes.ReplaceAll(bytes.ReplaceAll(bytesOf(t, path), photo, other), sum(photo), sum(other))
