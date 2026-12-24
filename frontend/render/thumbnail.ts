@@ -9,8 +9,8 @@ type Box = { width: number; height: number };
 
 let before: Promise<unknown> = Promise.resolve();
 
-export function drawThumbnail(engine: Engine, snapshot: Snapshot, box: Box): Promise<Thumbnail | undefined> {
-  const drawn = before.then(() => draw(engine, snapshot, box));
+export function drawThumbnail(engine: Engine, snapshot: Snapshot, box: Box, wanted: () => boolean): Promise<Thumbnail | undefined> {
+  const drawn = before.then(() => (wanted() ? draw(engine, snapshot, box) : undefined));
   before = drawn.catch(() => {});
   return drawn;
 }

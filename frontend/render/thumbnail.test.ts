@@ -10,10 +10,12 @@ import { drawThumbnail } from "./thumbnail.ts";
 const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
 const CK = await CanvasKitInit();
 let decoding = 0;
+const decoded: string[] = [];
 const engine = createEngine(CK, new Uint8Array(font).buffer, async (source, size) => {
   assert.equal(++decoding, 1, "2 枚を同時に復号した");
   await new Promise((done) => setTimeout(done, 5));
   decoding--;
+  decoded.push(source);
   const color = source.includes("red") ? [255, 0, 0, 255] : [0, 0, 255, 255];
   const info = { ...size, colorType: CK.ColorType.RGBA_8888, alphaType: CK.AlphaType.Unpremul, colorSpace: CK.ColorSpace.SRGB };
   return CK.MakeImage(info, new Uint8Array(size.width * size.height * 4).map((_, i) => color[i % 4]!), size.width * 4)!;
@@ -36,7 +38,7 @@ const photo = (asset: string, x: number): Element => ({
   image: { asset, type: "png", file: "", width: 8000, height: 8000 },
 });
 
-const draw = (elements: { [id: string]: Element }, box = BOX) => {
+const draw = (elements: { [id: string]: Element }, box = BOX, wanted = () => true) => {
   const document: Contents = {
     id: "file",
     name: "見本",
@@ -50,7 +52,7 @@ const draw = (elements: { [id: string]: Element }, box = BOX) => {
     colors: null,
     numbers: null,
   };
-  return drawThumbnail(engine, { document, revision: 0 }, box);
+  return drawThumbnail(engine, { document, revision: 0 }, box, wanted);
 };
 
 test("一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く", async () => {
@@ -96,4 +98,15 @@ test("一覧の見た目には、画像がそろってから描いた絵を使�
   const [red, blue] = [[255, 0, 0, 255], [0, 0, 255, 255]];
 
   assert.deepEqual(await Promise.all([colors("red", "blue"), colors("blue", "red")]), [[red, blue], [blue, red]]);
+});
+
+test("順番を待つ間に要らなくなった一覧の見た目は、画像を復号せずに飛ばす", async () => {
+  decoded.length = 0;
+  let wanted = true;
+  const first = draw({ one: photo("red", 0) });
+  const second = draw({ two: photo("blue", 0) }, BOX, () => wanted);
+  wanted = false;
+  assert.ok(await first);
+  assert.equal(await second, undefined);
+  assert.deepEqual(decoded.map((source) => new URLSearchParams(source.split("?")[1]).get("asset")), ["red"]);
 });
