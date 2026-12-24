@@ -95,6 +95,8 @@ export function cornersOf({ x, y, width, height }: Rect, sides: number): Point[]
   return round.map((at) => ({ x: x + ((at.x - left) / (right - left)) * width, y: y + ((at.y - top) / (bottom - top)) * height }));
 }
 
+export const MITER_LIMIT = 4;
+
 export const grown = ({ x, y, width, height }: Rect, stroke: Look["stroke"]): Rect => {
   const by = (stroke?.width ?? 0) / 2;
   return { x: x - by, y: y - by, width: width + by * 2, height: height + by * 2 };

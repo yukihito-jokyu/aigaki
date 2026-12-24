@@ -1,6 +1,6 @@
 import type { Canvas, CanvasKit, InputColor, Paragraph, Path, TypefaceFontProvider } from "canvaskit-wasm";
 import type { Color } from "./document.ts";
-import { around, grown, type Look, type Node, type Rect } from "./scene.ts";
+import { around, grown, type Look, MITER_LIMIT, type Node, type Rect } from "./scene.ts";
 
 export type Engine = { CK: CanvasKit; fonts: TypefaceFontProvider };
 
@@ -42,6 +42,7 @@ const colorOf = (CK: CanvasKit, { r, g, b, a }: Color) => CK.Color(r, g, b, a / 
 export function createPainter({ CK, fonts }: Engine) {
   const paint = new CK.Paint();
   paint.setAntiAlias(true);
+  paint.setStrokeMiter(MITER_LIMIT);
   let paragraphs = new Map<string, Paragraph>();
   let paths: Path[] = [];
   let marks: Mark[] = [];
@@ -65,7 +66,8 @@ export function createPainter({ CK, fonts }: Engine) {
       const faded = opacity < 100;
       if (faded) {
         paint.setColor(CK.Color(0, 0, 0, opacity / 100));
-        canvas.saveLayer(paint, CK.XYWHRect(reach.x, reach.y, reach.width, reach.height));
+        const pixel = 1 / canvas.getTotalMatrix()[0]!;
+        canvas.saveLayer(paint, CK.XYWHRect(reach.x - pixel, reach.y - pixel, reach.width + pixel * 2, reach.height + pixel * 2));
       }
       if (fill) {
         paint.setStyle(CK.PaintStyle.Fill);
@@ -83,7 +85,7 @@ export function createPainter({ CK, fonts }: Engine) {
   });
 
   const strokedReach = (path: Path, width: number): Rect | undefined => {
-    const outline = path.makeStroked({ width, miter_limit: paint.getStrokeMiter(), join: CK.StrokeJoin.Miter, cap: CK.StrokeCap.Butt });
+    const outline = path.makeStroked({ width, miter_limit: MITER_LIMIT, join: CK.StrokeJoin.Miter, cap: CK.StrokeCap.Butt });
     if (!outline) return undefined;
     const [left, top, right, bottom] = outline.getBounds();
     outline.delete();

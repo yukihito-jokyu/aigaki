@@ -135,6 +135,27 @@ test("直線は、右下がり、右上がり、水平、垂直のどれも、�
   }
 });
 
+test("鋭すぎる角は切り落とし、それより開いた角はとがらせる", () => {
+  const tip = (width: number) => {
+    const at = box(50 - width / 2, 40, width, 50);
+    return show([{ ...at, ...plain, id: "a", locked: false, type: "polygon", corners: cornersOf(at, 3), stroke: { color: blue, width: 10 } }]);
+  };
+  assert.deepEqual([tip(60)(50, 33), tip(20)(50, 33), tip(20)(50, 41)], [BLUE, paper, BLUE]);
+});
+
+test("細い線は、縮小しても、不透明度のとおりの濃さになる", () => {
+  const ink = (opacity: number, y: number, scale: number) => {
+    const at = show([line(box(0, y, 2000, 0), false, 1, opacity)], undefined, scale);
+    return Array.from({ length: SIZE.height }, (_, row) => paper[0]! - at(50, row)[0]!).reduce((sum, value) => sum + value, 0);
+  };
+  for (const scale of [0.1, 0.5, 1]) {
+    for (let y = 40; y < 60; y++) {
+      const rate = (ink(50, y, scale) * 2) / ink(100, y, scale);
+      assert.ok(Math.abs(rate - 1) < 0.1, `倍率 ${scale}、位置 ${y} で ${rate.toFixed(2)} 倍`);
+    }
+  }
+});
+
 test("不透明度は、塗りと線をまとめて薄くする", () => {
   const mixed = (color: number[]) => color.map((value, i) => Math.round((value + paper[i]!) / 2));
   const near = (got: number[], want: number[], message: string) =>
