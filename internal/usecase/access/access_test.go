@@ -90,6 +90,20 @@ func TestRequestsWaitForOneAnswer(t *testing.T) {
 	})
 }
 
+func TestQuestionsStayInTheOrderTheyArrived(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := access.New(&memory{}, limit, silent)
+		first, second, third := access.Question{Source: codex, File: "b"}, access.Question{Source: claude, File: "c"}, question
+		for _, q := range []access.Question{first, second, third, first} {
+			ask(a, q, access.ReadOnly)
+		}
+		asked(t, a, first, second, third)
+		set(t, a, first, access.Editable)
+		asked(t, a, second, third)
+		a.Stop()
+	})
+}
+
 func TestLevelDecidesWhatIsAllowed(t *testing.T) {
 	for _, c := range []struct {
 		level, need access.Level
