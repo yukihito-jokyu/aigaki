@@ -98,6 +98,9 @@ func TestImagesAreReadByTheirContents(t *testing.T) {
 	check(t, png.Encode(&paletted, palette))
 	progressive := bytes.Replace(jpegOf(3, 2), []byte{0xff, 0xc0}, []byte{0xff, 0xc2}, 1)
 	flat := func(kind document.AssetType) document.Asset { return document.Asset{Type: kind, Width: 3, Height: 2} }
+	plain := pngOf(3, 2)
+	end := len(plain) - 12
+	turnedLate := slices.Concat(plain[:end], chunk("eXIf", exif(binary.BigEndian, "MM", 6)), plain[end:])
 	type sample struct {
 		content []byte
 		want    document.Asset
@@ -110,6 +113,7 @@ func TestImagesAreReadByTheirContents(t *testing.T) {
 		"中身は PNG.pdf":  {pngOf(3, 2), flat(document.PNG), nil},
 		"パレット.png":     {paletted.Bytes(), flat(document.PNG), nil},
 		"順に細かくなる.jpg":  {progressive, flat(document.JPEG), nil},
+		"絵の後に向き.png":   {turnedLate, flat(document.PNG), nil},
 		"続きがある.png":    {append(pngOf(3, 2), "続き"...), flat(document.PNG), nil},
 		"続きがある.jpg":    {append(jpegOf(3, 2), "続き"...), flat(document.JPEG), nil},
 		"上限.png":       {withHeader(10_000, 10_000), document.Asset{Type: document.PNG, Width: 10_000, Height: 10_000}, nil},

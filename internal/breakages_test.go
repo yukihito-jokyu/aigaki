@@ -904,6 +904,7 @@ func syncFolder(path string) error {
 	{"寸法が 0 の画像は断る", measuring, " || width == 0 || height == 0", "", "TestImagesAreReadByTheirContents"},
 	{"絵のデータがない PNG は断る", measuring, "return width, height, drawn\n\t\t}\n\t\trest = sum[4:]", "return width, height, drawn || true\n\t\t}\n\t\trest = sum[4:]", "TestImagesAreReadByTheirContents"},
 	{"EXIF の向きが横倒しなら、寸法の縦と横を入れ替える", measuring, "value >= 5 && value <= 8", "value >= 6 && value <= 8", "TestImagesAreReadByTheirContents"},
+	{"PNG の絵のデータより後にある向きは読まない", measuring, "turned = !drawn && onItsSide(body)", "turned = onItsSide(body)", "TestImagesAreReadByTheirContents"},
 	{"EXIF の向きにない値では、寸法を入れ替えない", measuring, "value >= 5 && value <= 8", "value >= 5", "TestImagesAreReadByTheirContents"},
 	{"下の桁から並ぶ EXIF の向きも読む", measuring, "\tcase bytes.HasPrefix(exif, []byte(\"II*\\x00\")):\n\t\torder = binary.LittleEndian\n", "", "TestImagesAreReadByTheirContents"},
 	{"順に細かくなる JPEG の寸法も読む", measuring, "0xc0, 0xc1, 0xc2:", "0xc0, 0xc1:", "TestImagesAreReadByTheirContents"},

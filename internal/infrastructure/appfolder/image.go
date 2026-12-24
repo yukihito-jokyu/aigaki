@@ -75,7 +75,7 @@ func pngSize(content []byte) (width, height uint32, complete bool) {
 			}
 			width, height = binary.BigEndian.Uint32(body), binary.BigEndian.Uint32(body[4:])
 		case "eXIf":
-			turned = onItsSide(body)
+			turned = !drawn && onItsSide(body)
 		case "IDAT":
 			drawn = true
 		case "IEND":
