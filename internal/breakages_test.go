@@ -419,6 +419,8 @@ func syncFolder(path string) error {
 	{"ドラッグの短さを、画面の上の長さで決める", frames, "Math.min(width, height) * zoom", "Math.min(width, height)", "画面の上で 4 ポイントに満たないドラッグは、フレームにしない"},
 	{"置くのを断られたら、前の選択に戻す", frames, "now === refused ? back : now", "now", "置くか複製するのを断られたら、前の選択に戻す"},
 	{"置くのを断られても、その間に選んだものは残す", frames, "now === refused ? back : now", "back", "置くか複製するのを断られたら、前の選択に戻す"},
+	{"複製するものがなかったら、選択を戻すために知らせる", edits, "  if (next === revision) act();\n", "", "何も変わらなかった変更だけを知らせ、その後の変更は続けられる"},
+	{"複製できたら、選択を戻さない", edits, "  if (next === revision) act();\n", "  act();\n", "何も変わらなかった変更だけを知らせ、その後の変更は続けられる"},
 	{"複製できなかった複製に、選択を戻さない", frames, "known.get(before) ?? before", "before", "続けて複製して、どれも複製できなければ、最初の選択に戻す"},
 	{"非表示のフレームの名前を出さない", frames, "frame && !hidden", "frame", "名前を出すのは、ページの直下にある、見えているフレームだけにする"},
 	{"フレームではない要素の名前を出さない", frames, "frame && !hidden", "!hidden", "名前を出すのは、ページの直下にある、見えているフレームだけにする"},

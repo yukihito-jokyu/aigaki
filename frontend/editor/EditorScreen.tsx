@@ -16,7 +16,7 @@ import {
   setDraft,
   undo,
 } from "../sync/documents.ts";
-import { editing } from "../sync/editing.ts";
+import { editing, whenUnchanged } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
@@ -87,11 +87,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
     const copies = Object.values(as);
     const giveUp = () => setSelected(selectionBefore(copies, selected));
     flushSync(() => setSelected(copies));
-    change(async (revision) => {
-      const changed = await duplicateElements(fileId, revision, as, BESIDE, BESIDE);
-      if (changed === revision) giveUp();
-      return changed;
-    }).catch(giveUp);
+    change(whenUnchanged((revision) => duplicateElements(fileId, revision, as, BESIDE, BESIDE), giveUp)).catch(giveUp);
   };
   const remove = (ids: string[]) => {
     change((revision) => deleteElements(fileId, revision, ids), NOT_DELETED).catch(ignore);
