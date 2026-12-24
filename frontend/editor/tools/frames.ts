@@ -39,8 +39,12 @@ export function fallbacks() {
 }
 
 export function nextName(document: Contents, page: Page): string {
-  const names = new Set((page.children ?? []).map((id) => document.elements![id]!.name));
+  return numbered("画面", (page.children ?? []).map((id) => document.elements![id]!.name));
+}
+
+export function numbered(base: string, names: string[]): string {
+  const used = new Set(names);
   let number = 1;
-  while (names.has(`画面${number}`)) number++;
-  return `画面${number}`;
+  while (used.has(`${base}${number}`)) number++;
+  return `${base}${number}`;
 }

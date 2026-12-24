@@ -81,6 +81,19 @@ test("親と子を一緒に選んでも、子が二重に動かない", () => {
   assert.deepEqual(boxOf(withRects(document, released.rects), "shape"), { x: 120, y: 120, width: 50, height: 50 });
 });
 
+test("選んだグループの中の要素を押すと、グループを動かす。動かさずに離すと、押した要素を選ぶ", () => {
+  const document = everyKind();
+  document.elements!.outer = element(0, 0, 0, 0, { group: {}, children: ["group"] });
+  document.elements!.screen!.children = ["shape", "outer", "photo", "button"];
+  const start = { selected: ["outer", "front"] };
+  assert.deepEqual(drag(document, [220, 115], [[230, 120]], start), {
+    move: { ids: ["outer", "front"], dx: 10, dy: 5 },
+    rects: { outer: { x: 10, y: 5 }, front: { x: 410, y: 105 } },
+  });
+  assert.deepEqual(drag(document, [220, 115], [[220, 115]], start), { select: ["label"] });
+  assert.deepEqual(drag(document, [120, 120], [[130, 120]], { selected: ["screen"] }), { move: { ids: ["shape"], dx: 10, dy: 0 }, rects: { shape: { x: 20, y: 10 } } });
+});
+
 test("画面の上で 4 ポイント動くまでは動かさない。動き始めたら、4 ポイント以内に戻しても動かす", () => {
   const document = everyKind();
   assert.deepEqual(drag(document, [120, 120], [[123, 120]]), { select: ["shape"] });

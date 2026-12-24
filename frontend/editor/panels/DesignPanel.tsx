@@ -1,7 +1,7 @@
 import type { Editing } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { ColorField, Field } from "./Field.tsx";
-import { changeAll, fillAll, nameOf, sectionsOf } from "./sections.ts";
+import { changeAll, fillAll, lengthAll, lengthOf, nameOf, sectionsOf } from "./sections.ts";
 import { common, type ElementChange, hexOf, readLength, readName, readPosition } from "./values.ts";
 
 type DesignPanelProps = {
@@ -43,10 +43,10 @@ function Settings({ chosen, edits, onChange }: DesignPanelProps) {
                 <Field
                   key={item}
                   label={LABELS[item]}
-                  value={common(chosen.map((element) => element[item]))}
+                  value={common(chosen.map((element) => lengthOf(element, item)))}
                   edits={edits}
                   read={item === "x" || item === "y" ? readPosition : readLength}
-                  onSave={(value) => onChange(changeAll(chosen, () => ({ [item]: value })))}
+                  onSave={(value) => onChange(lengthAll(chosen, item, value))}
                 />
               ))}
             </div>

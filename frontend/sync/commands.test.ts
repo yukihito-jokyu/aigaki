@@ -19,8 +19,8 @@ test("保存は、取り消しとして扱わない", () => {
   for (const command of ["save", "saveAs"]) assert.equal(undoTarget(command, focused("text")), undefined, command);
 });
 
-test("複製と削除は、文字の入力欄に入力中なら要素に行わない", () => {
-  for (const command of ["duplicate", "delete"]) {
+test("複製、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない", () => {
+  for (const command of ["duplicate", "delete", "group", "ungroup"]) {
     assert.equal(elementCommand(command, focused("text")), undefined, command);
     assert.equal(elementCommand(command, focused("color")), command);
     assert.equal(elementCommand(command, focused("button")), command);

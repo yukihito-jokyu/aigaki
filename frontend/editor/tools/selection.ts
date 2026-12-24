@@ -3,11 +3,13 @@ import { around, type Node, type Rect, resolve } from "../../render/scene.ts";
 
 export type Point = { x: number; y: number };
 
-export type Piece = { node: Node; seen: Rect; within: string[] };
+type Group = Rect & { id: string; type: "group"; origin: Point };
+
+export type Piece = { node: Node | Group; seen: Rect; within: string[] };
 
 export type Outline = Rect & { id: string; handles: boolean };
 
-export type Chosen = Element & { id: string; fill?: Color; screen: boolean };
+export type Chosen = Element & { id: string; fill?: Color; screen: boolean; offset?: Point };
 
 function overlap(a: Rect, b: Rect): Rect {
   const x = Math.max(a.x, b.x);
@@ -25,9 +27,43 @@ function split(nodes: Node[], within: string[], clip?: Rect): Piece[] {
     });
 }
 
+function groupPieces(document: Contents, page: Page, nodes: Node[]) {
+  const ancestors = new Map<string, string[]>();
+  const groups: Piece[] = [];
+  const boxes = new Map<string, Rect>();
+  const enclosing = new Map<string, string[]>();
+  const visit = (ids: string[] | null, origin: Point, within: string[], inside: string[], locked: boolean) => {
+    for (const id of ids ?? []) {
+      const element = document.elements![id]!;
+      if (element.hidden) continue;
+      const at = { x: origin.x + element.x, y: origin.y + element.y };
+      const fixed = locked || element.locked;
+      ancestors.set(id, within);
+      enclosing.set(id, inside);
+      if (element.group && !fixed) {
+        const node = { ...at, width: 0, height: 0, id, type: "group" as const, origin: at };
+        groups.push({ node, seen: { ...at, width: 0, height: 0 }, within });
+      }
+      visit(element.children, at, [...within, id], element.group ? [...inside, id] : [], fixed);
+    }
+  };
+  const surround = (nodes: Node[]) => {
+    for (const node of nodes) {
+      for (const id of enclosing.get(node.id)!) boxes.set(id, around([boxes.get(id) ?? node, node])!);
+      if (node.type === "frame") surround(node.children.filter(({ id }) => id !== node.id));
+    }
+  };
+  visit(page.children, { x: 0, y: 0 }, [], [], false);
+  surround(nodes);
+  return { ancestors, groups: groups.map((piece) => ({ ...piece, node: { ...piece.node, ...boxes.get(piece.node.id) } })) };
+}
+
 export function piecesOf(document: Contents, page?: Page): Piece[] {
   try {
-    return page ? split(resolve(document, page), []) : [];
+    if (!page) return [];
+    const nodes = resolve(document, page);
+    const { ancestors, groups } = groupPieces(document, page, nodes);
+    return [...groups, ...split(nodes, []).map((piece) => ({ ...piece, within: ancestors.get(piece.node.id)! }))];
   } catch {
     return [];
   }
@@ -75,13 +111,16 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
-    return [{ ...element, id, fill: "fill" in node ? node.fill : undefined, screen: !!element.frame && !!page?.children?.includes(id) }];
+    const offset = node.type === "group" ? { x: tidy(node.x - node.origin.x), y: tidy(node.y - node.origin.y) } : undefined;
+    return [{ ...element, id, fill: "fill" in node ? node.fill : undefined, screen: !!element.frame && !!page?.children?.includes(id), offset }];
   });
 }
+
+export const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
 
 export const targetsOf = (document: Contents, pieces: Piece[], selected: string[]): string[] => [
   ...outermost(pieces, selected),
   ...selected.filter((id) => !document.elements?.[id]),
 ];
 
-export const resizable = ({ instance }: Element) => !instance;
+export const resizable = ({ instance, group }: Element) => !instance && !group;

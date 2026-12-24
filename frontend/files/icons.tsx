@@ -10,4 +10,5 @@ export const PlusIcon = (props: { size: number; stroke?: number }) => <Icon {...
 export const FolderIcon = () => (
   <Icon size={14} path="M4 7.500A2 2 0 016 5.500h3.500l2 2.500H18a2 2 0 012 2v6.500a2 2 0 01-2 2H6a2 2 0 01-2-2z" />
 );
+export const LayerIcon = ({ path }: { path: string }) => <Icon size={14} path={path} />;
 export const MoreIcon = () => <Icon size={18} stroke={3} path="M6 12h.01M12 12h.01M18 12h.01" />;

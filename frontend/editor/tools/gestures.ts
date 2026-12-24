@@ -51,8 +51,14 @@ export function pressAt(tool: Tool, at: Point, pieces: Piece[], selected: string
   if (handle) return { ...start, kind: "resize", ...handle };
   const pressed = elementAt(pieces, at);
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
-  const added = selected.includes(pressed) ? selected : [...(shift ? selected : []), pressed];
+  const added = holds(pieces, selected, pressed) ? selected : [...(shift ? selected : []), pressed];
   return { ...start, kind: "move", ids: added, clicked: shift ? added : [pressed] };
+}
+
+function holds(pieces: Piece[], selected: string[], pressed: string): boolean {
+  const wanted = new Set(selected);
+  const above = new Set(pieces.find(({ node }) => node.id === pressed)!.within);
+  return wanted.has(pressed) || pieces.some(({ node }) => node.type === "group" && above.has(node.id) && wanted.has(node.id));
 }
 
 export function dragTo(press: Press, to: Point, zoom: number): Press {

@@ -363,6 +363,94 @@ button {
   display: flex;
 }
 
+.sidebar.layers {
+  contain: size;
+  gap: 12px;
+  padding-top: 16px;
+}
+
+.layer-rows {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow-y: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.layer {
+  position: relative;
+  height: 34px;
+}
+
+.layer .row {
+  height: 32px;
+}
+
+.layer .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer.covered .name {
+  color: var(--ink-soft);
+}
+
+.layer.target .row {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.layer .toggle,
+.marks button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.layer .toggle {
+  position: absolute;
+  top: 0;
+  width: 30px;
+  height: 32px;
+}
+
+.marks {
+  position: absolute;
+  top: 0;
+  right: 9px;
+  display: flex;
+}
+
+.marks button {
+  width: 20px;
+  height: 32px;
+}
+
+.marks button:disabled {
+  cursor: default;
+}
+
+.drop-line {
+  position: absolute;
+  right: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.menu .row span {
+  margin-left: auto;
+  color: var(--ink-soft);
+}
+
 .editor {
   flex: 1;
   min-width: 0;

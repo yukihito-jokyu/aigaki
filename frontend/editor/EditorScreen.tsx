@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
-import { FailureDialog } from "../files/Dialogs.tsx";
+import { FailureDialog, NameDialog } from "../files/Dialogs.tsx";
 import type { Rect } from "../render/scene.ts";
 import { commandOfKey, elementCommand, isTyping, undoTarget } from "../sync/commands.ts";
 import {
@@ -8,13 +8,19 @@ import {
   createFrame,
   deleteElements,
   duplicateElements,
+  groupElements,
+  hideElements,
+  lockElements,
   moveElements,
   oneFile,
   onCommand,
+  placeElements,
   redo,
   save as saveFile,
   setDraft,
+  stepElements,
   undo,
+  ungroupElements,
 } from "../sync/documents.ts";
 import { editing, whenUnchanged } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
@@ -22,8 +28,11 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
+import { LayerList } from "./panels/LayerList.tsx";
+import { LayerMenu } from "./panels/LayerMenu.tsx";
+import { type Action, actionsOf, type Drop, editable, layersOf, ungrouped } from "./panels/layers.ts";
 import type { ElementChange } from "./panels/values.ts";
-import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
+import { fallbacks, nextName, numbered, type Tool, toolOf } from "./tools/frames.ts";
 import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
@@ -36,6 +45,7 @@ const NOT_DELETED = {
   title: "削除できませんでした",
   reason: "ほかの要素の移動先になっているか、中にロックした要素があります。",
 };
+const NOT_UNGROUPED = { title: "グループを解除できませんでした", reason: "中にロックした要素があります。" };
 
 type EditorScreenProps = {
   fileId: string;
@@ -54,10 +64,15 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   const [selected, setSelected] = useState<string[]>([]);
   const [selectionBefore] = useState(fallbacks);
   const [refused, setRefused] = useState<typeof NOT_CHANGED>();
+  const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
+  const [naming, setNaming] = useState<string>();
 
   const page = file?.document.pages?.[0];
   const tool = toolOf(chosen, page);
   const pieces = useMemo(() => (file ? piecesOf(file.document, page) : []), [file, page]);
+  const layers = useMemo(() => (file ? layersOf(file.document, page) : new Map()), [file, page]);
+  const actions = menu ? actionsOf(layers, menu.ids) : [];
+  if (menu && actions.length === 0) setMenu(undefined);
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
@@ -92,12 +107,61 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   const remove = (ids: string[]) => {
     change((revision) => deleteElements(fileId, revision, ids), NOT_DELETED).catch(ignore);
   };
+  const group = (ids: string[]) => {
+    const as = crypto.randomUUID();
+    const grouped = [as];
+    const name = numbered("グループ", [...layers.values()].map(({ element }) => element.name));
+    const giveUp = () => setSelected(selectionBefore(grouped, selected));
+    flushSync(() => setSelected(grouped));
+    change(whenUnchanged((revision) => groupElements(fileId, revision, ids, as, name), giveUp)).catch(giveUp);
+  };
+  const ungroup = (ids: string[]) => {
+    const inside = ungrouped(layers, ids);
+    setSelected(inside);
+    change((revision) => ungroupElements(fileId, revision, ids), NOT_UNGROUPED).catch(() => setSelected(selectionBefore(inside, selected)));
+  };
+  const placeLayers = (ids: string[], { parent, before }: Drop) => {
+    change((revision) => placeElements(fileId, revision, editable(layers, ids), { page: page!.id, parent, before })).catch(ignore);
+  };
+  const act = (action: Action, ids: string[]) => {
+    const send = (edit: (revision: number) => Promise<number>) => void change(edit).catch(ignore);
+    switch (action) {
+      case "rename":
+        return setNaming(ids[0]);
+      case "duplicate":
+        return duplicate(ids);
+      case "group":
+        return group(ids);
+      case "ungroup":
+        return ungroup(ids);
+      case "forward":
+      case "backward":
+        return send((revision) => stepElements(fileId, revision, ids, action === "forward"));
+      case "hide":
+      case "show":
+        return send((revision) => hideElements(fileId, revision, ids, action === "hide"));
+      case "lock":
+      case "unlock":
+        return send((revision) => lockElements(fileId, revision, ids, action === "lock"));
+      case "delete":
+        return remove(ids);
+    }
+  };
+  const openMenu = (ids: string[], x: number, y: number) => {
+    const shown = editable(layers, ids);
+    if (shown.length > 0) setSelected(ids);
+    setMenu({ ids: shown.length > 0 ? shown : ids, x, y });
+  };
+  const back = () => {
+    leave();
+    edits.finish().then(onBack, ignore);
+  };
   const editSelected = (command: string | undefined) => {
-    if (!file || covered || refused) return false;
+    if (!file || covered || refused || naming) return false;
     const chosenCommand = elementCommand(command, document.activeElement);
     const ids = targetsOf(file.document, pieces, selected);
     if (!chosenCommand || ids.length === 0) return false;
-    (chosenCommand === "duplicate" ? duplicate : remove)(ids);
+    act(chosenCommand, ids);
     return true;
   };
 
@@ -116,7 +180,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
       editSelected(command);
-      if (!file || covered || refused || undoTarget(command, document.activeElement) !== "file") return;
+      if (!file || covered || refused || naming || undoTarget(command, document.activeElement) !== "file") return;
       edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
     }),
   );
@@ -133,7 +197,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
     <>
       <header className="header">
         <div className="side">
-          <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={onBack}>
+          <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={back}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M15 6l-6 6 6 6" />
             </svg>
@@ -155,6 +219,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
         <div className="side" />
       </header>
       <div className="workspace">
+        <LayerList layers={layers} selected={selected} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
         <main className="editor" aria-label="キャンバス">
           {latest.status === "failed" && (
             <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
@@ -169,11 +234,25 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
               onSelect={setSelected}
               onMove={move}
               onChange={changeEach}
+              onMenu={openMenu}
             />
           )}
         </main>
         <DesignPanel chosen={chosenElements} edits={edits} onChange={changeEach} />
       </div>
+      {menu && actions.length > 0 && (
+        <LayerMenu {...menu} actions={actions} onAct={(action) => act(action, menu.ids.filter((id) => layers.has(id)))} onClose={() => setMenu(undefined)} />
+      )}
+      {naming && (
+        <NameDialog
+          title="名前を変える"
+          action="変える"
+          name={layers.get(naming)?.element.name ?? ""}
+          failed="名前を変えられませんでした。"
+          save={(name) => edits.confirmThenEdit((revision) => changeElements(fileId, revision, { [naming]: { name } }))}
+          onClose={() => setNaming(undefined)}
+        />
+      )}
       {refused && (
         <FailureDialog {...refused} onClose={() => setRefused(undefined)} />
       )}

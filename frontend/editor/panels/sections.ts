@@ -1,4 +1,4 @@
-import { type Chosen, resizable } from "../tools/selection.ts";
+import { type Chosen, resizable, tidy } from "../tools/selection.ts";
 import { type ElementChange, withHex } from "./values.ts";
 
 export type Length = "x" | "y" | "width" | "height";
@@ -21,5 +21,18 @@ export const nameOf = (chosen: Chosen[]): string | undefined => (chosen.length =
 
 export const changeAll = (chosen: Chosen[], changeOf: (element: Chosen) => ElementChange): { [id: string]: ElementChange } =>
   Object.fromEntries(chosen.map((element) => [element.id, changeOf(element)]));
+
+const offsetOf = ({ offset }: Chosen, item: Length) => (item === "x" || item === "y" ? offset?.[item] : undefined);
+
+export function lengthOf(element: Chosen, item: Length): number {
+  const offset = offsetOf(element, item);
+  return offset === undefined ? element[item] : tidy(element[item] + offset);
+}
+
+export const lengthAll = (chosen: Chosen[], item: Length, value: number) =>
+  changeAll(chosen, (element) => {
+    const offset = offsetOf(element, item);
+    return { [item]: offset === undefined ? value : tidy(value - offset) };
+  });
 
 export const fillAll = (chosen: Chosen[], hex: string) => changeAll(chosen, ({ fill }) => ({ fill: withHex(hex, fill) }));

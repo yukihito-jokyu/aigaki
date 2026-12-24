@@ -1,0 +1,107 @@
+import type { Contents, Element, Page } from "../../render/document.ts";
+
+export type Fix = "unlock" | "show";
+
+export type Layer = {
+  id: string;
+  element: Element;
+  within: string[];
+  behind?: string;
+  front?: string;
+  holds: boolean;
+  covered: boolean;
+  fixed: boolean;
+  fix?: Fix;
+};
+
+export type Layers = ReadonlyMap<string, Layer>;
+
+export function layersOf(document: Contents, page?: Page): Layers {
+  const layers = new Map<string, Layer>();
+  const visit = (ids: string[], within: string[], above: { locked: boolean; hidden: boolean }) => {
+    for (let index = ids.length - 1; index >= 0; index--) {
+      const id = ids[index]!;
+      const element = document.elements![id]!;
+      const covered = above.locked || above.hidden;
+      layers.set(id, {
+        id,
+        element,
+        within,
+        behind: ids[index - 1],
+        front: ids[index + 1],
+        holds: !!element.frame || !!element.group,
+        covered,
+        fixed: covered || element.locked || element.hidden,
+        fix: above.locked ? undefined : element.locked ? "unlock" : element.hidden ? "show" : undefined,
+      });
+      visit(element.children ?? [], [...within, id], { locked: above.locked || element.locked, hidden: above.hidden || element.hidden });
+    }
+  };
+  try {
+    visit(page?.children ?? [], [], { locked: false, hidden: false });
+    return layers;
+  } catch {
+    return new Map();
+  }
+}
+
+export const rowsOf = (layers: Layers, opened: ReadonlySet<string>): Layer[] =>
+  [...layers.values()].filter(({ within }) => within.every((id) => opened.has(id)));
+
+export const ancestorsOf = (layers: Layers, ids: string[]): string[] => [...new Set(ids.flatMap((id) => layers.get(id)?.within ?? []))];
+
+export const sameRows = (a: Layer[], b: Layer[]): boolean =>
+  a.length === b.length && a.every(({ id, within, fixed }, index) => id === b[index]!.id && within.length === b[index]!.within.length && fixed === b[index]!.fixed);
+
+export type Drop = { parent?: string; before?: string; row: number; depth: number; inside: boolean };
+
+export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string>, moving: string[], at: number): Drop | undefined {
+  const moved = new Set(moving);
+  const staying = (id: string | undefined): string | undefined => {
+    let found = id;
+    while (found !== undefined && moved.has(found)) found = layers.get(found)!.front;
+    return found;
+  };
+  const row = Math.max(0, Math.floor(at));
+  const layer = rows[row];
+  if (!layer) return { before: staying(rows.filter(({ within }) => within.length === 0).at(-1)?.id), row: rows.length, depth: 0, inside: false };
+  const { id, within, holds, front, element } = layer;
+  const part = at - row;
+  const inside = holds && part >= 0.25 && part < 0.75;
+  const below = part >= 0.5;
+  const enters = inside || (holds && below && opened.has(id) && !!element.children?.length);
+  const parents = enters ? [...within, id] : within;
+  if (parents.some((above) => moved.has(above) || layers.get(above)!.element.locked)) return undefined;
+  const before = enters ? undefined : staying(below ? id : front);
+  return { parent: parents.at(-1), before, row: below && !inside ? row + 1 : row, depth: parents.length, inside };
+}
+
+export type Action = "rename" | "duplicate" | "group" | "ungroup" | "forward" | "backward" | "hide" | "lock" | "delete" | Fix;
+
+export function actionsOf(layers: Layers, ids: string[]): Action[] {
+  const chosen = ids.flatMap((id) => layers.get(id) ?? []);
+  const [first, ...others] = chosen;
+  if (!first) return [];
+  if (chosen.some(({ fixed }) => fixed)) return others.length === 0 && first.fix ? [first.fix] : [];
+  const picked = new Set(ids);
+  const movable = (side: "behind" | "front") => chosen.some((layer) => layer[side] !== undefined && !picked.has(layer[side]));
+  return [
+    ...(others.length === 0 ? (["rename"] as const) : []),
+    "duplicate",
+    "group",
+    ...(chosen.some(({ element }) => element.group) ? (["ungroup"] as const) : []),
+    ...(movable("front") ? (["forward"] as const) : []),
+    ...(movable("behind") ? (["backward"] as const) : []),
+    "hide",
+    "lock",
+    "delete",
+  ];
+}
+
+export const editable = (layers: Layers, ids: string[]): string[] => ids.filter((id) => layers.get(id)?.fixed === false);
+
+export const ungrouped = (layers: Layers, ids: string[]): string[] =>
+  ids.flatMap((id) => {
+    const element = layers.get(id)?.element;
+    return element?.group ? (element.children ?? []) : [id];
+  });
