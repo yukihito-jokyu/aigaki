@@ -1,4 +1,5 @@
 import type { Page } from "../../render/document.ts";
+import { SMALLEST_DRAG } from "../tools/frames.ts";
 
 const existing = (pages: Page[], opened: string[]) => opened.find((id) => pages.some((page) => page.id === id));
 
@@ -13,3 +14,33 @@ export const allowed = (pages: Page[], id: string) => {
   const at = pages.findIndex((page) => page.id === id);
   return { up: at > 0, down: at < pages.length - 1, remove: pages.length > 1 };
 };
+
+export type Span = { top: number; bottom: number };
+type Drop = { by: number; line: number };
+export type PageDrag = { id: string; order: string[]; from: number; moved: boolean; drop?: Drop };
+
+export const pressPage = (pages: Page[], id: string, y: number): PageDrag => ({ id, order: pages.map((page) => page.id), from: y, moved: false });
+
+export const dragOn = (drag: PageDrag | undefined, pages: Page[]) =>
+  drag?.order.length === pages.length && drag.order.every((id, at) => id === pages[at]!.id) ? drag : undefined;
+
+function dropAt(rows: Span[], from: number, y: number): Drop | undefined {
+  const above = rows.filter(({ top, bottom }) => y >= (top + bottom) / 2).length;
+  const by = above > from ? above - from - 1 : above - from;
+  return by === 0 ? undefined : { by, line: above === 0 ? rows[0]!.top : rows[above - 1]!.bottom };
+}
+
+export function dragTo(drag: PageDrag, rows: Span[], y: number): PageDrag {
+  const moved = drag.moved || Math.abs(y - drag.from) >= SMALLEST_DRAG;
+  return { ...drag, moved, drop: moved ? dropAt(rows, drag.order.indexOf(drag.id), y) : undefined };
+}
+
+const EDGE = 32;
+const FASTEST = 8;
+
+export function scrollStep({ top, bottom }: Span, y: number): number {
+  const inside = Math.min(y - top, bottom - y);
+  if (inside >= EDGE) return 0;
+  const step = Math.min(FASTEST, Math.ceil((EDGE - inside) / 4));
+  return y - top < bottom - y ? -step : step;
+}

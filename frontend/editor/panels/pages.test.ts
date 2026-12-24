@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowed, openPage, shownPage, withShownPage } from "./pages.ts";
+import { allowed, dragOn, dragTo, openPage, pressPage, scrollStep, shownPage, withShownPage } from "./pages.ts";
 
 const inOrder = (ids: string[]) => ids.map((id) => ({ id, name: "", mode: "", children: null }));
 
@@ -47,4 +47,58 @@ test("端のページはその向きに移せず、1 ページだけなら削除
     ],
   );
   assert.deepEqual(allowed(inOrder(["a"]), "a"), { up: false, down: false, remove: false });
+});
+
+const ROWS = [
+  { top: 0, bottom: 32 },
+  { top: 34, bottom: 98 },
+  { top: 100, bottom: 132 },
+];
+
+const dropped = (id: string, y: number, ids = ["a", "b", "c"]) => {
+  const pages = inOrder(ids);
+  const drag = pressPage(pages, id, 1000);
+  return dragTo(drag, ROWS.slice(0, ids.length), y).drop;
+};
+
+test("ページを、カーソルに一番近い行の境目へ、1 回で移す", () => {
+  assert.deepEqual(dropped("c", 60), { by: -1, line: 32 });
+  assert.deepEqual(dropped("a", 70), { by: 1, line: 98 });
+  assert.deepEqual(dropped("a", 120), { by: 2, line: 132 });
+  assert.deepEqual(dropped("c", 10), { by: -2, line: 0 });
+});
+
+test("一覧より上で離すと先頭へ、下で離すと末尾へ移す", () => {
+  assert.deepEqual(dropped("b", -500), { by: -1, line: 0 });
+  assert.deepEqual(dropped("b", 900), { by: 1, line: 132 });
+});
+
+test("自分のすぐ上と下、1 ページだけのときは、移す先がない", () => {
+  assert.deepEqual([dropped("b", 40), dropped("b", 80)], [undefined, undefined]);
+  assert.deepEqual([dropped("a", -500), dropped("c", 900)], [undefined, undefined]);
+  assert.deepEqual([dropped("a", -500, ["a"]), dropped("a", 900, ["a"])], [undefined, undefined]);
+});
+
+test("4 ポイント動くまではドラッグにせず、動いた後は、押した所に戻ってもドラッグのままにする", () => {
+  const pressed = pressPage(inOrder(["a", "b", "c"]), "a", 14);
+  const near = dragTo(pressed, ROWS, 17.9);
+  const far = dragTo(near, ROWS, 18);
+  assert.deepEqual([near.moved, far.moved, dragTo(pressed, ROWS, 10).moved, dragTo(far, ROWS, 14).moved], [false, true, true, true]);
+  assert.equal(dragTo(pressPage(inOrder(["a", "b", "c"]), "a", 65), ROWS, 67).drop, undefined);
+});
+
+test("ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける", () => {
+  const pages = inOrder(["a", "b", "c"]);
+  const drag = pressPage(pages, "a", 0);
+  for (const ids of [["a", "b"], ["a", "b", "c", "d"], ["b", "a", "c"], ["a", "b", "d"]]) assert.equal(dragOn(drag, inOrder(ids)), undefined);
+  assert.equal(dragOn(drag, pages.map((page) => ({ ...page, name: "別の名前" }))), drag);
+  assert.equal(dragOn(undefined, pages), undefined);
+});
+
+test("ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない", () => {
+  const list = { top: 100, bottom: 500 };
+  assert.deepEqual(
+    [-50, 100, 130, 132, 300, 468, 470, 500, 900].map((y) => scrollStep(list, y)),
+    [-8, -8, -1, 0, 0, 0, 1, 8, 8],
+  );
 });

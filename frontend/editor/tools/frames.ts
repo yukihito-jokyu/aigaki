@@ -11,7 +11,7 @@ export const SIZES = [
   { name: "正方形", width: 800, height: 800 },
 ];
 
-const SMALLEST_DRAG = 4;
+export const SMALLEST_DRAG = 4;
 
 export const isEmpty = (page: Page) => !page.children?.length;
 
