@@ -98,24 +98,26 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: 
                 </button>
               </div>
             </header>
-            {files.length > 0 ? (
-              <ul className="cards">
-                {files.map((file) => (
-                  <FileCard
-                    key={file.id}
-                    file={file}
-                    destinations={destinations(library!, file)}
-                    onOpen={() => onOpen(file)}
-                    onRename={() => rename(file)}
-                    onSaveAs={() => onSaveAs(file)}
-                    onReveal={() => documents.revealFile(file.id).catch(failAs(`「${file.name}」をFinderで表示できません`))}
-                    onMove={(to) => change(documents.moveFile(file.id, to.id)).catch(failAs(`「${file.name}」を移せません`))}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <Empty title="まだファイルがありません">「新規ファイル」から作れます。</Empty>
-            )}
+            <div key={folder.id} className="list">
+              {files.length > 0 ? (
+                <ul className="cards">
+                  {files.map((file) => (
+                    <FileCard
+                      key={file.id}
+                      file={file}
+                      destinations={destinations(library!, file)}
+                      onOpen={() => onOpen(file)}
+                      onRename={() => rename(file)}
+                      onSaveAs={() => onSaveAs(file)}
+                      onReveal={() => documents.revealFile(file.id).catch(failAs(`「${file.name}」をFinderで表示できません`))}
+                      onMove={(to) => change(documents.moveFile(file.id, to.id)).catch(failAs(`「${file.name}」を移せません`))}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <Empty title="まだファイルがありません">「新規ファイル」から作れます。</Empty>
+              )}
+            </div>
           </>
         )}
         {library && !folder && (
@@ -141,15 +143,17 @@ type StartProps = { project?: Project; strays: number; onAddProject: () => void;
 
 function Start({ project, strays, onAddProject, onAddFolder }: StartProps) {
   return (
-    <div className="start">
-      <Empty title={project ? "まだフォルダがありません" : "まだプロジェクトがありません"}>
-        {project ? "ファイルは、フォルダの中に作ります。" : "プロジェクトを追加し、その中にフォルダを作ると、ファイルを作れます。"}
-      </Empty>
-      {strays > 0 && <p>置き場所のわからないファイルが {strays} 個あります。フォルダを作ると、その中に入ります。</p>}
-      <button type="button" className="button large create" onClick={() => (project ? onAddFolder(project) : onAddProject())}>
-        <PlusIcon size={19} stroke={2.4} />
-        {project ? "フォルダを追加" : "プロジェクトを追加"}
-      </button>
+    <div className="list">
+      <div className="start">
+        <Empty title={project ? "まだフォルダがありません" : "まだプロジェクトがありません"}>
+          {project ? "ファイルは、フォルダの中に作ります。" : "プロジェクトを追加し、その中にフォルダを作ると、ファイルを作れます。"}
+        </Empty>
+        {strays > 0 && <p>置き場所のわからないファイルが {strays} 個あります。フォルダを作ると、その中に入ります。</p>}
+        <button type="button" className="button large create" onClick={() => (project ? onAddFolder(project) : onAddProject())}>
+          <PlusIcon size={19} stroke={2.4} />
+          {project ? "フォルダを追加" : "プロジェクトを追加"}
+        </button>
+      </div>
     </div>
   );
 }
