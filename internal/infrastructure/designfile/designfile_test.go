@@ -74,7 +74,7 @@ func TestPagesStayEditableAfterReopening(t *testing.T) {
 func TestRandomDocumentsSurviveSaving(t *testing.T) {
 	t.Parallel()
 	var elements, assets, components int
-	for seed := range uint64(60) {
+	for seed := range uint64(80) {
 		contents, originals := random(seed)
 		elements, assets, components = elements+len(contents.Elements), assets+len(contents.Assets), components+len(contents.Components)
 		folder := t.TempDir()
@@ -101,6 +101,33 @@ func TestRandomDocumentsSurviveSaving(t *testing.T) {
 	}
 	if elements < 500 || assets < 40 || components < 40 {
 		t.Errorf("要素 %d、画像 %d、部品 %d では少なすぎる", elements, assets, components)
+	}
+}
+
+func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
+	contents, originals := sample()
+	group := contents.Elements["group"]
+	group.Children = []document.ElementID{"photo1", "photo2", "open"}
+	contents.Elements["group"] = group
+	for _, id := range []document.ElementID{"circle", "rule", "star"} {
+		delete(contents.Elements, id)
+	}
+	open := contents.Elements["open"]
+	shape := open.Content.(document.Rectangle)
+	shape.Stroke, shape.Opacity = nil, 100
+	open.Content = shape
+	contents.Elements["open"] = open
+
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 3), originals)
+	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(unpack(t, path)))
+	holds(t, path, snapshot(t, contents, 3), originals)
+
+	edited, _ := sample()
+	write(t, path, snapshot(t, edited, 4), originals)
+	holds(t, path, snapshot(t, edited, 4), originals)
+	if manifest := unpack(t, path)[0]; !strings.Contains(string(manifest.content), `"formatVersion":2`) {
+		t.Errorf("保存し直した manifest.json = %s, want 版 2", manifest.content)
 	}
 }
 
@@ -211,14 +238,14 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 		page1 = "pages/page1.json"
 		page2 = "pages/page2.json"
 	)
-	newer := replaceIn("manifest.json", `"formatVersion":1`, `"formatVersion":2,"後の版の項目":{}`)
+	newer := replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":3,"後の版の項目":{}`)
 	for _, c := range []struct {
 		name   string
 		damage func([]entry) []entry
 		reason string
 	}{
 		{"新しい版", func(e []entry) []entry { return with("後の版のファイル", nil)(newer(e)) }, designfile.ErrVersion.Error()},
-		{"版がない", replaceIn("manifest.json", `"formatVersion":1,`, ``), designfile.ErrVersion.Error()},
+		{"版がない", replaceIn("manifest.json", `"formatVersion":2,`, ``), designfile.ErrVersion.Error()},
 		{"負の番号", replaceIn("manifest.json", `"revision":7`, `"revision":-1`), session.ErrRevision.Error()},
 		{"int の上限の番号", replaceIn("manifest.json", `"revision":7`, fmt.Sprintf(`"revision":%d`, math.MaxInt)), session.ErrRevision.Error()},
 		{"int の上限の 1 つ前の番号", replaceIn("manifest.json", `"revision":7`, fmt.Sprintf(`"revision":%d`, math.MaxInt-1)), session.ErrRevision.Error()},
@@ -241,6 +268,9 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 		{"色でない文字列", replaceIn("variables.json", `"#ff0000ff"`, `"赤"`), "variables.json"},
 		{"種類が 2 つある", replaceIn(page1, `"frame":{`, `"group":{},"frame":{`), "必須の項目がない"},
 		{"種類がない", replaceIn(page1, `"text":{"text":"設定","color":{"direct":"#00000000"},"fontSize":{"direct":16}}`, `"children":[]`), document.ErrType.Error()},
+		{"直線の線がない", replaceIn(page2, `"line":{"stroke":{"color":{"variable":"brand"},"width":1.5},`, `"line":{`), "必須の項目がない"},
+		{"角の数がない", replaceIn(page2, `,"sides":5`, ``), document.ErrValue.Error()},
+		{"線の色がない", replaceIn(page2, `"ellipse":{"stroke":{"color":{"direct":"#ff000080"},`, `"ellipse":{"stroke":{`), "必須の項目がない"},
 		{"JSON の途中で終わる", replaceIn(page1, `"children":[`, ``), page1},
 		{"UTF-8 でない文字列", replaceIn("document.json", `注文画面`, "\xff"), "UTF-8"},
 		{"別のページと同じ識別子の要素", replaceIn(page1, `"id":"title2"`, `"id":"title1"`), document.ErrDuplicateID.Error()},
