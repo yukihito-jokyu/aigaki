@@ -46,6 +46,7 @@ var (
 		"(*" + appfolder + ".Folder).Index",
 		"(*" + appfolder + ".Folder).AddFolder",
 		"(*" + appfolder + ".Folder).Record",
+		"(*" + appfolder + ".Folder).Permissions",
 	}
 )
 

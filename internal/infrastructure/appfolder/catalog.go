@@ -11,13 +11,14 @@ import (
 
 	"aigaki/internal/domain/document"
 	"aigaki/internal/infrastructure/designfile"
+	"aigaki/internal/usecase/access"
 	"aigaki/internal/usecase/workspace"
 )
 
 const (
 	catalogDriver  = "aigaki-catalog"
-	catalogVersion = 1
-	schema         = `
+	catalogVersion = 2
+	places         = `
 CREATE TABLE projects (
 	id   TEXT PRIMARY KEY,
 	name TEXT NOT NULL
@@ -35,8 +36,15 @@ CREATE TABLE files (
 	name     TEXT NOT NULL,
 	revision INTEGER NOT NULL,
 	saved_at TEXT NOT NULL
+) STRICT;`
+	permissions = `
+CREATE TABLE permissions (
+	source TEXT NOT NULL,
+	file   TEXT NOT NULL REFERENCES files,
+	level  TEXT NOT NULL CHECK (level IN ('denied', 'readOnly', 'editable')),
+	PRIMARY KEY (source, file)
 ) STRICT;
-PRAGMA user_version = 1;`
+PRAGMA user_version = 2;`
 )
 
 var (
@@ -89,7 +97,12 @@ func prepareCatalog(path string) (_ *sql.DB, err error) {
 			return fmt.Errorf("%w: %s", errBroken, result)
 		}
 		if version == 0 {
-			_, err := tx.Exec(schema)
+			if _, err := tx.Exec(places); err != nil {
+				return err
+			}
+		}
+		if version < catalogVersion {
+			_, err := tx.Exec(permissions)
 			return err
 		}
 		return nil
@@ -201,6 +214,22 @@ func (f *Folder) Record(state workspace.State, bodies ...workspace.Body) error {
 		}
 		return nil
 	})
+}
+
+func (f *Folder) Permissions() (all []access.Permission, err error) {
+	err = transact(f.catalog, func(tx *sql.Tx) (err error) {
+		all, err = query(tx, "SELECT source, file, level FROM permissions ORDER BY rowid", func(rows *sql.Rows) (p access.Permission, err error) {
+			return p, rows.Scan(&p.Source, &p.File, &p.Level)
+		})
+		return err
+	})
+	return all, err
+}
+
+func (f *Folder) SetPermission(p access.Permission) error {
+	_, err := f.catalog.Exec(`INSERT INTO permissions (source, file, level) VALUES (?, ?, ?)
+		ON CONFLICT (source, file) DO UPDATE SET level = excluded.level`, p.Source, p.File, p.Level)
+	return err
 }
 
 func stamp(t time.Time) string {

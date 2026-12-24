@@ -1,0 +1,113 @@
+package appfolder_test
+
+import (
+	"database/sql"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"aigaki/internal/adapter/screen"
+	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/appfolder"
+	"aigaki/internal/usecase/access"
+	"aigaki/internal/usecase/workspace"
+)
+
+const codex, claude access.Source = "2DC432GLL2/codex", "Q6L2SF6YDW/com.anthropic.claude-code"
+
+func allowing(source access.Source, file document.FileID, level access.Level) access.Permission {
+	return access.Permission{Question: access.Question{Source: source, File: file}, Level: level}
+}
+
+func TestPermissionsSurviveARestart(t *testing.T) {
+	a := start(t, t.TempDir())
+	signup, checkout := a.folders(t)
+	one, two := must[document.FileID](t)(a.CreateFile(signup, "A")), must[document.FileID](t)(a.CreateFile(signup, "B"))
+	for _, p := range []access.Permission{
+		allowing(codex, one, access.Editable), allowing(claude, one, access.Editable), allowing(codex, two, access.Denied), allowing(codex, one, access.ReadOnly),
+	} {
+		check(t, a.storage.SetPermission(p))
+	}
+	check(t, a.MoveFile(one, checkout))
+	want := []access.Permission{allowing(codex, one, access.ReadOnly), allowing(claude, one, access.Editable), allowing(codex, two, access.Denied)}
+	for _, moment := range []string{"書いた後", "再起動した後"} {
+		if got := must[[]access.Permission](t)(a.storage.Permissions()); !slices.Equal(got, want) {
+			t.Errorf("%sの許可 = %v, want %v", moment, got, want)
+		}
+		a = a.restart(t)
+	}
+}
+
+func TestOnlyKnownFilesAndLevelsArePermitted(t *testing.T) {
+	a := start(t, t.TempDir())
+	id := must[document.FileID](t)(a.Import(outside(t, outsideID), ""))
+	for _, p := range []access.Permission{allowing(codex, "NONE", access.Editable), allowing(codex, id, ""), allowing(codex, id, "all")} {
+		if err := a.storage.SetPermission(p); err == nil {
+			t.Errorf("%v を書けた", p)
+		}
+	}
+	if got := must[[]access.Permission](t)(a.storage.Permissions()); len(got) != 0 {
+		t.Errorf("断った後の許可 = %v", got)
+	}
+}
+
+func TestPreviousIndexGainsPermissions(t *testing.T) {
+	a := start(t, t.TempDir())
+	signup, _ := a.folders(t)
+	id := must[document.FileID](t)(a.CreateFile(signup, "画面"))
+	want := a.list(t)
+	check(t, a.storage.Close())
+	catalog := must[*sql.DB](t)(sql.Open("sqlite3", filepath.Join(a.path, "catalog.sqlite")))
+	_, err := catalog.Exec("DROP TABLE permissions; PRAGMA user_version = 1")
+	check(t, err)
+	check(t, catalog.Close())
+
+	a = start(t, a.path)
+	if got := a.list(t); !slices.Equal(got.Files, want.Files) || !slices.Equal(got.Folders, want.Folders) || !slices.Equal(got.Projects, want.Projects) {
+		t.Errorf("前の版の索引を開いた後の一覧 = %+v, want %+v", got, want)
+	}
+	check(t, a.storage.SetPermission(allowing(codex, id, access.Editable)))
+	if got := must[[]access.Permission](t)(a.restart(t).storage.Permissions()); !slices.Equal(got, []access.Permission{allowing(codex, id, access.Editable)}) {
+		t.Errorf("前の版の索引に書いた許可 = %v", got)
+	}
+}
+
+func TestScreenShowsAndChangesPermissions(t *testing.T) {
+	a := start(t, t.TempDir())
+	signup, _ := a.folders(t)
+	shown, gone := must[document.FileID](t)(a.CreateFile(signup, "画面")), must[document.FileID](t)(a.CreateFile(signup, "消える"))
+	permissions := access.New(a.storage, 0, func(int) {})
+	shownBy := screen.NewAccess(permissions, a.Workspace)
+	expect := func(moment, questions, decided, sequence string) {
+		t.Helper()
+		got := string(must[[]byte](t)(json.Marshal(must[screen.Permissions](t)(shownBy.Permissions()))))
+		if want := `{"questions":` + questions + `,"decided":` + decided + `,"sequence":` + sequence + `}`; got != want {
+			t.Errorf("%sの画面 = %s, want %s", moment, got, want)
+		}
+	}
+	row := func(product, source, level string) string {
+		return `{"source":"` + source + `","product":"` + product + `","file":{"id":"` + string(shown) + `","name":"画面"},"level":"` + level + `"}`
+	}
+	expect("はじめ", "null", "null", "0")
+	permissions.Check(codex, shown, access.ReadOnly)
+	permissions.Check("OTHER/unknown", shown, access.ReadOnly)
+	expect("確認が出た後", "["+row("Codex", string(codex), "")+"]", "null", "2")
+	check(t, shownBy.Set(codex, shown, "editable"))
+	check(t, shownBy.Set(claude, shown, "readOnly"))
+	check(t, shownBy.Set(codex, gone, "editable"))
+	check(t, shownBy.Revoke(codex, shown))
+	check(t, os.Remove(a.body(gone)))
+	a.storage.Close()
+	storage := must[*appfolder.Folder](t)(appfolder.Open(a.path))
+	defer storage.Close()
+	reopened := must[*workspace.Workspace](t)(workspace.Open(storage, a.session))
+	permissions = access.New(storage, 0, func(int) {})
+	shownBy = screen.NewAccess(permissions, reopened)
+	expect("本体が 1 つ消えた後", "null", "["+row("Codex", string(codex), "denied")+","+row("Claude Code", string(claude), "readOnly")+"]", "0")
+	if err := shownBy.Set(codex, shown, "all"); err == nil {
+		t.Error("ない段階を選べた")
+	}
+	check(t, shownBy.ServiceShutdown())
+}
