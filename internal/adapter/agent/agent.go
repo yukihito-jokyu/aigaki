@@ -93,14 +93,14 @@ func (o Operation) target(input jsontext.Value) (target Target, err error) {
 		input = jsontext.Value(`{}`)
 	}
 	if !o.onFile {
-		if err := json.Unmarshal(input, &struct{}{}, json.RejectUnknownMembers(true)); err != nil {
+		if err := read(input, &struct{}{}); err != nil {
 			return target, fmt.Errorf("操作「%s」は、入力なしで依頼してください: %w", o.Name, err)
 		}
 		return target, nil
 	}
 	var given map[string]any
-	if err = json.Unmarshal(input, &given); err == nil {
-		err = json.Unmarshal(input, &target, json.RejectUnknownMembers(true))
+	if err = read(input, &given); err == nil {
+		err = read(input, &target)
 	}
 	switch {
 	case err != nil:
@@ -113,6 +113,10 @@ func (o Operation) target(input jsontext.Value) (target Target, err error) {
 		return target, nil
 	}
 	return target, fmt.Errorf("%w\n%s", err, howToPoint)
+}
+
+func read(input jsontext.Value, into any) error {
+	return json.Unmarshal(input, into, json.RejectUnknownMembers(true))
 }
 
 type Files interface {
