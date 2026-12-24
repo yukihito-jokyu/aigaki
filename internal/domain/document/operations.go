@@ -50,6 +50,31 @@ type DuplicateElement struct {
 	As ElementID
 }
 
+type CreatePage struct {
+	ID   PageID
+	Name string
+}
+
+type RenamePage struct {
+	ID   PageID
+	Name string
+}
+
+type MovePage struct {
+	ID    PageID
+	Index int
+}
+
+type DuplicatePage struct {
+	ID   PageID
+	As   PageID
+	Name string
+}
+
+type DeletePage struct {
+	ID PageID
+}
+
 func (op RenameFile) apply(d *draft) error {
 	settings := *d.settings
 	settings.Name = op.Name
@@ -93,18 +118,10 @@ func (op DeleteElement) apply(d *draft) error {
 		return err
 	}
 	subtree := d.subtree(op.ID)
-	for _, id := range subtree {
-		if d.elements[id].Locked {
-			return ErrLocked
-		}
-	}
 	if err := d.remove(op.ID); err != nil {
 		return err
 	}
-	for _, id := range subtree {
-		delete(d.elements, id)
-	}
-	return nil
+	return d.erase(subtree)
 }
 
 func (op MoveElement) apply(d *draft) error {
@@ -124,31 +141,60 @@ func (op DuplicateElement) apply(d *draft) error {
 	if d.elements[op.As] != nil {
 		return ErrDuplicateID
 	}
-	subtree := d.subtree(op.ID)
-	copies := make(map[ElementID]ElementID, len(subtree))
-	for _, id := range subtree {
-		copies[id] = NewID[ElementID]()
-	}
+	copies := newIDs(d.subtree(op.ID))
 	copies[op.ID] = op.As
-	for _, id := range subtree {
-		row := clone(*d.elements[id])
-		for i, child := range row.Children {
-			row.Children[i] = copies[child]
-		}
-		if link, ok := row.Click.(GoTo); ok {
-			if frame, inside := copies[link.Frame]; inside {
-				link.Frame = frame
-				row.Click = link
-			}
-		}
-		d.elements[copies[id]] = &row
-	}
+	d.copyAs(copies)
 	parent := d.places[op.ID]
 	siblings, err := d.children(parent)
 	if err != nil {
 		return err
 	}
 	return d.insert(parent, slices.Index(*siblings, op.ID)+1, op.As)
+}
+
+func (op CreatePage) apply(d *draft) error {
+	return d.insertPage(op.ID, len(d.settings.PageOrder), Page{Name: op.Name})
+}
+
+func (op RenamePage) apply(d *draft) error {
+	if d.pages[op.ID] == nil {
+		return ErrNotFound
+	}
+	page := *d.pages[op.ID]
+	page.Name = op.Name
+	d.pages[op.ID] = &page
+	return nil
+}
+
+func (op MovePage) apply(d *draft) error {
+	page := d.pages[op.ID]
+	if page == nil {
+		return ErrNotFound
+	}
+	d.removePage(op.ID)
+	return d.insertPage(op.ID, op.Index, *page)
+}
+
+func (op DuplicatePage) apply(d *draft) error {
+	original := d.pages[op.ID]
+	if original == nil {
+		return ErrNotFound
+	}
+	copies := newIDs(d.subtree(original.Children...))
+	d.copyAs(copies)
+	page := clone(*original)
+	page.Name = op.Name
+	retarget(page.Children, copies)
+	return d.insertPage(op.As, slices.Index(d.settings.PageOrder, op.ID)+1, page)
+}
+
+func (op DeletePage) apply(d *draft) error {
+	page := d.pages[op.ID]
+	if page == nil {
+		return ErrNotFound
+	}
+	d.removePage(op.ID)
+	return d.erase(d.subtree(page.Children...))
 }
 
 type draft struct {
@@ -212,10 +258,71 @@ func (d *draft) remove(id ElementID) error {
 	return nil
 }
 
-func (d *draft) subtree(id ElementID) []ElementID {
-	ids := []ElementID{id}
+func (d *draft) insertPage(id PageID, index int, page Page) error {
+	if d.pages[id] != nil {
+		return ErrDuplicateID
+	}
+	if index < 0 || index > len(d.settings.PageOrder) {
+		return ErrStructure
+	}
+	settings := clone(*d.settings)
+	settings.PageOrder = slices.Insert(settings.PageOrder, index, id)
+	d.settings = &settings
+	d.pages[id] = &page
+	return nil
+}
+
+func (d *draft) removePage(id PageID) {
+	settings := clone(*d.settings)
+	settings.PageOrder = slices.DeleteFunc(settings.PageOrder, func(page PageID) bool { return page == id })
+	d.settings = &settings
+	delete(d.pages, id)
+}
+
+func (d *draft) subtree(roots ...ElementID) []ElementID {
+	ids := slices.Clone(roots)
 	for i := 0; i < len(ids); i++ {
 		ids = append(ids, d.elements[ids[i]].Children...)
 	}
 	return ids
+}
+
+func (d *draft) erase(ids []ElementID) error {
+	for _, id := range ids {
+		if d.elements[id].Locked {
+			return ErrLocked
+		}
+	}
+	for _, id := range ids {
+		delete(d.elements, id)
+	}
+	return nil
+}
+
+func newIDs(ids []ElementID) map[ElementID]ElementID {
+	copies := make(map[ElementID]ElementID, len(ids))
+	for _, id := range ids {
+		copies[id] = NewID[ElementID]()
+	}
+	return copies
+}
+
+func (d *draft) copyAs(copies map[ElementID]ElementID) {
+	for id, as := range copies {
+		row := clone(*d.elements[id])
+		retarget(row.Children, copies)
+		if link, ok := row.Click.(GoTo); ok {
+			if frame, inside := copies[link.Frame]; inside {
+				link.Frame = frame
+				row.Click = link
+			}
+		}
+		d.elements[as] = &row
+	}
+}
+
+func retarget(children []ElementID, copies map[ElementID]ElementID) {
+	for i, child := range children {
+		children[i] = copies[child]
+	}
 }

@@ -252,7 +252,10 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 	}{
 		"空の識別子":     {func(c *document.Contents) { c.ID = "" }, document.ErrValue},
 		"継承する基本モード": {func(c *document.Contents) { c.Settings.Mode = document.Inherit }, document.ErrValue},
-		"順番にないページ":  {func(c *document.Contents) { c.Settings.PageOrder = c.Settings.PageOrder[:1] }, document.ErrStructure},
+		"ページがない": {func(c *document.Contents) {
+			*c = document.Contents{ID: "file", Settings: document.Settings{Mode: document.Light}}
+		}, document.ErrStructure},
+		"順番にないページ": {func(c *document.Contents) { c.Settings.PageOrder = c.Settings.PageOrder[:1] }, document.ErrStructure},
 		"ページの順番の空の識別子": {func(c *document.Contents) {
 			c.Pages[""] = document.Page{}
 			c.Settings.PageOrder = append(c.Settings.PageOrder, "")

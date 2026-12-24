@@ -32,6 +32,9 @@ func (c *checker) pageOrder() error {
 	if c.settings.Mode != Light && c.settings.Mode != Dark {
 		return fmt.Errorf("基本モード: %w", ErrValue)
 	}
+	if len(c.settings.PageOrder) == 0 {
+		return fmt.Errorf("ページがない: %w", ErrStructure)
+	}
 	seen := map[PageID]bool{}
 	for _, id := range c.settings.PageOrder {
 		if id == "" || c.pages[id] == nil || seen[id] {

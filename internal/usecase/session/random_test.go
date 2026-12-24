@@ -64,6 +64,9 @@ func (e *editor) attributes(c document.Contents, content document.Content) docum
 }
 
 func (e *editor) operations(c document.Contents) (string, []document.Operation) {
+	if e.IntN(5) == 0 {
+		return e.pageOperation(c)
+	}
 	kind := e.IntN(10)
 	if len(c.Elements) == 0 || kind < 3 {
 		parent, index := e.parent(c)
@@ -97,6 +100,27 @@ func (e *editor) operations(c document.Contents) (string, []document.Operation) 
 			}
 		}
 		return "削除", append(operations, document.DeleteElement{ID: id})
+	}
+}
+
+func (e *editor) pageOperation(c document.Contents) (string, []document.Operation) {
+	id := pick(e, c.Settings.PageOrder)
+	e.next++
+	added := document.PageID(fmt.Sprintf("p%d", e.next))
+	switch e.IntN(5) {
+	case 0:
+		return "ページの追加", []document.Operation{document.CreatePage{ID: added, Name: fmt.Sprint(e.next)}}
+	case 1:
+		return "ページの名前の変更", []document.Operation{document.RenamePage{ID: id, Name: fmt.Sprint(e.next)}}
+	case 2:
+		return "ページの移動", []document.Operation{document.MovePage{ID: id, Index: e.IntN(len(c.Settings.PageOrder))}}
+	case 3:
+		if len(c.Elements) > 60 {
+			return "ページの複製", nil
+		}
+		return "ページの複製", []document.Operation{document.DuplicatePage{ID: id, As: added, Name: fmt.Sprint(e.next)}}
+	default:
+		return "ページの削除", []document.Operation{document.DeletePage{ID: id}}
 	}
 }
 
@@ -249,7 +273,7 @@ func TestRandomEditsStaySoundAndReversible(t *testing.T) {
 		}
 	}
 
-	for _, kind := range []string{"作成", "変更", "移動", "複製", "削除"} {
+	for _, kind := range []string{"作成", "変更", "移動", "複製", "削除", "ページの追加", "ページの名前の変更", "ページの移動", "ページの複製", "ページの削除"} {
 		if succeeded[kind] < 100 {
 			t.Errorf("成功した%sが %d 件しかない", kind, succeeded[kind])
 		}
