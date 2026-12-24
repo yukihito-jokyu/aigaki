@@ -41,7 +41,7 @@ const file = (id: string, pages: string[]): Snapshot => ({
     id,
     name: "",
     mode: "light",
-    pages: pages.map((id) => ({ id, mode: "", children: ["left", "right"] })),
+    pages: pages.map((id) => ({ id, name: "", mode: "", children: ["left", "right"] })),
     elements: { left: rectangle(-1000, 0, 100, 100), right: rectangle(900, 700, 100, 100) },
     components: {},
     colors: {},
@@ -220,6 +220,27 @@ test("表示するページが変わると、そのページの倍率と位置�
   assert.notDeepEqual(viewer.view(), first);
   viewer.show(file("a", ["p1", "p2"]));
   assert.deepEqual(viewer.view(), first);
+});
+
+test("選んだページの要素だけを描き、倍率と位置もそのページのものにする", () => {
+  const drawn: number[][] = [];
+  const viewer = createViewer(memory(), (nodes) => (drawn.push(nodes.map(({ x }) => x)), around(nodes)), () => {});
+  const snapshot = file("a", ["p1", "p2"]);
+  const [first, second] = snapshot.document.pages!;
+  first!.children = ["left"];
+  second!.children = ["right"];
+  viewer.resize(SIZE);
+
+  viewer.show(snapshot, first);
+  viewer.pan(100, 0);
+  const moved = viewer.view();
+  viewer.show(snapshot, second);
+  const other = viewer.view();
+  viewer.show(snapshot, first);
+
+  assert.deepEqual(drawn, [[-1000], [900], [-1000]]);
+  near(other, { x: 450, y: 350, zoom: 1 });
+  assert.deepEqual(viewer.view(), moved);
 });
 
 test("倍率と位置を記録できなくても、動かした画面を描き直す", () => {

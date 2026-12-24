@@ -189,6 +189,12 @@ button {
   color: var(--ink-soft);
 }
 
+.row:disabled {
+  background: transparent;
+  opacity: 0.5;
+  cursor: default;
+}
+
 .add-project {
   font-weight: 700;
 }
@@ -361,6 +367,12 @@ button {
 .workspace {
   flex: 1;
   display: flex;
+}
+
+.sidebar.pages {
+  padding-top: 16px;
+  contain: size;
+  overflow-y: auto;
 }
 
 .editor {
