@@ -86,7 +86,7 @@ function spread(boxes: Box[], axis: Axis) {
   const last = rest.reduce((far, box) => (end(box) > end(far) ? box : far));
   const between = rest.filter((box) => box !== last);
   const gap = (last[axis] - end(first!) - between.reduce((sum, box) => sum + box[length], 0)) / (between.length + 1);
-  if (gap < 0) return [];
+  if (tidy(gap) < 0) return [];
   let next = end(first!) + gap;
   return between.map((box) => {
     const by = next - box[axis];
