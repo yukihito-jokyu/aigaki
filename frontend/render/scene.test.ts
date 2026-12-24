@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Color, Contents, Element, Value } from "./document.ts";
-import { type Node, resolve } from "./scene.ts";
+import { cornersOf, type Node, resolve } from "./scene.ts";
 
 const red = { r: 255, g: 0, b: 0, a: 255 };
 const blue = { r: 0, g: 0, b: 255, a: 255 };
@@ -100,6 +100,37 @@ test("数値の変数も、モードの値になる", () => {
   const [node] = listed(file(["shape"], { shape: rounded }, { mode: "dark" }));
 
   assert.equal(node.type === "rectangle" && node.radius, 8);
+});
+
+test("図形の塗りと線の色の変数も、モードの値になり、形、太さ、不透明度をそのまま持つ", () => {
+  const accent = { variable: "accent" };
+  const look = { fill: accent, stroke: { color: accent, width: 2.5 }, opacity: 40 };
+  const at = { x: 1, y: 2, width: 30, height: 20 };
+  const place = { ...at, x: 101, y: 52, locked: false };
+  const shown = { fill: blue, stroke: { color: blue, width: 2.5 }, opacity: 40 };
+  const nodes = listed(
+    file(
+      ["frame"],
+      {
+        frame: element({ x: 100, y: 50, frame: { mode: "" }, children: ["box", "circle", "falling", "rising", "star"] }),
+        box: element({ ...at, rectangle: { ...look, cornerRadius: { direct: 4 } } }),
+        circle: element({ ...at, ellipse: look }),
+        falling: element({ ...at, line: { stroke: look.stroke, opacity: 40, rising: false } }),
+        rising: element({ ...at, line: { stroke: look.stroke, opacity: 40, rising: true } }),
+        star: element({ ...at, polygon: { ...look, sides: 6 } }),
+      },
+      { mode: "dark" },
+    ),
+  );
+
+  const stroked = { fill: undefined, stroke: shown.stroke, opacity: 40 };
+  assert.deepEqual(nodes[0]!.type === "frame" && nodes[0]!.children, [
+    { ...place, ...shown, id: "box", type: "rectangle", radius: 4 },
+    { ...place, ...shown, id: "circle", type: "ellipse" },
+    { ...place, ...stroked, id: "falling", type: "line", ends: [{ x: 101, y: 52 }, { x: 131, y: 72 }] },
+    { ...place, ...stroked, id: "rising", type: "line", ends: [{ x: 101, y: 72 }, { x: 131, y: 52 }] },
+    { ...place, ...shown, id: "star", type: "polygon", corners: cornersOf(place, 6) },
+  ]);
 });
 
 test("共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える", () => {
