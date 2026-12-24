@@ -38,9 +38,23 @@ test("Shift を押しながら押すか囲むと、いまの選択に足す", ()
   const document = everyKind();
   const start = { selected: ["front"], shift: true };
   assert.deepEqual(drag(document, [120, 120], [[120, 120]], start), { select: ["front", "shape"] });
-  assert.deepEqual(drag(document, [420, 120], [[420, 120]], start), { select: ["front"] });
   assert.deepEqual(drag(document, [90, 90], [[190, 190]], start), { select: ["front", "shape"] });
   assert.deepEqual(drag(document, [90, 90], [[90, 90]], start), { select: ["front"] });
+});
+
+test("選んである要素を、Shift を押しながら押して離すと、その要素だけを選択から外す", () => {
+  const document = everyKind();
+  const start = { selected: ["shape", "front", "label"], shift: true };
+  assert.deepEqual(drag(document, [420, 120], [[420, 120]], start), { select: ["shape", "label"] });
+  assert.deepEqual(drag(document, [420, 120], [[422, 123]], start), { select: ["shape", "label"] }, "カーソルが少し動いた");
+  assert.deepEqual(drag(document, [420, 120], [], { selected: ["front"], shift: true }), { select: [] }, "最後の 1 個");
+  assert.deepEqual(drag(document, [90, 90], [[190, 190]], start), { select: ["shape", "front", "label"] }, "範囲で囲む");
+});
+
+test("選んである要素を、Shift を押しながらドラッグすると、外さずに、選んだすべてを動かす", () => {
+  const released = drag(everyKind(), [420, 120], [[450, 120], [421, 120]], { selected: ["front", "shape"], shift: true });
+  assert.ok("move" in released);
+  assert.deepEqual(released.move, { ids: ["shape", "front"], dx: 1, dy: 0 });
 });
 
 test("範囲は、どの向きに囲んでも同じになる", () => {

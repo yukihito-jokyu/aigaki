@@ -52,7 +52,8 @@ export function pressAt(tool: Tool, at: Point, pieces: Piece[], selected: string
   const pressed = elementAt(pieces, at);
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
   const added = selected.includes(pressed) ? selected : [...(shift ? selected : []), pressed];
-  return { ...start, kind: "move", ids: added, clicked: shift ? added : [pressed] };
+  const toggled = added === selected ? selected.filter((id) => id !== pressed) : added;
+  return { ...start, kind: "move", ids: added, clicked: shift ? toggled : [pressed] };
 }
 
 export function dragTo(press: Press, to: Point, zoom: number): Press {
