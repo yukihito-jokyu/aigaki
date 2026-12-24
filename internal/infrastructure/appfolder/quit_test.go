@@ -179,6 +179,11 @@ func TestQuittingWithoutSavingKeepsTheBodies(t *testing.T) {
 	if !a.AllSaved() {
 		t.Error("保存せずに終了を選んだのに、終了できないと答えた")
 	}
+	for _, id := range ids {
+		if reopened := must[session.Snapshot](t)(a.OpenFile(id)); !reflect.DeepEqual(reopened.Document.Contents(), kept[id].Document.Contents()) {
+			t.Errorf("保存せずに終了を選んだ直後に開き直した内容 = %+v, want %+v", reopened.Document.Contents(), kept[id].Document.Contents())
+		}
+	}
 
 	check(t, a.storage.Close())
 	for id, before := range bodies {

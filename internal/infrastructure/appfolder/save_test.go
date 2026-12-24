@@ -403,6 +403,12 @@ func TestFailedSaveKeepsTheBodyAndCanBeSavedAs(t *testing.T) {
 				t.Error("別名での保存が、元の本体を変えた")
 			}
 			check(t, a.CloseFile(copied))
+			if failure.undo != nil {
+				check(t, failure.undo(a.body(id)))
+				if reopened := must[session.Snapshot](t)(a.OpenFile(id)); !reflect.DeepEqual(reopened.Document.Contents(), contents) {
+					t.Errorf("別名で保存した後に、元のファイルを開き直した内容 = %+v, want %+v", reopened.Document.Contents(), contents)
+				}
+			}
 		})
 	}
 }
