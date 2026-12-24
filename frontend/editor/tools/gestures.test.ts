@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, type Press, pressAt, release, withRects } from "./gestures.ts";
 import { element, everyKind, file, rectangle } from "./sample.ts";
-import { outlinesOf, piecesOf, type Point } from "./selection.ts";
+import { elementAt, outlinesOf, piecesOf, type Point } from "./selection.ts";
 
 type Start = { selected?: string[]; shift?: boolean; zoom?: number; resizable?: string[] };
 
@@ -88,6 +88,19 @@ test("画面の上で 4 ポイント動くまでは動かさない。動き始�
   assert.deepEqual(drag(document, [120, 120], [[126, 120]], { zoom: 0.5 }), { select: ["shape"] }, "倍率 50% では、文書の 6 は画面の 3");
   assert.ok("move" in drag(document, [120, 120], [[122, 120]], { zoom: 2 }));
   assert.deepEqual(drag(document, [120, 120], [[150, 120], [121, 120]]), { move: { ids: ["shape"], dx: 1, dy: 0 }, rects: { shape: { x: 11, y: 10 } } });
+});
+
+test("フレームの外で離した要素は、離した所に見え、もう一度動かせる", () => {
+  const document = everyKind();
+  const released = drag(document, [120, 120], [[350, 60]]);
+  assert.ok("move" in released);
+  const after = withRects(document, released.rects);
+  assert.equal(elementAt(pieces(after), { x: 350, y: 60 }), "shape");
+  assert.deepEqual(boxOf(after, "shape"), { x: 340, y: 50, width: 50, height: 50 });
+
+  const again = drag(after, [350, 60], [[360, 70]]);
+  assert.ok("move" in again);
+  assert.deepEqual(boxOf(withRects(after, again.rects), "shape"), { x: 350, y: 60, width: 50, height: 50 });
 });
 
 test("途中の移動が届かなくても、ボタンを離した所まで動かす。量は整数にする", () => {
