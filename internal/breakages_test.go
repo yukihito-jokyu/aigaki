@@ -550,6 +550,7 @@ func syncFolder(path string) error {
 	{"とがった角の先まで押せる", selecting, "const pointed = (bend / 2) * MITER_LIMIT ** 2 >= 1;", "const pointed = false;", "図形は、描いた所だけを押せる。鋭い角も、平たい楕円も、描いた形に合わせる"},
 	{"切り落とした角の先を押せない", selecting, "const pointed = (bend / 2) * MITER_LIMIT ** 2 >= 1;", "const pointed = true;", "図形は、描いた所だけを押せる。鋭い角も、平たい楕円も、描いた形に合わせる"},
 	{"平たい楕円の線を、輪郭からの距離で選ぶ", selecting, "fromEllipse(dx, dy, width / 2, height / 2) <= outside", "Math.hypot(dx / (width / 2 + outside), dy / (height / 2 + outside)) <= 1", "図形は、描いた所だけを押せる。鋭い角も、平たい楕円も、描いた形に合わせる"},
+	{"大きさが 0 の多角形が、ほかの要素を押せなくしない", selecting, "Math.hypot(at.x - x, at.y - y) <= outside);", "holdsPoint(outline, at));", "幅か高さが 0 の図形は、線の太さの半分より離れた所では選べない"},
 	{"直線を押せる範囲を、画面の上の長さで決める", selecting, "distance * zoom <= LINE_REACH", "distance <= LINE_REACH", "直線は、画面の上で線から 4 ポイント以内か、線の太さの中で選べる"},
 	{"太い直線は、描いた太さの中を選べる", selecting, " || (along >= 0 && along <= 1 && distance <= outside)", "", "直線は、画面の上で線から 4 ポイント以内か、線の太さの中で選べる"},
 	{"太い直線の端の先を選ばない", selecting, "along >= 0 && along <= 1 && ", "", "直線は、画面の上で線から 4 ポイント以内か、線の太さの中で選べる"},

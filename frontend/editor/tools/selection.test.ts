@@ -116,6 +116,18 @@ test("図形は、描いた所だけを押せる。鋭い角も、平たい楕�
   }
 });
 
+test("幅か高さが 0 の図形は、線の太さの半分より離れた所では選べない", () => {
+  const look = { stroke: { ...stroke, width: 20 }, opacity: 100 };
+  const kinds: Partial<Element>[] = [{ ellipse: look }, { rectangle: { ...look, cornerRadius: { direct: 0 } } }, ...[3, 4, 5, 60].map((sides) => ({ polygon: { ...look, sides } }))];
+  for (const more of kinds) {
+    for (const [width, height] of [[0, 0], [1e-7, 1e-7], [40, 0], [0, 40]] as const) {
+      const document = file({ a: element(100, 100, width, height, more) }, ["a"]);
+      const found = [[105, 105], [89, 100], [100, 89], [width + 111, 100], [100, height + 111], [1000, 1000], [-1000, 100]].map(([x, y]) => at(document, x!, y!));
+      assert.deepEqual(found, ["a", ...Array(6).fill(undefined)], `${JSON.stringify(more)} ${width}×${height}`);
+    }
+  }
+});
+
 test("直線は、画面の上で線から 4 ポイント以内か、線の太さの中で選べる", () => {
   const line = (width: number, height: number, rising: boolean, thick: number) =>
     file({ line: element(100, 100, width, height, { line: { stroke: { ...stroke, width: thick }, opacity: 100, rising } }) }, ["line"]);
