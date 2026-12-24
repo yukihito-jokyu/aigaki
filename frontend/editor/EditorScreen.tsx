@@ -26,7 +26,7 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel, type FrameChange } from "./panels/DesignPanel.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
-import { fillOf, framesOf, nextName, selectionAfterRefusal, type Tool, toolOf } from "./tools/frames.ts";
+import { fillOf, framesOf, nextName, selectionAfterRefusal, toolOf, type Working, workingOn } from "./tools/frames.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
@@ -44,8 +44,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
   const [edits] = useState(() => editing(setDraft));
-  const [chosen, setChosen] = useState<Tool>();
-  const [selected, setSelected] = useState<string>();
+  const [working, setWorking] = useState<Working>({});
   const [refused, setRefused] = useState(false);
   const [opened, setOpened] = useState<string[]>([]);
   const [naming, setNaming] = useState<Page>();
@@ -54,6 +53,8 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
   const known = withShownPage(opened, pages);
   if (known !== opened) setOpened(known);
   const page = shownPage(known, pages);
+  const { selected, chosen } = workingOn(working, page?.id);
+  if (working.page !== page?.id) setWorking(workingOn(working, page?.id));
   const tool = toolOf(chosen, page);
   const frame = file && page && framesOf(file.document, page).find(({ id }) => id === selected);
 
@@ -64,21 +65,15 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
     });
   const place = (rect: Rect) => {
     const id = crypto.randomUUID();
-    setChosen(undefined);
-    setSelected(id);
+    setWorking((now) => ({ page: now.page, selected: id }));
     return change((revision) =>
       createFrame(fileId, revision, { id, page: page!.id, name: nextName(file!.document, page!), ...rect }),
     ).catch((error) => {
-      setSelected((now) => selectionAfterRefusal(now, id, selected));
+      setWorking((now) => ({ ...now, selected: selectionAfterRefusal(now.selected, id, selected) }));
       throw error;
     });
   };
-  const open = (id: string) => {
-    if (id === page?.id) return;
-    setOpened(openPage(known, id));
-    setSelected(undefined);
-    setChosen(undefined);
-  };
+  const open = (id: string) => setOpened(openPage(known, id));
   const changePages = (send: (revision: number) => Promise<number>) => {
     edits.confirmThenEdit(send).catch(() => setRefused(true));
   };
@@ -106,7 +101,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
         leave();
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
-      if (!file || covered || refused || naming || undoTarget(command, document.activeElement) !== "file") return;
+      if (!file || undoTarget(command, document.activeElement, covered || refused || !!naming) !== "file") return;
       edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
     }),
   );
@@ -133,7 +128,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
             </span>
           )}
         </div>
-        <ToolBar tool={tool} onChoose={setChosen} />
+        <ToolBar tool={tool} onChoose={(chosen) => setWorking((now) => ({ ...now, chosen }))} />
         <div className="side" />
       </header>
       <div className="workspace">
@@ -151,7 +146,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
           {latest.status === "failed" && (
             <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
           )}
-          {file && <Canvas snapshot={file} page={page} tool={tool} selected={selected} onPlace={place} onSelect={setSelected} />}
+          {file && <Canvas snapshot={file} page={page} tool={tool} selected={selected} onPlace={place} onSelect={(selected) => setWorking((now) => ({ ...now, selected }))} />}
         </main>
         <DesignPanel frame={frame} fill={frame && fillOf(file.document, page, frame.id)} edits={edits} onChange={changeSelected} />
       </div>

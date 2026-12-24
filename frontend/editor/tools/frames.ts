@@ -18,6 +18,10 @@ export const isEmpty = (page: Page) => !page.children?.length;
 export const framesOf = (document: Contents, page: Page): (Element & { id: string })[] =>
   (page.children ?? []).map((id) => ({ id, ...document.elements![id]! })).filter(({ frame, hidden }) => frame && !hidden);
 
+export type Working = { page?: string; selected?: string; chosen?: Tool };
+
+export const workingOn = (now: Working, page?: string): Working => (now.page === page ? now : { page });
+
 export const toolOf = (chosen: Tool | undefined, page?: Page): Tool =>
   chosen ?? (page && isEmpty(page) ? "frame" : "select");
 

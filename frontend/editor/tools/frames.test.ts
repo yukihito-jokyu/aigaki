@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { drawnFrame, fillOf, framesOf, nextName, release, selectionAfterRefusal, SIZES, toolOf } from "./frames.ts";
+import { drawnFrame, fillOf, framesOf, nextName, release, selectionAfterRefusal, SIZES, toolOf, workingOn } from "./frames.ts";
 
 const element = (name: string, x: number, y: number, more: Partial<Element> = { frame: { mode: "" } }): Element => ({
   name,
@@ -114,4 +114,11 @@ test("最初の画面は、スマホ、Webサイト、正方形の大きさか�
     { name: "Webサイト", width: 1440, height: 900 },
     { name: "正方形", width: 800, height: 800 },
   ]);
+});
+
+test("出しているページが替わると、選択を外し、ツールを初めのものに戻す。替わらなければ変えない", () => {
+  const working = { page: "a", selected: "frame", chosen: "frame" } as const;
+  assert.equal(workingOn(working, "a"), working);
+  assert.deepEqual(workingOn(working, "b"), { page: "b" });
+  assert.deepEqual(workingOn(workingOn(working, "b"), "a"), { page: "a" });
 });
