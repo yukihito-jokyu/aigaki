@@ -50,6 +50,10 @@ button {
   font-weight: 700;
 }
 
+.header .access {
+  margin-left: auto;
+}
+
 .save-failed {
   padding: 0;
   border-radius: 0;
@@ -156,6 +160,16 @@ button {
   font-weight: 700;
 }
 
+.row.access {
+  position: sticky;
+  bottom: 16px;
+  margin-top: auto;
+}
+
+.row.access:not(:hover, [aria-current="true"]) {
+  background: var(--surface);
+}
+
 .icon {
   flex: none;
   width: 32px;
@@ -193,7 +207,7 @@ button {
   gap: 16px;
 }
 
-.page-header h1 {
+.page h1 {
   margin: 0;
   font-size: 24.8px;
   line-height: 32.24px;
@@ -204,6 +218,164 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.page header p {
+  margin: 4.8px 0 0;
+  color: var(--ink-soft);
+  font-size: 15.2px;
+  line-height: 22.8px;
+}
+
+.permissions {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 15.2px;
+  line-height: 22.8px;
+}
+
+.permissions th,
+.permissions td {
+  padding: 14px 16px 14px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.permissions thead th {
+  width: 30%;
+  padding: 8px 16px 8px 0;
+  color: var(--ink-soft);
+  font-size: 12.8px;
+  font-weight: 400;
+  line-height: 16.64px;
+}
+
+.permissions thead th:nth-child(2) {
+  width: 34%;
+}
+
+.permissions thead th:nth-child(3) {
+  width: 22%;
+}
+
+.permissions thead th:nth-child(4) {
+  width: 14%;
+}
+
+.permissions td:last-child {
+  text-align: right;
+}
+
+.permissions .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.permissions .revoke {
+  background: transparent;
+  color: var(--ink);
+}
+
+.permissions .revoke:hover {
+  background: var(--bg-soft);
+}
+
+.level {
+  position: relative;
+  font-size: 12.8px;
+  line-height: 16.64px;
+}
+
+.level .menu {
+  top: 36px;
+  right: auto;
+  left: 0;
+  width: 144px;
+}
+
+.notice {
+  position: fixed;
+  z-index: 4;
+  top: 48px;
+  right: 16px;
+  width: 384px;
+  max-width: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: var(--shadow-stage);
+  word-break: auto-phrase;
+}
+
+.header ~ .notice {
+  top: 89px;
+}
+
+.notice h2 {
+  margin: 0;
+  font-size: 18.4px;
+  line-height: 23.92px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.notice p {
+  margin: 0;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.notice h2 + p {
+  margin-top: 4px;
+}
+
+.notice [role="alert"] {
+  color: var(--ink);
+}
+
+.levels {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 24px;
+  background: var(--bg-soft);
+  color: var(--ink-soft);
+}
+
+.levels label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.levels input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+}
+
+.levels b {
+  color: var(--ink);
+}
+
+.answers {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.answers .button {
+  height: 40px;
+  padding: 0 18px;
 }
 
 .cards {

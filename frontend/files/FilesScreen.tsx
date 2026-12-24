@@ -14,9 +14,11 @@ type FilesScreenProps = {
   onOpen: (file: File) => void;
   onCreate: (folderId: string, name: string) => Promise<void>;
   onSaveAs: (file: File) => void;
+  access: ReactNode;
+  onAccess: () => void;
 };
 
-export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: FilesScreenProps) {
+export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs, access, onAccess }: FilesScreenProps) {
   const [changes, setChanges] = useState(0);
   const latest = useLatest(documents.library, changes);
   const [naming, setNaming] = useState<Naming>();
@@ -67,68 +69,72 @@ export function FilesScreen({ folderId, onFolder, onOpen, onCreate, onSaveAs }: 
     <div className="files">
       <FolderList
         projects={projects}
-        selected={folder}
+        selected={access ? undefined : folder}
         onSelect={({ id }) => onFolder(id)}
         onAddProject={addProject}
         onAddFolder={addFolder}
+        access={!!access}
+        onAccess={onAccess}
       />
-      <main className="page">
-        {latest.status === "failed" && (
-          <RefreshFailed message="ファイルの一覧を読み込めませんでした。" onRetry={latest.retry} />
-        )}
-        {folder && (
-          <>
-            <header className="page-header">
-              <h1>{folder.name}</h1>
-              <div>
-                <button
-                  type="button"
-                  className="button large quiet"
-                  onClick={() =>
-                    bringIn(folder).catch((error) =>
-                      setFailure({ title: "ファイルを取り込めません", reason: `${importFailure(error)}元のファイルはそのまま残っています。` }),
-                    )
-                  }
-                >
-                  Macから取り込む
-                </button>
-                <button type="button" className="button large create" onClick={() => onCreate(folder.id, "無題").catch(failAs("新しいファイルを作れません"))}>
-                  <PlusIcon size={19} stroke={2.4} />
-                  新規ファイル
-                </button>
-              </div>
-            </header>
-            {files.length > 0 ? (
-              <ul className="cards">
-                {files.map((file) => (
-                  <FileCard
-                    key={file.id}
-                    file={file}
-                    destinations={destinations(library!, file)}
-                    onOpen={() => onOpen(file)}
-                    onRename={() => rename(file)}
-                    onSaveAs={() => onSaveAs(file)}
-                    onReveal={() => documents.revealFile(file.id).catch(failAs(`「${file.name}」をFinderで表示できません`))}
-                    onMove={(to) => change(documents.moveFile(file.id, to.id)).catch(failAs(`「${file.name}」を移せません`))}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <Empty title="まだファイルがありません">「新規ファイル」から作れます。</Empty>
-            )}
-          </>
-        )}
-        {library && !folder && (
-          <Start project={projects[0]} strays={library.files?.length ?? 0} onAddProject={addProject} onAddFolder={addFolder} />
-        )}
-      </main>
+      {access || (
+        <main className="page">
+          {latest.status === "failed" && (
+            <RefreshFailed message="ファイルの一覧を読み込めませんでした。" onRetry={latest.retry} />
+          )}
+          {folder && (
+            <>
+              <header className="page-header">
+                <h1>{folder.name}</h1>
+                <div>
+                  <button
+                    type="button"
+                    className="button large quiet"
+                    onClick={() =>
+                      bringIn(folder).catch((error) =>
+                        setFailure({ title: "ファイルを取り込めません", reason: `${importFailure(error)}元のファイルはそのまま残っています。` }),
+                      )
+                    }
+                  >
+                    Macから取り込む
+                  </button>
+                  <button type="button" className="button large create" onClick={() => onCreate(folder.id, "無題").catch(failAs("新しいファイルを作れません"))}>
+                    <PlusIcon size={19} stroke={2.4} />
+                    新規ファイル
+                  </button>
+                </div>
+              </header>
+              {files.length > 0 ? (
+                <ul className="cards">
+                  {files.map((file) => (
+                    <FileCard
+                      key={file.id}
+                      file={file}
+                      destinations={destinations(library!, file)}
+                      onOpen={() => onOpen(file)}
+                      onRename={() => rename(file)}
+                      onSaveAs={() => onSaveAs(file)}
+                      onReveal={() => documents.revealFile(file.id).catch(failAs(`「${file.name}」をFinderで表示できません`))}
+                      onMove={(to) => change(documents.moveFile(file.id, to.id)).catch(failAs(`「${file.name}」を移せません`))}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <Empty title="まだファイルがありません">「新規ファイル」から作れます。</Empty>
+              )}
+            </>
+          )}
+          {library && !folder && (
+            <Start project={projects[0]} strays={library.files?.length ?? 0} onAddProject={addProject} onAddFolder={addFolder} />
+          )}
+        </main>
+      )}
       {naming && <NameDialog {...naming} onClose={() => setNaming(undefined)} />}
       {failure && <FailureDialog {...failure} onClose={() => setFailure(undefined)} />}
     </div>
   );
 }
 
-function Empty({ title, children }: { title: string; children: ReactNode }) {
+export function Empty({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="empty">
       <b>{title}</b>

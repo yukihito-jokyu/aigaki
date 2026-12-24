@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
 import { undoTarget } from "../sync/commands.ts";
 import { oneFile, onCommand, redo, undo } from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
@@ -12,11 +12,12 @@ type EditorScreenProps = {
   fileId: string;
   save?: Save;
   covered: boolean;
+  access: ReactNode;
   onFailure: () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, access, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
@@ -49,6 +50,7 @@ export function EditorScreen({ fileId, save, covered, onFailure, onBack }: Edito
             )}
           </span>
         )}
+        {access}
       </header>
       <main className="editor" aria-label="キャンバス">
         {latest.status === "failed" && (
