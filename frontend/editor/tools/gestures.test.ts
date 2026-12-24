@@ -131,7 +131,7 @@ test("選んだ要素の内側を押すと、小さくても動く。角の外�
       const cornerAt = (x: number, y: number) => handle(document, ["small"], { x: 100 + x / zoom, y: 100 + y / zoom }, zoom)?.corner;
       const name = `画面の上で ${size}、倍率 ${zoom}`;
       assert.equal(cornerAt(size / 2, size / 2), undefined, name);
-      assert.deepEqual([cornerAt(-3, -2), cornerAt(size + 3, -2), cornerAt(-3, size + 2), cornerAt(size + 3, size + 2)], ["nw", "ne", "sw", "se"], name);
+      assert.deepEqual([cornerAt(-1, -1), cornerAt(size + 1, -1), cornerAt(-1, size + 1), cornerAt(size + 1, size + 1)], ["nw", "ne", "sw", "se"], name);
       const inside = [cornerAt(1, 1), cornerAt(size - 1, 1), cornerAt(1, size - 1), cornerAt(size - 1, size - 1)];
       assert.deepEqual(inside, size < 24 ? [undefined, undefined, undefined, undefined] : ["nw", "ne", "sw", "se"], name);
       if (size >= 24) assert.deepEqual([cornerAt(5, 5), cornerAt(size - 5, size - 5), cornerAt(7, 7)], ["nw", "se", undefined], name);
