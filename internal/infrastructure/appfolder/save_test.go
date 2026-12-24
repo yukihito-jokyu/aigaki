@@ -1,6 +1,7 @@
 package appfolder_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"fmt"
@@ -407,20 +408,35 @@ func TestFailedSaveKeepsTheBodyAndCanBeSavedAs(t *testing.T) {
 }
 
 func TestSaveAsRefusesToDropUnreadableImages(t *testing.T) {
-	a := startSaving(t, t.TempDir())
-	id := a.imported(t, outsideID)
-	check(t, os.Chmod(a.body(id), 0))
-	t.Cleanup(func() { os.Chmod(a.body(id), 0o600) })
-	last := a.edit(t, id, "失敗した編集")
-	a.until(t, id, "保存失敗", failed)
-	_, err := a.SaveAs(id, "別名")
-	refuses(t, "画像を読めない別名保存", err, os.ErrPermission)
-	if editing := a.session.List(); len(editing) != 1 || !reflect.DeepEqual(editing[0].Document.Contents(), last.Document.Contents()) {
-		t.Errorf("画像を読めない別名保存の後に編集中のファイル = %+v", editing)
+	for _, broken := range []struct {
+		name  string
+		cause func(path string, content []byte) error
+		want  error
+	}{
+		{"本体を開けない", func(path string, _ []byte) error { return os.Chmod(path, 0) }, os.ErrPermission},
+		{"画像の CRC が合わない", func(path string, content []byte) error {
+			return os.WriteFile(path, bytes.Replace(content, picture("photo"), bytes.ToLower(picture("photo")), 1), 0o600)
+		}, zip.ErrChecksum},
+	} {
+		t.Run(broken.name, func(t *testing.T) {
+			a := startSaving(t, t.TempDir())
+			id := a.imported(t, outsideID)
+			before := bytesOf(t, a.body(id))
+			check(t, broken.cause(a.body(id), before))
+			t.Cleanup(func() { os.Chmod(a.body(id), 0o600) })
+			last := a.edit(t, id, "失敗した編集")
+			a.until(t, id, "保存失敗", failed)
+			_, err := a.SaveAs(id, "別名")
+			refuses(t, "画像を読めない別名保存", err, broken.want)
+			if editing := a.session.List(); len(editing) != 1 || !reflect.DeepEqual(editing[0].Document.Contents(), last.Document.Contents()) {
+				t.Errorf("画像を読めない別名保存の後に編集中のファイル = %+v", editing)
+			}
+			check(t, os.Chmod(a.body(id), 0o600))
+			check(t, os.WriteFile(a.body(id), before, 0o600))
+			check(t, a.Save(id))
+			holds(t, a.body(id), last.Document.Contents())
+		})
 	}
-	check(t, os.Chmod(a.body(id), 0o600))
-	check(t, a.Save(id))
-	holds(t, a.body(id), last.Document.Contents())
 }
 
 func replaceIn(path, from, to string) error {
