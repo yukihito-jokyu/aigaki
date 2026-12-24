@@ -195,3 +195,16 @@ test("確定した値は、その変更より後の文書が表示されるま�
   confirm();
   assert.equal(dropped, 4);
 });
+
+test("要素への操作は、確定前の値を先に確定してから送る。値を断られても送る", async () => {
+  const { accepted, change } = file(5);
+  const { shown, draft, edit, confirmThenEdit } = editing();
+  shown(5);
+
+  draft(1000).hold(() => edit(change("色")), () => {});
+  await confirmThenEdit(change("複製"));
+  draft().hold(() => edit(async () => Promise.reject(new Error("断る"))), () => {});
+  await confirmThenEdit(change("削除"));
+
+  assert.deepEqual(accepted, ["色", "複製", "削除"]);
+});

@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
-import type { Color } from "../../render/document.ts";
 import type { Editing } from "../../sync/editing.ts";
-import { hexOf, withHex } from "./values.ts";
+import { MIXED, type Mixed } from "./values.ts";
 
 const SETTLED = 300;
 
@@ -18,7 +17,7 @@ function useDraft(edits: Editing, wait?: number) {
 
 type FieldProps<T> = {
   label: string;
-  value: T;
+  value: T | Mixed;
   edits: Editing;
   read: (text: string) => T | undefined;
   onSave: (value: T) => Promise<void>;
@@ -39,28 +38,33 @@ export function Field<T extends string | number>({ label, value, edits, read, on
       }}
     >
       <Labeled label={label}>
-        <input value={text ?? value} onChange={(event) => type(event.target.value)} onBlur={confirm} />
+        <input
+          value={text ?? (value === MIXED ? "" : value)}
+          placeholder={value === MIXED ? "混在" : undefined}
+          onChange={(event) => type(event.target.value)}
+          onBlur={confirm}
+        />
       </Labeled>
     </form>
   );
 }
 
-type ColorFieldProps = { label: string; value?: Color; edits: Editing; onSave: (value: Color) => Promise<void> };
+type ColorFieldProps = { label: string; value: string | Mixed | undefined; edits: Editing; onSave: (hex: string) => Promise<void> };
 
 export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
   const { text, change, confirm } = useDraft(edits, SETTLED);
-  const shown = text ?? (value && hexOf(value));
-  const pick = (hex: string) => change(hex, () => onSave(withHex(hex, value)));
+  const mixed = text === undefined && value === MIXED;
+  const shown = text ?? (value === MIXED ? undefined : value);
   return (
     <Labeled label={label}>
       <span className="color">
-        <span className="swatch" style={{ background: shown }} />
-        {shown?.toUpperCase() ?? "なし"}
+        {!mixed && <span className="swatch" style={{ background: shown }} />}
+        {mixed ? "混在" : (shown?.toUpperCase() ?? "なし")}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
         </svg>
       </span>
-      <input type="color" value={shown ?? "#ffffff"} onChange={(event) => pick(event.target.value)} onBlur={confirm} />
+      <input type="color" value={shown ?? "#ffffff"} onChange={({ target: { value: hex } }) => change(hex, () => onSave(hex))} onBlur={confirm} />
     </Labeled>
   );
 }

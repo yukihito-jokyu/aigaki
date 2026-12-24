@@ -11,6 +11,7 @@ export type Element = {
   width: number;
   height: number;
   hidden: boolean;
+  locked: boolean;
   children: string[] | null;
   frame?: { mode: string; fill?: Value<Color> | null } | null;
   rectangle?: { fill?: Value<Color> | null; cornerRadius: Value<number> } | null;

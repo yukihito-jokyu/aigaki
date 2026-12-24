@@ -12,6 +12,7 @@ const element = (kind: Partial<Element>): Element => ({
   width: 10,
   height: 10,
   hidden: false,
+  locked: false,
   children: null,
   ...kind,
 });
@@ -131,4 +132,34 @@ test("共通部品は、選んだ組み合わせの原本を配置先の位置�
       [200, 100, "原本の文字"],
     ],
   );
+});
+
+test("描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる", () => {
+  const nodes = flat(
+    listed(
+      file(["screen", "sealed"], {
+        screen: element({ frame: { mode: "" }, children: ["group", "locked", "button"] }),
+        group: element({ locked: true, children: ["inGroup"] }),
+        inGroup: rectangle({ direct: red }),
+        locked: element({ locked: true, image: {} }),
+        button: element({ instance: { component: "button", choice: null, texts: null } }),
+        root: element({ locked: true, frame: { mode: "" }, children: ["label"] }),
+        label: text("label", { locked: true }),
+        sealed: element({ locked: true, frame: { mode: "" }, children: ["inSealed", "sealedButton"] }),
+        inSealed: text("", {}),
+        sealedButton: element({ instance: { component: "button", choice: null, texts: null } }),
+      }, { components: { button: [{ choice: null, root: "root" }] } }),
+    ),
+  );
+  assert.deepEqual(nodes.map(({ id, type, locked }) => [id, type, locked]), [
+    ["screen", "frame", false],
+    ["inGroup", "rectangle", true],
+    ["locked", "image", true],
+    ["button", "frame", false],
+    ["button", "text", false],
+    ["sealed", "frame", true],
+    ["inSealed", "text", true],
+    ["sealedButton", "frame", true],
+    ["sealedButton", "text", true],
+  ]);
 });

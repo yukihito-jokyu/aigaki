@@ -396,6 +396,14 @@ button {
   cursor: crosshair;
 }
 
+.canvas:is([data-corner="nw"], [data-corner="se"]) canvas {
+  cursor: nwse-resize;
+}
+
+.canvas:is([data-corner="ne"], [data-corner="sw"]) canvas {
+  cursor: nesw-resize;
+}
+
 .frames {
   position: absolute;
   inset: 0;
@@ -404,7 +412,8 @@ button {
 }
 
 .frame,
-.outline {
+.outline,
+.area {
   position: absolute;
 }
 
@@ -421,6 +430,36 @@ button {
 
 .outline {
   border: 1.5px solid var(--accent);
+}
+
+.outline i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4.75px;
+  border: 1.5px solid var(--accent);
+  background: var(--surface);
+}
+
+.outline :is(.nw, .ne) {
+  top: 0;
+}
+
+.outline :is(.sw, .se) {
+  top: 100%;
+}
+
+.outline :is(.nw, .sw) {
+  left: 0;
+}
+
+.outline :is(.ne, .se) {
+  left: 100%;
+}
+
+.area {
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .size {
@@ -606,6 +645,11 @@ button {
   color: inherit;
   font: inherit;
   text-align: right;
+}
+
+.field input::placeholder {
+  color: inherit;
+  opacity: 1;
 }
 
 .field input[type="color"] {

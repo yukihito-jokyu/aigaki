@@ -1,11 +1,25 @@
 import type { Color } from "../../render/document.ts";
+import type { Rect } from "../../render/scene.ts";
+
+export type ElementChange = Partial<Rect> & { name?: string; fill?: Color };
+
+export const MIXED: unique symbol = Symbol("混在");
+
+export type Mixed = typeof MIXED;
+
+export const common = <T>(values: T[]): T | Mixed => (values.every((value) => value === values[0]) ? values[0]! : MIXED);
 
 export const readName = (text: string): string | undefined => (text.trim() ? text : undefined);
 
-export function readLength(text: string): number | undefined {
+export function readPosition(text: string): number | undefined {
   const plain = text.normalize("NFKC").trim();
-  const length = Number(plain);
-  return /^\d+(\.\d+)?$/.test(plain) && Number.isFinite(length) ? length : undefined;
+  const position = Number(plain);
+  return /^-?\d+(\.\d+)?$/.test(plain) && Number.isFinite(position) ? position : undefined;
+}
+
+export function readLength(text: string): number | undefined {
+  const length = readPosition(text);
+  return length !== undefined && length >= 0 ? length : undefined;
 }
 
 export const hexOf = ({ r, g, b }: Color) => `#${[r, g, b].map((part) => part.toString(16).padStart(2, "0")).join("")}`;

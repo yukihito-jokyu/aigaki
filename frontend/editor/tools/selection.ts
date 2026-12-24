@@ -1,0 +1,78 @@
+import type { Color, Contents, Element, Page } from "../../render/document.ts";
+import { around, type Node, type Rect, resolve } from "../../render/scene.ts";
+
+export type Point = { x: number; y: number };
+
+export type Piece = { node: Node; seen: Rect; within: string[] };
+
+export type Chosen = Element & { id: string; fill?: Color; screen: boolean };
+
+function overlap(a: Rect, b: Rect): Rect {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
+}
+
+function split(nodes: Node[], within: string[], clip?: Rect): Piece[] {
+  return nodes
+    .filter(({ locked }) => !locked)
+    .flatMap((node) => {
+      const seen = clip ? overlap(node, clip) : node;
+      const inside = node.type === "frame" ? node.children.filter(({ id }) => id !== node.id) : [];
+      return [{ node, seen, within }, ...split(inside, [...within, node.id], seen)];
+    });
+}
+
+export function piecesOf(document: Contents, page?: Page): Piece[] {
+  try {
+    return page ? split(resolve(document, page), []) : [];
+  } catch {
+    return [];
+  }
+}
+
+function covers({ node, seen }: Piece, { x, y }: Point): boolean {
+  if (x < seen.x || x >= seen.x + seen.width || y < seen.y || y >= seen.y + seen.height) return false;
+  const radius = node.type === "rectangle" ? Math.min(node.radius, node.width / 2, node.height / 2) : 0;
+  const dx = Math.max(node.x + radius - x, x - (node.x + node.width - radius), 0);
+  const dy = Math.max(node.y + radius - y, y - (node.y + node.height - radius), 0);
+  return Math.hypot(dx, dy) <= radius;
+}
+
+export const elementAt = (pieces: Piece[], at: Point): string | undefined =>
+  pieces.filter((piece) => covers(piece, at)).at(-1)?.node.id;
+
+const encloses = (area: Rect, { x, y, width, height }: Rect) =>
+  x >= area.x && y >= area.y && x + width <= area.x + area.width && y + height <= area.y + area.height;
+
+export function enclosed(pieces: Piece[], area: Rect): string[] {
+  const visible = pieces.filter(({ seen }) => seen.width > 0 && seen.height > 0);
+  const outside = new Set(visible.filter(({ seen }) => !encloses(area, seen)).map(({ node }) => node.id));
+  return outermost(pieces, visible.map(({ node }) => node.id).filter((id) => !outside.has(id)));
+}
+
+export function outermost(pieces: Piece[], ids: string[]): string[] {
+  const wanted = new Set(ids);
+  const found = pieces.filter(({ node, within }) => wanted.has(node.id) && !within.some((id) => wanted.has(id)));
+  return [...new Set(found.map(({ node }) => node.id))];
+}
+
+export const boxOf = (pieces: Piece[], id: string): Rect | undefined =>
+  around(pieces.filter(({ node }) => node.id === id).map(({ node }) => node));
+
+export function chosenOf(document: Contents, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
+  const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
+  return selected.flatMap((id) => {
+    const node = nodes.get(id);
+    if (!node) return [];
+    const element = document.elements![id]!;
+    return [{ ...element, id, fill: "fill" in node ? node.fill : undefined, screen: !!element.frame && !!page?.children?.includes(id) }];
+  });
+}
+
+export const targetsOf = (document: Contents, pieces: Piece[], selected: string[]): string[] => [
+  ...outermost(pieces, selected),
+  ...selected.filter((id) => !document.elements?.[id]),
+];
+
+export const resizable = ({ instance }: Element) => !instance;
