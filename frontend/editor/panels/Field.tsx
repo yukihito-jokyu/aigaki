@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Editing } from "../../sync/editing.ts";
 import { MIXED, type Mixed } from "./values.ts";
 
