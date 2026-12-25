@@ -38,10 +38,11 @@ test("削除のキーは、修飾キーなしの delete だけにする", () => 
   for (const held of ["metaKey", "ctrlKey", "altKey", "shiftKey"]) assert.equal(key("Backspace", { [held]: true }), undefined, held);
 });
 
-// WebKit と同じく、履歴はページに 1 つで、戻す欄に beforeinput を送ってから焦点を移す。中止された変更も、逆の操作で戻せる側に移す。
+// WebKit と同じく、履歴はページに 1 つで、戻す欄に beforeinput を送ってから焦点を移す。中止された変更も、逆の操作で戻せる側に移す。画面から外した欄の入力も履歴に残り、beforeinput はページに届かない。
 function openPage() {
   type Field = { value: string };
   type Edit = { field: Field; at: number; text: string };
+  const removed = new Set<Field>();
   const history = { undo: [] as Edit[], redo: [] as Edit[] };
   const page = Object.assign(new EventTarget(), {
     activeElement: null as Element | null,
@@ -52,22 +53,23 @@ function openPage() {
       to.push(edit);
       const { field, at, text } = edit;
       const event = Object.defineProperty(new Event("beforeinput", { cancelable: true }), "target", { value: field });
-      if (!page.dispatchEvent(event)) return true;
+      if (!removed.has(field) && !page.dispatchEvent(event)) return true;
       field.value = field.value.slice(0, at) + (command === "undo" ? field.value.slice(at + text.length) : text + field.value.slice(at));
-      focus(field);
+      if (!removed.has(field)) focus(field);
       return true;
     },
   });
   const focus = (field: Field) => {
     page.activeElement = field as unknown as Element;
   };
+  const detach = (field: Field) => removed.add(field);
   const type = (field: Field, text: string) => {
     focus(field);
     history.undo.push({ field, at: field.value.length, text });
     history.redo = [];
     field.value += text;
   };
-  return { page, focus, type };
+  return { page, focus, type, detach };
 }
 
 test("入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す", () => {
@@ -113,6 +115,21 @@ test("別の欄で取り消しかやり直しを止めても、もとの欄に�
   focus(name);
   undoInField("undo", page);
   assert.equal(name.value, "画面", "止めたやり直しが、済んだものとして履歴に残った");
+});
+
+test("画面から外した欄の入力が履歴に残っていても、いまの欄の入力を 1 回でやり直せる", () => {
+  const { page, type, detach } = openPage();
+  const finished = { value: "" };
+  const field = { value: "" };
+  type(finished, "あ");
+  detach(finished);
+  type(field, "い");
+
+  const after = (command: string) => {
+    undoInField(command, page);
+    return field.value;
+  };
+  assert.deepEqual([after("undo"), after("undo"), after("redo")], ["", "", "い"]);
 });
 
 test("変換中かどうかは、変換の始まりから、終わるか欄を離れるまでとする", () => {

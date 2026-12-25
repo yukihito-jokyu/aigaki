@@ -17,15 +17,13 @@ type Page = EventTarget & Pick<Document, "activeElement" | "execCommand">;
 
 export function undoInField(command: string, page: Page) {
   const focused = page.activeElement;
-  let refused = false;
+  let done = false;
   const refuseOthers = (event: Event) => {
-    if (event.target === focused) return;
-    event.preventDefault();
-    refused = true;
+    if (event.target === focused) done = true;
+    else event.preventDefault();
   };
   page.addEventListener("beforeinput", refuseOthers);
-  page.execCommand(command);
-  if (refused) page.execCommand(command === "undo" ? "redo" : "undo");
+  if (page.execCommand(command) && !done) page.execCommand(command === "undo" ? "redo" : "undo");
   page.removeEventListener("beforeinput", refuseOthers);
 }
 
