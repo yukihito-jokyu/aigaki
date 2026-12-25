@@ -195,6 +195,18 @@ test("複数を動かすと、カーソルが出たフレームの要素はす�
   assert.deepEqual(newParents(released.rects), { back: "", top: "" });
   const after = withRects(document, released.rects);
   assert.deepEqual([childrenOf(after, "page"), childrenOf(after, "left"), childrenOf(after, "right")], [["left", "right", "back", "top"], ["middle"], ["far"]]);
+
+  const clipped = file(
+    {
+      outer: element(0, 0, 100, 100, { frame: { mode: "" }, children: ["inner"] }),
+      inner: element(0, 0, 300, 100, { frame: { mode: "" }, children: ["wide", "small"] }),
+      wide: element(50, 0, 100, 20, rectangle()),
+      small: element(70, 30, 20, 20, rectangle()),
+    },
+    ["outer"],
+  );
+  assert.deepEqual(changedParents(clipped, [90, 10], [120, 10], ["wide"]), { wide: "" }, "カーソルが、切り取られた所へ出る");
+  assert.deepEqual(changedParents(clipped, [55, 10], [85, 10], ["wide", "small"]), { small: "" }, "一緒に動かした要素が、切り取られた所へ出る");
 });
 
 test("カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す", () => {
@@ -279,11 +291,12 @@ test("入る先が変わらなければ、親と重なり順を変えない", ()
   const cases: [string, Contents, string[], [number, number], [number, number]][] = [
     ["同じフレームの中", twoFrames({ back: element(0, 0, 50, 50, rectangle()), top: element(60, 0, 20, 20, rectangle()) }), ["back"], [10, 10], [20, 20]],
     ["フレームの中のグループの中", nested(), ["item"], [220, 130], [260, 140]],
+    ["フレームに入っていないグループの要素を、フレームのない所へ", stacked(), ["loose"], [510, 10], [450, 300]],
     ["後ろに別のフレームが重なった所", stacked(), ["dot"], [260, 160], [150, 160]],
     ["フレーム自身の上", stacked(), ["high"], [290, 50], [280, 60]],
-    ["フレームの中のフレームの上", nested(), ["outer", "inner"], [400, 130], [410, 140]],
+    ["フレームの中のフレームの上", nested(), ["outer"], [110, 340], [300, 200]],
     ["一緒に動かすフレームの上", stacked(), ["low", "high"], [290, 50], [50, 50]],
-    ["カーソルだけがフレームの端にかかる", stacked(), ["loose"], [500.6, 10], [299.9, 50]],
+    ["カーソルだけがフレームの端にかかる", stacked(), ["above"], [130, 20.1], [250, 199.8]],
   ];
   for (const [name, document, selected, from, to] of cases) assert.deepEqual(changedParents(document, from, to, selected), {}, name);
 });
@@ -309,6 +322,25 @@ test("複数をフレームの上で離すと、カーソルと一緒に動い�
   );
   const selected = ["near", "wide", "edge", "grabbed", "beside"];
   assert.deepEqual(changedParents(between, [190, 15], [210, 15], selected), { edge: "right", grabbed: "right", beside: "right" }, "カーソルが初めから入っていないフレームの要素");
+
+  const overlapped = file({ ...stacked().elements, aside: element(20, 100, 20, 20, rectangle()) } as { [id: string]: Element }, ["low", "high", "pack", "above", "aside"]);
+  assert.deepEqual(changedParents(overlapped, [130, 30], [150, 100], ["above", "aside"]), { above: "high", aside: "low" }, "手前のフレームでは見えない要素");
+
+  const holder = file(
+    {
+      outer: element(0, 0, 300, 300, { frame: { mode: "" }, children: ["inner", "grabbed", "beside"] }),
+      inner: element(100, 0, 100, 100, { frame: { mode: "" }, children: null }),
+      grabbed: element(40, 10, 20, 20, rectangle()),
+      beside: element(40, 40, 20, 20, rectangle()),
+    },
+    ["outer"],
+  );
+  assert.deepEqual(changedParents(holder, [50, 20], [150, 20], ["grabbed", "beside"]), { grabbed: "inner", beside: "inner" }, "外側のフレームから、中のフレームへ");
+
+  const covered = drag(stacked(), [130, 30], [[50, 30]], { selected: ["above", "dot"] });
+  assert.ok("move" in covered);
+  assert.deepEqual(newParents(covered.rects), { above: "low", dot: "low" }, "手前のフレームの裏に入る要素");
+  assert.equal(elementAt(pieces(withRects(stacked(), covered.rects)), { x: 180, y: 160 }), "high");
 
   assert.deepEqual(changedParents(stacked(), [260, 160], [265, 165], ["dot", "above"]), {}, "つかんだ要素が、初めから入っているフレームの上");
 });

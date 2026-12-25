@@ -404,6 +404,9 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"フレームを、自分の中へ入れる", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "detail"}, 1, 1, copies{"detail": "detail"})
 		}, document.ErrStructure},
+		{"フレームを、自分の中の要素へ入れる", func(d *screen.Documents) (int, error) {
+			return d.MoveElements("file", 1, ids{"far", "screen"}, 1, 1, copies{"screen": "group"})
+		}, document.ErrStructure},
 		{"フレームではない要素へ入れる", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "front"}, 1, 1, copies{"front": "linked"})
 		}, document.ErrType},
