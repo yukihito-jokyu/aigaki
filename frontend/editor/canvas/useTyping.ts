@@ -5,7 +5,7 @@ import { type Rect, textsOf } from "../../render/scene.ts";
 import type { Editing } from "../../sync/editing.ts";
 import { contains, type Point } from "../tools/selection.ts";
 import { finishing, type Writing, withWriting } from "../tools/texts.ts";
-import { converting, ENDING_KEYS, moveOf } from "./caret.ts";
+import { converting, ENDING_KEYS, leansBack, moveOf } from "./caret.ts";
 import { type Field, openField, type Typed } from "./typing.ts";
 import type { View } from "./view.ts";
 
@@ -13,7 +13,7 @@ type Open = { writing: Writing; typed?: Typed; upstream: boolean };
 
 export type Marks = { caret: Rect; selection: Rect[]; underline: Rect[] };
 
-export function useTyping(host: { current: HTMLElement | null }, engine: Engine | undefined, document: Contents, view: View | undefined, edits: Editing, onWrite: (writing: Writing) => Promise<void>) {
+export function useTyping(host: { current: HTMLElement | null }, engine: Engine | undefined, document: Contents, view: View | undefined, edits: Editing, arriving: Writing[], onWrite: (writing: Writing) => void) {
   const [open, setOpen] = useState<Open>();
   const [{ hold, confirm }] = useState(() => edits.draft());
   const field = useRef<Field>(undefined);
@@ -21,7 +21,10 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
   const dragging = useRef(false);
   const writing = open?.writing;
 
-  const shown = useMemo(() => (engine && writing ? withWriting(engine, document, writing) : document), [engine, document, writing]);
+  const shown = useMemo(
+    () => (engine ? [...arriving, ...(writing ? [writing] : [])].reduce((document, writing) => withWriting(engine, document, writing), document) : document),
+    [engine, document, arriving, writing],
+  );
   const node = useMemo(() => {
     const page = shown.pages?.find(({ id }) => id === writing?.page);
     return page && textsOf(shown, page).find(({ id }) => id === writing?.id);
@@ -36,10 +39,10 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
     now.current = latest;
   });
 
-  const close = (from: Writing) => () => {
+  const close = () => {
     const text = field.current!.close();
     field.current = undefined;
-    setOpen((open) => open && { writing: { ...from, text }, upstream: false });
+    setOpen(undefined);
     return text;
   };
   const select = (anchor: number, focus: number, upstream: boolean) => {
@@ -68,16 +71,16 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
       onType: (typed) =>
         setOpen((open) => {
           if (!open) return open;
-          const { writing, upstream } = open;
-          if (writing.text !== typed.text) return { writing: { ...writing, text: typed.text }, typed, upstream: true };
-          return { writing, typed, upstream: upstream && open.typed?.focus === typed.focus };
+          const { writing } = open;
+          const upstream = leansBack({ text: writing.text, focus: open.typed?.focus, upstream: open.upstream }, typed);
+          return { writing: writing.text === typed.text ? writing : { ...writing, text: typed.text }, typed, upstream };
         }),
       onKey: press,
       onLeave: confirm,
     });
     field.current = opened;
     setOpen({ writing: from, upstream: false });
-    hold(finishing(from, close(from), (writing) => now.current.onWrite(writing)), () => setOpen((open) => (open?.writing.id === from.id && !field.current ? undefined : open)));
+    hold(finishing(from, close, (writing) => now.current.onWrite(writing)), () => {});
     opened.focus();
     opened.select(from.text.length, from.text.length);
   };

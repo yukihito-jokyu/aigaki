@@ -11,10 +11,27 @@ import { editing } from "../../sync/editing.ts";
 import { pressAt, release } from "./gestures.ts";
 import { element, everyKind, file } from "./sample.ts";
 import { piecesAt, piecesOf } from "./selection.ts";
-import { type Changes, finishing, fit, type NewText, rewrite, save, touchesText, withWriting, type Writing, writeAt } from "./texts.ts";
+import {
+  type Changes,
+  finishing,
+  fit,
+  keeping,
+  type NewText,
+  NONE_KEPT,
+  rewrite,
+  save,
+  saveChanges,
+  touchesText,
+  withText,
+  withWriting,
+  type Writing,
+  writeAt,
+} from "./texts.ts";
 
 const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
-const engine = createEngine(await CanvasKitInit(), new Uint8Array(font).buffer, async () => undefined);
+const CK = await CanvasKitInit();
+const reading = (read: Parameters<typeof createEngine>[2]) => createEngine(CK, new Uint8Array(font).buffer, read);
+const engine = reading(async () => undefined);
 
 const pageOf = (document: Contents) => document.pages![0]!;
 const under = (document: Contents, x: number, y: number) => piecesAt(piecesOf(document, pageOf(document)), { x, y });
@@ -26,7 +43,7 @@ const at = (document: Contents, id: string) => {
   return { x, y };
 };
 
-function openFile(document: Contents) {
+function openFile(document: Contents, using = engine) {
   let now = { document, revision: 1 };
   const sent: string[] = [];
   const set = (kind: string, document: Contents) => {
@@ -58,16 +75,25 @@ function openFile(document: Contents) {
     const pages = document.pages!.map((row) => (row.id === page && !parent ? { ...row, children: [...(row.children ?? []), id] } : row));
     return { ...document, elements, pages };
   };
+  const load = async () => now;
+  const checked = async (revision: number, ids: string[], act: () => number) => {
+    if (revision !== now.revision) throw new Error("変更番号が違う");
+    if (ids.some((id) => now.document.elements![id]!.locked)) throw new Error("ロック中");
+    return act();
+  };
+  const change = (revision: number, changes: Changes) => checked(revision, Object.keys(changes), () => set("変える", apply(now.document, changes)));
   return {
     sent,
     now: () => now.document,
+    revision: () => now.revision,
+    change: (changes: Changes) => saveChanges(using, load, changes, change),
     elsewhere: (change: (document: Contents) => Contents) => set("ほか", change(now.document)),
     without,
     write: (writing: Writing) =>
-      save(engine, now, writing, {
-        create: async (_, text) => set("作る", create(now.document, text)),
-        change: async (_, changes) => set("変える", apply(now.document, changes)),
-        remove: async (_, [id]) => set("消す", without(now.document, id!)),
+      save(using, load, writing, {
+        create: (revision, text) => checked(revision, [], () => set("作る", create(now.document, text))),
+        change,
+        remove: (revision, [id]) => checked(revision, [id!], () => set("消す", without(now.document, id!))),
       }),
   };
 }
@@ -120,10 +146,101 @@ test("空か、空白と改行だけの文字は、新しければ作らず、�
 
 test("文字が変わっていなければ、何も送らない", () => {
   const sent: string[] = [];
-  const finish = (text: string) => finishing(open(everyKind(), "label"), () => text, async ({ text }) => void sent.push(text))();
-  assert.equal(finish("注文"), undefined);
+  const document = everyKind();
+  const finish = (text: string) => finishing(open(document, "label"), () => text, ({ text }) => sent.push(text))();
+  finish("注文");
   finish("注文する");
   assert.deepEqual(sent, ["注文する"]);
+  document.elements!.label!.text!.text = "あ\r\nい\rう";
+  finish("あ\nい\nう");
+  assert.deepEqual(sent, ["注文する"], "textarea は、CRLF と CR を LF に直す");
+});
+
+function openKeeping(opened: ReturnType<typeof openFile>) {
+  const edits = editing(async () => {});
+  let kept = NONE_KEPT;
+  const { keep, discard } = keeping(edits, (now) => {
+    kept = now;
+  });
+  const shown = () => kept.arriving.reduce((document, writing) => withText(document, writing), opened.now());
+  return {
+    edits,
+    discard,
+    keep: (writing: Writing) => keep(writing, () => edits.edit(() => opened.write(writing))),
+    texts: () => [kept.arriving, kept.refused].map((writings) => writings.map(({ text }) => text)),
+    type: (id: string, more: string) => {
+      const writing = open(shown(), id);
+      return { ...writing, text: writing.text + more };
+    },
+  };
+}
+
+test("届く前の文字を書き直すと、先に打った文字の続きになる。届いて表示されるまで、打った文字を見せる", async () => {
+  const opened = openFile(everyKind());
+  const { edits, keep, texts, type } = openKeeping(opened);
+  keep(type("label", "あ"));
+  const added = { ...place(opened.now(), 350, 50), text: "新" };
+  keep(added);
+  keep(type("label", "い"));
+  keep(type(added.id, "う"));
+  assert.deepEqual(texts()[0], ["注文あ", "新", "注文あい", "新う"]);
+  await edits.confirm();
+  assert.deepEqual([opened.now().elements!.label!.text!.text, opened.now().elements![added.id]!.text!.text], ["注文あい", "新う"]);
+  assert.equal(texts()[0]!.length, 4, "まだ表示されていない");
+  edits.shown(3);
+  assert.deepEqual(texts()[0], ["注文あい", "新う"], "表示された変更の分だけ外す");
+  edits.shown(opened.revision());
+  assert.deepEqual(texts(), [[], []]);
+});
+
+test("断られた文字は、人が捨てるまで持ち続ける。同じ文字は、最後に打った内容だけを持つ", async () => {
+  const opened = openFile(everyKind());
+  const { edits, keep, discard, texts, type } = openKeeping(opened);
+  const lock = (ids: string[]) =>
+    opened.elsewhere((document) => ({ ...document, elements: { ...document.elements, ...Object.fromEntries(ids.map((id) => [id, { ...document.elements![id]!, locked: true }])) } }));
+  const added = { ...place(opened.now(), 350, 50), text: "二つ目" };
+  await opened.write(added);
+  await opened.write({ ...place(opened.now(), 400, 90), id: "emptied", text: "消す" });
+  keep({ ...open(opened.now(), "emptied"), text: "" });
+  keep(type("label", "あ"));
+  keep(type(added.id, "の続き"));
+  keep(type("label", "い"));
+  lock(["label", added.id, "emptied"]);
+  await edits.confirm().catch(() => {});
+  await new Promise(setImmediate);
+  assert.deepEqual(texts(), [[], ["二つ目の続き", "注文あい"]]);
+  assert.deepEqual([opened.now().elements!.label!.text!.text, opened.now().elements![added.id]!.text!.text], ["注文", "二つ目"]);
+  discard();
+  assert.deepEqual(texts(), [[], []]);
+});
+
+test("書体を読む間にほかから変わっても、いまの文書を読み直して送る", async () => {
+  const slow = (font: string, does: (opened: ReturnType<typeof openFile>) => Promise<unknown>) => {
+    const opened = openFile(
+      everyKind(),
+      reading(async (name) => {
+        if (name === font) opened.elsewhere((document) => ({ ...document, name: "ほかの名前" }));
+        return new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer;
+      }),
+    );
+    return does(opened).then(() => opened);
+  };
+  const changed = await slow("AppleColorEmoji", (opened) => opened.write({ ...open(opened.now(), "label"), text: "打った🎉" }));
+  assert.deepEqual([changed.sent, changed.now().elements!.label!.text!.text, changed.now().name], [["ほか", "変える"], "打った🎉", "ほかの名前"]);
+  const added = await slow("AppleColorEmoji", (opened) => opened.write({ ...place(opened.now(), 350, 50), id: "new", text: "新🎉" }));
+  assert.deepEqual([added.sent, added.now().elements!.new!.text!.text], [["ほか", "作る"], "新🎉"]);
+  const styled = await slow("Sample", (opened) => opened.change({ label: { font: "Sample" } }));
+  assert.deepEqual(styled.sent, ["ほか", "変える"]);
+});
+
+test("読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる", async () => {
+  const opened = openFile(everyKind());
+  await assert.rejects(opened.change({ label: { font: "Missing" } }), /書体を読み込めませんでした/);
+  for (const change of [{ fontSize: 9999999999 }, { fontSize: 1e39 }, { lineHeight: 1e39 }]) await assert.rejects(opened.change({ label: { lineHeight: 24, ...change } }), /表示できません/, JSON.stringify(change));
+  assert.deepEqual(opened.sent, []);
+  opened.elsewhere((document) => ({ ...document, elements: { ...document.elements, label: { ...document.elements!.label!, text: { ...document.elements!.label!.text!, font: "Missing" } } } }));
+  await opened.write({ ...open(opened.now(), "label"), text: "打った文字" });
+  assert.equal(opened.now().elements!.label!.text!.text, "打った文字");
 });
 
 const textarea = { matches: (selector: string) => selector.includes("textarea") };
@@ -155,10 +272,9 @@ test("書いている途中に何が起きても、打った文字が文書に�
   };
   for (const [event, { does, sent }] of Object.entries(events)) {
     const opened = openFile(everyKind());
-    const edits = editing(async () => {});
+    const { edits, keep } = openKeeping(opened);
     const { hold, confirm: leave } = edits.draft();
-    const writing = open(opened.now(), "label");
-    hold(finishing(writing, () => "打った文字", (writing) => edits.edit(() => opened.write(writing))), () => {});
+    hold(finishing(open(opened.now(), "label"), () => "打った文字", keep), () => {});
     await does({ edits, leave, opened });
     await edits.confirm();
     assert.deepEqual([wordsIn(opened.now()).includes("打った文字"), opened.sent], [true, sent], event);
@@ -196,7 +312,7 @@ test("文字の大きさは、中身に合わせて文書に書く。幅を変�
   assert.deepEqual(await change(true, { width: 48 }), [48, 24, true], "幅が変わらない");
   assert.deepEqual(await change(false, { height: 200 }), [48, 24, false], "高さは中身で決まる");
   assert.deepEqual(await change(false, { autoWidth: true }), [48, 24, true]);
-  assert.deepEqual(await change(true, { align: "right", font: "Sample" }), [48, 24, true]);
+  assert.deepEqual(await change(true, { align: "right" }), [48, 24, true]);
 });
 
 test("文字の上の辺は動かさない。位置だけを変えるなら、大きさを計算しない", async () => {

@@ -26,7 +26,7 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
 import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
-import { type Changes, fit, save as saveWriting, touchesText, type Writing } from "./tools/texts.ts";
+import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
@@ -34,6 +34,7 @@ const ignore = () => {};
 const BESIDE = 16;
 
 const NOT_CHANGED = { title: "変更できませんでした", reason: "もう一度試してください。" };
+const TYPED = "打った文字は、まだファイルに入っていません。閉じる前にコピーできます。";
 const NOT_DELETED = {
   title: "削除できませんでした",
   reason: "ほかの要素の移動先になっているか、中にロックした要素があります。",
@@ -51,8 +52,11 @@ type EditorScreenProps = {
 export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
-  const file = latest.status === "loading" ? undefined : latest.value;
+  const loaded = latest.status === "loading" ? undefined : latest.value;
   const [edits] = useState(() => editing(setDraft));
+  const [kept, setKept] = useState(NONE_KEPT);
+  const [{ keep, discard }] = useState(() => keeping(edits, setKept));
+  const file = useMemo(() => loaded && { ...loaded, document: kept.arriving.reduce(withText, loaded.document) }, [loaded, kept.arriving]);
   const [chosen, setChosen] = useState<Tool>();
   const [selected, setSelected] = useState<string[]>([]);
   const [selectionBefore] = useState(fallbacks);
@@ -65,7 +69,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
     edits.confirmThenEdit(send).catch((error) => {
-      setRefused(failure);
+      setRefused(error instanceof Unfit ? { ...failure, reason: error.message } : failure);
       throw error;
     });
   const place = (rect: Rect) => {
@@ -86,18 +90,22 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   const changeEach = (changes: Changes) =>
     change(async (revision) => {
       if (!touchesText(file!.document, changes)) return changeElements(fileId, revision, changes);
-      const [engine, now] = await Promise.all([loadEngine(), source.load()]);
-      return changeElements(fileId, revision, await fit(engine, now.document, changes));
+      return saveChanges(await loadEngine(), source.load, changes, (revision, changes) => changeElements(fileId, revision, changes));
     });
   const write = (writing: Writing) =>
-    change(async () => {
-      const [engine, now] = await Promise.all([loadEngine(), source.load()]);
-      return saveWriting(engine, now, writing, {
-        create: (revision, text) => createText(fileId, revision, text),
-        change: (revision, changes) => changeElements(fileId, revision, changes),
-        remove: (revision, ids) => deleteElements(fileId, revision, ids),
-      });
-    });
+    keep(writing, () =>
+      change(async () =>
+        saveWriting(await loadEngine(), source.load, writing, {
+          create: (revision, text) => createText(fileId, revision, text),
+          change: (revision, changes) => changeElements(fileId, revision, changes),
+          remove: (revision, ids) => deleteElements(fileId, revision, ids),
+        }),
+      ),
+    );
+  const writeInPanel = (id: string, text: string) => {
+    const writing = rewrite(file!.document, page!, pieces.find(({ node }) => node.id === id)!.node);
+    if (writing) write({ ...writing, text });
+  };
   const move = (ids: string[], dx: number, dy: number, into: { [id: string]: string }) =>
     change((revision) => moveElements(fileId, revision, ids, dx, dy, into));
   const duplicate = (ids: string[]) => {
@@ -120,8 +128,8 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   };
 
   useEffect(() => {
-    if (file) edits.shown(file.revision);
-  }, [edits, file]);
+    if (loaded) edits.shown(loaded.revision);
+  }, [edits, loaded]);
 
   useEffect(() =>
     onCommand((command) => {
@@ -151,7 +159,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
     <>
       <header className="header">
         <div className="side">
-          <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={onBack}>
+          <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={() => edits.confirm().then(onBack, ignore)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M15 6l-6 6 6 6" />
             </svg>
@@ -198,14 +206,23 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
                 setChosen(undefined);
                 setSelected([id]);
               }}
+              arriving={kept.arriving}
               onWrite={write}
             />
           )}
         </main>
-        <DesignPanel chosen={chosenElements} edits={edits} onChange={changeEach} />
+        <DesignPanel chosen={chosenElements} edits={edits} onChange={changeEach} onText={writeInPanel} />
       </div>
       {refused && (
-        <FailureDialog {...refused} onClose={() => setRefused(undefined)} />
+        <FailureDialog
+          {...refused}
+          reason={kept.refused.length > 0 ? TYPED : refused.reason}
+          typed={kept.refused.map(({ text }) => text)}
+          onClose={() => {
+            setRefused(undefined);
+            discard();
+          }}
+        />
       )}
     </>
   );

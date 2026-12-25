@@ -20,11 +20,11 @@ const WIDTHS = [
   { value: "fixed", name: "固定" },
 ];
 
-function useFaces(): Face[] {
-  const [faces, setFaces] = useState<Face[]>([]);
+function useFaces(): Face[] | undefined {
+  const [faces, setFaces] = useState<Face[]>();
   useEffect(() => {
     let closed = false;
-    installedFonts().then((found) => !closed && setFaces(found), () => {});
+    installedFonts().then((found) => !closed && setFaces(found), () => !closed && setFaces([]));
     return () => {
       closed = true;
     };
@@ -32,10 +32,11 @@ function useFaces(): Face[] {
   return faces;
 }
 
-type TextFieldsProps = { chosen: Chosen[]; edits: Editing; onChange: (changes: Changes) => Promise<void> };
+type TextFieldsProps = { chosen: Chosen[]; edits: Editing; onChange: (changes: Changes) => Promise<void>; onText: (id: string, text: string) => void };
 
-export function TextFields({ chosen, edits, onChange }: TextFieldsProps) {
-  const faces = useFaces();
+export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps) {
+  const found = useFaces();
+  const faces = found ?? [];
   const letters = chosen.map(({ letters }) => letters!);
   const save = (change: ElementChange) => onChange(changeAll(chosen, () => change));
   const choose = (change: ElementChange) => {
@@ -52,7 +53,7 @@ export function TextFields({ chosen, edits, onChange }: TextFieldsProps) {
       {letters.length === 1 && (
         <section>
           <h2>文字</h2>
-          <LongField label="文字の内容" value={letters[0]!.text} edits={edits} onSave={(text) => save({ text })} />
+          <LongField label="文字の内容" value={letters[0]!.text} edits={edits} onSave={(text) => onText(chosen[0]!.id, text)} />
         </section>
       )}
       <section>
@@ -60,6 +61,7 @@ export function TextFields({ chosen, edits, onChange }: TextFieldsProps) {
         <Choice
           label="書体"
           value={family}
+          loading={found ? undefined : "ほかの書体を読み込んでいます…"}
           options={[...new Set([...familiesOf(faces), ...families])].map((family) => ({ value: family, name: family }))}
           onChoose={(family) => {
             choose({ font: nearest(faces, family, font === MIXED ? undefined : faceOf(faces, font))?.name ?? family });

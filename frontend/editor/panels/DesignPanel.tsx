@@ -9,16 +9,17 @@ type DesignPanelProps = {
   chosen: Chosen[];
   edits: Editing;
   onChange: (changes: { [id: string]: ElementChange }) => Promise<void>;
+  onText: (id: string, text: string) => void;
 };
 
-export function DesignPanel({ chosen, edits, onChange }: DesignPanelProps) {
+export function DesignPanel({ chosen, edits, onChange, onText }: DesignPanelProps) {
   return (
     <aside className="panel" aria-label="選択した要素の設定">
       <div className="tabs">
         <span>デザイン</span>
       </div>
       {chosen.length > 0 ? (
-        <Settings key={chosen.map(({ id }) => id).join()} chosen={chosen} edits={edits} onChange={onChange} />
+        <Settings key={chosen.map(({ id }) => id).join()} chosen={chosen} edits={edits} onChange={onChange} onText={onText} />
       ) : (
         <p>画面や要素を選ぶと、ここに設定が出ます。</p>
       )}
@@ -28,14 +29,14 @@ export function DesignPanel({ chosen, edits, onChange }: DesignPanelProps) {
 
 const LABELS = { x: "X", y: "Y", width: "幅", height: "高さ" };
 
-function Settings({ chosen, edits, onChange }: DesignPanelProps) {
+function Settings({ chosen, edits, onChange, onText }: DesignPanelProps) {
   const name = nameOf(chosen);
   return (
     <div className="settings">
       {name !== undefined && (
         <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange(changeAll(chosen, () => ({ name })))} />
       )}
-      {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} />}
+      {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
       {sectionsOf(chosen).map(({ title, lengths }) => (
         <section key={title}>
           <h2>{title}</h2>

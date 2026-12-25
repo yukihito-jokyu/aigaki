@@ -1,6 +1,7 @@
 import type { Contents, Element, Page, Snapshot, Text } from "../../render/document.ts";
 import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
 import { type Node, type Rect, textsOf } from "../../render/scene.ts";
+import type { Editing } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
 import { nextName } from "./frames.ts";
 import type { Piece, Point } from "./selection.ts";
@@ -55,9 +56,17 @@ export function fitted(engine: Engine, document: Contents, changes: Changes): Ch
   return { ...changes, ...Object.fromEntries(texts) };
 }
 
+export class Unfit extends Error {}
+
 export async function fit(engine: Engine, document: Contents, changes: Changes): Promise<Changes> {
   await engine.fonts.prepare(rewritten(document, changes).map(({ letters }) => letters));
-  return fitted(engine, document, changes);
+  const sized = fitted(engine, document, changes);
+  for (const [id, { font = "", fontSize, lineHeight }] of Object.entries(changes)) {
+    if (!engine.fonts.has(font)) throw new Unfit("書体を読み込めませんでした。");
+    const { height } = sized[id]!;
+    if ((fontSize ?? lineHeight) !== undefined && height !== undefined && !(height > 0 && height < Infinity)) throw new Unfit("この値では、文字を表示できません。");
+  }
+  return sized;
 }
 
 export function applied(element: Element, { text, autoWidth, ...rect }: Partial<Rect> & { text?: string; autoWidth?: boolean }): Element {
@@ -93,7 +102,7 @@ export function rewrite(document: Contents, page: Page, node: Node): Writing | u
     parent,
     origin: { x: node.x - element.x, y: node.y - element.y },
     element: { ...element, text: element.text },
-    text: element.text.text,
+    text: element.text.text.replace(/\r\n?/g, "\n"),
   };
 }
 
@@ -103,10 +112,16 @@ function placeOf(document: Contents, { parent, origin, element }: Writing) {
 }
 
 export function withWriting(engine: Engine, document: Contents, writing: Writing): Contents {
-  const placed = document.elements?.[writing.id] ? document : withNew(document, writing);
-  if (!placed.elements?.[writing.id]) return document;
-  const change = fitted(engine, placed, { [writing.id]: { text: writing.text } })[writing.id]!;
-  return { ...placed, elements: { ...placed.elements, [writing.id]: applied(placed.elements[writing.id]!, change) } };
+  const { id, text } = writing;
+  const placed = withText(document, writing);
+  return withElement(placed, id, fitted(engine, placed, { [id]: { text } })[id]!);
+}
+
+export const withText = (document: Contents, writing: Writing): Contents =>
+  withElement(document.elements?.[writing.id] ? document : withNew(document, writing), writing.id, { text: writing.text });
+
+function withElement(document: Contents, id: string, change: Parameters<typeof applied>[1]): Contents {
+  return { ...document, elements: { ...document.elements, [id]: applied(document.elements![id]!, change) } };
 }
 
 function withNew(document: Contents, writing: Writing): Contents {
@@ -117,10 +132,39 @@ function withNew(document: Contents, writing: Writing): Contents {
   return { ...document, elements, pages: document.pages!.map((page) => (page.id === writing.page ? added(page) : page)) };
 }
 
-export const finishing = (from: Writing, close: () => string, onWrite: (writing: Writing) => Promise<void>) => () => {
+export const finishing = (from: Writing, close: () => string, onWrite: (writing: Writing) => void) => () => {
   const text = close();
-  return text === from.text ? undefined : onWrite({ ...from, text });
+  if (text !== from.text) onWrite({ ...from, text });
+  return undefined;
 };
+
+export type Kept = { arriving: Writing[]; refused: Writing[] };
+
+export const NONE_KEPT: Kept = { arriving: [], refused: [] };
+
+export function keeping(edits: Editing, show: (kept: Kept) => void) {
+  const { hold, confirm } = edits.draft();
+  let kept = NONE_KEPT;
+  const set = (next: Partial<Kept>) => {
+    kept = { ...kept, ...next };
+    show(kept);
+  };
+  return {
+    keep(writing: Writing, send: () => Promise<void>) {
+      const refuse = (error: unknown) => {
+        if (writing.text.trim()) set({ refused: [...kept.refused.filter(({ id }) => id !== writing.id), writing] });
+        throw error;
+      };
+      set({ arriving: [...kept.arriving, writing] });
+      hold(
+        () => send().catch(refuse),
+        () => set({ arriving: kept.arriving.filter((one) => one !== writing) }),
+      );
+      confirm();
+    },
+    discard: () => set({ refused: [] }),
+  };
+}
 
 type Send = {
   create: (revision: number, text: NewText) => Promise<number>;
@@ -128,11 +172,36 @@ type Send = {
   remove: (revision: number, ids: string[]) => Promise<number>;
 };
 
-export async function save(engine: Engine, { document, revision }: Snapshot, writing: Writing, { create, change, remove }: Send): Promise<number> {
+type Load = () => Promise<Snapshot>;
+
+async function sendLatest(load: Load, prepare: (now: Snapshot) => Promise<() => Promise<number>>): Promise<number> {
+  for (let now = await load(); ; ) {
+    const send = await prepare(now);
+    const { document, revision } = await load();
+    if (revision === now.revision) return send();
+    now = { document, revision };
+  }
+}
+
+export const saveChanges = (engine: Engine, load: Load, changes: Changes, change: Send["change"]) =>
+  sendLatest(load, async ({ document, revision }) => {
+    const sized = await fit(engine, document, changes);
+    return () => change(revision, sized);
+  });
+
+export function save(engine: Engine, load: Load, writing: Writing, { create, change, remove }: Send): Promise<number> {
   const { id, text } = writing;
-  const stays = !!document.elements?.[id];
-  if (text.trim()) return stays ? change(revision, await fit(engine, document, { [id]: { text } })) : create(revision, await newText(engine, document, writing));
-  return stays ? remove(revision, [id]) : revision;
+  if (text.trim()) {
+    return sendLatest(load, async ({ document, revision }) => {
+      if (document.elements?.[id]) {
+        const sized = await fit(engine, document, { [id]: { text } });
+        return () => change(revision, sized);
+      }
+      const added = await newText(engine, document, writing);
+      return () => create(revision, added);
+    });
+  }
+  return sendLatest(load, async ({ document, revision }) => async () => (document.elements?.[id] ? remove(revision, [id]) : revision));
 }
 
 async function newText(engine: Engine, document: Contents, writing: Writing): Promise<NewText> {

@@ -51,7 +51,7 @@ export function Field<T extends string | number>({ label, value, edits, read, on
   );
 }
 
-type LongFieldProps = { label: string; value: string; edits: Editing; onSave: (value: string) => Promise<void> };
+type LongFieldProps = { label: string; value: string; edits: Editing; onSave: (value: string) => void };
 
 export function LongField({ label, value, edits, onSave }: LongFieldProps) {
   const { text, change, confirm } = useDraft(edits);
@@ -69,7 +69,12 @@ export function LongField({ label, value, edits, onSave }: LongFieldProps) {
       aria-label={label}
       rows={1}
       value={shown}
-      onChange={({ target }) => change(target.value, () => (readName(target.value) ? onSave(target.value) : undefined))}
+      onChange={({ target }) =>
+        change(target.value, () => {
+          if (readName(target.value)) onSave(target.value);
+          return undefined;
+        })
+      }
       onBlur={confirm}
     />
   );
@@ -79,10 +84,11 @@ type ChoiceProps = {
   label: string;
   value: string | Mixed;
   options: { value: string; name: string }[];
+  loading?: string;
   onChoose: (value: string) => void;
 };
 
-export function Choice({ label, value, options, onChoose }: ChoiceProps) {
+export function Choice({ label, value, options, loading, onChoose }: ChoiceProps) {
   const known = options.some((option) => option.value === value);
   return (
     <Labeled label={label}>
@@ -97,6 +103,7 @@ export function Choice({ label, value, options, onChoose }: ChoiceProps) {
             {name}
           </option>
         ))}
+        {loading && <option disabled>{loading}</option>}
       </select>
       <Chevron />
     </Labeled>

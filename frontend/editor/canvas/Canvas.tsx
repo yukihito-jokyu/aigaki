@@ -34,10 +34,11 @@ type CanvasProps = {
   onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Promise<void>;
   onChange: (changes: Rects) => Promise<void>;
   onWriting: (id: string) => void;
-  onWrite: (writing: Writing) => Promise<void>;
+  arriving: Writing[];
+  onWrite: (writing: Writing) => void;
 };
 
-export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange, onWriting, onWrite }: CanvasProps) {
+export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange, onWriting, arriving, onWrite }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [engine, setEngine] = useState<Engine>();
@@ -75,7 +76,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
   }, [attempt]);
 
   const settled = useMemo(() => withRects(snapshot.document, settling), [snapshot, settling]);
-  const typing = useTyping(host, engine, settled, view, edits, onWrite);
+  const typing = useTyping(host, engine, settled, view, edits, arriving, onWrite);
   const written = typing.shown;
   const page = written.pages?.[0];
   const pieces = useMemo(() => piecesOf(written, page), [written, page]);
@@ -94,7 +95,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
     engine.fonts.prepare(textsOf(written, page)).then((arrived) => arrived && setEngine({ ...engine }), () => {});
   }, [engine, written, page]);
 
-  useEffect(() => setPlacing(undefined), [snapshot]);
+  useEffect(() => setPlacing(undefined), [snapshot.revision]);
 
   const drawn = (press?.kind === "place" && view && drawnFrame(press, view.zoom)) || placing;
   const outlines = useMemo(() => outlinesOf(document, shown, selected, tool === "select"), [document, shown, selected, tool]);
