@@ -18,15 +18,16 @@ const setUp = (failing: "closeOthers" | "openFile" | "recover" | "" = "", cause 
     createFile: answer("createFile", "new"),
     saveAs: answer("saveAs", "copy"),
     recover: answer("recover", "restored"),
+    show: async (id: string) => void calls.push(`現在のファイル ${id}`),
   };
-  return { calls, ...switching(files, () => ({ chosen: () => true, show: (id) => calls.push(`show ${id}`) })) };
+  return { calls, ...switching(files, () => ({ chosen: () => true, show: async (id) => void calls.push(`show ${id}`) })) };
 };
 
 test("選んだファイルを開き、前のファイルを閉じてから、編集画面に移る", async () => {
   const { calls, open } = setUp();
   await open("a");
 
-  assert.deepEqual(calls, ["openFile a", "closeOthers a", "show a"]);
+  assert.deepEqual(calls, ["openFile a", "closeOthers a", "show a", "現在のファイル a"]);
 });
 
 test("前のファイルを保存できなければ、編集画面に移らない", async () => {
@@ -79,17 +80,24 @@ const setUpScreens = () => {
   const shown: string[] = [];
   const { choose, ...rest } = leaving((screen: string) => shown.push(screen));
   const opened: string[] = [];
+  const closedOthers: string[] = [];
+  const current: string[] = [];
   let made = 0;
   const openFile = async (id: string) => {
     opened.push(id);
     await wait();
   };
-  const files = { openFile, closeOthers: wait, createFile: async () => `new${++made}`, saveAs: async () => "copy", recover: async () => "restored" };
+  const closeOthers = async (id: string) => {
+    closedOthers.push(id);
+    await wait();
+  };
+  const show = async (id: string) => void current.push(id);
+  const files = { openFile, closeOthers, show, createFile: async () => `new${++made}`, saveAs: async () => "copy", recover: async () => "restored" };
   const turn = () => {
     const { chosen, show } = choose();
-    return { chosen, show: (id: string) => show(id).catch(() => {}) };
+    return { chosen, show };
   };
-  return { shown, opened, ...rest, ...switching(files, turn) };
+  return { shown, opened, closedOthers, current, ...rest, ...switching(files, turn) };
 };
 
 test("画面を替える操作が重なったら、最後に受け付けた方の画面を残す", async () => {
@@ -126,6 +134,24 @@ test("開く途中で別の画面を選んだ後は、次に押した 1 つを�
   assert.deepEqual([shown, opened], [["別のフォルダ", "AI接続", "new1"], ["a", "new1"]]);
 });
 
+test("開く途中で別の画面を選んだら、ほかのファイルを閉じず、現在のファイルも替えない", async () => {
+  const { closedOthers, current, leaveFor, open } = setUpScreens();
+  const opening = open("a");
+  await leaveFor("AI接続");
+  await opening;
+  assert.deepEqual([closedOthers, current], [[], []], "開く途中");
+
+  const closing = open("b");
+  await wait();
+  assert.deepEqual(closedOthers, ["b"]);
+  await leaveFor("AI接続");
+  await closing;
+  assert.deepEqual(current, [], "閉じる途中");
+
+  await open("c");
+  assert.deepEqual(current, ["c"]);
+});
+
 test("「編集に戻る」は、終了をすぐに取りやめ、画面が替わってから現在のファイルを替える。断られたら替えない", async () => {
   const back = async (edit: () => Promise<void>) => {
     const calls: string[] = [];
@@ -158,7 +184,7 @@ test("復元したら、新しいファイルの編集画面に移る", async ()
   const { calls, recover } = setUp();
   await recover("copy");
 
-  assert.deepEqual(calls, ["recover copy", "openFile restored", "closeOthers restored", "show restored"]);
+  assert.deepEqual(calls, ["recover copy", "openFile restored", "closeOthers restored", "show restored", "現在のファイル restored"]);
 });
 
 test("復元できなければ、失敗を返し、何も開かない", async () => {
@@ -171,18 +197,18 @@ test("復元できなければ、失敗を返し、何も開かない", async ()
 test("ファイルを作るか開く間は、次の操作を受け付けない", async () => {
   const { calls, create, open } = setUp();
   await Promise.all([create("folder", "無題"), create("folder", "無題"), open("a")]);
-  assert.deepEqual(calls, ["createFile folder 無題", "openFile new", "closeOthers new", "show new"]);
+  assert.deepEqual(calls, ["createFile folder 無題", "openFile new", "closeOthers new", "show new", "現在のファイル new"]);
 
   calls.length = 0;
   await Promise.all([open("a"), create("folder", "無題")]);
-  assert.deepEqual(calls, ["openFile a", "closeOthers a", "show a"]);
+  assert.deepEqual(calls, ["openFile a", "closeOthers a", "show a", "現在のファイル a"]);
 });
 
 test("別名で保存する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない", async () => {
   const { calls, open, saveAs } = setUp();
   const copied = "saveAs c c コピー, closeOthers copy, show copy";
   await Promise.all([open("b"), saveAs("c", "c コピー")]);
-  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, ${copied}`);
+  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, 現在のファイル b, ${copied}`);
 
   calls.length = 0;
   await Promise.all([saveAs("c", "c コピー"), open("b")]);
@@ -191,9 +217,9 @@ test("別名で保存する処理は、開く処理が終わるのを待つ。�
 
 test("復元する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない", async () => {
   const { calls, open, recover } = setUp();
-  const restored = "recover copy, openFile restored, closeOthers restored, show restored";
+  const restored = "recover copy, openFile restored, closeOthers restored, show restored, 現在のファイル restored";
   await Promise.all([open("b"), recover("copy")]);
-  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, ${restored}`);
+  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, 現在のファイル b, ${restored}`);
 
   calls.length = 0;
   await Promise.all([recover("copy"), open("b")]);

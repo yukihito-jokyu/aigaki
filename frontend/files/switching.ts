@@ -6,6 +6,7 @@ type Files = {
   createFile: (folderId: string, name: string) => Promise<string>;
   saveAs: (id: string, name: string) => Promise<string>;
   recover: (copyId: string) => Promise<string>;
+  show: (id: string) => Promise<unknown>;
 };
 
 const ignore = () => {};
@@ -47,11 +48,11 @@ export async function returnTo(id: string, { keepEditing, show }: Returning, edi
   await show(id);
 }
 
-type Turn = { chosen: () => boolean; show: (id: string) => void };
+type Turn = { chosen: () => boolean; show: (id: string) => Promise<void> };
 
 type Run = (turn: Turn) => Promise<void>;
 
-export function switching({ openFile, closeOthers, createFile, saveAs, recover }: Files, choose: () => Turn) {
+export function switching({ openFile, closeOthers, createFile, saveAs, recover, show }: Files, choose: () => Turn) {
   let running: Promise<void> | undefined;
   let accepted: Turn | undefined;
   const start = (run: Run, turn: Turn) => {
@@ -74,10 +75,11 @@ export function switching({ openFile, closeOthers, createFile, saveAs, recover }
     while (running) await running;
     await start(run, choose());
   };
-  const change = async (id: string, { show }: Turn) => {
+  const change = async (id: string, turn: Turn) => {
     await openFile(id);
+    if (!turn.chosen()) return;
     await closeOthers(id).then(
-      () => show(id),
+      () => turn.show(id).then(() => show(id)).catch(ignore),
       (error: Error) => {
         if (unconfirmed(error)) throw error;
       },
@@ -88,10 +90,10 @@ export function switching({ openFile, closeOthers, createFile, saveAs, recover }
     create: (folderId: string, name: string) => alone(async (turn) => change(await createFile(folderId, name), turn)),
     recover: (copyId: string) => afterOthers(async (turn) => change(await recover(copyId), turn)),
     saveAs: (id: string, name: string) =>
-      afterOthers(async ({ show }) => {
+      afterOthers(async (turn) => {
         const copy = await saveAs(id, name);
         await closeOthers(copy).catch(ignore);
-        show(copy);
+        await turn.show(copy).catch(ignore);
       }),
   };
 }

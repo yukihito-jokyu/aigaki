@@ -142,7 +142,11 @@ func TestCurrentFileIsTheOneOnScreen(t *testing.T) {
 	choose := func(id document.FileID) error {
 		t.Helper()
 		check(t, documents.OpenFile(id))
-		return documents.CloseOthers(id)
+		if err := documents.CloseOthers(id); err != nil {
+			return err
+		}
+		documents.Show(id)
+		return nil
 	}
 
 	isNone("起動した直後")
@@ -156,6 +160,12 @@ func TestCurrentFileIsTheOneOnScreen(t *testing.T) {
 		t.Error("壊れたファイルを開けた")
 	}
 	is("選んだファイルを開けず、一覧に留まった後", outsideID)
+
+	check(t, documents.OpenFile(quitOtherID))
+	is("ファイルを開く途中で、別の画面を選んだ後", outsideID)
+	check(t, documents.CloseOthers(quitOtherID))
+	isNone("前のファイルを閉じる途中で、別の画面を選んだ後")
+	check(t, choose(outsideID))
 
 	unsaved(outsideID)
 	a.edit(t, outsideID, "保存できない編集")

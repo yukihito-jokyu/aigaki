@@ -52,7 +52,7 @@ export function App() {
   const [{ open, create, saveAs, recover }] = useState(() =>
     switching(documents, () => {
       const { chosen, show } = choose();
-      return { chosen, show: (fileId) => show({ name: "editor", fileId }).catch(ignore) };
+      return { chosen, show: (fileId) => show({ name: "editor", fileId }) };
     }),
   );
   const answered = ({ alert }: Pick<Save, "alert">) => {
