@@ -3,9 +3,9 @@ import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, toolOf } from "./frames.ts";
-import { areaOf, draggedRects, dragTo, handleAt, layered, type Press, pressAt, release, withRects } from "./gestures.ts";
+import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
 import { element, file, rectangle } from "./sample.ts";
-import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesAt, piecesOf, resizable, targetsOf } from "./selection.ts";
+import { chosenOf, contains, elementAt, enclosed, outermost, outlinesOf, piecesAt, piecesOf, resizable, showsIn, targetsOf } from "./selection.ts";
 
 const READERS = [
   "includes", "indexOf", "lastIndexOf", "find", "findIndex", "findLast", "findLastIndex", "some", "every",
@@ -51,7 +51,7 @@ function everythingSelected(screens: number) {
     { ...drag, kind: "move", ids: selected, clicked: selected },
     { ...drag, kind: "resize", id: "list", corner: "se" },
   ];
-  const rects = Object.fromEntries(selected.map((id) => [id, { x: 1, y: 1 }]));
+  const rects = Object.fromEntries(selected.map((id) => [id, { x: 1, y: 1, into: "" }]));
   return { document, page, pieces, selected, at, presses, rects, outlines: outlinesOf(document, pieces, selected, true) };
 }
 
@@ -59,6 +59,8 @@ type Sample = ReturnType<typeof everythingSelected>;
 
 const calls: { [name: string]: (sample: Sample) => unknown } = {
   piecesOf: ({ document, page }) => piecesOf(document, page),
+  contains: ({ pieces, at }) => pieces.map(({ seen }) => contains(seen, at)),
+  showsIn: ({ pieces }) => pieces.map(({ node, seen }) => showsIn(seen, node)),
   piecesAt: ({ pieces, at }) => piecesAt(pieces, at),
   elementAt: ({ pieces, at }) => elementAt(pieces, at),
   enclosed: ({ pieces, presses }) => enclosed(pieces, areaOf(presses[1]!)),
@@ -74,6 +76,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   areaOf: ({ presses }) => presses.map(areaOf),
   release: ({ document, pieces, presses }) => presses.map((press) => release(press, 1, document, pieces)),
   layered: ({ rects }) => layered(rects, rects),
+  newParents: ({ rects }) => newParents(rects),
   withRects: ({ document, rects }) => withRects(document, rects),
   drawnFrame: ({ presses }) => drawnFrame(presses[0]!, 1),
   isEmpty: ({ page }) => isEmpty(page),

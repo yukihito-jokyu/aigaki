@@ -33,15 +33,26 @@ export function piecesOf(document: Contents, page?: Page): Piece[] {
   }
 }
 
-function covers({ node, seen }: Piece, { x, y }: Point): boolean {
-  if (x < seen.x || x >= seen.x + seen.width || y < seen.y || y >= seen.y + seen.height) return false;
+export const contains = ({ x, y, width, height }: Rect, at: Point) => at.x >= x && at.x < x + width && at.y >= y && at.y < y + height;
+
+function covers(node: Node, { x, y }: Point): boolean {
   const radius = node.type === "rectangle" ? Math.min(node.radius, node.width / 2, node.height / 2) : 0;
   const dx = Math.max(node.x + radius - x, x - (node.x + node.width - radius), 0);
   const dy = Math.max(node.y + radius - y, y - (node.y + node.height - radius), 0);
   return Math.hypot(dx, dy) <= radius;
 }
 
-export const piecesAt = (pieces: Piece[], at: Point): Piece[] => pieces.filter((piece) => covers(piece, at));
+export function showsIn(range: Rect, node: Node): boolean {
+  const seen = overlap(node, range);
+  if (seen.width < Math.min(node.width, 1) / 2 || seen.height < Math.min(node.height, 1) / 2) return false;
+  const nearest = (start: number, length: number, center: number) => Math.min(Math.max(center, start), start + length);
+  return covers(node, {
+    x: nearest(seen.x, seen.width, node.x + node.width / 2),
+    y: nearest(seen.y, seen.height, node.y + node.height / 2),
+  });
+}
+
+export const piecesAt = (pieces: Piece[], at: Point): Piece[] => pieces.filter(({ node, seen }) => contains(seen, at) && covers(node, at));
 
 export const elementAt = (pieces: Piece[], at: Point): string | undefined => piecesAt(pieces, at).at(-1)?.node.id;
 

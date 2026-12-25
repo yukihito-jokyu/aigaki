@@ -8,8 +8,13 @@ import type { View } from "./view.ts";
 
 const frames: (() => void)[] = [];
 let canvas: EventTarget;
+let pointed: EventTarget;
+let remembered: { x: number; y: number; zoom: number };
 const fakes = {
-  document: { createElement: () => (canvas = new EventTarget()) },
+  document: {
+    createElement: () => (canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 10, top: 78 }) })),
+    elementFromPoint: () => pointed,
+  },
   getComputedStyle: () => ({ getPropertyValue: () => "#ffffff" }),
   matchMedia: () => new EventTarget(),
   ResizeObserver: class {
@@ -18,7 +23,7 @@ const fakes = {
     }
     observe() {}
   },
-  localStorage: { getItem: () => null, setItem() {} },
+  localStorage: { getItem: () => null, setItem: (_: string, view: string) => (remembered = JSON.parse(view)) },
   devicePixelRatio: 2,
   requestAnimationFrame: (draw: () => void) => frames.push(draw),
   cancelAnimationFrame() {},
@@ -73,6 +78,64 @@ test("描くたびに、描いた倍率と位置を伝える", () => {
   nextFrame();
 
   assert.deepEqual(views[1], { x: -480, y: -480, zoom: 0.1 });
+});
+
+test("キーでの拡大縮小は、カーソルの下を動かさない。カーソルがキャンバスになければ、中央を動かさない", () => {
+  const stage = openStage(host, engine, { onView() {}, onFailure() {} });
+  stage.show(snapshot);
+  const still = (x: number, y: number) => [remembered.x + x / remembered.zoom, remembered.y + y / remembered.zoom].map(Math.round);
+  const cursor = { clientX: 60, clientY: 98 };
+  const outside = [
+    ["ボタンの上", new EventTarget(), cursor],
+    ["ウィンドウの外", canvas, undefined],
+  ] as const;
+
+  stage.actualSize();
+  const pointedAt = still(50, 20);
+  pointed = canvas;
+  stage.zoomStep("zoomIn", cursor);
+  assert.deepEqual([remembered.zoom, still(50, 20)], [1.5, pointedAt]);
+
+  for (const [where, element, cursor] of outside) {
+    stage.actualSize();
+    const middle = still(100, 50);
+    pointed = element;
+    stage.zoomStep("zoomIn", cursor);
+    assert.deepEqual([remembered.zoom, still(100, 50)], [1.5, middle], where);
+  }
+});
+
+test("⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす", () => {
+  const stage = openStage(host, engine, { onView() {}, onFailure() {} });
+  stage.show(snapshot);
+  let now = 0;
+  const turn = (deltaY: number, metaKey: boolean, after = 201) => {
+    const event = Object.assign(new Event("wheel"), { deltaX: 0, deltaY, metaKey, clientX: 60, clientY: 98 });
+    canvas.dispatchEvent(Object.defineProperty(event, "timeStamp", { value: (now += after) }));
+  };
+  const under = () => [remembered.x + 50 / remembered.zoom, remembered.y + 20 / remembered.zoom].map((at) => Math.round(at * 1000) / 1000);
+  const zoomed = (deltaY: number) => {
+    stage.actualSize();
+    const before = under();
+    turn(deltaY, true);
+    assert.deepEqual(under(), before, `${deltaY}`);
+    return Math.round(remembered.zoom * 100);
+  };
+
+  assert.deepEqual([-10, -30, -4000, 10, 30, 4000].map(zoomed), [111, 135, 135, 90, 74, 74]);
+
+  stage.actualSize();
+  const { x, y } = remembered;
+  turn(10, false);
+  assert.deepEqual(remembered, { x, y: y + 10, zoom: 1 });
+
+  const fix = "通知が続く間は、通知ごとの metaKey ではなく、始めの通知の metaKey を使う";
+  for (let i = 0; i < 3; i++) turn(10, true, 200);
+  assert.deepEqual(remembered, { x, y: y + 40, zoom: 1 }, `動かしている途中で ⌘ を押すと、拡大縮小に変わった。${fix}`);
+
+  turn(-10, true);
+  turn(-10, false, 200);
+  assert.equal(Math.round(remembered.zoom * 100), 122, `拡大している途中で ⌘ を離すと、移動に変わった。${fix}`);
 });
 
 const unavailable = {
