@@ -48,6 +48,10 @@ test("開けない理由を、読む権限がないときと、そのほかに�
   assert.equal(openFailure(failure("unknown")), "ファイルが壊れているか、対応していない形式です。");
 });
 
+test("打った文字がまだ届いていないために開けないときは、待てば開けることを書く", () => {
+  assert.match(openFailure(failure("draft")), /打った文字.*もう一度試してください/);
+});
+
 test("取り込めない理由を、権限がないとき、空きがないとき、そのほかに分けて書く", () => {
   assert.equal(importFailure(failure("permission")), "ファイルを読む権限か、保存先を使う権限がありません。");
   assert.equal(importFailure(failure("space")), "Macの空き容量が足りません。");

@@ -1,3 +1,5 @@
+import { unconfirmed } from "./library.ts";
+
 type Files = {
   openFile: (id: string) => Promise<unknown>;
   closeOthers: (id: string) => Promise<unknown>;
@@ -20,7 +22,12 @@ export function switching({ openFile, closeOthers, createFile, saveAs }: Files, 
   };
   const change = async (id: string) => {
     await openFile(id);
-    await closeOthers(id).then(() => show(id), ignore);
+    await closeOthers(id).then(
+      () => show(id),
+      (error: Error) => {
+        if (unconfirmed(error)) throw error;
+      },
+    );
   };
   return {
     open: (id: string) => alone(() => change(id)),

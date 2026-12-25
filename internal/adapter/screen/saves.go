@@ -57,6 +57,8 @@ func reason(failure error) string {
 		return "space"
 	case errors.Is(failure, fs.ErrPermission):
 		return "permission"
+	case errors.Is(failure, workspace.ErrDraft):
+		return "draft"
 	}
 	return "unknown"
 }
@@ -71,7 +73,9 @@ func (d *Documents) Save(id document.FileID) error {
 }
 
 func (d *Documents) SaveAs(id document.FileID, name string) (document.FileID, error) {
-	d.workspace.ConfirmDraft(func() {})
+	if err := d.workspace.AwaitDraft(); err != nil {
+		return "", err
+	}
 	copied, err := d.workspace.SaveAs(id, name)
 	if err != nil {
 		return "", err

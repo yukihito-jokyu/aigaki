@@ -6,7 +6,7 @@ import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "
 import { FileCard } from "./FileCard.tsx";
 import { FolderList } from "./FolderList.tsx";
 import { PlusIcon } from "./icons.tsx";
-import { destinations, type File, type Folder, importFailure, opened, type Project, toggled } from "./library.ts";
+import { destinations, type File, type Folder, importFailure, opened, type Project, toggled, unconfirmed } from "./library.ts";
 
 type FilesScreenProps = {
   folderId?: string;
@@ -34,7 +34,7 @@ export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCr
     await run;
     setChanges((changes) => changes + 1);
   };
-  const failAs = (title: string) => () => setFailure({ title, reason: "もう一度試してください。" });
+  const failAs = (title: string) => (error: Error) => setFailure({ title, reason: unconfirmed(error) || "もう一度試してください。" });
 
   const addProject = () =>
     setNaming({

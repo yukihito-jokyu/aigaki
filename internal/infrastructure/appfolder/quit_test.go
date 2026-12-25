@@ -365,11 +365,13 @@ func TestRefusedValueStopsQuitting(t *testing.T) {
 	}
 }
 
+var switchingFiles = map[string]func(*screen.Documents, document.FileID) (document.FileID, error){
+	"別名で保存":     func(d *screen.Documents, id document.FileID) (document.FileID, error) { return d.SaveAs(id, "別名") },
+	"別のファイルを開く": func(d *screen.Documents, id document.FileID) (document.FileID, error) { return id, d.CloseOthers("") },
+}
+
 func TestSwitchingFilesWaitsForTheValueBeingConfirmed(t *testing.T) {
-	for name, change := range map[string]func(*screen.Documents, document.FileID) (document.FileID, error){
-		"別名で保存":     func(d *screen.Documents, id document.FileID) (document.FileID, error) { return d.SaveAs(id, "別名") },
-		"別のファイルを開く": func(d *screen.Documents, id document.FileID) (document.FileID, error) { return id, d.CloseOthers("") },
-	} {
+	for name, change := range switchingFiles {
 		t.Run(name, func(t *testing.T) {
 			a := startSaving(t, t.TempDir())
 			id := a.imported(t, outsideID)
@@ -393,6 +395,48 @@ func TestSwitchingFilesWaitsForTheValueBeingConfirmed(t *testing.T) {
 			}
 			if !slices.Contains(names, "確定した値") {
 				t.Error("確定している途中の値が、保存したファイルにない")
+			}
+		})
+	}
+}
+
+func TestFilesAreNotSwitchedUntilTheValueIsConfirmed(t *testing.T) {
+	for name, change := range switchingFiles {
+		t.Run(name, func(t *testing.T) {
+			a := startSaving(t, t.TempDir())
+			id := a.imported(t, outsideID)
+			documents := a.screen()
+			stays := func(when string, err error) {
+				t.Helper()
+				refuses(t, when, err, workspace.ErrDraft)
+				if got := string(screen.MarshalError(err)); got != `"draft"` {
+					t.Errorf("%sときの理由 = %s", when, got)
+				}
+				if open := a.session.List(); len(open) != 1 || open[0].Document.ID() != id {
+					t.Errorf("%sとき、元のファイルが開いたままでない", when)
+				}
+			}
+			synctest.Test(t, func(t *testing.T) {
+				documents.SetDraft("held")
+				began := time.Now()
+				_, err := change(documents, id)
+				stays("2 秒待っても値が届かない", err)
+				if waited := time.Since(began); waited != 2*time.Second {
+					t.Errorf("%v 待って断った, want 2 秒", waited)
+				}
+				if a.AllSaved() {
+					t.Error("値がまだ届いていないのに、終了できると答えた")
+				}
+				go func() {
+					time.Sleep(time.Second)
+					documents.SetDraft("refused")
+				}()
+				_, err = change(documents, id)
+				stays("値が断られた", err)
+			})
+			a.edit(t, id, "遅れて届いた値")
+			if _, err := change(documents, id); err != nil {
+				t.Errorf("値が届いた後も、切り替えられない: %v", err)
 			}
 		})
 	}
