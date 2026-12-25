@@ -323,7 +323,7 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 		}},
 		{"続きの編集まで保存できた後、コピーを消す前に止まる", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			a.failToSave(t, outsideID, "失敗した編集")
-			a.writing.refuseCopies(nil, keepCopy)
+			a.writing.refuseCopies(noSpace, keepCopy)
 			a.writing.intercept(nil)
 			a.edit(t, outsideID, "続きの編集")
 			a.until(t, outsideID, "保存済み", saved)
