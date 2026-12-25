@@ -150,6 +150,13 @@ test("選んだ文字は、色と、書体などの設定を、モードに合�
   assert.equal(shape!.letters, undefined);
 });
 
+test("原本の一番上が文字でも、置いた共通部品には、文字の設定と色を出さない", () => {
+  const document = everyKind();
+  document.components = { button: [{ choice: null, root: "caption" }] };
+  const [button] = chosenOf(document, document.pages![0], pieces(document), ["button"]);
+  assert.deepEqual([button!.id, button!.letters, button!.fill], ["button", undefined, undefined]);
+});
+
 test("描く一覧を作れない文書では、何も選べない", () => {
   const document = file({ screen: element(0, 0, 10, 10, { frame: { mode: "" }, children: ["screen"] }) }, ["screen"]);
   assert.deepEqual(pieces(document), []);

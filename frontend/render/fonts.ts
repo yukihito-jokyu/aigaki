@@ -25,7 +25,7 @@ export function createFonts(CK: CanvasKit, bundled: ArrayBuffer, read: Read, mos
   let bytes = 0;
 
   const register = (name: string, data: ArrayBuffer) => {
-    if (data.byteLength < 4 || !FONT_FILES.includes(new DataView(data).getUint32(0))) return;
+    if (!FONT_FILES.includes(new DataView(data).getUint32(0))) return;
     if (bytes + data.byteLength > most) return;
     const readable = CK.Typeface.MakeTypefaceFromData(data);
     if (!readable) return;
@@ -42,7 +42,9 @@ export function createFonts(CK: CanvasKit, bundled: ArrayBuffer, read: Read, mos
     if (known) return known;
     const started = read(name)
       .then((data) => data && register(name, data))
-      .catch(() => {});
+      .catch(() => {
+        reading.delete(name);
+      });
     reading.set(name, started);
     return started;
   };
@@ -50,6 +52,7 @@ export function createFonts(CK: CanvasKit, bundled: ArrayBuffer, read: Read, mos
 
   return {
     provider,
+    has: (name: string) => name === "" || registered.has(name),
     runsOf({ text, font }: Lettering): Run[] {
       const plain = usable([font, FALLBACK]);
       const colored = usable([EMOJI, font, FALLBACK]);

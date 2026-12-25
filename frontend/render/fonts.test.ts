@@ -61,6 +61,16 @@ test("読み込んだ書体の合計が上限を超えるなら、同梱の書�
   assert.deepEqual(await fontsOf(async () => bundled, "Sample", bundled.byteLength * 2 - 1), [FALLBACK]);
 });
 
+test("読み込みに失敗した書体は、次に使うときに読み直す", async () => {
+  let fails = true;
+  const fonts = open(async () => (fails ? Promise.reject(new Error("読み込めない")) : bundled));
+  await fonts.prepare([{ text: "文字", font: "Sample" }]);
+  assert.deepEqual([fonts.has("Sample"), fonts.has("")], [false, true]);
+  fails = false;
+  await fonts.prepare([{ text: "文字", font: "Sample" }]);
+  assert.equal(fonts.has("Sample"), true);
+});
+
 test("1 つの書体は 1 回だけ読み込む", async () => {
   const read: string[] = [];
   const fonts = open(async (name) => {

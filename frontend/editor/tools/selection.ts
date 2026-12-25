@@ -87,8 +87,8 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
-    const fill = "fill" in node ? node.fill : node.type === "text" ? node.color : undefined;
-    const letters = node.type === "text" ? node : undefined;
+    const letters = element.text && node.type === "text" ? node : undefined;
+    const fill = "fill" in node ? node.fill : letters?.color;
     return [{ ...element, id, fill, letters, screen: !!element.frame && !!page?.children?.includes(id) }];
   });
 }
