@@ -488,6 +488,7 @@ func syncFolder(path string) error {
 	{"部品の枠は、中のすべての要素を囲む", selecting, "around([boxes.get(node.id) ?? node, node])!", "boxes.get(node.id) ?? around([node])!", "置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする"},
 	{"枠の幅に、計算の誤差を出さない", scene, "rect.x - x + rect.width", "rect.x + rect.width - x", "枠の大きさは、位置に小数があっても、文書の値と同じになる"},
 	{"枠の高さに、計算の誤差を出さない", scene, "rect.y - y + rect.height", "rect.y + rect.height - y", "枠の大きさは、位置に小数があっても、文書の値と同じになる"},
+	{"右の欄の大きさに、計算の誤差を出さない", selecting, "[{ ...element, id, fill", "[{ ...element, width: node.x + node.width - node.x, height: node.y + node.height - node.y, id, fill", "枠の大きさは、位置に小数があっても、文書の値と同じになる"},
 	{"共通部品の大きさは変えられない", selecting, "=> !instance", "=> !instance || true", "置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする"},
 	{"祖先も選んでいる要素を、対象から除く", selecting, " && !within.some((id) => wanted.has(id))", "", "祖先も選んでいる要素は、祖先だけを対象にする。グループを挟んでも同じにする"},
 	{"選べなくなった要素の設定を出さない", selecting, "const node = nodes.get(id);", "const node = nodes.get(id) ?? (document.elements![id] && ({} as Node));", "文書から消えた要素と、選べなくなった要素は、選んでいないものとする"},
@@ -965,15 +966,10 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 			if !found {
 				t.Fatalf("試験「%s」が見つからない。直し方: 名前を変えたなら internal/breakages_test.go の行も変える。試験を消したなら、「%s」を確かめる別の試験を指す", b.test, b.behavior)
 			}
-			broken := b.apply(t)
-			var output string
-			var detected *regexp.Regexp
+			output := b.run(t, path)
+			detected := regexp.MustCompile(`(?m)^\s*--- FAIL: ` + regexp.QuoteMeta(b.test) + ` `)
 			if strings.HasSuffix(path, ".ts") {
-				output = runBrokenNode(t, path, b.file, broken)
 				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(toTAP.Replace(b.test)) + `$`)
-			} else {
-				output = runGo(t, path, b, broken)
-				detected = regexp.MustCompile(`(?m)^\s*--- FAIL: ` + b.test + ` `)
 			}
 			if detected.MatchString(output) {
 				return
@@ -987,9 +983,13 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 	}
 }
 
-func TestPastSaveMistakesExplainTheFix(t *testing.T) {
+func TestPastMistakesExplainTheFix(t *testing.T) {
 	tests := findTests(t)
 	for behavior, fix := range map[string]string{
+		"枠の幅に、計算の誤差を出さない":                    "直し方: 枠の下が違うなら、frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す",
+		"枠の高さに、計算の誤差を出さない":                   "直し方: 枠の下が違うなら、frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す",
+		"右の欄の大きさに、計算の誤差を出さない":                "右の欄が違うなら、frontend/editor/tools/selection.ts の chosenOf で、文書の値を計算せずに渡す",
+		"マイナス記号を、負の数として読む":                   "直し方: frontend/editor/panels/values.ts の readPosition か readLength を直す。日本語入力で入る数字と記号は、半角の数字と「-」に直してから読む",
 		"本体に入っている版を、最後に成功した保存から決めない":         "直し方: 本体に入っている版を、最後に成功した保存から決めない。",
 		"CRC が 0 の項目も、中身の CRC を確かめる":         "直し方: ZIP の中身は、internal/infrastructure/designfile/read.go の archive.content か archive.copy で読む。",
 		"閉じる前の番号の変更は、開き直した後に通らない":            "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
@@ -1003,7 +1003,7 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 				t.Fatalf("breakages に「%s」がない。直し方: 行の説明を変えたなら、この試験も変える", behavior)
 			}
 			b := breakages[i]
-			if output := runGo(t, tests[b.test], b, b.apply(t)); !strings.Contains(output, fix) {
+			if output := b.run(t, tests[toTAP.Replace(b.test)]); !strings.Contains(output, fix) {
 				t.Errorf("「%s」を壊したときの出力に「%s」がない。直し方: %s が失敗したら、この文を出す\n%s", behavior, fix, b.test, output)
 			}
 		})
@@ -1026,6 +1026,14 @@ func (b breakage) apply(t *testing.T) string {
 		t.Fatalf("「%s」を壊す場所が、%s に %d か所ある。直し方: internal/breakages_test.go の行の from を、いまのコードの、この動きを決めている 1 か所に合わせる。動きそのものをなくしたときだけ、設計書と一緒にこの行を消す\n%s", b.behavior, b.file, count, b.from)
 	}
 	return strings.Replace(string(source), b.from, b.to, 1)
+}
+
+func (b breakage) run(t *testing.T, path string) string {
+	t.Helper()
+	if strings.HasSuffix(path, ".ts") {
+		return runBrokenNode(t, path, b.file, b.apply(t))
+	}
+	return runGo(t, path, b, b.apply(t))
 }
 
 func runGo(t *testing.T, path string, b breakage, broken string) string {

@@ -2,17 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { common, hexOf, MIXED, readLength, readName, readPosition, withHex } from "./values.ts";
 
+const unread = (text: string) =>
+  `「${text}」を、書いたとおりの数として読まない。直し方: frontend/editor/panels/values.ts の readPosition か readLength を直す。日本語入力で入る数字と記号は、半角の数字と「-」に直してから読む`;
+
 test("大きさは、0 以上の数だけを受け付け、全角の数字も読む", () => {
   const accepted = { "390": 390, "0": 0, " 12.5 ": 12.5, "８４４": 844, "１２．５": 12.5 };
-  for (const [text, length] of Object.entries(accepted)) assert.equal(readLength(text), length, text);
+  for (const [text, length] of Object.entries(accepted)) assert.equal(readLength(text), length, unread(text));
   for (const text of ["", " ", "-1", "−1", "abc", "390px", "1e3", "0x10", "NaN", "Infinity", "1.2.3", "9".repeat(400)]) {
     assert.equal(readLength(text), undefined, text);
   }
 });
 
 test("位置は、負の数も受け付け、全角の数字とマイナス記号も読む", () => {
-  const accepted = { "390": 390, "-1": -1, " -12.5 ": -12.5, "－８４４": -844, "−5": -5, "−１２．５": -12.5, "0": 0 };
-  for (const [text, position] of Object.entries(accepted)) assert.equal(readPosition(text), position, text);
+  const accepted = { "390": 390, "-1": -1, " -12.5 ": -12.5, "0.0625": 0.0625, "－８４４": -844, "−5": -5, "−１２．５": -12.5, "0": 0 };
+  for (const [text, position] of Object.entries(accepted)) assert.equal(readPosition(text), position, unread(text));
   for (const text of ["", "-", "--1", "−", "-−1", "ー5", "ー５", "‐5", "+1", "- 1", "abc", "1e3", "-0x10", "-Infinity", "9".repeat(400)]) {
     assert.equal(readPosition(text), undefined, text);
   }
