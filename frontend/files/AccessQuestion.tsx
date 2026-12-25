@@ -24,13 +24,13 @@ export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
     <section className="notice" aria-label="AIからの確認">
       <div role="alert">
         <h2>
-          {product}に「{file.name}」を<span>許可しますか？</span>
+          {product}に「<bdi>{file.name}</bdi>」を<span>許可しますか？</span>
         </h2>
         <ol className="place">
           {placeNames(question).map((name, depth) => (
             <li key={depth}>
               {depth > 0 && <RightIcon />}
-              {name}
+              <bdi>{name}</bdi>
             </li>
           ))}
         </ol>
@@ -69,7 +69,7 @@ export function AccessAllowed({ permission: { product, file }, onShow, onClose }
     <section className="notice" role="status">
       <div>
         <h2>
-          {product}に「{file.name}」を<span>許可しました</span>
+          {product}に「<bdi>{file.name}</bdi>」を<span>許可しました</span>
         </h2>
         <p>あとから、AI接続の画面で変更や解除ができます。</p>
       </div>
