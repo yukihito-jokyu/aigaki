@@ -6,7 +6,7 @@ import { test } from "node:test";
 const frontend = join(import.meta.dirname, "..");
 
 test("execCommand を使うのは sync/commands.ts だけ", () => {
-  const files = globSync("**/*.{ts,tsx}", {
+  const files = globSync("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,html}", {
     cwd: frontend,
     exclude: ["node_modules/**", "dist/**", "bindings/**", "**/*.test.ts"],
   });
