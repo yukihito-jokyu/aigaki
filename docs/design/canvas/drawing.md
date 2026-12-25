@@ -32,7 +32,7 @@ sequenceDiagram
 | 2 | `frontend/sync/documents.ts` |
 | 3 | `internal/adapter/screen/contents.go`。画面で受け取る型は `frontend/render/document.ts` |
 | 4 | `frontend/render/scene.ts` |
-| 5、7 | `frontend/render/painter.ts`。WebGL の描画先は `frontend/render/webgl.ts` |
+| 5、7 | `frontend/render/painter.ts`。文字の並べ方と、Mac の書体の読み込みは [text.md](text.md) に書く。WebGL の描画先は `frontend/render/webgl.ts` |
 | 6、9 | `frontend/editor/canvas/viewer.ts`。計算は `frontend/editor/canvas/view.ts`、記録は `frontend/editor/canvas/remembered.ts` |
 | 8、10 | `frontend/editor/canvas/stage.ts`。ボタンと、メニューから届く拡大と縮小は `frontend/editor/canvas/Canvas.tsx`、カーソルの位置は `frontend/editor/canvas/zooming.ts` |
 
@@ -48,7 +48,7 @@ sequenceDiagram
 | `MakeWebGLCanvasSurface`、別名の `MakeCanvasSurface`、CPU で描く `MakeSWCanvasSurface` を使わず、GPU コンテキストを 1 つ保って、大きさが変わったときに描画先だけを作り直す。使っていないことは、`frontend/render/webgl.test.ts` が調べる | `MakeWebGLCanvasSurface` は、呼ぶたびに GPU コンテキストを作り、失敗すると、`Error` ではない例外を投げるか、黙って CPU 描画に替わる |
 | 画面には、描画と編集に使う項目だけを専用の形で渡す | 保存の形を変えても、画面に響かない |
 | 共通部品、変数、モードは画面側で解決する | プレビューと書き出しも、同じ処理を使う |
-| 文書を受け取るたびに一覧を全部作り直し、文字の `Paragraph` は、文字、色、大きさ、幅が同じなら使い回す。使い終わったら `delete()` で wasm のメモリを解放する | 時間がかかるのは文字の並べ直しである。原本や変数の変更も、影響する要素の値が変わるので、参照を逆にたどらずに見つかる |
+| 文書を受け取るたびに一覧を全部作り直し、文字の `Paragraph` は、文字、使える書体、色、大きさ、行間、揃え、幅の種類、固定幅なら幅が、どれも同じなら使い回す。使い終わったら `delete()` で wasm のメモリを解放する | 時間がかかるのは文字の並べ直しである。原本や変数の変更も、影響する要素の値が変わるので、参照を逆にたどらずに見つかる |
 | `TextBlob` と `SkPicture` は使わない | どちらも fps の差を測れなかった。`TextBlob` は折り返しと行間を自分で組む必要があり、`SkPicture` は編集のたびに記録を作り直す。要素が増えて足りなくなったら、`TextBlob` を最初に見直す |
 | フレームごとに `saveLayer` で囲み、はみ出した子を切り取る（#14 で人が承認） | 囲まないと、乗算と端の背景ぼかしが台紙の色と混ざり、書き出した画像と違って見える |
 | 背景ぼかしの層は、`saveLayer` に渡す `Paint` のブレンドを `Src` にする | 既定の重ね描きでは、背面が半透明のとき、ぼける前の絵が透けて残る |

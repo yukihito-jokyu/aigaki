@@ -15,6 +15,7 @@ const SHARED = {
   padding: "0",
   border: "0",
   opacity: "0",
+  fontFamily: "inherit",
   pointerEvents: "none",
   overflow: "hidden",
   overflowWrap: "anywhere",

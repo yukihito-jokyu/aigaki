@@ -724,7 +724,7 @@ button {
   flex: 1;
   min-width: 0;
   height: 100%;
-  margin-right: -20px;
+  margin-right: -26px;
   padding: 0 20px 0 0;
   border: 0;
   outline: none;
@@ -743,6 +743,7 @@ button {
 }
 
 .long-field {
+  max-height: 120px;
   padding: 10px 16px;
   border: 0;
   border-radius: 20px;

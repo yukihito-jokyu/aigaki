@@ -1,10 +1,8 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState, useLayoutEffect, useRef } from "react";
 import type { Editing } from "../../sync/editing.ts";
 import { MIXED, type Mixed } from "./values.ts";
 
 const SETTLED = 300;
-
-const LINES = 5;
 
 const UNKNOWN = "\u0000";
 
@@ -58,11 +56,18 @@ type LongFieldProps = { label: string; value: string; edits: Editing; onSave: (v
 export function LongField({ label, value, edits, onSave }: LongFieldProps) {
   const { text, change, confirm } = useDraft(edits);
   const shown = text ?? value;
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const { style } = field.current!;
+    style.height = "";
+    style.height = `${field.current!.scrollHeight}px`;
+  }, [shown]);
   return (
     <textarea
+      ref={field}
       className="long-field"
       aria-label={label}
-      rows={Math.min(LINES, shown.split("\n").length)}
+      rows={1}
       value={shown}
       onChange={({ target }) => change(target.value, () => onSave(target.value))}
       onBlur={confirm}

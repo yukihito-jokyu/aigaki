@@ -69,7 +69,7 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
         setOpen((open) => {
           if (!open) return open;
           const { writing, upstream } = open;
-          if (writing.text !== typed.text) return { writing: { ...writing, text: typed.text }, typed, upstream: false };
+          if (writing.text !== typed.text) return { writing: { ...writing, text: typed.text }, typed, upstream: true };
           return { writing, typed, upstream: upstream && open.typed?.focus === typed.focus };
         }),
       onKey: press,
