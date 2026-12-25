@@ -239,7 +239,7 @@ var breakages = []breakage{
 	{"大きさが 0 の文字でも、止まらない", lettering, "textStyle: base,", "textStyle: fontSize === 0 ? null! : base,", "大きさか行間が 0 でも、止まらずに並べる"},
 	{"自動幅の文字の幅を、中身で決める", lettering, "letters.autoWidth ? paragraph.getMaxWidth() : width", "width", "自動幅では、改行した所だけで行を分け、いちばん長い行の幅になる"},
 	{"行間を、文字の高さより大きくも小さくもできる", lettering, "{ heightMultiplier: lineHeight / fontSize, halfLeading: true }", "{ halfLeading: true }", "高さは、行の数と行間の積になる。行間がなければ書体の高さで並べる"},
-	{"行間のない古い文字は、書体の高さで並べる", lettering, "lineHeight === undefined || fontSize === 0 ? {} : { heightMultiplier: lineHeight / fontSize", "fontSize === 0 ? {} : { heightMultiplier: (lineHeight ?? fontSize) / fontSize", "高さは、行の数と行間の積になる。行間がなければ書体の高さで並べる"},
+	{"行間のない古い文字は、書体の高さで並べる", lettering, "lineHeight === undefined ? {} : { heightMultiplier: lineHeight / fontSize", "false ? {} : { heightMultiplier: (lineHeight ?? fontSize) / fontSize", "高さは、行の数と行間の積になる。行間がなければ書体の高さで並べる"},
 	{"文字を右にそろえる", lettering, "right: CK.TextAlign.Right", "right: CK.TextAlign.Left", "左、中央、右にそろえる"},
 	{"自動幅の短い行も、いちばん長い行の幅の中でそろえる", lettering, "autoWidth ? UNBROKEN : width", "width", "左、中央、右にそろえる"},
 	{"小さい仮名と長音を、行の始まりに置ける", lettering, "builder.addText(run.text)", "builder.addText(run.text.replace(/(.)([っー])/g, \"$1\\u2060$2\"))", "行の始まりの小さい仮名と長音は、前の行に送らない"},
