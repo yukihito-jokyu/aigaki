@@ -19,7 +19,7 @@ const setUp = (failing: "closeOthers" | "openFile" | "recover" | "" = "", cause 
     saveAs: answer("saveAs", "copy"),
     recover: answer("recover", "restored"),
   };
-  return { calls, ...switching(files, () => (id) => calls.push(`show ${id}`)) };
+  return { calls, ...switching(files, () => ({ chosen: () => true, show: (id) => calls.push(`show ${id}`) })) };
 };
 
 test("選んだファイルを開き、前のファイルを閉じてから、編集画面に移る", async () => {
@@ -73,15 +73,27 @@ test("編集画面を離れる前に確定を待ち、断られたら離れな�
   assert.deepEqual(shown, ["編集", "一覧", "次の編集"]);
 });
 
-test("画面を替える操作が重なったら、最後に受け付けた方の画面を残す", async () => {
+const wait = () => new Promise<void>((done) => setImmediate(done));
+
+const setUpScreens = () => {
   const shown: string[] = [];
-  const { choose, leaveFor, whenLeaving } = leaving((screen: string) => shown.push(screen));
-  const wait = () => new Promise<void>((done) => setImmediate(done));
-  const files = { openFile: wait, closeOthers: wait, createFile: async () => "new", saveAs: async () => "copy", recover: async () => "restored" };
-  const { open, create } = switching(files, () => {
-    const go = choose();
-    return (id) => go(id).catch(() => {});
-  });
+  const { choose, ...rest } = leaving((screen: string) => shown.push(screen));
+  const opened: string[] = [];
+  let made = 0;
+  const openFile = async (id: string) => {
+    opened.push(id);
+    await wait();
+  };
+  const files = { openFile, closeOthers: wait, createFile: async () => `new${++made}`, saveAs: async () => "copy", recover: async () => "restored" };
+  const turn = () => {
+    const { chosen, show } = choose();
+    return { chosen, show: (id: string) => show(id).catch(() => {}) };
+  };
+  return { shown, opened, ...rest, ...switching(files, turn) };
+};
+
+test("画面を替える操作が重なったら、最後に受け付けた方の画面を残す", async () => {
+  const { shown, leaveFor, whenLeaving, open, create } = setUpScreens();
 
   for (const start of [() => open("a"), () => create("folder", "無題")]) {
     const started = start();
@@ -97,6 +109,21 @@ test("画面を替える操作が重なったら、最後に受け付けた方�
   whenLeaving(wait);
   const [back] = await Promise.allSettled([leaveFor("一覧"), leaveFor("AI接続")]);
   assert.deepEqual([back.status, shown], ["rejected", ["AI接続"]], "確定を待つ間に押した");
+});
+
+test("開く途中で別の画面を選んだ後は、次に押した 1 つを待たせてから開く", async () => {
+  const { shown, opened, leaveFor, open, create } = setUpScreens();
+  const opening = open("a");
+  await leaveFor("別のフォルダ");
+  await Promise.all([open("b"), create("folder", "受け付けない"), opening]);
+  assert.deepEqual([shown.splice(0), opened.splice(0)], [["別のフォルダ", "b"], ["a", "b"]]);
+
+  const again = open("a");
+  await leaveFor("別のフォルダ");
+  const waiting = open("やめる");
+  await leaveFor("AI接続");
+  await Promise.all([create("folder", "無題"), create("folder", "2 度押し"), waiting, again]);
+  assert.deepEqual([shown, opened], [["別のフォルダ", "AI接続", "new1"], ["a", "new1"]]);
 });
 
 test("「編集に戻る」は、終了をすぐに取りやめ、画面が替わってから現在のファイルを替える。断られたら替えない", async () => {

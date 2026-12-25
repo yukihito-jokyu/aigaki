@@ -51,8 +51,8 @@ export function App() {
   const edit = (fileId: string) => leaveFor({ name: "editor", fileId });
   const [{ open, create, saveAs, recover }] = useState(() =>
     switching(documents, () => {
-      const go = choose();
-      return (fileId) => go({ name: "editor", fileId }).catch(ignore);
+      const { chosen, show } = choose();
+      return { chosen, show: (fileId) => show({ name: "editor", fileId }).catch(ignore) };
     }),
   );
   const answered = ({ alert }: Pick<Save, "alert">) => {

@@ -17,10 +17,14 @@ export function leaving<Screen>(show: (screen: Screen) => void) {
   let last = 0;
   const choose = () => {
     const mine = ++last;
-    return async (screen: Screen) => {
-      await confirm();
-      if (mine !== last) throw new Error("後から押した画面を残しました");
-      show(screen);
+    const chosen = () => mine === last;
+    return {
+      chosen,
+      async show(screen: Screen) {
+        await confirm();
+        if (!chosen()) throw new Error("後から押した画面を残しました");
+        show(screen);
+      },
     };
   };
   return {
@@ -31,7 +35,7 @@ export function leaving<Screen>(show: (screen: Screen) => void) {
       };
     },
     choose,
-    leaveFor: (screen: Screen) => choose()(screen),
+    leaveFor: (screen: Screen) => choose().show(screen),
   };
 }
 
@@ -43,27 +47,34 @@ export async function returnTo(id: string, { keepEditing, show }: Returning, edi
   await show(id);
 }
 
-type Show = (id: string) => void;
+type Turn = { chosen: () => boolean; show: (id: string) => void };
 
-type Run = (show: Show) => Promise<void>;
+type Run = (turn: Turn) => Promise<void>;
 
-export function switching({ openFile, closeOthers, createFile, saveAs, recover }: Files, choose: () => Show) {
+export function switching({ openFile, closeOthers, createFile, saveAs, recover }: Files, choose: () => Turn) {
   let running: Promise<void> | undefined;
-  const start = (run: Run) => {
-    const started = run(choose()).finally(() => {
+  let accepted: Turn | undefined;
+  const start = (run: Run, turn: Turn) => {
+    accepted = turn;
+    const started = run(turn).finally(() => {
       running = undefined;
+      if (accepted === turn) accepted = undefined;
     });
     running = started.catch(ignore);
     return started;
   };
   const alone = async (run: Run) => {
-    if (!running) await start(run);
+    if (accepted?.chosen()) return;
+    const turn = choose();
+    accepted = turn;
+    while (running) await running;
+    if (turn.chosen()) await start(run, turn);
   };
   const afterOthers = async (run: Run) => {
     while (running) await running;
-    await start(run);
+    await start(run, choose());
   };
-  const change = async (id: string, show: Show) => {
+  const change = async (id: string, { show }: Turn) => {
     await openFile(id);
     await closeOthers(id).then(
       () => show(id),
@@ -73,11 +84,11 @@ export function switching({ openFile, closeOthers, createFile, saveAs, recover }
     );
   };
   return {
-    open: (id: string) => alone((show) => change(id, show)),
-    create: (folderId: string, name: string) => alone(async (show) => change(await createFile(folderId, name), show)),
-    recover: (copyId: string) => afterOthers(async (show) => change(await recover(copyId), show)),
+    open: (id: string) => alone((turn) => change(id, turn)),
+    create: (folderId: string, name: string) => alone(async (turn) => change(await createFile(folderId, name), turn)),
+    recover: (copyId: string) => afterOthers(async (turn) => change(await recover(copyId), turn)),
     saveAs: (id: string, name: string) =>
-      afterOthers(async (show) => {
+      afterOthers(async ({ show }) => {
         const copy = await saveAs(id, name);
         await closeOthers(copy).catch(ignore);
         show(copy);
