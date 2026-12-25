@@ -140,6 +140,7 @@ func startSaving(t *testing.T, path string) autosaved {
 	a.app = app{w, files, storage, path}
 	t.Cleanup(func() {
 		a.writing.stop()
+		w.List()
 		storage.Close()
 	})
 	return a
