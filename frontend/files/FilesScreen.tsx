@@ -89,7 +89,7 @@ export function FilesScreen({
   const deleteFolder = (project: Project, target: Folder) =>
     confirmDeleting("フォルダ", target.name, async () => {
       await documents.deleteFolder(target.id);
-      if (target.id === folder?.id) onFolder(selectedAfterDeleting(project, target.id));
+      if (!access && target.id === folder?.id) onFolder(selectedAfterDeleting(project, target.id));
     });
   const deleteProject = (project: Project) =>
     confirmDeleting("プロジェクト", project.name, () => documents.deleteProject(project.id));
