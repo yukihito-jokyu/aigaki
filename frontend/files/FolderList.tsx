@@ -1,26 +1,31 @@
-import { FolderIcon, PlusIcon } from "./icons.tsx";
+import { DownIcon, FolderIcon, PlusIcon, RightIcon } from "./icons.tsx";
 import type { Folder, Project } from "./library.ts";
 
 type FolderListProps = {
   projects: Project[];
+  closed: string[];
   selected?: Folder;
+  onToggle: (project: Project) => void;
   onSelect: (folder: Folder) => void;
   onAddProject: () => void;
   onAddFolder: (project: Project, parent?: Folder) => void;
 };
 
-export function FolderList({ projects, selected, onSelect, onAddProject, onAddFolder }: FolderListProps) {
+export function FolderList({ projects, closed, selected, onToggle, onSelect, onAddProject, onAddFolder }: FolderListProps) {
   return (
     <nav className="sidebar" aria-label="プロジェクト">
       {projects.map((project) => (
         <section key={project.id}>
           <div className="project">
-            {project.name}
+            <button type="button" className="row fold" aria-expanded={!closed.includes(project.id)} onClick={() => onToggle(project)}>
+              {closed.includes(project.id) ? <RightIcon /> : <DownIcon />}
+              {project.name}
+            </button>
             <button type="button" className="icon" aria-label={`「${project.name}」にフォルダを追加`} onClick={() => onAddFolder(project)}>
               <PlusIcon size={16} />
             </button>
           </div>
-          {project.folders?.map((folder) => (
+          {!closed.includes(project.id) && project.folders?.map((folder) => (
             <div key={folder.id} className="folder">
               <button
                 type="button"

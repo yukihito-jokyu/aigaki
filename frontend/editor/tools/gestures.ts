@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { elementAt, enclosed, outermost, type Outline, type Piece, piecesAt, type Point, targetsOf } from "./selection.ts";
+import { contains, elementAt, enclosed, outermost, type Outline, type Piece, piecesAt, type Point, showsIn, targetsOf } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -14,7 +14,7 @@ export type Press = { from: Point; to: Point; moved: boolean } & (
   | ({ kind: "resize" } & Handle)
 );
 
-export type Rects = { [id: string]: Partial<Rect> };
+export type Rects = { [id: string]: Partial<Rect> & { into?: string } };
 
 export type Released =
   | { select: string[] }
@@ -52,7 +52,8 @@ export function pressAt(tool: Tool, at: Point, pieces: Piece[], selected: string
   const pressed = elementAt(pieces, at);
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
   const added = selected.includes(pressed) ? selected : [...(shift ? selected : []), pressed];
-  return { ...start, kind: "move", ids: added, clicked: shift ? added : [pressed] };
+  const toggled = added === selected ? selected.filter((id) => id !== pressed) : added;
+  return { ...start, kind: "move", ids: added, clicked: shift ? toggled : [pressed] };
 }
 
 export function dragTo(press: Press, to: Point, zoom: number): Press {
@@ -73,12 +74,43 @@ function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: 
   };
 }
 
+const parentsIn = ({ elements }: Contents) =>
+  new Map(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
+
+function leavingFrames({ from, to }: Press, pieces: Piece[], dx: number, dy: number) {
+  const parts = new Map<string, Piece[]>();
+  for (const piece of pieces) parts.set(piece.node.id, [...(parts.get(piece.node.id) ?? []), piece]);
+  return (id: string): string | undefined => {
+    const own = parts.get(id)!;
+    const { within } = own[0]!;
+    const stays = within.map((frame) => {
+      const { seen } = parts.get(frame)![0]!;
+      const cursorLeft = contains(seen, from) && !contains(seen, to);
+      return !cursorLeft && own.some(({ node }) => showsIn(seen, { ...node, x: node.x + dx, y: node.y + dy }));
+    });
+    const kept = stays.lastIndexOf(true);
+    return kept === within.length - 1 ? undefined : (within[kept] ?? "");
+  };
+}
+
 export function draggedRects(press: Press, document: Contents, pieces: Piece[]): Rects {
   if (!press.moved) return {};
   const { dx, dy } = distanceOf(press);
   const element = (id: string) => document.elements![id]!;
   if (press.kind === "move") {
-    return Object.fromEntries(outermost(pieces, press.ids).map((id) => [id, { x: element(id).x + dx, y: element(id).y + dy }]));
+    const destination = leavingFrames(press, pieces, dx, dy);
+    const parents = parentsIn(document);
+    const carried = outermost(pieces, press.ids).map((id) => {
+      const into = destination(id);
+      const at = { x: element(id).x + dx, y: element(id).y + dy };
+      if (into === undefined) return [id, at];
+      for (let parent = parents.get(id); parent && parent !== into; parent = parents.get(parent)) {
+        at.x += element(parent).x;
+        at.y += element(parent).y;
+      }
+      return [id, { ...at, into }];
+    });
+    return Object.fromEntries(carried);
   }
   if (press.kind === "resize" && element(press.id)) return { [press.id]: resized(element(press.id), press.corner, dx, dy) };
   return {};
@@ -99,13 +131,48 @@ export function release(press: Press, zoom: number, document: Contents, pieces: 
   return press.moved ? { move: { ids: targetsOf(document, pieces, press.ids), ...distanceOf(press) }, rects } : { select: press.clicked };
 }
 
-export const layered = (below: Rects, above: Rects): Rects => ({
-  ...below,
-  ...Object.fromEntries(Object.entries(above).map(([id, rect]) => [id, { ...below[id], ...rect }])),
-});
+export function layered(below: Rects, above: Rects): Rects {
+  const kept = Object.entries(below).filter(([id]) => above[id]?.into === undefined);
+  return { ...Object.fromEntries(kept), ...Object.fromEntries(Object.entries(above).map(([id, rect]) => [id, { ...below[id], ...rect }])) };
+}
+
+export const newParents = (rects: Rects): { [id: string]: string } =>
+  Object.fromEntries(Object.entries(rects).flatMap(([id, { into }]) => (into === undefined ? [] : [[id, into]])));
 
 export function withRects(document: Contents, rects: Rects): Contents {
   const moved = Object.entries(rects).filter(([id]) => document.elements?.[id]);
   if (moved.length === 0) return document;
-  return { ...document, elements: { ...document.elements, ...Object.fromEntries(moved.map(([id, rect]) => [id, { ...document.elements![id]!, ...rect }])) } };
+  const changed = Object.fromEntries(moved.map(([id, { into, ...rect }]) => [id, { ...document.elements![id]!, ...rect }]));
+  const pageOf = pagesIn(document);
+  const parents = moved.flatMap(([id, { into }]): [string, string][] => {
+    const parent = into === "" ? pageOf(id) : into && document.elements![into] && into;
+    return parent ? [[id, parent]] : [];
+  });
+  return broughtToFront({ ...document, elements: { ...document.elements, ...changed } }, new Map(parents));
+}
+
+function pagesIn(document: Contents) {
+  const parents = parentsIn(document);
+  const pages = new Map((document.pages ?? []).flatMap((page) => (page.children ?? []).map((id) => [id, page.id] as const)));
+  return (id: string): string | undefined => {
+    let root = id;
+    for (let parent = parents.get(root); parent; parent = parents.get(root)) root = parent;
+    return pages.get(root);
+  };
+}
+
+function broughtToFront(document: Contents, parents: Map<string, string>): Contents {
+  if (parents.size === 0) return document;
+  const arrived = new Map<string, string[]>();
+  for (const [id, into] of parents) {
+    const ids = arrived.get(into) ?? [];
+    ids.push(id);
+    arrived.set(into, ids);
+  }
+  const reordered = <T extends { children: string[] | null }>(row: T, own: string): T => ({
+    ...row,
+    children: [...new Set([...(row.children ?? []).filter((id) => (parents.get(id) ?? own) === own), ...(arrived.get(own) ?? [])])],
+  });
+  const elements = Object.entries(document.elements!).map(([id, element]) => [id, reordered(element!, id)]);
+  return { ...document, pages: document.pages!.map((page) => reordered(page, page.id)), elements: Object.fromEntries(elements) };
 }
