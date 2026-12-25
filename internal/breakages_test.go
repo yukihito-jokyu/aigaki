@@ -234,6 +234,7 @@ var breakages = []breakage{
 	{"ファイルを開く途中で別の画面を選んだら、ほかのファイルを閉じない", switching, "    if (!turn.chosen()) return;\n", "", "開く途中で別の画面を選んだら、ほかのファイルを閉じず、現在のファイルも替えない"},
 	{"前のファイルを閉じる途中で別の画面を選んだら、現在のファイルを替えない", switching, "turn.show(id).then(() => show(id)).catch(ignore)", "turn.show(id).catch(ignore).then(() => show(id))", "開く途中で別の画面を選んだら、ほかのファイルを閉じず、現在のファイルも替えない"},
 	{"選んだファイルに移ったら、現在のファイルにする", switching, "turn.show(id).then(() => show(id)).catch(ignore)", "turn.show(id).catch(ignore)", "選んだファイルを開き、前のファイルを閉じてから、編集画面に移る"},
+	{"表示中のファイルの「編集に戻る」は、待っている一覧への移動を取りやめる", switching, "stay: async () => void choose()", "stay: async () => {}", "一覧へ戻るのを待つ間に、表示中のファイルの「編集に戻る」を選ぶと、編集画面に残る"},
 	{"「編集に戻る」は、画面が替わるまで、現在のファイルを替えない", switching, "  await edit(id);\n  await show(id);\n", "  await show(id);\n  await edit(id);\n", "「編集に戻る」は、終了をすぐに取りやめ、画面が替わってから現在のファイルを替える。断られたら替えない"},
 	{"「編集に戻る」は、確定を待たずに、終了を取りやめる", switching, "  keepEditing().catch(ignore);\n  await edit(id);\n", "  await edit(id);\n  keepEditing().catch(ignore);\n", "「編集に戻る」は、終了をすぐに取りやめ、画面が替わってから現在のファイルを替える。断られたら替えない"},
 	{"「編集に戻る」で画面が替わったら、現在のファイルを替える", switching, "  await show(id);\n", "", "「編集に戻る」は、終了をすぐに取りやめ、画面が替わってから現在のファイルを替える。断られたら替えない"},

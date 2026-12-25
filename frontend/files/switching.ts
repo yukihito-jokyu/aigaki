@@ -37,6 +37,7 @@ export function leaving<Screen>(show: (screen: Screen) => void) {
     },
     choose,
     leaveFor: (screen: Screen) => choose().show(screen),
+    stay: async () => void choose(),
   };
 }
 

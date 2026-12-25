@@ -174,11 +174,20 @@ test("「編集に戻る」は、終了をすぐに取りやめ、画面が替�
   assert.deepEqual(refused.calls, ["keepEditing", "確定を待つ a"]);
 });
 
+test("一覧へ戻るのを待つ間に、表示中のファイルの「編集に戻る」を選ぶと、編集画面に残る", async () => {
+  const { shown, leaveFor, whenLeaving, stay } = setUpScreens();
+  whenLeaving(wait);
+  const back = assert.rejects(leaveFor("一覧"));
+  await returnTo("a", { keepEditing: wait, show: wait }, stay);
+  await back;
+  assert.deepEqual(shown, []);
+});
+
 test("画面を替える操作は、どれも確定を待つ", () => {
   const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
   assert.deepEqual(app.match(/.*setScreen.*/g)?.map((line) => line.trim()), [
     'const [screen, setScreen] = useState<Screen>({ name: "files" });',
-    "const [{ whenLeaving, choose, leaveFor }] = useState(() => leaving(setScreen));",
+    "const [{ whenLeaving, choose, leaveFor, stay }] = useState(() => leaving(setScreen));",
   ]);
 });
 
