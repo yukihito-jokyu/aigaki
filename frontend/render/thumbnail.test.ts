@@ -39,7 +39,7 @@ const snapshotOf = (elements: { [id: string]: Element }): Snapshot => {
   return { document, revision: 0 };
 };
 
-const draw = (elements: { [id: string]: Element }, box = BOX) => drawThumbnail(engine, snapshotOf(elements), box);
+const draw = (elements: { [id: string]: Element }, box = BOX) => drawThumbnail(engine, snapshotOf(elements), box, () => false);
 
 test("一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く", async () => {
   const { width, height, pixels } = (await draw({ left: square(1000, 255), right: square(1600, 0) }))!;
@@ -65,14 +65,23 @@ test("何も置いていないファイルの見た目は、空にする", async
   assert.equal(await draw({}), undefined);
 });
 
-test("一覧の見た目は、文字の書体を読み込んでから描く", async () => {
+test("一覧の見た目は、文字の書体を読み込んでから描く。一覧を離れたら、書体の読み込みも描画も始めない", async () => {
   const read: string[] = [];
-  const engine = createEngine(CK, new Uint8Array(font).buffer, async (name) => void read.push(name));
+  let closed = false;
+  const engine = createEngine(CK, new Uint8Array(font).buffer, async (name) => {
+    read.push(name);
+    closed = name === "Closing";
+    return undefined;
+  });
   const text = { text: "文字", role: "", font: "Sample", color: { direct: { r: 0, g: 0, b: 0, a: 255 } }, fontSize: { direct: 16 }, align: "", autoWidth: false };
   const { rectangle: _, ...label } = square(0, 0);
-  const drawn = drawThumbnail(engine, snapshotOf({ label: { ...label, text } }), BOX);
+  const drawIn = (font: string) => drawThumbnail(engine, snapshotOf({ label: { ...label, text: { ...text, font } } }), BOX, () => closed);
+  const drawn = drawIn("Sample");
   assert.deepEqual(read, ["Sample"]);
   assert.ok(await drawn);
+  assert.equal(await drawIn("Closing"), undefined, "読み込む間に一覧を離れた");
+  assert.equal(await drawIn("Unread"), undefined);
+  assert.deepEqual(read, ["Sample", "Closing"], "一覧を離れた後は、書体を読み込まない");
 });
 
 test("一覧の見た目を何枚描いても、使うメモリが増えない", async () => {

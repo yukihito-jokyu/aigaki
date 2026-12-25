@@ -74,6 +74,8 @@ test("行の両端は、折り返した行では折り返す前の側になる",
   assert.deepEqual(lines.edges(1), { start: place(3), end: place(4) });
   assert.deepEqual(lines.edges(2), { start: place(5), end: place(6) });
   assert.equal(lines.last, 2);
+  const ended = at("あ\nいう\n", 60);
+  assert.deepEqual([0, 1, 2].map((line) => ended.edges(line).end), [place(1), place(4), place(5)], "最後が改行の文字");
 });
 
 test("押した位置にいちばん近い文字の間を返す", () => {

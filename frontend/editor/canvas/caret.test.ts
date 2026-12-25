@@ -5,7 +5,7 @@ import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import { createEngine } from "../../render/painter.ts";
 import { layOut, linesOf } from "../../render/paragraph.ts";
-import { converting, ENDING_KEYS, moveOf } from "./caret.ts";
+import { converting, ENDING_KEYS, leansBack, moveOf } from "./caret.ts";
 
 const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
 const engine = createEngine(await CanvasKitInit(), new Uint8Array(font).buffer, async () => undefined);
@@ -50,6 +50,14 @@ test("⌘ と左右の矢印は、見えている行の端へ動く。折り返�
   assert.deepEqual(move(key("ArrowRight", { metaKey: true }), 1), [3, true]);
   assert.deepEqual(move(key("ArrowLeft", { metaKey: true }), 4), [3, false]);
   assert.deepEqual(move(key("ArrowLeft", { metaKey: true }), 3, true), [0, false]);
+});
+
+test("折り返した所のカーソルは、打つと前の行の終わりに、前方削除と矢印では次の行の始まりにある", () => {
+  const before = { text: "あいうえお", focus: 3, upstream: false };
+  assert.equal(leansBack({ ...before, focus: 2 }, { text: "あいかうえお", focus: 3 }), true, "打つ");
+  assert.equal(leansBack(before, { text: "あいうお", focus: 3 }), false, "前方削除");
+  assert.equal(leansBack({ ...before, focus: 2, upstream: true }, { text: "あいうえお", focus: 3 }), false, "矢印");
+  assert.equal(leansBack({ ...before, upstream: true }, { text: "あいうえお", focus: 3 }), true, "動かない");
 });
 
 test("ほかの矢印は、入力欄に任せる", () => {

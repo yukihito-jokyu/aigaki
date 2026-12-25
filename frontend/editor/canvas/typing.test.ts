@@ -8,6 +8,8 @@ class FakeElement extends EventTarget {
   selectionEnd = 0;
   selectionDirection = "none";
   style: { [name: string]: string } = {};
+  scrollLeft = 0;
+  scrollTop = 0;
   removed = false;
   setAttribute() {}
   setSelectionRange(start: number, end: number, direction: string) {
@@ -33,6 +35,7 @@ const page = Object.assign(new EventTarget(), {
     made.push(element);
     return element;
   },
+  createRange: () => ({ setStart() {}, setEnd() {}, getClientRects: () => [{ left: 300, top: 200 }] }),
 });
 Object.defineProperty(globalThis, "document", { value: page });
 
@@ -99,4 +102,14 @@ test("ウィンドウが裏に回っても編集を続け、ほかの欄に移�
   assert.equal(seen.left, 0, "焦点は入力欄のまま");
   input.blur();
   assert.equal(seen.left, 1);
+});
+
+test("入力欄の中が長い文字でスクロールしていても、変換の候補の位置を、描いた文字に合わせる", () => {
+  const { field, input } = open("長い文字");
+  const look = { x: 100, y: 100, width: 50, height: 24, fontSize: 16, lineHeight: 24, align: "", wraps: true };
+  field.follow(look, { x: 310, y: 205 });
+  assert.equal(input.style.transform, "translate(10px, 5px)");
+  Object.assign(input, { scrollLeft: 26, scrollTop: 21 });
+  field.follow(look, { x: 310, y: 205 });
+  assert.equal(input.style.transform, "translate(36px, 26px)");
 });

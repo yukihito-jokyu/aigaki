@@ -90,7 +90,7 @@ export function openField(host: HTMLElement, text: string, { onType, onKey, onLe
       range.setStart(mirror.firstChild!, at);
       range.setEnd(mirror.firstChild!, at + 1);
       const { left, top } = [...range.getClientRects()].at(-1) ?? mirror.getBoundingClientRect();
-      field.style.transform = `translate(${caret.x - left}px, ${caret.y - top}px)`;
+      field.style.transform = `translate(${caret.x - left + field.scrollLeft}px, ${caret.y - top + field.scrollTop}px)`;
     },
     close(): string {
       const { value } = field;

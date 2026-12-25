@@ -54,9 +54,10 @@ export type Lines = ReturnType<typeof linesOf>;
 
 export function linesOf({ CK }: Engine, paragraph: Paragraph, text: string) {
   const metrics = paragraph.getLineMetrics();
+  const startOf = (line: number) => (line === 0 ? 0 : metrics[line - 1]!.endIncludingNewline);
   const lines = metrics.map(({ endIndex, baseline, ascent, descent, left }, line) => ({
-    start: line === 0 ? 0 : metrics[line - 1]!.endIncludingNewline,
-    end: endIndex,
+    start: startOf(line),
+    end: endIndex > startOf(line) && text[endIndex - 1] === "\n" ? endIndex - 1 : endIndex,
     top: baseline - ascent,
     height: ascent + descent,
     left,

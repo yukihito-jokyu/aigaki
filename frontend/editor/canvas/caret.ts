@@ -2,6 +2,10 @@ import type { Lines, Place } from "../../render/paragraph.ts";
 
 export const ENDING_KEYS = ["Escape"];
 
+type At = { text: string; focus?: number };
+
+export const leansBack = (before: At & { upstream: boolean }, now: At) => (now.focus === before.focus ? before.upstream : now.text !== before.text);
+
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "isComposing" | "keyCode">;
 
 export const converting = ({ isComposing, keyCode }: Pick<Key, "isComposing" | "keyCode">) => isComposing || keyCode === 229;

@@ -14,7 +14,7 @@ export function Thumbnail({ fileId, revision }: { fileId: string; revision: numb
     const draw = async () => {
       const [engine, snapshot] = await Promise.all([loadEngine(), readFile(fileId)]);
       const density = devicePixelRatio;
-      const drawn = await drawThumbnail(engine, snapshot, { width: WIDTH * density, height: HEIGHT * density });
+      const drawn = await drawThumbnail(engine, snapshot, { width: WIDTH * density, height: HEIGHT * density }, () => closed);
       const shown = canvas.current;
       if (closed || !shown) return;
       shown.width = drawn?.width ?? 0;
