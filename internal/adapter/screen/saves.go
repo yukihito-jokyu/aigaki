@@ -71,6 +71,7 @@ func (d *Documents) Save(id document.FileID) error {
 }
 
 func (d *Documents) SaveAs(id document.FileID, name string) (document.FileID, error) {
+	d.workspace.ConfirmDraft(func() {})
 	copied, err := d.workspace.SaveAs(id, name)
 	if err != nil {
 		return "", err

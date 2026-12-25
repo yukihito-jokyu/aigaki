@@ -365,6 +365,39 @@ func TestRefusedValueStopsQuitting(t *testing.T) {
 	}
 }
 
+func TestSwitchingFilesWaitsForTheValueBeingConfirmed(t *testing.T) {
+	for name, change := range map[string]func(*screen.Documents, document.FileID) (document.FileID, error){
+		"別名で保存":     func(d *screen.Documents, id document.FileID) (document.FileID, error) { return d.SaveAs(id, "別名") },
+		"別のファイルを開く": func(d *screen.Documents, id document.FileID) (document.FileID, error) { return id, d.CloseOthers("") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := startSaving(t, t.TempDir())
+			id := a.imported(t, outsideID)
+			documents := a.screen()
+			documents.SetDraft("held")
+			edited := make(chan struct{})
+			go func() {
+				defer close(edited)
+				time.Sleep(100 * time.Millisecond)
+				a.edit(t, id, "確定した値")
+				documents.SetDraft("none")
+			}()
+			to, err := change(documents, id)
+			<-edited
+			check(t, err)
+			file, err := a.ReadFile(to)
+			check(t, err)
+			var names []string
+			for _, element := range file.Document.Contents().Elements {
+				names = append(names, element.Name)
+			}
+			if !slices.Contains(names, "確定した値") {
+				t.Error("確定している途中の値が、保存したファイルにない")
+			}
+		})
+	}
+}
+
 func TestQuittingWaitsTwoSecondsForTheScreen(t *testing.T) {
 	a := startSaving(t, t.TempDir())
 	synctest.Test(t, func(t *testing.T) {
