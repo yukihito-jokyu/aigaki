@@ -296,7 +296,9 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 		}, document.ErrReference},
 		"知らない揃え": {func(c *document.Contents) {
 			label := c.Elements["label"]
-			label.Content = document.Text{Align: "justify"}
+			text := label.Content.(document.Text)
+			text.Align = "justify"
+			label.Content = text
 			c.Elements["label"] = label
 		}, document.ErrValue},
 		"バリアントのない部品": {func(c *document.Contents) { c.Components["empty"] = document.Component{} }, document.ErrValue},

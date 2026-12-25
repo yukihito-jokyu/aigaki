@@ -153,6 +153,7 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 			return err
 		},
 		"CurrentFile": func(a app) error { _, err := a.CurrentFile(); return err },
+		"AwaitDraft":  func(a app) error { return a.AwaitDraft() },
 	}
 	situations := map[string]func(a app) (during func()){
 		"開いていない": func(app) func() { return nil },
