@@ -5,12 +5,14 @@ import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { switching } from "./files/switching.ts";
-import { undoInField, undoTarget } from "./sync/commands.ts";
+import { followConversion, undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 type Screen = { name: "files" } | { name: "editor"; fileId: string };
+
+const converting = followConversion(document);
 
 const ignore = () => {};
 
@@ -38,7 +40,7 @@ export function App() {
 
   useEffect(() =>
     documents.onCommand((command) => {
-      if (undoTarget(command, document.activeElement) === "text") undoInField(command, document);
+      if (undoTarget(command, document.activeElement) === "text" && !converting()) undoInField(command, document);
       if (covered || !editing) return;
       if (command === "saveAs") setCopying(editing);
     }),

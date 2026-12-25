@@ -141,6 +141,15 @@ test("塗りの欄には、変数とモードを当てはめた、いまの色�
   assert.deepEqual(chosen.map(({ screen }) => screen), [true, true, true, false, true, false], "画面として扱うのは、ページの直下のフレームだけ");
 });
 
+test("選んだ文字は、色と、書体などの設定を、モードに合わせた値で持つ", () => {
+  const document = everyKind();
+  document.elements!.label!.text!.color = { variable: "accent" };
+  document.elements!.screen!.frame!.mode = "dark";
+  const [label, shape] = chosenOf(document, document.pages![0], pieces(document), ["label", "shape"]);
+  assert.deepEqual([label!.fill, label!.letters?.fontSize, label!.letters?.text], [color(3), 16, "注文"]);
+  assert.equal(shape!.letters, undefined);
+});
+
 test("描く一覧を作れない文書では、何も選べない", () => {
   const document = file({ screen: element(0, 0, 10, 10, { frame: { mode: "" }, children: ["screen"] }) }, ["screen"]);
   assert.deepEqual(pieces(document), []);

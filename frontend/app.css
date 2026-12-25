@@ -440,6 +440,10 @@ button {
   cursor: crosshair;
 }
 
+.canvas[data-tool="text"] canvas {
+  cursor: text;
+}
+
 .canvas:is([data-corner="nw"], [data-corner="se"]) canvas {
   cursor: nwse-resize;
 }
@@ -448,7 +452,8 @@ button {
   cursor: nesw-resize;
 }
 
-.frames {
+.frames,
+.marks {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -504,6 +509,30 @@ button {
 .area {
   border: 1px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.marks i {
+  position: absolute;
+}
+
+.selected-text {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.converting {
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.caret {
+  width: 1.5px;
+  background: var(--accent);
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0;
+  }
 }
 
 .size {
@@ -689,6 +718,68 @@ button {
   color: inherit;
   font: inherit;
   text-align: right;
+}
+
+.field select {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin-right: -20px;
+  padding: 0 20px 0 0;
+  border: 0;
+  outline: none;
+  appearance: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  text-align-last: right;
+  text-overflow: ellipsis;
+}
+
+.field select + svg {
+  flex: none;
+  pointer-events: none;
+}
+
+.long-field {
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 20px;
+  outline: none;
+  resize: none;
+  background: var(--bg-soft);
+  color: inherit;
+  font: inherit;
+  line-height: 20px;
+}
+
+.long-field:focus {
+  outline: 2px solid var(--accent);
+}
+
+.aligns {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+}
+
+.aligns button {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.aligns button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: var(--shadow-paper);
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .field input::placeholder {

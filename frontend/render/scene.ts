@@ -1,4 +1,5 @@
 import type { Color, Contents, Modes, Page, Value } from "./document.ts";
+import type { Align, Letters } from "./paragraph.ts";
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
@@ -6,7 +7,7 @@ export type Node = Rect & { id: string; locked: boolean } &
   (
     | { type: "frame"; fill?: Color; children: Node[] }
     | { type: "rectangle"; fill?: Color; radius: number }
-    | { type: "text"; text: string; color: Color; fontSize: number }
+    | ({ type: "text"; color: Color } & Letters)
     | { type: "image" }
   );
 
@@ -48,6 +49,10 @@ export function resolve(document: Contents, page: Page): Node[] {
           text: Object.hasOwn(place.texts, text.role) ? place.texts[text.role]! : text.text,
           color: pick(text.color, document.colors, place.mode),
           fontSize: pick(text.fontSize, document.numbers, place.mode),
+          font: text.font,
+          lineHeight: text.lineHeight ? pick(text.lineHeight, document.numbers, place.mode) : undefined,
+          align: text.align as Align,
+          autoWidth: text.autoWidth,
         },
       ];
     }
@@ -64,6 +69,9 @@ export function resolve(document: Contents, page: Page): Node[] {
 
   return nodes(page.children, { x: 0, y: 0, mode: page.mode || document.mode, texts: {}, locked: false });
 }
+
+export const textsIn = (nodes: Node[]): (Node & { type: "text" })[] =>
+  nodes.flatMap((node) => (node.type === "text" ? [node] : node.type === "frame" ? textsIn(node.children) : []));
 
 export function around(rects: Rect[]): Rect | undefined {
   if (rects.length === 0) return undefined;

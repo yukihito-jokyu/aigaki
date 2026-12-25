@@ -1,4 +1,4 @@
-export const isTyping = (focused: Pick<Element, "matches"> | null) => !!focused?.matches("input:not([type=color])");
+export const isTyping = (focused: Pick<Element, "matches"> | null) => !!focused?.matches("input:not([type=color]), textarea");
 
 export function undoTarget(command: string, focused: Pick<Element, "matches"> | null): "text" | "file" | undefined {
   if (command !== "undo" && command !== "redo") return undefined;
@@ -27,4 +27,16 @@ export function undoInField(command: string, page: Page) {
   page.execCommand(command);
   if (refused) page.execCommand(command === "undo" ? "redo" : "undo");
   page.removeEventListener("beforeinput", refuseOthers);
+}
+
+export function followConversion(page: EventTarget): () => boolean {
+  let converting = false;
+  page.addEventListener("compositionstart", () => {
+    converting = true;
+  });
+  for (const type of ["compositionend", "focusout"])
+    page.addEventListener(type, () => {
+      converting = false;
+    });
+  return () => converting;
 }

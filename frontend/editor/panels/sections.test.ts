@@ -18,7 +18,7 @@ const PLACE = "位置とサイズ x y width height";
 test("1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す", () => {
   assert.deepEqual(shown("screen"), ["位置 x y", "画面の大きさ width height", "背景"]);
   assert.deepEqual(shown("shape"), [PLACE, "塗り"]);
-  assert.deepEqual(shown("label"), [PLACE]);
+  assert.deepEqual(shown("label"), ["色", "位置 x y"]);
   assert.deepEqual(shown("photo"), [PLACE]);
   assert.deepEqual(shown("button"), ["位置 x y"]);
 });
@@ -29,6 +29,7 @@ test("複数を選ぶと、すべてに当てはまる設定だけを出す", ()
   assert.deepEqual(shown("shape", "photo"), [PLACE]);
   assert.deepEqual(shown("shape", "label"), [PLACE]);
   assert.deepEqual(shown("shape", "button"), ["位置 x y"]);
+  assert.deepEqual(shown("label", "label"), ["色", "位置 x y"]);
 });
 
 test("名前は、1 個を選んだときだけ出す", () => {

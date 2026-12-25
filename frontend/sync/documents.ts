@@ -36,6 +36,7 @@ export const {
   Undo: undo,
   Redo: redo,
   CreateFrame: createFrame,
+  CreateText: createText,
   ChangeElements: changeElements,
   MoveElements: moveElements,
   DuplicateElements: duplicateElements,

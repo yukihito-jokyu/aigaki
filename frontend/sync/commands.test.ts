@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandOfKey, elementCommand, undoInField, undoTarget } from "./commands.ts";
+import { commandOfKey, elementCommand, followConversion, undoInField, undoTarget } from "./commands.ts";
 
+const textarea = { matches: (selector: string) => /(^|, )textarea/.test(selector) };
 const focused = (type: "button" | "text" | "color") => ({
   matches: (selector: string) => selector.startsWith("input") && type !== "button" && !selector.includes(`:not([type=${type}])`),
 });
@@ -9,6 +10,7 @@ const focused = (type: "button" | "text" | "color") => ({
 test("取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う", () => {
   for (const command of ["undo", "redo"]) {
     assert.equal(undoTarget(command, focused("text")), "text", command);
+    assert.equal(undoTarget(command, textarea), "text", command);
     assert.equal(undoTarget(command, focused("color")), "file", command);
     assert.equal(undoTarget(command, focused("button")), "file", command);
     assert.equal(undoTarget(command, null), "file", command);
@@ -22,6 +24,7 @@ test("保存は、取り消しとして扱わない", () => {
 test("複製と削除は、文字の入力欄に入力中なら要素に行わない", () => {
   for (const command of ["duplicate", "delete"]) {
     assert.equal(elementCommand(command, focused("text")), undefined, command);
+    assert.equal(elementCommand(command, textarea), undefined, command);
     assert.equal(elementCommand(command, focused("color")), command);
     assert.equal(elementCommand(command, focused("button")), command);
     assert.equal(elementCommand(command, null), command);
@@ -110,4 +113,13 @@ test("別の欄で取り消しかやり直しを止めても、もとの欄に�
   focus(name);
   undoInField("undo", page);
   assert.equal(name.value, "画面", "止めたやり直しが、済んだものとして履歴に残った");
+});
+
+test("変換中かどうかは、変換の始まりから、終わるか欄を離れるまでとする", () => {
+  const page = new EventTarget();
+  const converting = followConversion(page);
+  const after = (type: string) => page.dispatchEvent(new Event(type)) && converting();
+  assert.equal(converting(), false);
+  assert.deepEqual([after("compositionstart"), after("compositionend")], [true, false]);
+  assert.deepEqual([after("compositionstart"), after("focusout")], [true, false], "変換の途中で欄を離れた");
 });

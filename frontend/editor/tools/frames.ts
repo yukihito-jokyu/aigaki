@@ -2,7 +2,7 @@ import type { Contents, Element, Page } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import type { Point } from "./selection.ts";
 
-export type Tool = "select" | "frame";
+export type Tool = "select" | "frame" | "text";
 
 export const SIZES = [
   { name: "スマホ", width: 390, height: 844 },
@@ -38,9 +38,9 @@ export function fallbacks() {
   };
 }
 
-export function nextName(document: Contents, page: Page): string {
+export function nextName(document: Contents, page: Pick<Page, "children">, base = "画面"): string {
   const names = new Set((page.children ?? []).map((id) => document.elements![id]!.name));
   let number = 1;
-  while (names.has(`画面${number}`)) number++;
-  return `画面${number}`;
+  while (names.has(`${base}${number}`)) number++;
+  return `${base}${number}`;
 }

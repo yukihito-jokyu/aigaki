@@ -9,7 +9,7 @@ import type { Node } from "./scene.ts";
 
 const CK = await CanvasKitInit();
 const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
-const engine = createEngine(CK, new Uint8Array(font).buffer);
+const engine = createEngine(CK, new Uint8Array(font).buffer, async () => undefined);
 
 const SIZE = { width: 100, height: 100 };
 const PAPER = CK.Color(230, 244, 252);
@@ -18,7 +18,8 @@ const blue = { r: 0, g: 0, b: 255, a: 255 };
 
 const box = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 const rectangle = (at: ReturnType<typeof box>, fill: Color | undefined, radius = 0): Node => ({ ...at, type: "rectangle", fill, radius });
-const label = (at: ReturnType<typeof box>, text: string): Node => ({ ...at, type: "text", text, color: red, fontSize: 16 });
+const PLAIN = { font: "", lineHeight: undefined, align: "", autoWidth: false } as const;
+const label = (at: ReturnType<typeof box>, text: string): Node => ({ ...at, type: "text", text, color: red, fontSize: 16, ...PLAIN });
 
 function draw(paint: (canvas: Canvas) => void) {
   const surface = CK.MakeSurface(SIZE.width, SIZE.height)!;
@@ -76,7 +77,7 @@ test("文字は指定した幅で折り返す", () => {
 test("文字は、置いた位置に、色と大きさのとおりに描く", () => {
   const painter = createPainter(engine);
   const look = (color: Color, fontSize: number) => {
-    painter.show([{ ...box(0, 40, 90, 20), type: "text", text: "国", color, fontSize }]);
+    painter.show([{ ...box(0, 40, 90, 20), type: "text", text: "国", color, fontSize, ...PLAIN }]);
     const at = draw((canvas) => painter.draw(canvas, PAPER, { x: 0, y: 0 }, 1, SIZE));
     const rows = inkedRows(at);
     const inked = (channel: number) => rows.some((y) => Array.from({ length: SIZE.width }, (_, x) => at(x, y)).some((c) => c[channel] > 200 && c[2 - channel] < 100));
@@ -91,6 +92,31 @@ test("文字は、置いた位置に、色と大きさのとおりに描く", ()
   assert.deepEqual([small.red, small.blue, recolored.red, recolored.blue], [true, false, false, true], "色だけを変えても描き直す");
   assert.equal(recolored.height, small.height);
   assert.ok(large.height > small.height * 1.7, `大きさだけを変えても描き直す: ${small.height} から ${large.height}`);
+});
+
+test("行間、揃え、幅の種類、書体だけが変わっても、文字を描き直す", async (t) => {
+  const engine = createEngine(CK, new Uint8Array(font).buffer, async () => new Uint8Array(font).buffer);
+  const painter = createPainter(engine);
+  const wide = { ...label(box(0, 0, 50, 40), "国国国国国国"), lineHeight: 20 } as Node & { type: "text" };
+  const look = (more: Partial<Node & { type: "text" }>) => {
+    painter.show([{ ...wide, ...more } as Node]);
+    const at = draw((canvas) => painter.draw(canvas, PAPER, { x: 0, y: 0 }, 1, SIZE));
+    return Array.from({ length: SIZE.width * SIZE.height }, (_, i) => at(i % SIZE.width, Math.floor(i / SIZE.width))[1]).join();
+  };
+  const first = look({});
+  for (const more of [{ lineHeight: 30 }, { align: "right" }, { autoWidth: true }] as const) {
+    assert.notEqual(look(more), first, JSON.stringify(more));
+    assert.equal(look({}), first);
+  }
+  const arrived = { ...wide, font: "Sample" };
+  painter.show([arrived]);
+  const before = engine.fonts.runsOf(arrived);
+  await engine.fonts.prepare([arrived]);
+  const make = t.mock.method(CK.ParagraphBuilder, "MakeFromFontProvider");
+  painter.show([arrived]);
+  assert.notDeepEqual(engine.fonts.runsOf(arrived), before);
+  assert.equal(make.mock.callCount(), 1, "書体が届いたら、並べ直す");
+  painter.delete();
 });
 
 test("文字の中のタブは、空白として描く", () => {

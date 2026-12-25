@@ -136,7 +136,7 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 	name, x, y, width, height := "後", -1.5, 0.0, 0.0, 12.5
 	fill := document.Direct(document.Color{R: 5, G: 6, B: 7, A: 8})
 	color := &screen.Color{R: 5, G: 6, B: 7, A: 8}
-	lineHeight, right, auto := document.Direct(12.5), document.AlignRight, true
+	lineHeight, right, auto := document.Direct(12.5), "right", true
 	texts := func(change func(*document.Text)) map[document.ElementID]func(*document.Attributes) {
 		return map[document.ElementID]func(*document.Attributes){"text": func(a *document.Attributes) {
 			text := a.Content.(document.Text)
@@ -190,7 +190,7 @@ func TestNewTextKeepsItsSettingsAndEntersItsParent(t *testing.T) {
 	size, screenID := 28.0, document.ElementID("screen")
 	settings := screen.Text{
 		Text: "うつわの店", Color: screen.Value[screen.Color]{Direct: &screen.Color{R: 1, A: 255}}, FontSize: screen.Value[float64]{Direct: &size},
-		Font: "HiraginoSans-W6", LineHeight: &screen.Value[float64]{Direct: &size}, Align: document.AlignCenter, AutoWidth: true,
+		Font: "HiraginoSans-W6", LineHeight: &screen.Value[float64]{Direct: &size}, Align: "center", AutoWidth: true,
 	}
 	lineHeight := document.Direct(28.0)
 	want := document.Attributes{Name: "文字1", X: 1, Y: 2, Width: 140, Height: 28, Content: document.Text{

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { FailureDialog } from "../files/Dialogs.tsx";
+import { loadEngine } from "../render/load.ts";
 import type { Rect } from "../render/scene.ts";
 import { commandOfKey, elementCommand, isTyping, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
   createFrame,
+  createText,
   deleteElements,
   duplicateElements,
   moveElements,
@@ -22,9 +24,9 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
-import type { ElementChange } from "./panels/values.ts";
 import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
 import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
+import { type Changes, fit, save as saveWriting, touchesText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
@@ -81,7 +83,21 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   const leave = () => {
     if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
   };
-  const changeEach = (changes: { [id: string]: ElementChange }) => change((revision) => changeElements(fileId, revision, changes));
+  const changeEach = (changes: Changes) =>
+    change(async (revision) => {
+      if (!touchesText(file!.document, changes)) return changeElements(fileId, revision, changes);
+      const [engine, now] = await Promise.all([loadEngine(), source.load()]);
+      return changeElements(fileId, revision, await fit(engine, now.document, changes));
+    });
+  const write = (writing: Writing) =>
+    change(async () => {
+      const [engine, now] = await Promise.all([loadEngine(), source.load()]);
+      return saveWriting(engine, now, writing, {
+        create: (revision, text) => createText(fileId, revision, text),
+        change: (revision, changes) => changeElements(fileId, revision, changes),
+        remove: (revision, ids) => deleteElements(fileId, revision, ids),
+      });
+    });
   const move = (ids: string[], dx: number, dy: number, into: { [id: string]: string }) =>
     change((revision) => moveElements(fileId, revision, ids, dx, dy, into));
   const duplicate = (ids: string[]) => {
@@ -109,7 +125,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
 
   useEffect(() =>
     onCommand((command) => {
-      if (command === "confirm") {
+      if (command === "confirm" || command === "saveAs") {
         leave();
         edits.confirm().catch(ignore);
       }
@@ -178,6 +194,11 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
               onSelect={setSelected}
               onMove={move}
               onChange={changeEach}
+              onWriting={(id) => {
+                setChosen(undefined);
+                setSelected([id]);
+              }}
+              onWrite={write}
             />
           )}
         </main>

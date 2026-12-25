@@ -2,6 +2,7 @@ import type { Editing } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { ColorField, Field } from "./Field.tsx";
 import { changeAll, fillAll, nameOf, sectionsOf } from "./sections.ts";
+import { TextFields } from "./TextFields.tsx";
 import { common, type ElementChange, hexOf, readLength, readName, readPosition } from "./values.ts";
 
 type DesignPanelProps = {
@@ -34,6 +35,7 @@ function Settings({ chosen, edits, onChange }: DesignPanelProps) {
       {name !== undefined && (
         <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange(changeAll(chosen, () => ({ name })))} />
       )}
+      {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} />}
       {sectionsOf(chosen).map(({ title, lengths }) => (
         <section key={title}>
           <h2>{title}</h2>

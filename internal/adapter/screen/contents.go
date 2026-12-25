@@ -52,7 +52,7 @@ type Text struct {
 	FontSize   Value[float64]    `json:"fontSize"`
 	Font       string            `json:"font"`
 	LineHeight *Value[float64]   `json:"lineHeight,omitempty"`
-	Align      document.Align    `json:"align"`
+	Align      string            `json:"align"`
 	AutoWidth  bool              `json:"autoWidth"`
 }
 
@@ -128,7 +128,7 @@ func element(row document.Element) Element {
 	case document.Text:
 		to.Text = &Text{
 			content.Text, content.Role, color(content.Color), number(content.FontSize),
-			content.Font, length(content.LineHeight), content.Align, content.AutoWidth,
+			content.Font, length(content.LineHeight), string(content.Align), content.AutoWidth,
 		}
 	case document.Image:
 		to.Image = &Image{}

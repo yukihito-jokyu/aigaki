@@ -2,6 +2,7 @@ import type { Contents } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { contains, elementAt, enclosed, outermost, type Outline, type Piece, piecesAt, type Point, showsIn, targetsOf } from "./selection.ts";
+import { applied } from "./texts.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -9,16 +10,18 @@ export type Handle = { id: string; corner: Corner };
 
 export type Press = { from: Point; to: Point; moved: boolean } & (
   | { kind: "place" }
+  | { kind: "write" }
   | { kind: "area"; kept: string[] }
   | { kind: "move"; ids: string[]; clicked: string[] }
   | ({ kind: "resize" } & Handle)
 );
 
-export type Rects = { [id: string]: Partial<Rect> & { into?: string } };
+export type Rects = { [id: string]: Partial<Rect> & { into?: string; autoWidth?: boolean } };
 
 export type Released =
   | { select: string[] }
   | { place: Rect | undefined }
+  | { write: Point }
   | { move: { ids: string[]; dx: number; dy: number }; rects: Rects }
   | { resize: Rects };
 
@@ -48,6 +51,7 @@ export function handleAt(pieces: Piece[], outlines: Outline[], at: Point, zoom: 
 export function pressAt(tool: Tool, at: Point, pieces: Piece[], selected: string[], shift: boolean, handle?: Handle): Press {
   const start = { from: at, to: at, moved: false };
   if (tool === "frame") return { ...start, kind: "place" };
+  if (tool === "text") return { ...start, kind: "write" };
   if (handle) return { ...start, kind: "resize", ...handle };
   const pressed = elementAt(pieces, at);
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
@@ -125,6 +129,7 @@ export const areaOf = ({ from, to }: Press): Rect => ({
 
 export function release(press: Press, zoom: number, document: Contents, pieces: Piece[]): Released {
   if (press.kind === "place") return { place: drawnFrame(press, zoom) };
+  if (press.kind === "write") return { write: press.from };
   if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press))])] };
   const rects = draggedRects(press, document, pieces);
   if (press.kind === "resize") return { resize: rects };
@@ -142,7 +147,7 @@ export const newParents = (rects: Rects): { [id: string]: string } =>
 export function withRects(document: Contents, rects: Rects): Contents {
   const moved = Object.entries(rects).filter(([id]) => document.elements?.[id]);
   if (moved.length === 0) return document;
-  const changed = Object.fromEntries(moved.map(([id, { into, ...rect }]) => [id, { ...document.elements![id]!, ...rect }]));
+  const changed = Object.fromEntries(moved.map(([id, { into, ...rect }]) => [id, applied(document.elements![id]!, rect)]));
   const pageOf = pagesIn(document);
   const parents = moved.flatMap(([id, { into }]): [string, string][] => {
     const parent = into === "" ? pageOf(id) : into && document.elements![into] && into;

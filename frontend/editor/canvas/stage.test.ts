@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit, { type Surface } from "canvaskit-wasm";
 import type { Element, Snapshot } from "../../render/document.ts";
@@ -29,7 +31,8 @@ const fakes = {
   cancelAnimationFrame() {},
 };
 for (const [name, value] of Object.entries(fakes)) Object.defineProperty(globalThis, name, { value });
-const engine = createEngine(await CanvasKitInit(), new ArrayBuffer(0));
+const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
+const engine = createEngine(await CanvasKitInit(), new Uint8Array(font).buffer, async () => undefined);
 const { CK } = engine;
 
 const host = { prepend() {}, clientWidth: 200, clientHeight: 100 } as unknown as HTMLElement;

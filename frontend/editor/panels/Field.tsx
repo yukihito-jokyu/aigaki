@@ -4,6 +4,10 @@ import { MIXED, type Mixed } from "./values.ts";
 
 const SETTLED = 300;
 
+const LINES = 5;
+
+const UNKNOWN = "\u0000";
+
 function useDraft(edits: Editing, wait?: number) {
   const [text, setText] = useState<string>();
   const [{ hold, confirm }] = useState(() => edits.draft(wait));
@@ -17,7 +21,7 @@ function useDraft(edits: Editing, wait?: number) {
 
 type FieldProps<T> = {
   label: string;
-  value: T | Mixed;
+  value: T | Mixed | undefined;
   edits: Editing;
   read: (text: string) => T | undefined;
   onSave: (value: T) => Promise<void>;
@@ -39,8 +43,8 @@ export function Field<T extends string | number>({ label, value, edits, read, on
     >
       <Labeled label={label}>
         <input
-          value={text ?? (value === MIXED ? "" : value)}
-          placeholder={value === MIXED ? "混在" : undefined}
+          value={text ?? (value === MIXED ? "" : (value ?? ""))}
+          placeholder={value === MIXED ? "混在" : value === undefined ? "自動" : undefined}
           onChange={(event) => type(event.target.value)}
           onBlur={confirm}
         />
@@ -48,6 +52,57 @@ export function Field<T extends string | number>({ label, value, edits, read, on
     </form>
   );
 }
+
+type LongFieldProps = { label: string; value: string; edits: Editing; onSave: (value: string) => Promise<void> };
+
+export function LongField({ label, value, edits, onSave }: LongFieldProps) {
+  const { text, change, confirm } = useDraft(edits);
+  const shown = text ?? value;
+  return (
+    <textarea
+      className="long-field"
+      aria-label={label}
+      rows={Math.min(LINES, shown.split("\n").length)}
+      value={shown}
+      onChange={({ target }) => change(target.value, () => onSave(target.value))}
+      onBlur={confirm}
+    />
+  );
+}
+
+type ChoiceProps = {
+  label: string;
+  value: string | Mixed;
+  options: { value: string; name: string }[];
+  onChoose: (value: string) => void;
+};
+
+export function Choice({ label, value, options, onChoose }: ChoiceProps) {
+  const known = options.some((option) => option.value === value);
+  return (
+    <Labeled label={label}>
+      <select value={known ? (value as string) : UNKNOWN} disabled={options.length === 0} onChange={(event) => onChoose(event.target.value)}>
+        {!known && (
+          <option value={UNKNOWN} disabled hidden>
+            {value === MIXED ? "混在" : ""}
+          </option>
+        )}
+        {options.map(({ value, name }) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <Chevron />
+    </Labeled>
+  );
+}
+
+const Chevron = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);
 
 type ColorFieldProps = { label: string; value: string | Mixed | undefined; edits: Editing; onSave: (hex: string) => Promise<void> };
 
@@ -60,9 +115,7 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
       <span className="color">
         {!mixed && <span className="swatch" style={{ background: shown }} />}
         {mixed ? "混在" : (shown?.toUpperCase() ?? "なし")}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" />
-        </svg>
+        <Chevron />
       </span>
       <input type="color" value={shown ?? "#ffffff"} onChange={({ target: { value: hex } }) => change(hex, () => onSave(hex))} onBlur={confirm} />
     </Labeled>

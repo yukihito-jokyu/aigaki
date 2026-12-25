@@ -18,18 +18,18 @@ type NewFrame struct {
 }
 
 type ElementChange struct {
-	Name       *string         `json:"name,omitempty"`
-	X          *float64        `json:"x,omitempty"`
-	Y          *float64        `json:"y,omitempty"`
-	Width      *float64        `json:"width,omitempty"`
-	Height     *float64        `json:"height,omitempty"`
-	Fill       *Color          `json:"fill,omitempty"`
-	Text       *string         `json:"text,omitempty"`
-	Font       *string         `json:"font,omitempty"`
-	FontSize   *float64        `json:"fontSize,omitempty"`
-	LineHeight *float64        `json:"lineHeight,omitempty"`
-	Align      *document.Align `json:"align,omitempty"`
-	AutoWidth  *bool           `json:"autoWidth,omitempty"`
+	Name       *string  `json:"name,omitempty"`
+	X          *float64 `json:"x,omitempty"`
+	Y          *float64 `json:"y,omitempty"`
+	Width      *float64 `json:"width,omitempty"`
+	Height     *float64 `json:"height,omitempty"`
+	Fill       *Color   `json:"fill,omitempty"`
+	Text       *string  `json:"text,omitempty"`
+	Font       *string  `json:"font,omitempty"`
+	FontSize   *float64 `json:"fontSize,omitempty"`
+	LineHeight *float64 `json:"lineHeight,omitempty"`
+	Align      *string  `json:"align,omitempty"`
+	AutoWidth  *bool    `json:"autoWidth,omitempty"`
 }
 
 type NewText struct {
@@ -73,7 +73,7 @@ func (d *Documents) CreateText(id document.FileID, revision int, text NewText) (
 				Name: text.Name, X: text.X, Y: text.Y, Width: text.Width, Height: text.Height,
 				Content: document.Text{
 					Text: text.Text.Text, Role: text.Text.Role, Color: colorOf(text.Text.Color), FontSize: numberOf(text.Text.FontSize),
-					Font: text.Text.Font, LineHeight: lengthOf(text.Text.LineHeight), Align: text.Text.Align, AutoWidth: text.Text.AutoWidth,
+					Font: text.Text.Font, LineHeight: lengthOf(text.Text.LineHeight), Align: document.Align(text.Text.Align), AutoWidth: text.Text.AutoWidth,
 				},
 			},
 		}}
@@ -227,7 +227,7 @@ func (c ElementChange) written(content document.Content) document.Content {
 		text.LineHeight = &height
 	}
 	if c.Align != nil {
-		text.Align = *c.Align
+		text.Align = document.Align(*c.Align)
 	}
 	if c.AutoWidth != nil {
 		text.AutoWidth = *c.AutoWidth

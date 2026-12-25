@@ -6,6 +6,7 @@ export type Length = "x" | "y" | "width" | "height";
 export type Section = { title: string; lengths: Length[] };
 
 export function sectionsOf(chosen: Chosen[]): Section[] {
+  if (chosen.length > 0 && chosen.every(({ text }) => text)) return [{ title: "色", lengths: [] }, { title: "位置", lengths: ["x", "y"] }];
   const [first, ...others] = chosen;
   const screen = others.length === 0 && !!first?.screen;
   const place: Section[] = screen
