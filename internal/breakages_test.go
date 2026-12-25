@@ -754,7 +754,7 @@ func syncFolder(path string) error {
 	{"MCP でも、失敗を失敗として返す", tools, `IsError: response.Error != ""`, "IsError: false", "TestToolsCallTheSameOperations"},
 	{"MCP でも、ファイルの指定を渡す", tools, ", Input: request.Params.Arguments", "", "TestThreeWaysPointToTheSameFile"},
 	{"フォルダの中のフォルダの名前も比べる", pointing, "folder = folders[folder.Parent]", "folder = (Folder{})", "TestThreeWaysPointToTheSameFile"},
-	{"名前の中の / を、階層の区切りにしない", pointing, "slices.Equal(names, path)", `func(join func([]string) string) bool { return join(names) == join(path) }(func(parts []string) (joined string) {
+	{"名前の中の / を、階層の区切りにしない", pointing, "slices.Equal(append(place, file.Name), path)", `func(join func([]string) string) bool { return join(append(place, file.Name)) == join(path) }(func(parts []string) (joined string) {
 			for _, part := range parts {
 				joined += "/" + part
 			}
@@ -806,7 +806,7 @@ func syncFolder(path string) error {
 	{"前後に空白がある名前では見つけない", agents, "	return a.Files.FileAt(target.Path)", "	for i, name := range target.Path {\n		target.Path[i] = strings.TrimSpace(name)\n	}\n	return a.Files.FileAt(target.Path)", "TestOnlyExactNamesAreFound"},
 	{"階層の名前から探すとき、一覧を読めない理由を返す", pointing, "index, err := w.List()", "index, err := w.List()\n	err = nil", "TestUnreadableListIsExplained"},
 	{"識別子から探すとき、一覧を読めない理由を返す", pointing, "	return file.ID, err", "	if err != nil {\n		err = ErrNotFound\n	}\n	return file.ID, err", "TestUnreadableListIsExplained"},
-	{"置き先のないファイルを、名前だけで選ばない", pointing, "if !placed {", "if !placed && file.Name == \"\" {", "TestUnresolvedTargetsChangeNothing"},
+	{"置き先のないファイルを、名前だけで選ばない", pointing, "placed && slices.Equal", "(placed || place == nil) && slices.Equal", "TestUnresolvedTargetsChangeNothing"},
 	{"ない識別子を断る", pointing, "	file, err := w.file(id)\n	return file.ID, err", "	return id, nil", "TestUnresolvedTargetsChangeNothing"},
 	{"開いているファイルがなければ断る", files, "	return s.shown, err\n", "	_ = err\n	return s.shown, nil\n", "TestUnresolvedTargetsChangeNothing"},
 	{"対象が決まらなければ、次にすることを示す", agents, "howToPoint+askToOpen", "howToPoint", "TestUnresolvedTargetsChangeNothing"},
@@ -929,6 +929,23 @@ func syncFolder(path string) error {
 	{"ない段階で許可できない", catalog, " CHECK (level IN ('denied', 'readOnly', 'editable'))", "", "TestOnlyKnownFilesAndLevelsArePermitted"},
 	{"前の版の索引に、許可の表を足す", catalog, "\t\tif version < catalogVersion {", "\t\tif version == 0 {", "TestPreviousIndexGainsPermissions"},
 	{"画面には、一覧にあるファイルの許可だけを出す", permitted, "\tif file < 0 || product < 0 {\n\t\treturn to\n\t}\n", "\tif product < 0 {\n\t\treturn to\n\t}\n\tfile = max(file, 0)\n", "TestScreenShowsAndChangesPermissions"},
+	{"確認の場所に、プロジェクトと上のフォルダの名前も渡す", permitted, "places[p.File], string", "places[p.File][max(0, len(places[p.File])-1):], string", "TestQuestionShowsWhereTheFileIs"},
+	{"確認の場所を、プロジェクトから順に並べる", pointing, "\t\tslices.Reverse(names)\n", "", "TestQuestionShowsWhereTheFileIs"},
+	{"置き先のないファイルの確認には、場所を渡さない", pointing, "if !placed {", "if !placed && file.Name == \"\" {", "TestQuestionShowsWhereTheFileIs"},
+	{"ファイルを移したら、出ている確認の場所も変える", permitted, "func (a *Access) Permissions() (Permissions, error) {\n", `var first = map[document.FileID][]string{}
+
+func (a *Access) Permissions() (result Permissions, err error) {
+	defer func() {
+		for i, q := range result.Questions {
+			if _, seen := first[q.File.ID]; !seen {
+				first[q.File.ID] = q.Place
+			}
+			result.Questions[i].Place = first[q.File.ID]
+		}
+	}()
+`, "TestQuestionShowsWhereTheFileIs"},
+	{"名前の中の / で、確認の場所を分けない", accessText, "place ?? [", "place?.flatMap((name) => name.split(\"/\")) ?? [", "確認には、プロジェクトとフォルダの名前を順に出し、置き先がなければ、わからないと出す"},
+	{"置き先のないファイルの確認に、場所がわからないと出す", accessText, "?? [\"置き場所のわからないファイルです。\"]", "?? []", "確認には、プロジェクトとフォルダの名前を順に出し、置き先がなければ、わからないと出す"},
 	{"編集画面の件数は、開いているファイルだけを数える", accessText, "permission.file.id === fileId && ", "", "編集画面には、開いているファイルを使える AI の件数と、できることを出す"},
 	{"出たばかりの確認は、答えを受け付けない", accessText, "setTimeout(ready, 500)", "setTimeout(ready, 0)", "確認が出てから 0.5 秒は、答えを受け付けない"},
 	{"一覧で名前を変えたら、許可の一覧を読み直す", saveLabels, "[changes, ...files", "[...files", "索引を読み直す合図は、一覧での変更か、ファイルの保存が終わると変わる"},

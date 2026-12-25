@@ -20,6 +20,7 @@ type Permission struct {
 	Source  access.Source `json:"source"`
 	Product string        `json:"product"`
 	File    Document      `json:"file"`
+	Place   []string      `json:"place"`
 	Level   string        `json:"level"`
 }
 
@@ -41,23 +42,24 @@ func (a *Access) Permissions() (Permissions, error) {
 	if err != nil {
 		return Permissions{}, err
 	}
+	places := index.Places()
 	shown := Permissions{Sequence: state.Sequence}
 	for _, q := range state.Questions {
-		shown.Questions = appendListed(shown.Questions, index, access.Permission{Question: q})
+		shown.Questions = appendListed(shown.Questions, index, places, access.Permission{Question: q})
 	}
 	for _, p := range state.Permissions {
-		shown.Decided = appendListed(shown.Decided, index, p)
+		shown.Decided = appendListed(shown.Decided, index, places, p)
 	}
 	return shown, nil
 }
 
-func appendListed(to []Permission, index workspace.Index, p access.Permission) []Permission {
+func appendListed(to []Permission, index workspace.Index, places map[document.FileID][]string, p access.Permission) []Permission {
 	file := slices.IndexFunc(index.Files, func(f workspace.File) bool { return f.ID == p.File })
 	product := slices.IndexFunc(access.Products, func(product access.Product) bool { return product.Source() == p.Source })
 	if file < 0 || product < 0 {
 		return to
 	}
-	return append(to, Permission{p.Source, access.Products[product].Name, Document{p.File, index.Files[file].Name}, string(p.Level)})
+	return append(to, Permission{p.Source, access.Products[product].Name, Document{p.File, index.Files[file].Name}, places[p.File], string(p.Level)})
 }
 
 func (a *Access) Set(source access.Source, file document.FileID, level string) error {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { granted, type Permission, whenAnswerable } from "../sync/access.ts";
+import { granted, type Permission, placeNames, whenAnswerable } from "../sync/access.ts";
 import { setAccess } from "../sync/documents.ts";
+import { RightIcon } from "./icons.tsx";
 
 const abilities: Record<string, string> = {
   readOnly: "読み取れます。変更はできません。",
@@ -9,7 +10,8 @@ const abilities: Record<string, string> = {
 
 type AccessQuestionProps = { question: Permission; onAnswered: (allowed: boolean) => void };
 
-export function AccessQuestion({ question: { source, product, file }, onAnswered }: AccessQuestionProps) {
+export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
+  const { source, product, file } = question;
   const [level, setLevel] = useState("editable");
   const [state, setState] = useState<"appeared" | "ready" | "saving" | "failed">("appeared");
   const closed = state === "appeared" || state === "saving";
@@ -24,6 +26,14 @@ export function AccessQuestion({ question: { source, product, file }, onAnswered
         <h2>
           {product}に「{file.name}」を<span>許可しますか？</span>
         </h2>
+        <ol className="place">
+          {placeNames(question).map((name, depth) => (
+            <li key={depth}>
+              {depth > 0 && <RightIcon />}
+              {name}
+            </li>
+          ))}
+        </ol>
         <p>はじめて使うファイルです。</p>
       </div>
       <div className="levels">

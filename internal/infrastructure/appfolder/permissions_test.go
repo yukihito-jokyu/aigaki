@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -88,7 +89,7 @@ func TestScreenShowsAndChangesPermissions(t *testing.T) {
 		}
 	}
 	row := func(product, source, level string) string {
-		return `{"source":"` + source + `","product":"` + product + `","file":{"id":"` + string(shown) + `","name":"画面"},"level":"` + level + `"}`
+		return `{"source":"` + source + `","product":"` + product + `","file":{"id":"` + string(shown) + `","name":"画面"},"place":["オンラインストア","会員登録"],"level":"` + level + `"}`
 	}
 	expect("はじめ", "null", "null", "0")
 	permissions.Check(codex, shown, access.ReadOnly)
@@ -110,4 +111,39 @@ func TestScreenShowsAndChangesPermissions(t *testing.T) {
 		t.Error("ない段階を選べた")
 	}
 	check(t, shownBy.ServiceShutdown())
+}
+
+func TestQuestionShowsWhereTheFileIs(t *testing.T) {
+	a := start(t, t.TempDir())
+	shop, site := must[workspace.ProjectID](t)(a.CreateProject("店")), must[workspace.ProjectID](t)(a.CreateProject("店/会員"))
+	folder := func(project workspace.ProjectID, parent workspace.FolderID, name string) workspace.FolderID {
+		return must[workspace.FolderID](t)(a.CreateFolder(project, parent, name))
+	}
+	member, home := folder(shop, "", "会員"), folder(site, "", "トップ")
+	signup := folder(shop, member, "登録/確認")
+	phone := folder(shop, signup, "スマホ")
+	permissions := access.New(a.storage, 0, func(int) {})
+	shownBy := screen.NewAccess(permissions, a.Workspace)
+	var asked []document.FileID
+	for _, to := range []workspace.FolderID{member, signup, phone, home, member} {
+		id := must[document.FileID](t)(a.CreateFile(to, "画面"))
+		permissions.Check(codex, id, access.ReadOnly)
+		asked = append(asked, id)
+	}
+	check(t, a.storage.Place(asked[4], ""))
+	expect := func(moment string, want ...[]string) {
+		t.Helper()
+		var got [][]string
+		for _, question := range must[screen.Permissions](t)(shownBy.Permissions()).Questions {
+			got = append(got, question.Place)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%sの場所 = %q, want %q", moment, got, want)
+		}
+	}
+	inMember, inSignup := []string{"店", "会員"}, []string{"店", "会員", "登録/確認"}
+	inPhone, inHome := []string{"店", "会員", "登録/確認", "スマホ"}, []string{"店/会員", "トップ"}
+	expect("確認が出た後", inMember, inSignup, inPhone, inHome, nil)
+	check(t, a.MoveFile(asked[0], phone))
+	expect("移した後", inPhone, inSignup, inPhone, inHome, nil)
 }

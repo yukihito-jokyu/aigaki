@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileAccess, levelLabel, type Permission, whenAnswerable } from "./access.ts";
+import { fileAccess, levelLabel, type Permission, placeNames, whenAnswerable } from "./access.ts";
 
 const permission = (source: string, fileId: string, level: string): Permission => ({
   source,
   product: source,
   file: { id: fileId, name: "注文画面" },
+  place: ["オンラインストア", "購入手続き"],
   level,
 });
 
@@ -36,4 +37,10 @@ test("確認が出てから 0.5 秒は、答えを受け付けない", (t) => {
 test("できることは、3 つの言葉のどれかで出す", () => {
   const labels = ["editable", "readOnly", "denied"].map((level) => levelLabel(permission("codex", "a", level)));
   assert.deepEqual(labels, ["編集可", "閲覧のみ", "許可しない"]);
+});
+
+test("確認には、プロジェクトとフォルダの名前を順に出し、置き先がなければ、わからないと出す", () => {
+  const names = (place: string[] | null) => placeNames({ ...permission("codex", "a", ""), place });
+  assert.deepEqual(names(["オンラインストア", "購入/手続き", "スマホ"]), ["オンラインストア", "購入/手続き", "スマホ"]);
+  assert.deepEqual(names(null), ["置き場所のわからないファイルです。"]);
 });
