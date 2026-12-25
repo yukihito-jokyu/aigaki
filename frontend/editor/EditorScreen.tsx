@@ -46,10 +46,11 @@ type EditorScreenProps = {
   covered: boolean;
   onRename: (name: string) => void;
   onFailure: () => void;
+  whenLeaving: (confirm: () => Promise<void>) => () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, onRename, onFailure, whenLeaving, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const loaded = latest.status === "loading" ? undefined : latest.value;
@@ -127,6 +128,8 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
     return true;
   };
 
+  useEffect(() => whenLeaving(edits.confirm), [whenLeaving, edits]);
+
   useEffect(() => {
     if (loaded) edits.shown(loaded.revision);
   }, [edits, loaded]);
@@ -159,7 +162,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
     <>
       <header className="header">
         <div className="side">
-          <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={() => edits.confirm().then(onBack, ignore)}>
+          <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={onBack}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M15 6l-6 6 6 6" />
             </svg>

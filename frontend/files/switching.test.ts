@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { switching } from "./switching.ts";
+import { leaving, switching } from "./switching.ts";
 
 const setUp = (failing: "closeOthers" | "openFile" | "" = "", cause = "unknown") => {
   const calls: string[] = [];
@@ -45,6 +45,29 @@ test("別名で保存したら、ほかのファイルを保存できなくて�
   await saveAs("a", "a コピー");
 
   assert.deepEqual(calls, ["saveAs a a コピー", "closeOthers copy", "show copy"]);
+});
+
+test("編集画面を離れる前に確定を待ち、断られたら離れない。離れた後は、前の編集画面を待たない", async () => {
+  const shown: string[] = [];
+  const { whenLeaving, leaveFor } = leaving((screen: string) => shown.push(screen));
+  await leaveFor("編集");
+  let settle = { accept: () => {}, refuse: () => {} };
+  const stop = whenLeaving(() => new Promise<void>((accept, refuse) => (settle = { accept, refuse })));
+
+  const refused = leaveFor("ほかのファイル");
+  settle.refuse();
+  await assert.rejects(refused);
+  assert.deepEqual(shown, ["編集"], "断られた");
+
+  const left = leaveFor("一覧");
+  await new Promise(setImmediate);
+  assert.deepEqual(shown, ["編集"], "まだ届いていない");
+  settle.accept();
+  await left;
+  stop();
+  void leaveFor("次の編集");
+  await new Promise(setImmediate);
+  assert.deepEqual(shown, ["編集", "一覧", "次の編集"]);
 });
 
 test("ファイルを作るか開く間は、次の操作を受け付けない", async () => {

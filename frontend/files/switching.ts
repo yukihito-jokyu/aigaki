@@ -9,6 +9,24 @@ type Files = {
 
 const ignore = () => {};
 
+const nothingHeld = async () => {};
+
+export function leaving<Screen>(show: (screen: Screen) => void) {
+  let confirm = nothingHeld;
+  return {
+    whenLeaving(confirmHere: () => Promise<void>) {
+      confirm = confirmHere;
+      return () => {
+        confirm = nothingHeld;
+      };
+    },
+    async leaveFor(screen: Screen) {
+      await confirm();
+      show(screen);
+    },
+  };
+}
+
 export function switching({ openFile, closeOthers, createFile, saveAs }: Files, show: (id: string) => void) {
   let busy = false;
   const alone = async (run: () => Promise<void>) => {

@@ -187,6 +187,8 @@ var breakages = []breakage{
 	{"前のファイルを保存できなければ、編集画面に移らない", switching, "        if (unconfirmed(error)) throw error;\n", "        if (unconfirmed(error)) throw error;\n        show(id);\n", "前のファイルを保存できなければ、編集画面に移らない"},
 	{"確定した値がまだ届いていないことを、開いた人に返す", switching, "        if (unconfirmed(error)) throw error;\n", "        void error;\n", "確定した値がまだ届いていなければ、編集画面に移らず、失敗を返す"},
 	{"別名で保存したら、ほかのファイルを保存できなくても、編集画面に移る", switching, "await closeOthers(copy).catch(ignore);\n      show(copy);", "await closeOthers(copy).then(() => show(copy), ignore);", "別名で保存したら、ほかのファイルを保存できなくても、新しいファイルの編集画面に移る"},
+	{"編集画面を離れる前に、確定を待つ", switching, "      await confirm();\n", "      confirm().catch(ignore);\n", "編集画面を離れる前に確定を待ち、断られたら離れない。離れた後は、前の編集画面を待たない"},
+	{"離れた後は、前の編集画面の確定を待たない", switching, "      return () => {\n        confirm = nothingHeld;\n      };\n", "      return () => {};\n", "編集画面を離れる前に確定を待ち、断られたら離れない。離れた後は、前の編集画面を待たない"},
 	{"ファイルを作るか開く間は、次の操作を受け付けない", switching, "if (busy) return;", "", "ファイルを作るか開く間は、次の操作を受け付けない"},
 	{"ファイルを開けなかった後も、次の操作を受け付ける", switching, "    try {\n      await run();\n    } finally {\n      busy = false;\n    }\n", "    await run();\n    busy = false;\n", "ファイルを開けなければ、失敗を返し、次の操作を受け付ける"},
 	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "isTyping(focused) ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},

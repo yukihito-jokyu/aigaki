@@ -4,7 +4,7 @@ import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
-import { switching } from "./files/switching.ts";
+import { leaving, switching } from "./files/switching.ts";
 import { followConversion, undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
@@ -18,6 +18,7 @@ const ignore = () => {};
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
+  const [{ whenLeaving, leaveFor }] = useState(() => leaving(setScreen));
   const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
@@ -31,8 +32,8 @@ export function App() {
   const covered = !!(copying || naming || failure);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
-  const edit = (fileId: string) => setScreen({ name: "editor", fileId });
-  const [{ open, create, saveAs }] = useState(() => switching(documents, edit));
+  const edit = (fileId: string) => leaveFor({ name: "editor", fileId });
+  const [{ open, create, saveAs }] = useState(() => switching(documents, (fileId) => edit(fileId).catch(ignore)));
   const answered = ({ alert }: Pick<Save, "alert">) => {
     setSeen((seen) => [...seen, alert]);
     setChosen(undefined);
@@ -69,7 +70,8 @@ export function App() {
           covered={covered}
           onRename={(name) => setNaming(renaming(name, (name) => documents.renameFile(screen.fileId, name)))}
           onFailure={() => setChosen(screen.fileId)}
-          onBack={() => setScreen({ name: "files" })}
+          whenLeaving={whenLeaving}
+          onBack={() => leaveFor({ name: "files" }).catch(ignore)}
         />
       )}
       {copying ? (
@@ -96,9 +98,9 @@ export function App() {
             }}
             onSaveAs={() => setCopying(failure)}
             onReturn={() => {
-              answered(failure);
               documents.keepEditing().catch(ignore);
-              edit(failure.document.id);
+              if (editing?.document.id === failure.document.id) answered(failure);
+              else edit(failure.document.id).then(() => answered(failure), ignore);
             }}
             onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
           />
