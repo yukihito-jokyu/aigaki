@@ -509,6 +509,28 @@ func TestRestoredEditsBecomeAnotherFile(t *testing.T) {
 	}
 }
 
+func TestRestoredFileIsListedAfterItsFolderIsDeleted(t *testing.T) {
+	a := startSaving(t, t.TempDir())
+	signup, checkout := a.folders(t)
+	id := must[document.FileID](t)(a.CreateFile(checkout, "画面"))
+	opened := must[session.Snapshot](t)(a.OpenFile(id))
+	a.writing.intercept(noSpace)
+	must[session.Snapshot](t)(a.session.Apply(id, opened.Revision, document.RenameFile{Name: "失敗した名前"}))
+	a.until(t, id, "保存失敗", failed)
+
+	a = a.crash(t)
+	check(t, a.DeleteFile(id, a.trash))
+	check(t, a.DeleteFolder(checkout))
+	a = a.crash(t)
+	offered := a.Unsaved()
+	if len(offered) != 1 || offered[0].Name != "画面" {
+		t.Fatalf("「あとで」を選んでから削除したファイルの提案 = %+v, want 「画面」", offered)
+	}
+	if restored := a.file(t, must[document.FileID](t)(a.Recover(offered[0].ID))); restored.Folder != signup {
+		t.Errorf("元のフォルダも削除した後に復元したファイル = %+v, want 最初のフォルダ %q", restored, signup)
+	}
+}
+
 func TestFailedRecoveryCanBeRetried(t *testing.T) {
 	a := startSaving(t, t.TempDir())
 	a.imported(t, outsideID)
