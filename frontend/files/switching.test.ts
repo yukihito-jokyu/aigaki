@@ -104,10 +104,12 @@ test("画面を替える操作が重なったら、最後に受け付けた方�
   const { shown, leaveFor, whenLeaving, open, create } = setUpScreens();
 
   for (const start of [() => open("a"), () => create("folder", "無題")]) {
-    const started = start();
-    await leaveFor("AI接続");
-    await started;
-    assert.deepEqual(shown.splice(0), ["AI接続"]);
+    for (const screen of ["AI接続", "別のフォルダ"]) {
+      const started = start();
+      await leaveFor(screen);
+      await started;
+      assert.deepEqual(shown.splice(0), [screen]);
+    }
   }
 
   await leaveFor("AI接続");
