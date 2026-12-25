@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import type { Contents } from "../../render/document.ts";
 import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
 import { element, everyKind, file, rectangle } from "./sample.ts";
@@ -325,45 +326,68 @@ test("大きさが 0 の要素は、どの側から押しても、引いた向�
   }
 });
 
-test("小さい要素を並べて選んでも、内側を押すとまとめて動き、間を押すと近いほうの大きさが変わる", () => {
+test("画面の上で幅か高さが 12 以下の要素は、選んだ要素とどう重なっても、内側のどこを押しても動く", () => {
+  const fix = "直し方: frontend/editor/tools/gestures.ts の handleAt で、押した所で一番手前の要素と、押した所にある選んだ要素の、幅と高さのまん中の 12 ポイントを、ハンドルの範囲から除く。";
+  const pairs = <A, B>(first: readonly A[], second: readonly B[]) => first.flatMap((a) => second.map((b) => [a, b] as const));
+  const starts = (length: number, side: number) => [-side - 3, length / 2 - side, 0, length / 2, length + 3];
+  const orders = [["other", "small"], ["small", "other"]];
+
+  const zoom = 0.125;
+  for (const [[width, height], side] of pairs([[12, 12], [12, 100], [100, 4]] as const, [12, 100])) {
+    for (const [[x, y], order] of pairs(pairs(starts(width, side), starts(height, side)), orders)) {
+      const document = file(
+        {
+          small: element(0, 0, width / zoom, height / zoom, rectangle()),
+          other: element(x / zoom, y / zoom, side / zoom, side / zoom, rectangle()),
+        },
+        order,
+      );
+      for (const [[right, down], selected] of pairs(pairs([0, width / 2, width - 1], [0, height / 2, height - 1]), [["small"], ["other"], ...orders])) {
+        const covered = order[1] === "other" && right >= x && right < x + side && down >= y && down < y + side;
+        if (covered && !selected.includes("small")) continue;
+        const pressed = covered ? "other" : "small";
+        const ids = selected.length > 1 ? order : [pressed];
+        const released = drag(document, [right / zoom, down / zoom], [[(right + 16) / zoom, (down + 16) / zoom]], { selected, resizable: selected, zoom });
+        if ("move" in released && isDeepStrictEqual(released.move, { ids, dx: 16 / zoom, dy: 16 / zoom })) continue;
+        assert.fail(
+          `(${right}, ${down}) を押して動かすと、${ids} が動かずに ${JSON.stringify(released)} になった。${fix}\n` +
+            `場面（画面の上の長さ）: 倍率 ${zoom}、small は (0, 0) に ${width}×${height}、other は (${x}, ${y}) に ${side}×${side}、手前は ${order[1]}、選択は ${selected}`,
+        );
+      }
+    }
+  }
+});
+
+test("フレームの中や手前にある小さい要素も、まん中の近くを押すと動く", () => {
+  const frame = (children: string[]) => ({ frame: { mode: "" }, children });
+  const card = element(0, 0, 100, 100, rectangle());
+  const scenes: [string, Contents, string][] = [
+    ["中の要素に覆われたフレーム", file({ icon: element(94, 94, 12, 12, frame(["card"])), card }, ["icon"]), "icon"],
+    ["選んだフレームの角にある子", file({ card: element(0, 0, 100, 100, frame(["icon"])), icon: element(90, 90, 12, 12, rectangle()) }, ["card"]), "card"],
+    ["選んだ要素の角に重なる空のフレーム", file({ card, icon: element(90, 90, 12, 12, frame([])) }, ["card", "icon"]), "card"],
+    ["選んだ要素の角に重なる円", file({ card, icon: element(90, 90, 12, 12, rectangle(6)) }, ["card", "icon"]), "card"],
+  ];
+  for (const [name, document, selected] of scenes) {
+    const { x, y } = document.elements!.icon!;
+    assert.equal(handle(document, [selected], { x: x + 5, y: y + 5 }), undefined, name);
+  }
+});
+
+test("要素が並ぶか重なっていても、小さい要素の内側でなければ、一番近い角で大きさを変える", () => {
   const document = file(
     {
       left: element(0, 0, 8, 8, rectangle()),
       right: element(12, 0, 8, 8, rectangle()),
-      icon: element(100, 100, 12, 12, { frame: { mode: "" }, children: ["shape"] }),
-      shape: element(0, 0, 100, 100, rectangle()),
+      card: element(100, 0, 100, 100, rectangle()),
+      large: element(50, 94, 56, 56, rectangle()),
     },
-    ["left", "right", "icon"],
+    ["left", "right", "card", "large"],
   );
-  const both = { selected: ["left", "right"], resizable: ["left", "right"] };
-  assert.deepEqual(drag(document, [7, 4], [[17, 4]], both), {
-    move: { ids: ["left", "right"], dx: 10, dy: 0 },
-    rects: { left: { x: 10, y: 0 }, right: { x: 22, y: 0 } },
-  });
-  assert.deepEqual([handle(document, both.resizable, { x: 9, y: 0 }), handle(document, both.resizable, { x: 11, y: 0 })], [
+  assert.deepEqual([handle(document, ["left", "right"], { x: 9, y: 0 }), handle(document, ["left", "right"], { x: 11, y: 0 })], [
     { id: "left", corner: "ne" },
     { id: "right", corner: "nw" },
   ]);
-  assert.equal(handle(document, ["icon"], { x: 105, y: 105 }), undefined, "中の要素に覆われた小さいフレーム");
-});
-
-test("選んでいない小さい要素を押すと、近くの選んだ要素のハンドルが届いても、押した要素を選んで動かす", () => {
-  const document = file(
-    {
-      card: element(0, 0, 100, 100, rectangle()),
-      beside: element(102, 0, 12, 12, rectangle()),
-      badge: element(94, 94, 12, 12, rectangle()),
-      large: element(-50, 94, 56, 56, rectangle()),
-    },
-    ["card", "beside", "badge", "large"],
-  );
-  const start = { selected: ["card"], resizable: ["card"] };
-  assert.deepEqual(drag(document, [104, 4], [[114, 14]], start), {
-    move: { ids: ["beside"], dx: 10, dy: 10 },
-    rects: { beside: { x: 112, y: 10 } },
-  });
-  assert.deepEqual(drag(document, [100, 100], [], start), { select: ["badge"] });
-  assert.deepEqual(handle(document, ["card"], { x: 1, y: 99 }), { id: "card", corner: "sw" }, "普通の大きさの要素が重なった角");
+  assert.deepEqual(handle(document, ["card"], { x: 101, y: 99 }), { id: "card", corner: "sw" });
 });
 
 test("動かすときも、選べなくなった要素と、祖先も選んでいる要素は送らない", () => {
