@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Contents } from "../../render/document.ts";
 import { type Engine, layOut, linesOf } from "../../render/paragraph.ts";
-import { type Rect, resolve, textsIn } from "../../render/scene.ts";
+import { type Rect, textsOf } from "../../render/scene.ts";
 import type { Editing } from "../../sync/editing.ts";
 import { contains, type Point } from "../tools/selection.ts";
 import { finishing, type Writing, withWriting } from "../tools/texts.ts";
@@ -24,7 +24,7 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
   const shown = useMemo(() => (engine && writing ? withWriting(engine, document, writing) : document), [engine, document, writing]);
   const node = useMemo(() => {
     const page = shown.pages?.find(({ id }) => id === writing?.page);
-    return page && textsIn(resolve(shown, page)).find(({ id }) => id === writing?.id);
+    return page && textsOf(shown, page).find(({ id }) => id === writing?.id);
   }, [shown, writing?.page, writing?.id]);
   const paragraph = useMemo(() => (engine && node ? layOut(engine, node, node.width) : undefined), [engine, node]);
   useEffect(() => () => paragraph?.delete(), [paragraph]);

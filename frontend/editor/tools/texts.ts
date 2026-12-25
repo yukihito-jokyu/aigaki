@@ -1,6 +1,6 @@
 import type { Contents, Element, Page, Snapshot, Text } from "../../render/document.ts";
 import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
-import { type Node, type Rect, resolve, textsIn } from "../../render/scene.ts";
+import { type Node, type Rect, textsOf } from "../../render/scene.ts";
 import type { ElementChange } from "../panels/values.ts";
 import { nextName } from "./frames.ts";
 import type { Piece, Point } from "./selection.ts";
@@ -37,7 +37,7 @@ export const touchesText = ({ elements }: Contents, changes: Changes) =>
 function rewritten(document: Contents, changes: Changes) {
   const wanted = Object.entries(changes).filter(([id, change]) => document.elements?.[id]?.text && resizes(change));
   if (wanted.length === 0) return [];
-  const nodes = new Map((document.pages ?? []).flatMap((page) => textsIn(resolve(document, page))).map((node) => [node.id, node]));
+  const nodes = new Map((document.pages ?? []).flatMap((page) => textsOf(document, page)).map((node) => [node.id, node]));
   return wanted.flatMap(([id, change]) => {
     const node = nodes.get(id);
     if (!node) return [];

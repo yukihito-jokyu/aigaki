@@ -102,6 +102,12 @@ test("書いている途中の文字は、置く場所に、打った文字の�
   assert.deepEqual([nodeOf(again, "label").width, nodeOf(again, "label").height > 40], [60, true], "固定幅は、幅を変えずに高さだけを変える");
 });
 
+test("描く一覧を作れない文書でも、止まらずに文字を書ける", () => {
+  const document = everyKind();
+  document.elements!.group!.children = ["group"];
+  assert.equal(withWriting(engine, document, { ...place(document, 350, 50), id: "new", text: "打った文字" }).elements!.new!.text!.text, "打った文字");
+});
+
 test("空か、空白と改行だけの文字は、新しければ作らず、あった文字なら削除する", async () => {
   for (const text of ["", " ", "　\n\n"]) {
     const document = openFile(everyKind());

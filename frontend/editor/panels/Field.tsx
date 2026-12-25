@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Editing } from "../../sync/editing.ts";
-import { MIXED, type Mixed } from "./values.ts";
+import { MIXED, type Mixed, readName } from "./values.ts";
 
 const SETTLED = 300;
 
@@ -69,7 +69,7 @@ export function LongField({ label, value, edits, onSave }: LongFieldProps) {
       aria-label={label}
       rows={1}
       value={shown}
-      onChange={({ target }) => change(target.value, () => onSave(target.value))}
+      onChange={({ target }) => change(target.value, () => (readName(target.value) ? onSave(target.value) : undefined))}
       onBlur={confirm}
     />
   );

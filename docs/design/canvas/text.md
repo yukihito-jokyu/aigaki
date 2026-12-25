@@ -40,7 +40,8 @@ sequenceDiagram
 |---|---|
 | 1、3、6、8、9 | `frontend/editor/canvas/useTyping.ts`。押した所の判定は `frontend/editor/canvas/Canvas.tsx` |
 | 2、4、5、7、8 の `textarea` | `frontend/editor/canvas/typing.ts` |
-| 6 の下線、選択範囲、カーソルと、キーでのカーソルの移動 | `frontend/render/paragraph.ts`、`frontend/editor/canvas/caret.ts` |
+| 6 の下線、選択範囲、カーソルと、キーでのカーソルの移動 | `frontend/render/paragraph.ts`、`frontend/editor/canvas/caret.ts`。重ねる HTML は `frontend/editor/canvas/Marks.tsx` |
+| 編集中の ⌘Z を、変換中かどうかで分ける処理 | `frontend/sync/commands.ts` の `followConversion` |
 | 9、15 の幅と高さ、6 の仮の文書 | `frontend/editor/tools/texts.ts` |
 | 11 から 13 | `frontend/render/fonts.ts`。Go の側は `internal/infrastructure/fonts` |
 | 14 | `frontend/editor/panels/TextFields.tsx`、`frontend/editor/panels/faces.ts` |
@@ -74,7 +75,7 @@ sequenceDiagram
 | 編集中の要素が文書から消えていたら、同じ場所に新しい文字として置く。親のフレームも消えていたら、ページに置く | 打った文字を失わない |
 | 別名で保存と、別のファイルへの切り替えは、確定している途中の値が Go に届くのを待つ。待つのは最長 2 秒で、終了と同じである | 書体の読み込みの間に切り替えると、打った文字の置き先がなくなる |
 | 編集中に、同じ文字がほかから変わっていたら、打った文字で上書きする。何も打っていなければ、何も送らない | 打った文字を失わず、取り消しで戻せる。打っていないのに、ほかの変更を戻さない |
-| 空か、空白と改行だけで終えたら、新しい文字は作らず、前からある文字は削除する | 見えず、押せない要素が残らない |
+| 空か、空白と改行だけで終えたら、新しい文字は作らず、前からある文字は削除する。右の欄で空にしたときは、元の文字に戻す | 見えず、押せない要素が残らない。欄で値を消しただけでは、要素を消さない |
 | ウィンドウが裏に回っても、編集を続ける | ほかのアプリで調べて戻ることがある |
 | 確定が断られたら、ほかの変更と同じ知らせを出す | 黙って消えない |
 | 編集中の ⌘Z は、`textarea` の中だけを戻す。変換中は、何もしない | 右の欄の確定した値を戻さない。変換中に戻すと、変換の候補と文字がずれる |

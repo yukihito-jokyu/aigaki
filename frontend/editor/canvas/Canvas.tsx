@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import type { Snapshot } from "../../render/document.ts";
 import type { Engine } from "../../render/paragraph.ts";
 import { loadEngine } from "../../render/load.ts";
-import { type Rect, resolve, textsIn } from "../../render/scene.ts";
+import { type Rect, textsOf } from "../../render/scene.ts";
 import { onCommand } from "../../sync/documents.ts";
 import type { Editing } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
@@ -91,7 +91,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
 
   useEffect(() => {
     if (!engine || !page) return;
-    engine.fonts.prepare(textsIn(resolve(written, page))).then((arrived) => arrived && setEngine({ ...engine }), () => {});
+    engine.fonts.prepare(textsOf(written, page)).then((arrived) => arrived && setEngine({ ...engine }), () => {});
   }, [engine, written, page]);
 
   useEffect(() => setPlacing(undefined), [snapshot]);

@@ -73,6 +73,14 @@ export function resolve(document: Contents, page: Page): Node[] {
 export const textsIn = (nodes: Node[]): (Node & { type: "text" })[] =>
   nodes.flatMap((node) => (node.type === "text" ? [node] : node.type === "frame" ? textsIn(node.children) : []));
 
+export function textsOf(document: Contents, page: Page): (Node & { type: "text" })[] {
+  try {
+    return textsIn(resolve(document, page));
+  } catch {
+    return [];
+  }
+}
+
 export function around(rects: Rect[]): Rect | undefined {
   if (rects.length === 0) return undefined;
   const x = Math.min(...rects.map((rect) => rect.x));
