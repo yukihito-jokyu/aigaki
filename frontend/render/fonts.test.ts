@@ -71,6 +71,16 @@ test("読み込みに失敗した書体は、次に使うときに読み直す",
   assert.equal(fonts.has("Sample"), true);
 });
 
+test("Mac にない書体と、上限を超えた書体は、読み直さない", async () => {
+  const read: string[] = [];
+  const fonts = open(async (name) => {
+    read.push(name);
+    return name === "Missing" ? undefined : bundled;
+  }, bundled.byteLength);
+  for (let i = 0; i < 2; i++) await fonts.prepare(["Missing", "Large"].map((font) => ({ text: "文字", font })));
+  assert.deepEqual(read, ["Missing", "Large"]);
+});
+
 test("1 つの書体は 1 回だけ読み込む", async () => {
   const read: string[] = [];
   const fonts = open(async (name) => {

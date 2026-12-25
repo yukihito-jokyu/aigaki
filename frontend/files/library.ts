@@ -27,7 +27,7 @@ export function savedLabel(savedAt: number, now: Date): string {
 const BROKEN = "ファイルが壊れているか、対応していない形式です。";
 
 export const unconfirmed = ({ cause }: Error): string =>
-  cause === "draft" ? "打った文字を、まだファイルに入れています。少し待ってから、もう一度試してください。" : "";
+  cause === "draft" ? "いまの変更を、まだファイルに入れています。少し待ってから、もう一度試してください。" : "";
 
 export const openFailure = (error: Error): string =>
   unconfirmed(error) || (error.cause === "permission" ? "ファイルを読む権限がありません。" : BROKEN);

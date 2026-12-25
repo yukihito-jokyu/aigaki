@@ -33,7 +33,7 @@ test("前のファイルを保存できなければ、編集画面に移らな�
   assert.deepEqual(calls, ["openFile a", "closeOthers a"]);
 });
 
-test("打った文字がまだ届いていなければ、編集画面に移らず、失敗を返す", async () => {
+test("確定した値がまだ届いていなければ、編集画面に移らず、失敗を返す", async () => {
   const { calls, open } = setUp("closeOthers", "draft");
   await assert.rejects(open("a"));
 
