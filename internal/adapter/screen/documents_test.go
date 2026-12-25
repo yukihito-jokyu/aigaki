@@ -97,13 +97,13 @@ func TestScreenUndoesOnlyWhatItShows(t *testing.T) {
 }
 
 func TestScreenReceivesEverythingItDraws(t *testing.T) {
-	accent := document.FromVariable[document.Color]("accent")
+	accent, lineHeight := document.FromVariable[document.Color]("accent"), document.Direct(24.0)
 	files := session.New(func(session.Change) {})
 	_, err := files.Open(document.Contents{
 		ID:       "file",
 		Settings: document.Settings{Name: "見本", Mode: document.Dark, PageOrder: []document.PageID{"p2", "p1"}},
 		Pages: map[document.PageID]document.Page{
-			"p1": {Mode: document.Light, Children: []document.ElementID{"group", "placed"}},
+			"p1": {Mode: document.Light, Children: []document.ElementID{"group", "placed", "plain"}},
 			"p2": {},
 		},
 		Elements: map[document.ElementID]document.Element{
@@ -112,7 +112,8 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 			"photo":  {Attributes: document.Attributes{Content: document.Image{Asset: "asset"}}},
 			"placed": {Attributes: document.Attributes{Content: document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"label": "保存"}}}},
 			"root":   {Attributes: document.Attributes{Content: document.Frame{Mode: document.Dark, Fill: &accent}}, Children: []document.ElementID{"label"}},
-			"label":  {Attributes: document.Attributes{Content: document.Text{Text: "文字", Role: "label", Color: document.Direct(document.Color{R: 1, G: 2, B: 3, A: 4}), FontSize: document.Direct(16.0)}}},
+			"label":  {Attributes: document.Attributes{Content: document.Text{Text: "文字", Role: "label", Color: document.Direct(document.Color{R: 1, G: 2, B: 3, A: 4}), FontSize: document.Direct(16.0), Font: "HiraginoSans-W3", LineHeight: &lineHeight, Align: document.AlignRight, AutoWidth: true}}},
+			"plain":  {Attributes: document.Attributes{Content: document.Text{}}},
 		},
 		Components: map[document.ComponentID]document.Component{"button": {
 			Axes:     []document.Axis{{Name: "状態", Options: []string{"通常"}}},
@@ -137,7 +138,8 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		"photo":  `{` + plain + `"image":{}}`,
 		"placed": `{` + plain + `"instance":{"component":"button","choice":["通常"],"texts":{"label":"保存"}}}`,
 		"root":   `{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":["label"],"frame":{"mode":"dark","fill":{"variable":"accent"}}}`,
-		"label":  `{` + plain + `"text":{"text":"文字","role":"label","color":{"direct":{"r":1,"g":2,"b":3,"a":4}},"fontSize":{"direct":16}}}`,
+		"label":  `{` + plain + `"text":{"text":"文字","role":"label","color":{"direct":{"r":1,"g":2,"b":3,"a":4}},"fontSize":{"direct":16},"font":"HiraginoSans-W3","lineHeight":{"direct":24},"align":"right","autoWidth":true}}`,
+		"plain":  `{` + plain + `"text":{"text":"","role":"","color":{"direct":{"r":0,"g":0,"b":0,"a":0}},"fontSize":{"direct":0},"font":"","align":"","autoWidth":false}}`,
 	}
 	if len(file.Document.Elements) != len(elements) {
 		t.Errorf("要素は %d 個、want %d", len(file.Document.Elements), len(elements))
@@ -149,7 +151,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	}
 	file.Document.Elements = nil
 	const want = `{"document":{"id":"file","name":"見本","mode":"dark",` +
-		`"pages":[{"id":"p2","mode":"","children":null},{"id":"p1","mode":"light","children":["group","placed"]}],"elements":null,` +
+		`"pages":[{"id":"p2","mode":"","children":null},{"id":"p1","mode":"light","children":["group","placed","plain"]}],"elements":null,` +
 		`"components":{"button":[{"choice":["通常"],"root":"root"}]},` +
 		`"colors":{"accent":{"light":{"r":5,"g":0,"b":0,"a":0},"dark":{"r":0,"g":0,"b":0,"a":6}}},` +
 		`"numbers":{"radius":{"light":7,"dark":8}}},"revision":0}`

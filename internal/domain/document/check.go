@@ -176,7 +176,18 @@ func (c *checker) element(id ElementID, row *Element) error {
 		if err := c.color(content.Color); err != nil {
 			return err
 		}
-		return c.length(content.FontSize)
+		if err := c.length(content.FontSize); err != nil {
+			return err
+		}
+		if content.LineHeight != nil {
+			if err := c.length(*content.LineHeight); err != nil {
+				return err
+			}
+		}
+		if !slices.Contains([]Align{AlignLeft, AlignCenter, AlignRight}, content.Align) {
+			return fmt.Errorf("揃え %q: %w", content.Align, ErrValue)
+		}
+		return nil
 	case Image:
 		if c.assets[content.Asset] == nil {
 			return ErrReference

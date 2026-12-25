@@ -294,6 +294,11 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 			button.Content = document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"": "保存"}}
 			c.Elements["label"], c.Elements["button"] = label, button
 		}, document.ErrReference},
+		"知らない揃え": {func(c *document.Contents) {
+			label := c.Elements["label"]
+			label.Content = document.Text{Align: "justify"}
+			c.Elements["label"] = label
+		}, document.ErrValue},
 		"バリアントのない部品": {func(c *document.Contents) { c.Components["empty"] = document.Component{} }, document.ErrValue},
 		"原本の中の部品": {func(c *document.Contents) {
 			c.Pages["page2"] = document.Page{}

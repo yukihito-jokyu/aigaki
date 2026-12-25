@@ -113,7 +113,7 @@ func open(f *os.File) (archive, error) {
 	if err := json.Unmarshal(content, &format); err != nil {
 		return archive{}, fmt.Errorf("%s: %w", manifestName, err)
 	}
-	if format.Version != formatVersion {
+	if format.Version < oldestVersion || format.Version > formatVersion {
 		return archive{}, fmt.Errorf("%w: %d", ErrVersion, format.Version)
 	}
 	if err := a.decode(manifestName, &a.manifest); err != nil {
@@ -219,7 +219,7 @@ func (a archive) checkRequired() error {
 	if err != nil {
 		return nil
 	}
-	items, err := encode(version, a.manifest.SavedAt)
+	items, err := encode(a.manifest.FormatVersion, version, a.manifest.SavedAt)
 	if err != nil {
 		return err
 	}
@@ -286,7 +286,7 @@ func (a archive) contents() (document.Contents, error) {
 }
 
 func (a archive) matches(version session.Snapshot) error {
-	items, err := encode(version, a.manifest.SavedAt)
+	items, err := encode(a.manifest.FormatVersion, version, a.manifest.SavedAt)
 	if err != nil {
 		return err
 	}

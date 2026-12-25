@@ -39,6 +39,8 @@ const (
 	managing   = "internal/usecase/workspace/workspace.go"
 	drafts     = "internal/usecase/workspace/draft.go"
 	appFolder  = "internal/infrastructure/appfolder/folder.go"
+	systemFont = "internal/infrastructure/fonts/fonts.go"
+	coreText   = "internal/infrastructure/fonts/coretext.go"
 	catalog    = "internal/infrastructure/appfolder/catalog.go"
 	failures   = "internal/infrastructure/appfolder/failure_test.go"
 	follow     = "frontend/sync/follow.ts"
@@ -308,7 +310,44 @@ var breakages = []breakage{
 	{"ページの識別子は、フォルダの外を指す名前にならない", format, `"pages/" + url.PathEscape(string(id))`, `"pages/" + string(id)`, "TestIdentifiersStayInsideTheirFolder"},
 	{"画像を 1 枚読むときも、圧縮された画像を展開しない", reading, "	if err := a.checkSizes(); err != nil {\n		return nil, err\n	}\n", "", "TestCompressedImageIsNotUnpacked"},
 
-	{"形式の版は、ほかの項目より先に見て拒む", reading, "format.Version != formatVersion", "format.Version < formatVersion", "TestBrokenFilesAreRefused"},
+	{"形式の版は、ほかの項目より先に見て拒む", reading, "format.Version > formatVersion", "false", "TestBrokenFilesAreRefused"},
+	{"版 1 のファイルも開く", reading, "format.Version < oldestVersion", "format.Version < formatVersion", "TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne"},
+	{"版 1 のファイルに、上書きで保存できる", reading, "encode(a.manifest.FormatVersion, version, a.manifest.SavedAt)\n	if err != nil {\n		return err\n	}\n	return a.same(", "encode(formatVersion, version, a.manifest.SavedAt)\n	if err != nil {\n		return err\n	}\n	return a.same(", "TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne"},
+	{"設定のない文字は、書体を書かずに保存する", format, "`json:\"font,omitzero\"`", "`json:\"font\"`", "TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne"},
+	{"文字の書体を保存する", format, "Font: e.Text.Font", "Font: \"\"", "TestRandomDocumentsSurviveSaving"},
+	{"文字の行間を保存する", format, "LineHeight: decodeLength(e.Text.LineHeight)", "LineHeight: nil", "TestRandomDocumentsSurviveSaving"},
+	{"文字の揃えを保存する", format, "Align: e.Text.Align", "Align: \"\"", "TestRandomDocumentsSurviveSaving"},
+	{"文字の幅の種類を保存する", format, "AutoWidth: e.Text.AutoWidth", "AutoWidth: false", "TestRandomDocumentsSurviveSaving"},
+	{"Mac の書体の一覧に、スタイル名を入れる", coreText, "taken(from.style)", "\"\"", "TestInstalledFontsAreOffered"},
+	{"斜体を、斜体として一覧に入れる", coreText, "from.slant != 0", "false", "TestInstalledFontsAreOffered"},
+	{"Mac にない書体は、ないと答える", systemFont, "len(tables) == 0", "false", "TestOnlyTheFontAskedForIsSent"},
+	{"CanvasKit で読めない hvgl の書体を、一覧に入れない", systemFont, "\"hvgl\", ", "", "TestUnreadableFontsAreNotOffered"},
+	{"可変書体を、一覧に入れない", systemFont, ", \"fvar\"", "", "TestUnreadableFontsAreNotOffered"},
+	{"同じ名前の書体は、1 つだけ一覧に入れる", systemFont, "return a.Name == b.Name", "return a.path == b.path && a.Name == b.Name", "TestUnreadableFontsAreNotOffered"},
+	{"太さの値が同じ書体は、usWeightClass の順に並べる", systemFont, "cmp.Compare(a.class, b.class), ", "", "TestUnreadableFontsAreNotOffered"},
+	{"CFF の書体は、OpenType の印を付けて組み直す", systemFont, "version = 0x4f54544f", "_ = version", "TestTablesAreJoinedIntoOneFontFile"},
+	{"組み直した書体の表に、検査値を付ける", systemFont, "sum += be.Uint32(stored[i:])", "sum = be.Uint32(stored[i:])", "TestTablesAreJoinedIntoOneFontFile"},
+	{"組み直した書体の表を、4 バイトの境界に置く", systemFont, "return (size + 3) &^ 3", "return size", "TestTablesAreJoinedIntoOneFontFile"},
+	{"知らない揃えの文字がある文書は開けない", check, "!slices.Contains([]Align{AlignLeft, AlignCenter, AlignRight}, content.Align)", "false", "TestNewRefusesBrokenDocuments"},
+	{"文字の行間は、0 より小さくできない", check, "c.length(*content.LineHeight)", "error(nil)", "TestEveryValueIsCheckedDirectlyAndThroughVariables"},
+	{"画面は、文字の書体を受け取る", drawn, "content.Font, length(content.LineHeight)", "\"\", length(content.LineHeight)", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、文字の行間を受け取る", drawn, "content.Font, length(content.LineHeight)", "content.Font, nil", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、文字の揃えを受け取る", drawn, "content.Align, content.AutoWidth,", "\"\", content.AutoWidth,", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、文字の幅の種類を受け取る", drawn, "content.Align, content.AutoWidth,", "content.Align, false,", "TestScreenReceivesEverythingItDraws"},
+	{"文字の色だけを変えられる", framing, "\tcase document.Text:\n\t\tcontent.Color = fill\n", "\tcase document.Text:\n", "TestChangeKeepsEverythingElse"},
+	{"文字の内容だけを変えられる", framing, "text.Text = *c.Text", "_ = *c.Text", "TestChangeKeepsEverythingElse"},
+	{"文字の書体だけを変えられる", framing, "text.Font = *c.Font", "_ = *c.Font", "TestChangeKeepsEverythingElse"},
+	{"文字の大きさだけを変えられる", framing, "text.FontSize = document.Direct(*c.FontSize)", "_ = *c.FontSize", "TestChangeKeepsEverythingElse"},
+	{"文字の行間だけを変えられる", framing, "text.LineHeight = &height", "_ = &height", "TestChangeKeepsEverythingElse"},
+	{"文字の揃えだけを変えられる", framing, "text.Align = *c.Align", "_ = *c.Align", "TestChangeKeepsEverythingElse"},
+	{"文字の幅の種類だけを変えられる", framing, "text.AutoWidth = *c.AutoWidth", "_ = *c.AutoWidth", "TestChangeKeepsEverythingElse"},
+	{"文字ではない種類の文字は変えない", framing, "\tif !ok {\n\t\treturn nil\n", "\tif !ok {\n\t\treturn content\n", "TestRefusedEditChangesNothing"},
+	{"新しい文字を、指定した親の中に置く", framing, "document.InElement(*text.Parent), now.Elements[*text.Parent].Children", "document.InPage(text.Page), now.Pages[text.Page].Children", "TestNewTextKeepsItsSettingsAndEntersItsParent"},
+	{"新しい文字を、一番手前に置く", framing, "len(siblings)", "0 * len(siblings)", "TestNewTextKeepsItsSettingsAndEntersItsParent"},
+	{"新しい文字の書体を残す", framing, "Font: text.Text.Font", "Font: \"\"", "TestNewTextKeepsItsSettingsAndEntersItsParent"},
+	{"新しい文字の行間を残す", framing, "LineHeight: lengthOf(text.Text.LineHeight)", "LineHeight: nil", "TestNewTextKeepsItsSettingsAndEntersItsParent"},
+	{"新しい文字の揃えを残す", framing, "Align: text.Text.Align", "Align: \"\"", "TestNewTextKeepsItsSettingsAndEntersItsParent"},
+	{"新しい文字の幅の種類を残す", framing, "AutoWidth: text.Text.AutoWidth", "AutoWidth: false", "TestNewTextKeepsItsSettingsAndEntersItsParent"},
 	{"同じ名前のファイルが 2 つあれば拒む", reading, "a.files[file.Name] != nil", "false", "TestBrokenFilesAreRefused"},
 	{"画像を除く中身は、合わせて 64 MB を超えたら拒む", reading, "		left -= file.UncompressedSize64\n", "", "TestBrokenFilesAreRefused"},
 	{"manifest.json は、展開する前に大きさを確かめる", reading, "file != nil && file.UncompressedSize64 > maxJSONSize", "false && file != nil", "TestBrokenFilesAreRefused"},

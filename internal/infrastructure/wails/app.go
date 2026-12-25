@@ -2,6 +2,7 @@ package wails
 
 import (
 	"io/fs"
+	"net/http"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -24,11 +25,15 @@ type App struct {
 	path      func(document.FileID) string
 }
 
-func New(assets fs.FS) *App {
+func New(assets fs.FS, fonts http.Handler) *App {
 	a := &App{}
+	files := http.NewServeMux()
+	files.Handle("/", application.AssetFileServerFS(assets))
+	files.Handle("/system-fonts", fonts)
+	files.Handle("/system-fonts/", fonts)
 	a.app = application.New(application.Options{
 		Name:       "aigaki",
-		Assets:     application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets:     application.AssetOptions{Handler: files},
 		ShouldQuit: a.shouldQuit,
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "dev.aigaki.app",

@@ -46,10 +46,14 @@ type Rectangle struct {
 }
 
 type Text struct {
-	Text     string            `json:"text"`
-	Role     document.TextRole `json:"role"`
-	Color    Value[Color]      `json:"color"`
-	FontSize Value[float64]    `json:"fontSize"`
+	Text       string            `json:"text"`
+	Role       document.TextRole `json:"role"`
+	Color      Value[Color]      `json:"color"`
+	FontSize   Value[float64]    `json:"fontSize"`
+	Font       string            `json:"font"`
+	LineHeight *Value[float64]   `json:"lineHeight,omitempty"`
+	Align      document.Align    `json:"align"`
+	AutoWidth  bool              `json:"autoWidth"`
 }
 
 type Image struct{}
@@ -122,7 +126,10 @@ func element(row document.Element) Element {
 	case document.Rectangle:
 		to.Rectangle = &Rectangle{fill(content.Fill), number(content.CornerRadius)}
 	case document.Text:
-		to.Text = &Text{content.Text, content.Role, color(content.Color), number(content.FontSize)}
+		to.Text = &Text{
+			content.Text, content.Role, color(content.Color), number(content.FontSize),
+			content.Font, length(content.LineHeight), content.Align, content.AutoWidth,
+		}
 	case document.Image:
 		to.Image = &Image{}
 	case document.Instance:
@@ -136,6 +143,14 @@ func fill(from *document.Value[document.Color]) *Value[Color] {
 		return nil
 	}
 	to := color(*from)
+	return &to
+}
+
+func length(from *document.Value[float64]) *Value[float64] {
+	if from == nil {
+		return nil
+	}
+	to := number(*from)
 	return &to
 }
 

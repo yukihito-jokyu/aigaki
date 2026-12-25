@@ -93,6 +93,7 @@ func alone(t testing.TB, path string) {
 var zeroCRC = []byte{0x9d, 0x0a, 0xd9, 0x6d}
 
 func sample() (document.Contents, images) {
+	lineHeight := document.Direct(24.0)
 	brand := document.FromVariable[document.Color]("brand")
 	link := func(id document.ElementID) document.Action {
 		return document.GoTo{Frame: id, Overlay: true, Transition: document.Transition{Effect: document.Slide, Duration: 300 * time.Millisecond}}
@@ -111,7 +112,7 @@ func sample() (document.Contents, images) {
 		},
 		Elements: map[document.ElementID]document.Element{
 			"login":    element("画面", document.Frame{Fill: &brand}, "title1", "group"),
-			"title1":   element("見出し", document.Text{Text: "ログイン", FontSize: document.Direct(16.0)}),
+			"title1":   element("見出し", document.Text{Text: "ログイン", FontSize: document.Direct(16.0), Font: "HiraginoSans-W6", LineHeight: &lineHeight, Align: document.AlignCenter, AutoWidth: true}),
 			"group":    element("まとまり", document.Group{}, "photo1", "photo2", "open"),
 			"photo1":   element("写真", document.Image{Asset: "png"}),
 			"photo2":   element("写真", document.Image{Asset: "jpeg"}),
@@ -193,6 +194,14 @@ func (m *maker) length() document.Value[float64] {
 	return document.Direct(m.size())
 }
 
+func (m *maker) lineHeight() *document.Value[float64] {
+	if m.IntN(3) == 0 {
+		return nil
+	}
+	height := m.length()
+	return &height
+}
+
 func (m *maker) mode() document.Mode {
 	return one(m, document.Inherit, document.Light, document.Dark)
 }
@@ -215,7 +224,8 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 		document.Frame{Mode: m.mode(), Fill: m.fill()},
 		document.Group{},
 		document.Rectangle{Fill: m.fill(), CornerRadius: m.length()},
-		document.Text{Text: m.text(), Role: document.TextRole(m.text()), Color: m.paint(), FontSize: m.length()},
+		document.Text{Text: m.text(), Role: document.TextRole(m.text()), Color: m.paint(), FontSize: m.length(), Font: m.text(),
+			LineHeight: m.lineHeight(), Align: one(m, document.AlignLeft, document.AlignCenter, document.AlignRight), AutoWidth: m.IntN(2) == 0},
 	}
 	if len(m.asset) > 0 {
 		kinds = append(kinds, document.Image{Asset: one(m, m.asset...)})

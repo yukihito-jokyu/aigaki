@@ -136,6 +136,14 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 	name, x, y, width, height := "後", -1.5, 0.0, 0.0, 12.5
 	fill := document.Direct(document.Color{R: 5, G: 6, B: 7, A: 8})
 	color := &screen.Color{R: 5, G: 6, B: 7, A: 8}
+	lineHeight, right, auto := document.Direct(12.5), document.AlignRight, true
+	texts := func(change func(*document.Text)) map[document.ElementID]func(*document.Attributes) {
+		return map[document.ElementID]func(*document.Attributes){"text": func(a *document.Attributes) {
+			text := a.Content.(document.Text)
+			change(&text)
+			a.Content = text
+		}}
+	}
 	for _, c := range []struct {
 		item    string
 		changes changes
@@ -158,6 +166,13 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 			},
 			"front": func(a *document.Attributes) { a.Content = document.Rectangle{Fill: &fill} },
 		}},
+		{"文字の色", changes{"text": {Fill: color}}, texts(func(text *document.Text) { text.Color = fill })},
+		{"文字の内容", changes{"text": {Text: &name}}, texts(func(text *document.Text) { text.Text = "後" })},
+		{"文字の書体", changes{"text": {Font: &name}}, texts(func(text *document.Text) { text.Font = "後" })},
+		{"文字の大きさ", changes{"text": {FontSize: &height}}, texts(func(text *document.Text) { text.FontSize = document.Direct(12.5) })},
+		{"文字の行間", changes{"text": {LineHeight: &height}}, texts(func(text *document.Text) { text.LineHeight = &lineHeight })},
+		{"文字の揃え", changes{"text": {Align: &right}}, texts(func(text *document.Text) { text.Align = document.AlignRight })},
+		{"文字の幅の種類", changes{"text": {AutoWidth: &auto}}, texts(func(text *document.Text) { text.AutoWidth = true })},
 	} {
 		checkEdit(t, c.item,
 			func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 0, c.changes) },
@@ -167,6 +182,40 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 					change(&row.Attributes)
 					elements[id] = row
 				}
+			})
+	}
+}
+
+func TestNewTextKeepsItsSettingsAndEntersItsParent(t *testing.T) {
+	size, screenID := 28.0, document.ElementID("screen")
+	settings := screen.Text{
+		Text: "うつわの店", Color: screen.Value[screen.Color]{Direct: &screen.Color{R: 1, A: 255}}, FontSize: screen.Value[float64]{Direct: &size},
+		Font: "HiraginoSans-W6", LineHeight: &screen.Value[float64]{Direct: &size}, Align: document.AlignCenter, AutoWidth: true,
+	}
+	lineHeight := document.Direct(28.0)
+	want := document.Attributes{Name: "文字1", X: 1, Y: 2, Width: 140, Height: 28, Content: document.Text{
+		Text: "うつわの店", Color: document.Direct(document.Color{R: 1, A: 255}), FontSize: document.Direct(28.0),
+		Font: "HiraginoSans-W6", LineHeight: &lineHeight, Align: document.AlignCenter, AutoWidth: true,
+	}}
+	for _, c := range []struct {
+		place  string
+		parent *document.ElementID
+	}{{"ページ", nil}, {"フレーム", &screenID}} {
+		checkEdit(t, c.place,
+			func(d *screen.Documents) (int, error) {
+				return d.CreateText("file", 0, screen.NewText{ID: "new", Page: "page", Parent: c.parent, Name: "文字1", X: 1, Y: 2, Width: 140, Height: 28, Text: settings})
+			},
+			func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
+				elements["new"] = document.Element{Attributes: want}
+				if c.parent == nil {
+					page := pages["page"]
+					page.Children = append(page.Children, "new")
+					pages["page"] = page
+					return
+				}
+				row := elements["screen"]
+				row.Children = append(row.Children, "new")
+				elements["screen"] = row
 			})
 	}
 }
@@ -382,7 +431,10 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		}, document.ErrLocked},
 		{"残る要素の行き先を削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 1, ids{"far", "detail"}) }, document.ErrReference},
 		{"塗りのない種類に塗りを付ける", func(d *screen.Documents) (int, error) {
-			return d.ChangeElements("file", 1, changes{"text": {Fill: &screen.Color{}}})
+			return d.ChangeElements("file", 1, changes{"photo": {Fill: &screen.Color{}}})
+		}, document.ErrType},
+		{"文字ではない種類の文字を変える", func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 1, changes{"far": {Text: new(string)}})
 		}, document.ErrType},
 		{"要素がない", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("none")) }, document.ErrNotFound},
 		{"大きさが負である", func(d *screen.Documents) (int, error) {

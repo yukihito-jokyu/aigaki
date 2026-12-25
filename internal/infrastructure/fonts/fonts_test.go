@@ -1,0 +1,100 @@
+package fonts
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json/v2"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+)
+
+func get(t *testing.T, path string) (int, []byte) {
+	t.Helper()
+	response := httptest.NewRecorder()
+	Handler().ServeHTTP(response, httptest.NewRequest("GET", path, nil))
+	return response.Code, response.Body.Bytes()
+}
+
+func TestInstalledFontsAreOffered(t *testing.T) {
+	code, body := get(t, "/system-fonts")
+	var faces []Face
+	if err := json.Unmarshal(body, &faces); code != http.StatusOK || err != nil {
+		t.Fatalf("一覧 = %d, %v", code, err)
+	}
+	i := slices.IndexFunc(faces, func(f Face) bool { return f.Name == "HiraginoSans-W6" })
+	if i < 0 {
+		t.Fatalf("%d 書体の一覧に、macOS のヒラギノ角ゴシック W6 がない", len(faces))
+	}
+	if f := faces[i]; f.Family == "" || f.Style != "W6" || f.Weight <= 0 || f.Italic {
+		t.Errorf("ヒラギノ角ゴシック W6 = %+v", f)
+	}
+	if i = slices.IndexFunc(faces, func(f Face) bool { return f.Name == "Helvetica-Oblique" }); i < 0 || !faces[i].Italic {
+		t.Error("Helvetica Oblique が、斜体として一覧にない")
+	}
+}
+
+func TestOnlyTheFontAskedForIsSent(t *testing.T) {
+	code, body := get(t, "/system-fonts/HiraginoSans-W6")
+	if code != http.StatusOK || !bytes.HasPrefix(body, []byte("OTTO")) {
+		t.Errorf("ヒラギノ角ゴシック W6 = %d、先頭 %q", code, body[:min(len(body), 4)])
+	}
+	if code, _ := get(t, "/system-fonts/NoSuchFont-Regular"); code != http.StatusNotFound {
+		t.Errorf("Mac にない書体 = %d, want 404", code)
+	}
+}
+
+func TestUnreadableFontsAreNotOffered(t *testing.T) {
+	font := func(name, family, style, path string, weight float64, class int, tables ...string) face {
+		return face{Face: Face{Name: name, Family: family, Style: style, Weight: weight}, path: path, class: class, tables: tables}
+	}
+	got := usable([]face{
+		font("B-Bold", "B", "Bold", "/b", 0.4, 700, "glyf"),
+		font("B-Regular", "B", "Regular", "/b", 0, 400, "glyf"),
+		font("B-Medium", "B", "Medium", "/b", 0, 500, "glyf"),
+		font("B-Cond", "B", "Condensed", "/b", 0, 400, "glyf"),
+		font("Outline", "PingFang", "Regular", "/1", 0, 400, "hvgl"),
+		font("Outline", "PingFang", "Regular", "/3", 0, 400, "CFF "),
+		font("Outline", "PingFang", "Light", "/2", 0, 400, "CFF "),
+		font("Variable", "Skia", "Regular", "/s", 0, 400, "glyf", "fvar"),
+		font("", "None", "Regular", "/n", 0, 400, "glyf"),
+	})
+	var names []string
+	for _, f := range got {
+		names = append(names, f.Name+f.path)
+	}
+	if want := []string{"B-Cond/b", "B-Regular/b", "B-Medium/b", "B-Bold/b", "Outline/2"}; !slices.Equal(names, want) {
+		t.Errorf("使える書体 = %q, want %q", names, want)
+	}
+}
+
+func TestTablesAreJoinedIntoOneFontFile(t *testing.T) {
+	for kind, want := range map[string]uint32{"glyf": 0x00010000, "CFF ": 0x4f54544f} {
+		stored := map[string][]byte{"name": {1, 2, 3, 4, 5}, kind: {6, 7}, "OS/2": {255, 255, 255, 255, 0, 0, 0, 1}}
+		var tables []table
+		for tag, data := range stored {
+			tables = append(tables, table{tag, data})
+		}
+		font := assemble(tables)
+		be := binary.BigEndian
+		if head := []uint16{be.Uint16(font[4:]), be.Uint16(font[6:]), be.Uint16(font[8:]), be.Uint16(font[10:])}; be.Uint32(font) != want || !slices.Equal(head, []uint16{3, 32, 1, 16}) {
+			t.Errorf("%s の見出し = %x %d", kind, be.Uint32(font), head)
+		}
+		var order []string
+		for i := range 3 {
+			row := font[12+16*i:]
+			tag, sum, at, size := string(row[:4]), be.Uint32(row[4:]), be.Uint32(row[8:]), be.Uint32(row[12:])
+			order = append(order, tag)
+			if !bytes.Equal(font[at:at+size], stored[tag]) || at%4 != 0 {
+				t.Errorf("%s の %s = %v（位置 %d）", kind, tag, font[at:at+size], at)
+			}
+			if tag == "OS/2" && sum != 0 || tag == "name" && sum != 0x06020304 {
+				t.Errorf("%s の検査値 = %#x", tag, sum)
+			}
+		}
+		if !slices.IsSorted(order) {
+			t.Errorf("表の順番 = %q", order)
+		}
+	}
+}

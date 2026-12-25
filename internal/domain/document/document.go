@@ -78,11 +78,23 @@ type Rectangle struct {
 
 type TextRole string
 
+type Align string
+
+const (
+	AlignLeft   Align = ""
+	AlignCenter Align = "center"
+	AlignRight  Align = "right"
+)
+
 type Text struct {
-	Text     string
-	Role     TextRole
-	Color    Value[Color]
-	FontSize Value[float64]
+	Text       string
+	Role       TextRole
+	Color      Value[Color]
+	FontSize   Value[float64]
+	Font       string
+	LineHeight *Value[float64]
+	Align      Align
+	AutoWidth  bool
 }
 
 type Image struct {

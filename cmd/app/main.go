@@ -8,13 +8,14 @@ import (
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/infrastructure/agentsocket"
 	"aigaki/internal/infrastructure/appfolder"
+	"aigaki/internal/infrastructure/fonts"
 	"aigaki/internal/infrastructure/wails"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
 
 func main() {
-	app := wails.New(frontend.Assets)
+	app := wails.New(frontend.Assets, fonts.Handler())
 	var designs *workspace.Workspace
 	files := session.New(func(change session.Change) {
 		app.NotifyChange(change)
