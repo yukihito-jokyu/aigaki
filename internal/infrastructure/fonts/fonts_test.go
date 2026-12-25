@@ -40,8 +40,26 @@ func TestOnlyTheFontAskedForIsSent(t *testing.T) {
 	if code != http.StatusOK || !bytes.HasPrefix(body, []byte("OTTO")) {
 		t.Errorf("ヒラギノ角ゴシック W6 = %d、先頭 %q", code, body[:min(len(body), 4)])
 	}
-	if code, _ := get(t, "/system-fonts/NoSuchFont-Regular"); code != http.StatusNotFound {
-		t.Errorf("Mac にない書体 = %d, want 404", code)
+	for kind, name := range map[string]string{
+		"Mac にない書体":         "NoSuchFont-Regular",
+		"別の書体に替わる名前":        ".SFNS-Regular",
+		"PostScript 名でない名前": "Helvetica%20Bold",
+		"UTF-8 でない名前":       "%FF",
+	} {
+		if code, _ := get(t, "/system-fonts/"+name); code != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404", kind, code)
+		}
+	}
+}
+
+func TestVariableFontsAreNotSentEvenIfAFileNamesThem(t *testing.T) {
+	named("Skia-Regular", func(faces []face) {
+		if !slices.ContainsFunc(faces, func(f face) bool { return f.Name == "Skia-Regular" && slices.Contains(f.tables, "fvar") }) {
+			t.Fatal("macOS の可変書体 Skia が見つからない")
+		}
+	})
+	if code, _ := get(t, "/system-fonts/Skia-Regular"); code != http.StatusNotFound {
+		t.Errorf("可変書体 = %d, want 404", code)
 	}
 }
 

@@ -414,6 +414,8 @@ var breakages = []breakage{
 	{"文字の幅の種類だけを変えられる", framing, "text.AutoWidth = *c.AutoWidth", "_ = *c.AutoWidth", "TestChangeKeepsEverythingElse"},
 	{"文字ではない種類の文字は変えない", framing, "\tif !ok {\n\t\treturn nil\n", "\tif !ok {\n\t\treturn content\n", "TestRefusedEditChangesNothing"},
 	{"新しい文字を、指定した親の中に置く", framing, "document.InElement(*text.Parent), now.Elements[*text.Parent].Children", "document.InPage(text.Page), now.Pages[text.Page].Children", "TestNewTextKeepsItsSettingsAndEntersItsParent"},
+	{"別の書体が見つかったら、ないと答える", coreText, "f.Name != name", "false", "TestOnlyTheFontAskedForIsSent"},
+	{"文書が名指しした可変書体を、渡さない", systemFont, "if faces = usable(faces); len(faces) > 0 {", "if len(faces) > 0 {", "TestVariableFontsAreNotSentEvenIfAFileNamesThem"},
 	{"新しい文字を、一番手前に置く", framing, "len(siblings)", "0 * len(siblings)", "TestNewTextKeepsItsSettingsAndEntersItsParent"},
 	{"新しい文字の書体を残す", framing, "Font: text.Text.Font", "Font: \"\"", "TestNewTextKeepsItsSettingsAndEntersItsParent"},
 	{"新しい文字の行間を残す", framing, "LineHeight: lengthOf(text.Text.LineHeight)", "LineHeight: nil", "TestNewTextKeepsItsSettingsAndEntersItsParent"},

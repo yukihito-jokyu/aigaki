@@ -82,6 +82,8 @@ import "C"
 
 import (
 	"encoding/binary"
+	"slices"
+	"unicode/utf8"
 	"unsafe"
 )
 
@@ -103,9 +105,15 @@ func installed(use func([]face)) {
 }
 
 func named(name string, use func([]face)) {
+	if !utf8.ValidString(name) {
+		use(nil)
+		return
+	}
 	wanted := C.CString(name)
 	defer C.free(unsafe.Pointer(wanted))
-	described(C.named(wanted), use)
+	described(C.named(wanted), func(faces []face) {
+		use(slices.DeleteFunc(faces, func(f face) bool { return f.Name != name }))
+	})
 }
 
 func described(found C.CFArrayRef, use func([]face)) {
