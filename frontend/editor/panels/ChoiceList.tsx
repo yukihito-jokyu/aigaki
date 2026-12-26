@@ -1,5 +1,5 @@
-import { type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from "react";
-import { answering, closeList, type Option, pick, startOf } from "./choosing.ts";
+import { type CSSProperties, type RefObject, type SyntheticEvent, useLayoutEffect, useRef, useState } from "react";
+import { answering, closeList, type Option, pick, rowOf } from "./choosing.ts";
 import { useBeside } from "./useBeside.ts";
 import type { Mixed } from "./values.ts";
 
@@ -12,21 +12,30 @@ type ChoiceListProps = {
   onClose: () => void;
 };
 
-function reveal(row: HTMLElement | undefined, block: "center" | "nearest") {
-  row?.focus({ preventScroll: true });
-  row?.scrollIntoView({ block });
+function reveal(row: HTMLElement, block: "center" | "nearest") {
+  row.focus({ preventScroll: true });
+  row.scrollIntoView({ block });
 }
 
 export function ChoiceList({ label, value, options, field, onChoose, onClose }: ChoiceListProps) {
   const list = useRef<HTMLDivElement>(null);
   const [answer] = useState(answering);
   const rows = () => [...list.current!.children] as HTMLElement[];
+  const focused = () => rows().indexOf(document.activeElement as HTMLElement);
 
   useLayoutEffect(() => list.current!.showPopover(), []);
   useBeside(list, field);
-  useLayoutEffect(() => reveal(rows()[startOf(options, value) ?? 0], "center"), [options.length]);
+  useLayoutEffect(() => {
+    const at = focused();
+    const row = rowOf(options, value, at);
+    if (row === undefined) onClose();
+    else reveal(rows()[row]!, at < 0 ? "center" : "nearest");
+  }, [options.map(({ value }) => value).join("\n")]);
 
   const close = () => closeList(list.current!, field.current!);
+  const follow = ({ currentTarget }: SyntheticEvent) => {
+    if (!currentTarget.matches(":popover-open")) onClose();
+  };
   return (
     <div
       ref={list}
@@ -37,12 +46,11 @@ export function ChoiceList({ label, value, options, field, onChoose, onClose }: 
       aria-label={label}
       tabIndex={-1}
       onKeyDown={(event) => {
-        const at = rows().indexOf(document.activeElement as HTMLElement);
-        answer(event, options, at, { close, choose: () => rows()[at]?.click(), move: (to) => reveal(rows()[to], "nearest") });
+        const at = rowOf(options, value, focused())!;
+        answer(event, options, at, { close, choose: () => rows()[at]!.click(), move: (to) => reveal(rows()[to]!, "nearest") });
       }}
-      onToggle={({ newState }) => {
-        if (newState === "closed") onClose();
-      }}
+      onToggle={follow}
+      onBlur={follow}
     >
       {options.map((option) => (
         <div

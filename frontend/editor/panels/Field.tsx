@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Editing } from "../../sync/editing.ts";
 import { ChoiceList } from "./ChoiceList.tsx";
-import { canOpen, type Option, shownOf } from "./choosing.ts";
+import { canOpen, opening, type Option, shownOf } from "./choosing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { readHex, shownHex } from "./color.ts";
 import { MIXED, type Mixed, readName } from "./values.ts";
@@ -105,15 +105,12 @@ export function Choice({ label, value, options, loading, onChoose }: ChoiceProps
         ref={field}
         type="button"
         className="field"
+        tabIndex={0}
         aria-haspopup="listbox"
         aria-expanded={open}
         disabled={!canOpen(options)}
         onClick={() => setOpen(!open)}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-          event.preventDefault();
-          setOpen(true);
-        }}
+        onKeyDown={(event) => opening(event, () => setOpen(true))}
       >
         <span>{label}</span>
         <span className="chosen">{shownOf(options, value)}</span>

@@ -764,7 +764,7 @@ button {
   width: max-content;
   min-width: max(208px, var(--field));
   max-width: 256px;
-  max-height: min(332px, calc(100vh - 16px));
+  max-height: min(332px, var(--room));
   margin: 0;
   padding: 8px;
   overflow-y: auto;
@@ -802,9 +802,12 @@ button {
 }
 
 .choices .row[aria-disabled="true"] {
-  background: transparent;
   color: var(--ink-soft);
   cursor: default;
+}
+
+.choices .row[aria-disabled="true"]:not([aria-selected="true"]) {
+  background: transparent;
 }
 
 .long-field {

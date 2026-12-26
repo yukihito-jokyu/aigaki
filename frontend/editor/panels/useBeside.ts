@@ -1,11 +1,15 @@
 import { type RefObject, useLayoutEffect } from "react";
-import { placeBeside } from "./picker.ts";
+import { placeBeside, roomBeside } from "./picker.ts";
 
 export function useBeside(picker: RefObject<HTMLElement | null>, field: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const place = () => {
-      const { offsetWidth: width, offsetHeight: height, style } = picker.current!;
-      const { left, top } = placeBeside(field.current!.getBoundingClientRect(), { width, height }, { width: innerWidth, height: innerHeight });
+      const { style } = picker.current!;
+      const box = field.current!.getBoundingClientRect();
+      const screen = { width: innerWidth, height: innerHeight };
+      style.setProperty("--room", `${roomBeside(box, screen)}px`);
+      const { offsetWidth: width, offsetHeight: height } = picker.current!;
+      const { left, top } = placeBeside(box, { width, height }, screen);
       style.left = `${left}px`;
       style.top = `${top}px`;
     };
