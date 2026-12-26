@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
+import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
 import { type Arrangement, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
-import { arranged, draggedRects, dragTo, holdersAfter, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
+import { arranged, draggedRects, dragInView, dragTo, holdersAfter, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
 import { element, everyKind, file, rectangle } from "./sample.ts";
-import { boxesOf, elementAt, piecesOf } from "./selection.ts";
+import { boxesOf, elementAt, piecesOf, type Point } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const boxOf = (document: Contents, id: string) => boxesOf(pieces(document)).get(id)!;
@@ -101,6 +102,33 @@ test("中心が合ったら、大きさの代わりに、中央に揃ったと�
     [[], [vertical(0, 0, 9), horizontal(0, 0, 9)], [vertical(0, 0, 9), horizontal(0, 0, 9, true)]].map((guides) => labelOf(box, guides)),
     ["220 × 45.3", "220 × 45.3", "中央に揃いました"],
   );
+});
+
+test("ドラッグの途中で表示を動かすと、カーソルが止まっていても、ガイドと「中央に揃いました」を、見えている位置に合わせて出し、離れたら消す", () => {
+  const document = file({ screen: frame(0, 0, 400, 400, ["mover"]), mover: shape(60, 60, 100, 60) }, ["screen"]);
+  const view = { x: 0, y: 0, zoom: 2 };
+  const middle = center({ width: 1000, height: 600 });
+  const changes: [string, number, (cursor: Point) => View][] = [
+    ["ホイールで移動", 350, () => pan(view, 47, 0)],
+    ["⌘ とホイール", 400, (cursor) => zoomTo(view, view.zoom * wheelZoom(-20), cursor)],
+    ["⌘+", 350, () => zoomTo(view, nextZoom(view.zoom, "zoomIn"), middle)],
+    ["⌘-", 425, () => zoomTo(view, nextZoom(view.zoom, "zoomOut"), middle)],
+  ];
+  const pressed = pressAt("select", { x: 110, y: 90 }, pieces(document), [], false);
+  for (const [name, x, change] of changes) {
+    const cursor = { x, y: 360 };
+    const held = dragTo(pressed, toDocument(view, cursor), view.zoom);
+    const seen = (now: View) => {
+      const press = dragInView({ press: held, cursor }, now);
+      const { guides, ...by } = travel(press, document, ["mover"], now.zoom);
+      const box = boxOf(withRects(document, draggedRects(press, document, pieces(document), by)), "mover");
+      return { x: box.x, guides, label: labelOf(box, guides) };
+    };
+    const after = change(cursor);
+    if (name !== "⌘ とホイール") assert.deepEqual(seen(view).guides, [], `${name}の前`);
+    assert.deepEqual(seen(after), { x: 150, guides: [vertical(200, 0, 400, true)], label: "中央に揃いました" }, name);
+    assert.deepEqual(seen(pan(after, 12 * after.zoom, 0)).guides, [], `${name}の後に離れる`);
+  }
 });
 
 test("いちばん近い線に合わせる", () => {

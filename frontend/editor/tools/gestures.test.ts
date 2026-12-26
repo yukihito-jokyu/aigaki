@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
+import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
+import { drawnFrame } from "./frames.ts";
+import { areaOf, type Corner, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, holdersAfter, layered, newParents, type Press, pressAt, release, type Released, withRects } from "./gestures.ts";
 import { type Node, resolve } from "../../render/scene.ts";
 import { color, element, everyKind, file, rectangle } from "./sample.ts";
 import { contains, elementAt, outlinesOf, piecesOf, type Point } from "./selection.ts";
@@ -783,6 +785,63 @@ test("ドラッグの途中で対象がなくなったら、残った要素だ�
   assert.deepEqual(draggedRects(pressed, later, pieces(later)), { front: { x: 410, y: 100 } });
   const resizing: Press = { kind: "resize", id: "shape", corner: "se", moved: true, from: { x: 0, y: 0 }, to: { x: 9, y: 9 } };
   assert.deepEqual(draggedRects(resizing, later, pieces(later)), {});
+});
+
+const VIEW: View = { x: 300, y: 0, zoom: 2 };
+const CURSOR = { x: 600, y: 450 };
+const middle = center({ width: 1000, height: 600 });
+const VIEW_CHANGES: [string, View][] = [
+  ["ホイールで移動", pan(VIEW, 90, -50)],
+  ["⌘ とホイール", zoomTo(VIEW, VIEW.zoom * wheelZoom(-20), CURSOR)],
+  ["⌘+", zoomTo(VIEW, nextZoom(VIEW.zoom, "zoomIn"), middle)],
+  ["⌘-", zoomTo(VIEW, nextZoom(VIEW.zoom, "zoomOut"), middle)],
+  ["等倍", zoomTo(VIEW, 1, middle)],
+];
+
+test("ドラッグの途中で表示を動かすと、カーソルが止まっていても、見えている所がカーソルに合い、離すとそこに置かれる", () => {
+  const document = everyKind();
+  const shown = pieces(document);
+  const front = (now: Press) => boxOf(withRects(document, draggedRects(now, document, shown)), "front");
+  const kinds: [string, Press, (now: Press, zoom: number) => Point][] = [
+    ["動かす", press(document, [420, 120]), (now) => ({ x: front(now).x - 400, y: front(now).y - 100 })],
+    ["大きさを変える", press(document, [450, 150], { selected: ["front"], resizable: ["front"] }), (now) => ({ x: front(now).width - 50, y: front(now).height - 50 })],
+    ["囲む", press(document, [390, 90]), (now) => ({ x: areaOf(now).width, y: areaOf(now).height })],
+    ["置く", pressAt("frame", { x: 420, y: 120 }, shown, [], false), (now, zoom) => ({ x: drawnFrame(now, zoom)!.width, y: drawnFrame(now, zoom)!.height })],
+  ];
+  for (const [kind, pressed, pulled] of kinds) {
+    const held = dragTo(pressed, toDocument(VIEW, CURSOR), VIEW.zoom);
+    for (const [change, view] of VIEW_CHANGES) {
+      const seen = dragInView({ press: held, cursor: CURSOR }, view);
+      const under = { x: view.x + CURSOR.x / view.zoom, y: view.y + CURSOR.y / view.zoom };
+      const by = pulled(seen, view.zoom);
+      assert.ok(Math.abs(by.x - under.x + held.from.x) <= 0.5 && Math.abs(by.y - under.y + held.from.y) <= 0.5, `${kind}、${change}: ${JSON.stringify([by, under])}`);
+      assert.deepEqual(release(seen, view.zoom, document, shown), release(dragTo(held, under, view.zoom), view.zoom, document, shown), `${kind}、${change}`);
+    }
+  }
+});
+
+test("押しただけなら、表示を動かしても、押しただけのまま。カーソルが画面の上で 4 ポイント動いたら、動かし始める", () => {
+  const document = everyKind();
+  const shown = pieces(document);
+  const to = (held: Held, dx: number) => cursorTo(held, { x: CURSOR.x + dx, y: CURSOR.y });
+  const presses: [string, Press, Released][] = [
+    ["選ぶ", press(document, [420, 120]), { select: ["front"] }],
+    ["Shift で外す", press(document, [420, 120], { selected: ["shape", "front"], shift: true }), { select: ["shape"] }],
+    ["角", press(document, [450, 150], { selected: ["front"], resizable: ["front"] }), { resize: {} }],
+    ["何もない所", press(document, [390, 90], { selected: ["front"] }), { select: [] }],
+    ["フレームのツール", pressAt("frame", { x: 420, y: 120 }, shown, [], false), { place: undefined }],
+  ];
+  for (const [change, view] of VIEW_CHANGES) {
+    for (const [kind, pressed, expected] of presses) {
+      const held = { press: pressed, cursor: CURSOR };
+      const [still, near, begun] = [to(held, 0), to(held, 3), to(held, 4)];
+      for (const now of [held, still, near]) assert.deepEqual(release(dragInView(now, view), view.zoom, document, shown), expected, `${kind}、${change}`);
+      for (const [now, dx] of [[begun, 4], [to(near, 4), 4], [to(begun, 1), 1]] as const) {
+        const under = toDocument(view, { x: CURSOR.x + dx, y: CURSOR.y });
+        assert.deepEqual(dragInView(now, view), { ...pressed, to: under, moved: true }, `${kind}、${change}の後に ${dx} の所`);
+      }
+    }
+  }
 });
 
 test("仮の位置と大きさは、描く文書だけに当て、元の文書を変えない", () => {

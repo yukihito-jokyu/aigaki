@@ -10,8 +10,8 @@ import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
-import { outlinesOf, piecesOf } from "../tools/selection.ts";
+import { areaOf, type Corner, cursorTo, draggedRects, dragInView, handleAt, type Held, holdersAfter, layered, newParents, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { outlinesOf, piecesOf, type Point } from "../tools/selection.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
 import { followCursor, zoomToRun } from "./zooming.ts";
@@ -38,7 +38,8 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>();
-  const [press, setPress] = useState<Press>();
+  const [held, setHeld] = useState<Held>();
+  const press = useMemo(() => (held && view ? dragInView(held, view) : undefined), [held, view]);
   const [placing, setPlacing] = useState<Rect>();
   const [settling, setSettling] = useState(UNMOVED);
   const [{ hold, confirm }] = useState(() => edits.draft());
@@ -95,28 +96,28 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
     onPlace(frame).catch(() => setPlacing(undefined));
   };
 
-  const pointed = (event: PointerEvent, view: View) => {
+  const onCanvas = (event: PointerEvent): Point => {
     const { left, top } = host.current!.getBoundingClientRect();
-    return toDocument(view, { x: event.clientX - left, y: event.clientY - top });
+    return { x: event.clientX - left, y: event.clientY - top };
   };
+  const pointed = (event: PointerEvent, view: View) => toDocument(view, onCanvas(event));
   const start = (event: PointerEvent) => {
     if (!view || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
     host.current!.setPointerCapture(event.pointerId);
     const at = pointed(event, view);
     const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom));
-    setPress(next);
+    setHeld({ press: next, cursor: onCanvas(event) });
     if (next.kind === "move") onSelect(next.ids);
   };
   const move = (event: PointerEvent) => {
     if (!view) return;
-    const at = pointed(event, view);
-    if (press) setPress(dragTo(press, at, view.zoom));
-    else setHovered(handleAt(pieces, outlines, at, view.zoom)?.corner);
+    if (held) setHeld(cursorTo(held, onCanvas(event)));
+    else setHovered(handleAt(pieces, outlines, pointed(event, view), view.zoom)?.corner);
   };
   const finish = (event: PointerEvent) => {
-    if (!press || !view) return;
-    setPress(undefined);
-    const released = release(dragTo(press, pointed(event, view), view.zoom), view.zoom, settled, pieces);
+    if (!held || !view) return;
+    setHeld(undefined);
+    const released = release(dragInView(cursorTo(held, onCanvas(event)), view), view.zoom, settled, pieces);
     if ("select" in released) onSelect(released.select);
     else if ("move" in released) {
       const { ids, dx, dy } = released.move;
@@ -142,7 +143,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
       onPointerDown={start}
       onPointerMove={move}
       onPointerUp={finish}
-      onPointerCancel={() => setPress(undefined)}
+      onPointerCancel={() => setHeld(undefined)}
     >
       {failed && (
         <RefreshFailed message="キャンバスを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />
