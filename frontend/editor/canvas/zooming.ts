@@ -1,8 +1,8 @@
 export type Zoom = "zoomIn" | "zoomOut";
 export type Cursor = { clientX: number; clientY: number };
 
-export function zoomToRun(command: string, covered: boolean): Zoom | undefined {
-  return !covered && (command === "zoomIn" || command === "zoomOut") ? command : undefined;
+export function zoomToRun(command: string, covered: boolean): Zoom | "actualSize" | undefined {
+  return !covered && (command === "zoomIn" || command === "zoomOut" || command === "actualSize") ? command : undefined;
 }
 
 export function followCursor(page: EventTarget): () => Cursor | undefined {
