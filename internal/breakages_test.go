@@ -961,6 +961,7 @@ func syncFolder(path string) error {
 	{"許可は、同じ組の前の許可を置き換える", catalog, "DO UPDATE SET level = excluded.level", "DO NOTHING", "TestPermissionsSurviveARestart"},
 	{"ほかの接続元の許可は、解除しない", catalog, "WHERE source = ? AND file = ?", "WHERE source = ? AND file = ? OR source = 'Q6L2SF6YDW/com.anthropic.claude-code'", "TestRemovedPermissionLeavesTheOthers"},
 	{"ほかのファイルの許可は、解除しない", catalog, "WHERE source = ? AND file = ?", "WHERE source = ? AND file = ? OR source = '2DC432GLL2/codex'", "TestRemovedPermissionLeavesTheOthers"},
+	{"削除したファイルの許可を、戻したときのために残す", catalog, "\t\tfor _, b := range bodies {\n\t\t\t_, err := tx.Exec(", "\t\tfor _, b := range bodies {\n\t\t\tif state == workspace.Missing {\n\t\t\t\ttx.Exec(\"DELETE FROM permissions WHERE file = ?\", b.ID)\n\t\t\t}\n\t\t\t_, err := tx.Exec(", "TestDeletedFileReturnsFromTheTrash"},
 	{"索引にないファイルを許可できない", catalog, "\tfile   TEXT NOT NULL REFERENCES files,\n\tlevel", "\tfile   TEXT NOT NULL,\n\tlevel", "TestOnlyKnownFilesAndLevelsArePermitted"},
 	{"ない段階で許可できない", catalog, " CHECK (level IN ('denied', 'readOnly', 'editable'))", "", "TestOnlyKnownFilesAndLevelsArePermitted"},
 	{"前の版の索引に、許可の表を足す", catalog, "\t\tif version < catalogVersion {", "\t\tif version == 0 {", "TestPreviousIndexGainsPermissions"},
