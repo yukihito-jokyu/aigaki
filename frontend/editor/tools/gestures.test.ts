@@ -582,6 +582,20 @@ test("長方形の中の要素は、カーソルが長方形の外へ出ると�
   assert.deepEqual(changedParents(nestedSpill, [205, 50], [212, 55], ["badge", "speck"]), { badge: "near" }, "親と一緒に選んだ子の、はみ出した所をつかむ");
 });
 
+test("動かす前から長方形と離れている子は、少し動かしても外へ出ない。フレームの外へ出すか、別のフレームか長方形の上で離すと移る", () => {
+  const document = card({ sheet: element(0, 400, 100, 60, { frame: { mode: "" }, children: null }) }, { children: ["title", "apart"] });
+  document.elements!.apart = element(20, 200, 40, 20, rectangle());
+  document.elements!.panel!.children = ["tag", "stray"];
+  document.elements!.stray = element(20, -80, 40, 20, rectangle());
+  assert.deepEqual(changedParents(document, [30, 210], [36, 210], ["apart"]), {}, "ページの直下の長方形");
+  assert.deepEqual(changedParents(document, [440, 30], [446, 30], ["stray"]), {}, "フレームの中の長方形");
+  assert.deepEqual(changedParents(document, [440, 30], [440, 350], ["stray"]), { stray: "" }, "フレームの外へ");
+  assert.deepEqual(changedParents(document, [30, 210], [30, 410], ["apart"]), { apart: "sheet" }, "フレームの上へ");
+  assert.deepEqual(changedParents(document, [30, 210], [430, 120], ["apart"]), { apart: "panel" }, "別の長方形の上へ");
+  document.elements!.card!.width = 15;
+  assert.deepEqual(changedParents(document, [30, 30], [36, 30], ["title"]), {}, "長方形の幅を縮めて離れた子");
+});
+
 test("長方形を動かすと、中の要素も一緒に、同じだけ動く", () => {
   for (const selected of [["card"], ["card", "title"]]) {
     const released = drag(card(), [150, 50], [[170, 450]], { selected });

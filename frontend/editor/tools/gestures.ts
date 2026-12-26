@@ -138,11 +138,12 @@ function destinationsOf(press: Press, grabbed: Piece[], drawn: Map<string, Node[
     const own = drawn.get(id);
     const within = holder(id).within.filter((id) => parts.get(id)?.[0]!.holds);
     const shows = (into: string) => own?.some((node) => showsIn(holder(into).seen, shifted(node, dx, dy)));
-    const stays = within.map((parent) => {
+    const wasApart = (parent: string) => holder(parent).node.type !== "frame" && !own?.some((node) => showsIn(holder(parent).seen, node));
+    const kept = within.reduce<string | undefined>((outer, parent, index) => {
       const cursorLeft = isAt(holder(parent), from) && !isAt(holder(parent), to);
-      return !cursorLeft && (!own || shows(parent));
-    });
-    const kept = within[stays.lastIndexOf(true)];
+      const stays = !own || shows(parent) || (wasApart(parent) && outer === within[index - 1]);
+      return !cursorLeft && stays ? parent : outer;
+    }, undefined);
     const now = within.at(-1);
     const follows = id === grabbed[0]?.node.id || kept !== now || !now || isAt(holder(now), from);
     const into = (follows && entered.filter(shows).at(-1)) || kept;
