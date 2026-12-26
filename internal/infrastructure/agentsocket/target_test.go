@@ -233,6 +233,7 @@ func TestUnresolvedTargetsChangeNothing(t *testing.T) {
 	s.refuses(`{"path":["店","双子","一覧"]}`, "複数あります")
 	s.refuses(`{"path":["店","会員","画面"]}`, "複数あります")
 	s.refuses(`{"path":["店","双子","ない"]}`, "見つかりません")
+	s.refuses(`{"path":["店","会員","中","画面"]}`, "見つかりません")
 	s.refuses(`{"fileId":"NONE"}`, "見つかりません")
 }
 

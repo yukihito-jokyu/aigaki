@@ -13,7 +13,7 @@ import (
 	"aigaki/internal/usecase/workspace"
 )
 
-// フォルダの中にフォルダを作れたアプリの索引を、sqlite3 の .dump で写し、識別子だけを読める名前に変えた。
+// 表の形は、フォルダの中にフォルダを作れたアプリの索引を、sqlite3 の .dump で写したままである。
 const (
 	nestedIndex = `
 CREATE TABLE projects (
