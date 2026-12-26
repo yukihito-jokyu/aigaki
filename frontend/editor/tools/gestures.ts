@@ -77,19 +77,32 @@ function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: 
 const parentsIn = ({ elements }: Contents) =>
   new Map(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
 
-function leavingFrames({ from, to }: Press, pieces: Piece[], dx: number, dy: number) {
+function framesEntered({ from, to }: Press, ids: string[], document: Contents, pieces: Piece[]): string[] {
+  const carried = new Set(ids);
+  const under = pieces
+    .filter(({ node, seen, within }) => document.elements![node.id]!.frame && contains(seen, to) && ![...within, node.id].some((id) => carried.has(id)))
+    .map(({ node }) => node.id);
+  const holding = piecesAt(pieces, from).at(-1)?.within ?? [];
+  return under.slice(Math.max(-1, ...holding.map((id) => under.indexOf(id))) + 1);
+}
+
+function destinationsOf({ from, to }: Press, entered: string[], pieces: Piece[], dx: number, dy: number) {
   const parts = new Map<string, Piece[]>();
   for (const piece of pieces) parts.set(piece.node.id, [...(parts.get(piece.node.id) ?? []), piece]);
   return (id: string): string | undefined => {
     const own = parts.get(id)!;
     const { within } = own[0]!;
+    const shows = (frame: string) => own.some(({ node }) => showsIn(parts.get(frame)![0]!.seen, { ...node, x: node.x + dx, y: node.y + dy }));
     const stays = within.map((frame) => {
       const { seen } = parts.get(frame)![0]!;
       const cursorLeft = contains(seen, from) && !contains(seen, to);
-      return !cursorLeft && own.some(({ node }) => showsIn(seen, { ...node, x: node.x + dx, y: node.y + dy }));
+      return !cursorLeft && shows(frame);
     });
-    const kept = stays.lastIndexOf(true);
-    return kept === within.length - 1 ? undefined : (within[kept] ?? "");
+    const kept = within[stays.lastIndexOf(true)];
+    const now = within.at(-1);
+    const follows = kept !== now || !now || contains(parts.get(now)![0]!.seen, from);
+    const into = (follows && entered.filter(shows).at(-1)) || kept;
+    return into === now ? undefined : (into ?? "");
   };
 }
 
@@ -98,17 +111,22 @@ export function draggedRects(press: Press, document: Contents, pieces: Piece[]):
   const { dx, dy } = distanceOf(press);
   const element = (id: string) => document.elements![id]!;
   if (press.kind === "move") {
-    const destination = leavingFrames(press, pieces, dx, dy);
+    const destination = destinationsOf(press, framesEntered(press, press.ids, document, pieces), pieces, dx, dy);
     const parents = parentsIn(document);
+    const originOf = (id: string | undefined) => {
+      const at = { x: 0, y: 0 };
+      for (let next = id; next; next = parents.get(next)) {
+        at.x += element(next).x;
+        at.y += element(next).y;
+      }
+      return at;
+    };
     const carried = outermost(pieces, press.ids).map((id) => {
       const into = destination(id);
       const at = { x: element(id).x + dx, y: element(id).y + dy };
       if (into === undefined) return [id, at];
-      for (let parent = parents.get(id); parent && parent !== into; parent = parents.get(parent)) {
-        at.x += element(parent).x;
-        at.y += element(parent).y;
-      }
-      return [id, { ...at, into }];
+      const [was, now] = [originOf(parents.get(id)), originOf(into)];
+      return [id, { x: at.x + was.x - now.x, y: at.y + was.y - now.y, into }];
     });
     return Object.fromEntries(carried);
   }
