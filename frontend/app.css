@@ -426,17 +426,27 @@ button {
   gap: 12px;
 }
 
-.modal .last-saved {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
+.times {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0 0;
   padding: 16px 20px;
   border-radius: 24px;
   background: var(--bg-soft);
 }
 
-.last-saved span {
+.times div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.times dt {
   color: var(--ink-soft);
+}
+
+.times dd {
+  margin: 0;
 }
 
 .quit {
@@ -540,6 +550,10 @@ button {
 .modal p {
   margin: 20px 0 0;
   text-wrap: pretty;
+}
+
+.modal .soft {
+  color: var(--ink-soft);
 }
 
 .modal input {

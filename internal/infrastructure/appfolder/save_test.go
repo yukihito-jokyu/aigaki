@@ -30,6 +30,11 @@ type writing struct {
 	*appfolder.Folder
 	before     func(session.Snapshot) error
 	mu         sync.Mutex
+	copies     sync.RWMutex
+	stopped    bool
+	copying    func(session.Snapshot) error
+	removing   error
+	copied     []int
 	active     int
 	overlapped bool
 	written    map[document.FileID][]int
@@ -54,6 +59,47 @@ func (w *writing) Save(version session.Snapshot, images workspace.Images) (works
 		}
 	}
 	return w.Folder.Save(version, images)
+}
+
+func (w *writing) SaveCopy(name workspace.CopyName, version session.Snapshot, at time.Time) error {
+	w.copies.RLock()
+	defer w.copies.RUnlock()
+	if w.stopped {
+		return errStopped
+	}
+	w.mu.Lock()
+	copying := w.copying
+	w.copied = append(w.copied, version.Revision)
+	w.mu.Unlock()
+	if copying != nil {
+		if err := copying(version); err != nil {
+			return err
+		}
+	}
+	return w.Folder.SaveCopy(name, version, at)
+}
+
+func (w *writing) RemoveCopy(name workspace.CopyName) error {
+	w.copies.RLock()
+	defer w.copies.RUnlock()
+	w.mu.Lock()
+	removing := w.removing
+	w.mu.Unlock()
+	if w.stopped {
+		removing = errStopped
+	}
+	if removing != nil {
+		return removing
+	}
+	return w.Folder.RemoveCopy(name)
+}
+
+var errStopped = errors.New("アプリを止めた")
+
+func (w *writing) stop() {
+	w.copies.Lock()
+	defer w.copies.Unlock()
+	w.stopped = true
 }
 
 func (w *writing) intercept(before func(session.Snapshot) error) {
@@ -92,7 +138,11 @@ func startSaving(t *testing.T, path string) autosaved {
 	})
 	w = must[*workspace.Workspace](t)(workspace.Open(a.writing, files))
 	a.app = app{w, files, storage, path}
-	t.Cleanup(func() { storage.Close() })
+	t.Cleanup(func() {
+		a.writing.stop()
+		w.List()
+		storage.Close()
+	})
 	return a
 }
 
@@ -121,8 +171,10 @@ func (a autosaved) until(t *testing.T, id document.FileID, what string, reached 
 	}
 }
 
-func saved(s session.Save) bool  { return s.State == session.Idle && s.Saved == s.Revision }
-func failed(s session.Save) bool { return s.State == session.Failed }
+func saved(s session.Save) bool { return s.State == session.Idle && s.Saved == s.Revision }
+func failed(s session.Save) bool {
+	return s.State == session.Failed && (s.Copied == s.Revision || s.CopyFailure != nil)
+}
 
 func (a app) edit(t testing.TB, id document.FileID, name string) session.Snapshot {
 	t.Helper()
