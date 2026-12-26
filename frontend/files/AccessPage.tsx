@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { granted, levelLabel, type Permission, type Permissions } from "../sync/access.ts";
+import { firstPress, granted, levelLabel, type Permission, type Permissions } from "../sync/access.ts";
 import { revokeAccess, setAccess } from "../sync/documents.ts";
 import type { Latest } from "../sync/follow.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
@@ -87,7 +87,7 @@ function PermissionRow({ permission, onChange, onRevoke }: PermissionRowProps) {
       </td>
       <td>
         {level in granted && (
-          <button type="button" className="button revoke" aria-label={`${product}の「${file.name}」を解除`} onClick={onRevoke}>
+          <button type="button" className="button revoke" aria-label={`${product}の「${file.name}」を解除`} onClick={(press) => firstPress(press) && onRevoke()}>
             解除
           </button>
         )}

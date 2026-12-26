@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileAccess, levelLabel, type Permission, placeNames, whenAnswerable } from "./access.ts";
+import { fileAccess, firstPress, levelLabel, type Permission, placeNames, whenAnswerable } from "./access.ts";
 
 const permission = (source: string, fileId: string, level: string): Permission => ({
   source,
@@ -32,6 +32,10 @@ test("確認が出てから 0.5 秒は、答えを受け付けない", (t) => {
   whenAnswerable(() => ready++)();
   t.mock.timers.tick(500);
   assert.equal(ready, 1);
+});
+
+test("「解除」は、続けて押した 2 回目から受け付けない", () => {
+  assert.deepEqual([0, 1, 2, 3].map((detail) => firstPress({ detail })), [true, true, false, false]);
 });
 
 test("できることは、3 つの言葉のどれかで出す", () => {

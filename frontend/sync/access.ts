@@ -14,6 +14,8 @@ export const levelLabel = ({ level }: Permission): string => granted[level] ?? "
 
 export const placeNames = ({ place }: Permission): string[] => place ?? ["置き場所のわからないファイルです。"];
 
+export const firstPress = ({ detail }: { detail: number }): boolean => detail < 2;
+
 export function whenAnswerable(ready: () => void): () => void {
   const timer = setTimeout(ready, 500);
   return () => clearTimeout(timer);
