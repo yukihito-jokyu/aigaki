@@ -221,6 +221,7 @@ var breakages = []breakage{
 	{"別名で保存したら、ほかのファイルを保存できなくても、編集画面に移る", switching, "await closeOthers(copy).catch(ignore);\n        show(copy);", "await closeOthers(copy).then(() => show(copy), ignore);", "別名で保存したら、ほかのファイルを保存できなくても、新しいファイルの編集画面に移る"},
 	{"編集画面を離れる前に、確定を待つ", switching, "      await confirm();\n", "      confirm().catch(ignore);\n", "編集画面を離れる前に確定を待ち、断られたら離れない。離れた後は、前の編集画面を待たない"},
 	{"ファイル一覧へ戻る前に、確定を待つ", "frontend/App.tsx", "void leaveFor({ name: \"files\" }).catch(ignore)", "setScreen({ name: \"files\" })", "画面を替える操作は、どれも確定を待つ"},
+	{"AI接続の画面を開く前に、確定を待つ", "frontend/App.tsx", "void leaveFor({ name: \"access\" }).then(() => setAllowed(undefined), ignore)", "setScreen({ name: \"access\" })", "画面を替える操作は、どれも確定を待つ"},
 	{"ほかのファイルを開く前に、確定を待つ", "frontend/App.tsx", "leaveFor({ name: \"editor\", fileId })", "(async () => setScreen({ name: \"editor\", fileId }))()", "画面を替える操作は、どれも確定を待つ"},
 	{"離れた後は、前の編集画面の確定を待たない", switching, "      return () => {\n        confirm = nothingHeld;\n      };\n", "      return () => {};\n", "編集画面を離れる前に確定を待ち、断られたら離れない。離れた後は、前の編集画面を待たない"},
 	{"「編集に戻る」は、画面が替わるまで、現在のファイルを替えない", switching, "  await edit(id);\n  await show(id);\n", "  await show(id);\n  await edit(id);\n", "「編集に戻る」は、終了をすぐに取りやめ、画面が替わってから現在のファイルを替える。断られたら替えない"},
