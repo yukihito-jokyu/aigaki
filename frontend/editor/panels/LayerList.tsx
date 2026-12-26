@@ -4,7 +4,7 @@ import type { Element } from "../../render/document.ts";
 import { toggled } from "../tools/selection.ts";
 import { Ghost } from "./Ghost.tsx";
 import { type Box, grab } from "./grab.ts";
-import { ancestorsOf, dragOn, type Drop, dropAt, endsDrag, type Fix, heightIn, heldRow, type Layer, type Layers, lineIn, opening, picked, pulled, type RowPress, rowsOf } from "./layers.ts";
+import { ancestorsOf, clickedRow, dragOn, type Drop, dropAt, endsDrag, type Fix, heightIn, heldRow, type Layer, type Layers, lineIn, menuRow, opening, picked, pulled, type RowPress, rowsOf } from "./layers.ts";
 import { scrollStep } from "./scroll.ts";
 
 const INDENT = 18;
@@ -68,6 +68,7 @@ type LayerListProps = {
 export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace, onFix }: LayerListProps) {
   const list = useRef<HTMLDivElement>(null);
   const dragged = useRef(false);
+  const pressedOn = useRef<HTMLElement>(undefined);
   const cursor = useRef(0);
   const carry = useRef<ReturnType<typeof grab>>(undefined);
   const [ghost, setGhost] = useState<Box>();
@@ -112,13 +113,20 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
     };
   }, [moving]);
 
-  const layerAt = ({ target }: MouseEvent) => layers.get((target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id ?? "");
+  const idOf = (target: HTMLElement | null | undefined) => target?.closest<HTMLElement>("[data-id]")?.dataset.id;
+  const takePressedOn = () => {
+    const target = pressedOn.current;
+    pressedOn.current = undefined;
+    return target;
+  };
   const heightOf = (y: number) => heightIn(list.current!.getBoundingClientRect(), list.current!.scrollTop, y);
 
   const start = (event: PointerEvent) => {
     dragged.current = false;
-    const layer = layerAt(event);
-    if (event.button !== 0 || event.ctrlKey || !layer || layer.fixed || !(event.target as HTMLElement).closest(".row")) return;
+    const target = event.target as HTMLElement;
+    pressedOn.current = target;
+    const layer = layers.get(idOf(target) ?? "");
+    if (event.button !== 0 || event.ctrlKey || !layer || layer.fixed || !target.closest(".row")) return;
     cursor.current = event.clientY;
     const ids = picked(layers, selected, layer.id, event.shiftKey);
     const { left, top, width } = list.current!.children[rows.indexOf(layer)]!.getBoundingClientRect();
@@ -144,17 +152,17 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
     if (to) onPlace(press.ids, to);
   };
   const click = (event: MouseEvent) => {
-    const layer = layerAt(event);
     const button = (event.target as HTMLElement).closest("button");
-    if (endsDrag(dragged.current, event) || !layer || !button) return;
+    const layer = layers.get(clickedRow({ pressed: idOf(takePressedOn()?.closest<HTMLElement>(".row")), under: idOf(button) }) ?? "");
+    if (endsDrag(dragged.current, event) || !layer) return;
     const { id, fixed, fix } = layer;
-    if (button.dataset.toggle !== undefined) {
+    if (button?.dataset.toggle !== undefined) {
       setOpened((now) => {
         const next = new Set(now);
         if (!next.delete(id)) next.add(id);
         return next;
       });
-    } else if (button.dataset.fix) {
+    } else if (button?.dataset.fix) {
       if (fix) onFix(id, fix);
     } else if (!fixed) onSelect(event.shiftKey ? toggled(selected, id) : [id]);
   };
@@ -175,7 +183,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
         onClick={click}
         onContextMenu={(event) => {
           event.preventDefault();
-          const layer = layerAt(event);
+          const layer = layers.get(menuRow({ pressed: idOf(takePressedOn()), under: idOf(event.target as HTMLElement) }) ?? "");
           if (layer && !press) onMenu(layer.fixed ? [layer.id] : picked(layers, selected, layer.id, false), event.clientX, event.clientY);
         }}
       >
