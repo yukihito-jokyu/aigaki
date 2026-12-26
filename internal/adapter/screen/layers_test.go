@@ -187,7 +187,7 @@ func TestRefusedLayerEditsChangeNothing(t *testing.T) {
 		refusal{"ロック中の親の中へ移す", ids{"detail"}, to("linked", screen.Place{Page: "page", Parent: at("detail")}), document.ErrLocked},
 		refusal{"自分の中へ移す", nil, to("screen", screen.Place{Page: "page", Parent: at("screen")}), document.ErrStructure},
 		refusal{"子孫の中へ移す", nil, to("screen", screen.Place{Page: "page", Parent: at("group")}), document.ErrStructure},
-		refusal{"子を持てない要素の中へ移す", nil, to("linked", screen.Place{Page: "page", Parent: at("front")}), document.ErrType},
+		refusal{"子を持てない要素の中へ移す", nil, to("linked", screen.Place{Page: "page", Parent: at("photo")}), document.ErrType},
 		refusal{"もうない親の中へ移す", nil, to("linked", screen.Place{Page: "page", Parent: at("none")}), document.ErrNotFound},
 		refusal{"もうない要素の前へ移す", nil, to("linked", screen.Place{Page: "page", Before: at("none")}), document.ErrStructure},
 		refusal{"配置した部品を原本の中へ移す", nil, to("button", screen.Place{Page: "page", Parent: at("original")}), document.ErrStructure},

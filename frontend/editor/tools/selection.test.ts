@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Contents } from "../../render/document.ts";
+import type { Contents, Element } from "../../render/document.ts";
 import { color, element, everyKind, file, rectangle } from "./sample.ts";
 import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf } from "./selection.ts";
 
@@ -40,6 +40,22 @@ test("非表示の要素と、自分か祖先がロック中の要素は選べ�
 test("親のフレームに切り取られた部分は選べない", () => {
   const document = everyKind();
   assert.deepEqual([at(document, 299, 260), at(document, 301, 260), at(document, 260, 320)], ["photo", undefined, undefined]);
+});
+
+test("長方形の中の要素は、はみ出した所でも選べる。長方形がロック中か非表示なら選べない", () => {
+  const holding = (state: Partial<Element> = {}) =>
+    file(
+      {
+        back: element(0, 0, 300, 100, { image: {} }),
+        card: element(0, 0, 100, 100, { ...rectangle(), children: ["spilled"], ...state }),
+        spilled: element(80, 10, 60, 20, rectangle()),
+      },
+      ["back", "card"],
+    );
+  assert.deepEqual([at(holding(), 90, 20), at(holding(), 130, 20), at(holding(), 130, 50)], ["spilled", "spilled", "back"]);
+  assert.deepEqual(inside(holding(), 0, 0, 150, 100), ["card"], "長方形が入ったら、中の要素は選ばない");
+  assert.deepEqual(inside(holding(), 70, 0, 80, 100), ["spilled"]);
+  for (const state of [{ hidden: true }, { locked: true }]) assert.deepEqual([at(holding(state), 90, 20), at(holding(state), 130, 20)], ["back", "back"], JSON.stringify(state));
 });
 
 test("角丸の外側は選べない。塗りのない要素は、輪郭の内側で選べる", () => {
@@ -130,6 +146,10 @@ test("選んだグループの枠は、中の見えている要素を囲む。�
     { id: "inner", x: 110, y: 20, width: 30, height: 40, handles: false },
     { id: "empty", x: 7, y: 8, width: 0, height: 0, handles: false },
   ]);
+
+  const card = { ...rectangle(), children: ["spilling"] };
+  const shapes = file({ group: element(10, 10, 0, 0, { group: {}, children: ["card"] }), card: element(0, 0, 50, 50, card), spilling: element(40, 40, 30, 30, rectangle()) }, ["group"]);
+  assert.deepEqual(outlines(shapes, "group"), [{ id: "group", x: 10, y: 10, width: 70, height: 70, handles: false }], "長方形からはみ出した要素");
 });
 
 test("グループは、押しても囲んでも選ばず、中の要素を選ぶ", () => {
