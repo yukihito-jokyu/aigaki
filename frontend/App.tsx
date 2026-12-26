@@ -5,7 +5,7 @@ import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
-import { leaving, switching } from "./files/switching.ts";
+import { leaving, returnTo, switching } from "./files/switching.ts";
 import { followConversion, undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
@@ -34,6 +34,7 @@ export function App() {
   const covered = !!(copying || naming || failure || unsaved[0]);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
+  const showFiles = () => void leaveFor({ name: "files" }).catch(ignore);
   const edit = (fileId: string) => leaveFor({ name: "editor", fileId });
   const [{ open, create, saveAs, recover }] = useState(() => switching(documents, (fileId) => edit(fileId).catch(ignore)));
   const answered = ({ alert }: Pick<Save, "alert">) => {
@@ -67,7 +68,7 @@ export function App() {
           }
           onCreate={create}
           onSaveAs={(document) => setCopying({ document, alert: 0 })}
-          onDeleted={() => setScreen({ name: "files" })}
+          onDeleted={showFiles}
         />
       ) : (
         <EditorScreen
@@ -78,7 +79,7 @@ export function App() {
           onRename={(name) => setNaming(renaming(name, (name) => documents.renameFile(screen.fileId, name)))}
           onFailure={() => setChosen(screen.fileId)}
           whenLeaving={whenLeaving}
-          onBack={() => leaveFor({ name: "files" }).catch(ignore)}
+          onBack={showFiles}
         />
       )}
       {copying ? (
@@ -105,9 +106,8 @@ export function App() {
             }}
             onSaveAs={() => setCopying(failure)}
             onReturn={() => {
-              documents.keepEditing(failure.document.id).catch(ignore);
-              if (editing?.document.id === failure.document.id) answered(failure);
-              else edit(failure.document.id).then(() => answered(failure), ignore);
+              const stay = editing?.document.id === failure.document.id;
+              returnTo(failure.document.id, documents, stay ? async () => {} : edit).then(() => answered(failure), ignore);
             }}
             onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
           />

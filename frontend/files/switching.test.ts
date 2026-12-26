@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
-import { leaving, switching } from "./switching.ts";
+import { leaving, returnTo, switching } from "./switching.ts";
 
 const setUp = (failing: "closeOthers" | "openFile" | "recover" | "" = "", cause = "unknown") => {
   const calls: string[] = [];
@@ -69,6 +71,34 @@ test("編集画面を離れる前に確定を待ち、断られたら離れな�
   void leaveFor("次の編集");
   await new Promise(setImmediate);
   assert.deepEqual(shown, ["編集", "一覧", "次の編集"]);
+});
+
+test("「編集に戻る」は、終了をすぐに取りやめ、画面が替わってから現在のファイルを替える。断られたら替えない", async () => {
+  const back = async (edit: () => Promise<void>) => {
+    const calls: string[] = [];
+    const call = (name: string) => async (...ids: string[]) => void calls.push([name, ...ids].join(" "));
+    const returned = returnTo("a", { keepEditing: call("keepEditing"), show: call("show") }, async (id) => {
+      calls.push(`確定を待つ ${id}`);
+      await edit();
+      calls.push("画面が替わる");
+    });
+    return { calls, returned };
+  };
+  const accepted = await back(() => new Promise((done) => setImmediate(done)));
+  await accepted.returned;
+  assert.deepEqual(accepted.calls, ["keepEditing", "確定を待つ a", "画面が替わる", "show a"]);
+
+  const refused = await back(() => Promise.reject(new Error("ロック中")));
+  await assert.rejects(refused.returned);
+  assert.deepEqual(refused.calls, ["keepEditing", "確定を待つ a"]);
+});
+
+test("画面を替える操作は、どれも確定を待つ", () => {
+  const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
+  assert.deepEqual(app.match(/.*setScreen.*/g)?.map((line) => line.trim()), [
+    'const [screen, setScreen] = useState<Screen>({ name: "files" });',
+    "const [{ whenLeaving, leaveFor }] = useState(() => leaving(setScreen));",
+  ]);
 });
 
 test("復元したら、新しいファイルの編集画面に移る", async () => {

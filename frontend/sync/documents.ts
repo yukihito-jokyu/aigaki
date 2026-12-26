@@ -32,6 +32,7 @@ export const {
   Save: save,
   SaveAs: saveAs,
   KeepEditing: keepEditing,
+  Show: show,
   SetDraft: setDraft,
   Undo: undo,
   Redo: redo,

@@ -28,6 +28,14 @@ export function leaving<Screen>(show: (screen: Screen) => void) {
   };
 }
 
+type Returning = { keepEditing: () => Promise<unknown>; show: (id: string) => Promise<unknown> };
+
+export async function returnTo(id: string, { keepEditing, show }: Returning, edit: (id: string) => Promise<void>) {
+  keepEditing().catch(ignore);
+  await edit(id);
+  await show(id);
+}
+
 export function switching({ openFile, closeOthers, createFile, saveAs, recover }: Files, show: (id: string) => void) {
   let running: Promise<void> | undefined;
   const start = (run: () => Promise<void>) => {
