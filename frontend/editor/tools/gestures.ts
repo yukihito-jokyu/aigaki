@@ -1,5 +1,6 @@
 import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
+import { toDocument, type View } from "../canvas/view.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { boxesOf, elementAt, enclosed, holdersAt, isAt, isCovered, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, showsIn, targetsOf } from "./selection.ts";
@@ -64,6 +65,8 @@ export function dragTo(press: Press, to: Point, zoom: number): Press {
   const distance = Math.max(Math.abs(to.x - press.from.x), Math.abs(to.y - press.from.y));
   return { ...press, to, moved: press.moved || distance * zoom >= SMALLEST_DRAG };
 }
+
+export const dragInView = (press: Press, cursor: Point, view: View): Press => dragTo(press, toDocument(view, cursor), view.zoom);
 
 const distanceOf = ({ from, to }: Press): Distance => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
 
