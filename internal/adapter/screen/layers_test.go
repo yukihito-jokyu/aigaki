@@ -36,32 +36,39 @@ func TestPlacingFindsThePositionInTheCurrentDocument(t *testing.T) {
 		name   string
 		moved  ids
 		to     screen.Place
+		by     map[document.ElementID]screen.Shift
 		change func(elementRows, pageRows)
 	}{
-		{"同じ親の手前の端へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("screen")}, func(rows elementRows, _ pageRows) {
+		{"同じ親の手前の端へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("screen")}, nil, func(rows elementRows, _ pageRows) {
 			children(rows, "screen", "group", "nested", "linked")
 		}},
-		{"同じ親の別の要素の前へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("screen"), Before: at("nested")}, func(rows elementRows, _ pageRows) {
+		{"同じ親の別の要素の前へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("screen"), Before: at("nested")}, nil, func(rows elementRows, _ pageRows) {
 			children(rows, "screen", "group", "linked", "nested")
 		}},
-		{"別のフレームへ", ids{"linked"}, screen.Place{Page: "page", Parent: at("detail"), Before: at("button")}, func(rows elementRows, _ pageRows) {
+		{"別のフレームへ", ids{"linked"}, screen.Place{Page: "page", Parent: at("detail"), Before: at("button")}, nil, func(rows elementRows, _ pageRows) {
 			children(rows, "screen", "group", "nested")
 			children(rows, "detail", "linked", "button")
 			place(rows, "linked", -92, 209)
 		}},
-		{"長方形へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("front")}, func(rows elementRows, _ pageRows) {
+		{"別のフレームへ、位置を寄せて", ids{"linked", "front"}, screen.Place{Page: "page", Parent: at("detail")}, map[document.ElementID]screen.Shift{"linked": {X: 100, Y: -200}, "none": {X: 1, Y: 1}}, func(rows elementRows, pages pageRows) {
+			children(rows, "screen", "group", "nested")
+			children(rows, "detail", "button", "linked", "front")
+			pages["page"] = document.Page{Children: ids{"screen", "detail"}}
+			place(rows, "linked", 8, 9)
+		}},
+		{"長方形へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("front")}, nil, func(rows elementRows, _ pageRows) {
 			children(rows, "screen", "group", "nested")
 			children(rows, "front", "linked")
 			place(rows, "linked", -92.5, 208.75)
 		}},
-		{"選んだ順でなく、いまの並びのまま、ページへ", ids{"nested", "text", "group"}, screen.Place{Page: "page", Before: at("detail")}, func(rows elementRows, pages pageRows) {
+		{"選んだ順でなく、いまの並びのまま、ページへ", ids{"nested", "text", "group"}, screen.Place{Page: "page", Before: at("detail")}, nil, func(rows elementRows, pages pageRows) {
 			children(rows, "screen", "linked")
 			pages["page"] = document.Page{Children: ids{"screen", "group", "nested", "detail", "front"}}
 			place(rows, "group", -90, 220)
 			place(rows, "nested", -70, 240)
 		}},
 	} {
-		checkEdit(t, c.name, func(d *screen.Documents) (int, error) { return d.PlaceElements("file", 0, c.moved, c.to) }, c.change)
+		checkEdit(t, c.name, func(d *screen.Documents) (int, error) { return d.PlaceElements("file", 0, c.moved, c.to, c.by) }, c.change)
 	}
 }
 
@@ -135,7 +142,7 @@ type layerEdit struct {
 
 var layerEdits = []layerEdit{
 	{"移す", func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error) {
-		return d.PlaceElements(file, revision, ids{id}, screen.Place{Page: "other"})
+		return d.PlaceElements(file, revision, ids{id}, screen.Place{Page: "other"}, nil)
 	}},
 	{"順番を変える", func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error) {
 		return d.StepElements(file, revision, ids{id}, true)
@@ -186,7 +193,9 @@ func TestRefusedLayerEditsChangeNothing(t *testing.T) {
 		)
 	}
 	to := func(moved document.ElementID, place screen.Place) func(*screen.Documents) (int, error) {
-		return func(d *screen.Documents) (int, error) { return d.PlaceElements("file", 1, ids{"far", moved}, place) }
+		return func(d *screen.Documents) (int, error) {
+			return d.PlaceElements("file", 1, ids{"far", moved}, place, nil)
+		}
 	}
 	cases = append(cases,
 		refusal{"ロック中の親の中へ移す", ids{"detail"}, to("linked", screen.Place{Page: "page", Parent: at("detail")}), document.ErrLocked},
@@ -239,7 +248,7 @@ func BenchmarkLayerEditsOfEveryElement(b *testing.B) {
 		"group": func(d *screen.Documents) (int, error) { return d.GroupElements("file", 0, all, "new", "") },
 		"step":  func(d *screen.Documents) (int, error) { return d.StepElements("file", 0, all, false) },
 		"place": func(d *screen.Documents) (int, error) {
-			return d.PlaceElements("file", 0, all, screen.Place{Page: "page", Parent: at("screen")})
+			return d.PlaceElements("file", 0, all, screen.Place{Page: "page", Parent: at("screen")}, nil)
 		},
 		"hide": func(d *screen.Documents) (int, error) { return d.HideElements("file", 0, all, true) },
 		"lock": func(d *screen.Documents) (int, error) { return d.LockElements("file", 0, all, true) },

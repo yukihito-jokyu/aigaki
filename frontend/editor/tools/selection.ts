@@ -11,7 +11,7 @@ export type Outline = Rect & { id: string; handles: boolean };
 
 export type Chosen = Element & { id: string; fill?: Color; screen: boolean; offset?: Point };
 
-function overlap(a: Rect, b: Rect): Rect {
+export function overlap(a: Rect, b: Rect): Rect {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
   return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };

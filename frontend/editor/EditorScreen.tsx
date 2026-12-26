@@ -31,7 +31,7 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
-import { type Action, actionsOf, type Drop, editable, layersOf, ungrouped } from "./panels/layers.ts";
+import { type Action, actionsOf, type Drop, editable, layersOf, shiftsInto, ungrouped } from "./panels/layers.ts";
 import type { ElementChange } from "./panels/values.ts";
 import { fallbacks, nextName, numbered, type Tool, toolOf } from "./tools/frames.ts";
 import { chosenOf, menuTargets, piecesOf, targetsOf } from "./tools/selection.ts";
@@ -123,7 +123,9 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
     change((revision) => ungroupElements(fileId, revision, ids), NOT_UNGROUPED).catch(() => setSelected(selectionBefore(inside, selected)));
   };
   const placeLayers = (ids: string[], { parent, before }: Drop) => {
-    change((revision) => placeElements(fileId, revision, editable(layers, ids), { page: page!.id, parent, before })).catch(ignore);
+    const moving = editable(layers, ids);
+    const by = shiftsInto(layers, pieces, moving, parent);
+    change((revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by)).catch(ignore);
   };
   const act = (action: Action, ids: string[]) => {
     const send = (edit: (revision: number) => Promise<number>) => void change(edit).catch(ignore);

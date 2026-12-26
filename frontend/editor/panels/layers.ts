@@ -1,6 +1,7 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
+import { around, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
-import { holds } from "../tools/selection.ts";
+import { drawnIn, holds, outermost, overlap, type Piece, type Point, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -97,6 +98,46 @@ export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string
   if (parents.some((above) => moved.has(above) || layers.get(above)!.element.locked)) return undefined;
   const before = enters ? undefined : staying(below ? id : front);
   return { parent: parents.at(-1), before, row: below && !inside ? row + 1 : row, depth: parents.length, inside };
+}
+
+const framesIn = (layers: Layers, path: string[]): string[] => path.filter((id) => layers.get(id)!.element.frame);
+
+function windowOf(layers: Layers, path: string[]): Rect | undefined {
+  const at = { x: 0, y: 0 };
+  let window: Rect | undefined;
+  for (const id of path) {
+    const { frame, x, y, width, height } = layers.get(id)!.element;
+    at.x += x;
+    at.y += y;
+    if (!frame) continue;
+    const box = { ...at, width, height };
+    const seen = window ? overlap(window, box) : box;
+    window = seen.width > 0 && seen.height > 0 ? seen : box;
+  }
+  return window;
+}
+
+function pull(start: number, length: number, from: number, size: number): number {
+  const [least, most] = [from - start, from + size - start - length].sort((a, b) => a - b) as [number, number];
+  return least > 0 ? Math.ceil(least) : most < 0 ? Math.floor(most) : 0;
+}
+
+function pulledInto(window: Rect, nodes: Node[], by: Point): Point {
+  const { x, y, width, height } = around(nodes)!;
+  return { x: by.x + pull(x + by.x, width, window.x, window.width), y: by.y + pull(y + by.y, height, window.y, window.height) };
+}
+
+export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], parent: string | undefined): { [id: string]: Point } {
+  const path = parent === undefined ? [] : [...layers.get(parent)!.within, parent];
+  const window = windowOf(layers, path);
+  if (!window) return {};
+  const drawn = drawnIn(pieces);
+  const frame = framesIn(layers, path).at(-1);
+  const entering = outermost(pieces, ids).filter((id) => drawn.has(id) && framesIn(layers, layers.get(id)!.within).at(-1) !== frame);
+  const shows = (id: string, by: Point) => drawn.get(id)!.some((node) => showsIn({ ...window, x: window.x - by.x, y: window.y - by.y }, node));
+  const still = { x: 0, y: 0 };
+  const together = entering.every((id) => shows(id, still)) ? still : pulledInto(window, entering.flatMap((id) => drawn.get(id)!), still);
+  return Object.fromEntries(entering.map((id) => [id, shows(id, together) ? together : pulledInto(window, drawn.get(id)!, together)]));
 }
 
 export type Action = "rename" | "duplicate" | "group" | "ungroup" | "forward" | "backward" | "hide" | "lock" | "delete" | Fix;

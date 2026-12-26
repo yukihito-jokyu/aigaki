@@ -12,7 +12,12 @@ type Place struct {
 	Before *document.ElementID `json:"before,omitempty"`
 }
 
-func (d *Documents) PlaceElements(id document.FileID, revision int, elements []document.ElementID, to Place) (int, error) {
+type Shift struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+func (d *Documents) PlaceElements(id document.FileID, revision int, elements []document.ElementID, to Place, by map[document.ElementID]Shift) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
 		moving := outermost(now, elements)
 		parent, children := document.InPage(to.Page), now.Pages[to.Page].Children
@@ -24,7 +29,14 @@ func (d *Documents) PlaceElements(id document.FileID, revision int, elements []d
 		if to.Before != nil {
 			index = slices.Index(staying, *to.Before)
 		}
-		return []document.Operation{document.MoveElements{IDs: moving, Parent: parent, Index: index}}
+		var shifted document.UpdateElements
+		for _, element := range moving {
+			row := now.Elements[element].Attributes
+			row.X += by[element].X
+			row.Y += by[element].Y
+			shifted = append(shifted, document.UpdateElement{ID: element, Attributes: row})
+		}
+		return []document.Operation{shifted, document.MoveElements{IDs: moving, Parent: parent, Index: index}}
 	})
 }
 
