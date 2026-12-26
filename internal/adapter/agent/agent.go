@@ -83,7 +83,7 @@ func (o Operation) InputSchema() jsontext.Value {
 	}
 	return jsontext.Value(`{"type":"object","additionalProperties":false,"minProperties":1,"maxProperties":1,"properties":{
 		"fileId":{"type":"string","minLength":1,"description":"ファイルの識別子"},
-		"path":{"type":"array","minItems":1,"items":{"type":"string"},"description":"プロジェクト、フォルダ、ファイルの名前を、この順に 3 つ並べた配列。名前の中の / は、そのまま書く"},
+		"path":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"string"},"description":"プロジェクト、フォルダ、ファイルの名前を、この順に 3 つ並べた配列。名前の中の / は、そのまま書く"},
 		"current":{"type":"boolean","const":true,"description":"アプリで現在開いているファイル"}}}`)
 }
 

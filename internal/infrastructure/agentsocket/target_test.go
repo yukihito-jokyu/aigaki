@@ -220,6 +220,7 @@ func TestUnresolvedTargetsChangeNothing(t *testing.T) {
 	s.file(second, "画面")
 	s.file(twins, "一覧")
 	s.file(twins, "一覧")
+	s.finds(`{"path":["店","双子","一枚だけ"]}`, s.file(twins, "一枚だけ"))
 	stray := s.file(twins, "置き先なし")
 	if err := s.storage.Place(stray, ""); err != nil {
 		t.Fatal(err)
@@ -233,7 +234,9 @@ func TestUnresolvedTargetsChangeNothing(t *testing.T) {
 	s.refuses(`{"path":["店","双子","一覧"]}`, "複数あります")
 	s.refuses(`{"path":["店","会員","画面"]}`, "複数あります")
 	s.refuses(`{"path":["店","双子","ない"]}`, "見つかりません")
-	s.refuses(`{"path":["店","会員","中","画面"]}`, "見つかりません")
+	for _, path := range []string{`["一枚だけ"]`, `["店","一枚だけ"]`, `["双子","一枚だけ"]`, `["店","双子","中","一枚だけ"]`, `["店","双子","一枚だけ","余分"]`} {
+		s.refuses(`{"path":`+path+`}`, "見つかりません")
+	}
 	s.refuses(`{"fileId":"NONE"}`, "見つかりません")
 }
 
@@ -307,6 +310,9 @@ func TestOnlyOneTargetIsAccepted(t *testing.T) {
 	} {
 		s.refusesWith(agent.InvalidOperation, c.input, c.reason)
 		allows("document_inspect", c.input, false)
+	}
+	for _, path := range []string{`["A"]`, `["会員","A"]`, `["店","会員","中","A"]`} {
+		allows("document_inspect", `{"path":`+path+`}`, false)
 	}
 	s.refusesWith(agent.InvalidOperation, `{"fileId":"`+string(a)+`","fileId":"`+string(b)+`"}`, "fileId")
 	for _, broken := range []string{`\ud800`, "\xff"} {
