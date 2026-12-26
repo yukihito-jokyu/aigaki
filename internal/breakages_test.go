@@ -97,6 +97,7 @@ var breakages = []breakage{
 	{"位置は、離れた祖先まで足して求める", layering, "d.elements[id] != nil; id = d.places[id].element {", "id == parent.element && d.elements[id] != nil; id = d.places[id].element {", "TestMovingToAnotherParentKeepsThePosition"},
 	{"同じ親の中で動かした要素の位置を、計算し直さない", layering, "	if from == to {\n		return value\n	}\n", "", "TestMovingToAnotherParentKeepsThePosition"},
 	{"まとめて移した要素は、渡した順に並ぶ", layering, "d.insert(parent, index+i, id)", "d.insert(parent, index+i*0, id)", "TestMovingToAnotherParentKeepsThePosition"},
+	{"長方形を複製し、削除すると、中の要素も一緒になる", operations, "		ids = append(ids, d.elements[ids[i]].Children...)\n", "		if _, shape := d.elements[ids[i]].Content.(Rectangle); !shape {\n			ids = append(ids, d.elements[ids[i]].Children...)\n		}\n", "TestRectanglesAreCopiedAndDeletedWithTheirChildren"},
 	{"複製の中の遷移は、複製の中を指す", operations, "link.Frame = frame\n", "_ = frame\n", "TestDuplicateRenewsIDsAndRetargetsInnerLinks"},
 	{"複製は、右へずらす量だけずれる", operations, "d.elements[as].X += op.DX", "_ = op.DX", "TestElementsDuplicatedTogetherPointToEachOther"},
 	{"複製は、下へずらす量だけずれる", operations, "d.elements[as].Y += op.DY", "_ = op.DY", "TestElementsDuplicatedTogetherPointToEachOther"},
