@@ -155,6 +155,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onAsking, onFail
         <PageList
           pages={pages}
           shown={page}
+          covered={covered || refused}
           onOpen={open}
           onAdd={() => addPage((revision, id) => createPage(fileId, revision, id))}
           onRename={({ id, name }) =>

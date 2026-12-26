@@ -540,6 +540,7 @@ func syncFolder(path string) error {
 	{"ページのドラッグは、押した所に戻っても続ける", pages, "drag.moved || Math.abs", "Math.abs", "4 ポイント動くまではドラッグにせず、動いた後は、押した所に戻ってもドラッグのままにする"},
 	{"ドラッグの途中でページが増えると、ドラッグをやめる", pages, "drag?.order.length === pages.length", "drag?.order.length <= pages.length", "ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける"},
 	{"ドラッグの途中でページの順番が変わると、ドラッグをやめる", pages, "drag.order.every((id, at) => id === pages[at]!.id)", "drag.order.every((id) => pages.some((page) => page.id === id))", "ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける"},
+	{"ドラッグの途中でモーダルが出ると、ドラッグをやめる", pages, "!covered && ", "", "ドラッグの途中でモーダルが出ると、ドラッグをやめる"},
 	{"ドラッグの途中で名前だけが変わったときは、ドラッグを続ける", pages, "=== pages[at]!.id) ? drag", "=== pages[at]!.id) && pages.every(({ name }) => name === \"\") ? drag", "ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける"},
 	{"一覧の端から離れていれば、自動で動かさない", pages, "if (inside >= EDGE) return 0;\n  ", "", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
 	{"一覧の端に近いほど、速く動かす", pages, "Math.min(FASTEST, Math.ceil((EDGE - inside) / 4))", "FASTEST", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},

@@ -21,8 +21,8 @@ export type PageDrag = { id: string; order: string[]; from: number; moved: boole
 
 export const pressPage = (pages: Page[], id: string, y: number): PageDrag => ({ id, order: pages.map((page) => page.id), from: y, moved: false });
 
-export const dragOn = (drag: PageDrag | undefined, pages: Page[]) =>
-  drag?.order.length === pages.length && drag.order.every((id, at) => id === pages[at]!.id) ? drag : undefined;
+export const dragOn = (drag: PageDrag | undefined, pages: Page[], covered: boolean) =>
+  !covered && drag?.order.length === pages.length && drag.order.every((id, at) => id === pages[at]!.id) ? drag : undefined;
 
 export const dragHeld = (drag: PageDrag | undefined, buttons: number) => (buttons & 1 ? drag : undefined);
 

@@ -107,9 +107,14 @@ test("ドラッグの後のクリックでは切り替えず、押しただけ�
 test("ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける", () => {
   const pages = inOrder(["a", "b", "c"]);
   const drag = pressPage(pages, "a", 0);
-  for (const ids of [["a", "b"], ["a", "b", "c", "d"], ["b", "a", "c"], ["a", "b", "d"]]) assert.equal(dragOn(drag, inOrder(ids)), undefined);
-  assert.equal(dragOn(drag, pages.map((page) => ({ ...page, name: "別の名前" }))), drag);
-  assert.equal(dragOn(undefined, pages), undefined);
+  for (const ids of [["a", "b"], ["a", "b", "c", "d"], ["b", "a", "c"], ["a", "b", "d"]]) assert.equal(dragOn(drag, inOrder(ids), false), undefined);
+  assert.equal(dragOn(drag, pages.map((page) => ({ ...page, name: "別の名前" })), false), drag);
+  assert.equal(dragOn(undefined, pages, false), undefined);
+});
+
+test("ドラッグの途中でモーダルが出ると、ドラッグをやめる", () => {
+  const pages = inOrder(["a", "b"]);
+  assert.equal(dragOn(pressPage(pages, "a", 0), pages, true), undefined);
 });
 
 test("ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない", () => {

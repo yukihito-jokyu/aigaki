@@ -11,6 +11,7 @@ const MENU_HEIGHT = 207;
 type PageListProps = {
   pages: Page[];
   shown?: Page;
+  covered: boolean;
   onOpen: (id: string) => void;
   onAdd: () => void;
   onRename: (page: Page) => void;
@@ -19,7 +20,7 @@ type PageListProps = {
   onDelete: (id: string) => void;
 };
 
-export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, onMove, onDelete }: PageListProps) {
+export function PageList({ pages, shown, covered, onOpen, onAdd, onRename, onDuplicate, onMove, onDelete }: PageListProps) {
   const [menu, setMenu] = useState<{ page: Page; x: number; y: number }>();
   const shownRow = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -34,7 +35,7 @@ export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, o
   const carry = useRef<ReturnType<typeof grab>>(undefined);
   const [ghost, setGhost] = useState<Box>();
   const [pressed, setPressed] = useState<PageDrag>();
-  const drag = dragOn(pressed, pages);
+  const drag = dragOn(pressed, pages, covered);
   if (drag !== pressed) setPressed(drag);
   const moving = !!drag?.moved;
 
