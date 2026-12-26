@@ -2,6 +2,8 @@ import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 
 import { PlusIcon } from "../../files/icons.tsx";
 import { Menu } from "../../files/Menu.tsx";
 import type { Page } from "../../render/document.ts";
+import { Ghost } from "./Ghost.tsx";
+import { type Box, grab } from "./grab.ts";
 import { allowed, clickOpens, dragHeld, dragOn, dragTo, type PageDrag, pressPage, scrollStep } from "./pages.ts";
 
 const MENU_HEIGHT = 207;
@@ -29,6 +31,8 @@ export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, o
   const list = useRef<HTMLDivElement>(null);
   const cursor = useRef(0);
   const dragged = useRef(false);
+  const carry = useRef<ReturnType<typeof grab>>(undefined);
+  const [ghost, setGhost] = useState<Box>();
   const [pressed, setPressed] = useState<PageDrag>();
   const drag = dragOn(pressed, pages);
   if (drag !== pressed) setPressed(drag);
@@ -45,6 +49,7 @@ export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, o
     dragged.current = false;
     if (event.button !== 0 || event.ctrlKey) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    carry.current = grab(event.currentTarget.getBoundingClientRect(), event);
     setPressed(pressPage(pages, id, event.clientY));
   };
   const move = (event: PointerEvent) => {
@@ -52,6 +57,7 @@ export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, o
     if (event.buttons === 0) dragged.current = false;
     const held = dragHeld(drag, event.buttons);
     setPressed(held && follow(held));
+    setGhost(held && carry.current!(event));
   };
   const finish = (event: PointerEvent) => {
     cursor.current = event.clientY;
@@ -123,6 +129,13 @@ export function PageList({ pages, shown, onOpen, onAdd, onRename, onDuplicate, o
           {drag?.drop && <div className="drop-line" style={{ top: drag.drop.line }} />}
         </div>
       </section>
+      {drag?.moved && ghost && (
+        <Ghost at={ghost}>
+          <div className="row" aria-current={drag.id === shown?.id}>
+            {pages.find(({ id }) => id === drag.id)!.name}
+          </div>
+        </Ghost>
+      )}
       {menu && (
         <Menu
           style={{ position: "fixed", top: `min(${menu.y}px, calc(100vh - ${MENU_HEIGHT}px))`, left: menu.x }}

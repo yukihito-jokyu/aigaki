@@ -56,7 +56,7 @@ sequenceDiagram
 | 8 の値の読み取り | `frontend/editor/panels/values.ts` |
 | 8 の色を選ぶ画面 | `frontend/editor/panels/ColorPicker.tsx`。色の計算は `color.ts`、つかんだ位置、確定の回数、開く場所は `picker.ts` |
 | 8 の確定、9、10、16 から 18 | `frontend/sync/editing.ts` |
-| 19 | `frontend/editor/panels/PageList.tsx`。ドラッグの判定と入る場所は `frontend/editor/panels/pages.ts` |
+| 19 | `frontend/editor/panels/PageList.tsx`。ドラッグの判定と入る場所は `frontend/editor/panels/pages.ts`、カーソルに付ける複製は `frontend/editor/panels/Ghost.tsx` と `grab.ts` |
 | 20 の識別子、21 の状態 | `frontend/editor/EditorScreen.tsx`。どのページを出すかは `frontend/editor/panels/pages.ts` |
 | 11、12 | `internal/adapter/screen/editing.go`。ページは `internal/adapter/screen/pages.go`、取り消しとやり直しは `internal/adapter/screen/saves.go` |
 
@@ -83,6 +83,7 @@ sequenceDiagram
 | 並べ替えは、一覧でのドラッグか、右クリックのメニューの「上へ移す」と「下へ移す」で行う。メニューは 1 つずつ動かし、端のページでは、その向きを押せない | ドラッグは、離れた順番へ 1 回で移せる。メニューは画面案の Menus に合わせる |
 | 一覧でページを押し、画面上で上下に 4 ポイント動いたら、ドラッグとする。それまでに同じ行の上で離したら、そのページに切り替える。押したまま一覧がスクロールしただけでは、ドラッグとしない。ドラッグしたページには切り替えない | キャンバスのドラッグと同じ大きさにする。並べ替えの前に見ていたページを、続けて見られる |
 | 入る場所は、カーソルに一番近い、行と行の境目にし、線を出す。一覧より上なら先頭、下なら末尾にする。横の位置は使わない | 線の所に入る。端を行き過ぎても、ウィンドウの外で離しても、先頭と末尾に入る |
+| ページのドラッグの間は、つかんだ行の半透明の複製を、つかんだ所がカーソルの下に来るように付ける。幅と折り返しは元の行と同じにし、ドラッグをやめると消す | 何をつかんでいるかがわかる。重なった入る場所の線も、透けて見える |
 | 順番が変わらない所では、線を出さず、離しても何も送らない | 変更番号と取り消しの記録が増えない |
 | ページのドラッグでは、離したときに、いまの順番からいくつ動かすかを 1 回だけ送る | 1 回の取り消しで元の順番に戻る |
 | ページのドラッグ中にカーソルが一覧の上下の端から 32 ポイント以内に入るか、端を越えたら、一覧をその向きへ動かす。端に近いほど速くする | 見えていない所へも、1 回で移せる |
