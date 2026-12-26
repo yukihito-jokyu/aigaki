@@ -7,6 +7,8 @@ export type Save = {
   reason: string;
   savedAt: number;
   stoppedQuit: boolean;
+  copiedAt: number;
+  copyFailed: boolean;
 };
 
 export function saveLabel({ state, saved, revision }: Save, shown: number): string {
@@ -27,11 +29,11 @@ const reasons: Record<string, string> = {
   permission: "保存先を使う権限がありません。",
 };
 
-export function failureReason({ reason }: Save): string {
+export function failureReason({ reason }: Pick<Save, "reason">): string {
   return reasons[reason] ?? "原因を特定できませんでした。";
 }
 
-export function lastSaved({ savedAt }: Save, now: Date): string {
+export function lastSaved({ savedAt }: Pick<Save, "savedAt">, now: Date): string {
   if (!savedAt) return "確かめられません";
   const at = new Date(savedAt);
   const year = at.getFullYear() === now.getFullYear() ? undefined : "numeric";
@@ -40,6 +42,11 @@ export function lastSaved({ savedAt }: Save, now: Date): string {
       ? "今日"
       : at.toLocaleDateString("ja-JP", { year, month: "long", day: "numeric" });
   return `${day} ${at.toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" })}`;
+}
+
+export function lastCopied({ copiedAt, copyFailed }: Pick<Save, "copiedAt" | "copyFailed">, now: Date): string {
+  if (copyFailed) return "作成できません";
+  return copiedAt ? lastSaved({ savedAt: copiedAt }, now) : "作成中";
 }
 
 export function lostByQuitting(files: Save[]): Save[] {

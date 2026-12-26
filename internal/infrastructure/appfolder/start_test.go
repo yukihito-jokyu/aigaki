@@ -4,8 +4,10 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -65,7 +67,7 @@ func TestStartFollowsTheBodies(t *testing.T) {
 			func(workspace.File) []workspace.File { return nil }},
 		{"本体だけがある", func(t *testing.T, a app) { write(t, a.body(unknown), design(unknown, "本体だけ"), 4) },
 			func(f workspace.File) []workspace.File {
-				return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: "本体だけ", Revision: 4}, State: workspace.Present}}
+				return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: "本体だけ", Revision: 4}, Folder: f.Folder, State: workspace.Present}}
 			}},
 		{"本体が壊れている", func(t *testing.T, a app) { damage(t, a.body(outsideID), func(b []byte) []byte { return b[:200] }) },
 			func(f workspace.File) []workspace.File { return []workspace.File{f} }},
@@ -81,12 +83,12 @@ func TestStartFollowsTheBodies(t *testing.T) {
 		}},
 		{"壊れた本体だけがある", func(t *testing.T, a app) { check(t, os.WriteFile(a.body(unknown), []byte("ZIP ではない"), 0o600)) },
 			func(f workspace.File) []workspace.File {
-				return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: string(unknown)}, State: workspace.Present}}
+				return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: string(unknown)}, Folder: f.Folder, State: workspace.Present}}
 			}},
 		{"本体の中の識別子が、ファイル名と違う", func(t *testing.T, a app) {
 			check(t, os.WriteFile(a.body(unknown), bytesOf(t, a.body(outsideID)), 0o600))
 		}, func(f workspace.File) []workspace.File {
-			return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: string(unknown)}, State: workspace.Present}}
+			return []workspace.File{f, {Body: workspace.Body{ID: unknown, Name: string(unknown)}, Folder: f.Folder, State: workspace.Present}}
 		}},
 		{"アプリが作った名前でないもの", func(t *testing.T, a app) {
 			for _, name := range []string{"メモ.txt", "旅のしおり.aigaki", ".DS_Store"} {
@@ -136,8 +138,8 @@ func withoutPages(t *testing.T, body []byte) []byte {
 
 func TestReturnedBodyGoesBackToItsFolder(t *testing.T) {
 	a := start(t, t.TempDir())
-	signup, _ := a.folders(t)
-	id := must[document.FileID](t)(a.Import(outside(t, outsideID), signup))
+	_, checkout := a.folders(t)
+	id := must[document.FileID](t)(a.Import(outside(t, outsideID), checkout))
 	want := a.file(t, id)
 	away := filepath.Join(t.TempDir(), "外した本体")
 	check(t, os.Rename(a.body(id), away))
@@ -209,44 +211,42 @@ func TestLostIndexIsRebuiltFromBodies(t *testing.T) {
 	}
 }
 
-func TestNewerIndexIsLeftAlone(t *testing.T) {
-	folder := t.TempDir()
-	check(t, start(t, folder).storage.Close())
-	catalog := filepath.Join(folder, "catalog.sqlite")
-	damage(t, catalog, func(b []byte) []byte { b[63] = 2; return b })
-	before := bytesOf(t, catalog)
-	_, err := appfolder.Open(folder)
-	refuses(t, "新しい版の索引", err, appfolder.ErrCatalogVersion)
-	if !bytes.Equal(bytesOf(t, catalog), before) {
-		t.Error("新しい版の索引が変わった")
-	}
-}
-
-func TestRefusedStartKeepsUnfinishedFiles(t *testing.T) {
-	for name, change := range map[string]func(catalog string) error{
-		"索引が新しい版": func(catalog string) error {
+func TestRefusedStartChangesNothing(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		prepare func(folder, catalog string) error
+		want    error
+	}{
+		{"索引が新しい版である", func(_, catalog string) error {
 			content, err := os.ReadFile(catalog)
 			if err != nil {
 				return err
 			}
 			content[63] = 2
 			return os.WriteFile(catalog, content, 0o600)
-		},
-		"索引を読めない": func(catalog string) error { return os.Chmod(catalog, 0) },
+		}, appfolder.ErrCatalogVersion},
+		{"索引を読む権限がない", func(_, catalog string) error { return os.Chmod(catalog, 0) }, nil},
+		{"保存先がほかのアプリに使われている", func(folder, _ string) error {
+			other, err := appfolder.Open(folder)
+			if err == nil {
+				t.Cleanup(func() { other.Close() })
+			}
+			return err
+		}, appfolder.ErrInUse},
 	} {
-		t.Run(name, func(t *testing.T) {
-			folder := t.TempDir()
-			check(t, start(t, folder).storage.Close())
-			check(t, change(filepath.Join(folder, "catalog.sqlite")))
-			writing := unfinished(folder)
-			check(t, os.WriteFile(writing, nil, 0o600))
-			if _, err := appfolder.Open(folder); err == nil {
-				t.Fatal("起動をやめなかった")
-			}
-			if _, err := os.Stat(writing); err != nil {
-				t.Errorf("起動をやめたのに、一時ファイルを消した: %v", err)
-			}
-		})
+		a := start(t, t.TempDir())
+		must[document.FileID](t)(a.Import(outside(t, outsideID), ""))
+		check(t, a.storage.Close())
+		check(t, c.prepare(a.path, filepath.Join(a.path, "catalog.sqlite")))
+		check(t, os.WriteFile(unfinished(a.path), nil, 0o600))
+		before := tree(t, a.path)
+		_, err := appfolder.Open(a.path)
+		if err == nil || c.want != nil && !errors.Is(err, c.want) {
+			t.Errorf("%sときの起動 = %v, want %v", c.name, err, c.want)
+		}
+		if after := tree(t, a.path); !maps.Equal(after, before) {
+			t.Errorf("%sときに起動をやめたのに、%sがある。直し方: 消す処理と書き換える処理を、起動をやめるかを決めた後に移す", c.name, strings.Join(leftovers(before, after), "と"))
+		}
 	}
 }
 

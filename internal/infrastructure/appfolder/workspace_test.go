@@ -190,6 +190,10 @@ func TestEditDuringSaveAsMovesToTheCopy(t *testing.T) {
 	if len(copied.Document.Contents().Elements) != 1 {
 		t.Error("別名保存の途中の編集が、編集中のファイルから消えた")
 	}
+	if files, _ := a.session.Saves(); len(files) != 1 || saved(files[0]) {
+		t.Errorf("書いた後の編集があるのに、保存済みになった: %+v", files)
+	}
+	check(t, a.Save(copied.Document.ID()))
 	holds(t, a.body(copied.Document.ID()), copied.Document.Contents())
 	if files := a.list(t).Files; len(files) != 2 {
 		t.Errorf("別名保存の後の一覧 = %+v", files)
@@ -260,7 +264,7 @@ func TestImportedDuplicateBecomesAnotherFile(t *testing.T) {
 		t.Errorf("重ならない取り込み = %+v", a.file(t, first))
 	}
 
-	duplicate := func(what string, body bool) {
+	duplicate := func(what string, body bool, name string) {
 		t.Helper()
 		var before []byte
 		if body {
@@ -270,24 +274,26 @@ func TestImportedDuplicateBecomesAnotherFile(t *testing.T) {
 		if id == outsideID || !document.IsGenerated(id) {
 			t.Fatalf("%sの取り込みの識別子 = %q", what, id)
 		}
-		if file := a.file(t, id); file.Name != "旅のしおり コピー" || file.Folder != checkout {
+		if file := a.file(t, id); file.Name != name || file.Folder != checkout {
 			t.Errorf("%sの取り込みの一覧 = %+v", what, file)
 		}
-		want := design(id, "旅のしおり コピー")
+		want := design(id, name)
 		holds(t, a.body(id), want)
 		if body && !bytes.Equal(bytesOf(t, a.body(outsideID)), before) {
 			t.Errorf("%sの取り込みで、前からあるファイルが変わった", what)
 		}
 	}
-	duplicate("2 度目", true)
+	must[document.FileID](t)(a.CreateFile(signup, "旅のしおり コピー"))
+	duplicate("2 度目", true, "旅のしおり コピー")
+	duplicate("3 度目", true, "旅のしおり コピー 2")
 	check(t, os.Rename(a.body(outsideID), filepath.Join(t.TempDir(), "外した本体")))
 	a = a.restart(t)
-	duplicate("本体がなくなった識別子", false)
+	duplicate("本体がなくなった識別子", false, "旅のしおり コピー 3")
 
 	a = start(t, t.TempDir())
 	signup, checkout = a.folders(t)
 	write(t, a.body(outsideID), design(outsideID, "索引にない本体"), 3)
-	duplicate("索引にない本体と重なる識別子", true)
+	duplicate("索引にない本体と重なる識別子", true, "旅のしおり コピー")
 	if !bytes.Equal(bytesOf(t, source), original) {
 		t.Error("取り込みの元のファイルが変わった")
 	}

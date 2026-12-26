@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
+import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
-import { SaveAs, SaveFailed } from "./files/SaveDialogs.tsx";
-import { allSaves, keepEditing, onCommand, quitWithoutSaving, save, saveAs } from "./sync/documents.ts";
+import { openFailure } from "./files/library.ts";
+import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
+import { SaveFailed } from "./files/SaveDialogs.tsx";
+import { switching } from "./files/switching.ts";
+import { undoTarget } from "./sync/commands.ts";
+import * as documents from "./sync/documents.ts";
 import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
@@ -14,71 +19,115 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
   const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<string>();
-  const [copying, setCopying] = useState<Save>();
-  const latest = useLatest(allSaves);
+  const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
+  const [naming, setNaming] = useState<Naming>();
+  const [folderId, setFolderId] = useState<string>();
+  const [closed, setClosed] = useState<string[]>([]);
+  const [unopened, setUnopened] = useState<Failure>();
+  const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
+  const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
   const failure = failureToShow(files, seen, chosen);
+  const covered = !!(copying || naming || failure || unsaved[0]);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
-  const answered = ({ alert }: Save) => {
+  const [{ open, create, saveAs, recover }] = useState(() => switching(documents, edit));
+  const answered = ({ alert }: Pick<Save, "alert">) => {
     setSeen((seen) => [...seen, alert]);
     setChosen(undefined);
   };
 
   useEffect(() =>
-    onCommand((command) => {
-      if (copying && (command === "undo" || command === "redo")) document.execCommand(command);
-      if (copying || failure || !editing) return;
-      if (command === "save") save(editing.document.id).catch(ignore);
+    documents.onCommand((command) => {
+      if (undoTarget(command, document.activeElement) === "text") document.execCommand(command);
+      if (covered || !editing) return;
+      if (command === "save") documents.save(editing.document.id).catch(ignore);
       if (command === "saveAs") setCopying(editing);
     }),
   );
+
+  useEffect(() => {
+    documents.unsavedCopies().then((copies) => setUnsaved(copies ?? []), ignore);
+  }, []);
 
   return (
     <div className="window">
       <div className="titlebar" />
       {screen.name === "files" ? (
-        <FilesScreen onOpen={edit} />
+        <FilesScreen
+          folderId={folderId}
+          closed={closed}
+          onFolder={setFolderId}
+          onClosed={setClosed}
+          onOpen={({ id, name }) =>
+            open(id).catch((error) => setUnopened({ title: `「${name}」を開けません`, reason: openFailure(error) }))
+          }
+          onCreate={create}
+          onSaveAs={(document) => setCopying({ document, alert: 0 })}
+        />
       ) : (
         <EditorScreen
           key={screen.fileId}
           fileId={screen.fileId}
           save={editing}
-          covered={!!(copying || failure)}
+          covered={covered}
+          onRename={(name) => setNaming(renaming(name, (name) => documents.renameFile(screen.fileId, name)))}
           onFailure={() => setChosen(screen.fileId)}
           onBack={() => setScreen({ name: "files" })}
         />
       )}
       {copying ? (
-        <SaveAs
-          name={copying.document.name}
-          onCancel={() => setCopying(undefined)}
-          onSave={async (name) => {
-            edit(await saveAs(copying.document.id, name));
+        <NameDialog
+          title="別名で保存"
+          action="保存"
+          name={`${copying.document.name} コピー`}
+          failed="別名で保存できませんでした。"
+          onClose={() => setCopying(undefined)}
+          save={async (name) => {
+            await saveAs(copying.document.id, name);
             answered(copying);
-            setCopying(undefined);
           }}
         />
       ) : (
-        failure && (
+        !naming && failure && (
           <SaveFailed
             key={failure.alert}
             failure={failure}
             lost={lost.map(({ document }) => document.name)}
             onRetry={() => {
               answered(failure);
-              save(failure.document.id).catch(ignore);
+              documents.save(failure.document.id).catch(ignore);
             }}
             onSaveAs={() => setCopying(failure)}
             onReturn={() => {
               answered(failure);
-              keepEditing().catch(ignore);
+              documents.keepEditing(failure.document.id).catch(ignore);
               edit(failure.document.id);
             }}
-            onQuit={() => quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
+            onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
           />
         )
+      )}
+      {unsaved[0] && !copying && !naming && !failure && (
+        <RecoverDialog
+          key={unsaved[0].id}
+          unsaved={unsaved[0]}
+          recover={() => recover(unsaved[0].id)}
+          onClose={() => setUnsaved((all) => all.slice(1))}
+        />
+      )}
+      {naming && <NameDialog {...naming} onClose={() => setNaming(undefined)} />}
+      {unopened && (
+        <FailureDialog
+          title={unopened.title}
+          reason={`${unopened.reason}${files.length > 0 ? "今のファイルはそのまま残っています。" : ""}`}
+          onClose={() => setUnopened(undefined)}
+        >
+          <button type="button" className="button quiet" onClick={() => setUnopened(undefined)}>
+            ほかのファイルを選ぶ
+          </button>
+        </FailureDialog>
       )}
     </div>
   );

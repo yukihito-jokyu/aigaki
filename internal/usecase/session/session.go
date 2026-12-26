@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"aigaki/internal/domain/document"
 )
@@ -47,6 +48,10 @@ type Save struct {
 	Alert       int
 	Failure     error
 	StoppedQuit bool
+	Copied      int
+	CopiedAt    time.Time
+	CopyFailure error
+	From        document.FileID
 	attempted   int
 }
 
@@ -55,6 +60,7 @@ type Session struct {
 
 	mu         sync.Mutex
 	files      []*file
+	shown      document.FileID
 	unissued   map[document.FileID]int
 	quitting   bool
 	returned   int
@@ -124,28 +130,50 @@ func (s *Session) close(id document.FileID, closing *file) {
 	s.files = slices.DeleteFunc(s.files, func(f *file) bool { return f == closing })
 }
 
-func (s *Session) Switch(from document.FileID, base int, to document.Contents, revision int) (Snapshot, error) {
-	doc, err := document.New(to)
-	if err != nil {
-		return Snapshot{}, err
-	}
+func (s *Session) Switch(from document.FileID, base int, to document.Contents) (Snapshot, error) {
 	defer s.deliver()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	closing, err := s.find(from)
+	edited := err == nil && closing.Revision != base
+	if edited {
+		id, name := to.ID, to.Settings.Name
+		to = closing.Document.Contents()
+		to.ID, to.Settings.Name = id, name
+	}
+	doc, err := document.New(to)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	if closing.Revision != base {
-		return Snapshot{}, ErrRevisionConflict
-	}
-	opened, err := s.open(doc, revision)
-	if err != nil {
+	if _, err := s.open(doc, 0); err != nil {
 		return Snapshot{}, err
 	}
-	s.close(from, closing)
-	s.changed(s.files[len(s.files)-1])
-	return opened, nil
+	opened := s.files[len(s.files)-1]
+	if edited {
+		opened.Revision++
+		opened.From = from
+	}
+	if closing != nil {
+		s.close(from, closing)
+	}
+	s.shown = to.ID
+	s.changed(opened)
+	return opened.Snapshot, nil
+}
+
+func (s *Session) Show(id document.FileID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.find(id); err == nil {
+		s.shown = id
+	}
+}
+
+func (s *Session) Shown() (document.FileID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.find(s.shown)
+	return s.shown, err
 }
 
 func (s *Session) List() []Snapshot {
@@ -276,6 +304,21 @@ func (s *Session) FinishSave(id document.FileID, asked bool, failure error) {
 	file.StoppedQuit = file.StoppedQuit || s.quitting
 	if asked || file.Alert == 0 {
 		file.Alert = s.sequence
+	}
+}
+
+func (s *Session) FinishCopy(id document.FileID, revision int, at time.Time, failure error) {
+	defer s.deliver()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, err := s.find(id)
+	if err != nil {
+		return
+	}
+	s.changed(file)
+	file.CopyFailure = failure
+	if failure == nil {
+		file.Copied, file.CopiedAt = revision, at
 	}
 }
 

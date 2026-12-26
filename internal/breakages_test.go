@@ -28,18 +28,28 @@ const (
 	files      = "internal/usecase/session/session.go"
 	screen     = "internal/adapter/screen/documents.go"
 	saves      = "internal/adapter/screen/saves.go"
+	browsing   = "internal/adapter/screen/library.go"
 	drawn      = "internal/adapter/screen/contents.go"
 	saving     = "internal/infrastructure/designfile/write.go"
 	reading    = "internal/infrastructure/designfile/read.go"
 	format     = "internal/infrastructure/designfile/format.go"
 	attributes = "internal/infrastructure/designfile/attributes.go"
 	managing   = "internal/usecase/workspace/workspace.go"
+	recovering = "internal/usecase/workspace/recovery.go"
+	copying    = "internal/infrastructure/appfolder/recovery.go"
+	offering   = "internal/adapter/screen/recovery.go"
 	appFolder  = "internal/infrastructure/appfolder/folder.go"
 	catalog    = "internal/infrastructure/appfolder/catalog.go"
+	failures   = "internal/infrastructure/appfolder/failure_test.go"
 	follow     = "frontend/sync/follow.ts"
 	saveLabels = "frontend/sync/saves.ts"
 	scene      = "frontend/render/scene.ts"
 	painter    = "frontend/render/painter.ts"
+	commands   = "frontend/sync/commands.ts"
+	thumbnail  = "frontend/render/thumbnail.ts"
+	pixels     = "frontend/render/pixels.ts"
+	fileList   = "frontend/files/library.ts"
+	switching  = "frontend/files/switching.ts"
 	webgl      = "frontend/render/webgl.ts"
 	stage      = "frontend/editor/canvas/stage.ts"
 	view       = "frontend/editor/canvas/view.ts"
@@ -146,6 +156,49 @@ var breakages = []breakage{
 
 	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
 
+	{"一覧の見た目は、最初のページを描く", thumbnail, "document.pages?.[0]", "document.pages?.at(-1)", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
+	{"一覧の見た目は、ページの全体を枠に収める", thumbnail, "box.width / content.width, ", "", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
+	{"読む権限がないことを、開けない理由に出す", fileList, "({ cause }: Error): string => (cause === \"permission\"", "({ cause }: Error): string => (cause === \"\"", "開けない理由を、読む権限がないときと、そのほかに分けて書く"},
+	{"権限がないことを、取り込めない理由に出す", fileList, "if (cause === \"permission\") return", "if (cause === \"\") return", "取り込めない理由を、権限がないとき、空きがないとき、そのほかに分けて書く"},
+	{"空きがないことを、取り込めない理由に出す", fileList, "cause === \"space\" ? failureReason({ reason: cause }) : BROKEN", "BROKEN", "取り込めない理由を、権限がないとき、空きがないとき、そのほかに分けて書く"},
+	{"前のファイルを閉じてから、編集画面に移る", switching, "await closeOthers(id).then(() => show(id), ignore);", "show(id);\n    await closeOthers(id).catch(ignore);", "選んだファイルを開き、前のファイルを閉じてから、編集画面に移る"},
+	{"前のファイルを保存できなければ、編集画面に移らない", switching, ".then(() => show(id), ignore)", ".catch(ignore).then(() => show(id))", "前のファイルを保存できなければ、編集画面に移らない"},
+	{"別名で保存したら、ほかのファイルを保存できなくても、編集画面に移る", switching, "await closeOthers(copy).catch(ignore);\n        show(copy);", "await closeOthers(copy).then(() => show(copy), ignore);", "別名で保存したら、ほかのファイルを保存できなくても、新しいファイルの編集画面に移る"},
+	{"ファイルを作るか開く間は、次の操作を受け付けない", switching, "if (!running) await start(run);", "await start(run);", "ファイルを作るか開く間は、次の操作を受け付けない"},
+	{"ファイルを開けなかった後も、次の操作を受け付ける", switching, "run().finally(", "run().then(", "ファイルを開けなければ、失敗を返し、次の操作を受け付ける"},
+	{"別名で保存する処理は、開く処理を待つ", switching, "    while (running) await running;\n", "", "別名で保存する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
+	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "focused?.matches(\"input\") ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
+	{"縦長のページも、全体を枠に収める", thumbnail, ", box.height / content.height", "", "縦長のデザインも、一覧の見た目の枠に収まる大きさに縮めて描く"},
+	{"描いた一覧の見た目のメモリを残さない", pixels, "surface.dispose()", "surface.delete()", "一覧の見た目を何枚描いても、使うメモリが増えない"},
+	{"描く途中で例外が出ても、面を片付ける", pixels, "  try {\n    paint(canvas);\n", "  paint(canvas);\n  try {\n", "描く途中で例外が出ても、面のメモリを残さない"},
+	{"整数でない大きさの面を作らない", pixels, "!Number.isInteger(width) || !Number.isInteger(height)", "!Number.isInteger(height)", "整数でない大きさは、面を作る前に断る"},
+	{"整数でない高さの面も作らない", pixels, "!Number.isInteger(width) || !Number.isInteger(height)", "!Number.isInteger(width)", "整数でない大きさは、面を作る前に断る"},
+	{"メモリに描く面を、ほかのファイルで作らせない", thumbnail, "    return { ...size, pixels: drawPixels(CK, size, (canvas) => painter.draw(canvas, CK.TRANSPARENT, content, scale, size)) };\n", `    const surface = CK.MakeSurface(size.width, size.height)!;
+    painter.draw(surface.getCanvas(), CK.TRANSPARENT, content, scale, size);
+    const image = surface.makeImageSnapshot();
+    const pixels = image.readPixels(0, 0, {
+      ...size,
+      colorType: CK.ColorType.RGBA_8888,
+      alphaType: CK.AlphaType.Unpremul,
+      colorSpace: CK.ColorSpace.SRGB,
+    })!;
+    image.delete();
+    surface.delete();
+    return { ...size, pixels: new Uint8ClampedArray(pixels) };
+`, "メモリに描く面を作るのは render/pixels.ts だけ"},
+	{"小さいデザインを、一覧の見た目で引き伸ばさない", thumbnail, "Math.min(1, ", "Math.min(", "小さいデザインは、一覧の見た目で引き伸ばさない"},
+	{"何も置いていないファイルの見た目を空にする", thumbnail, "return undefined;", "return { width: 1, height: 1, pixels: new Uint8ClampedArray(4) };", "何も置いていないファイルの見た目は、空にする"},
+	{"移動先の候補に、ほかのプロジェクトのフォルダを出さない", fileList, "projects?.find(({ folders }) => folders?.some(({ id }) => id === current))?.folders ?? []", "projects?.flatMap(({ folders }) => folders ?? []) ?? []", "移動先の候補は、同じプロジェクトの、いま入っていないフォルダだけにする"},
+	{"移動先の候補に、いま入っているフォルダを出さない", fileList, "id !== current", "id !== \"\"", "移動先の候補は、同じプロジェクトの、いま入っていないフォルダだけにする"},
+	{"プロジェクトの名前を押すと、中のフォルダを閉じる", fileList, "[...closed, projectId]", "closed", "プロジェクトの名前を押すと、そのプロジェクトだけを閉じ、もう一度押すと開く"},
+	{"閉じたプロジェクトの名前を押すと、開く", fileList, "? opened(closed, projectId) :", "? closed :", "プロジェクトの名前を押すと、そのプロジェクトだけを閉じ、もう一度押すと開く"},
+	{"プロジェクトを閉じても、ほかのプロジェクトの開閉を変えない", fileList, "[...closed, projectId]", "[projectId]", "プロジェクトの名前を押すと、そのプロジェクトだけを閉じ、もう一度押すと開く"},
+	{"フォルダを足しても、ほかのプロジェクトは閉じたままにする", fileList, "closed.filter((id) => id !== projectId)", "[]", "フォルダを足したプロジェクトだけを開き、開いていれば開いたままにする"},
+	{"昨日の更新は「昨日」と出す", fileList, "now.getDate() - 1", "now.getDate() - 2", "更新日時は、今日なら時刻、昨日なら「昨日」、それより前なら日付で出す"},
+	{"去年までの更新日時には、年を付ける", fileList, "at.getFullYear() === now.getFullYear()", "at.getFullYear() <= now.getFullYear()", "更新日時は、今日なら時刻、昨日なら「昨日」、それより前なら日付で出す"},
+
 	{"子の位置に、親の位置を足す", scene, "x: place.x + element.x", "x: element.x", "一覧は背面から前面へ並び、親の位置を足した座標になる"},
 	{"非表示の要素を一覧に入れない", scene, "    if (element.hidden) return [];\n", "", "非表示の要素は、子も一覧に入らない"},
 	{"フレームのモードを、ページとファイルより優先する", scene, "frame.mode || place.mode", "place.mode", "変数の値は、フレーム、ページ、ファイルの順に、最も近いモードで決まる"},
@@ -225,7 +278,7 @@ var breakages = []breakage{
 	{"開き直せない番号になる変更を拒む", files, "		if edited.Revision >= maxRevision {\n			return Snapshot{}, ErrRevision\n		}\n", "", "TestRevisionsStopWhereFilesCanStillBeOpened"},
 	{"番号の上限で拒んだ変更は、履歴を変えない", files, "			return Snapshot{}, ErrRevision\n", "			file.undo, file.redo = edited.undo, edited.redo\n			return Snapshot{}, ErrRevision\n", "TestRevisionsStopWhereFilesCanStillBeOpened"},
 
-	{"保存して開き直しても、ページの順序は変わらない", reading, "	return from.archive.read()\n", `	version, err := from.archive.read()
+	{"保存して開き直しても、ページの順序は変わらない", reading, "	return from.archive.read(true)\n", `	version, err := from.archive.read(true)
 	if err != nil {
 		return version, err
 	}
@@ -255,7 +308,7 @@ var breakages = []breakage{
 	{"形式にないファイルが入っていれば拒む", reading, "!expected[name]", "false && !expected[name]", "TestBrokenFilesAreRefused"},
 	{"同じページが並んでも、2 度は展開しない", reading, "if listed[id] {", "if false && listed[id] {", "TestRepeatedPagesAreNotUnpackedRepeatedly"},
 	{"中身の大きさの合計がファイルの大きさを超えれば拒む", reading, "file.CompressedSize64 > left", "false && file.CompressedSize64 > left", "TestFilesSharingTheSameDataAreRefused"},
-	{"どの 1 バイトが変わっても、違う中身としては開かない", reading, "	return version, a.matches(version)", "	return version, nil", "TestDamagedBytesNeverChangeTheDocument"},
+	{"どの 1 バイトが変わっても、違う中身としては開かない", reading, "	return version, a.matches(version, images)", "	return version, nil", "TestDamagedBytesNeverChangeTheDocument"},
 	{"CRC が 0 の項目も、中身の CRC を確かめる", reading, "err == nil && sum.Sum32() != file.CRC32", "err == nil && file.CRC32 != 0 && sum.Sum32() != file.CRC32", "TestDamageHiddenByZeroCRCIsFound"},
 
 	{"別のファイルになった本体を上書きしない", saving, "current.manifest.FileID != version.Document.ID()", "false", "TestFailedSavesKeepTheLastFile"},
@@ -334,15 +387,46 @@ func syncFolder(path string) error {
 	{"ファイルの移動が、起動し直しても残る", managing, "	return w.storage.Place(id, to)\n", "	return nil\n", "TestRenamingAndMovingKeepTheID"},
 	{"名前の変更は、番号を進める", managing, "		return w.save(files, id, true)\n", "		renamed, err := files.Get(id)\n		if err != nil {\n			return err\n		}\n		renamed.Revision = current.Revision\n		_, err = w.storage.Save(renamed, w.storage.Images(renamed.Document))\n		return err\n", "TestRenamingAdvancesTheRevision"},
 	{"開いているファイルの名前の変更は、編集中の文書にも入る", managing, "		files := w.session\n		if !open {", "		files := w.session\n		if open = false; !open {", "TestRenamingAnOpenFileIsAnEdit"},
+	{"別名保存の途中の編集は、保存済みに数えない", files, "		opened.Revision++\n", "", "TestEditDuringSaveAsMovesToTheCopy"},
+	{"別名保存は、コピーを書き直さない", managing, "	return w.session.Switch(id, current.Revision, contents)\n", `	for {
+		newer, err := w.session.Get(id)
+		if err != nil || newer.Revision == current.Revision {
+			return w.session.Switch(id, current.Revision, contents)
+		}
+		as := contents.ID
+		current, contents = newer, newer.Document.Contents()
+		contents.ID, contents.Settings.Name = as, name
+		if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {
+			return session.Snapshot{}, err
+		}
+	}
+`, "TestFailuresLeaveNothingBehind"},
+	{"別名保存の途中で元のファイルが閉じても、コピーを開く", files, "	edited := err == nil && ", "	if err != nil {\n		return Snapshot{}, err\n	}\n	edited := err == nil && ", "TestFailuresLeaveNothingBehind"},
+	{"索引を書けなかった別名保存も、元のファイルを書き換えない", managing, "		return session.Snapshot{}, err\n	}\n	return w.session.Switch(", "		w.storage.Save(current, w.storage.Images(current.Document))\n		return session.Snapshot{}, err\n	}\n	return w.session.Switch(", "TestFailuresLeaveNothingBehind"},
+	{"新しい処理を、途中の失敗を調べる一覧に入れ忘れたら止める", managing, "func checkName(", "func (w *Workspace) Forgotten() error {\n	return nil\n}\n\nfunc checkName(", "TestFailuresLeaveNothingBehind"},
+	{"保存先の処理を、失敗させる一覧に入れ忘れたら止める", failures, "func (f *faulty) Place(", "func (f *faulty) forgotten(", "TestFailuresLeaveNothingBehind"},
 	{"別名保存は、まだ保存していない編集も写す", managing, "		return editing, true, nil\n", "		version, err = w.storage.Load(id)\n		version.Revision = editing.Revision\n		return version, true, err\n", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存の後は、元のファイルを閉じる", files, "	s.close(from, closing)\n", "", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
-	{"別名保存は、元のファイルを書き換えない", managing, "		opened, err := w.session.Switch(", "		w.storage.Save(current, w.storage.Images(current.Document))\n		opened, err := w.session.Switch(", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
+	{"別名保存は、元のファイルを書き換えない", managing, "	return w.session.Switch(", "	w.storage.Save(current, w.storage.Images(current.Document))\n	return w.session.Switch(", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存の途中の編集を失わない", files, "closing.Revision != base", "false", "TestEditDuringSaveAsMovesToTheCopy"},
 	{"取り込みは、文書と画像を同じファイルから読む", appFolder, "		content, err := designfile.ReadImage(source, ", "		again, err := designfile.Open(path)\n		if err != nil {\n			return nil, err\n		}\n		defer again.Close()\n		content, err := designfile.ReadImage(again, ", "TestImportReadsOneVersion"},
 	{"取り込みの途中で上書きされたファイルを拒む", reading, "	return from.archive.content(imageName(id, kind))\n", "	a, err := open(from.file)\n	if err != nil {\n		return nil, err\n	}\n	return a.content(imageName(id, kind))\n", "TestImportReadsOneVersion"},
 	{"取り込むとき、画像を取り違えない", appFolder, "	images := func(id document.AssetID) (io.ReadCloser, error) {\n", "	images := func(id document.AssetID) (io.ReadCloser, error) {\n		for other := range version.Document.Contents().Assets {\n			id = min(id, other)\n		}\n", "TestImportedDuplicateBecomesAnotherFile"},
 	{"識別子が重なる取り込みは、別の識別子にする", managing, "if taken || !document.IsGenerated(contents.ID)", "if !document.IsGenerated(contents.ID)", "TestImportedDuplicateBecomesAnotherFile"},
 	{"識別子が重なる取り込みは、別の名前にする", managing, "\" コピー\"", "\"\"", "TestImportedDuplicateBecomesAnotherFile"},
+	{"同じフォルダにコピーがあれば、番号を付ける", managing, "f.Folder == folder && f.Name == copied", "f.Folder == \"\" && f.Name == copied", "TestImportedDuplicateBecomesAnotherFile"},
+	{"コピーの番号は、同じフォルダだけで数える", managing, "f.Folder == folder && f.Name == copied", "f.Name == copied", "TestImportedDuplicateBecomesAnotherFile"},
+	{"フォルダを、親のすぐ後に並べる", managing, "				show(project, folder.ID)\n			}\n		}\n", "			}\n		}\n		for _, folder := range i.Folders {\n			if folder.Project == project && folder.Parent == parent {\n				show(project, folder.ID)\n			}\n		}\n", "TestScreenListsFoldersInOrder"},
+	{"中のフォルダは、親より 1 段深い", browsing, "depths[folder.Parent] + 1", "1", "TestScreenListsFoldersInOrder"},
+	{"起動したら、置き先のないファイルを、画面の先頭のフォルダに入れる", managing, "w.storage.Place(file.ID, index.Folders[0].ID)", "w.storage.Place(file.ID, index.Folders[len(index.Folders)-1].ID)", "TestStrayFilesGoToTheFirstFolder"},
+	{"最初に作ったフォルダに、置き先のないファイルを入れる", managing, "w.storage.AddFolder(folder, strays...)", "w.storage.AddFolder(folder, strays[:0]...)", "TestStrayFilesGoToTheFirstFolder"},
+	{"置き先のないファイルを入れられなければ、フォルダも作らない", catalog, "			if _, err := tx.Exec(\"UPDATE files SET folder = ? WHERE id = ?\", d.ID, id); err != nil {\n				return err\n			}\n		}\n		return nil\n	})\n", "			_ = id\n		}\n		return nil\n	})\n", "TestFolderIsNotLeftWhenStraysCannotBePlaced"},
+	{"開いているファイルをもう一度選んでも、編集を続けられる", managing, "	if open, err := w.session.Get(id); err == nil {\n		return open, nil\n	}\n", "", "TestOpeningKeepsTheEditedFileUntilTheOtherOpens"},
+	{"前のファイルを保存できなければ、失敗を返す", browsing, "			if err := d.workspace.CloseFile(id); err != nil {\n				return err\n			}\n", "			d.workspace.CloseFile(id)\n", "TestOpeningKeepsTheEditedFileUntilTheOtherOpens"},
+	{"開いているファイルに名前が入れば、保存できなくても、名前の変更を失敗にしない", browsing, "notOpen == nil && ", "notOpen == nil && false && ", "TestRenamingFailsOnlyWhenTheNameIsNotTaken"},
+	{"開いているファイルに名前が入らなければ、名前の変更の失敗を返す", browsing, " && file.Document.Name() == name", " && file.Document.ID() == id", "TestRenamingFailsOnlyWhenTheNameIsNotTaken"},
+	{"新しいファイルを開いたら、前のファイルを閉じる", browsing, "id != kept", "id == \"\"", "TestOpeningKeepsTheEditedFileUntilTheOtherOpens"},
+	{"一覧の見た目のために、ファイルを開かない", browsing, "d.workspace.ReadFile(id)", "d.workspace.OpenFile(id)", "TestFilesAreReadWithoutOpening"},
 	{"索引にない本体とも、識別子の重なりを確かめる", managing, "	return w.storage.HasBody(id)\n", "	return false, nil\n", "TestImportedDuplicateBecomesAnotherFile"},
 	{"本体がなくなった識別子も、取り込みで使い直さない", managing, "f.State != Pending })", "f.State == Present })", "TestImportedDuplicateBecomesAnotherFile"},
 	{"外から来た識別子を、そのままファイル名にしない", managing, "if taken || !document.IsGenerated(contents.ID)", "if taken", "TestForeignIdentifiersNeverNameFiles"},
@@ -370,11 +454,14 @@ func syncFolder(path string) error {
 	{"本体の中の識別子が違えば、その本体を読めないものとして扱う", appFolder, "summary.ID != id", "summary.ID == \"\"", "TestStartFollowsTheBodies"},
 	{"アプリが作った名前でないファイルを一覧に出さない", appFolder, "!found || !document.IsGenerated(id)", "!found", "TestStartFollowsTheBodies"},
 	{"本体がなくなっても、置き先を覚えておく", managing, "			gone = append(gone, file.Body)\n", "			gone = append(gone, file.Body)\n			w.storage.Place(file.ID, \"\")\n", "TestReturnedBodyGoesBackToItsFolder"},
+	{"起動の照合の途中で索引を書けなければ、起動をやめる", managing, "	if err := errors.Join(w.storage.Record(Present, present...), w.storage.Record(Missing, gone...)); err != nil {\n", "	w.storage.Record(Present, present...)\n	if err := w.storage.Record(Missing, gone...); err != nil {\n", "TestNextStartFinishesAFailedOne"},
+	{"起動の途中で置き先を書けなければ、起動をやめる", managing, "		if err := w.storage.Place(file.ID, index.Folders[0].ID); err != nil {\n			return err\n		}\n", "		w.storage.Place(file.ID, index.Folders[0].ID)\n", "TestNextStartFinishesAFailedOne"},
+	{"最初のフォルダは、置き先のないファイルを入れられなければ作らない", managing, "	return folder.ID, w.storage.AddFolder(folder, strays...)\n", "	err = w.storage.AddFolder(folder)\n	for _, file := range strays {\n		err = errors.Join(err, w.storage.Place(file, folder.ID))\n	}\n	return folder.ID, err\n", "TestFailedFirstFolderLeavesNothingBehind"},
 	{"データベースでない索引を作り直す", catalog, "failure.Code == sqlite3.ErrNotADB", "false", "TestLostIndexIsRebuiltFromBodies"},
 	{"途中が壊れた索引を作り直す", catalog, "result != \"ok\"", "result == \"\"", "TestLostIndexIsRebuiltFromBodies"},
 	{"壊れた索引を消さずに残す", saving, "os.Rename(path, fmt.Sprintf(\"%s.broken-%016x\", path, rand.Uint64()))", "os.Remove(path)", "TestLostIndexIsRebuiltFromBodies"},
-	{"新しい版の索引を書き換えない", catalog, "version > catalogVersion", "version < 0", "TestNewerIndexIsLeftAlone"},
-	{"索引を開けずに起動をやめるときは、一時ファイルを消さない", appFolder, "	catalog, err := openCatalog(", "	designfile.RemoveUnfinished(documents)\n	catalog, err := openCatalog(", "TestRefusedStartKeepsUnfinishedFiles"},
+	{"新しい版の索引を書き換えない", catalog, "version > catalogVersion", "version < 0", "TestRefusedStartChangesNothing"},
+	{"索引を開けずに起動をやめるときは、一時ファイルを消さない", appFolder, "	catalog, err := openCatalog(", "	designfile.RemoveUnfinished(documents)\n	catalog, err := openCatalog(", "TestRefusedStartChangesNothing"},
 	{"保存と索引の間で止まっても、次の起動で一覧が本体と合う", managing, "			present = append(present, body.Body)\n", "			present = append(present, file.Body)\n", "TestKilledBetweenSteps"},
 	{"本体を書いた直後に止まっても、置き先を失わない", managing, "	if err := w.storage.Place(contents.ID, folder); err != nil {\n		return err\n	}\n	saved, err := w.storage.Save(session.Snapshot{Document: doc}, images)\n	if err != nil {\n		return err\n	}\n	return w.storage.Record(Present, saved)\n", "	saved, err := w.storage.Save(session.Snapshot{Document: doc}, images)\n	if err != nil {\n		return err\n	}\n	return errors.Join(w.storage.Record(Present, saved), w.storage.Place(contents.ID, folder))\n", "TestKilledBetweenSteps"},
 	{"書きかけの一時ファイルを、次の起動で消す", appFolder, "if err := designfile.RemoveUnfinished(documents); err != nil {", "if err := error(nil); err != nil {", "TestKilledBetweenSteps"},
@@ -442,12 +529,12 @@ func syncFolder(path string) error {
 	{"保存していない変更があれば閉じない", files, "closing.Saved != closing.Revision", "false", "TestSavedRevisionTrailsTheCommittedOne"},
 	{"保存中に確定した変更を、保存済みに数えない", files, "Idle, file.attempted, 0", "Idle, file.Revision, 0", "TestSavedRevisionTrailsTheCommittedOne"},
 	{"保存の状態が変わったら通知する", files, "		file.State, file.attempted = Saving, file.Revision\n		s.changed(file)\n", "		file.State, file.attempted = Saving, file.Revision\n", "TestNotificationFromBeforeClosingFindsNoOlderDocument"},
-	{"別のファイルに切り替わったら通知する", files, "	s.changed(s.files[len(s.files)-1])\n", "", "TestSwitchingFilesIsNotified"},
+	{"別のファイルに切り替わったら通知する", files, "	s.changed(opened)\n", "", "TestSwitchingFilesIsNotified"},
 	{"失敗した保存を、同じ番号のまま自動でやり直さない", files, " && (asked || file.attempted != file.Revision)", "", "TestFailedSaveWaitsForAChangeOrARequest"},
 	{"続けて失敗した自動保存は、もう一度知らせない", files, "if asked || file.Alert == 0 {", "if true {", "TestFailedSaveWaitsForAChangeOrARequest"},
 	{"利用者が頼んだ保存の失敗は、必ず知らせる", files, "if asked || file.Alert == 0 {", "if file.Alert == 0 {", "TestFailedSaveWaitsForAChangeOrARequest"},
 	{"確定した変更を、頼まれなくても保存する", managing, "		w.save(w.session, id, false)\n", "", "TestEveryCommittedChangeIsSavedWithoutAsking"},
-	{"本体は 1 件ずつ書き、待っている間の変更は最新の 1 版にまとめる", managing, "		w.mu.Lock()\n		defer w.mu.Unlock()\n", "", "TestEditingContinuesWhileSaving"},
+	{"本体は 1 件ずつ書き、待っている間の変更は最新の 1 版にまとめる", managing, "		w.mu.Lock()\n		w.save(w.session, id, false)\n		w.mu.Unlock()\n", "		w.save(w.session, id, false)\n", "TestEditingContinuesWhileSaving"},
 	{"名前の変更と自動保存が重なっても、本体は 1 件ずつ書く", managing, "	w.mu.Lock()\n	defer w.mu.Unlock()\n	if _, err := w.file(id); err != nil {\n		return err\n	}\n	for {", "	if _, err := w.file(id); err != nil {\n		return err\n	}\n	for {", "TestSavesNeverGoBack"},
 	{"閉じるときは、保存できていない変更を保存する", managing, "failure := w.save(w.session, id, true)", "failure := session.ErrUnsaved", "TestClosingRetriesAFailedSave"},
 	{"保存済みのファイルは、書かずに閉じる", files, "due = file.Saved != file.Revision && ", "due = ", "TestLeavingWaitsForTheSave"},
@@ -455,8 +542,8 @@ func syncFolder(path string) error {
 	{"本体を書いている途中は、終了できると答えない", managing, "	if !w.mu.TryLock() {\n		return false\n	}\n	defer w.mu.Unlock()\n", "", "TestQuittingWaitsForOtherWrites"},
 	{"閉じる間に確定した変更も保存する", managing, "		if failure != nil {\n			return failure\n		}\n", "		return errors.Join(failure, err)\n", "TestChangeMadeWhileClosingIsSaved"},
 	{"保存に失敗したファイルがあれば、終了できると答えない", managing, "return f.Saved != f.Revision", "return false", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
-	{"保存に失敗したファイルを、別名で保存できる", managing, "	as := document.NewID[document.FileID]()\n", "	if err := w.save(w.session, id, true); err != nil {\n		return session.Snapshot{}, err\n	}\n	as := document.NewID[document.FileID]()\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
-	{"本体を書けなかった別名保存は、編集中のファイルを替えない", managing, "		if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {\n			return session.Snapshot{}, err\n		}\n", "		w.register(contents, file.Folder, w.storage.Images(current.Document))\n", "TestSaveAsRefusesToDropUnreadableImages"},
+	{"保存に失敗したファイルを、別名で保存できる", managing, "	contents := current.Document.Contents()\n", "	if err := w.save(w.session, id, true); err != nil {\n		return session.Snapshot{}, err\n	}\n	contents := current.Document.Contents()\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
+	{"本体を書けなかった別名保存は、編集中のファイルを替えない", managing, "	if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {\n		return session.Snapshot{}, err\n	}\n", "	w.register(contents, file.Folder, w.storage.Images(current.Document))\n", "TestSaveAsRefusesToDropUnreadableImages"},
 	{"別名で保存するとき、画像を読めない失敗を捨てない", appFolder, "			return designfile.ReadImage(body, id, from.Contents().Assets[id].Type)\n", "			content, _ := designfile.ReadImage(body, id, from.Contents().Assets[id].Type)\n			return content, nil\n", "TestSaveAsRefusesToDropUnreadableImages"},
 	{"別名で保存するとき、画像を取り違えない", appFolder, "	return func(id document.AssetID) (io.ReadCloser, error) {\n", "	return func(id document.AssetID) (io.ReadCloser, error) {\n		for other := range from.Contents().Assets {\n			id = min(id, other)\n		}\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
 	{"別名で保存した後に元のファイルを開き直すと、保存できなかった編集は出ない", managing, "	return err\n}\n\nfunc (w *Workspace) SavedAt(", "	if err != nil {\n		w.storage = tried{w.storage, version}\n	}\n	return err\n}\n\ntype tried struct {\n	Storage\n	version session.Snapshot\n}\n\nfunc (t tried) Load(id document.FileID) (session.Snapshot, error) {\n	if id == t.version.Document.ID() {\n		return t.version, nil\n	}\n	return t.Storage.Load(id)\n}\n\nfunc (w *Workspace) SavedAt(", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
@@ -490,13 +577,14 @@ func syncFolder(path string) error {
 	{"見分けられない失敗を、空きや権限のせいにしない", saves, "return \"unknown\"", "return \"space\"", "TestScreenReceivesWhyAndWhatIsStillSaved"},
 	{"保存できたら、理由を消す", files, "	file.Failure = failure\n	if failure == nil {\n", "	if failure != nil {\n		file.Failure = failure\n	}\n	if failure == nil {\n", "TestScreenReceivesWhyAndWhatIsStillSaved"},
 	{"最後に保存できた日時を、画面に渡す", managing, "	return file.SavedAt\n", "	file.SavedAt = time.Now()\n	return file.SavedAt\n", "TestScreenReceivesWhyAndWhatIsStillSaved"},
-	{"最後に保存できた日時がわからなければ、日時を渡さない", saves, "; !at.IsZero() {", "; true {", "TestScreenReceivesWhyAndWhatIsStillSaved"},
+	{"開くか取り込むのに失敗した理由を、画面に渡す", saves, "json.Marshal(reason(failure))", "json.Marshal(failure.Error())", "TestScreenReceivesWhyAFileCannotBeUsed"},
+	{"最後に保存できた日時がわからなければ、日時を渡さない", offering, "at.IsZero()", "false", "TestScreenReceivesWhyAndWhatIsStillSaved"},
 	{"保存せずに終了を選んだら、終了できる", managing, "	w.session.Discard(ids)\n", "", "TestQuittingWithoutSavingKeepsTheBodies"},
 	{"保存せずに終了を選んだら、本体を変えない", managing, "	w.session.Discard(ids)\n", "	for _, id := range ids {\n		if version, err := w.session.Get(id); err == nil {\n			w.storage.Save(version, w.storage.Images(version.Document))\n		}\n	}\n	w.session.Discard(ids)\n", "TestQuittingWithoutSavingKeepsTheBodies"},
 	{"保存せずに終了を選んだ後に開き直すと、捨てた編集は出ない", files, "	s.files = append(s.files, &file{Save: Save{Snapshot: opened, State: Idle, Saved: opened.Revision, attempted: opened.Revision}})\n	return opened, nil\n}\n", "	if left := last[[2]any{s, doc.ID()}]; left != nil {\n		opened.Document = left.Document\n	}\n	s.files = append(s.files, &file{Save: Save{Snapshot: opened, State: Idle, Saved: opened.Revision, attempted: opened.Revision}})\n	last[[2]any{s, doc.ID()}] = s.files[len(s.files)-1]\n	return opened, nil\n}\n\nvar last = map[[2]any]*file{}\n", "TestQuittingWithoutSavingKeepsTheBodies"},
 	{"保存せずに終了を選んでも、画面に出していないファイルは捨てない", saves, "	d.workspace.Discard(ids)\n", "	for _, file := range d.session.List() {\n		ids = append(ids, file.Document.ID())\n	}\n	d.workspace.Discard(ids)\n", "TestQuittingWithoutSavingKeepsFilesNotShown"},
 	{"保存せずに終了を選ぶ間に保存できたファイルは、その後の編集も捨てない", files, "err == nil && file.State == Failed", "err == nil", "TestQuittingWithoutSavingWaitsForTheRetry"},
-	{"保存せずに終了を選んだら、書いている途中の保存を待ってから捨てる", managing, "	w.mu.Lock()\n	defer w.mu.Unlock()\n	w.session.Discard(ids)\n", "	w.session.Discard(ids)\n", "TestQuittingWithoutSavingWaitsForTheRetry"},
+	{"保存せずに終了を選んだら、書いている途中の保存を待ってから捨てる", managing, "	w.mu.Lock()\n	w.session.Discard(ids)\n	w.mu.Unlock()\n", "	w.session.Discard(ids)\n", "TestQuittingWithoutSavingWaitsForTheRetry"},
 	{"画面の取り消しは、表示していない変更を取り消さない", saves, "	_, err := d.session.Undo(id, revision)\n", "	latest, _ := d.session.Get(id)\n	_, err := d.session.Undo(id, latest.Revision)\n", "TestScreenUndoesOnlyWhatItShows"},
 	{"書いている間は、保存中と表示する", saveLabels, "  if (state === \"saving\") return \"保存中\";\n", "", "ファイル名の横には、4 つの状態のどれかを出す"},
 	{"書けなければ、保存失敗と表示する", saveLabels, "  if (state === \"failed\") return \"保存失敗\";\n", "", "ファイル名の横には、4 つの状態のどれかを出す"},
@@ -581,10 +669,16 @@ func syncFolder(path string) error {
 	{"識別子から探すとき、一覧を読めない理由を返す", pointing, "	return file.ID, err", "	if err != nil {\n		err = ErrNotFound\n	}\n	return file.ID, err", "TestUnreadableListIsExplained"},
 	{"置き先のないファイルを、名前だけで選ばない", pointing, "if !placed {", "if !placed && file.Name == \"\" {", "TestUnresolvedTargetsChangeNothing"},
 	{"ない識別子を断る", pointing, "	file, err := w.file(id)\n	return file.ID, err", "	return id, nil", "TestUnresolvedTargetsChangeNothing"},
-	{"開いているファイルがなければ断る", pointing, "return \"\", session.ErrNotOpen", "_ = session.ErrNotOpen\n		return \"\", nil", "TestUnresolvedTargetsChangeNothing"},
+	{"開いているファイルがなければ断る", files, "	return s.shown, err\n", "	_ = err\n	return s.shown, nil\n", "TestUnresolvedTargetsChangeNothing"},
 	{"対象が決まらなければ、次にすることを示す", agents, "howToPoint+askToOpen", "howToPoint", "TestUnresolvedTargetsChangeNothing"},
 	{"対象を 1 回だけ決め、処理の前に決め直さない", agents, "	return operation.run(a, id)", "	if operation.onFile {\n		id, _ = a.resolve(target)\n	}\n	return operation.run(a, id)", "TestTargetIsDecidedOnce"},
-	{"前のファイルを閉じるまでは、前のファイルを現在のファイルとする", pointing, "open[0]", "open[len(open)-1]", "TestCurrentFileIsTheOneNotYetClosed"},
+	{"選んだファイルに移ったら、現在のファイルにする", browsing, "	d.session.Show(kept)\n", "", "TestCurrentFileIsTheOneOnScreen"},
+	{"前のファイルを保存できず一覧に留まったら、現在のファイルを変えない", browsing, "	for _, file := range d.session.List() {\n", "	d.session.Show(kept)\n	for _, file := range d.session.List() {\n", "TestCurrentFileIsTheOneOnScreen"},
+	{"別名で保存したら、写しを現在のファイルにする", files, "	s.shown = to.ID\n", "", "TestCurrentFileIsTheOneOnScreen"},
+	{"開いていないファイルを別名で保存したときも、写しを現在のファイルにする", files, "	s.shown = to.ID\n", "	if closing != nil {\n		s.shown = to.ID\n	}\n", "TestCurrentFileIsTheOneOnScreen"},
+	{"閉じたファイルは、現在のファイルにしない", files, "	if _, err := s.find(id); err == nil {\n		s.shown = id\n	}\n", "	s.shown = id\n", "TestCurrentFileIsTheOneOnScreen"},
+	{"保存できないファイルの編集に戻ったら、現在のファイルにする", saves, "	d.session.Show(id)\n", "", "TestCurrentFileIsTheOneOnScreen"},
+	{"画面のファイルが閉じられたら、ほかの開いているファイルを現在のファイルにしない", files, "	_, err := s.find(s.shown)\n", "	_, err := s.find(s.shown)\n	if err != nil && len(s.files) > 0 {\n		return s.files[0].Document.ID(), nil\n	}\n", "TestCurrentFileIsTheOneOnScreen"},
 	{"ファイルの指定は、値が空でも 1 つだけを受ける", agents, "len(given) > 1", "len(given) > 1 && target.FileID != \"\" && target.Current", "TestOnlyOneTargetIsAccepted"},
 	{"知らない項目があれば、その名前を示して断る", agents, "into, json.RejectUnknownMembers(true)", "into", "TestOnlyOneTargetIsAccepted"},
 	{"項目の名前の、大文字と小文字を区別する", agents, "json.RejectUnknownMembers(true)", "json.RejectUnknownMembers(true), json.MatchCaseInsensitiveNames(true)", "TestOnlyOneTargetIsAccepted"},
@@ -600,9 +694,67 @@ func syncFolder(path string) error {
 	{"JSON でない入力を、送る前に断る", agents, "&struct{}{}); err != nil", "&struct{}{}); err != nil && input.IsValid()", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"入力の要らない操作に、入力を書いた依頼を断る", agents, "&struct{}{}", "&map[string]any{}", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"ソケットでないものは消さない", saving, "info.Mode().Type() != fs.ModeSocket", "info == nil", "TestOnlyTheSocketIsRemoved"},
+	{"復旧用コピーに画像を入れない", saving, "		if item.json == nil && !images {\n			continue\n", "		if item.json == nil && !images {\n			original = func(document.AssetID) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(nil)), nil }\n", "TestCopyHoldsEverythingButImages"},
+	{"画像の足りないファイルは、本体として開かない", reading, "			if !images {\n", "			if true {\n", "TestCopyHoldsEverythingButImages"},
+	{"復旧用コピーの日時は、版を読んだ時刻にする", saving, "write(path, version, at.UTC(), false, nil)", "write(path, version, time.Now().UTC(), false, nil)", "TestCopyHoldsEverythingButImages"},
+	{"印を付けたコピーは、元の名前では残らない", saving, "return os.Rename(path, kept)", "return os.Link(path, kept)", "TestOnlyTheNamedCopyIsMarkedOrRemoved"},
+	{"もうないコピーを消しても、失敗にしない", saving, "	err := os.Remove(path)\n	if errors.Is(err, fs.ErrNotExist) {\n		return nil\n	}\n	return err\n", "	return os.Remove(path)\n", "TestOnlyTheNamedCopyIsMarkedOrRemoved"},
+	{"コピーを消せなければ、失敗を返す", saving, "	err := os.Remove(path)\n	if errors.Is(err, fs.ErrNotExist) {\n		return nil\n	}\n	return err\n", "	os.Remove(path)\n	return nil\n", "TestOnlyTheNamedCopyIsMarkedOrRemoved"},
+	{"未保存の編集は、30 秒以内にコピーに入る", recovering, "CopyInterval = 10 * time.Second", "CopyInterval = 40 * time.Second", "TestEveryUnsavedEditIsCopiedWithin30Seconds"},
+	{"編集を続けても、コピーを先送りしない", recovering, "	for range ticks {\n", "	for range ticks {\n		before := w.session.List()\n		time.Sleep(2 * time.Second)\n		if after := w.session.List(); after[0].Revision != before[0].Revision {\n			continue\n		}\n", "TestEveryUnsavedEditIsCopiedWithin30Seconds"},
+	{"途中の版を保存できても、残りの編集のコピーを作る", recovering, "file.Revision > max(file.Saved, file.Copied) && due(file)", "file.Revision > file.Copied && file.Saved == 0 && due(file)", "TestEveryUnsavedEditIsCopiedWithin30Seconds"},
+	{"コピーを書く間の編集を、そのコピーに入ったとみなさない", recovering, "	w.session.FinishCopy(id, version.Revision, at, err)\n", "	latest, _ := w.session.Get(id)\n	w.session.FinishCopy(id, latest.Revision, at, err)\n", "TestEveryUnsavedEditIsCopiedWithin30Seconds"},
+	{"コピーは、本体の保存が終わるのを待たない", recovering, "	w.copying.Lock()\n	defer w.copying.Unlock()\n", "	w.mu.Lock()\n	defer w.mu.Unlock()\n	w.copying.Lock()\n	defer w.copying.Unlock()\n", "TestCopyAndSaveDoNotWaitForEachOther"},
+	{"本体の保存は、コピーを書き終わるのを待たない", managing, "		w.mu.Unlock()\n		w.protect(w.failedAndNotTried)\n", "		w.protect(w.failedAndNotTried)\n		w.mu.Unlock()\n", "TestCopyAndSaveDoNotWaitForEachOther"},
+	{"保存に失敗したら、10 秒を待たずにコピーを作る", managing, "		w.protect(w.failedAndNotTried)\n", "", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"通知のたびに、同じ版のコピーを試さない", recovering, " && file.Revision != w.copies[file.Document.ID()].revision", "", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"作れなかったコピーを、次の 10 秒でもう一度試す", recovering, "		w.protect(anyFile)\n	}\n}\n", "		w.protect(w.failedAndNotTried)\n	}\n}\n", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"すでにコピーにある版を、10 秒ごとに書き直さない", recovering, "file.Revision > max(file.Saved, file.Copied) && due(file)", "file.Revision > file.Saved && due(file)", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"自動保存の後は、保存に失敗したファイルだけをコピーに書く", recovering, "file.State == session.Failed && ", "", "TestAutoSaveCopiesOnlyFailedFiles"},
+	{"コピーを作れないことを、画面に知らせる", files, "	s.changed(file)\n	file.CopyFailure = failure\n", "	if failure == nil {\n		s.changed(file)\n	}\n	file.CopyFailure = failure\n", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"コピーを作った日時を、画面に渡す", files, "file.Copied, file.CopiedAt = revision, at", "file.Copied, file.CopiedAt = revision, at.Add(-time.Hour)", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"本体が追い付いたコピーの日時は、画面に渡さない", saves, "if file.Copied > file.Saved {", "if file.Copied > 0 {", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"保存できたら、コピーを消す", recovering, "f.Document.ID() == id && f.Saved < copied.revision", "f.Document.ID() == id", "TestCopyIsRemovedOnceTheEditsAreSaved"},
+	{"本体にない編集のコピーは、消さない", recovering, "f.Document.ID() == id && f.Saved < copied.revision", "false", "TestCopyIsRemovedOnceTheEditsAreSaved"},
+	{"別名で保存したら、元のファイルのコピーを消す", recovering, "		if slices.ContainsFunc(files, func(f session.Save) bool {\n", "		if !slices.ContainsFunc(files, func(f session.Save) bool { return f.Document.ID() == id }) || slices.ContainsFunc(files, func(f session.Save) bool {\n", "TestCopyIsRemovedOnceTheEditsAreSaved"},
+	{"別名で保存する間の編集が、新しいファイルのコピーに入ったら、元のファイルのコピーを消す", recovering, " && f.Revision > max(f.Saved, f.Copied)", "", "TestCopyIsRemovedOnceTheEditsAreSaved"},
+	{"別名で保存する間の編集は、新しいファイルの本体かコピーに入るまで、元のファイルのコピーに残す", recovering, " || f.From == id && f.Revision > max(f.Saved, f.Copied)", "", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"本体と同じ内容のコピーは、復元を提案しない", recovering, "reflect.DeepEqual(contents, saved) || ", "reflect.DeepEqual(contents, saved) && copied.Kept || ", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"続きの編集まで保存できていれば、復元を提案しない", recovering, " || !copied.Kept && body.Revision > copied.Revision", "", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"コピーより古い版だけを保存できたときは、復元を提案する", recovering, "body.Revision > copied.Revision", "body.Revision > 0", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"「あとで」を選んだコピーは、元のファイルの番号がコピーを超えても提案する", recovering, "!copied.Kept && body.Revision", "body.Revision", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"印がなく、本体と同じ番号で内容の違うコピーを提案する", recovering, "body.Revision > copied.Revision", "body.Revision >= copied.Revision", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"起動のときに本体を読めなくても、コピーに印を付ける", recovering, "if !copied.Kept {", "if !copied.Kept && (failure == nil || copied.Failure != nil) {", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"起動のときに読めなかったコピーにも、印を付ける", recovering, "if !copied.Kept {", "if !copied.Kept && copied.Failure == nil {", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"本体にないと決めたことを、次の起動まで残す", recovering, "if err := w.storage.KeepCopy(copied.CopyName); err != nil {", "if err := error(nil); err != nil {", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"「保存せずに終了」を選んだら、コピーも消す", managing, "	w.mu.Unlock()\n	w.protect(anyFile)\n", "	w.mu.Unlock()\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"「保存せずに終了」で捨てた編集のコピーは、ほかのファイルのコピーを書けなくても消す", recovering, "	for id, copied := range w.copies {\n", "	files, _ = w.session.Saves()\n	if slices.ContainsFunc(files, func(f session.Save) bool { return f.CopyFailure != nil }) {\n		return\n	}\n	for id, copied := range w.copies {\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"「保存せずに終了」は、書いている途中のコピーを待って消す", managing, "	w.protect(anyFile)\n", "	if w.copying.TryLock() {\n		w.copying.Unlock()\n		w.protect(anyFile)\n	}\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"コピーを書けなくても、前に書けたコピーを残す", recovering, "の復旧用コピーを作れません: %v\", id, err)\n", "の復旧用コピーを作れません: %v\", id, err)\n		w.storage.RemoveCopy(copied.CopyName)\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"前の起動のコピーを、新しいコピーで上書きしない", recovering, "ID: document.NewID[CopyID]()", "ID: \"COPY\"", "TestLaterFailureKeepsTheDeferredCopy"},
+	{"復元したファイルには、新しい識別子を付ける", recovering, "contents.ID, contents.Settings.Name = document.NewID[document.FileID](), restoredName(original)", "contents.Settings.Name = restoredName(original)", "TestRestoredEditsBecomeAnotherFile"},
+	{"復元したファイルは、元のファイルと同じフォルダに置く", recovering, "w.register(contents, original.Folder,", "w.register(contents, index.Folders[0].ID,", "TestRestoredEditsBecomeAnotherFile"},
+	{"復元したファイルの名前には、「 復旧」を付ける", recovering, "original.Name + \" 復旧\"", "original.Name", "TestRestoredEditsBecomeAnotherFile"},
+	{"復元の名前は、未保存の名前ではなく、一覧の名前から付ける", recovering, "	if err != nil {\n		file.Name = copied.Document.Name()\n", "	if err == nil {\n		file.Name = copied.Document.Name()\n", "TestRestoredEditsBecomeAnotherFile"},
+	{"保存済みの日時と、復旧できる内容の日時を取り違えない", offering, "milliseconds(u.SavedAt), milliseconds(u.CopiedAt)", "milliseconds(u.CopiedAt), milliseconds(u.SavedAt)", "TestRestoredEditsBecomeAnotherFile"},
+	{"復元したら、コピーを消す", recovering, "	if err := w.storage.RemoveCopy(copied.CopyName); err != nil {\n		log.Printf(\"ファイル %s の復旧用コピーを消せません: %v\", copied.File, err)\n	}\n	w.unsaved", "	w.unsaved", "TestRestoredEditsBecomeAnotherFile"},
+	{"復元したファイルを書けるまで、コピーを消さない", recovering, "	if err := w.register(contents, original.Folder,", "	w.storage.RemoveCopy(copied.CopyName)\n	if err := w.register(contents, original.Folder,", "TestFailedRecoveryCanBeRetried"},
+	{"復元し終えたコピーは、もう一度復元できない", recovering, "	w.unsaved = slices.Delete(w.unsaved, at, at+1)\n", "", "TestFailedRecoveryCanBeRetried"},
+	{"壊れたコピーがあっても、ほかのコピーを提案する", copying, "			copies = append(copies, f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id), Kept: marked}))\n", "			copied := f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id), Kept: marked})\n			if copied.Failure != nil {\n				return nil, copied.Failure\n			}\n			copies = append(copies, copied)\n", "TestDamagedCopyStopsNothingElse"},
+	{"別のファイルのコピーを、復元に使わない", copying, "err == nil && version.Document.ID() != name.File", "false", "TestDamagedCopyStopsNothingElse"},
+	{"書きかけのコピーを、次の起動で消す", copying, "errors.Join(err, designfile.RemoveUnfinished(path))", "err", "TestDamagedCopyStopsNothingElse"},
+	{"本体にない画像を使うコピーは、提案しない", recovering, "if !hasImages(saved, contents) {", "if false {", "TestCopyWithoutItsBody"},
+	{"本体がなくなっても、画像を使わないコピーは提案する", recovering, "if err == nil && (reflect", "if err != nil || (reflect", "TestCopyWithoutItsBody"},
+	{"コピーに印を付けられなくても、復元を提案する", recovering, "の復旧用コピーに印を付けられません: %v\", copied.File, err)\n", "の復旧用コピーに印を付けられません: %v\", copied.File, err)\n				continue\n", "TestStartGoesOnWhenCopiesCannotBeHandled"},
+	{"強制終了の前に作ったコピーから、編集を取り戻す", recovering, "err := w.storage.SaveCopy(copied.CopyName, version, at)", "err := error(nil)", "TestKilledAfterTheCopy"},
+	{"コピーを作れなかったら、前に作った日時を出さない", saveLabels, "if (copyFailed) return", "if (copyFailed && !copiedAt) return", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
+	{"まだ作っていないコピーを、作れなかったと書かない", saveLabels, "\"作成中\"", "\"作成できません\"", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
+	{"復元したファイルを開いてから、編集画面に移る", switching, "change(await recover(copyId))", "show(await recover(copyId))", "復元したら、新しいファイルの編集画面に移る"},
+	{"復元する処理は、開く処理を待つ", switching, "afterOthers(async () => change(await recover(copyId)))", "alone(async () => change(await recover(copyId)))", "復元する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
+	{"復元できないことを、呼び出し側に伝える", switching, "change(await recover(copyId))", "recover(copyId).then(change, ignore)", "復元できなければ、失敗を返し、何も開かない"},
 }
 
-var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor"}
+var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}
 
 var (
 	goTest   = regexp.MustCompile(`(?m)^func (Test(?:[^\p{Ll}(][^(]*)?)\([^ ()]* ?\*testing\.T\)`)

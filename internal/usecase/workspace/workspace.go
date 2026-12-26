@@ -76,7 +76,7 @@ type FoundBody struct {
 type Storage interface {
 	Index() (Index, error)
 	AddProject(Project) error
-	AddFolder(Folder) error
+	AddFolder(folder Folder, holding ...document.FileID) error
 	MoveFolder(id, parent FolderID) error
 	Place(document.FileID, FolderID) error
 	Record(State, ...Body) error
@@ -87,17 +87,30 @@ type Storage interface {
 	Images(document.Document) Images
 	Save(session.Snapshot, Images) (Body, error)
 	LoadOutside(path string) (session.Snapshot, Images, io.Closer, error)
+
+	Copies() ([]Copy, error)
+	SaveCopy(CopyName, session.Snapshot, time.Time) error
+	KeepCopy(CopyName) error
+	RemoveCopy(CopyName) error
 }
 
 type Workspace struct {
 	storage Storage
 	session *session.Session
 	mu      sync.Mutex
+	unsaved []Copy
+
+	copying sync.Mutex
+	copies  map[document.FileID]written
 }
 
 func Open(storage Storage, session *session.Session) (*Workspace, error) {
-	w := &Workspace{storage: storage, session: session}
-	return w, w.reconcile()
+	w := &Workspace{storage: storage, session: session, copies: map[document.FileID]written{}}
+	if err := w.reconcile(); err != nil {
+		return w, err
+	}
+	w.findUnsaved()
+	return w, nil
 }
 
 func (w *Workspace) reconcile() error {
@@ -129,7 +142,26 @@ func (w *Workspace) reconcile() error {
 			gone = append(gone, file.Body)
 		}
 	}
-	return errors.Join(w.storage.Record(Present, present...), w.storage.Record(Missing, gone...))
+	if err := errors.Join(w.storage.Record(Present, present...), w.storage.Record(Missing, gone...)); err != nil {
+		return err
+	}
+	return w.placeStrays()
+}
+
+func (w *Workspace) placeStrays() error {
+	index, err := w.list()
+	if err != nil || len(index.Folders) == 0 {
+		return err
+	}
+	for _, file := range index.Files {
+		if file.Folder != "" {
+			continue
+		}
+		if err := w.storage.Place(file.ID, index.Folders[0].ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (w *Workspace) List() (Index, error) {
@@ -141,6 +173,7 @@ func (w *Workspace) List() (Index, error) {
 func (w *Workspace) list() (Index, error) {
 	index, err := w.storage.Index()
 	index.Files = slices.DeleteFunc(index.Files, func(f File) bool { return f.State != Present })
+	index.Folders = index.shownOrder()
 	return index, err
 }
 
@@ -169,7 +202,13 @@ func (w *Workspace) CreateFolder(project ProjectID, parent FolderID, name string
 		return "", err
 	}
 	folder := Folder{document.NewID[FolderID](), project, parent, name}
-	return folder.ID, w.storage.AddFolder(folder)
+	var strays []document.FileID
+	if len(index.Folders) == 0 {
+		for _, file := range index.Files {
+			strays = append(strays, file.ID)
+		}
+	}
+	return folder.ID, w.storage.AddFolder(folder, strays...)
 }
 
 func (w *Workspace) MoveFolder(id, parent FolderID) error {
@@ -247,6 +286,9 @@ func (w *Workspace) MoveFile(id document.FileID, to FolderID) error {
 func (w *Workspace) OpenFile(id document.FileID) (session.Snapshot, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if open, err := w.session.Get(id); err == nil {
+		return open, nil
+	}
 	if _, err := w.file(id); err != nil {
 		return session.Snapshot{}, err
 	}
@@ -255,6 +297,11 @@ func (w *Workspace) OpenFile(id document.FileID) (session.Snapshot, error) {
 		return session.Snapshot{}, err
 	}
 	return w.session.Open(version.Document.Contents(), version.Revision)
+}
+
+func (w *Workspace) ReadFile(id document.FileID) (session.Snapshot, error) {
+	version, _, err := w.latest(id)
+	return version, err
 }
 
 func (w *Workspace) CloseFile(id document.FileID) error {
@@ -275,8 +322,9 @@ func (w *Workspace) CloseFile(id document.FileID) error {
 func (w *Workspace) AutoSave(id document.FileID) {
 	go func() {
 		w.mu.Lock()
-		defer w.mu.Unlock()
 		w.save(w.session, id, false)
+		w.mu.Unlock()
+		w.protect(w.failedAndNotTried)
 	}()
 }
 
@@ -316,8 +364,9 @@ func (w *Workspace) AllSaved() bool {
 
 func (w *Workspace) Discard(ids []document.FileID) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	w.session.Discard(ids)
+	w.mu.Unlock()
+	w.protect(anyFile)
 }
 
 func (w *Workspace) save(files *session.Session, id document.FileID, asked bool) error {
@@ -384,28 +433,16 @@ func (w *Workspace) SaveAs(id document.FileID, name string) (session.Snapshot, e
 	if err != nil {
 		return session.Snapshot{}, err
 	}
-	current, open, err := w.latest(id)
+	current, _, err := w.latest(id)
 	if err != nil {
 		return session.Snapshot{}, err
 	}
-	as := document.NewID[document.FileID]()
-	for {
-		contents := current.Document.Contents()
-		contents.ID, contents.Settings.Name = as, name
-		if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {
-			return session.Snapshot{}, err
-		}
-		if !open {
-			return w.session.Open(contents, 0)
-		}
-		opened, err := w.session.Switch(id, current.Revision, contents, 0)
-		if !errors.Is(err, session.ErrRevisionConflict) {
-			return opened, err
-		}
-		if current, err = w.session.Get(id); err != nil {
-			return session.Snapshot{}, err
-		}
+	contents := current.Document.Contents()
+	contents.ID, contents.Settings.Name = document.NewID[document.FileID](), name
+	if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {
+		return session.Snapshot{}, err
 	}
+	return w.session.Switch(id, current.Revision, contents)
 }
 
 func (w *Workspace) latest(id document.FileID) (version session.Snapshot, open bool, err error) {
@@ -436,7 +473,11 @@ func (w *Workspace) Import(path string, folder FolderID) (document.FileID, error
 		return "", err
 	}
 	if taken {
-		contents.Settings.Name += " コピー"
+		index, err := w.list()
+		if err != nil {
+			return "", err
+		}
+		contents.Settings.Name = index.copyName(contents.Settings.Name, folder)
 	}
 	if taken || !document.IsGenerated(contents.ID) {
 		contents.ID = document.NewID[document.FileID]()
@@ -504,6 +545,32 @@ func (i Index) folder(id FolderID) (Folder, error) {
 		return Folder{}, fmt.Errorf("フォルダ: %w", ErrNotFound)
 	}
 	return i.Folders[at], nil
+}
+
+func (i Index) shownOrder() []Folder {
+	var shown []Folder
+	var show func(ProjectID, FolderID)
+	show = func(project ProjectID, parent FolderID) {
+		for _, folder := range i.Folders {
+			if folder.Project == project && folder.Parent == parent {
+				shown = append(shown, folder)
+				show(project, folder.ID)
+			}
+		}
+	}
+	for _, project := range i.Projects {
+		show(project.ID, "")
+	}
+	return shown
+}
+
+func (i Index) copyName(name string, folder FolderID) string {
+	first := name + " コピー"
+	copied := first
+	for n := 2; slices.ContainsFunc(i.Files, func(f File) bool { return f.Folder == folder && f.Name == copied }); n++ {
+		copied = fmt.Sprintf("%s %d", first, n)
+	}
+	return copied
 }
 
 func (i Index) checkParent(project ProjectID, parent FolderID) error {

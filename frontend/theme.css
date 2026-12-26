@@ -12,4 +12,6 @@
   --band: #10303f;
   --on-band: #ecf7fd;
   --band-accent: #84d0f2;
+  --shadow-paper: 0 1px 3px 0 rgba(0, 0, 0, 0.08);
+  --shadow-stage: 0 8px 32px 0 rgba(0, 0, 0, 0.08), 0 17.6px 67.2px -9.6px rgba(0, 0, 0, 0.18);
 }

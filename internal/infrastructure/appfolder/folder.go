@@ -27,6 +27,7 @@ var (
 
 type Folder struct {
 	documents string
+	recovery  string
 	lock      *os.File
 	catalog   *sql.DB
 }
@@ -65,14 +66,14 @@ func Open(path string) (_ *Folder, err error) {
 	if err := designfile.RemoveUnfinished(documents); err != nil {
 		return nil, errors.Join(err, catalog.Close())
 	}
-	return &Folder{documents, lock, catalog}, nil
+	return &Folder{documents, filepath.Join(path, "recovery"), lock, catalog}, nil
 }
 
 func (f *Folder) Close() error {
 	return errors.Join(f.catalog.Close(), f.lock.Close())
 }
 
-func (f *Folder) path(id document.FileID) string {
+func (f *Folder) Path(id document.FileID) string {
 	return filepath.Join(f.documents, string(id)+extension)
 }
 
@@ -88,7 +89,7 @@ func (f *Folder) Bodies() ([]workspace.FoundBody, error) {
 		if !found || !document.IsGenerated(id) {
 			continue
 		}
-		info, err := os.Stat(f.path(id))
+		info, err := os.Stat(f.Path(id))
 		if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
 			continue
 		}
@@ -108,7 +109,7 @@ func (f *Folder) HasBody(id document.FileID) (bool, error) {
 	if !document.IsGenerated(id) {
 		return false, nil
 	}
-	_, err := os.Lstat(f.path(id))
+	_, err := os.Lstat(f.Path(id))
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -116,7 +117,7 @@ func (f *Folder) HasBody(id document.FileID) (bool, error) {
 }
 
 func readBody[T any](f *Folder, id document.FileID, read func(*designfile.Opened) (T, error)) (T, error) {
-	body, err := designfile.Open(f.path(id))
+	body, err := designfile.Open(f.Path(id))
 	if err != nil {
 		var none T
 		return none, err
@@ -144,7 +145,7 @@ func (f *Folder) Images(from document.Document) workspace.Images {
 
 func (f *Folder) Save(version session.Snapshot, images workspace.Images) (workspace.Body, error) {
 	id := version.Document.ID()
-	if err := designfile.Write(f.path(id), version, images); err != nil {
+	if err := designfile.Write(f.Path(id), version, images); err != nil {
 		return workspace.Body{}, err
 	}
 	return f.summarize(id)

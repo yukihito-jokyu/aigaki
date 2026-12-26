@@ -114,12 +114,13 @@ test("⌘ を押しながらホイールを回すと、カーソルの下を動�
   turn(10, false);
   assert.deepEqual(remembered, { x, y: y + 10, zoom: 1 });
 
+  const fix = "通知が続く間は、通知ごとの metaKey ではなく、始めの通知の metaKey を使う";
   for (let i = 0; i < 3; i++) turn(10, true, 200);
-  assert.deepEqual(remembered, { x, y: y + 40, zoom: 1 }, "動かしている途中で ⌘ を押した");
+  assert.deepEqual(remembered, { x, y: y + 40, zoom: 1 }, `動かしている途中で ⌘ を押すと、拡大縮小に変わった。${fix}`);
 
   turn(-10, true);
   turn(-10, false, 200);
-  assert.equal(Math.round(remembered.zoom * 100), 122, "拡大している途中で ⌘ を離した");
+  assert.equal(Math.round(remembered.zoom * 100), 122, `拡大している途中で ⌘ を離すと、移動に変わった。${fix}`);
 });
 
 const unavailable = {
