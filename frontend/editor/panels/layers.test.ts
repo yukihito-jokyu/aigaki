@@ -226,6 +226,11 @@ test("寄せる先でほかの要素を隠すか、ほかの要素に隠れる�
   squares.elements!.phone!.children = ["veiled", "glass"];
   squares.elements!.veiled = { ...square(0, 0), hidden: true };
   assert.deepEqual(landed(squares, ["c"], "phone", "veiled"), [["c", 272, 372]], "見えない行の裏は、入れ物の一番手前とみなす");
+  change(squares, "glass", { rectangle: { ...squares.elements!.glass!.rectangle!, fill: undefined } } as Partial<Element>);
+  assert.deepEqual(landed(squares, ["c"], "phone", "glass"), [["c", 224, 324]], "塗りのない要素の裏");
+  change(squares, "glass", { hidden: true });
+  assert.deepEqual(landed(squares, ["c"], "phone", "glass"), [["c", 272, 372]], "非表示の要素は、ほかの要素に数えない");
+  change(squares, "glass", { hidden: false });
   squares.elements!.phone!.children = [];
   squares.pages![0]!.children = ["phone", "glass", "c"];
   assert.deepEqual(landed(squares, ["c"], "phone"), [["c", 224, 324]], "フレームの手前に重なる要素の裏");
@@ -343,6 +348,9 @@ test("並びから外した要素は、並びの中の所に一番近い、隠�
   const set = { back: element(0, 0, 390, 600, rectangle()), top: element(0, 0, 390, 56, rectangle()), mark: element(350, 16, 24, 24, rectangle()), photo: element(20, 80, 350, 172, rectangle()), button: element(20, 546, 350, 48, rectangle()) };
   const small = file({ form: screenAt(0, 0, Object.keys(set), 600), ...set, home: element(0, 640, 300, 400, { frame: { mode: "" }, children: null }) }, ["form", "home"]);
   assert.deepEqual(inFrame(small, Object.keys(set))[2], { x: 244, y: 32 }, "印は、一緒に移した手前の写真に隠れない");
+
+  const wide = file({ phone: phone(["glass"]), glass: element(100, 0, 200, 400, rectangle()), left: element(0, 440, 40, 40, rectangle()), right: element(700, 440, 60, 300, rectangle()) }, ["phone", "left", "right"]);
+  assert.deepEqual(landed(wide, ["left", "right"], "phone", "glass"), [["left", 0, 100], ["right", 240, 100]], "どこへ寄せても隠れ、並びの中の所がフレームの外なら、フレームの中へ");
 });
 
 test("グループと置いた部品は、描かれている所で、見えるかどうかを決める", () => {
