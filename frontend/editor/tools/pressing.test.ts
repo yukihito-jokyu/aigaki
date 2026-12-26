@@ -12,7 +12,9 @@ import { elementAt, piecesOf } from "./selection.ts";
 
 type View = Rect & { scale: number };
 
-const PIXELS = 1000;
+const PIXELS = 16000;
+// 細かく描き、16 画素に 1 つだけを、行ごとに横へずらして調べる。
+const SPARSE = 16;
 const LONGEST = 200;
 const MARGIN = 3;
 const [EMPTY, EDGE, FULL] = [0, 1, 2];
@@ -22,13 +24,14 @@ const painter = createPainter(createEngine(CK, new Uint8Array(readFileSync(join(
 
 const show = (document: Contents) => painter.show(resolve(document, document.pages![0]!))!;
 
-function draw(document: Contents, view: View, opacity = 100): Uint8Array {
+function draw(painted: Uint8Array, document: Contents, view: View, opacity = 100) {
   show(document);
   const pixels = drawPixels(CK, view, (canvas) => painter.draw(canvas, CK.TRANSPARENT, view, view.scale, view));
   const full = Math.max(1, Math.floor((255 * opacity) / 100) - 1);
-  const levels = new Uint8Array(view.width * view.height);
-  for (let i = 0; i < levels.length; i++) levels[i] = pixels[i * 4 + 3]! >= full ? FULL : pixels[i * 4 + 3]! > 0 ? EDGE : EMPTY;
-  return levels;
+  for (let i = 0; i < painted.length; i++) {
+    const alpha = pixels[i * 4 + 3]!;
+    if (alpha > 0) painted[i] = Math.max(painted[i]!, alpha >= full ? FULL : EDGE);
+  }
 }
 
 // 0.3 と 0.4 画素ずらすのは、画素の中心を、幅のない角や軸の真上に置かないためである。
@@ -49,8 +52,8 @@ function insideOf(kind: string, shape: { [item: string]: any }): Partial<Element
 }
 
 // 1 画素のずれは、縁の丸めとみなす。
-const isEmpty = (painted: Uint8Array, i: number, width: number) =>
-  [i - width, i, i + width].every((middle) => [middle - 1, middle, middle + 1].every((near) => !painted[near]));
+const isLikeNeighbors = (painted: Uint8Array, i: number, width: number) =>
+  [i - width, i, i + width].every((middle) => [middle - 1, middle, middle + 1].every((near) => painted[near] === painted[i]));
 
 const isBetween = (painted: Uint8Array, i: number, width: number) => {
   const start = i - (i % width);
@@ -62,22 +65,26 @@ function compare(kind: string, shape: { [item: string]: any }, box: Rect) {
   const document = alone({ [kind]: shape });
   const view = viewOf(around([grown(box, shape.stroke), show(document)])!);
   const inside = insideOf(kind, shape);
-  const images = [...(kind === "text" ? [] : [draw(document, view, shape.opacity)]), ...(inside ? [draw(alone(inside), view)] : [])];
-  const painted = images.reduce((one, other) => one.map((level, i) => Math.max(level, other[i]!)));
+  const painted = new Uint8Array(view.width * view.height);
+  if (kind !== "text") draw(painted, document, view, shape.opacity);
+  if (inside) draw(painted, alone(inside), view);
   // 線が図形の幅か高さより太いと、CanvasKit は、楕円と角丸の真ん中に穴をあけて描く。この穴だけは、間違いとして数えない。
   const isHole = (i: number) => shape.stroke?.width > Math.min(box.width, box.height) && isBetween(painted, i, view.width);
   const pieces = piecesOf(document, document.pages![0]);
   const found = { pressed: 0, empty: 0, missed: [] as Point[], extra: [] as Point[] };
-  painted.forEach((level, i) => {
-    const empty = level === EMPTY && isEmpty(painted, i, view.width);
-    if (level !== FULL && !empty) return;
-    const at = { x: view.x + ((i % view.width) + 0.5) / view.scale, y: view.y + (Math.floor(i / view.width) + 0.5) / view.scale };
+  const check = (column: number, row: number) => {
+    const i = row * view.width + column;
+    if (painted[i] === EDGE || !isLikeNeighbors(painted, i, view.width)) return;
+    const at = { x: view.x + (column + 0.5) / view.scale, y: view.y + (row + 0.5) / view.scale };
     // 直線は、画面の上で 4 ポイント離れていても押せる。倍率を無限大にすると、この余裕だけがなくなる。
     const pressed = elementAt(pieces, at, Infinity) !== undefined;
-    if (!empty) pressed ? found.pressed++ : found.missed.push(at);
+    if (painted[i] === FULL) pressed ? found.pressed++ : found.missed.push(at);
     else if (!pressed) found.empty++;
     else if (!isHole(i)) found.extra.push(at);
-  });
+  };
+  for (let row = 0; row < view.height; row++) {
+    for (let column = (row * 3) % SPARSE; column < view.width; column += SPARSE) check(column, row);
+  }
   return found;
 }
 
