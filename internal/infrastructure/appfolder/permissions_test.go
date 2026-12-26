@@ -146,4 +146,8 @@ func TestQuestionShowsWhereTheFileIs(t *testing.T) {
 	expect("確認が出た後", inMember, inSignup, inPhone, inHome, nil)
 	check(t, a.MoveFile(asked[0], phone))
 	expect("移した後", inPhone, inSignup, inPhone, inHome, nil)
+	check(t, a.RenameFolder(member, "会員登録"))
+	check(t, a.RenameProject(site, "サイト"))
+	expect("プロジェクトとフォルダの名前を変えた後",
+		[]string{"店", "会員登録", "登録/確認", "スマホ"}, []string{"店", "会員登録", "登録/確認"}, []string{"店", "会員登録", "登録/確認", "スマホ"}, []string{"サイト", "トップ"}, nil)
 }

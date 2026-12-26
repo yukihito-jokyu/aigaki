@@ -933,6 +933,8 @@ func syncFolder(path string) error {
 	{"確認の場所に、プロジェクトと上のフォルダの名前も渡す", permitted, "places[p.File], string", "places[p.File][max(0, len(places[p.File])-1):], string", "TestQuestionShowsWhereTheFileIs"},
 	{"確認の場所を、プロジェクトから順に並べる", pointing, "\t\tslices.Reverse(names)\n", "", "TestQuestionShowsWhereTheFileIs"},
 	{"置き先のないファイルの確認には、場所を渡さない", pointing, "if !placed {", "if !placed && file.Name == \"\" {", "TestQuestionShowsWhereTheFileIs"},
+	{"フォルダの名前を変えたら、出ている確認の場所も変える", pointing, "func (i Index) Places() map[document.FileID][]string {\n", "var firstNames = map[FolderID]string{}\n\nfunc (i Index) Places() map[document.FileID][]string {\n\tfor n, named := range i.Folders {\n\t\tif name, known := firstNames[named.ID]; known {\n\t\t\ti.Folders[n].Name = name\n\t\t}\n\t\tfirstNames[named.ID] = i.Folders[n].Name\n\t}\n", "TestQuestionShowsWhereTheFileIs"},
+	{"プロジェクトの名前を変えたら、出ている確認の場所も変える", pointing, "func (i Index) Places() map[document.FileID][]string {\n", "var firstNames = map[ProjectID]string{}\n\nfunc (i Index) Places() map[document.FileID][]string {\n\tfor n, named := range i.Projects {\n\t\tif name, known := firstNames[named.ID]; known {\n\t\t\ti.Projects[n].Name = name\n\t\t}\n\t\tfirstNames[named.ID] = i.Projects[n].Name\n\t}\n", "TestQuestionShowsWhereTheFileIs"},
 	{"ファイルを移したら、出ている確認の場所も変える", permitted, "func (a *Access) Permissions() (Permissions, error) {\n", `var first = map[document.FileID][]string{}
 
 func (a *Access) Permissions() (result Permissions, err error) {
