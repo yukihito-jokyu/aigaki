@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Editing } from "../../sync/editing.ts";
 import { ChoiceList } from "./ChoiceList.tsx";
-import type { Option } from "./choosing.ts";
+import { canOpen, type Option, shownOf } from "./choosing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { readHex, shownHex } from "./color.ts";
 import { MIXED, type Mixed, readName } from "./values.ts";
@@ -107,7 +107,7 @@ export function Choice({ label, value, options, loading, onChoose }: ChoiceProps
         className="field"
         aria-haspopup="listbox"
         aria-expanded={open}
-        disabled={options.length === 0}
+        disabled={!canOpen(options)}
         onClick={() => setOpen(!open)}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -116,7 +116,7 @@ export function Choice({ label, value, options, loading, onChoose }: ChoiceProps
         }}
       >
         <span>{label}</span>
-        <span className="chosen">{value === MIXED ? "混在" : options.find((option) => option.value === value)?.name}</span>
+        <span className="chosen">{shownOf(options, value)}</span>
         <Chevron />
       </button>
       {open && (

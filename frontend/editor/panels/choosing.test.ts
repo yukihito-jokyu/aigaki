@@ -1,24 +1,87 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Option, seeking } from "./choosing.ts";
+import { answering, canOpen, closeList, type Option, pick, shownOf, startOf } from "./choosing.ts";
+import { MIXED } from "./values.ts";
 
 const row = (name: string, disabled = false): Option => ({ value: name, name, disabled });
 const rows = [row("読み込み中", true), row("Avenir"), row("Hei"), row("Heiti", true), row("Helvetica"), row("Hiragino Sans"), row("Hiragino Serif"), row("読み込み中", true)];
 
-function type(...keys: [key: string, now: number][]): (number | undefined)[] {
-  const seek = seeking();
-  let at = 1;
+function opened(from: number) {
+  const answer = answering();
+  let at = from;
+  return (key: string, now = 0, held: { metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean } = {}) => {
+    const done: string[] = [];
+    const event = { key, timeStamp: now, metaKey: false, ctrlKey: false, altKey: false, ...held, preventDefault: () => done.push("標準の動きを止める"), stopPropagation: () => done.push("外に届けない") };
+    answer(event, rows, at, {
+      close: () => done.push("閉じる"),
+      choose: () => done.push("選ぶ"),
+      move: (to) => {
+        at = to;
+      },
+    });
+    return { at, done };
+  };
+}
+
+function typeFrom(from: number, ...keys: [key: string, now: number][]): (number | "選ぶ")[] {
+  const press = opened(from);
   return keys.map(([key, now]) => {
-    const to = seek(rows, at, key, now);
-    at = to ?? at;
-    return to;
+    const { at, done } = press(key, now);
+    return done.includes("選ぶ") ? "選ぶ" : at;
   });
 }
 
+const type = (...keys: [key: string, now: number][]) => typeFrom(1, ...keys);
+
+test("開くと、いまの値の行から始め、混在と一覧にない値では、選べる最初の行から始める", () => {
+  assert.equal(startOf(rows, "Helvetica"), 4);
+  assert.equal(startOf(rows, MIXED), 1, "混在");
+  assert.equal(startOf(rows, "Gone"), 1, "一覧にない");
+});
+
+test("欄に、いまの値の名前を出す", () => {
+  assert.equal(shownOf([{ value: "HelveticaNeue-Bold", name: "Bold" }], "HelveticaNeue-Bold"), "Bold");
+  assert.equal(shownOf(rows, MIXED), "混在");
+  assert.equal(shownOf(rows, "Gone"), undefined);
+});
+
+test("選べる値が 1 つもない欄は、開けない", () => {
+  assert.equal(canOpen(rows), true);
+  assert.equal(canOpen([]), false);
+  assert.equal(canOpen([row("読み込み中", true)]), false);
+});
+
+test("Escape と Tab では、選ばずに閉じる", () => {
+  assert.deepEqual(opened(1)("Escape").done, ["外に届けない", "標準の動きを止める", "閉じる"]);
+  assert.deepEqual(opened(1)("Tab").done, ["外に届けない", "閉じる"], "Tab は、次の欄へ移る標準の動きを残す");
+});
+
+test("一覧で打ったキーは外に届けず、⌘、control、option と一緒のキーは届ける", () => {
+  for (const key of ["Backspace", "Delete", "ArrowDown", "Enter", "h"]) assert.deepEqual(opened(1)(key).done.slice(0, 2), ["外に届けない", "標準の動きを止める"], key);
+  for (const held of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) assert.deepEqual(opened(1)("d", 0, held), { at: 1, done: [] }, JSON.stringify(held));
+});
+
+test("閉じると、焦点を欄に戻す", () => {
+  const done: string[] = [];
+  closeList({ hidePopover: () => done.push("閉じる") }, { focus: () => done.push("欄") });
+  assert.deepEqual(done, ["閉じる", "欄"]);
+});
+
+test("行を選ぶと閉じて値を渡し、いまの値なら渡さず、選べない行では何もしない", () => {
+  const picked = (option: Option, now: string | typeof MIXED) => {
+    const done: string[] = [];
+    pick(option, now, () => done.push("閉じる"), (value) => done.push(value));
+    return done;
+  };
+  assert.deepEqual(picked(row("Hei"), "Avenir"), ["閉じる", "Hei"]);
+  assert.deepEqual(picked(row("Hei"), MIXED), ["閉じる", "Hei"], "混在");
+  assert.deepEqual(picked(row("Hei"), "Hei"), ["閉じる"], "いまの値");
+  assert.deepEqual(picked(row("読み込み中", true), "Avenir"), [], "選べない行");
+});
+
 test("上下のキーは、選べる行だけを移り、端で止まる", () => {
-  const seek = seeking();
-  assert.deepEqual([1, 2, 4, 5, 6].map((at) => seek(rows, at, "ArrowDown", 0)), [2, 4, 5, 6, 6]);
-  assert.deepEqual([1, 2, 4, 5, 6].map((at) => seek(rows, at, "ArrowUp", 0)), [1, 1, 2, 4, 5]);
+  assert.deepEqual([1, 2, 4, 5, 6].flatMap((at) => typeFrom(at, ["ArrowDown", 0])), [2, 4, 5, 6, 6]);
+  assert.deepEqual([1, 2, 4, 5, 6].flatMap((at) => typeFrom(at, ["ArrowUp", 0])), [1, 1, 2, 4, 5]);
 });
 
 test("続けて打った文字で始まる、選べる行に移る", () => {
@@ -35,10 +98,10 @@ test("1 秒空けると、打った文字を最初から数え直す", () => {
 });
 
 test("Enter と、文字の途中でない空白は、いまの行を選ぶ", () => {
-  assert.deepEqual(type(["Enter", 0]), [undefined]);
-  assert.deepEqual(type([" ", 0]), [undefined]);
-  assert.deepEqual(type(["h", 0], ["Enter", 100]), [2, undefined]);
-  assert.deepEqual(type(["h", 0], [" ", 1000]), [2, undefined]);
+  assert.deepEqual(type(["Enter", 0]), ["選ぶ"]);
+  assert.deepEqual(type([" ", 0]), ["選ぶ"]);
+  assert.deepEqual(type(["h", 0], ["Enter", 100]), [2, "選ぶ"]);
+  assert.deepEqual(type(["h", 0], [" ", 1000]), [2, "選ぶ"]);
   assert.deepEqual(type(..."hiragino se".split("").map((key, index): [string, number] => [key, index * 100])).at(-1), 6, "名前の中の空白");
 });
 
