@@ -118,11 +118,12 @@ export function outlinesOf(document: Contents, pieces: Piece[], selected: string
 
 export function chosenOf(document: Contents, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
   const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
+  const placed = new Set(page?.children);
   return selected.flatMap((id) => {
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
-    return [{ ...element, id, fill: "fill" in node ? node.fill : undefined, screen: !!element.frame && !!page?.children?.includes(id) }];
+    return [{ ...element, id, fill: "fill" in node ? node.fill : undefined, screen: !!element.frame && placed.has(id) }];
   });
 }
 
