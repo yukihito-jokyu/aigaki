@@ -8,7 +8,7 @@ import { element, everyKind, file, rectangle } from "./sample.ts";
 import { piecesAt, piecesOf, type Point } from "./selection.ts";
 
 type Random = ReturnType<typeof randomFrom>;
-type Start = { document: Contents; chosen: string[]; at: Point };
+type Start = { document: Contents; before: Map<string, Point>; chosen: string[] };
 type Moved = { how: string; after: Contents };
 
 const SEED = 137;
@@ -38,7 +38,7 @@ const INSIDE_PARTS = {
   caption: caption!,
   pair: element(0, 0, 0, 0, { children: ["left", "right"] }),
   left: element(0, 0, 20, 30, rectangle(10)),
-  right: element(60, 0, 20, 30, rectangle()),
+  right: element(120, 120, 20, 30, rectangle()),
 };
 const KINDS: { [kind: string]: Element } = {
   ...kinds,
@@ -53,7 +53,7 @@ function placed({ between, pick }: Random): Contents {
   const elements: { [id: string]: Element } = { ...INSIDE_PARTS };
   const top: string[] = [];
   const holders = [top];
-  for (let i = 0, count = between(5, 9); i < count; i++) {
+  for (let i = 0, count = between(7, 10); i < count; i++) {
     const kind = i === 0 ? "screen" : pick(Object.keys(KINDS));
     const id = `${kind}${i}`;
     const beside = pick([holders.at(-1)!, pick(holders)]);
@@ -112,9 +112,10 @@ function pathsIn(document: Contents): Map<string, string[]> {
   return paths;
 }
 
-function drag({ document, chosen, at }: Start, { between, pick }: Random): Moved {
+function drag({ document, before, chosen }: Start, { between, pick }: Random): Moved {
+  const at = before.get(chosen[0]!)!;
   const zoom = pick([0.5, 1, 2]);
-  const to = { x: at.x + between(-250, 250), y: at.y + between(-250, 250) };
+  const to = pick([{ x: at.x + between(-250, 250), y: at.y + between(-250, 250) }, pick([...before.values()])]);
   const press = dragTo(pressAt("select", at, pieces(document), chosen, false), to, zoom);
   const released = release(press, zoom, document, pieces(document));
   return { how: `x ${at.x}、y ${at.y} を押し、x ${to.x}、y ${to.y} で離す。倍率 ${zoom}`, after: withRects(document, "move" in released ? released.rects : {}) };
@@ -133,13 +134,13 @@ const OPERATIONS: { [name: string]: (start: Start, random: Random) => Moved } = 
   等間隔: arrange("even"),
 };
 
-function lostBy(document: Contents, before: Iterable<string>, after: Contents): string[] {
+function compare(document: Contents, before: Iterable<string>, after: Contents): { moved: string[]; lost: string[] } {
   const now = pressableIfUncovered(after);
   const [from, to] = [pathsIn(document), pathsIn(after)];
-  const placeIn = ({ elements }: Contents, paths: Map<string, string[]>, id: string) => `${paths.get(id)} ${elements![id]!.x} ${elements![id]!.y}`;
-  const isMoved = (id: string) => placeIn(document, from, id) !== placeIn(after, to, id);
-  const comesBackWithParent = (id: string) => to.get(id)?.some((parent) => isMoved(parent) && now.has(parent));
-  return [...before].filter((id) => !now.has(id) && !comesBackWithParent(id));
+  const placeIn = ({ elements }: Contents, paths: Map<string, string[]>, id: string) => `${paths.get(id)?.at(-1)} ${elements![id]?.x} ${elements![id]?.y}`;
+  const moved = [...from.keys()].filter((id) => placeIn(document, from, id) !== placeIn(after, to, id));
+  const comesBackWithParent = (id: string) => !moved.includes(id) && to.get(id)?.some((parent) => moved.includes(parent) && now.has(parent));
+  return { moved, lost: [...before].filter((id) => !now.has(id) && !comesBackWithParent(id)) };
 }
 
 const listed = (document: Contents) =>
@@ -150,33 +151,35 @@ const listed = (document: Contents) =>
 
 test("動かす前に見えて押せた要素は、動かした後にも、見えて押せる", () => {
   const random = randomFrom(SEED);
-  const leaving = [...Object.keys(KINDS).filter((kind) => kind !== "group"), ...HOLDERS.map((kind) => `${kind} の中の要素`)];
-  const untried = new Set(Object.keys(OPERATIONS).flatMap((name) => leaving.map((what) => `${name}: ${what}`)));
+  const leaving = [...Object.keys(KINDS).filter((kind) => kind !== "group").map((kind) => `${kind} `), ...HOLDERS.map((kind) => `${kind} の中の要素`)];
+  const untried = new Set(Object.keys(OPERATIONS).flatMap((name) => leaving.map((what) => `${name}: ${what}がフレームの外へ移る`)));
+  for (const kind of ["screen", "shape"]) untried.add(`ドラッグ: 要素が ${kind} へ入る`);
   for (let i = 0; i < TIMES; i++) {
     const document = placed(random);
     const before = pressableIfUncovered(document);
     if (before.size === 0) continue;
     for (const [name, operate] of Object.entries(OPERATIONS)) {
       const chosen = random.some([...before.keys()]);
-      const { how, after } = operate({ document, chosen, at: before.get(chosen[0]!)! }, random);
-      const lost = lostBy(document, before.keys(), after);
+      const { how, after } = operate({ document, before, chosen }, random);
+      const { moved, lost } = compare(document, before.keys(), after);
       if (lost.length > 0) {
         assert.fail(
           `「${name}」の後、${lost.join("、")} が、フレームに切り取られるか、文書からなくなり、キャンバスで押せなくなった。` +
             "直し方: 位置だけでなく、入れ物も決める。フレームの中に見える部分がなくなる要素は、フレームの外へ移す。" +
-            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationInSight（揃える、等間隔）で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない\n" +
-            [`選んでおいた要素: ${chosen.join("、")}`, `操作: ${how}`, "前:", ...listed(document), "後:", ...listed(after)].join("\n"),
+            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationInSight（揃える、等間隔）で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
+            [`選んでおいた要素: ${chosen.join("、")}`, `操作: ${how}`, `動いた要素: ${moved.join("、")}`, "前:", ...listed(document), "後:", ...listed(after)].join("\n"),
         );
       }
       const [from, to] = [pathsIn(document), pathsIn(after)];
-      for (const id of chosen) {
+      for (const id of moved) {
         const within = from.get(id)!;
+        for (const parent of to.get(id)!) if (!within.includes(parent)) untried.delete(`${name}: 要素が ${kindOf(parent)} へ入る`);
         const frame = within.filter((parent) => document.elements![parent]!.frame).at(-1);
         if (!frame || to.get(id)!.includes(frame)) continue;
-        untried.delete(`${name}: ${kindOf(id)}`);
-        untried.delete(`${name}: ${kindOf(within.at(-1)!)} の中の要素`);
+        untried.delete(`${name}: ${kindOf(id)} がフレームの外へ移る`);
+        untried.delete(`${name}: ${kindOf(within.at(-1)!)} の中の要素がフレームの外へ移る`);
       }
     }
   }
-  assert.deepEqual([...untried], [], "フレームの外へ移る場合を、1 回も試していない組み合わせがある。直し方: moving.test.ts の placed で、位置と大きさの範囲を変えるか、TIMES を増やす");
+  assert.deepEqual([...untried], [], "入れ物が変わる場合のうち、1 回も試していないものがある。直し方: moving.test.ts の placed で、位置と大きさの範囲を変えるか、TIMES を増やす");
 });
