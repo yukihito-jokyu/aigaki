@@ -125,6 +125,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
     dragged.current = false;
     const target = event.target as HTMLElement;
     pressedOn.current = target;
+    window.addEventListener("pointerup", (up) => list.current?.contains(up.target as Node) || takePressedOn(), { once: true });
     const layer = layers.get(idOf(target) ?? "");
     if (event.button !== 0 || event.ctrlKey || !layer || layer.fixed || !target.closest(".row")) return;
     cursor.current = event.clientY;
