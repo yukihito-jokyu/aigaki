@@ -977,22 +977,28 @@ func TestEveryTestHasABreakage(t *testing.T) {
 	}
 }
 
-// 壊したコードが書く記録の行は、「--- FAIL:」の「---」の直後にも割り込む。
-func failureOf(test string) *regexp.Regexp {
-	return regexp.MustCompile(`(?m) FAIL: ` + test + ` \(\d+\.\d+s\)$`)
+// 壊したコードが書く記録の行は、「--- FAIL: 試験の名前 (秒数)」のどこにでも割り込む。
+var logLine = regexp.MustCompile(`\d{4}/\d\d/\d\d \d\d:\d\d:\d\d .*\n`)
+
+func failed(test, output string) bool {
+	return regexp.MustCompile(`(?m)^\s*--- FAIL: ` + test + ` `).MatchString(logLine.ReplaceAllString(output, ""))
 }
 
 func TestFailureIsFoundAmongLogs(t *testing.T) {
-	for output, want := range map[string]bool{
-		"--- FAIL: TestCopy (0.26s)\n    copy_test.go:1: 版 = 2\n":                                                 true,
-		"---2026/12/26 02:55:11 コピーを作れません\n FAIL: TestCopy (0.26s)\n":                                             true,
-		"--- FAIL: TestCopyTwice (0.26s)\n":                                                                       false,
-		"--- PASS: TestCopy (0.26s)\n--- FAIL: TestOther (0.01s)\n":                                               false,
-		"# aigaki/internal\n./copy.go:1:1: syntax error\nFAIL\taigaki/internal [build failed]\n":                  false,
-		"panic: test timed out after 1m0s\n\trunning tests:\n\t\tTestCopy (1m0s)\nFAIL\taigaki/internal\t60.1s\n": false,
+	const line, record = "--- FAIL: TestCopy (0.26s)\n", "2026/12/26 02:55:11 コピーを作れません\n"
+	for at := range len(line) + 1 {
+		if output := record + line[:at] + record + record + line[at:]; !failed("TestCopy", output) {
+			t.Errorf("記録の行が割り込むと、失敗を見つけない。直し方: internal/breakages_test.go の logLine で、記録の行を取り除いてから探す\n%s", output)
+		}
+	}
+	for _, output := range []string{
+		"--- FAIL: TestCopyTwice (0.26s)\n",
+		"--- PASS: TestCopy (0.26s)\n--- FAIL: TestOther (0.01s)\n",
+		"# aigaki/internal\n./copy.go:1:1: syntax error\nFAIL\taigaki/internal [build failed]\n",
+		"panic: test timed out after 1m0s\n\trunning tests:\n\t\tTestCopy (1m0s)\nFAIL\taigaki/internal\t60.1s\n",
 	} {
-		if got := failureOf("TestCopy").MatchString(output); got != want {
-			t.Errorf("検出とみなすか = %v, want %v。直し方: failureOf は、割り込まれても残る「FAIL: 試験の名前 (秒数)」で見分ける\n%s", got, want, output)
+		if failed("TestCopy", output) {
+			t.Errorf("試験 TestCopy が失敗していないのに、壊れを見つけたとみなす\n%s", output)
 		}
 	}
 }
@@ -1015,18 +1021,18 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 			}
 			broken := b.apply(t)
 			var output string
-			var detected *regexp.Regexp
+			var detected bool
 			if strings.HasSuffix(path, ".ts") {
 				output = runBrokenNode(t, path, b.file, broken)
-				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(toTAP.Replace(b.test)) + `$`)
+				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(toTAP.Replace(b.test)) + `$`).MatchString(output)
 			} else {
 				output = runGo(t, path, b, broken)
-				detected = failureOf(b.test)
+				detected = failed(b.test, output)
 			}
 			if b.stoppedBySQL(output) {
 				t.Fatalf("「%s」を壊した SQL が、一覧を比べる前にエラーで止まった。%s\n%s", b.behavior, indexChangeFix, output)
 			}
-			if detected.MatchString(output) {
+			if detected {
 				return
 			}
 			if strings.Contains(output, "\nok ") || strings.HasPrefix(output, "ok ") {
