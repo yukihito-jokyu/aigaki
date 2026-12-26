@@ -96,8 +96,9 @@ function grabbedIn(pieces: Piece[], ids: string[], at: Point): Piece[] {
   return pieces.filter(({ node }) => node.id === grabbed);
 }
 
-function holdersEntered(press: Press, by: Distance, ids: string[], grabbed: Piece[], document: Contents, pieces: Piece[]): Map<string, string[]> {
-  const { from, to } = press;
+function destinationsAfter(press: Moving, by: Distance, document: Contents, pieces: Piece[]) {
+  const { from, to, ids } = press;
+  const grabbed = grabbedIn(pieces, ids, from);
   const carried = new Set(ids);
   const isCarried = ({ node, within }: Piece) => [...within, node.id].some((id) => carried.has(id));
   const holding = grabbed[0]?.within ?? [];
@@ -151,7 +152,7 @@ function holdersEntered(press: Press, by: Distance, ids: string[], grabbed: Piec
   for (const holder of inFrontAt(to)) {
     if (!wasUnder(holder)) for (const id of entering(holder)) entered.get(id)!.push(holder.node.id);
   }
-  return entered;
+  return (id: string) => destination(id, entered.get(id)!);
 }
 
 function destinationsOf({ from, to }: Press, by: Distance, grabbed: Piece[], pieces: Piece[]) {
@@ -172,13 +173,6 @@ function destinationsOf({ from, to }: Press, by: Distance, grabbed: Piece[], pie
     const into = (follows && entered.filter(shows).at(-1)) || kept;
     return { into: into ?? "", changes: into !== now };
   };
-}
-
-function destinationsAfter(press: Moving, by: Distance, document: Contents, pieces: Piece[]) {
-  const grabbed = grabbedIn(pieces, press.ids, press.from);
-  const entered = holdersEntered(press, by, press.ids, grabbed, document, pieces);
-  const destination = destinationsOf(press, by, grabbed, pieces);
-  return (id: string) => destination(id, entered.get(id)!);
 }
 
 export function holdersAfter(press: Press, document: Contents, pieces: Piece[]): string[] {
