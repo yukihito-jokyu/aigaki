@@ -289,6 +289,19 @@ test("自分の中、子孫の中、ロック中の親の中には落とせな�
   assert.deepEqual(drop(document, ["front"], "screen", 0.1), { parent: undefined, before: "detail" }, "ロック中の要素の手前");
 });
 
+test("ページの直下のフレームは、一緒に移す要素も、長方形と、長方形の中のグループには落とせない", () => {
+  const document = everyKind();
+  change(document, "front", { children: ["bunch", "sheet"] });
+  document.elements!.bunch = element(0, 0, 0, 0, { group: {}, children: ["dot"] });
+  document.elements!.dot = element(0, 0, 5, 5, rectangle());
+  document.elements!.sheet = element(0, 0, 40, 40, { frame: { mode: "" }, children: null });
+  const into = (ids: string[], id: string) => dropAt(layers(document), rows(document, "front"), new Set(["front"]), ids, rows(document, "front").findIndex((row) => row.id === id) + 0.5)?.parent;
+  assert.deepEqual(["front", "bunch", "sheet"].map((id) => into(["screen"], id)), [undefined, undefined, "sheet"], "中のフレームへは入る");
+  assert.equal(into(["label", "screen"], "front"), undefined, "一緒に移す要素");
+  assert.deepEqual(["front", "bunch"].map((id) => into(["label"], id)), ["front", "bunch"], "フレームでない要素");
+  assert.equal(into(["sheet"], "bunch"), "bunch", "ページの直下にないフレーム");
+});
+
 test("ドラッグの途中で、行の要素、段、選べるかどうかが変わったことを見分ける", () => {
   const before = rows(nested(), ...ALL);
   assert.equal(sameRows(before, rows(change(nested(), "label", { x: 999, name: "後" }), ...ALL)), true);

@@ -1,7 +1,7 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
 import { around, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
-import { drawnIn, encloses, holds, outermost, overlap, type Piece, type Point, shifted, showsIn } from "../tools/selection.ts";
+import { drawnIn, encloses, holds, isScreen, outermost, overlap, type Piece, type Point, shifted, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -87,6 +87,8 @@ export const endsDrag = (dragged: boolean, { detail }: { detail: number }): bool
 
 export type Drop = { parent?: string; before?: string; row: number; depth: number; inside: boolean };
 
+const holderIn = (layers: Layers, path: string[]): string | undefined => path.filter((id) => holds(layers.get(id)!.element)).at(-1);
+
 export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string>, moving: string[], at: number): Drop | undefined {
   const moved = new Set(moving);
   const staying = (id: string | undefined): string | undefined => {
@@ -104,13 +106,13 @@ export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string
   const enters = inside || (holds && below && opened.has(id) && !!element.children?.length);
   const parents = enters ? [...within, id] : within;
   if (parents.some((above) => moved.has(above) || layers.get(above)!.element.locked)) return undefined;
+  const intoRectangle = !!layers.get(holderIn(layers, parents) ?? "")?.element.rectangle;
+  if (intoRectangle && moving.flatMap((id) => layers.get(id) ?? []).some((layer) => isScreen(layer.element, layer.within))) return undefined;
   const before = enters ? undefined : staying(below ? id : front);
   return { parent: parents.at(-1), before, row: below && !inside ? row + 1 : row, depth: parents.length, inside };
 }
 
 const STEP = 16;
-
-const holderIn = (layers: Layers, path: string[]): string | undefined => path.filter((id) => holds(layers.get(id)!.element)).at(-1);
 
 function roomIn(layers: Layers, path: string[]): { room?: Rect; clip?: Rect } {
   const at = { x: 0, y: 0 };

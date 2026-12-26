@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { drawnIn, elementAt, enclosed, holdersAt, isAt, isCovered, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, shifted, showsIn, targetsOf, toggled } from "./selection.ts";
+import { drawnIn, elementAt, enclosed, holdersAt, isAt, isCovered, isScreen, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, shifted, showsIn, targetsOf, toggled } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -119,7 +119,7 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], drawn: Ma
       const layer = into === undefined ? piece : pieces.find(({ node }) => node.id === into);
       return !!layer && !shape.within.includes(into!) && pieces.indexOf(layer) < pieces.indexOf(shape);
     });
-  const hasScreen = pieces.some(({ node, within }) => carried.has(node.id) && within.length === 0 && !!document.elements![node.id]!.frame);
+  const hasScreen = pieces.some(({ node, within }) => carried.has(node.id) && isScreen(document.elements![node.id]!, within));
   const takes = (shape: Piece, entered: string[]) => !hasScreen && fits(shape) && (!isHiddenIn(shape) || endsBehind(shape, entered));
 
   return inFrontAt(to).reduce<string[]>((entered, holder) => {

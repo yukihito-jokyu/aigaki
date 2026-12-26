@@ -21,6 +21,8 @@ export const shifted = (node: Node, dx: number, dy: number): Node => ({ ...node,
 
 export const holds = ({ frame, rectangle }: Element): boolean => !!(frame || rectangle);
 
+export const isScreen = ({ frame }: Element, within: string[]): boolean => !!frame && within.length === 0;
+
 function split(document: Contents, nodes: Node[], ancestors: Map<string, string[]>, clip?: Rect): (Piece & { node: Node })[] {
   return nodes.flatMap((node) => {
     const seen = clip ? overlap(node, clip) : node;
