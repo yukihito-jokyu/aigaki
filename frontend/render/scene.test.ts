@@ -44,8 +44,10 @@ test("一覧は背面から前面へ並び、親の位置を足した座標に�
       group: element({ x: 10, y: 20, children: ["back"] }),
       back: rectangle({ direct: red }, { x: 1, y: 2, children: ["label", "badge"] }),
       label: text("", { x: -7, y: 8 }),
-      badge: rectangle({ direct: blue }, { x: 9, y: 9, children: ["mark"] }),
-      mark: element({ x: 1, y: 1, image: {} }),
+      badge: rectangle({ direct: blue }, { x: 9, y: 9, children: ["circle"] }),
+      circle: element({ x: 1, y: 1, ellipse: { opacity: 50 }, children: ["star"] }),
+      star: element({ x: 2, y: 3, polygon: { opacity: 100, sides: 3 }, children: ["mark"] }),
+      mark: element({ x: 4, y: 5, image: {} }),
       photo: element({ x: 3, y: 4, image: {} }),
       front: rectangle({ direct: blue }, { x: 5, y: 6 }),
     }),
@@ -58,11 +60,14 @@ test("一覧は背面から前面へ並び、親の位置を足した座標に�
       ["rectangle", 111, 72],
       ["text", 104, 80],
       ["rectangle", 120, 81],
-      ["image", 121, 82],
+      ["ellipse", 121, 82],
+      ["polygon", 123, 85],
+      ["image", 127, 90],
       ["image", 103, 54],
       ["rectangle", 5, 6],
     ],
   );
+  assert.deepEqual(flat(nodes).flatMap((node) => (node.type === "ellipse" || node.type === "polygon" ? [node.opacity] : [])), [50, 100], "図形の不透明度は、中の要素に掛けない");
 });
 
 test("非表示の要素は、子も一覧に入らない", () => {

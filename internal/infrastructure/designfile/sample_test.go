@@ -253,7 +253,7 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 	case document.Frame:
 		m.frames = append(m.frames, id)
 		e.Children = m.children(m.IntN(4)*min(depth, 1), depth-1, component)
-	case document.Group, document.Rectangle:
+	case document.Group, document.Rectangle, document.Ellipse, document.Polygon:
 		e.Children = m.children(m.IntN(4)*min(depth, 1), depth-1, component)
 	}
 	m.Elements[id] = e

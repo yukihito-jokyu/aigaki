@@ -32,7 +32,7 @@ function ancestorsIn(document: Contents, page: Page): Map<string, string[]> {
   return found;
 }
 
-export const holds = ({ frame, rectangle }: Element): boolean => !!(frame || rectangle);
+export const holds = ({ frame, rectangle, ellipse, polygon }: Element): boolean => !!(frame || rectangle || ellipse || polygon);
 
 function split(document: Contents, nodes: Node[], ancestors: Map<string, string[]>, clip?: Rect): Piece[] {
   return nodes.flatMap((node) => {

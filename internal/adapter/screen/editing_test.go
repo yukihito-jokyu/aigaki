@@ -352,10 +352,13 @@ func TestElementsEnteringAnotherElementComeToTheFront(t *testing.T) {
 	})
 }
 
-func TestOnlyFramesAndRectanglesTakeMovedElements(t *testing.T) {
+func TestOnlyFramesAndShapesWithAreaTakeMovedElements(t *testing.T) {
 	for into, want := range map[document.ElementID]error{
 		"detail": nil,
 		"linked": nil,
+		"circle": nil,
+		"star":   nil,
+		"rule":   document.ErrNotFound,
 		"group":  document.ErrNotFound,
 		"text":   document.ErrNotFound,
 		"photo":  document.ErrNotFound,

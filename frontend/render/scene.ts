@@ -49,13 +49,14 @@ export function resolve(document: Contents, page: Page): Node[] {
       const fill = frame.fill ? pick(frame.fill, document.colors, mode) : undefined;
       return [{ ...box, type: "frame", fill, children: nodes(element.children, { ...place, mode, locked }) }];
     }
+    const inside = () => nodes(element.children, { ...place, locked });
     if (rectangle) {
       const radius = pick(rectangle.cornerRadius, document.numbers, place.mode);
-      return [{ ...box, type: "rectangle", ...lookOf(rectangle, place.mode), radius }, ...nodes(element.children, { ...place, locked })];
+      return [{ ...box, type: "rectangle", ...lookOf(rectangle, place.mode), radius }, ...inside()];
     }
-    if (ellipse) return [{ ...box, type: "ellipse", ...lookOf(ellipse, place.mode) }];
+    if (ellipse) return [{ ...box, type: "ellipse", ...lookOf(ellipse, place.mode) }, ...inside()];
     if (line) return [{ ...box, type: "line", ...lookOf(line, place.mode), ends: endsOf(box, line.rising) }];
-    if (polygon) return [{ ...box, type: "polygon", ...lookOf(polygon, place.mode), corners: cornersOf(box, polygon.sides) }];
+    if (polygon) return [{ ...box, type: "polygon", ...lookOf(polygon, place.mode), corners: cornersOf(box, polygon.sides) }, ...inside()];
     if (text) {
       return [
         {
@@ -75,7 +76,7 @@ export function resolve(document: Contents, page: Page): Node[] {
       )!;
       return at(variant.root, { ...place, texts: instance.texts ?? {}, locked, instance: id });
     }
-    return nodes(element.children, { ...place, locked });
+    return inside();
   };
 
   return nodes(page.children, { x: 0, y: 0, mode: page.mode || document.mode, texts: {}, locked: false });
