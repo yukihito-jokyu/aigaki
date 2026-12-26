@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowed, clickOpens, deletingOn, dragHeld, dragOn, dragTo, openPage, pressPage, scrollStep, shownPage, withShownPage } from "./pages.ts";
+import { allowed, clickOpens, dragHeld, dragOn, dragTo, openPage, pressPage, scrollStep, shownPage, withShownPage } from "./pages.ts";
 
 const inOrder = (ids: string[]) => ids.map((id) => ({ id, name: "", mode: "", children: null }));
 
@@ -47,16 +47,6 @@ test("端のページはその向きに移せず、1 ページだけなら削除
     ],
   );
   assert.deepEqual(allowed(inOrder(["a"]), "a"), { up: false, down: false, remove: false });
-});
-
-test("削除の確認は、いまのページの名前を出し、ページが消えると閉じ、最後の 1 ページになったことを知る", () => {
-  const pages = inOrder(["a", "b"]);
-  const renamed = pages.map((page) => ({ ...page, name: `${page.id} の新しい名前` }));
-
-  assert.deepEqual(deletingOn(pages, "b"), { name: "", last: false });
-  assert.deepEqual(deletingOn(renamed, "b"), { name: "b の新しい名前", last: false });
-  assert.deepEqual(deletingOn(renamed.slice(1), "b"), { name: "b の新しい名前", last: true });
-  assert.deepEqual([deletingOn(pages.slice(0, 1), "b"), deletingOn(pages, undefined), deletingOn([], "b")], [undefined, undefined, undefined]);
 });
 
 const ROWS = [

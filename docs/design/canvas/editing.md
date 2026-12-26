@@ -57,7 +57,7 @@ sequenceDiagram
 | 8 の色を選ぶ画面 | `frontend/editor/panels/ColorPicker.tsx`。色の計算は `color.ts`、つかんだ位置、確定の回数、開く場所は `picker.ts` |
 | 8 の確定、9、10、16 から 18 | `frontend/sync/editing.ts` |
 | 19 | `frontend/editor/panels/PageList.tsx`。ドラッグの判定と入る場所は `frontend/editor/panels/pages.ts`、カーソルに付ける複製は `frontend/editor/panels/Ghost.tsx` と `grab.ts` |
-| 19 の削除の確認、20 の識別子、21 の状態 | `frontend/editor/EditorScreen.tsx`。確認が指すページと、どのページを出すかは `frontend/editor/panels/pages.ts` |
+| 19 の削除の確認、20 の識別子、21 の状態 | `frontend/editor/EditorScreen.tsx`。どのページを出すかは `frontend/editor/panels/pages.ts` |
 | 11、12 | `internal/adapter/screen/editing.go`。ページは `internal/adapter/screen/pages.go`、取り消しとやり直しは `internal/adapter/screen/saves.go` |
 
 ## 決めたこと
@@ -91,7 +91,7 @@ sequenceDiagram
 | 名前は、ファイルと同じモーダルで変える。出している間に受け付けない操作と、保存が失敗したときの動きも、ファイルと同じにする（[workspace.md](../files/workspace.md)） | 変換中の Enter と空白だけの名前の扱いが、ファイルとそろう |
 | 削除の前に、ページの名前を出して確かめる。部品、見た目、キーの動きは、ファイルの削除の確認と同じにする（[workspace.md](../files/workspace.md)）。文は、⌘Z で戻せることと食い違わせない | 押し間違いで、中の要素ごと消えない |
 | 1 ページだけなら削除できない | ページがないと、キャンバスに何も置けない |
-| 削除の確認は、ページの識別子だけを覚え、名前はいまの文書から出す。確認の間にページがなくなったら、確認を閉じる。最後の 1 ページになったら、確認を閉じ、削除できない理由を出す | 確認の間にも、AI がページを変えることがある。古い名前を見て、別のページだと思って消すことがない |
+| 削除の確認は、ページの識別子だけを覚え、名前はいまの文書から出す。確認の間にページがなくなったら、確認を閉じる | 直前の変更が遅れて届いても、古い名前を見て、別のページだと思って消すことがない |
 | 削除の確認が出ている間に受け付けない操作と、保存が失敗したときの動きは、名前を変えるモーダルと同じにする | モーダルを重ねない |
 | 出しているページが替わると、フレームの選択を外し、ツールを、ファイルを開いたときと同じ決め方に戻す。押して切り替えたときも、削除や取り消しで替わったときも同じにする | 選択とツールは、出しているページのものである |
 

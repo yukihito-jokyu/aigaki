@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ConfirmDialog, type Failure, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
+import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
 import type { Rect } from "../render/scene.ts";
 import { isTyping, undoTarget } from "../sync/commands.ts";
@@ -26,13 +26,11 @@ import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel, type FrameChange } from "./panels/DesignPanel.tsx";
 import { PageList } from "./panels/PageList.tsx";
-import { deletingOn, openPage, shownPage, withShownPage } from "./panels/pages.ts";
+import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import { fillOf, framesOf, nextName, selectionAfterRefusal, toolOf, type Working, workingOn } from "./tools/frames.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
-
-const NOT_CHANGED: Failure = { title: "変更できませんでした", reason: "もう一度試してください。" };
 
 type EditorScreenProps = {
   fileId: string;
@@ -50,7 +48,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onAsking, onFail
   const file = latest.status === "loading" ? undefined : latest.value;
   const [edits] = useState(() => editing(setDraft));
   const [working, setWorking] = useState<Working>({});
-  const [refused, setRefused] = useState<Failure>();
+  const [refused, setRefused] = useState(false);
   const [deletingId, setDeleting] = useState<string>();
   const [opened, setOpened] = useState<string[]>([]);
 
@@ -58,9 +56,8 @@ export function EditorScreen({ fileId, save, covered, onNaming, onAsking, onFail
   const known = withShownPage(opened, pages);
   if (known !== opened) setOpened(known);
   const page = shownPage(known, pages);
-  const deleting = deletingOn(pages, deletingId);
-  if (deletingId && (!deleting || deleting.last)) setDeleting(undefined);
-  if (deleting?.last) setRefused({ title: `「${deleting.name}」を削除できません`, reason: "ページは、1つ以上必要です。" });
+  const deleting = pages.find(({ id }) => id === deletingId);
+  if (deletingId && !deleting) setDeleting(undefined);
   const { selected, chosen } = workingOn(working, page?.id);
   if (working.page !== page?.id) setWorking(workingOn(working, page?.id));
   const tool = toolOf(chosen, page);
@@ -68,7 +65,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onAsking, onFail
 
   const change = (send: (revision: number) => Promise<number>) =>
     edits.edit(send).catch((error) => {
-      setRefused(NOT_CHANGED);
+      setRefused(true);
       throw error;
     });
   const place = (rect: Rect) => {
@@ -83,7 +80,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onAsking, onFail
   };
   const open = (id: string) => setOpened(openPage(known, id));
   const changePages = (send: (revision: number) => Promise<number>) =>
-    edits.confirmThenEdit(send).catch(() => setRefused(NOT_CHANGED));
+    edits.confirmThenEdit(send).catch(() => setRefused(true));
   const addPage = (create: (revision: number, id: string) => Promise<number>) => {
     const id = crypto.randomUUID();
     changePages((revision) => create(revision, id));
@@ -114,7 +111,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onAsking, onFail
         leave();
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
-      if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;
+      if (!file || undoTarget(command, document.activeElement, covered || refused) !== "file") return;
       edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
     }),
   );
@@ -175,7 +172,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onAsking, onFail
             <Canvas
               snapshot={file}
               page={page}
-              covered={covered || !!refused}
+              covered={covered || refused}
               tool={tool}
               selected={selected}
               onPlace={place}
@@ -185,14 +182,16 @@ export function EditorScreen({ fileId, save, covered, onNaming, onAsking, onFail
         </main>
         <DesignPanel frame={frame} fill={frame && fillOf(file.document, page, frame.id)} edits={edits} onChange={changeSelected} />
       </div>
-      {deletingId && deleting && (
+      {deleting && (
         <ConfirmDialog
           {...deletion("ページ", deleting.name)}
-          run={() => changePages((revision) => deletePage(fileId, revision, deletingId))}
+          run={() => changePages((revision) => deletePage(fileId, revision, deleting.id))}
           onClose={() => setDeleting(undefined)}
         />
       )}
-      {refused && <FailureDialog {...refused} onClose={() => setRefused(undefined)} />}
+      {refused && (
+        <FailureDialog title="変更できませんでした" reason="もう一度試してください。" onClose={() => setRefused(false)} />
+      )}
     </>
   );
 }
