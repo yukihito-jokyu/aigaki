@@ -780,6 +780,10 @@ func syncFolder(path string) error {
 	{"名前を変えるのは、選んだプロジェクトだけである", catalog, "UPDATE projects SET name = ? WHERE id = ?", "UPDATE projects SET name = ? WHERE id = ? OR true", "TestPlaceNamesLastAfterRestart"},
 	{"一覧から消えるのは、削除したファイルだけである", catalog, "b.Revision, stamp(b.SavedAt))\n", "b.Revision, stamp(b.SavedAt))\n\t\t\tif state == workspace.Missing {\n\t\t\t\ttx.Exec(\"UPDATE files SET state = ?\", state)\n\t\t\t}\n", "TestOnlyEmptyPlacesAreDeleted"},
 	{"フォルダを削除しても、ほかのフォルダのファイルは移らない", catalog, "SET folder = NULL WHERE folder = ?", "SET folder = NULL WHERE folder = ? OR true", "TestOnlyEmptyPlacesAreDeleted"},
+	{"最初のフォルダに入るのは、一覧にあるファイルだけである", catalog, "UPDATE files SET folder = ? WHERE id = ?", "UPDATE files SET folder = ? WHERE id = ? OR true", "TestStrayFilesGoToTheFirstFolder"},
+	{"親が変わるのは、移したフォルダだけである", catalog, "UPDATE folders SET parent = nullif(?, '') WHERE id = ?", "UPDATE folders SET parent = nullif(?, '') WHERE id = ? OR true", "TestMovesStayInTheProjectAndMakeNoCycle"},
+	{"フォルダを削除しても、ほかの空のフォルダは消えない", catalog, "DELETE FROM folders WHERE id = ?", "DELETE FROM folders WHERE id = ? OR id NOT IN (SELECT parent FROM folders WHERE parent NOT NULL UNION SELECT folder FROM files WHERE folder NOT NULL)", "TestOnlyEmptyPlacesAreDeleted"},
+	{"プロジェクトを削除しても、ほかの空のプロジェクトは消えない", catalog, "DELETE FROM projects WHERE id = ?", "DELETE FROM projects WHERE id = ? OR id NOT IN (SELECT project FROM folders)", "TestOnlyEmptyPlacesAreDeleted"},
 	{"プロジェクトの名前を、空白だけに変えられない", managing, "func (w *Workspace) RenameProject(id ProjectID, name string) error {\n\tif err := checkName(name); err != nil {\n\t\treturn err\n\t}\n", "func (w *Workspace) RenameProject(id ProjectID, name string) error {\n", "TestPlaceNamesLastAfterRestart"},
 	{"フォルダの名前を、空白だけに変えられない", managing, "func (w *Workspace) RenameFolder(id FolderID, name string) error {\n\tif err := checkName(name); err != nil {\n\t\treturn err\n\t}\n", "func (w *Workspace) RenameFolder(id FolderID, name string) error {\n", "TestPlaceNamesLastAfterRestart"},
 	{"空でないことを、画面に渡す", saves, "return \"notEmpty\"", "return \"unknown\"", "TestScreenReceivesWhyNothingWasDeleted"},
@@ -974,10 +978,16 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 				output = runGo(t, path, b, broken)
 				detected = regexp.MustCompile(`(?m)^\s*--- FAIL: ` + b.test + ` `)
 			}
+			if b.stoppedBySQL(output) {
+				t.Fatalf("「%s」を壊した SQL が、一覧を比べる前にエラーで止まった。%s\n%s", b.behavior, indexChangeFix, output)
+			}
 			if detected.MatchString(output) {
 				return
 			}
 			if strings.Contains(output, "\nok ") || strings.HasPrefix(output, "ok ") {
+				if b.widens() {
+					t.Fatalf("「%s」の SQL の条件を広げても、試験「%s」が通った。見本に行が足りないか、条件が広がっていない。%s\n壊し方:\n%s\n↓\n%s", b.behavior, b.test, indexChangeFix, b.from, b.to)
+				}
 				t.Fatalf("%s の「%s」を壊しても、試験「%s」が通った。試験がこの動きを確かめていない。直し方: 壊れたときに変わる値（位置、中身、番号、順番、回数など）を %s の試験で比べる。この行を消したり、書き換えを変えたりして通さない\n壊し方:\n%s\n↓\n%s",
 					b.file, b.behavior, b.test, path, b.from, b.to)
 			}

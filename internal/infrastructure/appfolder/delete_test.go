@@ -210,6 +210,7 @@ func TestOnlyEmptyPlacesAreDeleted(t *testing.T) {
 	inner := must[workspace.FolderID](t)(a.CreateFolder(shop, signup, "中"))
 	personal := must[workspace.ProjectID](t)(a.CreateProject("個人サイト"))
 	top := must[workspace.FolderID](t)(a.CreateFolder(personal, "", "トップ"))
+	must[workspace.ProjectID](t)(a.CreateProject("残る空のプロジェクト"))
 	kept := a.file(t, must[document.FileID](t)(a.CreateFile(top, "残るファイル")))
 	id := must[document.FileID](t)(a.Import(outside(t, outsideID), checkout))
 	broken.err = syscall.ENOSPC
@@ -228,9 +229,6 @@ func TestOnlyEmptyPlacesAreDeleted(t *testing.T) {
 	}
 
 	check(t, a.DeleteFile(id, a.trash))
-	for _, folder := range []workspace.FolderID{checkout, inner} {
-		check(t, a.DeleteFolder(folder))
-	}
 	want := before
 	want.Files = []workspace.File{kept}
 	remains := func(when string, gone ...workspace.FolderID) {
@@ -240,7 +238,10 @@ func TestOnlyEmptyPlacesAreDeleted(t *testing.T) {
 			t.Errorf("%sの一覧 = %+v, want %+v", when, got, want)
 		}
 	}
-	remains("空のフォルダを削除した後", checkout, inner)
+	for _, folder := range []workspace.FolderID{checkout, inner} {
+		check(t, a.DeleteFolder(folder))
+		remains("空のフォルダを削除した後", folder)
+	}
 	a = a.restart(t)
 	remains("起動し直した後")
 	check(t, a.DeleteFolder(signup))
