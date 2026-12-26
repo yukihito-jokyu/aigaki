@@ -22,19 +22,28 @@ const (
 	leftoverFix = `失敗を返す処理は、途中までの変更を残さない。残すと、やり直したときに同じものが 2 つできる。直し方:
 - 失敗しうる確認と読み込みを、最初の書き込みより前に移す。
 - 書き込みを 1 回にまとめる。本体を書く間に確定した編集は、書き直さずに、開いているファイルの未保存の編集にする。自動保存が書く。
+- 開いているファイルを閉じるか変えるのは、失敗しうる処理が終わった後にする。先に閉じるなら、失敗したときに、session.Close が返す関数で元の位置に戻す。
+- 保存失敗にするのは、本体を書けなかったファイルだけにする。StartSave で保存中にしたら、必ず FinishSave で終える。
 - 残すと決めるなら、人と決めて、docs/design/files の設計書の「失敗したとき」に書き、failure_test.go の decided に理由と一緒に足す。`
 	operationFix = "直し方: failure_test.go の operations に、この処理が成功する呼び出しを 1 行足す"
 	callFix      = "直し方: failure_test.go の faulty に、この処理を try で包むメソッドを足し、operations のどれかから呼ばれるようにする"
 )
 
 const (
-	listed  = "一覧の変化"
-	added   = "増えたファイル"
-	changed = "変わったファイル"
-	removed = "消えたファイル"
+	listed     = "一覧の変化"
+	added      = "増えたファイル"
+	changed    = "変わったファイル"
+	removed    = "消えたファイル"
+	arranged   = "開いているファイルの並びの変化"
+	edited     = "開いているファイルの中身の変化"
+	saveState  = "保存の状態の変化"
+	wrongState = "本体を書けたかどうかに合わない保存の状態"
+	others     = "ほかの開いているファイルの変化"
 )
 
 const bodyWins = "名前と番号は本体が正しく、索引は写しである。次の起動で、索引が本体に合う（workspace.md）"
+
+const saveIsShown = "本体を書けなければ保存失敗、書けたら保存済みにする（autosave.md）"
 
 var decided = []struct {
 	operation, call string
@@ -46,7 +55,11 @@ var decided = []struct {
 	{"SaveAs", "Record", []string{added}, bodyWins},
 	{"Recover", "Record", []string{added}, bodyWins},
 	{"Save", "Record", []string{changed}, bodyWins},
-	{"RenameFile", "Record", []string{changed}, bodyWins},
+	{"RenameFile", "Record", []string{changed, edited, saveState}, bodyWins},
+	{"RenameFile", "Save", []string{edited, saveState}, "開いているファイルの名前の変更は、未保存の編集として残し、保存失敗の画面で知らせる（workspace.md）"},
+	{"Save", "", []string{saveState}, saveIsShown},
+	{"CloseFile", "", []string{saveState}, saveIsShown},
+	{"DeleteFile", "", []string{saveState}, saveIsShown},
 	{"CloseFile", "", []string{listed, changed}, "閉じる間に編集が確定すると、保存をやり直す。やり直しが失敗しても、直前の本体を残す（autosave.md）"},
 	{"DeleteFile", "", []string{listed, changed}, "保存していない編集は、ゴミ箱に移す前に本体に書く。移せなくても、書けた編集は残す（workspace.md）"},
 }
@@ -169,9 +182,12 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	must[document.FileID](t)(prepared.Import(outside(t, outsideID), signup))
 	prepared.open(t, outsideID)
 	check(t, prepared.storage.SaveCopy(workspace.CopyName{File: outsideID, ID: "COPY"}, prepared.edit(t, outsideID, "コピーにだけある編集"), time.Now()))
+	first := must[document.FileID](t)(prepared.CreateFile(signup, "先に開くファイル"))
+	last := must[document.FileID](t)(prepared.CreateFile(signup, "後に開くファイル"))
 	check(t, prepared.storage.Close())
 	source := outside(t, "IMPORTEDAAAAAAAAAAAAAAAAAA")
 
+	var faults *faulty
 	operations := map[string]func(a app) error{
 		"List":          func(a app) error { _, err := a.List(); return err },
 		"CreateProject": func(a app) error { _, err := a.CreateProject("個人サイト"); return err },
@@ -181,19 +197,21 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		"DeleteProject": func(a app) error { return a.DeleteProject(empty) },
 		"RenameFolder":  func(a app) error { return a.RenameFolder(signup, "後") },
 		"DeleteFolder":  func(a app) error { return a.DeleteFolder(checkout) },
-		"DeleteFile":    func(a app) error { return a.DeleteFile(outsideID, a.trash) },
-		"CreateFile":    func(a app) error { _, err := a.CreateFile(checkout, "新規"); return err },
-		"MoveFile":      func(a app) error { return a.MoveFile(outsideID, checkout) },
-		"OpenFile":      func(a app) error { _, err := a.OpenFile(outsideID); return err },
-		"ReadFile":      func(a app) error { _, err := a.ReadFile(outsideID); return err },
-		"CloseFile":     func(a app) error { return a.CloseFile(outsideID) },
-		"Save":          func(a app) error { return a.Save(outsideID) },
-		"RenameFile":    func(a app) error { return a.RenameFile(outsideID, "後") },
-		"SaveAs":        func(a app) error { _, err := a.SaveAs(outsideID, "別名"); return err },
-		"Import":        func(a app) error { _, err := a.Import(source, checkout); return err },
-		"Discard":       func(a app) error { a.Discard(nil); return nil },
-		"Recover":       func(a app) error { _, err := a.Recover("COPY"); return err },
-		"FindFile":      func(a app) error { _, err := a.FindFile(outsideID); return err },
+		"DeleteFile": func(a app) error {
+			return a.DeleteFile(outsideID, func(id document.FileID) error { return faults.try("ゴミ箱", func() error { return a.trash(id) }) })
+		},
+		"CreateFile": func(a app) error { _, err := a.CreateFile(checkout, "新規"); return err },
+		"MoveFile":   func(a app) error { return a.MoveFile(outsideID, checkout) },
+		"OpenFile":   func(a app) error { _, err := a.OpenFile(outsideID); return err },
+		"ReadFile":   func(a app) error { _, err := a.ReadFile(outsideID); return err },
+		"CloseFile":  func(a app) error { return a.CloseFile(outsideID) },
+		"Save":       func(a app) error { return a.Save(outsideID) },
+		"RenameFile": func(a app) error { return a.RenameFile(outsideID, "後") },
+		"SaveAs":     func(a app) error { _, err := a.SaveAs(outsideID, "別名"); return err },
+		"Import":     func(a app) error { _, err := a.Import(source, checkout); return err },
+		"FindFile":   func(a app) error { _, err := a.FindFile(outsideID); return err },
+		"Discard":    func(a app) error { a.Discard(nil); return nil },
+		"Recover":    func(a app) error { _, err := a.Recover("COPY"); return err },
 		"FileAt": func(a app) error {
 			_, err := a.FileAt([]string{"オンラインストア", "会員登録", "旅のしおり"})
 			return err
@@ -226,12 +244,21 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	attempt := func(operation, situation string, failing int) (reached bool) {
 		folder := t.TempDir()
 		check(t, os.CopyFS(folder, os.DirFS(prepared.path)))
-		faults := &faulty{called: called}
+		faults = &faulty{called: called}
 		a := startWith(t, folder, func(f *appfolder.Folder) workspace.Storage { faults.Folder = f; return faults })
 		defer a.storage.Close()
-		faults.during = situations[situation](a)
+		a.open(t, first)
+		during := situations[situation](a)
+		a.open(t, last)
 		documents := filepath.Join(folder, "documents")
 		index, bodies := a.list(t), tree(t, documents)
+		files, _ := a.session.Saves()
+		if during != nil {
+			faults.during = func() {
+				during()
+				files, _ = a.session.Saves()
+			}
+		}
 
 		faults.calls, faults.failing = nil, failing
 		err := operations[operation](a)
@@ -247,6 +274,9 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		if !reflect.DeepEqual(a.list(t), index) {
 			left = append(left, listed)
 		}
+		now, _ := a.session.Saves()
+		unwritten := reached && slices.Contains([]string{"Save", "Images"}, calls[failing-1])
+		left = append(left, disturbed(files, now, unwritten)...)
 		for _, d := range decided {
 			if d.operation == operation && (d.call == "" || reached && d.call == calls[failing-1]) {
 				left = slices.DeleteFunc(left, func(kind string) bool { return slices.Contains(d.left, kind) })
@@ -254,7 +284,7 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		}
 		if len(left) > 0 {
 			t.Errorf("Workspace.%s（%s）が失敗を返したのに、%sが残った: %v\n保存先の呼び出し: %s",
-				operation, situation, strings.Join(left, "と"), err, strings.Join(calls, "、"))
+				operation, situation, strings.Join(slices.Compact(left), "と"), err, strings.Join(calls, "、"))
 		}
 		return reached
 	}
@@ -325,6 +355,37 @@ func TestNextStartFinishesAFailedOne(t *testing.T) {
 		refuses(t, faults.calls[failing-1]+" が失敗した起動", err, syscall.ENOSPC)
 		a.restart(t).matchesBodies(t)
 	}
+}
+
+func disturbed(before, after []session.Save, unwritten bool) (left []string) {
+	if !slices.EqualFunc(before, after, func(a, b session.Save) bool { return a.Document.ID() == b.Document.ID() }) {
+		return []string{arranged}
+	}
+	for i, old := range before {
+		now := after[i]
+		if now.Document.ID() != outsideID {
+			if !reflect.DeepEqual(old, now) {
+				left = append(left, others)
+			}
+			continue
+		}
+		if !reflect.DeepEqual(old.Snapshot, now.Snapshot) {
+			left = append(left, edited)
+		}
+		old.Snapshot = now.Snapshot
+		want := session.Idle
+		if unwritten {
+			want = session.Failed
+		}
+		altered := !reflect.DeepEqual(old, now)
+		if altered {
+			left = append(left, saveState)
+		}
+		if now.State == session.Saving || altered && (now.State != want || (now.Failure != nil) != unwritten) {
+			left = append(left, wrongState)
+		}
+	}
+	return left
 }
 
 func leftovers(before, after map[string]string) (left []string) {
