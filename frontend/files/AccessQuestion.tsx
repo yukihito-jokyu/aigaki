@@ -8,6 +8,17 @@ const abilities: Record<string, string> = {
   editable: "変更もできます。削除の前には確認します。",
 };
 
+export const Place = ({ permission }: { permission: Permission }) => (
+  <ol className="place">
+    {placeNames(permission).map((name, depth) => (
+      <li key={depth}>
+        {depth > 0 && <RightIcon />}
+        <bdi>{name}</bdi>
+      </li>
+    ))}
+  </ol>
+);
+
 type AccessQuestionProps = { question: Permission; onAnswered: (allowed: boolean) => void };
 
 export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
@@ -26,14 +37,7 @@ export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
         <h2>
           {product}に「<bdi>{file.name}</bdi>」を<span>許可しますか？</span>
         </h2>
-        <ol className="place">
-          {placeNames(question).map((name, depth) => (
-            <li key={depth}>
-              {depth > 0 && <RightIcon />}
-              <bdi>{name}</bdi>
-            </li>
-          ))}
-        </ol>
+        <Place permission={question} />
         <p>いまは許可していないファイルです。</p>
       </div>
       <div className="levels">

@@ -354,6 +354,13 @@ button {
   text-align: right;
 }
 
+.permissions .place {
+  margin: 2px 0 0;
+  color: var(--ink-soft);
+  font-size: 12.8px;
+  line-height: 16.64px;
+}
+
 .permissions .button {
   display: inline-flex;
   align-items: center;

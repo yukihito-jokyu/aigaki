@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileAccess, firstPress, levelLabel, type Permission, placeNames, whenAnswerable } from "./access.ts";
+import { fileAccess, fileLabel, firstPress, levelLabel, type Permission, placeNames, whenAnswerable } from "./access.ts";
 
 const permission = (source: string, fileId: string, level: string): Permission => ({
   source,
@@ -36,6 +36,10 @@ test("確認が出てから 0.5 秒は、答えを受け付けない", (t) => {
 
 test("「解除」は、続けて押した 2 回目から受け付けない", () => {
   assert.deepEqual([0, 1, 2, 3].map((detail) => firstPress({ detail })), [true, true, false, false]);
+});
+
+test("一覧の操作の名前には、ファイルの名前と場所を入れる", () => {
+  assert.equal(fileLabel(permission("codex", "a", "editable")), "「注文画面」（オンラインストア、購入手続き）");
 });
 
 test("できることは、3 つの言葉のどれかで出す", () => {

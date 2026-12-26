@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { firstPress, granted, levelLabel, type Permission, type Permissions } from "../sync/access.ts";
+import { fileLabel, firstPress, granted, levelLabel, type Permission, type Permissions } from "../sync/access.ts";
 import { revokeAccess, setAccess } from "../sync/documents.ts";
 import type { Latest } from "../sync/follow.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
+import { Place } from "./AccessQuestion.tsx";
 import { FailureDialog } from "./Dialogs.tsx";
 import { Empty } from "./FilesScreen.tsx";
 import { DownIcon } from "./icons.tsx";
@@ -58,16 +59,20 @@ type PermissionRowProps = { permission: Permission; onChange: (level: string) =>
 function PermissionRow({ permission, onChange, onRevoke }: PermissionRowProps) {
   const [menu, setMenu] = useState(false);
   const { product, file, level } = permission;
+  const label = fileLabel(permission);
   return (
     <tr>
       <th scope="row">{product}</th>
-      <td>{file.name}</td>
+      <td>
+        <bdi>{file.name}</bdi>
+        <Place permission={permission} />
+      </td>
       <td>
         <div className="level">
           <button
             type="button"
             className="button quiet"
-            aria-label={`${product}が「${file.name}」でできること: ${levelLabel(permission)}`}
+            aria-label={`${product}が${label}でできること: ${levelLabel(permission)}`}
             aria-expanded={menu}
             onClick={() => setMenu(true)}
           >
@@ -87,7 +92,7 @@ function PermissionRow({ permission, onChange, onRevoke }: PermissionRowProps) {
       </td>
       <td>
         {level in granted && (
-          <button type="button" className="button revoke" aria-label={`${product}の「${file.name}」を解除`} onClick={(press) => firstPress(press) && onRevoke()}>
+          <button type="button" className="button revoke" aria-label={`${product}の${label}を解除`} onClick={(press) => firstPress(press) && onRevoke()}>
             解除
           </button>
         )}
