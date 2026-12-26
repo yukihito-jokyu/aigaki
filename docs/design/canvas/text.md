@@ -49,7 +49,7 @@ sequenceDiagram
 | 6 の仮の文書、9 の文字を持ち続ける処理、10 と 15 の幅と高さ | `frontend/editor/tools/texts.ts` |
 | 11 から 13 | `frontend/render/fonts.ts`。Go の側は `internal/infrastructure/fonts` |
 | 14 | `frontend/editor/panels/TextFields.tsx`、`frontend/editor/panels/faces.ts` |
-| 14 の選択メニュー | 欄は `frontend/editor/panels/Field.tsx` の `Choice`、開く一覧は `ChoiceList.tsx`、キーで移る行は `choosing.ts`、開く場所は `useBeside.ts` |
+| 14 の選択メニュー | 欄は `frontend/editor/panels/Field.tsx` の `Choice`、開く一覧は `ChoiceList.tsx`、始める行、キー、閉じ方の決まりは `choosing.ts`、開く場所は `useBeside.ts` |
 
 ## 決めたこと
 
@@ -141,10 +141,11 @@ sequenceDiagram
 | `<select>` を使わず、一覧をアプリの色、角、文字の大きさで作る | `<select>` では macOS の標準のメニューが開き、アプリの見た目にならない（人の指摘）。中を CSS で変える `appearance: base-select` は、アプリの WebKit で使えない |
 | 一覧は `popover` で開き、場所は色を選ぶ画面と同じ `placeBeside` で決める | 外を押すと閉じる動きと、ほかの画面の手前に出す処理を、WebKit に任せられる。CSS の `position-area` は、アプリの WebKit で使えない |
 | 開くと、いま選んでいる行を見える位置に出し、キーの操作をそこから始める。混ざった値と、一覧にない値では、選べる最初の行から始める | 書体は数百ある |
-| 上下のキーで選べる行だけを移り、続けて打った文字で始まる行へ移る。1 秒空けると、新しい文字から探す。Enter と空白で選ぶ。名前の途中の空白は、文字として扱う | `<select>` でできたことを残す |
-| Escape では、選ばずに一覧だけを閉じる。キーは、WebKit に渡さずに自分で処理する | 任せると、ダイアログの中の一覧で Escape を押したときに、ダイアログまで閉じる |
+| 上下のキーで選べる行だけを移り、続けて打った文字で始まる、選べる行へ移る。1 秒空けると、新しい文字から探す。Enter と空白で選ぶ。名前の途中の空白は、文字として扱う | `<select>` でできたことを残す |
+| Escape では、選ばずに一覧だけを閉じる。WebKit に渡さずに自分で処理する。Tab でも閉じ、次の欄へ移るのは WebKit に任せる | 任せると、ダイアログの中の一覧で Escape を押したときに、ダイアログまで閉じる |
 | 一覧で打ったキーは、キャンバスの操作に届けない。⌘ などと一緒に押したキーは届ける | 一覧で Delete を押すと、選んだ要素が消える |
 | 選んだ後と Escape の後は、焦点を欄に戻す | WebKit は、マウスで押したボタンに焦点を移さない。戻さないと、キーで続けられない |
+| 使えない行を押しても、何もしない。いまの値を選んだら、閉じるだけで変更を送らない | 何も変わらない操作で、取り消しの回数を増やさない |
 | 選べる値が 1 つもない欄は、開かない | 空の一覧を出さない |
 
 ## 失敗したとき
