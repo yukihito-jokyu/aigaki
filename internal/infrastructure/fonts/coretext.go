@@ -155,15 +155,16 @@ func tags(font C.CTFontRef) []string {
 	return found
 }
 
-func (f face) copied() []table {
+// use が戻ると、data は読めなくなる。
+func (f face) read(tags []string, use func([]table)) {
 	var tables []table
-	for _, tag := range f.tables {
+	for _, tag := range tags {
 		data := C.CTFontCopyTable(f.font, C.CTFontTableTag(binary.BigEndian.Uint32([]byte(tag))), C.kCTFontTableOptionNoOptions)
 		if data == 0 {
 			continue
 		}
-		tables = append(tables, table{tag, C.GoBytes(unsafe.Pointer(C.CFDataGetBytePtr(data)), C.int(C.CFDataGetLength(data)))})
-		C.CFRelease(C.CFTypeRef(data))
+		defer C.CFRelease(C.CFTypeRef(data))
+		tables = append(tables, table{tag, unsafe.Slice((*byte)(C.CFDataGetBytePtr(data)), int(C.CFDataGetLength(data)))})
 	}
-	return tables
+	use(tables)
 }

@@ -94,7 +94,9 @@ func TestTablesAreJoinedIntoOneFontFile(t *testing.T) {
 		for tag, data := range stored {
 			tables = append(tables, table{tag, data})
 		}
-		font := assemble(tables)
+		var sent bytes.Buffer
+		send(&sent, tables)
+		font := sent.Bytes()
 		be := binary.BigEndian
 		if head := []uint16{be.Uint16(font[4:]), be.Uint16(font[6:]), be.Uint16(font[8:]), be.Uint16(font[10:])}; be.Uint32(font) != want || !slices.Equal(head, []uint16{3, 32, 1, 16}) {
 			t.Errorf("%s の見出し = %x %d", kind, be.Uint32(font), head)
@@ -110,6 +112,9 @@ func TestTablesAreJoinedIntoOneFontFile(t *testing.T) {
 			if tag == "OS/2" && sum != 0 || tag == "name" && sum != 0x06020304 {
 				t.Errorf("%s の検査値 = %#x", tag, sum)
 			}
+		}
+		if len(font) != 12+16*3+8+4+8 {
+			t.Errorf("%s の長さ = %d", kind, len(font))
 		}
 		if !slices.IsSorted(order) {
 			t.Errorf("表の順番 = %q", order)

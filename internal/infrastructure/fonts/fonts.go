@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/binary"
 	"encoding/json/v2"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -32,19 +33,15 @@ func Handler() http.Handler {
 		json.MarshalWrite(w, list)
 	})
 	routes.HandleFunc("GET /system-fonts/{name}", func(w http.ResponseWriter, r *http.Request) {
-		var tables []table
 		named(r.PathValue("name"), func(faces []face) {
-			if faces = usable(faces); len(faces) > 0 {
-				tables = faces[0].copied()
+			if faces = usable(faces); len(faces) == 0 {
+				http.NotFound(w, r)
+				return
 			}
+			w.Header().Set("Content-Type", "font/sfnt")
+			w.Header().Set("Cache-Control", "no-store")
+			faces[0].read(faces[0].tables, func(tables []table) { send(w, tables) })
 		})
-		if len(tables) == 0 {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "font/sfnt")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Write(assemble(tables))
 	})
 	return routes
 }
@@ -63,7 +60,7 @@ func usable(faces []face) []face {
 	return faces
 }
 
-func assemble(tables []table) []byte {
+func send(w io.Writer, tables []table) {
 	slices.SortFunc(tables, func(a, b table) int { return strings.Compare(a.tag, b.tag) })
 	version := uint32(0x00010000)
 	if slices.ContainsFunc(tables, func(t table) bool { return t.tag == "CFF " || t.tag == "CFF2" }) {
@@ -74,34 +71,32 @@ func assemble(tables []table) []byte {
 		power, exponent = power*2, exponent+1
 	}
 	at := 12 + 16*len(tables)
-	size := at
-	for _, table := range tables {
-		size += padded(len(table.data))
-	}
 	be := binary.BigEndian
-	head := make([]byte, 0, size)
+	head := make([]byte, 0, at)
 	head = be.AppendUint32(head, version)
 	head = be.AppendUint16(head, uint16(len(tables)))
 	head = be.AppendUint16(head, uint16(16*power))
 	head = be.AppendUint16(head, uint16(exponent))
 	head = be.AppendUint16(head, uint16(16*(len(tables)-power)))
-	body := head[at:size]
 	for _, table := range tables {
-		stored := body[:padded(len(table.data))]
-		copy(stored, table.data)
-		var sum uint32
-		for i := 0; i < len(stored); i += 4 {
-			sum += be.Uint32(stored[i:])
+		whole := len(table.data) &^ 3
+		sum := be.Uint32(append(slices.Clone(table.data[whole:]), 0, 0, 0, 0))
+		for i := 0; i < whole; i += 4 {
+			sum += be.Uint32(table.data[i:])
 		}
 		head = append(head, table.tag...)
 		head = be.AppendUint32(head, sum)
 		head = be.AppendUint32(head, uint32(at))
 		head = be.AppendUint32(head, uint32(len(table.data)))
-		at, body = at+len(stored), body[len(stored):]
+		at += len(table.data) + padding(table)
 	}
-	return head[:size]
+	w.Write(head)
+	for _, table := range tables {
+		w.Write(table.data)
+		w.Write(make([]byte, padding(table)))
+	}
 }
 
-func padded(size int) int {
-	return (size + 3) &^ 3
+func padding(t table) int {
+	return -len(t.data) & 3
 }
