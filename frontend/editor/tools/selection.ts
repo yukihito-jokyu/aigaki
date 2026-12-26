@@ -126,8 +126,9 @@ function covers(node: Node, at: Point, zoom: number): boolean {
   }
   if (node.type === "polygon") {
     if (contains(node, at) && holdsPoint(node.corners, at)) return true;
+    if (outside === 0) return false;
     const outline = outlined(node.corners, outside);
-    return outside > 0 && (outline.length > 0 ? holdsPoint(outline, at) : Math.hypot(at.x - x, at.y - y) <= outside);
+    return outline.length > 0 ? holdsPoint(outline, at) : Math.hypot(at.x - x, at.y - y) <= outside;
   }
   if (!contains(grown(node, stroke), at)) return false;
   if (node.type === "ellipse") {
