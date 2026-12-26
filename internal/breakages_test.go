@@ -186,6 +186,7 @@ var breakages = []breakage{
 	{"入力欄の取り消しは、いまの欄の入力を戻す", commands, "    if (event.target === focused) return;\n", "", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
 	{"別の欄で止めた取り消しを、履歴に戻す", commands, "  if (refused) page.execCommand(command === \"undo\" ? \"redo\" : \"undo\");\n", "", "別の欄で取り消しかやり直しを止めても、もとの欄に戻れば、入力した順に取り消してやり直せる"},
 	{"別の欄で止めたやり直しを、履歴に戻す", commands, "command === \"undo\" ? \"redo\" : \"undo\"", "\"redo\"", "別の欄で取り消しかやり直しを止めても、もとの欄に戻れば、入力した順に取り消してやり直せる"},
+	{"入力欄の取り消しで、execCommand を直接呼ばない", "frontend/App.tsx", "undoInField(command, document)", "document.execCommand(command)", "execCommand を使うのは sync/commands.ts だけ"},
 	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
 	{"縦長のページも、全体を枠に収める", thumbnail, ", box.height / content.height", "", "縦長のデザインも、一覧の見た目の枠に収まる大きさに縮めて描く"},
 	{"描いた一覧の見た目のメモリを残さない", pixels, "surface.dispose()", "surface.delete()", "一覧の見た目を何枚描いても、使うメモリが増えない"},
@@ -1105,6 +1106,7 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 		"保存せずに終了を選ぶ前の番号の変更は、開き直した後に通らない":     "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"別名で保存する前の番号の変更は、元のファイルを開き直した後に通らない": "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"失敗を返した処理は、開いているファイルの並びを変えない":        "先に閉じるなら、失敗したときに、session.Close が返す関数で元の位置に戻す。",
+		"入力欄の取り消しで、execCommand を直接呼ばない":      "直し方: 入力欄の取り消しとやり直しは、frontend/sync/commands.ts の undoInField(command, document) を呼ぶ",
 	} {
 		t.Run(behavior, func(t *testing.T) {
 			t.Parallel()
@@ -1113,7 +1115,14 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 				t.Fatalf("breakages に「%s」がない。直し方: 行の説明を変えたなら、この試験も変える", behavior)
 			}
 			b := breakages[i]
-			if output := runGo(t, tests[b.test], b, b.apply(t)); !strings.Contains(output, fix) {
+			path, broken := tests[b.test], b.apply(t)
+			var output string
+			if strings.HasSuffix(path, ".ts") {
+				output = runBrokenNode(t, path, b.file, broken)
+			} else {
+				output = runGo(t, path, b, broken)
+			}
+			if !strings.Contains(output, fix) {
 				t.Errorf("「%s」を壊したときの出力に「%s」がない。直し方: %s が失敗したら、この文を出す\n%s", behavior, fix, b.test, output)
 			}
 		})
