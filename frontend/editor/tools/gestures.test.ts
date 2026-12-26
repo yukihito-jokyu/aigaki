@@ -280,7 +280,7 @@ test("グループの大きさは 1 で止まり、裏返らない。もう一�
   assert.deepEqual(boxOf(withRects(grouped(), west.resize), "pair"), { x: 599, y: 39, width: 1, height: 1 });
 });
 
-test("右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前だけなら、中の要素を変えない", () => {
+test("右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない", () => {
   const document = everyMember();
   const change = (changes: Parameters<typeof reshaped>[2]) => withRects(document, reshaped(document, pieces(document), changes));
   const size = boxOf(document, "pack");
@@ -290,6 +290,7 @@ test("右の欄の値は、グループでは、枠の位置と大きさとし�
   assert.deepEqual(boxOf(change({ pack: { height: 0 } }), "pack"), { ...size, height: 1 });
   const both = change({ pack: { width: 90 }, shape: { width: 200 } });
   assert.deepEqual([both.elements!.shape!.x, both.elements!.shape!.width], [-10, 200], "グループと、中の要素を一緒に変える");
+  assert.deepEqual(reshaped(document, pieces(document), { pack: { x: 30, y: 40 } }), { pack: { x: 50, y: 40 } }, "中にロック中の要素があっても断られない");
   const name = { pack: { name: "新しい名前" } };
   assert.deepEqual(reshaped(document, pieces(document), name), name);
 });

@@ -103,6 +103,7 @@ export function reshaped(document: Contents, pieces: Piece[], changes: Rects): R
     const ratio = (side: keyof Size) => (change[side] === undefined ? 1 : Math.max(leastOf(node)[side], change[side]) / node[side]);
     const [across, down] = [ratio("width"), ratio("height")];
     add(id, { x: tidy(x - (node.x - node.origin.x) * across), y: tidy(y - (node.y - node.origin.y) * down) });
+    if (across === 1 && down === 1) continue;
     for (const child of insideOf(document, id)) {
       const { x, y, width, height } = document.elements![child]!;
       add(child, { x: tidy(x * across), y: tidy(y * down), width: tidy(width * across), height: tidy(height * down) });
