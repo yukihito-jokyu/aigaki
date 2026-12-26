@@ -550,6 +550,11 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
   const leaving = card({ photo: element(95, 50, 10, 40, { image: {} }), label: element(45, 40, 12, 10, rectangle()) });
   leaving.elements!.title!.children = ["badge"];
   leaving.elements!.badge = element(30, 15, 20, 20, rectangle());
+  const bedded = card({ bed: element(-20, -20, 400, 300, { ...rectangle(), children: ["card"] }), label: element(30, 25, 20, 10, rectangle()) });
+  bedded.pages[0]!.children = ["bed", "label"];
+  const holding = card({ label: element(80, 40, 10, 10, rectangle()) }, { children: ["view"] });
+  holding.elements!.view = element(20, 20, 120, 60, { frame: { mode: "" }, children: ["words"] });
+  holding.elements!.words = element(10, 10, 60, 30, rectangle());
   const beforeFront = { front: element(-100, 250, 200, 150, rectangle()), photo: element(-20, 270, 40, 40, { image: {} }) };
   const label = { label: element(22, 25, 12, 10, rectangle()), held: element(95, 65, 10, 10, rectangle()) };
   const inward = card(label, { children: ["title", "inner"] });
@@ -590,6 +595,8 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
     ["長方形の中から、長方形を含むフレームへ出る要素に重なる要素", card({ label: element(380, 95, 150, 25, rectangle()) }), ["tag", "label"], [385, 100], [475, 195], { tag: "screen", label: "screen" }],
     ["長方形の中から、手前の長方形へ移る要素に重なる要素", card({ front: element(75, 0, 200, 150, rectangle()), ...label }), ["title", "label", "held"], [100, 70], [130, 70], { title: "front", held: "front" }],
     ["長方形の中に残るが、入れない手前の長方形にも掛かる要素に重なる要素", card({ front: element(80, 35, 55, 40, rectangle()), ...label, held: element(95, 55, 60, 40, rectangle()) }), ["title", "label", "held"], [100, 70], [130, 70], {}],
+    ["別の長方形に入っている長方形の中の要素に重なる要素", bedded, ["title", "label"], [35, 30], [39, 34], { label: "card" }],
+    ["長方形に入っているフレームの中の要素に重なる要素", holding, ["words", "label"], [85, 45], [91, 45], { label: "card" }],
     ["長方形の中から、その中の長方形へ移る要素に重なる要素", inward, ["title", "label", "held"], [100, 70], [130, 70], { title: "inner", label: "card", held: "inner" }],
     ["後ろの長方形にも重なる、手前の長方形の中の要素に重なる要素", stacked, ["badge", "label", "held"], [100, 70], [130, 70], { label: "front", held: "front" }],
     ["動かす長方形からはみ出した子が、手前の要素に隠れる", withSpill(rectangle()), ["base"], [310, 210], [30, 50], {}],

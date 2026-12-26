@@ -190,7 +190,8 @@ function destinationsOf(press: Press, grabbed: Piece[], pieces: Piece[]) {
     const kept = within[stays.lastIndexOf(true)];
     const now = within.at(-1);
     const follows = id === grabbed[0]?.node.id || kept !== now || !now || isAt(holder(now), from);
-    const into = (follows && entered.filter(shows).at(-1)) || kept;
+    const next = follows ? entered.filter(shows).at(-1) : undefined;
+    const into = next && !(kept && holder(kept).within.includes(next)) ? next : kept;
     return into === now ? undefined : (into ?? "");
   };
 }
