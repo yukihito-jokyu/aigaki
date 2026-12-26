@@ -497,6 +497,10 @@ button {
   height: 32px;
 }
 
+.marks [data-fix="show"]:enabled:hover {
+  color: #34c759;
+}
+
 .marks button:disabled {
   cursor: default;
 }
