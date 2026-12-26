@@ -239,6 +239,12 @@ button {
   color: var(--ink-soft);
 }
 
+.row:disabled {
+  background: transparent;
+  opacity: 0.5;
+  cursor: default;
+}
+
 .add-project {
   font-weight: 700;
 }
@@ -424,6 +430,51 @@ button {
 .workspace {
   flex: 1;
   display: flex;
+}
+
+.sidebar.pages {
+  padding-top: 0;
+  contain: size;
+  overflow-y: auto;
+  scroll-padding-top: 48px;
+}
+
+.pages .project {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 16px;
+  background: var(--surface);
+}
+
+.page-rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.drop-line {
+  position: absolute;
+  right: 0;
+  left: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.ghost {
+  position: fixed;
+  z-index: 3;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--bg-soft);
+  box-shadow: var(--shadow-stage);
+  opacity: 0.7;
+  pointer-events: none;
 }
 
 .editor {

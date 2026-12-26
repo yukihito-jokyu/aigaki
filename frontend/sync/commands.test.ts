@@ -16,6 +16,14 @@ test("保存は、取り消しとして扱わない", () => {
   for (const command of ["save", "saveAs"]) assert.equal(undoTarget(command, focused("text")), undefined, command);
 });
 
+test("画面の上にダイアログが出ている間は、ファイルを取り消さない。ダイアログの入力欄は取り消す", () => {
+  for (const command of ["undo", "redo"]) {
+    assert.equal(undoTarget(command, focused("button"), true), undefined, command);
+    assert.equal(undoTarget(command, null, true), undefined, command);
+    assert.equal(undoTarget(command, focused("text"), true), "text", command);
+  }
+});
+
 // WebKit と同じく、履歴はページに 1 つで、戻す欄に beforeinput を送ってから焦点を移す。中止された変更も、逆の操作で戻せる側に移す。
 function openPage() {
   type Field = { value: string };

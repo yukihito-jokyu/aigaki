@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
-import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./files/Dialogs.tsx";
+import { type Failure, FailureDialog, NameDialog, type Naming } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
@@ -8,7 +8,7 @@ import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { switching } from "./files/switching.ts";
 import { undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
-import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
+import { failureToShow, lostByQuitting, modalToShow, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 type Screen = { name: "files" } | { name: "editor"; fileId: string };
@@ -21,6 +21,7 @@ export function App() {
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [naming, setNaming] = useState<Naming>();
+  const [asking, setAsking] = useState(false);
   const [folderId, setFolderId] = useState<string>();
   const [closed, setClosed] = useState<string[]>([]);
   const [unopened, setUnopened] = useState<Failure>();
@@ -28,7 +29,8 @@ export function App() {
   const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
   const failure = failureToShow(files, seen, chosen);
-  const covered = !!(copying || naming || failure || unsaved[0]);
+  const modal = modalToShow({ copying, naming, asking, failure, unsaved: unsaved[0] });
+  const covered = !!modal;
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
@@ -72,7 +74,8 @@ export function App() {
           fileId={screen.fileId}
           save={editing}
           covered={covered}
-          onRename={(name) => setNaming(renaming(name, (name) => documents.renameFile(screen.fileId, name)))}
+          onNaming={setNaming}
+          onAsking={setAsking}
           onFailure={() => setChosen(screen.fileId)}
           onBack={() => setScreen({ name: "files" })}
         />
@@ -90,7 +93,7 @@ export function App() {
           }}
         />
       ) : (
-        !naming && failure && (
+        modal === "failure" && failure && (
           <SaveFailed
             key={failure.alert}
             failure={failure}
@@ -109,7 +112,7 @@ export function App() {
           />
         )
       )}
-      {unsaved[0] && !copying && !naming && !failure && (
+      {modal === "unsaved" && unsaved[0] && (
         <RecoverDialog
           key={unsaved[0].id}
           unsaved={unsaved[0]}

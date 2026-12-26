@@ -31,6 +31,7 @@ const (
 	browsing   = "internal/adapter/screen/library.go"
 	drawn      = "internal/adapter/screen/contents.go"
 	framing    = "internal/adapter/screen/editing.go"
+	paging     = "internal/adapter/screen/pages.go"
 	saving     = "internal/infrastructure/designfile/write.go"
 	reading    = "internal/infrastructure/designfile/read.go"
 	format     = "internal/infrastructure/designfile/format.go"
@@ -61,6 +62,8 @@ const (
 	remembered = "frontend/editor/canvas/remembered.ts"
 	frames     = "frontend/editor/tools/frames.ts"
 	values     = "frontend/editor/panels/values.ts"
+	pages      = "frontend/editor/panels/pages.ts"
+	grabbing   = "frontend/editor/panels/grab.ts"
 	hues       = "frontend/editor/panels/color.ts"
 	picker     = "frontend/editor/panels/picker.ts"
 	zooming    = "frontend/editor/canvas/zooming.ts"
@@ -88,7 +91,7 @@ var breakages = []breakage{
 	{"移動は指定した順番に入る", operations, "slices.Insert(*siblings, index, id)", "slices.Insert(*siblings, 0, id)", "TestMoveReordersFromBackToFront"},
 	{"複製の中の遷移は、複製の中を指す", operations, "				link.Frame = frame\n", "				_ = frame\n", "TestDuplicateRenewsIDsAndRetargetsInnerLinks"},
 	{"たどれない要素がある文書は開けない", check, "len(c.places) != len(c.elements)", "false", "TestNewRefusesBrokenDocuments"},
-	{"ページの順番に、空の識別子を入れられない", check, `id == "" || c.pages[id] == nil`, "c.pages[id] == nil", "TestNewRefusesBrokenDocuments"},
+	{"ページの順番に、空の識別子を入れられない", check, "		if id == \"\" {\n			return fmt.Errorf(\"ページの識別子: %w\", ErrValue)\n		}\n", "", "TestNewRefusesBrokenDocuments"},
 	{"ページの順番に、ないページを入れられない", check, "c.pages[id] == nil || ", "", "TestNewRefusesBrokenDocuments"},
 	{"ページの順番に、同じページを 2 度入れられない", check, " || seen[id] {", " {", "TestNewRefusesBrokenDocuments"},
 	{"役割が空の文字を、部品の役割に数えない", check, `ok && text.Role != ""`, "ok", "TestNewRefusesBrokenDocuments"},
@@ -162,7 +165,7 @@ var breakages = []breakage{
 
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
 
-	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, page.Name, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, page.Name, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
 
 	{"一覧の見た目は、最初のページを描く", thumbnail, "document.pages?.[0]", "document.pages?.at(-1)", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
 	{"一覧の見た目は、ページの全体を枠に収める", thumbnail, "box.width / content.width, ", "", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
@@ -175,8 +178,10 @@ var breakages = []breakage{
 	{"ファイルを作るか開く間は、次の操作を受け付けない", switching, "if (!running) await start(run);", "await start(run);", "ファイルを作るか開く間は、次の操作を受け付けない"},
 	{"ファイルを開けなかった後も、次の操作を受け付ける", switching, "run().finally(", "run().then(", "ファイルを開けなければ、失敗を返し、次の操作を受け付ける"},
 	{"別名で保存する処理は、開く処理を待つ", switching, "    while (running) await running;\n", "", "別名で保存する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
-	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "isTyping(focused) ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
-	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "  if (isTyping(focused)) return \"text\";\n", "", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"入力欄の外での取り消しは、ファイルに行う", commands, "covered ? undefined : \"file\"", "covered ? undefined : \"text\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"ダイアログが出ている間は、ファイルを取り消さない", commands, "covered ? undefined : \"file\"", "\"file\"", "画面の上にダイアログが出ている間は、ファイルを取り消さない。ダイアログの入力欄は取り消す"},
+	{"ダイアログの入力欄に入力中の取り消しは、入力欄に行う", commands, "isTyping(focused)) return", "isTyping(focused) && !covered) return", "画面の上にダイアログが出ている間は、ファイルを取り消さない。ダイアログの入力欄は取り消す"},
 	{"入力欄の取り消しは、別の欄の入力を戻さない", commands, "    event.preventDefault();\n", "", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
 	{"入力欄の取り消しは、いまの欄の入力を戻す", commands, "    if (event.target === focused) return;\n", "", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
 	{"別の欄で止めた取り消しを、履歴に戻す", commands, "  if (refused) page.execCommand(command === \"undo\" ? \"redo\" : \"undo\");\n", "", "別の欄で取り消しかやり直しを止めても、もとの欄に戻れば、入力した順に取り消してやり直せる"},
@@ -483,6 +488,80 @@ func syncFolder(path string) error {
 	{"描いた倍率と位置を伝える", stage, "    onView(view);\n", "", "描くたびに、描いた倍率と位置を伝える"},
 	{"最初の画面を置くとき、その大きさが収まる表示にする", viewer, "fit(content, size)", "fit(shown?.content, size)", "描くたびに、描いた倍率と位置を伝える"},
 
+	{"新しいページを、末尾に足す", operations, "len(d.settings.PageOrder), Page{Name", "0, Page{Name", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページの名前だけを変える", operations, "	page := *d.pages[op.ID]\n", "	page := Page{Children: d.pages[op.ID].Children}\n", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページの移動は、指定した順番に入る", operations, "slices.Insert(settings.PageOrder, index, id)", "slices.Insert(settings.PageOrder, 0, id)", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページの削除で、中の要素をほかのページに移さない", operations, "	for _, id := range d.subtree(page.Children...) {\n		delete(d.elements, id)\n	}\n", "	rest := clone(*d.pages[d.settings.PageOrder[0]])\n	rest.Children = append(rest.Children, page.Children...)\n	d.pages[d.settings.PageOrder[0]] = &rest\n", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページを変えても、前の版のページの順番は変わらない", operations, "	settings := clone(*d.settings)\n	settings.PageOrder = slices.DeleteFunc", "	settings := *d.settings\n	settings.PageOrder = slices.DeleteFunc", "TestPageEditsChangeOnlyTheirPage"},
+	{"複製したページの要素に、新しい識別子を付ける", operations, "	copies := newIDs(d.subtree(original.Children...))\n	d.copyAs(copies)\n	page := clone(*original)\n	page.Name = op.Name\n	retarget(page.Children, copies)\n", "	page := clone(*original)\n	page.Name = op.Name\n	d.pages[op.ID] = &Page{Name: original.Name, Mode: original.Mode}\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"複製したページのフレームどうしの遷移は、複製の中を指す", operations, "	copies := newIDs(d.subtree(original.Children...))\n	d.copyAs(copies)\n", "	copies := newIDs(d.subtree(original.Children...))\n	for _, child := range original.Children {\n		part := map[ElementID]ElementID{}\n		for _, id := range d.subtree(child) {\n			part[id] = copies[id]\n		}\n		d.copyAs(part)\n	}\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"複製しても、範囲の外への遷移を残す", operations, "				row.Click = link\n			}\n", "				row.Click = link\n			} else {\n				row.Click = nil\n			}\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"複製したページを、元のページのすぐ下に置く", operations, "slices.Index(d.settings.PageOrder, op.ID)+1, page)", "len(d.settings.PageOrder), page)", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"ほかのページが使っている識別子では、追加も複製もできない", operations, "	if d.pages[id] != nil {\n		return ErrDuplicateID\n	}\n", "", "TestInvalidPageOperationsAreRefused"},
+	{"ページを、範囲の外の順番へ移せない", operations, "	if index < 0 || index > len(d.settings.PageOrder) {\n		return ErrStructure\n	}\n", "	index = max(0, min(index, len(d.settings.PageOrder)))\n", "TestInvalidPageOperationsAreRefused"},
+	{"複製したページは、元のページのモードを引き継ぐ", operations, "	page := clone(*original)\n", "	page := clone(*original)\n	page.Mode = Inherit\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"最後の 1 ページは削除できない", check, "len(c.settings.PageOrder) == 0", "false", "TestInvalidPageOperationsAreRefused"},
+	{"ページがない文書は開けない", check, "len(c.settings.PageOrder) == 0", "false", "TestNewRefusesBrokenDocuments"},
+	{"ロック中の要素があっても、ページを削除できる", operations, "	for _, id := range d.subtree(page.Children...) {\n		delete(d.elements, id)\n	}\n", "	for _, id := range d.subtree(page.Children...) {\n		if d.elements[id].Locked {\n			return ErrLocked\n		}\n		delete(d.elements, id)\n	}\n", "TestLocksDoNotStopDeletingThePage"},
+	{"ほかのページからの遷移を、黙って外して削除しない", operations, "	for _, id := range d.subtree(page.Children...) {\n		delete(d.elements, id)\n	}\n", "	for id, row := range d.elements {\n		if link, ok := row.Click.(GoTo); ok && d.places[link.Frame].page == op.ID {\n			unlinked := clone(*row)\n			unlinked.Click = nil\n			d.elements[id] = &unlinked\n		}\n	}\n	for _, id := range d.subtree(page.Children...) {\n		delete(d.elements, id)\n	}\n", "TestInvalidPageOperationsAreRefused"},
+	{"削除したページは、1 回の取り消しで戻る", paging, "	return d.edit(id, revision, func(document.Contents) document.Operation {\n		return document.DeletePage", "	revision, err := d.RenamePage(id, revision, page, \"\")\n	if err != nil {\n		return 0, err\n	}\n	return d.edit(id, revision, func(document.Contents) document.Operation {\n		return document.DeletePage", "TestEachPageEditIsUndoneOnce"},
+	{"ページを、選んだ向きに 1 つ移す", paging, "page) + by}", "page) - by}", "TestEachPageEditIsUndoneOnce"},
+	{"ページを、離れた順番へ 1 回で移す", paging, "page) + by}", "page) + max(-1, min(by, 1))}", "TestEachPageEditIsUndoneOnce"},
+	{"続けて追加しても、ページの名前は重ならない", paging, "for used[numbered(number)] {", "for number < 2 && used[numbered(number)] {", "TestNewPagesTakeTheSmallestUnusedName"},
+	{"新しいページの名前は、空いている最も小さい番号にする", paging, "number := 1\n", "number := len(now.Pages)\n", "TestNewPagesTakeTheSmallestUnusedName"},
+	{"複製したページの名前に「コピー」を付ける", paging, ".Name + \" コピー\"", ".Name", "TestNewPagesTakeTheSmallestUnusedName"},
+	{"ページも、画面が知っている番号で変更する", paging, "by int) (int, error) {\n", "by int) (int, error) {\n	if now, err := d.session.Get(id); err == nil {\n		revision = now.Revision\n	}\n", "TestRefusedPageEditChangesNothing"},
+	{"画面は、ページの名前を受け取る", drawn, "page.Name, string", "\"\", string", "TestScreenReceivesEverythingItDraws"},
+	{"ページの名前が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	for id, page := range contents.Pages {\n		page.Name = \"\"\n		contents.Pages[id] = page\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"ページの順番が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	if order := contents.Settings.PageOrder; len(order) == 2 {\n		order[0], order[1] = order[1], order[0]\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"追加や複製をしたページと要素が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	if order := contents.Settings.PageOrder; len(order) == 2 {\n		contents.Settings.PageOrder = order[:1]\n		for _, id := range contents.Pages[order[1]].Children {\n			delete(contents.Elements, id)\n		}\n		delete(contents.Pages, order[1])\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"選んだページを出す", pages, "opened.find((id) => pages.some((page) => page.id === id))", "pages.find(({ id }) => opened.includes(id))?.id", "ファイルを開くと先頭のページを出し、選ぶとそのページに変わる"},
+	{"最初に出したページも、並べ替えで変えない", pages, "pages.find(({ id }) => id === existing(pages, opened))", "opened.length > 1 ? pages.find(({ id }) => id === existing(pages, opened)) : pages[0]", "ページを並べ替えても、出しているページは変わらない"},
+	{"ページの追加を取り消すと、前に見ていたページに戻る", pages, "[id, ...opened.filter((other) => other !== id)]", "[id]", "追加したページは、文書に入ったときから出し、取り消すと前に見ていたページに戻り、やり直すとまた出す"},
+	{"ページを削除すると、前に見ていたページを出す", pages, "[id, ...opened.filter((other) => other !== id)]", "[id]", "出しているページを削除すると前に見ていたページを出し、取り消すと削除したページに戻る"},
+	{"最初に出したページの削除も、取り消すとそのページに戻る", pages, "[...opened, pages[0]!.id]", "[pages[0]!.id, ...opened]", "前に見ていたページがなければ、先頭のページを出し、並べ替えても変えない"},
+	{"ページが替わると、選択を外す", frames, ": { page });", ": { page, selected: now.selected });", "出しているページが替わると、選択を外し、ツールを初めのものに戻す。替わらなければ変えない"},
+	{"ページが替わると、ツールを初めのものに戻す", frames, ": { page });", ": { page, chosen: now.chosen });", "出しているページが替わると、選択を外し、ツールを初めのものに戻す。替わらなければ変えない"},
+	{"ページが替わらなければ、選択とツールを変えない", frames, "now.page === page ? now", "now.page === page ? { page }", "出しているページが替わると、選択を外し、ツールを初めのものに戻す。替わらなければ変えない"},
+	{"ドラッグの途中でページが替わると、ドラッグをやめる", frames, "press?.page === page ? press : undefined", "press", "ドラッグの途中で出しているページが替わると、ドラッグをやめる。文書だけが変わったら続ける"},
+	{"ドラッグの途中で文書だけが変わったときは、ドラッグを続ける", frames, "press?.page === page ? press : undefined", "undefined", "ドラッグの途中で出しているページが替わると、ドラッグをやめる。文書だけが変わったら続ける"},
+	{"先頭のページは上へ移せない", pages, "up: at > 0", "up: true", "端のページはその向きに移せず、1 ページだけなら削除できない"},
+	{"末尾のページは下へ移せない", pages, "down: at < pages.length - 1", "down: true", "端のページはその向きに移せず、1 ページだけなら削除できない"},
+	{"1 ページだけのときの「削除」は押せない", pages, "remove: pages.length > 1", "remove: true", "端のページはその向きに移せず、1 ページだけなら削除できない"},
+	{"行の下半分でも、次の行との境目に入れる", pages, "(top + bottom) / 2", "bottom", "ページを、カーソルに一番近い行の境目へ、1 回で移す"},
+	{"高さが違う行でも、その行の中央で境目を分ける", pages, "(top + bottom) / 2", "top + 16", "ページを、カーソルに一番近い行の境目へ、1 回で移す"},
+	{"下へ動かすページは、自分が抜けた分を数えない", pages, "above > from ? above - from - 1 : above - from", "above - from", "ページを、カーソルに一番近い行の境目へ、1 回で移す"},
+	{"ドラッグの線を、入る場所の境目に出す", pages, "rows[above - 1]!.bottom", "rows[above - 1]!.top", "ページを、カーソルに一番近い行の境目へ、1 回で移す"},
+	{"一覧より上で離すと、先頭へ移す", pages, "y >= (top + bottom) / 2", "y >= (top + bottom) / 2 || y < 0", "一覧より上で離すと先頭へ、下で離すと末尾へ移す"},
+	{"一覧より下で離すと、末尾へ移す", pages, "y >= (top + bottom) / 2", "y >= (top + bottom) / 2 && y < 500", "一覧より上で離すと先頭へ、下で離すと末尾へ移す"},
+	{"順番が変わらない所では、ページを移さない", pages, "by === 0 ? undefined : ", "", "自分のすぐ上と下、1 ページだけのときは、移す先がない"},
+	{"4 ポイント動くまでは、ページのドラッグにしない", pages, "Math.abs(y - drag.from) >= SMALLEST_DRAG", "y !== drag.from", "4 ポイント動くまではドラッグにせず、動いた後は、押した所に戻ってもドラッグのままにする"},
+	{"上へ 4 ポイント動いても、ページのドラッグにする", pages, "Math.abs(y - drag.from)", "(y - drag.from)", "4 ポイント動くまではドラッグにせず、動いた後は、押した所に戻ってもドラッグのままにする"},
+	{"ページのドラッグは、押した所に戻っても続ける", pages, "drag.moved || Math.abs", "Math.abs", "4 ポイント動くまではドラッグにせず、動いた後は、押した所に戻ってもドラッグのままにする"},
+	{"ドラッグの途中でページが増えると、ドラッグをやめる", pages, "drag?.order.length === pages.length", "drag?.order.length <= pages.length", "ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける"},
+	{"ドラッグの途中でページの順番が変わると、ドラッグをやめる", pages, "drag.order.every((id, at) => id === pages[at]!.id)", "drag.order.every((id) => pages.some((page) => page.id === id))", "ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける"},
+	{"ドラッグの途中でモーダルが出ると、ドラッグをやめる", pages, "!covered && ", "", "ドラッグの途中でモーダルが出ると、ドラッグをやめる"},
+	{"ドラッグの途中で名前だけが変わったときは、ドラッグを続ける", pages, "=== pages[at]!.id) ? drag", "=== pages[at]!.id) && pages.every(({ name }) => name === \"\") ? drag", "ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける"},
+	{"一覧の端から離れていれば、自動で動かさない", pages, "if (inside >= EDGE) return 0;\n  ", "", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"一覧の端に近いほど、速く動かす", pages, "Math.min(FASTEST, Math.ceil((EDGE - inside) / 4))", "FASTEST", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"一覧の外では、決めた速さより速く動かさない", pages, "Math.min(FASTEST, Math.ceil((EDGE - inside) / 4))", "Math.ceil((EDGE - inside) / 4)", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"一覧の上の端では、上へ動かす", pages, "? -step : step", "? step : step", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"押したまま一覧だけが動いても、ページのドラッグにしない", pages, "Math.abs(y - drag.from)", "Math.abs(y - listTop - drag.from)", "押したまま一覧だけが動いても、ドラッグにしない。ドラッグの後は、動いた一覧の中で入る場所を決める"},
+	{"一覧が動いた後も、カーソルの下の行に合わせて入れる", pages, "y - listTop", "y", "押したまま一覧だけが動いても、ドラッグにしない。ドラッグの後は、動いた一覧の中で入る場所を決める"},
+	{"離した通知が来なければ、次の移動でドラッグをやめる", pages, "(buttons & 1 ? drag : undefined)", "drag", "左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"右のボタンだけでは、ドラッグを続けない", pages, "buttons & 1 ?", "buttons ?", "左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"右のボタンを一緒に押しても、ドラッグを続ける", pages, "buttons & 1 ?", "buttons === 1 ?", "左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"ドラッグの後のクリックでは、ページを切り替えない", pages, "detail === 0 || !dragged", "detail >= 0", "ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える"},
+	{"押しただけなら、ページを切り替える", pages, "detail === 0 || !dragged", "detail === 0", "ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える"},
+	{"ドラッグの直後でも、キーボードで切り替える", pages, "detail === 0 || !dragged", "!dragged", "ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える"},
+	{"つかんだ行の複製は、横にもカーソルに付いてくる", grabbing, "left + clientX - from.clientX", "left", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
+	{"つかんだ行の複製は、つかんだ所をカーソルの下に保つ", grabbing, "top + clientY - from.clientY", "clientY", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
+	{"つかんだ行の複製は、元の行と同じ幅にする", grabbing, "  width,\n", "  width: 0,\n", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
+	{"ページを変える前に、確定前の値を確定する", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return edit(send);", "ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る"},
+	{"確定前の値が断られても、ページを変える", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return confirm().then(() => edit(send));", "ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る"},
+	{"ページを変えた直後の取り消しは、その変更を取り消す", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return confirm()\n        .catch(() => {})\n        .then(() => edit(send));", "ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る"},
+	{"選んだページの要素だけを描く", viewer, "page: Page | undefined) {\n", "page: Page | undefined) {\n      page = document.pages?.[0];\n", "選んだページの要素だけを描き、倍率と位置もそのページのものにする"},
+
 	{"production のタグが付いたファイルも、内側だけを参照する", "internal/domain/document/production.go", "", "//go:build production\n\npackage document\n\nimport _ \"github.com/wailsapp/wails/v3/pkg/application\"\n", "TestLayersDependOnlyInward"},
 
 	{"新規ファイルを、指定したフォルダに置く", managing, "w.storage.Place(contents.ID, folder)", "w.storage.Place(contents.ID, \"\")", "TestCreatedFileIsSavedWithoutAskingWhere"},
@@ -715,6 +794,10 @@ func syncFolder(path string) error {
 	{"複数の失敗は、古い順に知らせる", saveLabels, ".sort((a, b) => a.alert - b.alert)", "", "知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ"},
 	{"保存失敗を押したら、そのファイルの失敗を知らせる", saveLabels, "    files.find(({ document, alert }) => document.id === chosen && alert > 0) ??\n", "", "保存失敗を押すと、見た後の失敗でも、そのファイルを知らせる"},
 	{"保存失敗を押した後に保存できたら、知らせない", saveLabels, "document.id === chosen && alert > 0", "document.id === chosen", "保存失敗を押すと、見た後の失敗でも、そのファイルを知らせる"},
+	{"別名で保存の間は、ほかのモーダルを重ねない", saveLabels, "\"copying\", ", "", "別名で保存、名前の入力、削除の確認の間は、保存失敗を重ねず、復旧の提案は最後に出す"},
+	{"名前の入力の間は、ほかのモーダルを重ねない", saveLabels, "\"naming\", ", "", "別名で保存、名前の入力、削除の確認の間は、保存失敗を重ねず、復旧の提案は最後に出す"},
+	{"削除の確認の間は、ほかのモーダルを重ねない", saveLabels, "\"asking\", ", "", "別名で保存、名前の入力、削除の確認の間は、保存失敗を重ねず、復旧の提案は最後に出す"},
+	{"保存失敗を、復旧の提案より先に出す", saveLabels, "\"failure\", \"unsaved\"", "\"unsaved\", \"failure\"", "別名で保存、名前の入力、削除の確認の間は、保存失敗を重ねず、復旧の提案は最後に出す"},
 	{"空きがないときは、空きの不足と書く", saveLabels, "  space: \"Macの空き容量が足りません。\",\n", "", "保存できない理由は、見分けられたものだけを書く"},
 	{"権限がないときは、権限の不足と書く", saveLabels, "  permission: \"保存先を使う権限がありません。\",\n", "", "保存できない理由は、見分けられたものだけを書く"},
 	{"見分けられない理由は、推測で書かない", saveLabels, "reasons[reason] ?? \"原因を特定できませんでした。\"", "reasons[reason] ?? reasons.space", "保存できない理由は、見分けられたものだけを書く"},
@@ -820,6 +903,7 @@ func syncFolder(path string) error {
 	{"上にフォルダがなければ、すぐ下のフォルダを選ぶ", fileList, "(all[at - 1] ?? all[at + 1])", "all[at - 1]", "選んでいたフォルダを削除したら、同じプロジェクトのすぐ上を選び、なければすぐ下、ほかになければ画面の先頭に任せる"},
 	{"削除の確認に、名前を出す", fileList, "「${name}」を削除しますか？", "削除しますか？", "削除の前に、名前と、ゴミ箱に移すのか元に戻せないのかを書いて確かめる"},
 	{"削除の確認に、種類ごとの結果を書く", fileList, "DELETIONS[kind]", "DELETIONS.フォルダ", "削除の前に、名前と、ゴミ箱に移すのか元に戻せないのかを書いて確かめる"},
+	{"ページの削除の確認に、⌘Z で戻せることを書く", fileList, "中の要素も消えます。⌘Zで元に戻せます。", "削除すると元に戻せません。", "削除の前に、名前と、ゴミ箱に移すのか元に戻せないのかを書いて確かめる"},
 	{"空でなくて削除できない理由を書く", fileList, "  if (cause === \"notEmpty\") return \"中にファイルかフォルダがあります。空にしてから、もう一度試してください。\";\n", "", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
 	{"保存できずに削除できないときは、保存失敗の画面に任せる", fileList, "  if (cause === \"unsaved\") return undefined;\n", "", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
 

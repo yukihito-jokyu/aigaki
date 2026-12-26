@@ -285,7 +285,7 @@ func random(seed uint64) (document.Contents, images) {
 		}
 		m.Components[id] = component
 	}
-	for range m.IntN(4) {
+	for range 1 + m.IntN(3) {
 		id := document.PageID(m.id())
 		m.Settings.PageOrder = append(m.Settings.PageOrder, id)
 		m.Pages[id] = document.Page{Name: m.text(), Mode: m.mode(), Children: m.children(m.IntN(5), 3, "")}

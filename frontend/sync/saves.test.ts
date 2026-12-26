@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failureReason, failureToShow, lastCopied, lastSaved, lostByQuitting, type Save, saveLabel } from "./saves.ts";
+import { failureReason, failureToShow, lastCopied, lastSaved, lostByQuitting, modalToShow, type Save, saveLabel } from "./saves.ts";
 
 const save = (changed: Partial<Save>): Save => ({
   document: { id: "a", name: "注文画面" },
@@ -49,6 +49,17 @@ test("保存失敗を押して開いた画面に答えても、まだ見てい�
   const named = (id: string, alert: number) => save({ document: { id, name: id }, alert });
   assert.equal(failureToShow([named("残り", 20), named("開いている", 22)], [15], "開いている")?.alert, 22);
   assert.equal(failureToShow([named("残り", 20), named("開いている", 0)], [15, 22])?.alert, 20);
+});
+
+test("別名で保存、名前の入力、削除の確認の間は、保存失敗を重ねず、復旧の提案は最後に出す", () => {
+  const none = { copying: false, naming: false, asking: false, failure: false, unsaved: false };
+  const waiting = { ...none, failure: true, unsaved: true };
+  assert.equal(modalToShow({ ...waiting, copying: true }), "copying");
+  assert.equal(modalToShow({ ...waiting, naming: true }), "naming");
+  assert.equal(modalToShow({ ...waiting, asking: true }), "asking");
+  assert.equal(modalToShow(waiting), "failure");
+  assert.equal(modalToShow({ ...none, unsaved: true }), "unsaved");
+  assert.equal(modalToShow(none), undefined);
 });
 
 test("保存できない理由は、見分けられたものだけを書く", () => {

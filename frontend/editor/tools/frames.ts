@@ -3,7 +3,7 @@ import { type Rect, resolve } from "../../render/scene.ts";
 
 export type Tool = "select" | "frame";
 type Point = { x: number; y: number };
-export type Press = { tool: Tool; from: Point; to: Point };
+export type Press = { page: string; tool: Tool; from: Point; to: Point };
 
 export const SIZES = [
   { name: "スマホ", width: 390, height: 844 },
@@ -11,12 +11,18 @@ export const SIZES = [
   { name: "正方形", width: 800, height: 800 },
 ];
 
-const SMALLEST_DRAG = 4;
+export const SMALLEST_DRAG = 4;
 
 export const isEmpty = (page: Page) => !page.children?.length;
 
 export const framesOf = (document: Contents, page: Page): (Element & { id: string })[] =>
   (page.children ?? []).map((id) => ({ id, ...document.elements![id]! })).filter(({ frame, hidden }) => frame && !hidden);
+
+export type Working = { page?: string; selected?: string; chosen?: Tool };
+
+export const workingOn = (now: Working, page?: string): Working => (now.page === page ? now : { page });
+
+export const pressOn = (press: Press | undefined, page?: string) => (press?.page === page ? press : undefined);
 
 export const toolOf = (chosen: Tool | undefined, page?: Page): Tool =>
   chosen ?? (page && isEmpty(page) ? "frame" : "select");

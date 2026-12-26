@@ -48,6 +48,10 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       displayed = known;
       dropSeen();
     },
+    confirmThenEdit(send: (revision: number) => Promise<number>) {
+      confirm().catch(() => {});
+      return edit(send);
+    },
     step(send: (revision: number) => Promise<number>) {
       const confirmed = confirm();
       confirmed.catch(() => {});

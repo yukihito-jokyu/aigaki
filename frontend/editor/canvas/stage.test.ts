@@ -35,7 +35,7 @@ const { CK } = engine;
 const host = { prepend() {}, clientWidth: 200, clientHeight: 100 } as unknown as HTMLElement;
 const red = { r: 255, g: 0, b: 0, a: 255 };
 const square = { x: 0, y: 0, width: 50, height: 50, hidden: false, children: null, rectangle: { fill: { direct: red }, cornerRadius: { direct: 0 } } };
-const pages = [{ id: "page", mode: "", children: ["square"] }];
+const pages = [{ id: "page", name: "", mode: "", children: ["square"] }];
 const snapshot: Snapshot = { revision: 1, document: { id: "a", name: "", mode: "light", pages, elements: { square }, components: {}, colors: {}, numbers: {} } };
 
 const withWebGL = (made: object) => ({
@@ -56,7 +56,7 @@ test("等倍では、画面の倍率に合わせた数の画素で描く", () =>
   const engine = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => (surface = CK.MakeSurface(width, height)!) });
   const stage = openStage(host, engine, { onView() {}, onFailure() {} });
 
-  stage.show(snapshot);
+  stage.show(snapshot, pages[0]);
   stage.actualSize();
   nextFrame();
 
@@ -70,7 +70,7 @@ test("描くたびに、描いた倍率と位置を伝える", () => {
   const views: View[] = [];
   const engine = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => CK.MakeSurface(width, height) });
   const stage = openStage(host, engine, { onView: (view) => views.push(view), onFailure() {} });
-  stage.show(snapshot);
+  stage.show(snapshot, pages[0]);
   nextFrame();
 
   stage.fit({ x: 0, y: 0, width: 1040, height: 40 });
@@ -82,7 +82,7 @@ test("描くたびに、描いた倍率と位置を伝える", () => {
 
 test("キーでの拡大縮小は、カーソルの下を動かさない。カーソルがキャンバスになければ、中央を動かさない", () => {
   const stage = openStage(host, engine, { onView() {}, onFailure() {} });
-  stage.show(snapshot);
+  stage.show(snapshot, pages[0]);
   const still = (x: number, y: number) => [remembered.x + x / remembered.zoom, remembered.y + y / remembered.zoom].map(Math.round);
   const cursor = { clientX: 60, clientY: 98 };
   const outside = [
@@ -107,7 +107,7 @@ test("キーでの拡大縮小は、カーソルの下を動かさない。カ�
 
 test("⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす", () => {
   const stage = openStage(host, engine, { onView() {}, onFailure() {} });
-  stage.show(snapshot);
+  stage.show(snapshot, pages[0]);
   let now = 0;
   const turn = (deltaY: number, metaKey: boolean, after = 201) => {
     const event = Object.assign(new Event("wheel"), { deltaX: 0, deltaY, metaKey, clientX: 60, clientY: 98 });
@@ -153,7 +153,7 @@ test("描画先を作れなければ、例外を漏らさず、CPU 描画にも�
     const failures: boolean[] = [];
     const stage = openStage(host, withWebGL(made), { onView() {}, onFailure: (failed) => failures.push(failed) });
 
-    stage.show(snapshot);
+    stage.show(snapshot, pages[0]);
     assert.doesNotThrow(nextFrame, reason);
 
     assert.deepEqual(failures, [true], reason);
@@ -167,7 +167,7 @@ test("コンテキストが失われている間は CanvasKit を呼ばず、戻
   const MakeOnScreenGLSurface = (_: unknown, width: number, height: number) => CK.MakeSurface(width, height);
   const made = withWebGL({ GetWebGLContext, MakeOnScreenGLSurface, deleteContext() {} });
   const stage = openStage(host, made, { onView() {}, onFailure: (failed) => failures.push(failed) });
-  stage.show(snapshot);
+  stage.show(snapshot, pages[0]);
   nextFrame();
 
   canvas.dispatchEvent(new Event("webglcontextlost"));
@@ -188,9 +188,9 @@ test("描く要素の一覧を作る途中で例外が出たら、例外を漏�
   const elements = Object.fromEntries(
     Array.from({ length: depth }, (_, i): [string, Element] => [i, { ...group, children: i + 1 < depth ? [`${i + 1}`] : null }]),
   );
-  const pages = [{ id: "page", mode: "", children: ["0"] }];
+  const pages = [{ id: "page", name: "", mode: "", children: ["0"] }];
 
-  stage.show({ revision: 1, document: { id: "a", name: "", mode: "light", pages, elements, components: {}, colors: {}, numbers: {} } });
+  stage.show({ revision: 1, document: { id: "a", name: "", mode: "light", pages, elements, components: {}, colors: {}, numbers: {} } }, pages[0]);
 
   assert.deepEqual(failures, [true]);
 });

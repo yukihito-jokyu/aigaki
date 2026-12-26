@@ -24,6 +24,10 @@ export function failureToShow(files: Save[], seen: number[], chosen?: string): S
   );
 }
 
+const MODALS = ["copying", "naming", "asking", "failure", "unsaved"] as const;
+
+export const modalToShow = (wanted: Record<(typeof MODALS)[number], unknown>) => MODALS.find((modal) => wanted[modal]);
+
 const reasons: Record<string, string> = {
   space: "Macの空き容量が足りません。",
   permission: "保存先を使う権限がありません。",

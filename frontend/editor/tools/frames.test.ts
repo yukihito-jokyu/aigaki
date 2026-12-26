@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { drawnFrame, fillOf, framesOf, nextName, release, selectionAfterRefusal, SIZES, toolOf } from "./frames.ts";
+import { drawnFrame, fillOf, framesOf, nextName, pressOn, release, selectionAfterRefusal, SIZES, toolOf, workingOn } from "./frames.ts";
 
 const element = (name: string, x: number, y: number, more: Partial<Element> = { frame: { mode: "" } }): Element => ({
   name,
@@ -15,13 +15,13 @@ const element = (name: string, x: number, y: number, more: Partial<Element> = { 
 });
 
 const page = (elements: { [id: string]: Element }, children = Object.keys(elements)) => {
-  const shown = { id: "page", mode: "", children };
+  const shown = { id: "page", name: "", mode: "", children };
   const document: Contents = { id: "a", name: "", mode: "light", pages: [shown], elements, components: {}, colors: {}, numbers: {} };
   return [document, shown] as const;
 };
 
 const drag = (from: [number, number], to: [number, number], zoom = 1) =>
-  drawnFrame({ tool: "frame", from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] } }, zoom);
+  drawnFrame({ page: "page", tool: "frame", from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] } }, zoom);
 
 test("どの向きにドラッグしても、角から角までのフレームになる", () => {
   const corners: [number, number][] = [[10, 20], [310, 20], [310, 220], [10, 220]];
@@ -44,12 +44,12 @@ test("画面の上で 4 ポイントに満たないドラッグは、フレー�
 });
 
 test("選択のツールでドラッグしても、フレームにならない", () => {
-  assert.equal(drawnFrame({ tool: "select", from: { x: 0, y: 0 }, to: { x: 100, y: 100 } }, 1), undefined);
+  assert.equal(drawnFrame({ page: "page", tool: "select", from: { x: 0, y: 0 }, to: { x: 100, y: 100 } }, 1), undefined);
 });
 
 test("速いドラッグでも、ボタンを離した所までのフレームになる", () => {
   const [document, shown] = page({});
-  const press = { tool: "frame", from: { x: 10, y: 20 }, to: { x: 10, y: 20 } } as const;
+  const press = { page: "page", tool: "frame", from: { x: 10, y: 20 }, to: { x: 10, y: 20 } } as const;
   assert.deepEqual(release(press, { x: 310, y: 220 }, 1, document, shown), { place: { x: 10, y: 20, width: 300, height: 200 } });
   assert.deepEqual(release({ ...press, to: { x: 110, y: 120 } }, { x: 310, y: 220 }, 1, document, shown), {
     place: { x: 10, y: 20, width: 300, height: 200 },
@@ -71,7 +71,7 @@ test("押した所で一番手前にある、見えているフレームを選�
     shape: element("図形", 0, 0, { rectangle: { cornerRadius: { direct: 0 } } }),
   });
   const at = (x: number, y: number, to = { x, y }) => {
-    const released = release({ tool: "select", from: { x, y }, to }, to, 1, document, shown);
+    const released = release({ page: "page", tool: "select", from: { x, y }, to }, to, 1, document, shown);
     return "select" in released ? released.select : "選択を変えない";
   };
 
@@ -114,4 +114,17 @@ test("最初の画面は、スマホ、Webサイト、正方形の大きさか�
     { name: "Webサイト", width: 1440, height: 900 },
     { name: "正方形", width: 800, height: 800 },
   ]);
+});
+
+test("出しているページが替わると、選択を外し、ツールを初めのものに戻す。替わらなければ変えない", () => {
+  const working = { page: "a", selected: "frame", chosen: "frame" } as const;
+  assert.equal(workingOn(working, "a"), working);
+  assert.deepEqual(workingOn(working, "b"), { page: "b" });
+  assert.deepEqual(workingOn(workingOn(working, "b"), "a"), { page: "a" });
+});
+
+test("ドラッグの途中で出しているページが替わると、ドラッグをやめる。文書だけが変わったら続ける", () => {
+  const press = { page: "a", tool: "frame", from: { x: 10, y: 20 }, to: { x: 110, y: 120 } } as const;
+  assert.equal(pressOn(press, "a"), press);
+  assert.equal(pressOn(press, "b"), undefined);
 });

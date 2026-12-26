@@ -19,7 +19,7 @@ export type Element = {
   instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;
 };
 
-export type Page = { id: string; mode: string; children: string[] | null };
+export type Page = { id: string; name: string; mode: string; children: string[] | null };
 
 export type Contents = {
   id: string;
