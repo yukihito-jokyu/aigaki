@@ -10,6 +10,7 @@ type FileActions = {
   onSaveAs: () => void;
   onReveal: () => void;
   onMove: (to: Folder) => void;
+  onDelete: () => void;
 };
 
 type FileCardProps = FileActions & { file: File; destinations: Folder[] };
@@ -37,7 +38,7 @@ export function FileCard({ file, destinations, onOpen, ...actions }: FileCardPro
 
 type FileMenuProps = Omit<FileActions, "onOpen"> & { destinations: Folder[]; onClose: () => void };
 
-function FileMenu({ destinations, onRename, onSaveAs, onReveal, onMove, onClose }: FileMenuProps) {
+function FileMenu({ destinations, onRename, onSaveAs, onReveal, onMove, onDelete, onClose }: FileMenuProps) {
   return (
     <Menu onClose={onClose}>
       <button type="button" className="row" onClick={onRename}>
@@ -61,6 +62,10 @@ function FileMenu({ destinations, onRename, onSaveAs, onReveal, onMove, onClose 
           ))}
         </>
       )}
+      <hr />
+      <button type="button" className="row" onClick={onDelete}>
+        削除
+      </button>
     </Menu>
   );
 }

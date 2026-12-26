@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"aigaki/internal/domain/document"
-	"aigaki/internal/usecase/session"
 )
 
 var ErrAmbiguous = errors.New("同じ名前のファイルが複数あります")
@@ -57,9 +56,5 @@ func (w *Workspace) FileAt(path []string) (document.FileID, error) {
 }
 
 func (w *Workspace) CurrentFile() (document.FileID, error) {
-	open := w.session.List()
-	if len(open) == 0 {
-		return "", session.ErrNotOpen
-	}
-	return open[0].Document.ID(), nil
+	return w.session.Shown()
 }
