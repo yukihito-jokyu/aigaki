@@ -34,6 +34,7 @@ import { LayerMenu } from "./panels/LayerMenu.tsx";
 import { type Action, actionsOf, type Drop, editable, layersOf, shiftsInto, ungrouped } from "./panels/layers.ts";
 import type { ElementChange } from "./panels/values.ts";
 import { fallbacks, nextName, numbered, type Tool, toolOf } from "./tools/frames.ts";
+import { reshaped } from "./tools/gestures.ts";
 import { chosenOf, menuTargets, piecesOf, targetsOf } from "./tools/selection.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
@@ -256,7 +257,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
             />
           )}
         </main>
-        <DesignPanel chosen={chosenElements} edits={edits} onChange={changeEach} />
+        <DesignPanel chosen={chosenElements} edits={edits} onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))} />
       </div>
       {menu && actions.length > 0 && (
         <LayerMenu {...menu} actions={actions} onAct={(action) => act(action, menu.ids.filter((id) => layers.has(id)))} onClose={() => setMenu(undefined)} />

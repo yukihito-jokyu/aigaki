@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, release, withRects } from "./gestures.ts";
+import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
 import { type Node, resolve } from "../../render/scene.ts";
 import { color, element, everyKind, file, rectangle } from "./sample.ts";
 import { contains, elementAt, outlinesOf, piecesOf, type Point } from "./selection.ts";
@@ -231,6 +231,84 @@ const everyMember = () =>
     },
     ["pack"],
   );
+
+test("グループの角を引くと、中の要素の位置と大きさが、どの種類でも、同じ割合で変わる。向かい側の角は動かない", () => {
+  const document = everyMember();
+  const size = { x: 80, y: 100, width: 180, height: 140 };
+  assert.deepEqual(boxOf(document, "pack"), size);
+  document.elements!.unseen!.hidden = false;
+  const ids = Object.keys(document.elements!);
+  const before = new Map(ids.map((id) => [id, boxOf(document, id)]));
+  document.elements!.unseen!.hidden = true;
+
+  const corners: [Corner, [number, number], [number, number], { x: number; y: number; width: number; height: number }][] = [
+    ["se", [260, 240], [350, 275], { x: 80, y: 100, width: 270, height: 175 }],
+    ["nw", [80, 100], [170, 30], { x: 170, y: 30, width: 90, height: 210 }],
+    ["ne", [260, 100], [320, 135], { x: 80, y: 135, width: 240, height: 105 }],
+    ["sw", [80, 240], [20, 247], { x: 20, y: 100, width: 240, height: 147 }],
+  ];
+  for (const [corner, from, to, want] of corners) {
+    const released = drag(document, from, [to], { selected: ["pack"], resizable: ["pack"] });
+    assert.ok("resize" in released, corner);
+    const after = withRects(document, released.resize);
+    assert.deepEqual(boxOf(after, "pack"), want, corner);
+    after.elements!.unseen!.hidden = false;
+    const [across, down] = [want.width / size.width, want.height / size.height];
+    for (const id of ids) {
+      const [was, now] = [before.get(id)!, boxOf(after, id)];
+      const expected = [want.x + (was.x - size.x) * across, want.y + (was.y - size.y) * down, was.width * across, was.height * down];
+      const off = [now.x, now.y, now.width, now.height].map((value, index) => Math.abs(value - expected[index]!));
+      assert.ok(Math.max(...off) < 1e-3, `${corner} ${id}: ${JSON.stringify(now)}, want ${expected}`);
+    }
+    const kept = ({ x, y, width, height, ...rest }: Element) => rest;
+    for (const id of ids) assert.deepEqual(kept(after.elements![id]!), { ...kept(document.elements![id]!), hidden: false }, `${corner} ${id}: 文字の大きさと角の丸みは変えない`);
+  }
+});
+
+test("グループの大きさは 1 で止まり、裏返らない。もう一度引くと、割合を保って戻る", () => {
+  const start = { selected: ["pair"], resizable: ["pair"] };
+  const shrunk = drag(grouped(), [600, 40], [[300, -300]], start);
+  assert.ok("resize" in shrunk);
+  const small = withRects(grouped(), shrunk.resize);
+  assert.deepEqual(boxOf(small, "pair"), { x: 500, y: 0, width: 1, height: 1 });
+  const back = drag(small, [501, 1], [[600, 40]], start);
+  assert.ok("resize" in back);
+  assert.deepEqual([boxOf(withRects(small, back.resize), "left"), boxOf(withRects(small, back.resize), "right")], [boxOf(grouped(), "left"), boxOf(grouped(), "right")]);
+
+  const west = drag(grouped(), [500, 0], [[900, 900]], start);
+  assert.ok("resize" in west);
+  assert.deepEqual(boxOf(withRects(grouped(), west.resize), "pair"), { x: 599, y: 39, width: 1, height: 1 });
+});
+
+test("右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前だけなら、中の要素を変えない", () => {
+  const document = everyMember();
+  const change = (changes: Parameters<typeof reshaped>[2]) => withRects(document, reshaped(document, pieces(document), changes));
+  const size = boxOf(document, "pack");
+  assert.deepEqual(boxOf(change({ pack: { x: 30 } }), "pack"), { ...size, x: 30 });
+  assert.deepEqual(boxOf(change({ pack: { y: -5 } }), "pack"), { ...size, y: -5 });
+  assert.deepEqual(boxOf(change({ pack: { width: 360 } }), "pack"), { ...size, width: 360 });
+  assert.deepEqual(boxOf(change({ pack: { height: 0 } }), "pack"), { ...size, height: 1 });
+  const both = change({ pack: { width: 90 }, shape: { width: 200 } });
+  assert.deepEqual([both.elements!.shape!.x, both.elements!.shape!.width], [-10, 200], "グループと、中の要素を一緒に変える");
+  const name = { pack: { name: "新しい名前" } };
+  assert.deepEqual(reshaped(document, pieces(document), name), name);
+});
+
+test("選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える", () => {
+  const document = (size: number, gap: number) =>
+    file({ group: element(0, 0, 0, 0, { group: {}, children: ["a", "b"] }), a: element(0, 0, size, size, rectangle()), b: element(gap, gap, size, size, rectangle()) }, ["group"]);
+  assert.deepEqual(handle(document(10, 40), ["group"], { x: 3, y: 3 }), { id: "group", corner: "nw" }, "小さい要素が、大きいグループの角にある");
+  assert.equal(handle(document(8, 4), ["group"], { x: 2, y: 2 }), undefined, "グループが 12 ポイント");
+  const card = (x: number) => {
+    const holding = document(8, 4);
+    holding.elements!.card = element(x, x, 98, 98, rectangle());
+    return holding;
+  };
+  const beside = { ...card(-96), pages: [{ id: "page", mode: "", children: ["card", "group"] }] };
+  assert.equal(handle(beside, ["card"], { x: 4, y: 4 }), undefined, "選んでいない小さいグループが、選んだ要素の角に重なる");
+  const covered = { ...card(-50), pages: [{ id: "page", mode: "", children: ["group", "card"] }] };
+  assert.equal(handle(covered, ["group"], { x: 2, y: 2 }), undefined, "選んだ小さいグループが、大きい要素の裏にある");
+});
 
 test("画面の上で 4 ポイント動くまでは動かさない。動き始めたら、4 ポイント以内に戻しても動かす", () => {
   const document = everyKind();
