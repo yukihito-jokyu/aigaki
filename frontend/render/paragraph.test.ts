@@ -48,8 +48,7 @@ test("左、中央、右にそろえる", () => {
 });
 
 test("行の始まりの小さい仮名と長音は、前の行に送らない", () => {
-  assert.deepEqual(lay("あいうー", 60).map(({ text }) => text), ["あいう", "ー"]);
-  assert.deepEqual(lay("あいうっ", 60).map(({ text }) => text), ["あいう", "っ"]);
+  for (const letter of ["ー", "っ", "ゃ"]) assert.deepEqual(lay(`あいう${letter}`, 60).map(({ text }) => text), ["あいう", letter]);
 });
 
 test("大きさか行間が 0 でも、止まらずに並べる", () => {

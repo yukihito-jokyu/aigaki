@@ -282,7 +282,7 @@ var breakages = []breakage{
 	{"行間のない古い文字は、書体の高さで並べる", lettering, "lineHeight === undefined ? {} : { heightMultiplier: lineHeight / fontSize", "false ? {} : { heightMultiplier: (lineHeight ?? fontSize) / fontSize", "高さは、行の数と行間の積になる。行間がなければ書体の高さで並べる"},
 	{"文字を右にそろえる", lettering, "right: CK.TextAlign.Right", "right: CK.TextAlign.Left", "左、中央、右にそろえる"},
 	{"自動幅の短い行も、いちばん長い行の幅の中でそろえる", lettering, "autoWidth ? UNBROKEN : width", "width", "左、中央、右にそろえる"},
-	{"小さい仮名と長音を、行の始まりに置ける", lettering, "builder.addText(run.text)", "builder.addText(run.text.replace(/(.)([っー])/g, \"$1\\u2060$2\"))", "行の始まりの小さい仮名と長音は、前の行に送らない"},
+	{"小さい仮名と長音を、行の始まりに置ける", lettering, "builder.addText(run.text)", "builder.addText(run.text.replace(/(.)([っゃー])/g, \"$1\\u2060$2\"))", "行の始まりの小さい仮名と長音は、前の行に送らない"},
 	{"折り返した所のカーソルを、前の行の終わりにも置ける", lettering, "? line - 1 : line", "? line : line", "カーソルは、文字の間、折り返した所の両側、改行の後ろ、空の文字に置ける"},
 	{"改行の後ろのカーソルは、次の行に置く", lettering, "line === 0 ? 0 : metrics[line - 1]!.endIncludingNewline", "line === 0 ? 0 : metrics[line - 1]!.endIncludingNewline + 1", "カーソルは、文字の間、折り返した所の両側、改行の後ろ、空の文字に置ける"},
 	{"文字がなくても、カーソルを置く", lettering, "  if (lines.length === 0) lines.push({ start: 0, end: 0, top: 0, height: paragraph.getHeight(), left: 0 });\n", "", "カーソルは、文字の間、折り返した所の両側、改行の後ろ、空の文字に置ける"},
