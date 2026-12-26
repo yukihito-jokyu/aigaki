@@ -47,7 +47,7 @@ sequenceDiagram
 | 選択の枠、角のハンドル、名前の表示 | `frontend/editor/tools/Frames.tsx` |
 | 選んだ要素とツールの状態、7 と 14 の受け取り | `frontend/editor/EditorScreen.tsx`。キーとメニューを、文字の欄と要素のどちらに効かせるかは `frontend/sync/commands.ts` |
 | 7 の欄 | `frontend/editor/panels/DesignPanel.tsx`、`frontend/editor/panels/Field.tsx`。出す項目は `frontend/editor/panels/sections.ts`、値の読み取りと「混在」は `frontend/editor/panels/values.ts` |
-| 7 の色を選ぶ画面 | `frontend/editor/panels/ColorPicker.tsx`。色の計算は `color.ts`、つかんだ位置、確定の回数、開く場所は `picker.ts` |
+| 7 の色を選ぶ画面 | `frontend/editor/panels/ColorPicker.tsx`。色の計算は `color.ts`、つかんだ位置、確定の回数、開く場所は `picker.ts`。欄のそばに置き続ける処理は `useBeside.ts` |
 | 7 の確定、8、9、15 から 17 | `frontend/sync/editing.ts` |
 | 10、11 | `internal/adapter/screen/editing.go`。取り消しとやり直しは `internal/adapter/screen/saves.go` |
 
