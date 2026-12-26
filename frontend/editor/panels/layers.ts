@@ -70,10 +70,18 @@ export const heightIn = ({ top, height }: { top: number; height: number }, scrol
 export const lineIn = (height: number, scrolled: number, row: number): number =>
   Math.min(Math.max(row * ROW - 2, scrolled), scrolled + height - 2);
 
+export function carried(layers: Layers, ids: string[]): Layer[] {
+  const held = new Set(ids);
+  return [...layers.values()].filter(({ id }) => held.has(id));
+}
+
 export type RowPress = { ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] };
 
 export const pulled = (press: RowPress, { buttons, clientY }: { buttons: number; clientY: number }, at: number): RowPress | undefined =>
   buttons & 1 ? { ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG } : undefined;
+
+export const dragOn = (press: RowPress | undefined, rows: Layer[], covered: boolean): RowPress | undefined =>
+  !covered && press && sameRows(press.rows, rows) ? press : undefined;
 
 export const endsDrag = (dragged: boolean, { detail }: { detail: number }): boolean => dragged && detail > 0;
 

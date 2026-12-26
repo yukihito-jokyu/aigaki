@@ -69,6 +69,7 @@ const (
 	picker     = "frontend/editor/panels/picker.ts"
 	sections   = "frontend/editor/panels/sections.ts"
 	layerList  = "frontend/editor/panels/layers.ts"
+	grabbing   = "frontend/editor/panels/grab.ts"
 	zooming    = "frontend/editor/canvas/zooming.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
@@ -607,6 +608,12 @@ func syncFolder(path string) error {
 	{"同じフレームの中で移した要素は、寄せない", layerList, " && framesIn(layers, layers.get(id)!.within).at(-1) !== frame", "", "切り取るフレームが変わらなければ、一覧で移しても位置を変えない"},
 	{"ページの直下へ移した要素は、寄せない", layerList, "if (!window) return {};", "if (!window) return { ...ids.map(() => ({ x: 0, y: 0 })) };", "切り取るフレームが変わらなければ、一覧で移しても位置を変えない"},
 	{"空のグループは、寄せない", layerList, "drawn.has(id) && framesIn", "framesIn", "グループと置いた部品は、描かれている所で、見えるかどうかを決める"},
+	{"つかんだ行の複製は、横にもカーソルに付いてくる", grabbing, "left + clientX - from.clientX", "left", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
+	{"つかんだ行の複製は、つかんだ所をカーソルの下に保つ", grabbing, "top + clientY - from.clientY", "clientY", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
+	{"つかんだ行の複製は、元の行と同じ幅にする", grabbing, "  width,\n", "  width: 0,\n", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
+	{"レイヤーのドラッグの途中でモーダルが出ると、やめる", layerList, "!covered && press && sameRows", "press && sameRows", "ドラッグの途中で行の並びが変わるか、モーダルが出ると、ドラッグをやめる"},
+	{"レイヤーのドラッグの途中で行の並びが変わると、やめる", layerList, "press && sameRows(press.rows, rows) ? press", "press ? press", "ドラッグの途中で行の並びが変わるか、モーダルが出ると、ドラッグをやめる"},
+	{"カーソルに付ける行を、一覧の順に並べる", layerList, "[...layers.values()].filter(({ id }) => held.has(id))", "ids.flatMap((id) => layers.get(id) ?? [])", "カーソルに付ける行は、移す要素のすべてを、一覧の順に並べる。閉じた親の中の要素も出す"},
 	{"グループの中央では、その中に入る", layerList, "holds: holds(element) || !!element.group", "holds: holds(element)", "行の上の端はその手前、下の端はその奥、フレームとグループの中央はその中の一番手前に入る"},
 	{"フレームの中央では、その中に入る", layerList, "holds: holds(element) || !!element.group", "holds: !!element.group", "行の上の端はその手前、下の端はその奥、フレームとグループの中央はその中の一番手前に入る"},
 	{"一覧でも、長方形の中に入れられる", layerList, "holds: holds(element) || !!element.group", "holds: !!element.frame || !!element.group", "長方形の中にも、一覧から入れて外へ出せる。中に入れられる種類は、キャンバスと同じにする"},

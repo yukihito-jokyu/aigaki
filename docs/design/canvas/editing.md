@@ -49,7 +49,7 @@ sequenceDiagram
 | 7 の欄 | `frontend/editor/panels/DesignPanel.tsx`、`frontend/editor/panels/Field.tsx`。出す項目は `frontend/editor/panels/sections.ts`、値の読み取りと「混在」は `frontend/editor/panels/values.ts` |
 | 7 の色を選ぶ画面 | `frontend/editor/panels/ColorPicker.tsx`。色の計算は `color.ts`、つかんだ位置、確定の回数、開く場所は `picker.ts` |
 | 7 の確定、8、9、15 から 17 | `frontend/sync/editing.ts` |
-| 7 の一覧と右クリックのメニュー | `frontend/editor/panels/LayerList.tsx`、`frontend/editor/panels/LayerMenu.tsx`。行、落とす先、出す項目は `frontend/editor/panels/layers.ts` |
+| 7 の一覧と右クリックのメニュー | `frontend/editor/panels/LayerList.tsx`、`frontend/editor/panels/LayerMenu.tsx`。行、落とす先、寄せる量、出す項目は `frontend/editor/panels/layers.ts`、カーソルに付ける複製は `Ghost.tsx` と `grab.ts` |
 | 10、11 | `internal/adapter/screen/editing.go`、`internal/adapter/screen/layers.go`。取り消しとやり直しは `internal/adapter/screen/saves.go` |
 
 ## 決めたこと
@@ -137,7 +137,8 @@ sequenceDiagram
 | 自分の中、自分の子孫の中、ロック中の親の中には落とせない | 文書が断る場所を、線で示さない |
 | 押した所から画面上で 4 ポイント動いたら、ドラッグにする。一覧がスクロールしただけでは始めない | 押しただけのつもりの行を動かさない |
 | ドラッグ中に一覧がスクロールしたら、落とす所を、カーソルの下の行から求め直す。カーソルが一覧の上か下へ出たら、見えている端の行の所にする。線は、見えている範囲に出す | 見えていない所へ移さない |
-| ドラッグの途中で行の並びが変わるか、ボタンを押していない移動が届いたら、そのドラッグをやめる | カーソルの下の行が別の要素に替わる。ボタンを離した通知は、届かないことがある |
+| ドラッグの間は、移す行の半透明の複製を、つかんだ所がカーソルの下に来るように付ける。複数なら、すべての行を一覧の順に並べる | ページの一覧と同じ見え方にする。何個をつかんでいるかがわかる。重なった線も、透けて見える |
+| ドラッグの途中で Escape を押すか、行の並びが変わるか、モーダルが出るか、ボタンを押していない移動が届いたら、そのドラッグをやめる。離しても、移さない | カーソルの下の行が別の要素に替わる。モーダルに覆われた一覧では、移した結果が見えない。ボタンを離した通知は、届かないことがある |
 | 画面は、落とす先を親と、前に入れる要素の識別子で送る。順番の番号は Go が求める | 前の変更が画面に届く前に落としても、意図した要素の前に入る |
 
 ### 階層と重なり順

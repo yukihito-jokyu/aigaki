@@ -4,7 +4,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import { element, everyKind, file, rectangle } from "../tools/sample.ts";
 import { withRects } from "../tools/gestures.ts";
 import { chosenOf, menuTargets, outlinesOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, dropAt, editable, endsDrag, heightIn, layersOf, lineIn, opening, picked, pulled, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
+import { type Action, actionsOf, ancestorsOf, carried, dragOn, dropAt, editable, endsDrag, heightIn, layersOf, lineIn, opening, picked, pulled, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -306,6 +306,17 @@ test("行のドラッグは、画面の上で 4 ポイント動いたら始め�
   assert.deepEqual([pulled(press, held(204), 3.2)?.moved, pulled(press, held(196), 2.8)?.moved], [true, true]);
   assert.equal(pulled({ ...press, moved: true }, held(200), 3)?.moved, true, "動き始めた後に戻した");
   assert.deepEqual([pulled({ ...press, moved: true }, held(260, 0), 4), pulled(press, held(260, 2), 4)], [undefined, undefined]);
+});
+
+test("ドラッグの途中で行の並びが変わるか、モーダルが出ると、ドラッグをやめる", () => {
+  const shown = rows(nested(), ...ALL);
+  const press = { ids: ["photo"], from: 200, at: 3, moved: true, rows: shown };
+  assert.equal(dragOn(press, rows(change(nested(), "label", { name: "後" }), ...ALL), false), press);
+  assert.deepEqual([dragOn(press, rows(nested(), "screen"), false), dragOn(press, shown, true), dragOn(undefined, shown, false)], [undefined, undefined, undefined]);
+});
+
+test("カーソルに付ける行は、移す要素のすべてを、一覧の順に並べる。閉じた親の中の要素も出す", () => {
+  assert.deepEqual(carried(layers(nested()), ["shape", "front", "label", "gone"]).map(({ id }) => id), ["front", "label", "shape"]);
 });
 
 test("ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける", () => {

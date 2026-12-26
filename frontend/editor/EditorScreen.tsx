@@ -236,7 +236,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
         <div className="side" />
       </header>
       <div className="workspace">
-        <LayerList layers={layers} selected={selected} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
+        <LayerList layers={layers} selected={selected} covered={covered || !!refused} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
         <main className="editor" aria-label="キャンバス">
           {latest.status === "failed" && (
             <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
