@@ -18,6 +18,9 @@ export const fileLabel = (permission: Permission): string => `「${permission.fi
 
 export const firstPress = ({ detail }: { detail: number }): boolean => detail < 2;
 
+export const allowedNow = ({ decided }: Permissions, answered?: Permission): Permission | undefined =>
+  decided?.find((permission) => permission.source === answered?.source && permission.file.id === answered.file.id && permission.level in granted);
+
 export function whenAnswerable(ready: () => void): () => void {
   const timer = setTimeout(ready, 500);
   return () => clearTimeout(timer);

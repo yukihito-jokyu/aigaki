@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileAccess, fileLabel, firstPress, levelLabel, type Permission, placeNames, whenAnswerable } from "./access.ts";
+import { allowedNow, fileAccess, fileLabel, firstPress, levelLabel, type Permission, placeNames, whenAnswerable } from "./access.ts";
 
 const permission = (source: string, fileId: string, level: string): Permission => ({
   source,
@@ -36,6 +36,17 @@ test("確認が出てから 0.5 秒は、答えを受け付けない", (t) => {
 
 test("「解除」は、続けて押した 2 回目から受け付けない", () => {
   assert.deepEqual([0, 1, 2, 3].map((detail) => firstPress({ detail })), [true, true, false, false]);
+});
+
+test("「許可しました」は、いまの許可から出す", () => {
+  const answered = permission("codex", "a", "");
+  const now = (...decided: Permission[]) => allowedNow({ questions: null, decided, sequence: 0 }, answered);
+  const renamed = { ...permission("codex", "a", "readOnly"), file: { id: "a", name: "支払画面" } };
+  assert.equal(now(permission("claude", "a", "editable"), permission("codex", "b", "editable"), renamed), renamed);
+  assert.equal(now(permission("claude", "a", "editable"), permission("codex", "b", "editable")), undefined);
+  assert.equal(now(permission("codex", "a", "denied")), undefined);
+  assert.equal(allowedNow({ questions: null, decided: [renamed], sequence: 0 }), undefined);
+  assert.equal(allowedNow({ questions: null, decided: null, sequence: 0 }, answered), undefined);
 });
 
 test("一覧の操作の名前には、ファイルの名前と場所を入れる", () => {

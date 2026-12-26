@@ -8,7 +8,7 @@ import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { switching } from "./files/switching.ts";
-import { fileAccess, type Permission } from "./sync/access.ts";
+import { allowedNow, fileAccess, type Permission } from "./sync/access.ts";
 import { undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, indexWrites, lostByQuitting, type Save } from "./sync/saves.ts";
@@ -35,6 +35,7 @@ export function App() {
   const access = useLatest(documents.access, screen, indexWrites(changes, files));
   const permissions = access.status === "loading" ? undefined : access.value;
   const question = permissions?.questions?.[0];
+  const stillAllowed = permissions && allowedNow(permissions, allowed);
   const failure = failureToShow(files, seen, chosen);
   const covered = !!(copying || naming || failure || unsaved[0]);
   const lost = lostByQuitting(files);
@@ -108,7 +109,7 @@ export function App() {
       {question ? (
         <AccessQuestion key={`${question.source} ${question.file.id}`} question={question} onAnswered={(yes) => setAllowed(yes ? question : undefined)} />
       ) : (
-        allowed && <AccessAllowed permission={allowed} onShow={showAccess} onClose={() => setAllowed(undefined)} />
+        stillAllowed && <AccessAllowed permission={stillAllowed} onShow={showAccess} onClose={() => setAllowed(undefined)} />
       )}
       {copying ? (
         <NameDialog

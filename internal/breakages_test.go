@@ -986,6 +986,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"同じ名前のファイルを、場所を付けて読み上げる", accessText, "（${placeNames(permission).join(\"、\")}）", "", "一覧の操作の名前には、ファイルの名前と場所を入れる"},
 	{"続けて押した 2 回目で、次の行を解除しない", accessText, "detail < 2", "detail < 3", "「解除」は、続けて押した 2 回目から受け付けない"},
 	{"キーボードで押した「解除」を受け付ける", accessText, "detail < 2", "detail === 1", "「解除」は、続けて押した 2 回目から受け付けない"},
+	{"許可がなくなったら、「許可しました」を消す", accessText, " && permission.level in granted", "", "「許可しました」は、いまの許可から出す"},
+	{"「許可しました」に、答えた組の許可を出す", accessText, "permission.source === answered?.source && ", "", "「許可しました」は、いまの許可から出す"},
 	{"編集画面の件数は、開いているファイルだけを数える", accessText, "permission.file.id === fileId && ", "", "編集画面には、開いているファイルを使える AI の件数と、できることを出す"},
 	{"出たばかりの確認は、答えを受け付けない", accessText, "setTimeout(ready, 500)", "setTimeout(ready, 0)", "確認が出てから 0.5 秒は、答えを受け付けない"},
 	{"一覧で名前を変えたら、許可の一覧を読み直す", saveLabels, "[changes, ...files", "[...files", "索引を読み直す合図は、一覧での変更か、ファイルの保存が終わると変わる"},
