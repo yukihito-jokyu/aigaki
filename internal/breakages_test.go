@@ -735,6 +735,7 @@ func syncFolder(path string) error {
 	{"動かして確定しても、動かしていない向きの値を丸めない", framing, "\tif math.Abs(by) < 2e-6 {\n\t\treturn at\n\t}\n", "", "TestMoveKeepsTheDirectionThatDidNotMove"},
 	{"ちょうど並べられるとき、計算の誤差で等間隔をやめない", aligning, "tidy(gap) < 0", "gap < 0", "等間隔にすると、両端の要素を動かさず、間の要素だけを動かして、間隔を等しくする"},
 	{"重なりが避けられなければ、等間隔にしない", aligning, "  if (tidy(gap) < 0) return [];\n", "", "重なりが避けられなければ、等間隔にしても動かさない"},
+	{"間隔が負になるときに、等間隔にして順番を逆にしない", aligning, "  if (tidy(gap) < 0) return [];\n", "", "等間隔にしても、左右と上下の順番が入れ替わらない"},
 	{"等間隔で、右端が同じ要素は、短いほうを右に残す", aligning, "end(box) >= end(far)", "end(box) > end(far)", "等間隔にしても、左右と上下の順番が入れ替わらない"},
 	{"等間隔で、計算の誤差だけ違う左端を、同じとみなす", aligning, "tidy(box[axis]);", "box[axis];", "等間隔にしても、左右と上下の順番が入れ替わらない"},
 	{"等間隔で、計算の誤差だけ違う右端を、同じとみなす", aligning, "tidy(box[axis] + box[length])", "box[axis] + box[length]", "等間隔にしても、左右と上下の順番が入れ替わらない"},
@@ -1363,6 +1364,7 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 		"保存せずに終了を選ぶ前の番号の変更は、開き直した後に通らない":     "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"別名で保存する前の番号の変更は、元のファイルを開き直した後に通らない": "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"失敗を返した処理は、開いているファイルの並びを変えない":        "先に閉じるなら、失敗したときに、session.Close が返す関数で元の位置に戻す。",
+		"間隔が負になるときに、等間隔にして順番を逆にしない":          "直し方: frontend/editor/tools/alignment.ts の spread で、始まりも終わりも先にある要素を、並べた後も先に置く。間隔が負になるなら、どれも動かさない",
 		"入力欄の取り消しで、execCommand を直接呼ばない":      "直し方: 入力欄の取り消しとやり直しは、frontend/sync/commands.ts の undoInField(command, document) を呼ぶ",
 	} {
 		t.Run(behavior, func(t *testing.T) {
