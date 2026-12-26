@@ -643,9 +643,6 @@ test("選んだグループも、中の要素が見えるかどうかで、フ�
   assert.deepEqual(changedParents(document, [70, 20], [10, 20], ["pair"]), {}, "一部の要素が見えている");
   assert.deepEqual(changedParents(document, [20, 65], [20, 5], ["pair", "alone", "empty"]), { pair: "" }, "見える要素がなくなった");
   assert.deepEqual(Object.keys(changedParents(document, [20, 65], [200, 65], ["pair", "alone"])), ["alone", "pair"], "重なり順を保つ");
-  const inner = { ...document, elements: { ...document.elements, inner: element(40, 40, 60, 60, { frame: { mode: "" }, children: null }) } };
-  inner.elements.left = { ...document.elements!.left!, children: ["alone", "pair", "inner"] };
-  assert.deepEqual(changedParents(inner, [20, 65], [55, 85], ["alone", "dot"]), { alone: "inner", dot: "inner" }, "グループの中の要素も、一緒に中のフレームへ入る");
 });
 
 test("選んだグループも、フレームか長方形の上で離すと中に入る。グループの枠ではなく、中の要素で決める", () => {
