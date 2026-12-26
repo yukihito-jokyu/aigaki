@@ -265,21 +265,24 @@ func TestElementsDuplicatedTogetherPointToEachOther(t *testing.T) {
 	}
 }
 
-func TestRectanglesAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
-	before := sample()
-	before.Elements["open"] = document.Element{Attributes: before.Elements["open"].Attributes, Children: []document.ElementID{"mark"}}
-	before.Elements["mark"] = document.Element{Attributes: rectangle("印")}
+func TestRectanglesAndGroupsAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
+	for name, content := range map[string]document.Content{"長方形": document.Rectangle{}, "グループ": document.Group{}} {
+		before := sample()
+		parent := attributes(before, "open", func(a *document.Attributes) { a.Content = content })
+		before.Elements["open"] = document.Element{Attributes: parent, Children: []document.ElementID{"mark"}}
+		before.Elements["mark"] = document.Element{Attributes: rectangle("印")}
 
-	got := apply(t, before, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"open": "copy"}})
-	inside := got.Elements["copy"].Children
-	if len(inside) != 1 || inside[0] == "mark" || !reflect.DeepEqual(got.Elements[inside[0]], before.Elements["mark"]) {
-		t.Errorf("複製した長方形の子 = %v, want 印の複製 1 つ", inside)
-	}
+		got := apply(t, before, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"open": "copy"}})
+		inside := got.Elements["copy"].Children
+		if len(inside) != 1 || inside[0] == "mark" || !reflect.DeepEqual(got.Elements[inside[0]], before.Elements["mark"]) {
+			t.Errorf("複製した%sの子 = %v, want 印の複製 1 つ", name, inside)
+		}
 
-	got = apply(t, before, document.DeleteElement{ID: "open"})
-	for _, id := range []document.ElementID{"open", "mark"} {
-		if element, left := got.Elements[id]; left {
-			t.Errorf("長方形を削除しても、%s が残った: %+v", id, element)
+		got = apply(t, before, document.DeleteElement{ID: "open"})
+		for _, id := range []document.ElementID{"open", "mark"} {
+			if element, left := got.Elements[id]; left {
+				t.Errorf("%sを削除しても、%s が残った: %+v", name, id, element)
+			}
 		}
 	}
 }

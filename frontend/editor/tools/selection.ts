@@ -9,7 +9,7 @@ export type Piece = { node: Node | Group; seen: Rect; within: string[]; holds: b
 
 export type Outline = Rect & { id: string; handles: boolean };
 
-export type Chosen = Element & { id: string; fill?: Color; screen: boolean; offset?: Point };
+export type Chosen = Element & { id: string; fill?: Color; screen: boolean; resizable: boolean };
 
 export function overlap(a: Rect, b: Rect): Rect {
   const x = Math.max(a.x, b.x);
@@ -136,15 +136,36 @@ export const holdersAt = (pieces: Piece[], at: Point): Piece[] => piecesAt(piece
 export const isCovered = ({ lockedAbove }: Piece, at: Point, carried: Set<string>): boolean =>
   piecesAt(lockedAbove(), at).some(({ within }) => !within.some((id) => carried.has(id)));
 
-export const elementAt = (pieces: Piece[], at: Point): string | undefined => piecesAt(pieces, at).at(-1)?.node.id;
+type UnitOf = (piece: Piece) => string;
+
+const itself: UnitOf = ({ node }) => node.id;
+
+export function unitsIn(pieces: Piece[], selected: string[], entering = false): UnitOf {
+  const roots = new Set(outermost(pieces, selected));
+  const opened = new Set(pieces.filter(({ node }) => roots.has(node.id)).flatMap(({ node, within }) => (entering ? [...within, node.id] : within)));
+  const closed = new Set(pieces.filter(({ node }) => node.type === "group" && !opened.has(node.id)).map(itself));
+  return ({ node, within }) => within.find((id) => closed.has(id)) ?? node.id;
+}
+
+export function elementAt(pieces: Piece[], at: Point, unitOf = itself): string | undefined {
+  const pressed = piecesAt(pieces, at).at(-1);
+  return pressed && unitOf(pressed);
+}
+
+export function groupAround(pieces: Piece[], at: Point, selected: string[]): string | undefined {
+  const wanted = new Set(selected);
+  const front = piecesAt(pieces, at).at(-1);
+  const isAround = ({ node, within }: Piece) => node.type === "group" && wanted.has(node.id) && contains(node, at) && (!front || within.includes(front.node.id));
+  return pieces.filter(isAround).at(-1)?.node.id;
+}
 
 export const encloses = (area: Rect, { x, y, width, height }: Rect) =>
   x >= area.x && y >= area.y && x + width <= area.x + area.width && y + height <= area.y + area.height;
 
-export function enclosed(pieces: Piece[], area: Rect): string[] {
+export function enclosed(pieces: Piece[], area: Rect, unitOf: UnitOf): string[] {
   const visible = pieces.filter(({ seen }) => seen.width > 0 && seen.height > 0);
-  const outside = new Set(visible.filter(({ seen }) => !encloses(area, seen)).map(({ node }) => node.id));
-  return outermost(pieces, visible.map(({ node }) => node.id).filter((id) => !outside.has(id)));
+  const outside = new Set(visible.filter(({ seen }) => !encloses(area, seen)).map(unitOf));
+  return outermost(pieces, visible.map(unitOf).filter((id) => !outside.has(id)));
 }
 
 export const toggled = (selected: string[], id: string): string[] =>
@@ -161,8 +182,13 @@ export function outlinesOf(document: Contents, pieces: Piece[], selected: string
   for (const { node } of pieces) boxes.set(node.id, around([boxes.get(node.id) ?? node, node])!);
   return selected.flatMap((id) => {
     const box = boxes.get(id);
-    return box ? [{ ...box, id, handles: handles && resizable(document.elements![id]!) }] : [];
+    return box ? [{ ...neat(box), id, handles: handles && resizable(document, id, box) }] : [];
   });
+}
+
+function neat({ x, y, width, height }: Rect): Rect {
+  const rounded = (value: number) => Math.round(value * 1e3) / 1e3;
+  return { x: rounded(x), y: rounded(y), width: rounded(width), height: rounded(height) };
 }
 
 export function chosenOf(document: Contents, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
@@ -171,9 +197,14 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
-    const offset = node.type === "group" ? { x: tidy(node.x - node.origin.x), y: tidy(node.y - node.origin.y) } : undefined;
-    return [{ ...element, id, fill: "fill" in node ? node.fill : undefined, screen: !!element.frame && !!page?.children?.includes(id), offset }];
+    const screen = !!element.frame && !!page?.children?.includes(id);
+    return [{ ...element, ...neat(boxOf(element, node)), id, fill: "fill" in node ? node.fill : undefined, screen, resizable: resizable(document, id, node) }];
   });
+}
+
+export function boxOf({ x, y, width, height }: Element, node: Piece["node"]): Rect {
+  if (node.type !== "group") return { x, y, width, height };
+  return { x: x + node.x - node.origin.x, y: y + node.y - node.origin.y, width: node.width, height: node.height };
 }
 
 export const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
@@ -188,4 +219,11 @@ export function menuTargets(document: Contents, pieces: Piece[], ids: string[]):
   return targets.length > 0 ? targets : ids;
 }
 
-export const resizable = ({ instance, group }: Element) => !instance && !group;
+const insideOf = (document: Contents, id: string): string[] =>
+  (document.elements![id]!.children ?? []).flatMap((child) => [child, ...insideOf(document, child)]);
+
+function resizable(document: Contents, id: string, { width, height }: Rect): boolean {
+  const { instance, group } = document.elements![id]!;
+  if (!group) return !instance;
+  return width > 0 && height > 0 && insideOf(document, id).every((id) => !document.elements![id]!.locked && !document.elements![id]!.instance);
+}

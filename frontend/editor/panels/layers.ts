@@ -214,6 +214,11 @@ export function actionsOf(layers: Layers, ids: string[]): Action[] {
 
 export const editable = (layers: Layers, ids: string[]): string[] => ids.filter((id) => layers.get(id)?.fixed === false);
 
+export function regrouped(before: Layers, layers: Layers, selected: string[]): string[] {
+  const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.has(above) && layers.get(above)!.element.group);
+  return selected.some(groupOf) ? [...new Set(selected.map((id) => groupOf(id) ?? id))] : selected;
+}
+
 export const ungrouped = (layers: Layers, ids: string[]): string[] =>
   ids.flatMap((id) => {
     const element = layers.get(id)?.element;
