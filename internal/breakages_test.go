@@ -515,6 +515,7 @@ func syncFolder(path string) error {
 	{"フレームの中の要素も選べる", selecting, "node.type === \"frame\" ? node.children", "node.type !== \"frame\" ? []: false ? node.children", "押した所で一番手前にある要素を選ぶ。フレームの中の要素も、どの種類でも選べる"},
 	{"ロック中の要素を選ばない", selecting, "if (!node.locked) found.push(", "if (true) found.push(", "非表示の要素と、自分か祖先がロック中の要素は選べず、後ろの要素を選ぶ"},
 	{"切り取られた部分を選ばない", selecting, "clip ? overlap(node, clip) : node", "node", "親のフレームに切り取られた部分は選べない"},
+	{"入れ子のフレームの中でも、外側のフレームに切り取られた部分を選ばない", selecting, "...split(document, inside, ancestors, seen),", "...split(document, inside, ancestors, node),", "親のフレームに切り取られた部分は選べない"},
 	{"角丸の外側を選ばない", selecting, "return Math.hypot(dx, dy) <= radius", "return true", "角丸の外側は選べない。塗りのない要素は、輪郭の内側で選べる"},
 	{"角丸を、描くときと同じ半径に抑える", selecting, "Math.min(node.radius, node.width / 2, node.height / 2)", "node.radius", "角丸の外側は選べない。塗りのない要素は、輪郭の内側で選べる"},
 	{"フレームの端に接するだけの要素は、見えないとみなす", selecting, "seen.width < Math.min(node.width, 1) / 2", "seen.width < 0", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},

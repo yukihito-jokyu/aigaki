@@ -40,6 +40,9 @@ test("非表示の要素と、自分か祖先がロック中の要素は選べ�
 test("親のフレームに切り取られた部分は選べない", () => {
   const document = everyKind();
   assert.deepEqual([at(document, 299, 260), at(document, 301, 260), at(document, 260, 320)], ["photo", undefined, undefined]);
+  const frame = (size: number, children: string[]) => element(0, 0, size, size, { frame: { mode: "" }, children });
+  const nested = file({ outer: frame(50, ["inner"]), inner: frame(100, ["shape"]), shape: element(0, 0, 100, 100, rectangle()) }, ["outer"]);
+  assert.deepEqual([at(nested, 49, 10), at(nested, 51, 10)], ["shape", undefined], "外側のフレームに切り取られた部分");
 });
 
 test("長方形の中の要素は、はみ出した所でも選べる。長方形がロック中か非表示なら選べない", () => {
