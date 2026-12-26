@@ -16,6 +16,12 @@ export const element = (x: number, y: number, width: number, height: number, mor
 
 export const rectangle = (cornerRadius = 0) => ({ rectangle: { fill: { direct: color(1) }, opacity: 100, cornerRadius: { direct: cornerRadius } } });
 
+export const kinds = {
+  長方形: rectangle(),
+  楕円: { ellipse: { fill: { direct: color(1) }, opacity: 100 } },
+  多角形: { polygon: { fill: { direct: color(1) }, opacity: 100, sides: 6 } },
+};
+
 export const stroke = { color: { direct: color(4) }, width: 2 };
 
 export const file = (elements: { [id: string]: Element }, children: string[], rest: Partial<Contents> = {}): Contents => ({

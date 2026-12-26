@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { type Node, resolve } from "../../render/scene.ts";
 import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
-import { color, element, everyKind, file, rectangle, stroke } from "./sample.ts";
+import { color, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
 import { contains, type Corner, elementAt, outlinesOf, piecesOf, type Point } from "./selection.ts";
 
 type Start = { selected?: string[]; shift?: boolean; zoom?: number; resizable?: string[] };
@@ -464,12 +464,6 @@ test("複数をフレームの上で離すと、カーソルと一緒に動い�
   assert.deepEqual(changedParents(stacked(), [260, 160], [265, 165], ["dot", "resting"]), {}, "つかんだ要素が、初めから入っているフレームの上");
 });
 
-const kinds = {
-  長方形: rectangle(),
-  楕円: { ellipse: { fill: { direct: color(1) }, opacity: 100 } },
-  多角形: { polygon: { fill: { direct: color(1) }, opacity: 100, sides: 6 } },
-};
-
 const card = (more: { [id: string]: Element } = {}, over: Partial<Element> = {}) =>
   file(
     {
@@ -492,6 +486,8 @@ test("長方形の上で離すと、その長方形の、いちばん手前に�
   const clear = { frame: { mode: "", fill: { direct: { ...color(1), a: 0 } } } };
   const framed = card({ large });
   framed.elements!.screen!.children = ["panel", "icon", "inner"];
+  const clipping = card({ window: element(180, 0, 20, 20, { frame: { mode: "" }, children: ["photo"] }) });
+  clipping.elements!.photo = element(-100, 0, 120, 100, { image: {} });
   checkEntered([
     ["ページから", card(), "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
     ["はみ出す所へ", card(), "chip", [310, 10], [190, 50], "card", ["title", "chip"]],
@@ -512,6 +508,10 @@ test("長方形の上で離すと、その長方形の、いちばん手前に�
     ["塗りのない長方形へ", card({}, { rectangle: { cornerRadius: { direct: 0 } } }), "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
     ["手前に重なる要素が透明である", card({ clear: element(80, 40, 80, 40, clear) }), "chip", [310, 10], [120, 30], "card", ["title", "chip"]],
     ["手前に重なる要素に塗りがない", card({ clear: element(80, 40, 80, 40, { rectangle: { cornerRadius: { direct: 0 } } }) }), "chip", [310, 10], [120, 30], "card", ["title", "chip"]],
+    ["手前の直線の枠だけに重なる", card({ line: element(100, 40, 100, 160, { line: { stroke, opacity: 100, rising: true } }) }), "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
+    ["手前の楕円の枠の角だけに重なる", card({ ellipse: element(160, 70, 100, 100, kinds.楕円) }), "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
+    ["手前の多角形の枠の角だけに重なる", card({ polygon: element(160, 70, 100, 100, { polygon: { ...kinds.多角形.polygon, sides: 3 } }) }), "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
+    ["手前の要素の、切り取られて見えない所に重なる", clipping, "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
     ["手前の要素に、端が接する", card({ photo: element(150, 0, 50, 100, { image: {} }) }), "chip", [310, 10], [100, 50], "card", ["title", "chip"]],
   ]);
 });
@@ -543,6 +543,8 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
     ["動かす要素のほうが大きい", card({ twin: { ...twin, width: 201 } }), ["twin"], [100, 250], [110, 60], {}],
     ["一緒に動かす要素の 1 つが大きい", card({ twin }), ["chip", "twin"], [310, 10], [110, 60], {}],
     ["手前の要素に、一部が隠れる", card({ photo }), ["chip"], [310, 10], [100, 50], {}],
+    ["手前の直線に重なる", card({ line: element(100, 30, 100, 60, { line: { stroke, opacity: 100, rising: false } }) }), ["chip"], [310, 10], [120, 50], {}],
+    ["手前の楕円に、一部が隠れる", card({ ellipse: element(150, 60, 100, 100, kinds.楕円) }), ["chip"], [310, 10], [120, 50], {}],
     ["手前のロック中の要素に、一部が隠れる", card({ photo: { ...photo, locked: true } }), ["chip"], [310, 10], [100, 50], {}],
     ["手前の長方形には大きく、後ろの長方形では手前の長方形に隠れる", card({ dot: element(100, 50, 10, 10, rectangle()) }), ["chip"], [310, 10], [105, 55], {}],
     ["長方形より後ろの要素でも、長方形を含むフレームに入れば、長方形より手前になる", veiled, ["chip"], [310, 10], [465, 130], { chip: "screen" }],

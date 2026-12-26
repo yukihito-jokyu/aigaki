@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Contents } from "../../render/document.ts";
+import type { Contents, Element } from "../../render/document.ts";
 import { commandOfKey } from "../../sync/commands.ts";
 import type { Tool } from "./frames.ts";
 import { dragTo, pressAt, release } from "./gestures.ts";
-import { element, everyKind, file, rectangle } from "./sample.ts";
+import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
 import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, shapeShown, withDrawn } from "./shapes.ts";
 
@@ -90,13 +90,64 @@ test("図形は、押した所で一番手前のフレームの中に、その�
   assert.equal(draw("frame", nested(), [160, 170], [260, 270])!.parent, undefined, "フレームは、いつもページに置く");
 });
 
+const onScreen = (look: Partial<Element>, more: { [id: string]: Element } = {}) =>
+  file({ screen: element(100, 100, 400, 400, { frame: { mode: "" }, children: ["card", ...Object.keys(more)] }), card: element(50.5, 50.5, 200, 100, look), ...more }, ["screen"]);
+
+function checkPlaced(name: string, document: Contents, from: [number, number], to: [number, number], parent: string | undefined, at: [number, number]) {
+  for (const { shape } of SHAPES) {
+    const drawn = draw(shape, document, from, to)!;
+    assert.deepEqual([drawn.parent, drawn.x, drawn.y], [parent, ...at], `${name}: ${shape}`);
+    const placed = withDrawn(document, document.pages![0]!, { ...drawn, id: "new" });
+    const { x, y, width, height } = outlinesOf(placed, pieces(placed), ["new"], false)[0]!;
+    const middle = { x: x + width / 2, y: y + height / 2 };
+    assert.equal(elementAt(pieces(placed), middle, 1), "new", `${name}: ${shape}`);
+    const moved = release(dragTo(pressAt("select", middle, pieces(placed), [], false, undefined, 1), { x: middle.x + 4, y: middle.y }, 1), 1, placed, pieces(placed));
+    assert.deepEqual("move" in moved && moved.rects, { new: { x: drawn.x + 4, y: drawn.y } }, `${name}: ${shape} を、描いてすぐに少し動かす`);
+  }
+}
+
+test("図形は、描き始めた所の長方形、楕円、多角形の中に、それより小さければ置く", () => {
+  for (const [kind, look] of Object.entries(kinds)) {
+    checkPlaced(`${kind}の中`, onScreen(look), [250, 200], [280, 230], "card", [100, 50]);
+    checkPlaced(`${kind}からはみ出す`, onScreen(look), [250, 200], [340, 300], "card", [100, 50]);
+    checkPlaced(`${kind}と同じ大きさ`, onScreen(look), [250, 200], [450, 300], "screen", [150, 100]);
+    checkPlaced(`${kind}の枠の角`, onScreen(look), [155, 155], [165, 165], ...(kind === "長方形" ? (["card", [5, 5]] as const) : (["screen", [55, 55]] as const)));
+    checkPlaced(`ロック中の${kind}の上`, onScreen({ ...look, locked: true }), [250, 200], [280, 230], "screen", [150, 100]);
+  }
+  assert.equal(draw("frame", onScreen(rectangle()), [250, 200], [280, 230])!.parent, undefined, "フレームは、いつもページに置く");
+});
+
+test("描いた図形が、手前の要素か、ロック中の要素の裏に隠れる所には置かない", () => {
+  const photo = element(200, 60, 50, 50, { image: {} });
+  checkPlaced("手前の要素に重ならない", onScreen(rectangle(), { photo }), [250, 200], [280, 230], "card", [100, 50]);
+  checkPlaced("手前の要素に重なる", onScreen(rectangle(), { photo }), [250, 200], [310, 208], "screen", [150, 100]);
+  checkPlaced("手前のロック中の要素に重なる", onScreen(rectangle(), { photo: { ...photo, locked: true } }), [250, 220], [310, 200], "screen", [150, 100]);
+  const line = element(160, 40, 80, 80, { line: { stroke, opacity: 100, rising: false } });
+  checkPlaced("手前の直線の枠だけに重なる", onScreen(rectangle(), { line }), [250, 200], [270, 210], "card", [100, 50]);
+
+  const above = file(
+    { screen: element(100, 100, 400, 400, { frame: { mode: "" } }), card: element(150, 150, 200, 100, rectangle()), photo: element(300, 160, 50, 50, { image: {} }) },
+    ["screen", "card", "photo"],
+  );
+  for (const { shape } of SHAPES) assert.equal(draw(shape, above, [250, 200], [310, 230])!.parent, "card", `置かないと、長方形の裏に回る: ${shape}`);
+
+  const screen = (children: string[]) => element(0, 0, 300, 300, { frame: { mode: "" }, children });
+  const cover = (x: number, width: number) => element(x, 0, width, 300, { ...rectangle(), locked: true });
+  const cases: [string, Contents, string | undefined][] = [
+    ["裏に隠れるフレーム", file({ low: screen([]), cover: cover(0, 300) }, ["low", "cover"]), undefined],
+    ["外側のフレームでは手前になる", file({ low: screen(["inner", "cover"]), inner: screen([]), cover: cover(0, 300) }, ["low"]), "low"],
+    ["描き始めた所にかからない", file({ low: screen([]), cover: cover(200, 100) }, ["low", "cover"]), "low"],
+  ];
+  for (const [name, document, parent] of cases) checkPlaced(name, document, [100, 100], [150, 150], parent, [100, 100]);
+});
+
 test("ドラッグの途中と置いた直後は、置く要素を加えた文書を描く", () => {
   const document = nested();
   const page = document.pages![0]!;
   for (const { shape } of SHAPES) {
-    const inside = withDrawn(document, page, { ...draw(shape, document, [160, 170], [190, 200])!, id: "new" });
+    const inside = withDrawn(document, page, { ...draw(shape, document, [200, 170], [230, 200])!, id: "new" });
     assert.deepEqual(inside.elements!.inner!.children, ["cover", "button", "new"], shape);
-    assert.deepEqual(outlinesOf(inside, pieces(inside), ["new"], false).map(({ x, y, width, height }) => [x, y, width, height]), [[160.5, 170.5, 30, 30]], shape);
+    assert.deepEqual(outlinesOf(inside, pieces(inside), ["new"], false).map(({ x, y, width, height }) => [x, y, width, height]), [[200.5, 170.5, 30, 30]], shape);
     const outside = withDrawn(document, page, { ...draw(shape, document, [10, 10], [40, 40])!, id: "new" });
     assert.equal(elementAt(pieces(outside), { x: 25, y: 25 }, 1), "new", shape);
     assert.deepEqual(outside.pages![0]!.children, ["back", "new"], shape);

@@ -1,11 +1,11 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import { drawnFrame, nextName, type Tool } from "./frames.ts";
-import type { Piece, Point } from "./selection.ts";
+import { holderAt, type Piece, type Point } from "./selection.ts";
 
 export type Shape = "rectangle" | "ellipse" | "line" | "polygon";
 
-export type Placing = { tool: Exclude<Tool, "select">; parent?: Point & { id: string } };
+export type Placing = { tool: Exclude<Tool, "select"> };
 
 export type Drawn = Rect & { parent?: string } & Pick<Element, "frame" | Shape>;
 
@@ -33,14 +33,14 @@ const LOOKS: { [tool in Placing["tool"]]: Pick<Element, "frame" | Shape> } = {
 
 export const newFrame = (rect: Rect): Drawn => ({ ...rect, ...LOOKS.frame });
 
-export function placingAt(tool: Placing["tool"], under: Piece[]): Placing {
-  const parent = tool === "frame" ? undefined : under.filter(({ holds, node }) => holds && node.type === "frame").at(-1)?.node;
-  return parent ? { tool, parent: { id: parent.id, x: parent.x, y: parent.y } } : { tool };
-}
-
-export function drawnElement({ tool, parent, from, to }: Placing & { from: Point; to: Point }, zoom: number): Drawn | undefined {
-  const inside = ({ x, y }: Point) => ({ x: x - (parent?.x ?? 0), y: y - (parent?.y ?? 0) });
-  const rect = drawnFrame({ from: inside(from), to: inside(to) }, zoom, tool === "line" ? Math.max : Math.min);
+export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Point }, zoom: number, pieces: Piece[]): Drawn | undefined {
+  const rectIn = (origin: Point) => {
+    const inside = ({ x, y }: Point) => ({ x: x - origin.x, y: y - origin.y });
+    return drawnFrame({ from: inside(from), to: inside(to) }, zoom, tool === "line" ? Math.max : Math.min);
+  };
+  const onPage = rectIn({ x: 0, y: 0 });
+  const parent = onPage && tool !== "frame" ? holderAt(pieces, from, onPage) : undefined;
+  const rect = parent ? rectIn(parent) : onPage;
   if (!rect) return undefined;
   const rising = (to.x - from.x) * (to.y - from.y) < 0;
   const look = tool === "line" ? { line: { ...LOOKS.line.line!, rising } } : LOOKS[tool];

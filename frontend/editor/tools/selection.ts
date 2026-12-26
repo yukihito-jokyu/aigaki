@@ -160,8 +160,29 @@ export const piecesAt = (pieces: Piece[], at: Point, zoom: number): Piece[] => p
 
 export const holdersAt = (pieces: Piece[], at: Point): Piece[] => piecesAt(pieces, at, Infinity).filter(({ holds }) => holds);
 
-export const isCovered = ({ lockedAbove }: Piece, at: Point, carried: Set<string>): boolean =>
+export const isCovered = ({ lockedAbove }: Piece, at: Point, carried = new Set<string>()): boolean =>
   piecesAt(lockedAbove(), at, Infinity).some(({ within }) => !within.some((id) => carried.has(id)));
+
+export function paintedAbove(pieces: Piece[], shape: Piece): Piece[] {
+  const outside = pieces.slice(pieces.indexOf(shape) + 1).filter(({ within }) => !within.includes(shape.node.id));
+  return [...outside, ...shape.lockedAbove()].filter(paints);
+}
+
+export const hides = ({ node, seen }: Piece, below: Node): boolean => showsIn(seen, below) && showsIn(below, node);
+
+export const sizeOf = ({ width, height }: Rect) => width * height;
+
+export function holderAt(pieces: Piece[], at: Point, box: Rect): Node | undefined {
+  const placed: Node = { ...box, id: "", locked: false, type: "image" };
+  let into: Piece | undefined;
+  for (const holder of holdersAt(pieces, at)) {
+    const endsBehind = !!into && !holder.within.includes(into.node.id);
+    const isHidden = () => paintedAbove(pieces, holder).some((piece) => hides(piece, placed));
+    const enters = holder.node.type === "frame" ? !isCovered(holder, at) : sizeOf(box) < sizeOf(holder.node) && (endsBehind || !isHidden());
+    if (enters) into = holder;
+  }
+  return into?.node;
+}
 
 export const elementAt = (pieces: Piece[], at: Point, zoom: number): string | undefined => piecesAt(pieces, at, zoom).at(-1)?.node.id;
 

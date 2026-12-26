@@ -1,8 +1,8 @@
 import type { Contents, Element } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { type Corner, elementAt, enclosed, holdersAt, isAt, isCovered, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, showsIn, targetsOf } from "./selection.ts";
-import { type Drawn, drawnElement, type Placing, placingAt } from "./shapes.ts";
+import { type Corner, elementAt, enclosed, hides, holdersAt, isAt, isCovered, outermost, type Outline, outlinesOf, paintedAbove, paints, type Piece, piecesAt, type Point, showsIn, sizeOf, targetsOf } from "./selection.ts";
+import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 
 export type Handle = { id: string; corner: Corner };
 
@@ -55,7 +55,7 @@ export function pressAt(
   zoom: number,
 ): Press {
   const start = { from: at, to: at, moved: false };
-  if (tool !== "select") return { ...start, kind: "place", ...placingAt(tool, piecesAt(pieces, at, zoom)) };
+  if (tool !== "select") return { ...start, kind: "place", tool };
   if (handle) return { ...start, kind: "resize", ...handle };
   const pressed = elementAt(pieces, at, zoom);
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
@@ -103,8 +103,6 @@ function shifted(node: Node, dx: number, dy: number): Node {
   return node.type === "polygon" ? { ...by(node), corners: node.corners.map(by) } : by(node);
 }
 
-const sizeOf = ({ width, height }: Rect) => width * height;
-
 function grabbedIn(pieces: Piece[], ids: string[], id: string): Piece[] {
   const pressed = pieces.find(({ node }) => node.id === id);
   const grabbed = pressed && [...pressed.within, pressed.node.id].find((id) => ids.includes(id));
@@ -128,7 +126,6 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document:
   const wasUnder = (holder: Piece) => overlapped.includes(holder) && [...holder.within, holder.node.id].some((id) => overlappedFrames.has(id));
 
   const framed = new Set(pieces.filter((piece) => isFrame(piece) && isCarried(piece)).map(({ node }) => node.id));
-  const outside = (shape: Piece) => pieces.slice(pieces.indexOf(shape) + 1).filter(({ within }) => !within.includes(shape.node.id));
   const boxes = outlinesOf(document, pieces, ids, false);
   const fits = (shape: Piece) => boxes.every((box) => sizeOf(box) < sizeOf(shape.node));
   const hasScreen = pieces.some(({ node, within }) => carried.has(node.id) && within.length === 0 && !!document.elements![node.id]!.frame);
@@ -150,12 +147,12 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document:
   const entering = (shape: Piece): string[] => {
     if (isFrame(shape)) return isCovered(shape, to, carried) ? [] : roots;
     if (hasScreen || !fits(shape)) return [];
-    const above: Rect[] = [...outside(shape), ...shape.lockedAbove()].filter((piece) => paints(piece) && !isCarried(piece)).map(({ seen }) => seen);
+    const above = paintedAbove(pieces, shape).filter((piece) => !isCarried(piece));
     const joins = (id: string) => destination(id, [...entered.get(id)!, shape.node.id]) === shape.node.id;
-    const isHidden = (id: string) => dropped.get(id)!.some(({ node }) => above.some((seen) => showsIn(seen, node)));
+    const isHidden = (id: string) => dropped.get(id)!.some(({ node }) => above.some((piece) => hides(piece, node)));
     return roots.filter((id) => {
       if (endsBehind(shape, id) || (joins(id) && !isHidden(id))) return true;
-      above.push(...dropped.get(id)!.filter(paints).map(({ node }) => node));
+      above.push(...dropped.get(id)!.filter(paints).map((piece) => ({ ...piece, seen: piece.node })));
       return false;
     });
   };
@@ -230,7 +227,7 @@ export const areaOf = ({ from, to }: Press): Rect => ({
 });
 
 export function release(press: Press, zoom: number, document: Contents, pieces: Piece[]): Released {
-  if (press.kind === "place") return { place: drawnElement(press, zoom) };
+  if (press.kind === "place") return { place: drawnElement(press, zoom, pieces) };
   if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press))])] };
   const rects = draggedRects(press, document, pieces);
   if (press.kind === "resize") return { resize: rects };

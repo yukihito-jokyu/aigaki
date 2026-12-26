@@ -72,9 +72,9 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
   const pieces = useMemo(() => piecesOf(settled, page), [settled, page]);
   const zoom = view?.zoom;
   const drawn = useMemo(() => {
-    const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom) : undefined;
+    const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom, pieces) : undefined;
     return drawing ? { ...drawing, id: DRAWING } : placing;
-  }, [press, zoom, placing]);
+  }, [press, zoom, placing, pieces]);
   const document = useMemo(() => {
     if (page && drawn) return withDrawn(settled, page, drawn);
     return press ? withRects(settled, draggedRects(press, settled, pieces)) : settled;
