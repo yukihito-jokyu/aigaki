@@ -34,7 +34,7 @@ export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
             </li>
           ))}
         </ol>
-        <p>はじめて使うファイルです。</p>
+        <p>いまは許可していないファイルです。</p>
       </div>
       <div className="levels">
         {Object.keys(abilities).map((choice) => (

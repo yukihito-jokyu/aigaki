@@ -74,7 +74,7 @@ type Operation struct {
 
 var Operations = []Operation{
 	{"app.status", "aigaki が動いているかを確かめる。動いていなければ起動する。アプリのプロセスの番号（pid）と、アプリが起動してから何回目の確認か（count）を返す。", "", (*App).status},
-	{"document.inspect", "指定したファイルを 1 つに特定し、識別子（fileId）を返す。ファイルは、fileId、path、current のどれか 1 つで指定する。1 つに決まらなければ、何もせずに理由を返す。はじめて使うファイルでは、人がアプリの画面で許可するまで 30 秒待つ。", access.ReadOnly, (*App).inspect},
+	{"document.inspect", "指定したファイルを 1 つに特定し、識別子（fileId）を返す。ファイルは、fileId、path、current のどれか 1 つで指定する。1 つに決まらなければ、何もせずに理由を返す。はじめて使うファイルと、人が許可を解除したファイルでは、人がアプリの画面で許可するまで 30 秒待つ。", access.ReadOnly, (*App).inspect},
 }
 
 func (o Operation) InputSchema() jsontext.Value {

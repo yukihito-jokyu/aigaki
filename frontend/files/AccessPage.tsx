@@ -16,7 +16,7 @@ export function AccessPage({ latest }: { latest: Latest<Permissions> }) {
     <main className="page">
       <header>
         <h1>AI接続</h1>
-        <p>許可したファイルだけを、AIが読み書きできます。新しいファイルは、AIが使おうとしたときに右上で確認します。</p>
+        <p>許可したファイルだけを、AIが読み書きできます。新しいファイルと解除したファイルは、AIが使おうとしたときに右上で確認します。</p>
       </header>
       {latest.status === "failed" && <RefreshFailed message="許可の一覧を読み込めませんでした。" onRetry={latest.retry} />}
       <div className="list">
@@ -43,7 +43,7 @@ export function AccessPage({ latest }: { latest: Latest<Permissions> }) {
               </tbody>
             </table>
           ) : (
-            <Empty title="まだ許可したファイルがありません">AIがはじめてファイルを使うときに、右上に確認が出ます。</Empty>
+            <Empty title="許可したファイルがありません">AIがファイルを使おうとしたときに、右上に確認が出ます。</Empty>
           ))}
       </div>
       {failed && (

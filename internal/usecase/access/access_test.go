@@ -37,6 +37,14 @@ func (m *memory) SetPermission(p access.Permission) error {
 	return nil
 }
 
+func (m *memory) RemovePermission(q access.Question) error {
+	if m.write != nil {
+		return m.write
+	}
+	m.permissions = slices.DeleteFunc(m.permissions, func(old access.Permission) bool { return old.Question == q })
+	return nil
+}
+
 func ask(a *access.Access, q access.Question, need access.Level) <-chan error {
 	answer := make(chan error, 1)
 	go func() { answer <- a.Check(q.Source, q.File, need) }()
@@ -47,6 +55,14 @@ func ask(a *access.Access, q access.Question, need access.Level) <-chan error {
 func set(t *testing.T, a *access.Access, q access.Question, level access.Level) {
 	t.Helper()
 	if err := a.Set(access.Permission{Question: q, Level: level}); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+}
+
+func revoke(t *testing.T, a *access.Access, q access.Question) {
+	t.Helper()
+	if err := a.Revoke(q); err != nil {
 		t.Fatal(err)
 	}
 	synctest.Wait()
@@ -124,27 +140,65 @@ func TestLevelDecidesWhatIsAllowed(t *testing.T) {
 	}
 }
 
-func TestRevokedFileIsRefusedUntilAPersonChangesIt(t *testing.T) {
-	a := access.New(&memory{}, 0, silent)
-	set := func(level access.Level) {
-		if err := a.Set(access.Permission{Question: question, Level: level}); err != nil {
+func TestRevokedFileIsAskedAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := access.New(&memory{}, limit, silent)
+		set(t, a, question, access.Editable)
+		revoke(t, a, question)
+		asked(t, a)
+		again := ask(a, question, access.ReadOnly)
+		asked(t, a, question)
+		if len(again) != 0 {
+			t.Fatalf("解除した後の依頼が、人に尋ねずに終わった: %v", <-again)
+		}
+		set(t, a, question, access.ReadOnly)
+		if err := <-again; err != nil {
+			t.Errorf("もう一度許可した依頼 = %v", err)
+		}
+
+		revoke(t, a, question)
+		refused := ask(a, question, access.ReadOnly)
+		set(t, a, question, access.Denied)
+		if err := <-refused; err != access.ErrDenied {
+			t.Errorf("もう一度尋ねて許可しなかった依頼 = %v", err)
+		}
+		for range 2 {
+			if err := a.Check(codex, "a", access.ReadOnly); err != access.ErrDenied {
+				t.Errorf("許可しなかった後の依頼 = %v", err)
+			}
+		}
+		asked(t, a)
+	})
+}
+
+func TestRequestsBeforeTheRevocationAreRefused(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := access.New(&memory{}, limit, silent)
+		other := access.Question{Source: claude, File: "a"}
+		before, others := ask(a, question, access.ReadOnly), ask(a, other, access.ReadOnly)
+		revoke(t, a, question)
+		asked(t, a, other)
+		after := ask(a, question, access.ReadOnly)
+		set(t, a, question, access.Editable)
+		set(t, a, other, access.Editable)
+		if err := <-before; err != access.ErrDenied {
+			t.Errorf("解除の前から待っていた依頼 = %v", err)
+		}
+		if err := errors.Join(<-after, <-others); err != nil {
+			t.Errorf("解除の後の依頼と、ほかの接続元の依頼 = %v", err)
+		}
+
+		revoke(t, a, question)
+		answered := ask(a, question, access.ReadOnly)
+		if err := a.Set(access.Permission{Question: question, Level: access.Editable}); err != nil {
 			t.Fatal(err)
 		}
-	}
-	set(access.Editable)
-	if err := a.Revoke(question); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if err := a.Check(codex, "a", access.ReadOnly); err != access.ErrDenied {
-			t.Errorf("解除した後の依頼 = %v", err)
+		revoke(t, a, question)
+		asked(t, a)
+		if err := <-answered; err != nil && err != access.ErrDenied {
+			t.Errorf("許可した直後に解除した依頼 = %v", err)
 		}
-	}
-	asked(t, a)
-	set(access.ReadOnly)
-	if err := a.Check(codex, "a", access.ReadOnly); err != nil {
-		t.Errorf("もう一度許可した後の依頼 = %v", err)
-	}
+	})
 }
 
 func TestQuestionOutlivesTheWait(t *testing.T) {
@@ -190,9 +244,12 @@ func TestUnwrittenAnswerKeepsTheQuestion(t *testing.T) {
 		if err := a.Set(access.Permission{Question: question, Level: access.Editable}); err != storage.write {
 			t.Errorf("書けない答え = %v", err)
 		}
+		if err := a.Revoke(question); err != storage.write {
+			t.Errorf("書けない解除 = %v", err)
+		}
 		synctest.Wait()
 		if len(answer) != 0 {
-			t.Error("書けない答えで、依頼が進んだ")
+			t.Error("書けない答えか解除で、依頼が進んだ")
 		}
 		asked(t, a, question)
 		a.Stop()
@@ -207,12 +264,9 @@ func TestEveryChangeIsNumbered(t *testing.T) {
 		answer := ask(a, question, access.ReadOnly)
 		set(t, a, question, access.Editable)
 		<-answer
-		if err := a.Revoke(question); err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
+		revoke(t, a, question)
 		state, err := a.State()
-		want := access.State{Permissions: []access.Permission{{Question: question, Level: access.Denied}}, Sequence: 3}
+		want := access.State{Permissions: []access.Permission{}, Sequence: 3}
 		if err != nil || !reflect.DeepEqual(state, want) || !slices.Equal(sent, []int{1, 2, 3}) {
 			t.Errorf("状態 = %+v, %v、通知 = %v, want %+v", state, err, sent, want)
 		}

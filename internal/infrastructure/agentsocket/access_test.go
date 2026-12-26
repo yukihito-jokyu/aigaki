@@ -86,7 +86,9 @@ func TestPermissionBelongsToTheProductAndTheFile(t *testing.T) {
 	if err := s.access.Revoke(access.Question{Source: codex, File: id}); err != nil {
 		t.Fatal(err)
 	}
-	s.refusesWith(agent.AccessDenied, byID(id), denied, "AI接続")
+	s.asks(id)
+	s.allow(id, access.ReadOnly)
+	s.finds(byID(id), id)
 }
 
 func TestImportedCopyHasNoPermission(t *testing.T) {

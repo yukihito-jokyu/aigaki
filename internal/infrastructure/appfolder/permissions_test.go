@@ -41,6 +41,23 @@ func TestPermissionsSurviveARestart(t *testing.T) {
 	}
 }
 
+func TestRemovedPermissionLeavesTheOthers(t *testing.T) {
+	a := start(t, t.TempDir())
+	signup, _ := a.folders(t)
+	one, two := must[document.FileID](t)(a.CreateFile(signup, "A")), must[document.FileID](t)(a.CreateFile(signup, "B"))
+	removed, others := allowing(codex, one, access.Editable), []access.Permission{allowing(claude, one, access.Editable), allowing(codex, two, access.ReadOnly)}
+	for _, p := range append(others, removed) {
+		check(t, a.storage.SetPermission(p))
+	}
+	for _, moment := range []string{"消した", "再起動してもう一度消した"} {
+		check(t, a.storage.RemovePermission(removed.Question))
+		if got := must[[]access.Permission](t)(a.storage.Permissions()); !slices.Equal(got, others) {
+			t.Errorf("%s後の許可 = %v, want %v", moment, got, others)
+		}
+		a = a.restart(t)
+	}
+}
+
 func TestOnlyKnownFilesAndLevelsArePermitted(t *testing.T) {
 	a := start(t, t.TempDir())
 	id := must[document.FileID](t)(a.Import(outside(t, outsideID), ""))
@@ -95,10 +112,9 @@ func TestScreenShowsAndChangesPermissions(t *testing.T) {
 	permissions.Check(codex, shown, access.ReadOnly)
 	permissions.Check("OTHER/unknown", shown, access.ReadOnly)
 	expect("確認が出た後", "["+row("Codex", string(codex), "")+"]", "null", "2")
-	check(t, shownBy.Set(codex, shown, "editable"))
+	check(t, shownBy.Set(codex, shown, "denied"))
 	check(t, shownBy.Set(claude, shown, "readOnly"))
 	check(t, shownBy.Set(codex, gone, "editable"))
-	check(t, shownBy.Revoke(codex, shown))
 	check(t, os.Remove(a.body(gone)))
 	a.storage.Close()
 	storage := must[*appfolder.Folder](t)(appfolder.Open(a.path))
@@ -107,6 +123,8 @@ func TestScreenShowsAndChangesPermissions(t *testing.T) {
 	permissions = access.New(storage, 0, func(int) {})
 	shownBy = screen.NewAccess(permissions, reopened)
 	expect("本体が 1 つ消えた後", "null", "["+row("Codex", string(codex), "denied")+","+row("Claude Code", string(claude), "readOnly")+"]", "0")
+	check(t, shownBy.Revoke(claude, shown))
+	expect("解除した後", "null", "["+row("Codex", string(codex), "denied")+"]", "1")
 	if err := shownBy.Set(codex, shown, "all"); err == nil {
 		t.Error("ない段階を選べた")
 	}

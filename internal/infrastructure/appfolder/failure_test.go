@@ -185,6 +185,10 @@ func (f *faulty) SetPermission(p access.Permission) error {
 	return f.try("SetPermission", func() error { return f.Folder.SetPermission(p) })
 }
 
+func (f *faulty) RemovePermission(q access.Question) error {
+	return f.try("RemovePermission", func() error { return f.Folder.RemovePermission(q) })
+}
+
 func TestFailuresLeaveNothingBehind(t *testing.T) {
 	prepared := start(t, t.TempDir())
 	signup, checkout := prepared.folders(t)

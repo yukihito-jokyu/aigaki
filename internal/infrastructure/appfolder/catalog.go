@@ -257,6 +257,11 @@ func (f *Folder) SetPermission(p access.Permission) error {
 	return err
 }
 
+func (f *Folder) RemovePermission(q access.Question) error {
+	_, err := f.catalog.Exec("DELETE FROM permissions WHERE source = ? AND file = ?", q.Source, q.File)
+	return err
+}
+
 func stamp(t time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
 }
