@@ -118,10 +118,18 @@ func (op DeleteElement) apply(d *draft) error {
 		return err
 	}
 	subtree := d.subtree(op.ID)
+	for _, id := range subtree {
+		if d.elements[id].Locked {
+			return ErrLocked
+		}
+	}
 	if err := d.remove(op.ID); err != nil {
 		return err
 	}
-	return d.erase(subtree)
+	for _, id := range subtree {
+		delete(d.elements, id)
+	}
+	return nil
 }
 
 func (op MoveElement) apply(d *draft) error {
@@ -194,7 +202,10 @@ func (op DeletePage) apply(d *draft) error {
 		return ErrNotFound
 	}
 	d.removePage(op.ID)
-	return d.erase(d.subtree(page.Children...))
+	for _, id := range d.subtree(page.Children...) {
+		delete(d.elements, id)
+	}
+	return nil
 }
 
 type draft struct {
@@ -285,18 +296,6 @@ func (d *draft) subtree(roots ...ElementID) []ElementID {
 		ids = append(ids, d.elements[ids[i]].Children...)
 	}
 	return ids
-}
-
-func (d *draft) erase(ids []ElementID) error {
-	for _, id := range ids {
-		if d.elements[id].Locked {
-			return ErrLocked
-		}
-	}
-	for _, id := range ids {
-		delete(d.elements, id)
-	}
-	return nil
 }
 
 func newIDs(ids []ElementID) map[ElementID]ElementID {

@@ -55,6 +55,29 @@ func TestPageEditsChangeOnlyTheirPage(t *testing.T) {
 	}
 }
 
+func TestLocksDoNotStopDeletingThePage(t *testing.T) {
+	for name, id := range map[string]document.ElementID{"ページの直下": "detail", "フレームの中": "photo"} {
+		t.Run(name, func(t *testing.T) {
+			contents := locked(sample(), id)
+			changed, patch, err := open(t, contents).Apply(document.DeletePage{ID: "page1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := changed.Contents()
+			if _, left := got.Elements[id]; left || !slices.Equal(got.Settings.PageOrder, []document.PageID{"page2"}) {
+				t.Errorf("ページを削除した後 = %+v", got)
+			}
+			undone, err := patch.Undo(changed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(undone.Contents(), contents) {
+				t.Errorf("1 回取り消した後 = %+v", undone.Contents())
+			}
+		})
+	}
+}
+
 func TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks(t *testing.T) {
 	contents := sample()
 	contents.Elements["other"] = document.Element{Attributes: frame("別のページ")}
@@ -129,7 +152,6 @@ func TestInvalidPageOperationsAreRefused(t *testing.T) {
 		"先頭より上への移動":                {sample(), nil, document.MovePage{ID: "page1", Index: -1}, document.ErrStructure},
 		"末尾より下への移動":                {sample(), nil, document.MovePage{ID: "page2", Index: 2}, document.ErrStructure},
 		"最後の 1 ページの削除":             {sample(), []document.Operation{document.DeletePage{ID: "page1"}}, document.DeletePage{ID: "page2"}, document.ErrStructure},
-		"ロック中の要素があるページの削除":         {locked(sample(), "photo"), nil, document.DeletePage{ID: "page1"}, document.ErrLocked},
 		"別のページから遷移するフレームがあるページの削除": {linked, nil, document.DeletePage{ID: "page1"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {
