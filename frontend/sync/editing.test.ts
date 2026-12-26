@@ -54,32 +54,21 @@ test("まだ表示していない変更があれば失敗を返し、表示し�
 
 const settled = () => new Promise((done) => setTimeout(done, 5));
 
-test("続けて選んだ色は、止まってから最後の 1 つだけを確定する", ({ mock }) => {
-  mock.timers.enable({ apis: ["setTimeout"] });
+test("続けて選んだ値は、確定したときに、最後の 1 つだけを送る", () => {
   const saved: string[] = [];
-  const { confirm, hold } = editing().draft(300);
-  const pick = (color: string) => hold(() => void saved.push(color), () => {});
-  for (const color of ["赤", "緑", "青"]) {
-    pick(color);
-    mock.timers.tick(299);
-  }
+  const { confirm, hold } = editing().draft();
+  for (const color of ["赤", "緑", "青"]) hold(() => void saved.push(color), () => {});
   assert.deepEqual(saved, []);
-  mock.timers.tick(1);
+  confirm();
+  confirm();
   assert.deepEqual(saved, ["青"]);
-
-  pick("白");
-  confirm();
-  assert.deepEqual(saved, ["青", "白"], "欄を離れたら、待たずに確定する");
-  confirm();
-  mock.timers.tick(1000);
-  assert.deepEqual(saved, ["青", "白"], "確定は 1 回だけ");
 });
 
 test("取り消しは、確定前の値を確定してから、続けて選んだ順に行う", async () => {
   const { accepted, change } = file(5);
   const { shown, step, draft, edit } = editing();
   shown(5);
-  draft(300).hold(() => edit(change("色")), () => {});
+  draft().hold(() => edit(change("色")), () => {});
 
   await Promise.all([step(change("取り消し")), step(change("2 回目の取り消し")), step(change("やり直し"))]);
 
@@ -117,7 +106,7 @@ test("確定は、すべての欄の値と、送っている途中の値が届�
   const { accepted, change } = file(5);
   const { shown, confirm, draft, edit } = editing();
   shown(5);
-  const [name, width, color] = [draft(), draft(), draft(300)];
+  const [name, width, color] = [draft(), draft(), draft()];
   name.hold(() => edit(change("名前")), () => {});
   name.confirm();
   width.hold(() => edit(change("幅")), () => {});
