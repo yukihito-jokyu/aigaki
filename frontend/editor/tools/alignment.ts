@@ -87,7 +87,7 @@ const SHARES = { start: 0, center: 0.5, end: 1 };
 function spread(boxes: Box[], axis: Axis) {
   const length = LENGTHS[axis];
   const end = (box: Box) => box[axis] + box[length];
-  const [first, ...rest] = [...boxes].sort((a, b) => a[axis] - b[axis]);
+  const [first, ...rest] = [...boxes].sort((a, b) => a[axis] - b[axis] || a[length] - b[length]);
   const last = rest.reduce((far, box) => (end(box) > end(far) ? box : far));
   const between = rest.filter((box) => box !== last);
   const gap = (last[axis] - end(first!) - between.reduce((sum, box) => sum + box[length], 0)) / (between.length + 1);

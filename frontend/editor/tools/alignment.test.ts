@@ -324,6 +324,16 @@ test("等間隔にすると、両端の要素を動かさず、間の要素だ�
   }
 });
 
+test("等間隔にした後に、もう一度押しても動かない。並びの端が同じ位置なら、短い要素を先にする", () => {
+  for (const axis of ["x", "y"] as const) {
+    const document = spaced([[0, 80], [60, 0], [80, 16], [96, 20]], axis);
+    const ids = ["e0", "e1", "e2", "e3"];
+    const after = withRects(document, arranged(document, pieces(document), ids, { axis, to: "even" }));
+    assert.deepEqual(ids.map((id) => boxOf(after, id)[axis]), [0, 80, 80, 96], axis);
+    assert.deepEqual(arranged(after, pieces(after), ids, { axis, to: "even" }), {}, axis);
+  }
+});
+
 test("重なりが避けられなければ、等間隔にしても動かさない", () => {
   const cases: [string, [number, number][]][] = [
     ["背景と、その上の 3 個", [[0, 390], [20, 100], [140, 100], [260, 100]]],
