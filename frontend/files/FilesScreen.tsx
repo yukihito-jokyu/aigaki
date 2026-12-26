@@ -136,7 +136,7 @@ export function FilesScreen({
                   >
                     Macから取り込む
                   </button>
-                  <button type="button" className="button large create" onClick={() => onCreate(folder.id, "無題").catch(failAs("新しいファイルを作れません"))}>
+                  <button type="button" className="button large create" onClick={() => change(onCreate(folder.id, "無題")).catch(failAs("新しいファイルを作れません"))}>
                     <PlusIcon size={19} stroke={2.4} />
                     新規ファイル
                   </button>

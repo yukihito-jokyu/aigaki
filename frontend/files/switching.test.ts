@@ -19,7 +19,7 @@ const setUp = (failing: "closeOthers" | "openFile" | "recover" | "" = "", cause 
     saveAs: answer("saveAs", "copy"),
     recover: answer("recover", "restored"),
   };
-  return { calls, ...switching(files, (id) => calls.push(`show ${id}`)) };
+  return { calls, ...switching(files, () => (id) => calls.push(`show ${id}`)) };
 };
 
 test("選んだファイルを開き、前のファイルを閉じてから、編集画面に移る", async () => {
@@ -73,6 +73,32 @@ test("編集画面を離れる前に確定を待ち、断られたら離れな�
   assert.deepEqual(shown, ["編集", "一覧", "次の編集"]);
 });
 
+test("画面を替える操作が重なったら、最後に受け付けた方の画面を残す", async () => {
+  const shown: string[] = [];
+  const { choose, leaveFor, whenLeaving } = leaving((screen: string) => shown.push(screen));
+  const wait = () => new Promise<void>((done) => setImmediate(done));
+  const files = { openFile: wait, closeOthers: wait, createFile: async () => "new", saveAs: async () => "copy", recover: async () => "restored" };
+  const { open, create } = switching(files, () => {
+    const go = choose();
+    return (id) => go(id).catch(() => {});
+  });
+
+  for (const start of [() => open("a"), () => create("folder", "無題")]) {
+    const started = start();
+    await leaveFor("AI接続");
+    await started;
+    assert.deepEqual(shown.splice(0), ["AI接続"]);
+  }
+
+  await leaveFor("AI接続");
+  await Promise.all([open("a"), open("受け付けない")]);
+  assert.deepEqual(shown.splice(0), ["AI接続", "a"]);
+
+  whenLeaving(wait);
+  const [back] = await Promise.allSettled([leaveFor("一覧"), leaveFor("AI接続")]);
+  assert.deepEqual([back.status, shown], ["rejected", ["AI接続"]], "確定を待つ間に押した");
+});
+
 test("「編集に戻る」は、終了をすぐに取りやめ、画面が替わってから現在のファイルを替える。断られたら替えない", async () => {
   const back = async (edit: () => Promise<void>) => {
     const calls: string[] = [];
@@ -97,7 +123,7 @@ test("画面を替える操作は、どれも確定を待つ", () => {
   const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
   assert.deepEqual(app.match(/.*setScreen.*/g)?.map((line) => line.trim()), [
     'const [screen, setScreen] = useState<Screen>({ name: "files" });',
-    "const [{ whenLeaving, leaveFor }] = useState(() => leaving(setScreen));",
+    "const [{ whenLeaving, choose, leaveFor }] = useState(() => leaving(setScreen));",
   ]);
 });
 
