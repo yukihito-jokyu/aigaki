@@ -200,7 +200,7 @@ func destinationOf(now document.Contents, id, frame document.ElementID) place {
 	if frame == "" {
 		return page
 	}
-	if pageOf(now, frame) != page {
+	if !document.Holds(now.Elements[frame].Content) || pageOf(now, frame) != page {
 		return place{}
 	}
 	return place{parent: document.InElement(frame), children: len(now.Elements[frame].Children)}

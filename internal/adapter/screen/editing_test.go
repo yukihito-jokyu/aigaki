@@ -404,12 +404,15 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"フレームを、自分の中へ入れる", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "detail"}, 1, 1, copies{"detail": "detail"})
 		}, document.ErrStructure},
-		{"フレームを、自分の中の要素へ入れる", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"far", "screen"}, 1, 1, copies{"screen": "group"})
+		{"フレームを、自分の中のフレームへ入れる", func(d *screen.Documents) (int, error) {
+			return d.MoveElements("file", 1, ids{"screen", "detail"}, 1, 1, copies{"screen": "detail", "detail": "screen"})
 		}, document.ErrStructure},
 		{"フレームではない要素へ入れる", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "front"}, 1, 1, copies{"front": "linked"})
-		}, document.ErrType},
+		}, document.ErrNotFound},
+		{"グループへ入れる", func(d *screen.Documents) (int, error) {
+			return d.MoveElements("file", 1, ids{"far", "front"}, 1, 1, copies{"front": "group"})
+		}, document.ErrNotFound},
 		{"ロック中の親の中で複製する", func(d *screen.Documents) (int, error) {
 			return d.DuplicateElements("file", 1, copies{"far": "new", "photo": "new2"}, 1, 1)
 		}, document.ErrLocked},

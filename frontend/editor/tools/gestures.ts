@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { contains, elementAt, enclosed, outermost, type Outline, type Piece, piecesAt, type Point, showsIn, targetsOf } from "./selection.ts";
+import { contains, elementAt, enclosed, framesAt, isCovered, outermost, type Outline, type Piece, piecesAt, type Point, showsIn, targetsOf } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -77,13 +77,17 @@ function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: 
 const parentsIn = ({ elements }: Contents) =>
   new Map(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
 
-function framesEntered({ from, to }: Press, ids: string[], document: Contents, pieces: Piece[]): string[] {
+function framesEntered({ from, to }: Press, ids: string[], pieces: Piece[]): string[] {
   const carried = new Set(ids);
-  const under = pieces
-    .filter(({ node, seen, within }) => document.elements![node.id]!.frame && contains(seen, to) && ![...within, node.id].some((id) => carried.has(id)))
-    .map(({ node }) => node.id);
   const holding = piecesAt(pieces, from).at(-1)?.within ?? [];
-  return under.slice(Math.max(-1, ...holding.map((id) => under.indexOf(id))) + 1);
+  const inFrontAt = (at: Point) => {
+    const under = framesAt(pieces, at).filter(({ node, within }) => ![...within, node.id].some((id) => carried.has(id)));
+    return under.slice(Math.max(-1, ...holding.map((id) => under.findIndex(({ node }) => node.id === id))) + 1);
+  };
+  const overlapped = inFrontAt(from);
+  return inFrontAt(to)
+    .filter((frame) => !overlapped.includes(frame) && !isCovered(frame, to, carried))
+    .map(({ node }) => node.id);
 }
 
 function destinationsOf({ from, to }: Press, entered: string[], pieces: Piece[], dx: number, dy: number) {
@@ -111,7 +115,7 @@ export function draggedRects(press: Press, document: Contents, pieces: Piece[]):
   const { dx, dy } = distanceOf(press);
   const element = (id: string) => document.elements![id]!;
   if (press.kind === "move") {
-    const destination = destinationsOf(press, framesEntered(press, press.ids, document, pieces), pieces, dx, dy);
+    const destination = destinationsOf(press, framesEntered(press, press.ids, pieces), pieces, dx, dy);
     const parents = parentsIn(document);
     const originOf = (id: string | undefined) => {
       const at = { x: 0, y: 0 };
