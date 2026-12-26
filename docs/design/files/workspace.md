@@ -80,7 +80,8 @@ sequenceDiagram
 | 16、17、21、28 と、一覧の操作 | `frontend/files/FilesScreen.tsx`、`frontend/files/Thumbnail.tsx` |
 | 18 | `frontend/render/thumbnail.ts` |
 | 19、20 の順番と、編集画面に移る条件 | `frontend/files/switching.ts` |
-| 開けないときの表示、12 を編集画面の見出しから始める処理、プロジェクトの開閉の保持 | `frontend/App.tsx` |
+| 開けないときの表示、編集画面で名前を変えるモーダル、プロジェクトの開閉の保持 | `frontend/App.tsx` |
+| 12 を編集画面の見出しから始める処理 | `frontend/editor/EditorScreen.tsx` |
 | 本体の読み書き、一時ファイルの削除、索引をよける処理 | `internal/infrastructure/designfile` |
 
 索引の `files.state` は、次のように変わる。一覧に出すのは `present` だけである。

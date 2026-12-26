@@ -125,6 +125,56 @@ test("祖先も選んでいる要素は、祖先だけを対象にする。グ�
   assert.deepEqual(outermost(pieces(everyKind()), ["label", "shape"]), ["shape", "label"]);
 });
 
+const nestedGroups = () =>
+  file(
+    {
+      outer: element(10, 20, 999, 999, { group: {}, children: ["shape", "inner", "screen"] }),
+      shape: element(-5.5, 0, 10, 10, rectangle()),
+      inner: element(100, 0, 0, 0, { group: {}, children: ["fixed", "ghost"] }),
+      fixed: element(0, 0, 30, 40, { ...rectangle(), locked: true }),
+      ghost: element(0, 0, 500, 500, { ...rectangle(), hidden: true }),
+      screen: element(0, 50, 20, 20, { frame: { mode: "" }, children: ["large"] }),
+      large: element(0, 0, 900, 900, rectangle()),
+      empty: element(7, 8, 99, 99, { group: {} }),
+    },
+    ["outer", "empty"],
+  );
+
+test("選んだグループの枠は、中の見えている要素を囲む。見えている要素がなければ、グループの位置に大きさ 0 で出す", () => {
+  assert.deepEqual(outlines(nestedGroups(), "outer", "inner", "empty"), [
+    { id: "outer", x: 4.5, y: 20, width: 135.5, height: 70, handles: false },
+    { id: "inner", x: 110, y: 20, width: 30, height: 40, handles: false },
+    { id: "empty", x: 7, y: 8, width: 0, height: 0, handles: false },
+  ]);
+
+  const card = { ...rectangle(), children: ["spilling"] };
+  const shapes = file({ group: element(10, 10, 0, 0, { group: {}, children: ["card"] }), card: element(0, 0, 50, 50, card), spilling: element(40, 40, 30, 30, rectangle()) }, ["group"]);
+  assert.deepEqual(outlines(shapes, "group"), [{ id: "group", x: 10, y: 10, width: 70, height: 70, handles: false }], "長方形からはみ出した要素");
+});
+
+test("グループは、押しても囲んでも選ばず、中の要素を選ぶ", () => {
+  const document = nestedGroups();
+  assert.deepEqual([at(document, 7, 22), at(document, 60, 30), at(document, 7, 8)], ["shape", undefined, undefined]);
+  assert.deepEqual(inside(document, -50, -50, 2000, 2000), ["shape", "screen"]);
+});
+
+test("非表示の要素と、自分か祖先がロック中の要素は、キャンバスと一覧のどちらで選んでも、選んでいないものとする", () => {
+  for (const id of ["group", "screen"]) {
+    for (const state of [{ hidden: true }, { locked: true }]) {
+      const document = everyKind();
+      document.elements![id] = { ...document.elements![id]!, ...state };
+      const found = chosenOf(document, document.pages![0], pieces(document), ["group", "label"]);
+      assert.deepEqual(found, [], `${id} ${JSON.stringify(state)}`);
+    }
+  }
+});
+
+test("グループの中の要素は、グループも選んでいれば対象にしない", () => {
+  const document = nestedGroups();
+  assert.deepEqual(outermost(pieces(document), ["large", "inner", "shape", "outer"]), ["outer"]);
+  assert.deepEqual(targetsOf(document, pieces(document), ["inner", "shape"]).sort(), ["inner", "shape"]);
+});
+
 test("文書から消えた要素と、選べなくなった要素は、選んでいないものとする", () => {
   const document = everyKind();
   document.elements!.photo = { ...document.elements!.photo!, hidden: true };

@@ -132,7 +132,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 
 	const plain = `"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":null,`
 	elements := map[document.ElementID]string{
-		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"locked":true,"children":["shape","photo"]}`,
+		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"locked":true,"children":["shape","photo"],"group":{}}`,
 		"shape":  `{` + plain + `"rectangle":{"fill":{"variable":"accent"},"cornerRadius":{"variable":"radius"}}}`,
 		"photo":  `{` + plain + `"image":{}}`,
 		"placed": `{` + plain + `"instance":{"component":"button","choice":["通常"],"texts":{"label":"保存"}}}`,

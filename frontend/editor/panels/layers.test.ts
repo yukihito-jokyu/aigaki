@@ -1,0 +1,448 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Contents, Element } from "../../render/document.ts";
+import { element, everyKind, file, rectangle } from "../tools/sample.ts";
+import { withRects } from "../tools/gestures.ts";
+import { chosenOf, menuTargets, outlinesOf, piecesOf } from "../tools/selection.ts";
+import { type Action, actionsOf, ancestorsOf, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, opening, picked, pulled, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
+
+const layers = (document: Contents) => layersOf(document, document.pages![0]);
+const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
+const list = (document: Contents, ...opened: string[]) => rows(document, ...opened).map(({ id, within }) => " ".repeat(within.length) + id);
+const change = (document: Contents, id: string, change: Partial<Element>) => {
+  document.elements![id] = { ...document.elements![id]!, ...change };
+  return document;
+};
+
+const nested = () => {
+  const document = everyKind();
+  document.elements!.detail = element(500, 0, 100, 100, { frame: { mode: "" }, children: ["inner"] });
+  document.elements!.inner = element(0, 0, 0, 0, { group: {}, children: ["dot"] });
+  document.elements!.dot = element(0, 0, 5, 5, rectangle());
+  document.pages![0]!.children!.push("detail");
+  return document;
+};
+
+test("一覧は、上ほど手前になる順に並べ、開いた親の中だけを 1 段ずらして出す", () => {
+  assert.deepEqual(list(nested()), ["detail", "front", "screen"]);
+  assert.deepEqual(list(nested(), "screen", "group"), ["detail", "front", "screen", " button", " photo", " group", "  label", " shape"]);
+  assert.deepEqual(list(nested(), "group", "inner"), ["detail", "front", "screen"], "閉じた親の中は、開いていても出さない");
+});
+
+test("一覧を開くために、選んだ要素の祖先をすべて求める", () => {
+  assert.deepEqual(ancestorsOf(layers(nested()), ["label", "dot", "gone", "front"]), ["screen", "group", "detail", "inner"]);
+});
+
+test("一覧で選べる要素は、キャンバスで選べる要素と同じになる", () => {
+  for (const id of ["screen", "group", "label", "photo", "button", "shape"]) {
+    for (const state of [{}, { hidden: true }, { locked: true }]) {
+      const document = change(everyKind(), id, state);
+      const page = document.pages![0]!;
+      const every = Object.keys(document.elements!);
+      const onCanvas = chosenOf(document, page, piecesOf(document, page), every).map(({ id }) => id);
+      assert.deepEqual(editable(layers(document), [...every, "gone"]), onCanvas, `${id} ${JSON.stringify(state)}`);
+    }
+  }
+});
+
+test("非表示とロックは、文書が受け付けるものだけを、一覧から戻せる", () => {
+  const fixes = (document: Contents, ...ids: string[]) => ids.map((id) => layers(document).get(id)!.fix);
+  assert.deepEqual(fixes(change(everyKind(), "group", { hidden: true }), "group", "label"), ["show", undefined]);
+  assert.deepEqual(fixes(change(everyKind(), "group", { locked: true }), "group", "label"), ["unlock", undefined]);
+  assert.deepEqual(fixes(change(everyKind(), "group", { locked: true, hidden: true }), "group"), ["unlock"]);
+  assert.deepEqual(fixes(change(change(everyKind(), "group", { hidden: true }), "label", { hidden: true }), "label"), ["show"], "祖先が非表示");
+  for (const state of [{ hidden: true }, { locked: true }]) {
+    assert.deepEqual(fixes(change(change(everyKind(), "screen", { locked: true }), "label", state), "label"), [undefined], "祖先がロック中");
+  }
+});
+
+const ALL = ["screen", "group", "detail", "inner"];
+
+function drop(document: Contents, moving: string[], row: string | undefined, part: number, opened: string[] = ALL) {
+  const shown = rows(document, ...opened);
+  const at = row === undefined ? shown.length + part : shown.findIndex(({ id }) => id === row) + part;
+  const found = dropAt(layers(document), shown, new Set(opened), moving, at);
+  return found && { parent: found.parent, before: found.before };
+}
+
+test("行の上の端はその手前、下の端はその奥、フレームとグループの中央はその中の一番手前に入る", () => {
+  const document = nested();
+  assert.deepEqual(
+    [drop(document, ["front"], "photo", 0.4), drop(document, ["front"], "photo", 0.6)],
+    [
+      { parent: "screen", before: "button" },
+      { parent: "screen", before: "photo" },
+    ],
+  );
+  assert.deepEqual(drop(document, ["front"], "button", 0.1), { parent: "screen", before: undefined }, "一番手前");
+  for (const [holder, back] of [["detail", undefined], ["group", "photo"]] as const) {
+    const parent = holder === "group" ? "screen" : undefined;
+    assert.deepEqual(drop(document, ["shape"], holder, 0.1), { parent, before: back }, holder);
+    assert.deepEqual(drop(document, ["shape"], holder, 0.5), { parent: holder, before: undefined }, holder);
+    assert.deepEqual(drop(document, ["shape"], holder, 0.9, ["screen"]), { parent, before: holder }, `閉じた ${holder}`);
+    assert.deepEqual(drop(document, ["shape"], holder, 0.9), { parent: holder, before: undefined }, `開いた ${holder}`);
+  }
+  assert.deepEqual(drop(document, ["shape"], undefined, 3), { parent: undefined, before: "screen" }, "最後の行より下");
+});
+
+test("長方形の中にも、一覧から入れて外へ出せる。中に入れられる種類は、キャンバスと同じにする", () => {
+  const document = change(nested(), "shape", { children: ["mark"] });
+  document.elements!.mark = element(5, 5, 10, 10, rectangle());
+  assert.deepEqual(list(document, "screen", "shape").slice(-3), [" group", " shape", "  mark"], "長方形の子を 1 段ずらす");
+  assert.deepEqual(drop(document, ["photo"], "shape", 0.5), { parent: "shape", before: undefined }, "中央");
+  assert.deepEqual(drop(document, ["photo"], "shape", 0.9, ["screen", "shape"]), { parent: "shape", before: undefined }, "開いた長方形の下の端");
+  assert.deepEqual(drop(document, ["mark"], "shape", 0.1, ["screen", "shape"]), { parent: "screen", before: "group" }, "外へ出す");
+  assert.equal(drop(document, ["shape"], "mark", 0.5, ["screen", "shape"]), undefined, "自分の子の中");
+  const pieces = piecesOf(document, document.pages![0]);
+  for (const id of ["screen", "shape", "label", "photo", "button"]) {
+    const entered = drop(document, ["front"], id, 0.4)!.parent === id;
+    assert.equal(entered, pieces.find(({ node }) => node.id === id)!.holds, id);
+  }
+});
+
+const inside = (document: Contents, ids: string[], parent?: string, before?: string) => shiftsInto(layers(document), piecesOf(document, document.pages![0]), ids, { parent, before });
+
+const originOf = (document: Contents, id: string) =>
+  [...layers(document).get(id)!.within, id].map((above) => document.elements![above]!).reduce((sum, { x, y }) => ({ x: sum.x + x, y: sum.y + y }), { x: 0, y: 0 });
+
+const landed = (document: Contents, ids: string[], parent: string, before?: string) =>
+  Object.entries(inside(document, ids, parent, before)).map(([id, by]) => {
+    const { x, y } = originOf(document, id);
+    return [id, x + by.x, y + by.y];
+  });
+
+function windows(more: { [id: string]: Element } = {}) {
+  const document = file(
+    {
+      screen: element(100, 100, 200, 300, { frame: { mode: "" }, children: ["pair", "card", "part", "beyond", "parked", "resting"] }),
+      pair: element(10, 10, 0, 0, { group: {}, children: ["inner"] }),
+      inner: element(0, 0, 20, 20, rectangle()),
+      card: element(20, 200, 50, 50, rectangle()),
+      part: element(150, 250, 100, 100, { frame: { mode: "" }, children: null }),
+      beyond: element(400, 0, 100, 100, { frame: { mode: "" }, children: null }),
+      parked: element(-500, 0, 20, 20, rectangle()),
+      resting: element(100, 100, 20, 20, rectangle()),
+      ground: element(1000, 1000, 40, 40, rectangle()),
+      ...more,
+    },
+    ["screen", "ground", ...Object.keys(more)],
+  );
+  return document;
+}
+
+const still = { x: 0, y: 0 };
+
+test("一覧で移すと移した先のフレームの中に見えなくなる要素は、中の一番近い所へ寄せる。少しでも見えれば動かさない", () => {
+  const cases: [string, Element, string, { x: number; y: number }][] = [
+    ["右の外", element(500, 150, 40, 30, rectangle()), "screen", { x: -240, y: 0 }],
+    ["左上の外", element(-50.5, 20.25, 20, 5, rectangle()), "screen", { x: 151, y: 80 }],
+    ["右下の外", element(500.25, 900, 40, 30, rectangle()), "screen", { x: -241, y: -530 }],
+    ["端に接するだけ", element(300, 150, 40, 30, rectangle()), "screen", { x: -40, y: 0 }],
+    ["一部が見える", element(299, 399, 40, 30, rectangle()), "screen", still],
+    ["角丸の外側だけが重なる", element(30, 390, 80, 80, rectangle(40)), "screen", { x: 70, y: -70 }],
+    ["フレームより大きく、右の外", element(900, 0, 250, 500, rectangle()), "screen", { x: -800, y: 0 }],
+    ["フレームより大きく、左の外", element(-900, 0, 250, 500, rectangle()), "screen", { x: 950, y: 0 }],
+    ["中のグループへ", element(500, 150, 40, 30, rectangle()), "pair", { x: -240, y: 0 }],
+    ["外のフレームに切り取られたフレームへ。切り取られる所にある", element(310, 360, 20, 20, rectangle()), "part", { x: -30, y: 0 }],
+    ["外のフレームの外にあるフレームへ", element(0, 0, 20, 20, rectangle()), "beyond", { x: 500, y: 100 }],
+    ["フレームを", element(500, 150, 40, 30, { frame: { mode: "" }, children: null }), "screen", { x: -240, y: 0 }],
+  ];
+  for (const [name, moved, parent, by] of cases) {
+    const document = windows({ moved });
+    assert.deepEqual(inside(document, ["moved"], parent), { moved: by }, name);
+    const origin = originOf(document, parent);
+    const after = withRects(document, { moved: { x: moved.x + by.x - origin.x, y: moved.y + by.y - origin.y, into: parent } });
+    const { seen } = piecesOf(after, after.pages![0]).find(({ node }) => node.id === "moved")!;
+    assert.equal(seen.width > 0 && seen.height > 0, parent !== "beyond", `${name}: 移した後に見える`);
+  }
+  const hidden = change(windows({ moved: element(500, 150, 40, 30, rectangle()) }), "screen", { hidden: true });
+  assert.deepEqual(inside(hidden, ["moved"], "screen"), { moved: { x: -240, y: 0 } }, "非表示のフレームへ");
+  assert.deepEqual(inside(windows({ moved: element(199, 190, 104, 50, rectangle()) }), ["moved"], "screen"), { moved: still }, "一部が見えていて、中の要素を隠す");
+});
+
+test("入れ物のフレームか長方形が変わらなければ、一覧で移しても位置を変えない", () => {
+  const document = windows({ outside: element(-500, 0, 0, 0, { group: {}, children: null }) });
+  assert.deepEqual([inside(document, ["parked"], "screen"), inside(document, ["parked"], "pair")], [{}, {}], "同じフレームの中");
+  assert.deepEqual([inside(document, ["parked"]), inside(document, ["parked"], "outside")], [{}, {}], "ページの直下と、その中のグループ");
+  assert.deepEqual(inside(document, ["ground", "parked", "resting"], "screen"), { ground: { x: -740, y: -640 } }, "初めから中にある要素は、一緒に移しても動かさない");
+});
+
+test("一覧で長方形へ移した要素は、長方形と少しも重ならなければ、重なる所まで寄せる。見えない長方形なら、外のフレームの中へ寄せる", () => {
+  const document = windows({ moved: element(500, 150, 40, 30, rectangle()), near: element(1039, 1039, 40, 30, rectangle()), bunch: element(0, 0, 0, 0, { group: {}, children: null }) });
+  change(document, "ground", { children: ["bunch"] }).pages![0]!.children!.pop();
+  assert.deepEqual(landed(document, ["moved"], "ground"), [["moved", 1000, 1000]], "ページの直下の長方形へ");
+  assert.deepEqual(landed(document, ["moved"], "bunch"), [["moved", 1000, 1000]], "長方形の中のグループへ");
+  assert.deepEqual(landed(document, ["near"], "ground"), [["near", 1039, 1039]], "一部が重なる");
+  assert.deepEqual(landed(document, ["moved"], "card"), [["moved", 130, 300]], "フレームの中の長方形へ");
+  assert.deepEqual(landed(document, ["resting"], "card"), [["resting", 150, 300]], "同じフレームの中で、見えていても、離れている");
+  assert.deepEqual(landed(document, ["moved"], "parked"), [["moved", 260, 150]], "フレームの外にあって見えない長方形へ");
+  assert.deepEqual(landed(document, ["resting"], "parked"), [["resting", 200, 200]], "フレームの外にあって見えない長方形へ、見えている要素を");
+  change(document, "resting", { x: 160, y: 50, width: 40, height: 30 });
+  assert.deepEqual(landed(document, ["moved"], "parked"), [["moved", 244, 150]], "見えない長方形へ移しても、ほかの要素に隠れない");
+  change(document, "near", { x: 110, y: 110, width: 180, height: 180 });
+  assert.deepEqual(landed(document, ["near"], "card"), [["near", 110, 110]], "見えていて、重ねると必ず長方形を隠す");
+  const several = windows({ moved: element(1200, 1000, 40, 30, rectangle()), second: element(1260, 1010, 40, 30, rectangle()) });
+  assert.deepEqual(landed(several, ["moved", "second"], "ground"), [["moved", 1000, 1000], ["second", 1060, 1010]], "複数は、位置の関係を保って、どれか 1 つが重なる所へ");
+  assert.deepEqual(landed(several, ["moved", "resting"], "card"), [["resting", 150, 300], ["moved", 130, 320]], "まとめると、フレームに入りきらない複数");
+  change(document, "card", { x: 180 });
+  assert.deepEqual(landed(document, ["moved"], "card"), [["moved", 280, 300]], "端が切り取られた長方形へ");
+});
+
+const phone = (children: string[] = []) => element(0, 0, 300, 400, { frame: { mode: "" }, children });
+
+test("長方形を一覧で移すと、はみ出した子も入る所へ寄せる。入りきらなければ、長方形だけで決める", () => {
+  const cardWith = (tag: Element) => file({ phone: phone(), card: element(100, 440, 180, 100, { ...rectangle(), children: ["tag"] }), tag }, ["phone", "card"]);
+  assert.deepEqual(landed(cardWith(element(200, -12, 40, 24, rectangle())), ["card"], "phone"), [["card", 60, 300]]);
+  assert.deepEqual(landed(cardWith(element(670, -350, 40, 24, rectangle())), ["card"], "phone"), [["card", 100, 300]], "子が離れすぎている");
+  assert.deepEqual(landed(cardWith(element(0, -200, 40, 24, rectangle())), ["card"], "phone"), [["card", 100, 300]], "子だけが見えている");
+  const framed = file({ phone: phone(), card: element(100, 440, 180, 100, { ...rectangle(), children: ["window"] }), window: element(0, 0, 50, 50, { frame: { mode: "" }, children: ["cut"] }), cut: element(150, 0, 50, 24, rectangle()) }, ["phone", "card"]);
+  assert.deepEqual(landed(framed, ["card"], "phone"), [["card", 100, 300]], "中のフレームに切り取られた子は数えない");
+});
+
+test("寄せる先でほかの要素を隠すか、ほかの要素に隠れるなら、寄せる向きへ 16 ずつずらす", () => {
+  const square = (x: number, y: number) => element(x, y, 28, 28, rectangle());
+  const squares = file({ phone: phone(), a: square(700, 700), b: square(800, 700), c: square(900, 700), glass: element(240, 340, 60, 60, rectangle()) }, ["phone", "a", "b", "c"]);
+  assert.deepEqual(landed(squares, ["a"], "phone"), [["a", 272, 372]]);
+  const drop = (id: string, x: number, y: number) => {
+    squares.pages![0]!.children = squares.pages![0]!.children!.filter((other) => other !== id);
+    squares.elements!.phone!.children!.push(id);
+    change(squares, id, { x, y });
+  };
+  drop("a", 272, 372);
+  assert.deepEqual(landed(squares, ["b"], "phone"), [["b", 256, 356]], "同じ大きさの要素がある所");
+  drop("b", 256, 356);
+  assert.deepEqual(landed(squares, ["c"], "phone"), [["c", 240, 340]], "2 つ続けて移した後");
+
+  squares.elements!.phone!.children = ["glass"];
+  squares.pages![0]!.children = ["phone", "c"];
+  assert.deepEqual(landed(squares, ["c"], "phone"), [["c", 272, 372]], "大きい要素の手前");
+  assert.deepEqual(landed(squares, ["c"], "phone", "glass"), [["c", 224, 324]], "大きい要素の裏");
+  squares.elements!.phone!.children = ["veiled", "glass"];
+  squares.elements!.veiled = { ...square(0, 0), hidden: true };
+  assert.deepEqual(landed(squares, ["c"], "phone", "veiled"), [["c", 272, 372]], "見えない行の裏は、入れ物の一番手前とみなす");
+  squares.elements!.phone!.children = [];
+  squares.pages![0]!.children = ["phone", "glass", "c"];
+  assert.deepEqual(landed(squares, ["c"], "phone"), [["c", 224, 324]], "フレームの手前に重なる要素の裏");
+  change(squares, "glass", { x: 0, y: 0, width: 300, height: 400 });
+  assert.deepEqual(landed(squares, ["c"], "phone"), [["c", 272, 372]], "どこへ寄せても隠れるなら、一番近い所");
+
+  const tagged = file({ phone: phone(["glass"]), glass: element(240, 340, 60, 60, rectangle()), card: element(700, 700, 100, 60, { ...rectangle(), children: ["tag"] }), tag: element(60, 20, 20, 20, rectangle()) }, ["phone", "card"]);
+  assert.deepEqual(landed(tagged, ["card"], "phone", "glass"), [["card", 168, 308]], "移した長方形の、子だけが隠れる");
+
+  const items = [0, 1, 2, 3, 4, 5].map((index) => `item${index}`);
+  const web = element(340, 0, 700, 400, { frame: { mode: "" }, children: items });
+  const menu = file({ phone: phone(), web, ...Object.fromEntries(items.map((id, index) => [id, element(20 + index * 110, 40, 80, 40, rectangle())])) }, ["phone", "web"]);
+  assert.deepEqual(landed(menu, items, "phone").map(([, x]) => x), [0, 110, 220, 204, 188, 172], "まとめると入りきらない要素は、見えない要素だけを別に寄せる");
+
+  const cards = file({ card: element(0, 268, 340, 172, rectangle()), next: element(0, 460, 340, 900, rectangle()), above: element(20, 124, 40, 30, rectangle()), below: element(20, 551, 40, 30, rectangle()) }, ["card", "next", "above", "below"]);
+  assert.deepEqual(landed(cards, ["above", "below"], "card"), [["above", 20, 268], ["below", 20, 410]], "まとめて長方形へ寄せると、手前の長方形に隠れる");
+});
+
+test("まとめて移した要素の並びは、崩さないと見えない要素だけを、別に寄せる", () => {
+  const sheet = [element(0, 440, 300, 400, rectangle()), element(20, 460, 80, 24, rectangle()), element(40, 780, 220, 40, rectangle())];
+  const set = Object.fromEntries(["back", "title", "button"].map((id, index) => [id, sheet[index]!]));
+  const moved = (more: { [id: string]: Element }, into = "phone", before?: string) =>
+    landed(file({ phone: phone(Object.keys(more)), ...set, ...more }, ["phone", ...Object.keys(set)]), Object.keys(set), into, before).map(([, x, y]) => [x, y]);
+  const kept = [[0, 0], [20, 20], [40, 340]];
+  const logo = element(20, 20, 40, 24, rectangle());
+  assert.deepEqual(moved({ logo }), kept, "元からある要素を隠す");
+  assert.deepEqual(moved({ logo, card: element(24, 150, 252, 60, rectangle()) }, "card"), kept, "長方形に合わせると、フレームからはみ出す");
+  assert.deepEqual(moved({ cover: element(0, 330, 300, 70, rectangle()) }, "phone", "cover"), [[0, 0], [20, 20], [40, 328]], "1 つだけが、手前の要素に隠れる");
+  assert.deepEqual(moved({ cover: element(0, 0, 300, 400, rectangle()) }, "phone", "cover"), kept, "どこへ寄せても、手前の要素に隠れる");
+
+  const [buy, all] = [element(0, 0, 100, 40, rectangle()), element(120, 0, 100, 40, rectangle())];
+  const cover = element(150, 330, 150, 70, rectangle());
+  const grouped = file({ phone: phone(["cover"]), cover, ...set, button: element(40, 780, 0, 0, { group: {}, children: ["buy", "all"] }), buy, all }, ["phone", ...Object.keys(set)]);
+  assert.deepEqual(landed(grouped, Object.keys(set), "phone", "cover").map(([, x, y]) => [x, y]), kept, "グループの一部だけが隠れる");
+
+  const pair = file({ phone: phone(["dot"]), dot: element(205, 105, 10, 10, rectangle()), left: element(700, 100, 40, 24, rectangle()), right: element(760, 100, 40, 24, rectangle()) }, ["phone", "left", "right"]);
+  assert.deepEqual(landed(pair, ["left", "right"], "phone"), [["left", 168, 100], ["right", 228, 100]], "並びを保ったまま、隠さない所へ");
+});
+
+test("グループと置いた部品は、描かれている所で、見えるかどうかを決める", () => {
+  const grouped = (first: Element) => {
+    const document = windows({ moved: element(1000, 150, 0, 0, { group: {}, children: ["first", "second"] }), empty: element(900, 0, 0, 0, { group: {} }) });
+    return { ...document, elements: { ...document.elements, first, second: element(30, 20, 10, 10, rectangle()) } };
+  };
+  assert.deepEqual(inside(grouped(element(0, 0, 10, 10, rectangle())), ["moved", "empty"], "screen"), { moved: { x: -740, y: 0 } });
+  assert.deepEqual(inside(grouped(element(-800, 0, 10, 10, rectangle())), ["moved"], "screen"), { moved: still }, "中の 1 つが見える");
+  assert.deepEqual(landed(grouped(element(-1500, 0, 10, 10, rectangle())), ["moved"], "screen"), [["moved", 1600, 150]], "中の要素が、フレームの左右に離れている");
+
+  const parts = { components: { button: [{ choice: null, root: "root" }] } };
+  const document = { ...windows({ button: element(500, 150, 1, 1, { instance: { component: "button", choice: null, texts: null } }) }), ...parts };
+  document.elements!.root = element(9, 9, 80, 30, rectangle());
+  assert.deepEqual(inside(document, ["button"], "screen"), { button: { x: -280, y: 0 } });
+});
+
+test("複数を移すと、1 個でも見えなくなるときは、位置の関係を保ってまとめて寄せる。入りきらない要素だけは、別に寄せる", () => {
+  const near = element(250, 150, 20, 20, rectangle());
+  const document = windows({ near, far: element(350, 200, 20, 20, rectangle()), gone: element(-900, 0, 20, 20, rectangle()) });
+  assert.deepEqual(inside(document, ["near"], "screen"), { near: still });
+  assert.deepEqual(inside(document, ["near", "far"], "screen"), { near: { x: -70, y: 0 }, far: { x: -70, y: 0 } });
+  assert.deepEqual(inside(document, ["near", "gone"], "screen"), { near: still, gone: { x: 1000, y: 100 } }, "まとめるとフレームより広い。初めから見えている要素は動かさない");
+  const wide = windows({ left: element(500, 150, 20, 20, rectangle()), right: element(690, 150, 20, 20, rectangle()) });
+  assert.deepEqual(inside(wide, ["left", "right"], "screen"), { left: { x: -400, y: 0 }, right: { x: -400, y: 0 } }, "まとめるとフレームより広いが、どれも一部は見える");
+  document.elements!.near = { ...near, children: ["far"] };
+  document.pages![0]!.children!.splice(document.pages![0]!.children!.indexOf("far"), 1);
+  assert.deepEqual(inside(document, ["near", "far"], "screen"), { near: still }, "祖先も移す要素は、祖先だけで決める");
+});
+
+test("落とす先は、動かす要素を除いた並びで示す", () => {
+  const document = nested();
+  assert.deepEqual(drop(document, ["photo", "button"], "group", 0.1), { parent: "screen", before: undefined });
+  assert.deepEqual(drop(document, ["photo", "button"], "photo", 0.9), { parent: "screen", before: undefined });
+  assert.deepEqual(drop(document, ["screen"], undefined, 0), { parent: undefined, before: "front" });
+});
+
+test("落とす所の線と、親の強調は、実際に入る所に出す", () => {
+  const document = nested();
+  const shown = rows(document, ...ALL);
+  const at = (id: string) => shown.findIndex((row) => row.id === id);
+  const mark = (id: string, part: number) => {
+    const { row, depth, inside } = dropAt(layers(document), shown, new Set(ALL), ["front"], at(id) + part)!;
+    return { row, depth, inside };
+  };
+  assert.deepEqual(mark("label", 0.2), { row: at("label"), depth: 2, inside: false });
+  assert.deepEqual(mark("label", 0.8), { row: at("label") + 1, depth: 2, inside: false });
+  assert.deepEqual(mark("group", 0.5), { row: at("group"), depth: 2, inside: true });
+  assert.deepEqual(mark("group", 0.9), { row: at("group") + 1, depth: 2, inside: false });
+});
+
+test("自分の中、子孫の中、ロック中の親の中には落とせない", () => {
+  const document = nested();
+  assert.equal(drop(document, ["screen"], "screen", 0.5), undefined, "自分の中");
+  assert.equal(drop(document, ["front", "screen"], "label", 0.2), undefined, "子孫の中");
+  assert.deepEqual(drop(document, ["shape"], "shape", 0.2), { parent: "screen", before: "group" }, "自分の行");
+  change(document, "screen", { locked: true });
+  assert.equal(drop(document, ["front"], "screen", 0.5), undefined, "ロック中の親");
+  assert.equal(drop(document, ["front"], "label", 0.2), undefined, "祖先がロック中");
+  assert.deepEqual(drop(document, ["front"], "screen", 0.1), { parent: undefined, before: "detail" }, "ロック中の要素の手前");
+});
+
+test("ページの直下のフレームは、一緒に移す要素も、長方形と、長方形の中のグループには落とせない", () => {
+  const document = everyKind();
+  change(document, "front", { children: ["bunch", "sheet"] });
+  document.elements!.bunch = element(0, 0, 0, 0, { group: {}, children: ["dot"] });
+  document.elements!.dot = element(0, 0, 5, 5, rectangle());
+  document.elements!.sheet = element(0, 0, 40, 40, { frame: { mode: "" }, children: null });
+  const into = (ids: string[], id: string) => dropAt(layers(document), rows(document, "front"), new Set(["front"]), ids, rows(document, "front").findIndex((row) => row.id === id) + 0.5)?.parent;
+  assert.deepEqual(["front", "bunch", "sheet"].map((id) => into(["screen"], id)), [undefined, undefined, "sheet"], "中のフレームへは入る");
+  assert.equal(into(["label", "screen"], "front"), undefined, "一緒に移す要素");
+  assert.deepEqual(["front", "bunch"].map((id) => into(["label"], id)), ["front", "bunch"], "フレームでない要素");
+  assert.equal(into(["sheet"], "bunch"), "bunch", "ページの直下にないフレーム");
+});
+
+test("ドラッグの途中で、行の要素、段、選べるかどうかが変わったことを見分ける", () => {
+  const before = rows(nested(), ...ALL);
+  assert.equal(sameRows(before, rows(change(nested(), "label", { x: 999, name: "後" }), ...ALL)), true);
+  assert.equal(sameRows(before, rows(nested(), "screen")), false);
+  assert.equal(sameRows(before.slice(0, -1), before), false);
+  assert.equal(sameRows(before, rows(change(nested(), "label", { locked: true }), ...ALL)), false);
+  const swapped = nested();
+  swapped.pages![0]!.children!.reverse();
+  assert.equal(sameRows(rows(nested()), rows(swapped)), false);
+  const [first, ...others] = before;
+  assert.equal(sameRows(before, [{ ...first!, within: ["other"] }, ...others]), false);
+});
+
+const actions = (document: Contents, ...ids: string[]) => actionsOf(layers(document), ids).join(" ");
+
+test("メニューには、選んだ要素に効く操作だけを出す", () => {
+  const document = nested();
+  for (const id of ["screen", "shape"]) {
+    assert.equal(actions(document, id), "rename duplicate group forward hide lock delete", id);
+  }
+  for (const id of ["label", "dot", "inner"]) {
+    assert.equal(actions(document, id), `rename duplicate group ${id === "inner" ? "ungroup " : ""}hide lock delete`, id);
+  }
+  assert.equal(actions(document, "photo"), "rename duplicate group forward backward hide lock delete");
+  assert.equal(actions(document, "group"), "rename duplicate group ungroup forward backward hide lock delete");
+  assert.equal(actions(document, "button"), "rename duplicate group backward hide lock delete");
+  assert.equal(actions(document, "group", "front"), "duplicate group ungroup forward backward hide lock delete");
+  assert.equal(actions(document, "photo", "button"), "duplicate group backward hide lock delete", "端に並んだ 2 つ");
+  assert.equal(actions(document, "gone"), "");
+  assert.equal(actions(document, "gone", "dot"), "rename duplicate group hide lock delete", "もうない要素は数えない");
+});
+
+test("祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする", () => {
+  const document = nested();
+  const targets = (...ids: string[]) => menuTargets(document, piecesOf(document, document.pages![0]), ids);
+  assert.deepEqual(targets("screen", "group", "front"), ["screen", "front"]);
+  assert.equal(actions(document, ...targets("detail", "inner")), "rename duplicate group backward hide lock delete", "解除できないグループ");
+  assert.deepEqual(ungrouped(layers(document), targets("inner", "dot")), ["dot"], "グループと、その中の要素");
+  change(document, "photo", { locked: true });
+  assert.deepEqual([targets("photo", "front"), targets("photo")], [["front"], ["photo"]]);
+});
+
+test("非表示かロック中の要素のメニューには、元に戻す操作だけを出す", () => {
+  const only = (state: Partial<Element>): Action[] => actionsOf(layers(change(nested(), "screen", state)), ["screen"]);
+  assert.deepEqual([only({ hidden: true }), only({ locked: true }), only({ hidden: true, locked: true })], [["show"], ["unlock"], ["unlock"]]);
+  assert.equal(actions(change(nested(), "screen", { locked: true }), "label"), "");
+});
+
+test("グループを解除したら、中の要素を選ぶ。一緒に選んでいた要素は残す", () => {
+  assert.deepEqual(ungrouped(layers(nested()), ["group", "front", "inner", "gone"]), ["label", "front", "dot", "gone"]);
+});
+
+test("選択に選べない要素が残っていても、ドラッグの線と結果は、動く要素だけで決まる", () => {
+  for (const state of [{ hidden: true }, { locked: true }]) {
+    const document = change(nested(), "photo", state);
+    const moving = picked(layers(document), ["photo", "button"], "button", false);
+    assert.deepEqual(moving, ["button"]);
+    assert.deepEqual(drop(document, moving, "photo", 0.9), { parent: "screen", before: "photo" });
+    assert.deepEqual(picked(layers(document), ["photo", "button"], "shape", true), ["button", "shape"]);
+    assert.deepEqual(picked(layers(document), ["photo", "button"], "shape", false), ["shape"]);
+  }
+});
+
+test("落とす所は、カーソルの下の行にし、一覧の外では、見えている端の行の間にする", () => {
+  const box = { top: 100, height: 136 };
+  assert.deepEqual([heightIn(box, 0, 151), heightIn(box, 68, 151)], [1.5, 3.5], "カーソルを動かさずに 2 行分スクロールした");
+  assert.deepEqual([heightIn(box, 136, 40), heightIn(box, 136, 900)], [4, 8]);
+  assert.deepEqual([heightIn(box, 50, 40), heightIn(box, 50, 900)], [1, 5], "一覧の外では、行の間だけにし、行の中には入れない");
+  assert.equal(heightIn({ top: 100, height: 135.6 }, 204, 900), 10, "端数のある高さで下端まで動かした一覧の下は、最後の行より下");
+});
+
+test("落とす所の線は、一覧の見えている範囲に出す", () => {
+  assert.deepEqual([lineIn(136, 0, 0), lineIn(136, 0, 2), lineIn(136, 40, 1), lineIn(136, 40, 6)], [0, 66, 40, 174]);
+});
+
+test("ドラッグの途中は、選んだ要素の親を開かない", () => {
+  const opened = new Set(["screen"]);
+  assert.equal(opening(opened, ["group"], true), opened);
+  assert.deepEqual(opening(opened, ["group"], false), new Set(["screen", "group"]));
+});
+
+test("行のドラッグは、画面の上で 4 ポイント動いたら始め、ボタンを押していなければやめる", () => {
+  const press = { id: "photo", ids: ["photo"], from: 200, at: 3, moved: false, rows: [] };
+  const held = (clientY: number, buttons = 1) => ({ clientY, buttons });
+  assert.deepEqual(pulled(press, held(203), 3.1), { ...press, at: 3.1 });
+  assert.deepEqual(pulled(press, held(201), 5), { ...press, at: 5 }, "押したまま一覧がスクロールした");
+  assert.deepEqual([pulled(press, held(204), 3.2)?.moved, pulled(press, held(196), 2.8)?.moved], [true, true]);
+  assert.equal(pulled({ ...press, moved: true }, held(200), 3)?.moved, true, "動き始めた後に戻した");
+  assert.deepEqual([pulled({ ...press, moved: true }, held(260, 0), 4), pulled(press, held(260, 2), 4)], [undefined, undefined]);
+});
+
+test("ドラッグの途中で行の並びが変わるか、モーダルが出ると、ドラッグをやめる", () => {
+  const shown = rows(nested(), ...ALL);
+  const press = { id: "photo", ids: ["photo"], from: 200, at: 3, moved: true, rows: shown };
+  assert.equal(dragOn(press, rows(change(nested(), "label", { name: "後" }), ...ALL), false), press);
+  assert.deepEqual([dragOn(press, rows(nested(), "screen"), false), dragOn(press, shown, true), dragOn(undefined, shown, false)], [undefined, undefined, undefined]);
+});
+
+test("カーソルに付ける行は、つかんだ 1 行にし、複数なら個数を名前の前に出す", () => {
+  const document = layers(change(nested(), "label", { name: "見出し" }));
+  const name = (...ids: string[]) => heldRow(document, { id: "label", ids, from: 0, at: 0, moved: true, rows: [] }).element.name;
+  assert.deepEqual([name("label"), name("shape", "label", "front")], ["見出し", "3 個: 見出し"]);
+});
+
+test("ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける", () => {
+  const mouse = { detail: 1 };
+  const keyboard = { detail: 0 };
+  assert.deepEqual([endsDrag(true, mouse), endsDrag(true, keyboard), endsDrag(false, mouse), endsDrag(false, keyboard)], [true, false, false, false]);
+});
+
+test("一覧を作れない文書でも、画面を止めない", () => {
+  const document = file({ screen: element(0, 0, 10, 10, { frame: { mode: "" }, children: ["screen"] }) }, ["screen"]);
+  assert.equal(layers(document).size, 0);
+});

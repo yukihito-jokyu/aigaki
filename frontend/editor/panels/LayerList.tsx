@@ -1,0 +1,200 @@
+import { memo, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { LayerIcon } from "../../files/icons.tsx";
+import type { Element } from "../../render/document.ts";
+import { toggled } from "../tools/selection.ts";
+import { Ghost } from "./Ghost.tsx";
+import { type Box, grab } from "./grab.ts";
+import { ancestorsOf, dragOn, type Drop, dropAt, endsDrag, type Fix, heightIn, heldRow, type Layer, type Layers, lineIn, opening, picked, pulled, type RowPress, rowsOf } from "./layers.ts";
+import { scrollStep } from "./scroll.ts";
+
+const INDENT = 18;
+
+const OPENED = "M6 9l6 6 6-6";
+const CLOSED = "M9 6l6 6-6 6";
+const HIDDEN = "M4 4l16 16M10 6.200A9 9 0 0121 12a14 14 0 01-2.500 3.200M6 8a14 14 0 00-3 4c2 4 5.500 6 9 6 1.200 0 2.400-.2 3.500-.7";
+const LOCKED = "M7.500 11h9a2.500 2.500 0 012.500 2.500v4a2.500 2.500 0 01-2.500 2.500h-9A2.500 2.500 0 015 17.500v-4A2.500 2.500 0 017.500 11zM8.500 11V8a3.500 3.500 0 017 0v3";
+const RECTANGLE = "M7 5h10a2 2 0 012 2v10a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2z";
+
+function pathOf({ frame, text, image, instance, group }: Element): string {
+  if (frame) return "M8 4v16M16 4v16M4 8h16M4 16h16";
+  if (text) return "M6 8V5h12v3M12 5v14M9.500 19h5";
+  if (image) return "M6 5h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2zM5 17l5-4 3 2 3-3 4 4";
+  if (instance) return "M12 4l8 8-8 8-8-8z";
+  if (group) return "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5";
+  return RECTANGLE;
+}
+
+type RowProps = { layer: Layer; opened: boolean; current: boolean; target: boolean };
+
+const Row = memo(function Row({ layer: { id, element, within, covered, fix }, opened, current, target }: RowProps) {
+  const left = within.length * INDENT;
+  const { name, hidden, locked, children } = element;
+  const holding = !!children?.length;
+  return (
+    <div className={`layer${covered ? " covered" : ""}${target ? " target" : ""}`} data-id={id}>
+      <button type="button" className="row" aria-current={current} style={{ paddingLeft: 12 + left, paddingRight: 12 + (Number(hidden) + Number(locked)) * 20 }}>
+        <LayerIcon path={!holding ? pathOf(element) : opened ? OPENED : CLOSED} />
+        <span className="name">{name}</span>
+      </button>
+      {holding && <button type="button" className="toggle" data-toggle="" aria-label={`${name}の中`} aria-expanded={opened} style={{ left }} />}
+      {(hidden || locked) && (
+        <span className="marks">
+          {hidden && (
+            <button type="button" data-fix="show" disabled={fix !== "show"} aria-label={`${name}を表示する`}>
+              <LayerIcon path={HIDDEN} />
+            </button>
+          )}
+          {locked && (
+            <button type="button" data-fix="unlock" disabled={fix !== "unlock"} aria-label={`${name}のロックを解除`}>
+              <LayerIcon path={LOCKED} />
+            </button>
+          )}
+        </span>
+      )}
+    </div>
+  );
+});
+
+type LayerListProps = {
+  layers: Layers;
+  selected: string[];
+  covered: boolean;
+  onSelect: (ids: string[]) => void;
+  onMenu: (ids: string[], x: number, y: number) => void;
+  onPlace: (ids: string[], to: Drop) => void;
+  onFix: (id: string, fix: Fix) => void;
+};
+
+export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace, onFix }: LayerListProps) {
+  const list = useRef<HTMLDivElement>(null);
+  const dragged = useRef(false);
+  const cursor = useRef(0);
+  const carry = useRef<ReturnType<typeof grab>>(undefined);
+  const [ghost, setGhost] = useState<Box>();
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const [revealed, setRevealed] = useState<{ selected?: string[]; ancestors: string }>({ ancestors: "" });
+  const [pressed, setPressed] = useState<RowPress>();
+
+  const above = useMemo(() => ancestorsOf(layers, selected), [layers, selected]);
+  const ancestors = above.join();
+  if (revealed.selected !== selected || revealed.ancestors !== ancestors) {
+    setRevealed({ selected, ancestors });
+    setOpened(opening(opened, above, !!pressed?.moved));
+  }
+  const rows = useMemo(() => rowsOf(layers, opened), [layers, opened]);
+  const press = dragOn(pressed, rows, covered);
+  if (press !== pressed) setPressed(press);
+  const moving = !!press?.moved;
+  const chosen = useMemo(() => new Set(selected), [selected]);
+  const drop = moving ? dropAt(layers, rows, opened, press.ids, press.at) : undefined;
+
+  useLayoutEffect(() => {
+    if (moving) return;
+    const row = rows.findIndex(({ id }) => id === selected.at(-1));
+    list.current!.children[row]?.scrollIntoView({ block: "nearest" });
+  }, [selected, ancestors]);
+
+  useEffect(() => {
+    if (!moving) return;
+    let frame = requestAnimationFrame(function scroll() {
+      list.current!.scrollTop += scrollStep(list.current!.getBoundingClientRect(), cursor.current);
+      frame = requestAnimationFrame(scroll);
+    });
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setPressed(undefined);
+    };
+    window.addEventListener("keydown", cancel);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", cancel);
+    };
+  }, [moving]);
+
+  const layerAt = ({ target }: MouseEvent) => layers.get((target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id ?? "");
+  const heightOf = (y: number) => heightIn(list.current!.getBoundingClientRect(), list.current!.scrollTop, y);
+
+  const start = (event: PointerEvent) => {
+    dragged.current = false;
+    const layer = layerAt(event);
+    if (event.button !== 0 || event.ctrlKey || !layer || layer.fixed || !(event.target as HTMLElement).closest(".row")) return;
+    cursor.current = event.clientY;
+    const ids = picked(layers, selected, layer.id, event.shiftKey);
+    const { left, top, width } = list.current!.children[rows.indexOf(layer)]!.getBoundingClientRect();
+    carry.current = grab({ left, top, width }, event);
+    setPressed({ id: layer.id, ids, from: event.clientY, at: heightOf(event.clientY), moved: false, rows });
+  };
+  const move = (event: PointerEvent) => {
+    if (!press) return;
+    cursor.current = event.clientY;
+    const next = pulled(press, event, heightOf(event.clientY));
+    if (next?.moved && !press.moved) {
+      dragged.current = true;
+      list.current!.setPointerCapture(event.pointerId);
+      onSelect(press.ids);
+    }
+    setPressed(next);
+    setGhost(next && carry.current!(event));
+  };
+  const finish = (event: PointerEvent) => {
+    setPressed(undefined);
+    if (!press?.moved) return;
+    const to = dropAt(layers, rows, opened, press.ids, heightOf(event.clientY));
+    if (to) onPlace(press.ids, to);
+  };
+  const click = (event: MouseEvent) => {
+    const layer = layerAt(event);
+    const button = (event.target as HTMLElement).closest("button");
+    if (endsDrag(dragged.current, event) || !layer || !button) return;
+    const { id, fixed, fix } = layer;
+    if (button.dataset.toggle !== undefined) {
+      setOpened((now) => {
+        const next = new Set(now);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      });
+    } else if (button.dataset.fix) {
+      if (fix) onFix(id, fix);
+    } else if (!fixed) onSelect(event.shiftKey ? toggled(selected, id) : [id]);
+  };
+
+  return (
+    <nav className="sidebar layers" aria-label="レイヤー">
+      <div className="tabs">
+        <span>レイヤー</span>
+      </div>
+      <div
+        className="layer-rows"
+        ref={list}
+        onPointerDown={start}
+        onPointerMove={move}
+        onPointerUp={finish}
+        onPointerCancel={() => setPressed(undefined)}
+        onScroll={() => setPressed((now) => now && { ...now, at: heightOf(cursor.current) })}
+        onClick={click}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          const layer = layerAt(event);
+          if (layer && !press) onMenu(layer.fixed ? [layer.id] : picked(layers, selected, layer.id, false), event.clientX, event.clientY);
+        }}
+      >
+        {rows.map((layer, index) => (
+          <Row
+            key={layer.id}
+            layer={layer}
+            opened={opened.has(layer.id)}
+            current={!layer.fixed && chosen.has(layer.id)}
+            target={!!drop?.inside && drop.row === index}
+          />
+        ))}
+        {drop && !drop.inside && <div className="drop-line" style={{ top: lineIn(list.current!.clientHeight, list.current!.scrollTop, drop.row), left: 12 + drop.depth * INDENT }} />}
+      </div>
+      {moving && ghost && (
+        <Ghost at={ghost}>
+          <Row layer={heldRow(layers, press)} opened={opened.has(press.id)} current target={false} />
+        </Ghost>
+      )}
+    </nav>
+  );
+}

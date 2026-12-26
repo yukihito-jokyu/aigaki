@@ -53,14 +53,11 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 
 func (d *Documents) MoveElements(id document.FileID, revision int, elements []document.ElementID, dx, dy float64, into map[document.ElementID]document.ElementID) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
-		var operations []document.Operation
 		moved := outermost(now, elements)
-		for _, element := range moved {
-			to := now.Elements[element].Attributes
+		operations := []document.Operation{updated(now, moved, func(to *document.Attributes) {
 			to.X += dx
 			to.Y += dy
-			operations = append(operations, document.UpdateElement{ID: element, Attributes: to})
-		}
+		})}
 		added := map[document.Parent]int{}
 		for _, element := range moved {
 			if holder, changing := into[element]; changing {
@@ -104,6 +101,22 @@ func (d *Documents) DeleteElements(id document.FileID, revision int, elements []
 		}
 		return operations
 	})
+}
+
+func (d *Documents) update(id document.FileID, revision int, elements []document.ElementID, change func(*document.Attributes)) (int, error) {
+	return d.edit(id, revision, func(now document.Contents) []document.Operation {
+		return []document.Operation{updated(now, outermost(now, elements), change)}
+	})
+}
+
+func updated(now document.Contents, elements []document.ElementID, change func(*document.Attributes)) document.UpdateElements {
+	var updates document.UpdateElements
+	for _, element := range elements {
+		to := now.Elements[element].Attributes
+		change(&to)
+		updates = append(updates, document.UpdateElement{ID: element, Attributes: to})
+	}
+	return updates
 }
 
 func (d *Documents) edit(id document.FileID, revision int, change func(now document.Contents) []document.Operation) (int, error) {
@@ -150,11 +163,15 @@ func filled(content document.Content, fill document.Value[document.Color]) docum
 }
 
 func outermost(now document.Contents, elements []document.ElementID) []document.ElementID {
+	wanted := make(map[document.ElementID]bool, len(elements))
+	for _, id := range elements {
+		wanted[id] = true
+	}
 	var found []document.ElementID
 	var visit func(ids []document.ElementID)
 	visit = func(ids []document.ElementID) {
 		for _, id := range ids {
-			if slices.Contains(elements, id) {
+			if wanted[id] {
 				found = append(found, id)
 			} else {
 				visit(now.Elements[id].Children)

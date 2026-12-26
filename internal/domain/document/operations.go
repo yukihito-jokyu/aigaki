@@ -40,12 +40,6 @@ type DeleteElement struct {
 	ID ElementID
 }
 
-type MoveElement struct {
-	ID     ElementID
-	Parent Parent
-	Index  int
-}
-
 type DuplicateElements struct {
 	As     map[ElementID]ElementID
 	DX, DY float64
@@ -106,16 +100,6 @@ func (op DeleteElement) apply(d *draft) error {
 		delete(d.elements, id)
 	}
 	return nil
-}
-
-func (op MoveElement) apply(d *draft) error {
-	if err := d.writable(op.ID); err != nil {
-		return err
-	}
-	if err := d.remove(op.ID); err != nil {
-		return err
-	}
-	return d.insert(op.Parent, op.Index, op.ID)
 }
 
 func (op DuplicateElements) apply(d *draft) error {

@@ -145,7 +145,7 @@ func TestFailuresChangeNothing(t *testing.T) {
 		"古い番号の作成": {func() (session.Snapshot, error) { return s.Apply("a", 2, create("new")) }, session.ErrRevisionConflict},
 		"古い番号の削除": {func() (session.Snapshot, error) { return s.Apply("a", 2, document.DeleteElement{ID: "shape"}) }, session.ErrRevisionConflict},
 		"古い番号の移動": {func() (session.Snapshot, error) {
-			return s.Apply("a", 2, document.MoveElement{ID: "shape", Parent: document.InPage("page"), Index: 0})
+			return s.Apply("a", 2, document.MoveElements{IDs: []document.ElementID{"shape"}, Parent: document.InPage("page"), Index: 0})
 		}, session.ErrRevisionConflict},
 		"古い番号の複製": {func() (session.Snapshot, error) {
 			return s.Apply("a", 2, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"shape": "copy"}})

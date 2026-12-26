@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
-import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./files/Dialogs.tsx";
+import { type Failure, FailureDialog, NameDialog, type Naming } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
@@ -72,7 +72,7 @@ export function App() {
           fileId={screen.fileId}
           save={editing}
           covered={covered}
-          onRename={(name) => setNaming(renaming(name, (name) => documents.renameFile(screen.fileId, name)))}
+          onNaming={setNaming}
           onFailure={() => setChosen(screen.fileId)}
           onBack={() => setScreen({ name: "files" })}
         />

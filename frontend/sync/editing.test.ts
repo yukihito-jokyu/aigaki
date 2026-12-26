@@ -131,6 +131,24 @@ test("確定は、すべての欄の値と、送っている途中の値が届�
   assert.deepEqual(accepted, ["名前", "幅", "色"]);
 });
 
+test("画面を離れる前に、確定前の値も、送っているほかの変更も届くまで待ち、断られたら知らせる", async () => {
+  const { accepted, change } = file(5);
+  const { shown, finish, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+
+  void edit(change("複製"));
+  hold(() => edit(change("幅")), () => {});
+  await finish();
+  assert.deepEqual(accepted.splice(0), ["複製", "幅"]);
+
+  hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+  await assert.rejects(finish());
+  await finish();
+  edit(() => Promise.reject(new Error("ロック中"))).catch(() => {});
+  await assert.rejects(finish());
+});
+
 test("保存は、確定前の値が届いてから行い、断られても行う", async () => {
   const { accepted, change } = file(5);
   const { shown, save, draft, edit } = editing();

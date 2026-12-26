@@ -1,0 +1,221 @@
+import type { Contents, Element, Page } from "../../render/document.ts";
+import { around, type Node, type Rect } from "../../render/scene.ts";
+import { SMALLEST_DRAG } from "../tools/frames.ts";
+import { drawnIn, encloses, holds, isScreen, outermost, overlap, type Piece, type Point, shifted, showsIn } from "../tools/selection.ts";
+
+export type Fix = "unlock" | "show";
+
+export type Layer = {
+  id: string;
+  element: Element;
+  within: string[];
+  behind?: string;
+  front?: string;
+  holds: boolean;
+  covered: boolean;
+  fixed: boolean;
+  fix?: Fix;
+};
+
+export type Layers = ReadonlyMap<string, Layer>;
+
+export function layersOf(document: Contents, page?: Page): Layers {
+  const layers = new Map<string, Layer>();
+  const visit = (ids: string[], within: string[], above: { locked: boolean; hidden: boolean }) => {
+    for (let index = ids.length - 1; index >= 0; index--) {
+      const id = ids[index]!;
+      const element = document.elements![id]!;
+      const covered = above.locked || above.hidden;
+      layers.set(id, {
+        id,
+        element,
+        within,
+        behind: ids[index - 1],
+        front: ids[index + 1],
+        holds: holds(element) || !!element.group,
+        covered,
+        fixed: covered || element.locked || element.hidden,
+        fix: above.locked ? undefined : element.locked ? "unlock" : element.hidden ? "show" : undefined,
+      });
+      visit(element.children ?? [], [...within, id], { locked: above.locked || element.locked, hidden: above.hidden || element.hidden });
+    }
+  };
+  try {
+    visit(page?.children ?? [], [], { locked: false, hidden: false });
+    return layers;
+  } catch {
+    return new Map();
+  }
+}
+
+export const rowsOf = (layers: Layers, opened: ReadonlySet<string>): Layer[] =>
+  [...layers.values()].filter(({ within }) => within.every((id) => opened.has(id)));
+
+export const ancestorsOf = (layers: Layers, ids: string[]): string[] => [...new Set(ids.flatMap((id) => layers.get(id)?.within ?? []))];
+
+export const opening = (opened: ReadonlySet<string>, above: string[], dragging: boolean): ReadonlySet<string> =>
+  dragging ? opened : new Set([...opened, ...above]);
+
+export const sameRows = (a: Layer[], b: Layer[]): boolean =>
+  a.length === b.length && a.every(({ id, within, fixed }, index) => id === b[index]!.id && within.length === b[index]!.within.length && fixed === b[index]!.fixed);
+
+export const picked = (layers: Layers, selected: string[], id: string, adding: boolean): string[] =>
+  editable(layers, selected.includes(id) ? selected : [...(adding ? selected : []), id]);
+
+const ROW = 34;
+
+export function heightIn({ top, height }: { top: number; height: number }, scrolled: number, y: number): number {
+  const at = (Math.min(Math.max(y - top, 0), height) + scrolled) / ROW;
+  return y < top || y > top + height ? Math.round(at) : at;
+}
+
+export const lineIn = (height: number, scrolled: number, row: number): number =>
+  Math.min(Math.max(row * ROW - 2, scrolled), scrolled + height - 2);
+
+export function heldRow(layers: Layers, { id, ids }: RowPress): Layer {
+  const layer = layers.get(id)!;
+  return ids.length > 1 ? { ...layer, element: { ...layer.element, name: `${ids.length} 個: ${layer.element.name}` } } : layer;
+}
+
+export type RowPress = { id: string; ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] };
+
+export const pulled = (press: RowPress, { buttons, clientY }: { buttons: number; clientY: number }, at: number): RowPress | undefined =>
+  buttons & 1 ? { ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG } : undefined;
+
+export const dragOn = (press: RowPress | undefined, rows: Layer[], covered: boolean): RowPress | undefined =>
+  !covered && press && sameRows(press.rows, rows) ? press : undefined;
+
+export const endsDrag = (dragged: boolean, { detail }: { detail: number }): boolean => dragged && detail > 0;
+
+export type Drop = { parent?: string; before?: string; row: number; depth: number; inside: boolean };
+
+const holderIn = (layers: Layers, path: string[]): string | undefined => path.filter((id) => holds(layers.get(id)!.element)).at(-1);
+
+export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string>, moving: string[], at: number): Drop | undefined {
+  const moved = new Set(moving);
+  const staying = (id: string | undefined): string | undefined => {
+    let found = id;
+    while (found !== undefined && moved.has(found)) found = layers.get(found)!.front;
+    return found;
+  };
+  const row = Math.max(0, Math.floor(at));
+  const layer = rows[row];
+  if (!layer) return { before: staying(rows.filter(({ within }) => within.length === 0).at(-1)?.id), row: rows.length, depth: 0, inside: false };
+  const { id, within, holds, front, element } = layer;
+  const part = at - row;
+  const inside = holds && part >= 0.25 && part < 0.75;
+  const below = part >= 0.5;
+  const enters = inside || (holds && below && opened.has(id) && !!element.children?.length);
+  const parents = enters ? [...within, id] : within;
+  if (parents.some((above) => moved.has(above) || layers.get(above)!.element.locked)) return undefined;
+  const intoRectangle = !!layers.get(holderIn(layers, parents) ?? "")?.element.rectangle;
+  if (intoRectangle && moving.flatMap((id) => layers.get(id) ?? []).some((layer) => isScreen(layer.element, layer.within))) return undefined;
+  const before = enters ? undefined : staying(below ? id : front);
+  return { parent: parents.at(-1), before, row: below && !inside ? row + 1 : row, depth: parents.length, inside };
+}
+
+const STEP = 16;
+
+function roomIn(layers: Layers, path: string[]): { room?: Rect; clip?: Rect } {
+  const at = { x: 0, y: 0 };
+  let clip: Rect | undefined;
+  let room: Rect | undefined;
+  for (const id of path) {
+    const { element } = layers.get(id)!;
+    at.x += element.x;
+    at.y += element.y;
+    if (!holds(element)) continue;
+    const box = { ...at, width: element.width, height: element.height };
+    const seen = clip ? overlap(clip, box) : box;
+    const isSeen = seen.width > 0 && seen.height > 0;
+    if (element.frame) clip = isSeen ? seen : box;
+    room = isSeen ? seen : clip;
+  }
+  return { room, clip };
+}
+
+function pull(start: number, length: number, from: number, size: number): number {
+  const [least, most] = [from - start, from + size - start - length].sort((a, b) => a - b) as [number, number];
+  return least > 0 ? Math.ceil(least) : most < 0 ? Math.floor(most) : 0;
+}
+
+function spotsIn(room: Rect, clip: Rect | undefined, box: Rect): Point[] {
+  const [x, y] = [pull(box.x, box.width, room.x, room.width), pull(box.y, box.height, room.y, room.height)];
+  const steps = Array.from({ length: Math.ceil(Math.max(room.width + box.width, room.height + box.height) / STEP) }, (_, index) => index * STEP);
+  const spots = steps.map((step) => ({ x: x + Math.sign(x) * step, y: y + Math.sign(y) * step }));
+  return spots.filter((by, index) => index === 0 || !clip || encloses(clip, { ...box, x: box.x + by.x, y: box.y + by.y }));
+}
+
+export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { parent, before }: Pick<Drop, "parent" | "before">): { [id: string]: Point } {
+  const path = parent === undefined ? [] : [...layers.get(parent)!.within, parent];
+  const { room, clip } = roomIn(layers, path);
+  if (!room) return {};
+  const [drawn, whole] = [drawnIn(pieces), drawnIn(pieces, true)];
+  const entering = outermost(pieces, ids).filter((id) => drawn.has(id) && holderIn(layers, layers.get(id)!.within) !== holderIn(layers, path));
+  const isIn = ({ node, within }: Piece, id?: string) => id !== undefined && (node.id === id || within.includes(id));
+  const others = pieces.filter((piece) => piece.node.type !== "group" && !entering.some((id) => isIn(piece, id)));
+  const next = others.findIndex((piece) => isIn(piece, before));
+  const at = next < 0 ? others.map((piece) => isIn(piece, parent)).lastIndexOf(true) + 1 || others.length : next;
+  const seenIn = (some: Piece[]): Rect[] => some.map(({ seen }) => seen).filter(({ width, height }) => width > 0 && height > 0);
+  const [behind, front] = [seenIn(others.slice(0, at)), seenIn(others.slice(at))];
+  const still = { x: 0, y: 0 };
+
+  const place = (ids: string[], first = still): { by: Point; kept: string[] } => {
+    const own = ids.flatMap((id) => drawn.get(id)!);
+    const box = around(ids.flatMap((id) => whole.get(id)!))!;
+    const fits = box.width <= room.width && box.height <= room.height;
+    const moved = (nodes: Node[], by: Point) => nodes.map((node) => shifted(node, by.x, by.y));
+    const isSeen = (nodes: Node[], range: Rect, by: Point) => moved(nodes, by).some((node) => showsIn(range, node));
+    const enters = (by: Point) => isSeen(own, room, by);
+    const shows = (id: string, by: Point) => !clip || isSeen(drawn.get(id)!, clip, by);
+    const isCovered = (node: Node) => front.some((other) => encloses(other, node));
+    const hides = (id: string, by: Point) => moved(whole.get(id)!, by).some((node) => behind.some((other) => encloses(node, other)) || isCovered(node));
+    const settle = (by: Point, kept = ids) => {
+      behind.push(...kept.flatMap((id) => moved(whole.get(id)!, by)));
+      return { by, kept };
+    };
+    if (enters(still) && ids.every((id) => shows(id, still))) return settle(still);
+
+    const spots = [fits ? box : around(own)!, own[0]!].flatMap((box) => spotsIn(room, clip, box)).concat(clip ? spotsIn(clip, clip, box) : []);
+    const tries = [still, ...spots].filter(enters).map((by) => ({ by, kept: ids.filter((id) => shows(id, by) && !moved(drawn.get(id)!, by).every(isCovered)) }));
+    const most = Math.max(...tries.map(({ kept }) => kept.length));
+    const best = tries.filter(({ kept }) => kept.length === most);
+    const free = best.find(({ by, kept }) => kept.length > 0 && !kept.some((id) => hides(id, by)));
+    if (ids.length === 1) return settle(free?.by ?? [first, ...spots].find((by) => shows(ids[0]!, by)) ?? still);
+    const { by, kept } = free ?? best[0] ?? { by: still, kept: [] };
+    return settle(by, kept);
+  };
+  if (entering.length === 0) return {};
+  const { by, kept } = place(entering);
+  return Object.fromEntries(entering.map((id) => [id, kept.includes(id) ? by : place([id], by).by]));
+}
+
+export type Action = "rename" | "duplicate" | "group" | "ungroup" | "forward" | "backward" | "hide" | "lock" | "delete" | Fix;
+
+export function actionsOf(layers: Layers, ids: string[]): Action[] {
+  const chosen = ids.flatMap((id) => layers.get(id) ?? []);
+  const [first, ...others] = chosen;
+  if (!first) return [];
+  if (chosen.some(({ fixed }) => fixed)) return others.length === 0 && first.fix ? [first.fix] : [];
+  const picked = new Set(ids);
+  const movable = (side: "behind" | "front") => chosen.some((layer) => layer[side] !== undefined && !picked.has(layer[side]));
+  return [
+    ...(others.length === 0 ? (["rename"] as const) : []),
+    "duplicate",
+    "group",
+    ...(chosen.some(({ element }) => element.group) ? (["ungroup"] as const) : []),
+    ...(movable("front") ? (["forward"] as const) : []),
+    ...(movable("behind") ? (["backward"] as const) : []),
+    "hide",
+    "lock",
+    "delete",
+  ];
+}
+
+export const editable = (layers: Layers, ids: string[]): string[] => ids.filter((id) => layers.get(id)?.fixed === false);
+
+export const ungrouped = (layers: Layers, ids: string[]): string[] =>
+  ids.flatMap((id) => {
+    const element = layers.get(id)?.element;
+    return element?.group ? (element.children ?? []) : [id];
+  });
