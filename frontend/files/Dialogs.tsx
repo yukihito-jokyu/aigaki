@@ -67,6 +67,30 @@ export function NameDialog({ title, action, name: initial, failed, save, onClose
   );
 }
 
+export type Confirming = { title: string; text: string; action: string; run: () => Promise<void> };
+
+export function ConfirmDialog({ title, text, action, run, onClose }: Confirming & { onClose: () => void }) {
+  const [running, setRunning] = useState(false);
+  const confirm = () => {
+    setRunning(true);
+    run().finally(onClose);
+  };
+  return (
+    <Modal onCancel={running ? undefined : onClose}>
+      <h2>{title}</h2>
+      <p>{text}</p>
+      <div className="actions">
+        <button type="button" className="button quiet" disabled={running} onClick={onClose}>
+          やめる
+        </button>
+        <button type="button" className="button" disabled={running} onClick={confirm}>
+          {action}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export type Failure = { title: string; reason: string };
 
 export function FailureDialog({ title, reason, onClose, children }: Failure & { onClose: () => void; children?: ReactNode }) {
