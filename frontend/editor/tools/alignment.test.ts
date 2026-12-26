@@ -119,7 +119,7 @@ test("ドラッグの途中で表示を動かすと、カーソルが止まっ�
     const cursor = { x, y: 360 };
     const held = dragTo(pressed, toDocument(view, cursor), view.zoom);
     const seen = (now: View) => {
-      const press = dragInView(held, cursor, now);
+      const press = dragInView({ press: held, cursor }, now);
       const { guides, ...by } = travel(press, document, ["mover"], now.zoom);
       const box = boxOf(withRects(document, draggedRects(press, document, pieces(document), by)), "mover");
       return { x: box.x, guides, label: labelOf(box, guides) };

@@ -16,6 +16,8 @@ export type Press = { from: Point; to: Point; moved: boolean } & (
   | ({ kind: "resize" } & Handle)
 );
 
+export type Held = { press: Press; cursor: Point };
+
 type Moving = Extract<Press, { kind: "move" }>;
 type Destination = { into: string; changes: boolean };
 
@@ -66,7 +68,12 @@ export function dragTo(press: Press, to: Point, zoom: number): Press {
   return { ...press, to, moved: press.moved || distance * zoom >= SMALLEST_DRAG };
 }
 
-export const dragInView = (press: Press, cursor: Point, view: View): Press => dragTo(press, toDocument(view, cursor), view.zoom);
+export function cursorTo({ press, cursor }: Held, to: Point): Held {
+  const { moved } = dragTo({ ...press, from: cursor }, to, 1);
+  return moved ? { press: { ...press, moved }, cursor: to } : { press, cursor };
+}
+
+export const dragInView = ({ press, cursor }: Held, view: View): Press => (press.moved ? dragTo(press, toDocument(view, cursor), view.zoom) : press);
 
 const distanceOf = ({ from, to }: Press): Distance => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
 
