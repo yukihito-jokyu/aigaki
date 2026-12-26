@@ -1,13 +1,31 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hexOf, readLength, readName, withHex } from "./values.ts";
+import { common, hexOf, MIXED, readLength, readName, readPosition, withHex } from "./values.ts";
 
 test("大きさは、0 以上の数だけを受け付け、全角の数字も読む", () => {
   const accepted = { "390": 390, "0": 0, " 12.5 ": 12.5, "８４４": 844, "１２．５": 12.5 };
   for (const [text, length] of Object.entries(accepted)) assert.equal(readLength(text), length, text);
-  for (const text of ["", " ", "-1", "abc", "390px", "1e3", "0x10", "NaN", "Infinity", "1.2.3", "9".repeat(400)]) {
+  for (const text of ["", " ", "-1", "−1", "abc", "390px", "1e3", "0x10", "NaN", "Infinity", "1.2.3", "9".repeat(400)]) {
     assert.equal(readLength(text), undefined, text);
   }
+});
+
+test("位置は、負の数も受け付け、全角の数字とマイナス記号も読む", () => {
+  const accepted = { "390": 390, "-1": -1, " -12.5 ": -12.5, "－８４４": -844, "−5": -5, "−１２．５": -12.5, "0": 0 };
+  for (const [text, position] of Object.entries(accepted)) assert.equal(readPosition(text), position, text);
+  for (const text of ["", "-", "--1", "−", "-−1", "ー5", "ー５", "‐5", "+1", "- 1", "abc", "1e3", "-0x10", "-Infinity", "9".repeat(400)]) {
+    assert.equal(readPosition(text), undefined, text);
+  }
+});
+
+test("選んだ要素の値がすべて同じならその値、1 つでも違えば混在になる", () => {
+  assert.equal(common([16]), 16);
+  assert.equal(common([16, 16, 16]), 16);
+  assert.equal(common([16, 16, 24]), MIXED);
+  assert.equal(common([undefined, undefined]), undefined, "どれにも塗りがない");
+  assert.equal(common([undefined, "#ffffff"]), MIXED, "片方だけに塗りがある");
+  assert.equal(common(["#ffffff", undefined]), MIXED, "片方だけに塗りがある");
+  assert.notEqual(common(["混在", "混在"]), MIXED, "「混在」という名前とは区別する");
 });
 
 test("空白だけの名前は受け付けない", () => {

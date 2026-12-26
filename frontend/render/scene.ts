@@ -2,7 +2,7 @@ import type { Color, Contents, Modes, Page, Value } from "./document.ts";
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
-export type Node = Rect &
+export type Node = Rect & { id: string; locked: boolean } &
   (
     | { type: "frame"; fill?: Color; children: Node[] }
     | { type: "rectangle"; fill?: Color; radius: number }
@@ -10,7 +10,7 @@ export type Node = Rect &
     | { type: "image" }
   );
 
-type Place = { x: number; y: number; mode: string; texts: { [role: string]: string | undefined } };
+type Place = { x: number; y: number; mode: string; texts: { [role: string]: string | undefined }; locked: boolean; instance?: string };
 
 export function resolve(document: Contents, page: Page): Node[] {
   const pick = <T>(value: Value<T>, table: { [id: string]: Modes<T> | undefined } | null, mode: string): T => {
@@ -29,15 +29,17 @@ export function resolve(document: Contents, page: Page): Node[] {
     const element = document.elements![id]!;
     if (element.hidden) return [];
     const { frame, rectangle, text, image, instance } = element;
-    const box = { x: place.x, y: place.y, width: element.width, height: element.height };
+    const locked = place.locked || (!place.instance && element.locked);
+    const box = { id: place.instance ?? id, locked, x: place.x, y: place.y, width: element.width, height: element.height };
     if (frame) {
       const mode = frame.mode || place.mode;
       const fill = frame.fill ? pick(frame.fill, document.colors, mode) : undefined;
-      return [{ ...box, type: "frame", fill, children: nodes(element.children, { ...place, mode }) }];
+      return [{ ...box, type: "frame", fill, children: nodes(element.children, { ...place, mode, locked }) }];
     }
     if (rectangle) {
       const fill = rectangle.fill ? pick(rectangle.fill, document.colors, place.mode) : undefined;
-      return [{ ...box, type: "rectangle", fill, radius: pick(rectangle.cornerRadius, document.numbers, place.mode) }];
+      const radius = pick(rectangle.cornerRadius, document.numbers, place.mode);
+      return [{ ...box, type: "rectangle", fill, radius }, ...nodes(element.children, { ...place, locked })];
     }
     if (text) {
       return [
@@ -56,12 +58,12 @@ export function resolve(document: Contents, page: Page): Node[] {
       const variant = document.components![instance.component]!.find((variant) =>
         choice.every((option, axis) => option === variant.choice![axis]),
       )!;
-      return at(variant.root, { ...place, texts: instance.texts ?? {} });
+      return at(variant.root, { ...place, texts: instance.texts ?? {}, locked, instance: id });
     }
-    return nodes(element.children, place);
+    return nodes(element.children, { ...place, locked });
   };
 
-  return nodes(page.children, { x: 0, y: 0, mode: page.mode || document.mode, texts: {} });
+  return nodes(page.children, { x: 0, y: 0, mode: page.mode || document.mode, texts: {}, locked: false });
 }
 
 export function around(rects: Rect[]): Rect | undefined {
@@ -71,7 +73,7 @@ export function around(rects: Rect[]): Rect | undefined {
   return {
     x,
     y,
-    width: Math.max(...rects.map((rect) => rect.x + rect.width)) - x,
-    height: Math.max(...rects.map((rect) => rect.y + rect.height)) - y,
+    width: Math.max(...rects.map((rect) => rect.x - x + rect.width)),
+    height: Math.max(...rects.map((rect) => rect.y - y + rect.height)),
   };
 }

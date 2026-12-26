@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type DraftState, editing as start } from "./editing.ts";
+import { type DraftState, editing as start, whenUnchanged } from "./editing.ts";
 
 const editing = (report: (state: DraftState) => void = () => {}) => start(async (state) => report(state));
 
@@ -50,6 +50,20 @@ test("まだ表示していない変更があれば失敗を返し、表示し�
   await edit(change("新しい内容への変更"));
 
   assert.deepEqual(accepted, ["新しい内容への変更"]);
+});
+
+test("何も変わらなかった変更だけを知らせ、その後の変更は続けられる", async () => {
+  const { accepted, change } = file(5);
+  const { shown, edit } = editing();
+  shown(5);
+  const unchanged: string[] = [];
+
+  await edit(whenUnchanged(change("複製した"), () => unchanged.push("複製した")));
+  await edit(whenUnchanged(async (revision) => revision, () => unchanged.push("対象がなかった")));
+  await edit(change("次"));
+
+  assert.deepEqual(unchanged, ["対象がなかった"]);
+  assert.deepEqual(accepted, ["複製した", "次"]);
 });
 
 const settled = () => new Promise((done) => setTimeout(done, 5));
@@ -198,4 +212,17 @@ test("確定した値は、その変更より後の文書が表示されるま�
   hold(() => undefined, drop);
   confirm();
   assert.equal(dropped, 4);
+});
+
+test("要素への操作は、確定前の値を先に確定してから送る。値を断られても送る", async () => {
+  const { accepted, change } = file(5);
+  const { shown, draft, edit, confirmThenEdit } = editing();
+  shown(5);
+
+  draft(1000).hold(() => edit(change("色")), () => {});
+  await confirmThenEdit(change("複製"));
+  draft().hold(() => edit(async () => Promise.reject(new Error("断る"))), () => {});
+  await confirmThenEdit(change("削除"));
+
+  assert.deepEqual(accepted, ["色", "複製", "削除"]);
 });
