@@ -103,15 +103,26 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document:
   const overlappedFrames = new Set(overlapped.filter(isFrame).map(({ node }) => node.id));
   const wasUnder = (holder: Piece) => overlapped.includes(holder) && [...holder.within, holder.node.id].some((id) => overlappedFrames.has(id));
 
-  const dropped = grabbed.map(({ node }) => shifted(node, dx, dy));
+  const framed = new Set(pieces.filter((piece) => isFrame(piece) && isCarried(piece)).map(({ node }) => node.id));
+  const dropped = pieces.filter((piece) => isCarried(piece) && !piece.within.some((id) => framed.has(id))).map(({ node }) => shifted(node, dx, dy));
   const hides = (piece: Piece) => paints(piece) && !isCarried(piece) && dropped.some((node) => showsIn(piece.seen, node));
   const outside = (shape: Piece) => pieces.slice(pieces.indexOf(shape) + 1).filter(({ within }) => !within.includes(shape.node.id));
   const boxes = outlinesOf(document, pieces, ids, false);
-  const keepsLook = (shape: Piece) => boxes.every((box) => sizeOf(box) < sizeOf(shape.node)) && ![...outside(shape), ...shape.lockedAbove()].some(hides);
+  const fits = (shape: Piece) => boxes.every((box) => sizeOf(box) < sizeOf(shape.node));
+  const isHiddenIn = (shape: Piece) => [...outside(shape), ...shape.lockedAbove()].some(hides);
+  const endsBehind = (shape: Piece, entered: string[]) =>
+    grabbed.some((piece) => {
+      const into = destinationsOf(press, grabbed, entered, pieces)(piece.node.id);
+      const layer = into === undefined ? piece : pieces.find(({ node }) => node.id === into);
+      return !!layer && !shape.within.includes(into!) && pieces.indexOf(layer) < pieces.indexOf(shape);
+    });
+  const hasScreen = pieces.some(({ node, within }) => carried.has(node.id) && within.length === 0 && !!document.elements![node.id]!.frame);
+  const takes = (shape: Piece, entered: string[]) => !hasScreen && fits(shape) && (!isHiddenIn(shape) || endsBehind(shape, entered));
 
-  return inFrontAt(to)
-    .filter((holder) => !wasUnder(holder) && (isFrame(holder) ? !isCovered(holder, to, carried) : keepsLook(holder)))
-    .map(({ node }) => node.id);
+  return inFrontAt(to).reduce<string[]>((entered, holder) => {
+    const enters = !wasUnder(holder) && (isFrame(holder) ? !isCovered(holder, to, carried) : takes(holder, entered));
+    return enters ? [...entered, holder.node.id] : entered;
+  }, []);
 }
 
 function destinationsOf(press: Press, grabbed: Piece[], entered: string[], pieces: Piece[]) {
