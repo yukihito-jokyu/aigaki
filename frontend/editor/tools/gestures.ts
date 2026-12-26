@@ -103,6 +103,13 @@ function shifted(node: Node, dx: number, dy: number): Node {
   return node.type === "polygon" ? { ...by(node), corners: node.corners.map(by) } : by(node);
 }
 
+function isNear(parts: Piece[]): (piece: Piece) => boolean {
+  const nodes = parts.map(({ node }) => node);
+  const [left, right] = [Math.min(...nodes.map(({ x }) => x)), Math.max(...nodes.map(({ x, width }) => x + width))];
+  const [top, bottom] = [Math.min(...nodes.map(({ y }) => y)), Math.max(...nodes.map(({ y, height }) => y + height))];
+  return ({ seen }) => seen.x <= right && seen.x + seen.width >= left && seen.y <= bottom && seen.y + seen.height >= top;
+}
+
 function grabbedIn(pieces: Piece[], ids: string[], id: string): Piece[] {
   const pressed = pieces.find(({ node }) => node.id === id);
   const grabbed = pressed && [...pressed.within, pressed.node.id].find((id) => ids.includes(id));
@@ -147,7 +154,10 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document:
     if (hasScreen || !fits(shape)) return [];
     const above = paintedAbove(pieces, shape).filter((piece) => !isCarried(piece));
     const joins = (id: string) => destination(id, [...entered.get(id)!, shape.node.id]) === shape.node.id;
-    const isHidden = (id: string) => dropped.get(id)!.some(({ node }) => above.some((piece) => meets(piece, node)));
+    const isHidden = (id: string) => {
+      const near = above.filter(isNear(dropped.get(id)!));
+      return dropped.get(id)!.some(({ node }) => near.some((piece) => meets(piece, node)));
+    };
     return roots.filter((id) => {
       const into = destination(id, entered.get(id)!) ?? id;
       if (endsBehind(shape, into) || (joins(id) && !isHidden(id))) return true;
