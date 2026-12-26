@@ -9,8 +9,8 @@ import { resolve, textsIn } from "../../render/scene.ts";
 import { undoTarget } from "../../sync/commands.ts";
 import { editing } from "../../sync/editing.ts";
 import { pressAt, release } from "./gestures.ts";
-import { element, everyKind, file } from "./sample.ts";
-import { piecesAt, piecesOf } from "./selection.ts";
+import { element, everyKind, file, rectangle } from "./sample.ts";
+import { piecesOf } from "./selection.ts";
 import {
   type Changes,
   finishing,
@@ -34,8 +34,7 @@ const reading = (read: Parameters<typeof createEngine>[2]) => createEngine(CK, n
 const engine = reading(async () => undefined);
 
 const pageOf = (document: Contents) => document.pages![0]!;
-const under = (document: Contents, x: number, y: number) => piecesAt(piecesOf(document, pageOf(document)), { x, y });
-const place = (document: Contents, x: number, y: number) => writeAt(document, pageOf(document), under(document, x, y), { x, y });
+const place = (document: Contents, x: number, y: number) => writeAt(document, pageOf(document), piecesOf(document, pageOf(document)), { x, y });
 const nodeOf = (document: Contents, id: string) => textsIn(resolve(document, pageOf(document))).find((node) => node.id === id)!;
 const open = (document: Contents, id: string) => rewrite(document, pageOf(document), nodeOf(document, id))!;
 const at = (document: Contents, id: string) => {
@@ -116,6 +115,20 @@ test("新しい文字は、押した場所のフレームの中に置き、中�
   document.elements!.photo!.name = "文字1";
   assert.equal(place(document, 280, 280).element.name, "文字2");
   assert.equal(place(document, 350, 50).element.name, "文字1", "別の親");
+});
+
+test("新しい文字は、いちばん手前のフレームに置く。長方形には置かず、ロック中の要素の裏に隠れるフレームにも置かない", () => {
+  const document = file(
+    {
+      back: element(0, 0, 100, 100, { frame: { mode: "" }, children: ["lockedInside"] }),
+      lockedInside: element(0, 0, 100, 100, { ...rectangle(), locked: true }),
+      front: element(50, 0, 100, 100, { frame: { mode: "" } }),
+      lockedAbove: element(0, 60, 40, 40, { ...rectangle(), locked: true }),
+      shape: element(0, 0, 40, 20, rectangle()),
+    },
+    ["back", "front", "lockedAbove", "shape"],
+  );
+  assert.deepEqual([place(document, 20, 40).parent, place(document, 80, 40).parent, place(document, 20, 10).parent, place(document, 20, 80).parent], ["back", "front", "back", undefined]);
 });
 
 test("書いている途中の文字は、置く場所に、打った文字の大きさで見せる", () => {

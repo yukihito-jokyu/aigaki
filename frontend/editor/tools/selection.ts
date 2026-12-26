@@ -88,8 +88,13 @@ export const piecesAt = (pieces: Piece[], at: Point): Piece[] => pieces.filter((
 
 export const holdersAt = (pieces: Piece[], at: Point): Piece[] => piecesAt(pieces, at).filter(({ holds }) => holds);
 
-export const isCovered = ({ lockedAbove }: Piece, at: Point, carried: Set<string>): boolean =>
+export const isCovered = ({ lockedAbove }: Piece, at: Point, carried = new Set<string>()): boolean =>
   piecesAt(lockedAbove(), at).some(({ within }) => !within.some((id) => carried.has(id)));
+
+export const holderAt = (pieces: Piece[], at: Point): Node | undefined =>
+  holdersAt(pieces, at)
+    .filter((holder) => holder.node.type === "frame" && !isCovered(holder, at))
+    .at(-1)?.node;
 
 export const elementAt = (pieces: Piece[], at: Point): string | undefined => piecesAt(pieces, at).at(-1)?.node.id;
 

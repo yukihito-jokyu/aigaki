@@ -144,7 +144,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
       const { ids, dx, dy } = released.move;
       settle(released.rects, () => onMove(ids, dx, dy, newParents(released.rects)));
     } else if ("resize" in released) settle(dragged(press), () => onChange(released.resize));
-    else if ("write" in released) write(writeAt(written, page!, piecesAt(pieces, released.write), released.write));
+    else if ("write" in released) write(writeAt(written, page!, pieces, released.write));
     else if (released.place) place(released.place);
   };
 

@@ -4,7 +4,7 @@ import { type Node, type Rect, textsOf } from "../../render/scene.ts";
 import type { Editing } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
 import { nextName } from "./frames.ts";
-import type { Piece, Point } from "./selection.ts";
+import { holderAt, type Piece, type Point } from "./selection.ts";
 
 export type Changes = { [id: string]: ElementChange };
 
@@ -74,8 +74,8 @@ export function applied(element: Element, { text, autoWidth, ...rect }: Partial<
   return { ...element, ...rect, ...(before && { text: { ...before, text: text ?? before.text, autoWidth: autoWidth ?? before.autoWidth } }) };
 }
 
-export function writeAt(document: Contents, page: Page, under: Piece[], at: Point): Writing {
-  const frame = under.filter(({ node }) => document.elements![node.id]?.frame).at(-1)?.node;
+export function writeAt(document: Contents, page: Page, pieces: Piece[], at: Point): Writing {
+  const frame = holderAt(pieces, at);
   const origin = frame ? { x: frame.x, y: frame.y } : { x: 0, y: 0 };
   const holder: Pick<Page, "children"> = frame ? document.elements![frame.id]! : page;
   const element = {
