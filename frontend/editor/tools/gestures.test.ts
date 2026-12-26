@@ -579,6 +579,7 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
     ["長方形の外へ一緒に動かす、水平の直線に重なる要素", card({ aside: element(475, 0, 40, 0, { line: { stroke, opacity: 100, rising: false } }), over: element(460, -5, 25, 15, rectangle()) }), ["chip", "aside", "over"], [310, 10], [40, 60], { chip: "card" }],
     ["長方形の外へ一緒に動かす、塗りのない要素に重なる要素", card({ aside: element(480, -10, 20, 20, { rectangle: { cornerRadius: { direct: 0 } } }), over: element(460, -5, 25, 15, rectangle()) }), ["chip", "aside", "over"], [310, 10], [40, 60], { chip: "card", over: "card" }],
     ["一緒に動かす要素だけが、手前の要素に隠れる", card({ button: element(20, 60, 120, 30, rectangle()), label: element(60, 65, 40, 20, rectangle()), resting: element(150, 20, 30, 30, rectangle()) }), ["label", "resting"], [160, 30], [164, 30], { resting: "card" }],
+    ["長方形より後ろの要素のうち、右の端だけが長方形に掛かる四角と、掛からない字", card({ label: element(305, 10, 20, 20, rectangle()), ...beforeFront }), ["chip", "label"], [355, 20], [-95, 300], { chip: "front" }],
     ["初めから長方形の中にある要素に重なる要素", card({ label: element(30, 25, 20, 10, rectangle()) }), ["title", "label"], [35, 30], [95, 60], { label: "card" }],
     ["中の長方形から外側の長方形へ出る要素に重なる要素", leaving, ["badge", "label"], [50, 45], [80, 65], { badge: "card", label: "card" }],
     ["長方形の中から、長方形を含むフレームへ出る要素に重なる要素", card({ label: element(380, 95, 150, 25, rectangle()) }), ["tag", "label"], [385, 100], [475, 195], { tag: "screen", label: "screen" }],
