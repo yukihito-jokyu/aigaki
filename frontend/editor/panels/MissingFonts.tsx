@@ -46,7 +46,7 @@ export function ReplaceFonts({ missing, answer: { step, fonts, failed }, onLeave
         {missing.map((one) => {
           const { font, places, locked } = one;
           const now = fonts[font] ?? font;
-          const family = faceOf(faces, now)?.family ?? now;
+          const family = font in fonts ? (faceOf(faces, now)?.family ?? now) : "";
           return (
             <fieldset key={font} disabled={saving}>
               <legend>
@@ -58,7 +58,7 @@ export function ReplaceFonts({ missing, answer: { step, fonts, failed }, onLeave
                     label="書体"
                     value={family}
                     loading={found ? undefined : "ほかの書体を読み込んでいます…"}
-                    options={[font, ...familiesOf(faces)].map((family) => ({ value: family, name: family }))}
+                    options={[{ value: "", name: font }, ...familiesOf(faces).map((family) => ({ value: family, name: family }))]}
                     onChoose={(family) => onChoose(font, inFamily(faces, family, { font, now }))}
                   />
                   <Choice label="太さ" value={now} options={styleOptions(stylesOf(faces, family))} onChoose={(name) => onChoose(font, name)} />

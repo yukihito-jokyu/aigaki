@@ -86,7 +86,7 @@ test("選び直しで書体を替えると、いまの傾きと太さに一番�
   const to = (family: string, now: string) => inFamily(faces, family, { font: "Gone", now });
   assert.deepEqual([to("Helvetica", "HiraginoSans-W6"), to("Helvetica", "Arial-BoldItalicMT")], ["Helvetica-Bold", "Helvetica-BoldOblique"]);
   assert.equal(to("ヒラギノ角ゴシック", "Gone"), "HiraginoSans-W3", "まだ選んでいなければ、太さが分からない");
-  assert.equal(to("Gone", "HiraginoSans-W6"), "Gone");
+  assert.equal(to("", "HiraginoSans-W6"), "Gone");
 });
 
 test("左のボタンと Escape は、知らせを閉じ、選び直しでは知らせに戻り、変えている間は何もしない", async () => {
