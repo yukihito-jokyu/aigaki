@@ -227,6 +227,11 @@ test("寄せる先でほかの要素を隠すか、ほかの要素に隠れる�
   const web = element(340, 0, 700, 400, { frame: { mode: "" }, children: items });
   const menu = file({ phone: phone(), web, ...Object.fromEntries(items.map((id, index) => [id, element(20 + index * 110, 40, 80, 40, rectangle())])) }, ["phone", "web"]);
   assert.deepEqual(landed(menu, items, "phone").map(([, x]) => x), [220, 204, 188, 172, 156, 140], "まとめると入りきらない要素");
+
+  const cards = file({ card: element(0, 268, 340, 172, rectangle()), next: element(0, 460, 340, 900, rectangle()), above: element(20, 124, 40, 30, rectangle()), below: element(20, 551, 40, 30, rectangle()) }, ["card", "next", "above", "below"]);
+  assert.deepEqual(landed(cards, ["above", "below"], "card"), [["above", 20, 268], ["below", 20, 410]], "まとめて長方形へ寄せると、手前の長方形に隠れる");
+  const pair = file({ phone: phone(["dot"]), dot: element(50, 110, 10, 10, rectangle()), left: element(700, 100, 60, 60, rectangle()), right: element(940, 100, 60, 60, rectangle()) }, ["phone", "left", "right"]);
+  assert.deepEqual(landed(pair, ["left", "right"], "phone"), [["left", 240, 100], ["right", 224, 100]], "まとめるとフレームに収まるが、中の要素を隠す");
 });
 
 test("グループと置いた部品は、描かれている所で、見えるかどうかを決める", () => {

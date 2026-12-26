@@ -171,7 +171,8 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
     const enters = (by: Point) => shows(by) && isSeen(own.flat(), room, by);
     const hides = (by: Point) => moved(by).some((node) => behind.some((other) => encloses(node, other)) || front.some((other) => encloses(other, node)));
     const spots = [fits ? box : around(own.flat())!, own[0]![0]!].flatMap((box) => spotsIn(room, clip, box));
-    const by = enters(still) ? still : (spots.find((by) => enters(by) && !hides(by)) ?? [still, ...spots].find(shows));
+    const rest = ids.length === 1 ? [still, ...spots] : [];
+    const by = enters(still) ? still : (spots.find((by) => enters(by) && !hides(by)) ?? rest.find(shows));
     if (by) behind.push(...moved(by));
     return by;
   };
