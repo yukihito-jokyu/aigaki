@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { type Arrangement, arranged, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
-import { draggedRects, dragTo, framesLeft, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
+import { draggedRects, dragTo, holdersLeft, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
 import { element, file, rectangle } from "./sample.ts";
 import { boxesOf, elementAt, piecesOf } from "./selection.ts";
 
@@ -12,7 +12,7 @@ const shape = (x: number, y: number, width: number, height: number, more = {}) =
 const frame = (x: number, y: number, width: number, height: number, children: string[], more = {}) =>
   element(x, y, width, height, { frame: { mode: "" }, children, ...more });
 
-const travel = (press: Press, document: Contents, ids: string[], zoom = 1) => snapped(press, stopsOf(pieces(document), ids, framesLeft(press, pieces(document))), zoom);
+const travel = (press: Press, document: Contents, ids: string[], zoom = 1) => snapped(press, stopsOf(pieces(document), ids, holdersLeft(press, pieces(document))), zoom);
 
 function carry(document: Contents, ids: string[], dx: number, dy: number, zoom = 1, grabbed = 0.5) {
   const { x, y, width, height } = boxOf(document, ids[0]!);
@@ -205,6 +205,15 @@ test("動かしている途中に文書が変わったら、変わった後の�
   const gone = file({ target: shape(200, 300, 11, 11) }, ["target"]);
   assert.doesNotThrow(() => travel(held, gone, ["mover"]));
   assert.deepEqual(travel(held, gone, ["mover"]), { dx: 53, dy: 100, guides: [] });
+});
+
+test("ガイドに合って元の位置に戻ったら、選んだままにして、何も変えない", () => {
+  const document = file({ card: shape(0, 0, 300, 300), beside: shape(60, 400, 40, 40), mover: shape(60, 60, 40, 40) }, ["card", "beside", "mover"]);
+  const at = (x: number, y: number) => dragTo(dragTo(pressAt("select", { x: 80, y: 80 }, pieces(document), [], false), { x: 200, y: 200 }, 1), { x, y }, 1);
+  assert.deepEqual(release(at(83, 80), 1, document, pieces(document)), { select: ["mover"] });
+  const held = travel(at(83, 80), document, ["mover"]);
+  assert.deepEqual([held.dx, held.dy, draggedRects(at(83, 80), document, pieces(document), held)], [0, 0, {}], "離す前の表示");
+  assert.ok("move" in release(at(90, 80), 1, document, pieces(document)));
 });
 
 const scattered = () =>

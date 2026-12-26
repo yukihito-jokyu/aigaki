@@ -60,16 +60,19 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       confirm().catch(() => {});
       return edit(send);
     },
-    async step(send: (revision: number) => Promise<number>) {
-      await confirm();
-      await edit(send);
+    step(send: (revision: number) => Promise<number>) {
+      const confirmed = confirm();
+      confirmed.catch(() => {});
+      return edit(async (revision) => {
+        await confirmed;
+        return send(revision);
+      });
     },
     async save(write: () => Promise<void>) {
       await confirm().catch(() => {});
       await write();
     },
-    draft(wait?: number) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
+    draft() {
       let held: { save: () => Promise<void> | undefined; drop: () => void } | undefined;
       const confirm = () => {
         if (!held) return;
@@ -100,10 +103,8 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       return {
         confirm,
         hold(save: () => Promise<void> | undefined, drop: () => void) {
-          clearTimeout(timer);
           held = { save, drop };
           waiting.add(confirm);
-          if (wait !== undefined) timer = setTimeout(confirm, wait);
           tell();
         },
       };

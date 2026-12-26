@@ -1,5 +1,5 @@
-import { failureReason, lastSaved, type Save } from "../sync/saves.ts";
-import { Modal } from "./Dialogs.tsx";
+import { failureReason, lastCopied, lastSaved, type Save } from "../sync/saves.ts";
+import { Modal, Times } from "./Dialogs.tsx";
 
 type SaveFailedProps = {
   failure: Save;
@@ -15,10 +15,12 @@ export function SaveFailed({ failure, lost, onRetry, onSaveAs, onReturn, onQuit 
     <Modal onCancel={onReturn}>
       <h2>「{failure.document.name}」を保存できませんでした</h2>
       <p>{failureReason(failure)}編集中の内容は残っています。</p>
-      <p className="last-saved">
-        <span>最後に保存できた内容</span>
-        {lastSaved(failure, new Date())}
-      </p>
+      <Times
+        rows={[
+          ["最後に保存できた内容", lastSaved(failure, new Date())],
+          ["復旧用のコピー", lastCopied(failure, new Date())],
+        ]}
+      />
       <div className="actions">
         <button type="button" className="button quiet" onClick={onReturn}>
           編集に戻る

@@ -89,6 +89,7 @@ func TestMovingToAnotherParentKeepsThePosition(t *testing.T) {
 	}{
 		{"フレームからページへ", document.MoveElements{IDs: ids{"first"}, Parent: document.InPage("page"), Index: 1}, map[document.ElementID]ids{"page": {"back", "first", "screen", "front"}, "screen": {"outer", "last", "detail"}}},
 		{"別のフレームへ", document.MoveElements{IDs: ids{"last"}, Parent: document.InElement("detail")}, map[document.ElementID]ids{"screen": {"first", "outer", "detail"}, "detail": {"last"}}},
+		{"長方形の中へ", document.MoveElements{IDs: ids{"last"}, Parent: document.InElement("back")}, map[document.ElementID]ids{"screen": {"first", "outer", "detail"}, "back": {"last"}}},
 		{"入れ子のグループの中へ", document.MoveElements{IDs: ids{"front"}, Parent: document.InElement("inner"), Index: 1}, map[document.ElementID]ids{"page": {"back", "screen"}, "inner": {"deep", "front"}}},
 		{"入れ子のグループごと", document.MoveElements{IDs: ids{"outer"}, Parent: document.InPage("other")}, map[document.ElementID]ids{"screen": {"first", "last", "detail"}, "other": {"outer"}, "outer": {"inside", "inner"}}},
 		{"親が違う要素", document.MoveElements{IDs: ids{"back", "deep", "last"}, Parent: document.InElement("outer"), Index: 1}, map[document.ElementID]ids{"page": {"screen", "front"}, "outer": {"inside", "back", "deep", "last", "inner"}, "inner": nil}},

@@ -8,7 +8,8 @@ export type Axis = keyof typeof LENGTHS;
 type Stop = { by: number; at: number; center: boolean; box: Rect };
 export type Stops = { moving: Rect; x: Stop[]; y: Stop[] };
 export type Guide = Rect & { center: boolean };
-export type Snapped = { dx: number; dy: number; guides: Guide[] };
+export type Distance = { dx: number; dy: number };
+export type Snapped = Distance & { guides: Guide[] };
 
 export type Arrangement = { axis: Axis; to: "start" | "center" | "end" | "even" };
 
@@ -30,10 +31,12 @@ const linesOf = (box: Rect, axis: Axis) => {
 export function stopsOf(pieces: Piece[], ids: string[], left: string[] = []): Stops | undefined {
   const boxes = boxesOf(pieces);
   const moved = new Set(outermost(pieces, ids));
-  const parents = new Set(pieces.filter(({ node }) => moved.has(node.id)).map(({ within }) => within.filter((frame) => !left.includes(frame)).at(-1)));
+  const holders = new Set(pieces.filter(({ holds }) => holds).map(({ node }) => node.id));
+  const holderOf = (within: string[], left: string[] = []) => within.filter((id) => holders.has(id) && !left.includes(id)).at(-1);
+  const parents = new Set(pieces.filter(({ node }) => moved.has(node.id)).map(({ within }) => holderOf(within, left)));
   const beside = pieces.filter(
     ({ node, seen, within }) =>
-      !moved.has(node.id) && seen.width > 0 && seen.height > 0 && (parents.has(node.id) || parents.has(within.at(-1))),
+      !moved.has(node.id) && seen.width > 0 && seen.height > 0 && (parents.has(node.id) || parents.has(holderOf(within))),
   );
   const others = [...new Set(beside.map(({ node }) => node.id))].map((id) => boxes.get(id)!);
   const moving = around([...moved].map((id) => boxes.get(id)!));

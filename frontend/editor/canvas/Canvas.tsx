@@ -10,7 +10,7 @@ import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
-import { areaOf, type Corner, draggedRects, dragTo, framesLeft, handleAt, layered, newParents, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { areaOf, type Corner, draggedRects, dragTo, handleAt, holdersLeft, layered, newParents, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { outlinesOf, piecesOf } from "../tools/selection.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
@@ -71,7 +71,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
   const page = settled.pages?.[0];
   const pieces = useMemo(() => piecesOf(settled, page), [settled, page]);
   const carried = press?.kind === "move" ? press.ids : undefined;
-  const left = carried ? framesLeft(press!, pieces) : [];
+  const left = carried ? holdersLeft(press!, pieces) : [];
   const stops = useMemo(() => carried && stopsOf(pieces, carried, left), [pieces, carried, left.join()]);
   const travel = useMemo(() => (press && view ? snapped(press, stops, view.zoom) : undefined), [press, stops, view]);
   const document = useMemo(() => (press ? withRects(settled, draggedRects(press, settled, pieces, travel)) : settled), [press, settled, pieces, travel]);
@@ -127,8 +127,9 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
 
   useEffect(() =>
     onCommand((command) => {
-      const direction = zoomToRun(command, covered);
-      if (direction) stage?.zoomStep(direction, cursor());
+      const zoom = zoomToRun(command, covered);
+      if (zoom === "actualSize") stage?.actualSize();
+      else if (zoom) stage?.zoomStep(zoom, cursor());
     }),
   );
 
