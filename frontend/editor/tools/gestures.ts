@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { boxOf, drawnIn, elementAt, enclosed, holdersAt, insideOf, isAt, isCovered, isScreen, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, shifted, showsIn, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
+import { boxOf, drawnIn, elementAt, enclosed, holdersAt, isAt, isCovered, isScreen, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, shifted, showsIn, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -85,28 +85,36 @@ type Size = Pick<Rect, "width" | "height">;
 const leastOf = ({ type, width, height }: Piece["node"]): Size =>
   type === "group" ? { width: Math.min(1, width), height: Math.min(1, height) } : { width: 0, height: 0 };
 
-const LENGTHS = ["x", "y", "width", "height"] as const;
+const AXES = [["x", "width"], ["y", "height"]] as const;
 
 export function reshaped(document: Contents, pieces: Piece[], changes: Rects): Rects {
-  const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
   const rects: Rects = {};
   const add = (id: string, rect: Rects[string]) => {
     rects[id] = { ...rects[id], ...rect };
   };
-  for (const [id, change] of Object.entries(changes)) {
-    const node = nodes.get(id);
-    if (node?.type !== "group" || !LENGTHS.some((item) => item in change)) {
+  const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
+  for (const [id, node] of nodes) {
+    const change = changes[id];
+    if (!change) continue;
+    if (node.type !== "group") {
       add(id, change);
       continue;
     }
-    const { x, y } = { ...boxOf(document.elements![id]!, node), ...change };
-    const ratio = (side: keyof Size) => (change[side] === undefined ? 1 : Math.max(leastOf(node)[side], change[side]) / node[side]);
-    const [across, down] = [ratio("width"), ratio("height")];
-    add(id, { x: tidy(x - (node.x - node.origin.x) * across), y: tidy(y - (node.y - node.origin.y) * down) });
-    if (across === 1 && down === 1) continue;
-    for (const child of insideOf(document, id)) {
-      const { x, y, width, height } = document.elements![child]!;
-      add(child, { x: tidy(x * across), y: tidy(y * down), width: tidy(width * across), height: tidy(height * down) });
+    const { x: _x, y: _y, width: _width, height: _height, ...rest } = change;
+    add(id, rest);
+    for (const [start, side] of AXES) {
+      const offset = node[start] - node.origin[start];
+      if (change[start] !== undefined) add(id, { [start]: tidy(change[start] - offset) });
+      const ratio = change[side] === undefined || node[side] === 0 ? 1 : Math.max(leastOf(node)[side], change[side]) / node[side];
+      if (ratio === 1) continue;
+      const scale = (parent: string, fixed: number) => {
+        for (const child of document.elements![parent]!.children ?? []) {
+          const element = document.elements![child]!;
+          add(child, { [start]: tidy(fixed + (element[start] - fixed) * ratio), [side]: tidy(element[side] * ratio) });
+          scale(child, 0);
+        }
+      };
+      scale(id, offset);
     }
   }
   return rects;

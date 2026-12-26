@@ -207,7 +207,7 @@ test("グループをドラッグすると、中の要素が、どの種類で�
   const members = Object.keys(document.elements!).filter((id) => id !== "root" && id !== "caption" && id !== "unseen");
   const released = drag(document, [110, 110], [[131, 98]]);
   assert.ok("move" in released);
-  assert.deepEqual(released, { move: { ids: ["pack"], dx: 21, dy: -12 }, rects: { pack: { x: 121, y: 88 } } });
+  assert.deepEqual(released, { move: { ids: ["pack"], dx: 21, dy: -12 }, rects: { pack: { x: 121, y: 98 } } });
   for (const id of members) {
     const [was, now] = [boxOf(document, id), boxOf(withRects(document, released.rects), id)];
     assert.deepEqual([now.x - was.x, now.y - was.y, now.width - was.width, now.height - was.height], [21, -12, 0, 0], id);
@@ -217,17 +217,17 @@ test("グループをドラッグすると、中の要素が、どの種類で�
 const everyMember = () =>
   file(
     {
-      pack: element(100, 100, 7, 7, { group: {}, children: ["shape", "card", "label", "photo", "frame", "inner", "unseen"] }),
-      shape: element(-20, 0, 60, 30, rectangle(4)),
-      card: element(60, 0, 80, 60, { ...rectangle(), children: ["spilling"] }),
+      pack: element(100, 110, 7, 7, { group: {}, children: ["shape", "card", "label", "photo", "frame", "inner", "unseen"] }),
+      shape: element(-20, -10, 60, 40, rectangle(4)),
+      card: element(60, -10, 80, 60, { ...rectangle(), children: ["spilling"] }),
       spilling: element(70, 10, 30, 20, rectangle()),
-      label: element(-20, 50, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "" } }),
-      photo: element(0, 80, 40, 40, { image: {} }),
-      frame: element(60, 80, 60, 60, { frame: { mode: "" }, children: ["clipped"] }),
+      label: element(-20, 40, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "" } }),
+      photo: element(0, 70, 40, 40, { image: {} }),
+      frame: element(60, 70, 60, 60, { frame: { mode: "" }, children: ["clipped"] }),
       clipped: element(20, 20, 90, 90, rectangle()),
-      inner: element(130, 90, 0, 0, { group: {}, children: ["dot"] }),
+      inner: element(130, 80, 0, 0, { group: {}, children: ["dot"] }),
       dot: element(5, 10, 25, 20, rectangle()),
-      unseen: element(30, 40, 50, 60, { ...rectangle(), hidden: true }),
+      unseen: element(30, 30, 50, 60, { ...rectangle(), hidden: true }),
     },
     ["pack"],
   );
@@ -238,7 +238,8 @@ test("グループの角を引くと、中の要素の位置と大きさが、�
   assert.deepEqual(boxOf(document, "pack"), size);
   document.elements!.unseen!.hidden = false;
   const ids = Object.keys(document.elements!);
-  const before = new Map(ids.map((id) => [id, boxOf(document, id)]));
+  const nodesOf = (document: Contents) => new Map(pieces(document).map(({ node }) => [node.id, node]));
+  const before = nodesOf(document);
   document.elements!.unseen!.hidden = true;
 
   const corners: [Corner, [number, number], [number, number], { x: number; y: number; width: number; height: number }][] = [
@@ -255,10 +256,10 @@ test("グループの角を引くと、中の要素の位置と大きさが、�
     after.elements!.unseen!.hidden = false;
     const [across, down] = [want.width / size.width, want.height / size.height];
     for (const id of ids) {
-      const [was, now] = [before.get(id)!, boxOf(after, id)];
+      const [was, now] = [before.get(id)!, nodesOf(after).get(id)!];
       const expected = [want.x + (was.x - size.x) * across, want.y + (was.y - size.y) * down, was.width * across, was.height * down];
       const off = [now.x, now.y, now.width, now.height].map((value, index) => Math.abs(value - expected[index]!));
-      assert.ok(Math.max(...off) < 1e-3, `${corner} ${id}: ${JSON.stringify(now)}, want ${expected}`);
+      assert.ok(Math.max(...off) < 1e-5, `${corner} ${id}: ${JSON.stringify(now)}, want ${expected}`);
     }
     const kept = ({ x, y, width, height, ...rest }: Element) => rest;
     for (const id of ids) assert.deepEqual(kept(after.elements![id]!), { ...kept(document.elements![id]!), hidden: false }, `${corner} ${id}: 文字の大きさと角の丸みは変えない`);
@@ -275,6 +276,13 @@ test("グループの大きさは 1 で止まり、裏返らない。もう一�
   assert.ok("resize" in back);
   assert.deepEqual([boxOf(withRects(small, back.resize), "left"), boxOf(withRects(small, back.resize), "right")], [boxOf(grouped(), "left"), boxOf(grouped(), "right")]);
 
+  const thin = grouped();
+  thin.elements!.left!.width = 0.5;
+  thin.elements!.right = element(0, 60, 0.5, 40, rectangle());
+  const thinner = drag(thin, [500.5, 100], [[400, 50]], start);
+  assert.ok("resize" in thinner);
+  assert.deepEqual(boxOf(withRects(thin, thinner.resize), "pair"), { x: 500, y: 0, width: 0.5, height: 50 }, "もとから 1 より小さい");
+
   const west = drag(grouped(), [500, 0], [[900, 900]], start);
   assert.ok("resize" in west);
   assert.deepEqual(boxOf(withRects(grouped(), west.resize), "pair"), { x: 599, y: 39, width: 1, height: 1 });
@@ -289,10 +297,31 @@ test("右の欄の値は、グループでは、枠の位置と大きさとし�
   assert.deepEqual(boxOf(change({ pack: { width: 360 } }), "pack"), { ...size, width: 360 });
   assert.deepEqual(boxOf(change({ pack: { height: 0 } }), "pack"), { ...size, height: 1 });
   const both = change({ pack: { width: 90 }, shape: { width: 200 } });
-  assert.deepEqual([both.elements!.shape!.x, both.elements!.shape!.width], [-10, 200], "グループと、中の要素を一緒に変える");
-  assert.deepEqual(reshaped(document, pieces(document), { pack: { x: 30, y: 40 } }), { pack: { x: 50, y: 40 } }, "中にロック中の要素があっても断られない");
+  assert.deepEqual([both.elements!.shape!.x, both.elements!.shape!.width], [-20, 200], "グループと、中の要素を一緒に変える");
+  assert.deepEqual(change({ shape: { width: 200 }, pack: { width: 90 } }), both, "選んだ順が逆");
+  assert.deepEqual(reshaped(document, pieces(document), { pack: { x: 30, y: 40 } }), { pack: { x: 50, y: 50 } }, "中にロック中の要素があっても断られない");
   const name = { pack: { name: "新しい名前" } };
   assert.deepEqual(reshaped(document, pieces(document), name), name);
+});
+
+test("右の欄の値を、画面に届く前に続けて入れても、どちらも残る", () => {
+  const document = everyMember();
+  const values = { x: 30, y: -5, width: 90, height: 280 };
+  const items = ["x", "y", "width", "height"] as const;
+  const send = (item: (typeof items)[number]) => reshaped(document, pieces(document), { pack: { [item]: values[item] } });
+  for (const first of items) {
+    for (const second of items.filter((item) => item !== first)) {
+      const got = boxOf(withRects(withRects(document, send(first)), send(second)), "pack");
+      assert.deepEqual(got, { ...boxOf(document, "pack"), [first]: values[first], [second]: values[second] }, `${first} の後に ${second}`);
+    }
+  }
+});
+
+test("グループの幅がなくなっていたら、つかんだまま動かしても、中の要素を変えない", () => {
+  const held = dragTo(press(grouped(), [600, 40], { selected: ["pair"], resizable: ["pair"] }), { x: 640, y: 80 }, 1);
+  const hidden = grouped();
+  for (const id of ["left", "right"]) hidden.elements![id]!.hidden = true;
+  assert.deepEqual(draggedRects(held, hidden, pieces(hidden)), { pair: {} });
 });
 
 test("選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える", () => {

@@ -212,7 +212,7 @@ export function menuTargets(document: Contents, pieces: Piece[], ids: string[]):
   return targets.length > 0 ? targets : ids;
 }
 
-export const insideOf = (document: Contents, id: string): string[] =>
+const insideOf = (document: Contents, id: string): string[] =>
   (document.elements![id]!.children ?? []).flatMap((child) => [child, ...insideOf(document, child)]);
 
 function resizable(document: Contents, id: string, { width, height }: Rect): boolean {
