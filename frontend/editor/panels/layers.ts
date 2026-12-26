@@ -160,24 +160,34 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
   const [behind, front] = [seenIn(others.slice(0, at)), seenIn(others.slice(at))];
   const still = { x: 0, y: 0 };
 
-  const place = (ids: string[]): Point | undefined => {
-    const own = ids.map((id) => drawn.get(id)!);
-    const all = ids.flatMap((id) => whole.get(id)!);
-    const box = around(all)!;
+  const place = (ids: string[], first = still): { by: Point; kept: string[] } => {
+    const own = ids.flatMap((id) => drawn.get(id)!);
+    const box = around(ids.flatMap((id) => whole.get(id)!))!;
     const fits = box.width <= room.width && box.height <= room.height;
-    const moved = (by: Point) => all.map((node) => shifted(node, by.x, by.y));
-    const isSeen = (nodes: Node[], range: Rect, by: Point) => nodes.some((node) => showsIn(range, shifted(node, by.x, by.y)));
-    const shows = (by: Point) => !clip || own.every((nodes) => isSeen(nodes, clip, by));
-    const enters = (by: Point) => shows(by) && isSeen(own.flat(), room, by);
-    const hides = (by: Point) => moved(by).some((node) => behind.some((other) => encloses(node, other)) || front.some((other) => encloses(other, node)));
-    const spots = [fits ? box : around(own.flat())!, own[0]![0]!].flatMap((box) => spotsIn(room, clip, box));
-    const rest = ids.length === 1 ? [still, ...spots] : [];
-    const by = enters(still) ? still : (spots.find((by) => enters(by) && !hides(by)) ?? rest.find(shows));
-    if (by) behind.push(...moved(by));
-    return by;
+    const moved = (nodes: Node[], by: Point) => nodes.map((node) => shifted(node, by.x, by.y));
+    const isSeen = (nodes: Node[], range: Rect, by: Point) => moved(nodes, by).some((node) => showsIn(range, node));
+    const enters = (by: Point) => isSeen(own, room, by);
+    const shows = (id: string, by: Point) => !clip || isSeen(drawn.get(id)!, clip, by);
+    const isCovered = (node: Node) => front.some((other) => encloses(other, node));
+    const hides = (id: string, by: Point) => moved(whole.get(id)!, by).some((node) => behind.some((other) => encloses(node, other)) || isCovered(node));
+    const settle = (by: Point, kept = ids) => {
+      behind.push(...kept.flatMap((id) => moved(whole.get(id)!, by)));
+      return { by, kept };
+    };
+    if (enters(still) && ids.every((id) => shows(id, still))) return settle(still);
+
+    const spots = [fits ? box : around(own)!, own[0]!].flatMap((box) => spotsIn(room, clip, box)).concat(clip ? spotsIn(clip, clip, box) : []);
+    const tries = [still, ...spots].filter(enters).map((by) => ({ by, kept: ids.filter((id) => shows(id, by) && !moved(drawn.get(id)!, by).every(isCovered)) }));
+    const most = Math.max(...tries.map(({ kept }) => kept.length));
+    const best = tries.filter(({ kept }) => kept.length === most);
+    const free = best.find(({ by, kept }) => kept.length > 0 && !kept.some((id) => hides(id, by)));
+    if (ids.length === 1) return settle(free?.by ?? [first, ...spots].find((by) => shows(ids[0]!, by)) ?? still);
+    const { by, kept } = free ?? best[0] ?? { by: still, kept: [] };
+    return settle(by, kept);
   };
-  const together = entering.length > 0 ? place(entering) : undefined;
-  return Object.fromEntries(entering.map((id) => [id, together ?? place([id]) ?? still]));
+  if (entering.length === 0) return {};
+  const { by, kept } = place(entering);
+  return Object.fromEntries(entering.map((id) => [id, kept.includes(id) ? by : place([id], by).by]));
 }
 
 export type Action = "rename" | "duplicate" | "group" | "ungroup" | "forward" | "backward" | "hide" | "lock" | "delete" | Fix;
