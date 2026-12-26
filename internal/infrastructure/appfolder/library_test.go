@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"syscall"
 	"testing"
@@ -105,6 +106,81 @@ func TestOpeningKeepsTheEditedFileUntilTheOtherOpens(t *testing.T) {
 	check(t, documents.CloseOthers(other))
 	edits("保存できた後", other)
 	holds(t, a.body(id), edited.Document.Contents())
+}
+
+func TestCurrentFileIsTheOneOnScreen(t *testing.T) {
+	const broken document.FileID = "BROKENAAAAAAAAAAAAAAAAAAAA"
+	a := startSaving(t, t.TempDir())
+	documents := a.screen()
+	for _, id := range []document.FileID{outsideID, quitOtherID, broken} {
+		must[document.FileID](t)(a.Import(outside(t, id), ""))
+	}
+	check(t, os.WriteFile(a.body(broken), []byte("ZIP ではない"), 0o600))
+	unsaved := func(ids ...document.FileID) {
+		a.writing.intercept(func(version session.Snapshot) error {
+			if slices.Contains(ids, version.Document.ID()) {
+				return syscall.ENOSPC
+			}
+			return nil
+		})
+	}
+	is := func(when string, want document.FileID) {
+		t.Helper()
+		if got, err := a.CurrentFile(); err != nil || got != want {
+			t.Errorf("%sの、現在のファイル = %q, %v, want %q", when, got, err, want)
+		}
+	}
+	isNone := func(when string) {
+		t.Helper()
+		_, err := a.CurrentFile()
+		refuses(t, when+"の、現在のファイル", err, session.ErrNotOpen)
+	}
+	choose := func(id document.FileID) error {
+		t.Helper()
+		check(t, documents.OpenFile(id))
+		return documents.CloseOthers(id)
+	}
+
+	isNone("起動した直後")
+	if open := a.session.List(); len(open) != 0 {
+		t.Errorf("起動した直後に現在のファイルを尋ねた後の、開いているファイル = %+v", open)
+	}
+	check(t, choose(quitOtherID))
+	check(t, choose(outsideID))
+	is("ファイルを切り替えた後", outsideID)
+	if err := documents.OpenFile(broken); err == nil {
+		t.Error("壊れたファイルを開けた")
+	}
+	is("選んだファイルを開けず、一覧に留まった後", outsideID)
+
+	unsaved(outsideID)
+	a.edit(t, outsideID, "保存できない編集")
+	refuses(t, "保存できないファイルを閉じる処理", choose(quitOtherID), syscall.ENOSPC)
+	is("前のファイルを保存できず、一覧に留まった後", outsideID)
+	copied := must[document.FileID](t)(documents.SaveAs(quitOtherID, "写し"))
+	is("別名で保存した後", copied)
+	refuses(t, "写しに移るときに、保存できないファイルを閉じる処理", documents.CloseOthers(copied), syscall.ENOSPC)
+	is("前のファイルを保存できないまま、写しに移った後", copied)
+	documents.KeepEditing(outsideID)
+	is("保存できないファイルの編集に戻った後", outsideID)
+	check(t, choose(outsideID))
+	is("開いているファイルを選び直した後", outsideID)
+
+	unsaved()
+	check(t, choose(quitOtherID))
+	is("前のファイルを保存できた後", quitOtherID)
+	documents.KeepEditing(outsideID)
+	is("もう閉じたファイルの編集に戻ろうとした後", quitOtherID)
+	is("開いていないファイルを別名で保存した後", must[document.FileID](t)(documents.SaveAs(outsideID, "閉じたファイルの写し")))
+	check(t, choose(quitOtherID))
+
+	check(t, documents.OpenFile(outsideID))
+	unsaved(outsideID, quitOtherID)
+	a.edit(t, outsideID, "画面に出ていないファイルの編集")
+	a.edit(t, quitOtherID, "保存せずに閉じる編集")
+	a.until(t, quitOtherID, "保存失敗", failed)
+	documents.Discard([]document.FileID{quitOtherID})
+	isNone("画面のファイルを保存せずに閉じた後")
 }
 
 func TestFilesAreReadWithoutOpening(t *testing.T) {

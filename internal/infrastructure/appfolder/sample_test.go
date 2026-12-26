@@ -65,6 +65,14 @@ func (a app) body(id document.FileID) string {
 	return filepath.Join(a.path, "documents", string(id)+".aigaki")
 }
 
+func (a app) trashed(id document.FileID) string {
+	return filepath.Join(a.path, "trash", filepath.Base(a.body(id)))
+}
+
+func (a app) trash(id document.FileID) error {
+	return errors.Join(os.MkdirAll(filepath.Dir(a.trashed(id)), 0o700), os.Rename(a.body(id), a.trashed(id)))
+}
+
 func (a app) list(t testing.TB) workspace.Index {
 	t.Helper()
 	index, err := a.List()

@@ -8,6 +8,7 @@ import (
 
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/designfile"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -69,6 +70,7 @@ func (a *App) menu() *application.Menu {
 	menu.FindByRole(application.Redo).SetRole(application.NoRole).SetLabel("やり直す").OnClick(choose("redo"))
 	menu.FindByRole(application.EditMenu).GetSubmenu().Add("複製").SetAccelerator("CmdOrCtrl+d").OnClick(choose("duplicate"))
 	menu.FindByRole(application.ZoomIn).SetRole(application.NoRole).SetLabel("拡大").OnClick(choose("zoomIn"))
+	menu.FindByRole(application.ResetZoom).SetRole(application.NoRole).SetLabel("等倍").OnClick(choose("actualSize"))
 	menu.FindByRole(application.ZoomOut).SetRole(application.NoRole).SetLabel("縮小").OnClick(choose("zoomOut"))
 	return menu
 }
@@ -97,6 +99,10 @@ func (a *App) ChooseFile() (string, error) {
 
 func (a *App) Reveal(id document.FileID) error {
 	return a.app.Env.OpenFileManager(a.path(id), true)
+}
+
+func (a *App) Trash(id document.FileID) error {
+	return designfile.Trash(a.path(id))
 }
 
 func (a *App) Run(documents *screen.Documents, workspace *workspace.Workspace, path func(document.FileID) string) error {

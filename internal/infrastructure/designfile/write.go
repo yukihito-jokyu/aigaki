@@ -23,8 +23,15 @@ import (
 
 var ErrOtherFile = errors.New("保存先が別のファイルになっています")
 
-func Write(path string, version session.Snapshot, original func(document.AssetID) (io.ReadCloser, error)) (err error) {
-	savedAt := time.Now().UTC()
+func Write(path string, version session.Snapshot, original func(document.AssetID) (io.ReadCloser, error)) error {
+	return write(path, version, time.Now().UTC(), true, original)
+}
+
+func WriteCopy(path string, version session.Snapshot, at time.Time) error {
+	return write(path, version, at.UTC(), false, nil)
+}
+
+func write(path string, version session.Snapshot, savedAt time.Time, images bool, original func(document.AssetID) (io.ReadCloser, error)) (err error) {
 	items, err := encode(version, savedAt)
 	if err != nil {
 		return err
@@ -76,6 +83,9 @@ func Write(path string, version session.Snapshot, original func(document.AssetID
 
 	writer := zip.NewWriter(temporary)
 	for _, item := range items {
+		if item.json == nil && !images {
+			continue
+		}
 		if err := current.put(writer, item, savedAt, original); err != nil {
 			return fmt.Errorf("%s: %w", item.name, err)
 		}
@@ -83,7 +93,7 @@ func Write(path string, version session.Snapshot, original func(document.AssetID
 	if err := writer.Close(); err != nil {
 		return err
 	}
-	written, err := read(temporary)
+	written, err := read(temporary, images)
 	if err != nil {
 		return fmt.Errorf("書いた内容を確かめられません: %w", err)
 	}
@@ -167,6 +177,18 @@ func RemoveSocket(path string) error {
 		return err
 	}
 	return os.Remove(path)
+}
+
+func KeepCopy(path, kept string) error {
+	return os.Rename(path, kept)
+}
+
+func RemoveCopy(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func SetAside(path string) error {

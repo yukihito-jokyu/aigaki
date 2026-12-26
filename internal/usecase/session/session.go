@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"aigaki/internal/domain/document"
 )
@@ -47,6 +48,10 @@ type Save struct {
 	Alert       int
 	Failure     error
 	StoppedQuit bool
+	Copied      int
+	CopiedAt    time.Time
+	CopyFailure error
+	From        document.FileID
 	attempted   int
 }
 
@@ -55,6 +60,7 @@ type Session struct {
 
 	mu         sync.Mutex
 	files      []*file
+	shown      document.FileID
 	unissued   map[document.FileID]int
 	quitting   bool
 	returned   int
@@ -95,18 +101,23 @@ func (s *Session) open(doc document.Document, revision int) (Snapshot, error) {
 	return opened, nil
 }
 
-func (s *Session) Close(id document.FileID) (Snapshot, error) {
+func (s *Session) Close(id document.FileID) (reopen func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	closing, err := s.find(id)
 	if err != nil {
-		return Snapshot{}, err
+		return nil, err
 	}
 	if closing.Saved != closing.Revision {
-		return Snapshot{}, ErrUnsaved
+		return nil, ErrUnsaved
 	}
+	at := slices.Index(s.files, closing)
 	s.close(id, closing)
-	return closing.Snapshot, nil
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.files = slices.Insert(s.files, min(at, len(s.files)), closing)
+	}, nil
 }
 
 func (s *Session) Discard(ids []document.FileID) {
@@ -145,12 +156,29 @@ func (s *Session) Switch(from document.FileID, base int, to document.Contents) (
 	opened := s.files[len(s.files)-1]
 	if edited {
 		opened.Revision++
+		opened.From = from
 	}
 	if closing != nil {
 		s.close(from, closing)
 	}
+	s.shown = to.ID
 	s.changed(opened)
 	return opened.Snapshot, nil
+}
+
+func (s *Session) Show(id document.FileID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.find(id); err == nil {
+		s.shown = id
+	}
+}
+
+func (s *Session) Shown() (document.FileID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.find(s.shown)
+	return s.shown, err
 }
 
 func (s *Session) List() []Snapshot {
@@ -281,6 +309,21 @@ func (s *Session) FinishSave(id document.FileID, asked bool, failure error) {
 	file.StoppedQuit = file.StoppedQuit || s.quitting
 	if asked || file.Alert == 0 {
 		file.Alert = s.sequence
+	}
+}
+
+func (s *Session) FinishCopy(id document.FileID, revision int, at time.Time, failure error) {
+	defer s.deliver()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, err := s.find(id)
+	if err != nil {
+		return
+	}
+	s.changed(file)
+	file.CopyFailure = failure
+	if failure == nil {
+		file.Copied, file.CopiedAt = revision, at
 	}
 }
 

@@ -58,9 +58,13 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       confirm().catch(() => {});
       return edit(send);
     },
-    async step(send: (revision: number) => Promise<number>) {
-      await confirm();
-      await edit(send);
+    step(send: (revision: number) => Promise<number>) {
+      const confirmed = confirm();
+      confirmed.catch(() => {});
+      return edit(async (revision) => {
+        await confirmed;
+        return send(revision);
+      });
     },
     async save(write: () => Promise<void>) {
       await confirm().catch(() => {});
