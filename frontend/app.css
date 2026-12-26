@@ -471,7 +471,7 @@ button {
   z-index: 3;
   border-radius: 16px;
   overflow: hidden;
-  background: var(--surface);
+  background: var(--bg-soft);
   box-shadow: var(--shadow-stage);
   opacity: 0.7;
   pointer-events: none;
