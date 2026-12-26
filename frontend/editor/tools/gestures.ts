@@ -153,7 +153,8 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document:
     if (isFrame(shape)) return isCovered(shape, to, carried) ? [] : roots;
     if (hasScreen || !fits(shape)) return [];
     const above = paintedAbove(pieces, shape).filter((piece) => !isCarried(piece));
-    const joins = (id: string) => destination(id, [...entered.get(id)!, shape.node.id]) === shape.node.id;
+    const joins = (id: string, holder = shape) => destination(id, [...entered.get(id)!, holder.node.id]) === holder.node.id;
+    const later = inFrontAt(to).filter(({ node, within }) => layers.get(node.id)! > layers.get(shape.node.id)! && !within.includes(shape.node.id));
     const isHidden = (id: string) => {
       const near = above.filter(isNear(dropped.get(id)!));
       return dropped.get(id)!.some(({ node }) => near.some((piece) => meets(piece, node)));
@@ -161,7 +162,7 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document:
     return roots.filter((id) => {
       const into = destination(id, entered.get(id)!) ?? id;
       if (endsBehind(shape, into) || (joins(id) && !isHidden(id))) return true;
-      if (!endsInside(shape, into)) above.push(...dropped.get(id)!.filter(paints).map((piece) => ({ ...piece, seen: painted(piece.node) })));
+      if (!endsInside(shape, into) || later.some((holder) => joins(id, holder))) above.push(...dropped.get(id)!.filter(paints).map((piece) => ({ ...piece, seen: painted(piece.node) })));
       return false;
     });
   };
