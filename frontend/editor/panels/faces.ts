@@ -1,4 +1,4 @@
-import type { InstalledFont as Face } from "../../render/load.ts";
+import type { InstalledFont as Face } from "../../render/installed.ts";
 import type { Option } from "./choosing.ts";
 
 export type { Face };

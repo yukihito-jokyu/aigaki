@@ -87,7 +87,7 @@ function openFile(document: Contents, using = engine) {
     sent,
     now: () => now.document,
     revision: () => now.revision,
-    change: (changes: Changes) => saveChanges(using, load, changes, change),
+    change: (changes: Changes) => saveChanges(using, load, () => changes, change),
     elsewhere: (change: (document: Contents) => Contents) => set("ほか", change(now.document)),
     without,
     write: (writing: Writing) =>
@@ -248,12 +248,22 @@ test("書体を読む間にほかから変わっても、いまの文書を読�
   assert.deepEqual(styled.sent, ["ほか", "変える"]);
 });
 
+test("非表示の文字と、共通部品の原本の文字も、書体を変えたら大きさを計算する", async () => {
+  const document = everyKind();
+  document.elements!.group!.hidden = true;
+  const { label, caption } = await fit(engine, document, { label: { font: "" }, caption: { font: "" } });
+  assert.deepEqual([label!.width, caption!.width], [60, 40]);
+  assert.equal(label!.height, caption!.height);
+  assert.notEqual(label!.height, 20, "書体の高さになる");
+});
+
 test("読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる", async () => {
   const opened = openFile(everyKind());
-  await assert.rejects(opened.change({ label: { font: "Missing" } }), /書体を読み込めませんでした/);
+  await assert.rejects(opened.change({ label: { font: "Missing" } }), /「Missing」の書体を読み込めませんでした/);
   for (const change of [{ fontSize: 9999999999 }, { fontSize: 1e39 }, { lineHeight: 1e39 }]) await assert.rejects(opened.change({ label: { lineHeight: 24, ...change } }), /表示できません/, JSON.stringify(change));
   assert.deepEqual(opened.sent, []);
   opened.elsewhere((document) => ({ ...document, elements: { ...document.elements, label: { ...document.elements!.label!, text: { ...document.elements!.label!.text!, font: "Missing" } } } }));
+  assert.equal((await fit(engine, opened.now(), { label: { text: "打った文字" } })).label!.font, undefined, "書体の指定には触れない");
   await opened.write({ ...open(opened.now(), "label"), text: "打った文字" });
   assert.equal(opened.now().elements!.label!.text!.text, "打った文字");
 });

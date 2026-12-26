@@ -1,6 +1,6 @@
 import type { Contents, Element, Page, Snapshot, Text } from "../../render/document.ts";
 import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
-import { type Rect, textsOf } from "../../render/scene.ts";
+import { everyText, type Rect } from "../../render/scene.ts";
 import { type Editing, onRefused, type Sent } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
 import { nextName } from "./frames.ts";
@@ -38,7 +38,7 @@ export const touchesText = ({ elements }: Contents, changes: Changes) =>
 function rewritten(document: Contents, changes: Changes) {
   const wanted = Object.entries(changes).filter(([id, change]) => document.elements?.[id]?.text && resizes(change));
   if (wanted.length === 0) return [];
-  const nodes = new Map((document.pages ?? []).flatMap((page) => textsOf(document, page, true)).map((node) => [node.id, node]));
+  const nodes = new Map(everyText(document).map((node) => [node.id, node]));
   return wanted.flatMap(([id, change]) => {
     const node = nodes.get(id);
     if (!node) return [];
@@ -62,7 +62,7 @@ export async function fit(engine: Engine, document: Contents, changes: Changes):
   await engine.fonts.prepare(rewritten(document, changes).map(({ letters }) => letters));
   const sized = fitted(engine, document, changes);
   for (const [id, { font = "", fontSize, lineHeight }] of Object.entries(changes)) {
-    if (!engine.fonts.has(font)) throw new Unfit("書体を読み込めませんでした。");
+    if (!engine.fonts.has(font)) throw new Unfit(`「${font}」の書体を読み込めませんでした。`);
     const { height } = sized[id]!;
     if ((fontSize ?? lineHeight) !== undefined && height !== undefined && !(height > 0 && height < Infinity)) throw new Unfit("この値では、文字を表示できません。");
   }
@@ -192,9 +192,9 @@ async function sendLatest(load: Load, prepare: (now: Snapshot) => Promise<() => 
   }
 }
 
-export const saveChanges = (engine: Engine, load: Load, changes: Changes, change: Send["change"]) =>
+export const saveChanges = (engine: Engine, load: Load, changesOf: (document: Contents) => Changes, change: Send["change"]) =>
   sendLatest(load, async ({ document, revision }) => {
-    const sized = await fit(engine, document, changes);
+    const sized = await fit(engine, document, changesOf(document));
     return () => change(revision, sized);
   });
 

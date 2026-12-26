@@ -203,6 +203,10 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 			"linked": func(a *document.Attributes) { a.X = -1.5 },
 			"far":    func(a *document.Attributes) { a.X = -1.5 },
 		}},
+		{"ページの中の要素と、共通部品の原本", changes{"far": {Width: &height}, "original": {Width: &height}}, map[document.ElementID]func(*document.Attributes){
+			"far":      func(a *document.Attributes) { a.Width = 12.5 },
+			"original": func(a *document.Attributes) { a.Width = 12.5 },
+		}},
 		{"フレームと長方形の塗り", changes{"detail": {Fill: color}, "linked": {Fill: color}, "front": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
 			"detail": func(a *document.Attributes) { a.Content = document.Frame{Mode: document.Dark, Fill: &fill} },
 			"linked": func(a *document.Attributes) {
