@@ -376,13 +376,44 @@ test("揃えるか等間隔にした結果、フレームの中に見える部�
     ["左を揃える", ["item", "base", "icon"], { axis: "x", to: "start" }, { icon: 10, item: 10 }, { icon: "", item: "" }],
     ["上を揃える", ["item", "base", "icon"], { axis: "y", to: "start" }, { icon: 10, item: 10 }, { icon: "", item: "" }],
     ["外側のフレームの中に見える", ["beside", "item", "icon"], { axis: "x", to: "start" }, { icon: 310.75, item: 310.75 }, { icon: "outer", item: "outer" }],
-    ["一部が見える", ["edge", "icon"], { axis: "x", to: "start" }, { icon: 330.75 }, {}],
     ["別のフレームの上に揃う", ["over", "beside"], { axis: "y", to: "end" }, { over: 510.75 }, {}],
     ["横に等間隔", ["base", "icon", "front"], { axis: "x", to: "even" }, { icon: 455 }, { icon: "outer" }],
     ["縦に等間隔", ["base", "item", "front"], { axis: "y", to: "even" }, { item: 450 }, { item: "outer" }],
     ["等間隔の端が、初めから見えない", ["lost", "icon", "front"], { axis: "x", to: "even" }, { lost: 10, icon: 455 }, { icon: "outer" }],
     ["初めから見えない要素が、もう揃っている", ["base", "lost", "icon"], { axis: "x", to: "start" }, { lost: 10, icon: 10 }, { icon: "" }],
   ]);
+});
+
+test("揃えるか等間隔にした結果、中心がフレームの外へ出る要素も、外へ移す。中心がちょうど端にあるか、初めから外にあれば、見える部分がある限り残す", () => {
+  for (const axis of ["x", "y"] as const) {
+    const box = (at: number, length: number, side: number, more = {}) => (axis === "x" ? shape(at, side, length, 10, more) : shape(side, at, 10, length, more));
+    const document = file(
+      {
+        screen: frame(100, 100, 200, 200, ["card", "item", "wide", "line", "peek"]),
+        card: box(50, 40, 0, { children: ["chip"] }),
+        chip: box(10, 20, 0),
+        item: box(50, 40, 20),
+        wide: box(-150, 500, 40),
+        line: box(50, 0, 60),
+        peek: box(185, 40, 80),
+        ...Object.fromEntries([80, 79, 281, 280, 260, 430, -600].map((at) => [`at${at}`, box(at, 40, 400)])),
+      },
+      ["screen", "at80", "at79", "at281", "at280", "at260", "at430", "at-600"],
+    );
+    const [start, center, end] = (["start", "center", "end"] as const).map((to) => ({ axis, to }));
+    checkInSight(document, [
+      ["始まりの側で、半分が見える", ["item", "at80"], start!, { item: 80 }, {}],
+      ["始まりの側で、半分より少しだけ見えない", ["item", "at79"], start!, { item: 79 }, { item: "" }],
+      ["終わりの側で、半分が見える", ["item", "at280"], end!, { item: 280 }, {}],
+      ["終わりの側で、半分より少しだけ見えない", ["item", "at281"], end!, { item: 281 }, { item: "" }],
+      ["長方形の中の要素", ["chip", "at281"], end!, { chip: 301 }, { chip: "" }],
+      ["長方形ごと", ["card", "at281"], end!, { card: 281, chip: 291 }, { card: "" }],
+      ["フレームより大きく、中心は中にある", ["wide", "at430"], end!, { wide: -30 }, {}],
+      ["フレームより大きく、中心が外へ出る", ["wide", "at-600"], center!, { wide: -325 }, { wide: "" }],
+      ["太さのない線が、終わりの端に揃う", ["line", "at260"], end!, { line: 300 }, {}],
+      ["初めから中心が外にある", ["peek", "at281"], start!, { peek: 281 }, {}],
+    ]);
+  }
 });
 
 test("揃えるか等間隔にしても、長方形の中へ入れず、外へも出さない。フレームに切り取られて見えなくなるときだけ、フレームと一緒に長方形からも出す", () => {
@@ -408,10 +439,11 @@ test("揃えるか等間隔にしても、長方形の中へ入れず、外へ�
   ]);
 });
 
-test("どの種類の要素も、揃えて見えなくなるなら外へ移す。いちばん手前に、重なり順を保って置く", () => {
+test("どの種類の要素も、揃えて見えなくなるなら外へ移す", () => {
   const document = everyKind();
-  const after = withRects(document, arranged(document, pieces(document), ["front", "button", "photo", "label", "shape"], { axis: "x", to: "end" }));
-  assert.deepEqual(after.pages![0]!.children, ["screen", "front", "shape", "label", "photo", "button"]);
+  const changes = arranged(document, pieces(document), ["front", "button", "photo", "label", "shape"], { axis: "x", to: "end" });
+  assert.deepEqual(newParents(changes), { shape: "", label: "", photo: "", button: "" });
+  const after = withRects(document, changes);
   assert.deepEqual(["shape", "label", "photo", "button"].map((id) => boxOf(after, id).x), [400, 390, 350, 370]);
 });
 

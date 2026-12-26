@@ -2,7 +2,7 @@ import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { elementAt, enclosed, holdersAt, isAt, isCovered, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, showsIn, targetsOf } from "./selection.ts";
+import { boxesOf, elementAt, enclosed, holdersAt, isAt, isCovered, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, showsIn, targetsOf } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -183,8 +183,12 @@ export function holdersAfter(press: Press, document: Contents, pieces: Piece[]):
 
 function destinationInSight(pieces: Piece[], id: string, by: Distance): Destination {
   const own = pieces.filter(({ node }) => node.id === id);
-  const holders = own[0]!.within.flatMap((id) => pieces.find(({ node, holds }) => holds && node.id === id) ?? []);
-  const hides = ({ node, seen }: Piece) => node.type === "frame" && !own.some((part) => showsIn(seen, movedBy(part.node, by)));
+  const holders = own[0]!.within.flatMap((id) => pieces.find(({ node }) => node.id === id) ?? []);
+  const box = boxesOf(own).get(id)!;
+  const isCentered = ({ x, y, width, height }: Rect, { dx, dy }: Distance) =>
+    Math.abs(box.x + dx + box.width / 2 - x - width / 2) <= width / 2 && Math.abs(box.y + dy + box.height / 2 - y - height / 2) <= height / 2;
+  const leaves = (seen: Rect) => isCentered(seen, { dx: 0, dy: 0 }) && !isCentered(seen, by);
+  const hides = ({ node, seen }: Piece) => node.type === "frame" && (leaves(seen) || !own.some((part) => showsIn(seen, movedBy(part.node, by))));
   const outermostHiding = holders.findIndex(hides);
   return { into: holders[outermostHiding - 1]?.node.id ?? "", changes: outermostHiding >= 0 };
 }
