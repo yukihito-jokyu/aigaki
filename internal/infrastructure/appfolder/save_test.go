@@ -405,7 +405,7 @@ func TestFailedSaveKeepsTheBodyAndCanBeSavedAs(t *testing.T) {
 				t.Error("失敗した保存が、直前の本体を変えた")
 			}
 
-			copied := must[document.FileID](t)(screen.NewDocuments(a.session, a.Workspace).SaveAs(id, "別名"))
+			copied := must[document.FileID](t)(screen.NewDocuments(a.session, a.Workspace, nil).SaveAs(id, "別名"))
 			want := edited.Document.Contents()
 			want.ID, want.Settings.Name = copied, "別名"
 			holds(t, a.body(copied), want)

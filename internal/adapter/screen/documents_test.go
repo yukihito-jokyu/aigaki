@@ -34,7 +34,7 @@ func TestScreenReceivesDocumentsAndChangesAsJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	documents := screen.NewDocuments(files, nil)
+	documents := screen.NewDocuments(files, nil, nil)
 	file, err := documents.Get("b")
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +45,6 @@ func TestScreenReceivesDocumentsAndChangesAsJSON(t *testing.T) {
 		value any
 		want  string
 	}{
-		{"List()", documents.List(), `[{"document":{"id":"a","name":"A"},"revision":0},{"document":{"id":"b","name":"B"},"revision":1}]`},
 		{"Get()", file, `{"document":{"id":"b","name":"B","mode":"light","pages":[{"id":"page","mode":"","children":["shape"]}],` +
 			`"elements":{"shape":{"x":0,"y":0,"width":0,"height":0,"hidden":false,"children":null,"rectangle":{"cornerRadius":{"direct":0}}}},` +
 			`"components":{},"colors":{},"numbers":{}},"revision":1}`},
@@ -71,7 +70,7 @@ func TestScreenUndoesOnlyWhatItShows(t *testing.T) {
 	if _, err := files.Open(contents, 0); err != nil {
 		t.Fatal(err)
 	}
-	documents := screen.NewDocuments(files, nil)
+	documents := screen.NewDocuments(files, nil, nil)
 	for i, step := range []struct {
 		name string
 		run  func() error
@@ -122,7 +121,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, err := screen.NewDocuments(files, nil).Get("file")
+	file, err := screen.NewDocuments(files, nil, nil).Get("file")
 	if err != nil {
 		t.Fatal(err)
 	}

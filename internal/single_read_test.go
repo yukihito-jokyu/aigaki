@@ -44,6 +44,7 @@ var (
 		appfolder + ".transact",
 		appfolder + ".prepareCatalog",
 		"(*" + appfolder + ".Folder).Index",
+		"(*" + appfolder + ".Folder).AddFolder",
 		"(*" + appfolder + ".Folder).Record",
 	}
 )

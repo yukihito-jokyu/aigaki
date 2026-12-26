@@ -1,6 +1,7 @@
 package screen
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"syscall"
@@ -57,6 +58,11 @@ func reason(failure error) string {
 		return "permission"
 	}
 	return "unknown"
+}
+
+func MarshalError(failure error) []byte {
+	code, _ := json.Marshal(reason(failure))
+	return code
 }
 
 func (d *Documents) Save(id document.FileID) error {

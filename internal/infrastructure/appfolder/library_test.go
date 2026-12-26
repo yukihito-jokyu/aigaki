@@ -1,0 +1,176 @@
+package appfolder_test
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"syscall"
+	"testing"
+
+	"aigaki/internal/adapter/screen"
+	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/appfolder"
+	"aigaki/internal/usecase/session"
+	"aigaki/internal/usecase/workspace"
+)
+
+func (a app) screen() *screen.Documents { return screen.NewDocuments(a.session, a.Workspace, nil) }
+
+func TestScreenListsFoldersInOrder(t *testing.T) {
+	a := start(t, t.TempDir())
+	signup, checkout := a.folders(t)
+	shop := a.list(t).Projects[0].ID
+	inner := must[workspace.FolderID](t)(a.CreateFolder(shop, signup, "中"))
+	deep := must[workspace.FolderID](t)(a.CreateFolder(shop, inner, "奥"))
+	personal := must[workspace.ProjectID](t)(a.CreateProject("個人サイト"))
+	id := must[document.FileID](t)(a.CreateFile(deep, "商品画面"))
+	saved := a.file(t, id).SavedAt.UnixMilli()
+
+	library := must[screen.Library](t)(a.screen().Library())
+	want := fmt.Sprintf(`{"projects":[{"id":%q,"name":"オンラインストア","folders":[`+
+		`{"id":%q,"name":"会員登録","depth":0},{"id":%q,"name":"中","depth":1},{"id":%q,"name":"奥","depth":2},{"id":%q,"name":"購入手続き","depth":0}]},`+
+		`{"id":%q,"name":"個人サイト","folders":null}],"files":[{"id":%q,"name":"商品画面","folder":%q,"revision":0,"savedAt":%d}]}`,
+		shop, signup, inner, deep, checkout, personal, id, deep, saved)
+	if got := must[[]byte](t)(json.Marshal(library)); string(got) != want {
+		t.Errorf("Library()\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestStrayFilesGoToTheFirstFolder(t *testing.T) {
+	const stray, late document.FileID = "STRAYAAAAAAAAAAAAAAAAAAAAA", "LATEAAAAAAAAAAAAAAAAAAAAAA"
+	a := start(t, t.TempDir())
+	write(t, a.body(stray), design(stray, "置き先のないファイル"), 0)
+	a = a.restart(t)
+	if file := a.file(t, stray); file.Folder != "" {
+		t.Errorf("フォルダがないときの置き先 = %q", file.Folder)
+	}
+	empty := must[workspace.ProjectID](t)(a.CreateProject("フォルダのないプロジェクト"))
+	shop := must[workspace.ProjectID](t)(a.CreateProject("オンラインストア"))
+	first := must[workspace.FolderID](t)(a.CreateFolder(shop, "", "最初に作ったフォルダ"))
+	if file := a.file(t, stray); file.Folder != first {
+		t.Errorf("最初のフォルダを作った後の置き先 = %q, want %q", file.Folder, first)
+	}
+	top := must[workspace.FolderID](t)(a.CreateFolder(empty, "", "画面の先頭のフォルダ"))
+	write(t, a.body(late), design(late, "後から見つかったファイル"), 0)
+	a = a.restart(t)
+	for id, want := range map[document.FileID]workspace.FolderID{stray: first, late: top} {
+		if file := a.file(t, id); file.Folder != want {
+			t.Errorf("%s の置き先 = %q, want %q", file.Name, file.Folder, want)
+		}
+	}
+}
+
+func TestOpeningKeepsTheEditedFileUntilTheOtherOpens(t *testing.T) {
+	const broken document.FileID = "BROKENAAAAAAAAAAAAAAAAAAAA"
+	full := &failing{}
+	a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { full.Folder = f; return full })
+	signup, _ := a.folders(t)
+	id := must[document.FileID](t)(a.Import(outside(t, outsideID), signup))
+	other := must[document.FileID](t)(a.CreateFile(signup, "別のファイル"))
+	must[document.FileID](t)(a.Import(outside(t, broken), signup))
+	check(t, os.WriteFile(a.body(broken), []byte("ZIP ではない"), 0o600))
+	documents := a.screen()
+	edits := func(when string, want ...document.FileID) {
+		t.Helper()
+		var got []document.FileID
+		for _, file := range a.session.List() {
+			got = append(got, file.Document.ID())
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%sの、開いているファイル = %v, want %v", when, got, want)
+		}
+	}
+
+	check(t, documents.OpenFile(id))
+	edited := must[session.Snapshot](t)(a.session.Apply(id, 0, document.DeleteElement{ID: "photo"}))
+	if err := documents.OpenFile(broken); err == nil {
+		t.Error("壊れたファイルを開けた")
+	}
+	edits("壊れたファイルを選んだ後", id)
+	check(t, documents.OpenFile(id))
+	if now := must[session.Snapshot](t)(a.session.Get(id)); now.Revision != edited.Revision {
+		t.Errorf("開いているファイルをもう一度選んだ後の番号 = %d, want %d", now.Revision, edited.Revision)
+	}
+
+	check(t, documents.OpenFile(other))
+	full.err = syscall.ENOSPC
+	if err := documents.CloseOthers(other); !errors.Is(err, syscall.ENOSPC) {
+		t.Errorf("保存できないファイルを閉じる処理 = %v", err)
+	}
+	edits("保存できなかった後", id, other)
+	full.err = nil
+	check(t, documents.CloseOthers(other))
+	edits("保存できた後", other)
+	holds(t, a.body(id), edited.Document.Contents())
+}
+
+func TestFilesAreReadWithoutOpening(t *testing.T) {
+	a := start(t, t.TempDir())
+	signup, _ := a.folders(t)
+	id := must[document.FileID](t)(a.Import(outside(t, outsideID), signup))
+	documents := a.screen()
+	look := func() string { return must[screen.ContentsSnapshot](t)(documents.ReadFile(id)).Document.Name }
+	if name := look(); name != "旅のしおり" || len(a.session.List()) != 0 {
+		t.Errorf("開かずに読んだ名前 = %q, 開いているファイル = %d", name, len(a.session.List()))
+	}
+	a.open(t, id)
+	must[session.Snapshot](t)(a.session.Apply(id, 0, document.RenameFile{Name: "未保存の名前"}))
+	if name := look(); name != "未保存の名前" {
+		t.Errorf("編集中のファイルを読んだ名前 = %q", name)
+	}
+}
+
+func TestRenamingFailsOnlyWhenTheNameIsNotTaken(t *testing.T) {
+	full := &failing{}
+	a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { full.Folder = f; return full })
+	signup, _ := a.folders(t)
+	id := must[document.FileID](t)(a.CreateFile(signup, "元"))
+	documents := a.screen()
+
+	full.err = syscall.ENOSPC
+	refuses(t, "開いていないファイルの、保存できない名前の変更", documents.RenameFile(id, "後"), syscall.ENOSPC)
+	a.open(t, id)
+	check(t, documents.RenameFile(id, "後"))
+	if now := documents.Saves().Files[0]; now.Document.Name != "後" || now.State != "failed" || now.Alert == 0 {
+		t.Errorf("開いているファイルの名前を変えて保存できなかった状態 = %+v, want 名前が変わり、保存失敗を知らせる", now)
+	}
+	refuses(t, "空白だけの名前", documents.RenameFile(id, " "), workspace.ErrName)
+}
+
+func TestScreenReceivesWhyAFileCannotBeUsed(t *testing.T) {
+	full := &failing{}
+	a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { full.Folder = f; return full })
+	signup, _ := a.folders(t)
+	id := must[document.FileID](t)(a.CreateFile(signup, "一覧のファイル"))
+	source := outside(t, outsideID)
+	documents := a.screen()
+	open := func() error { return documents.OpenFile(id) }
+	bringIn := func() error { return documents.ImportFile(source, signup) }
+	for _, c := range []struct {
+		name, want string
+		block      func()
+		run        func() error
+	}{
+		{"読む権限のないファイルを開く", "permission", func() { check(t, os.Chmod(a.body(id), 0)) }, open},
+		{"壊れたファイルを開く", "unknown", func() {
+			check(t, os.Chmod(a.body(id), 0o600))
+			check(t, os.WriteFile(a.body(id), []byte("ZIP ではない"), 0o600))
+		}, open},
+		{"空きがないときに取り込む", "space", func() { full.err = syscall.ENOSPC }, bringIn},
+		{"読む権限のないファイルを取り込む", "permission", func() { full.err = nil; check(t, os.Chmod(source, 0)) }, bringIn},
+		{"壊れたファイルを取り込む", "unknown", func() {
+			check(t, os.Chmod(source, 0o600))
+			check(t, os.WriteFile(source, []byte("ZIP ではない"), 0o600))
+		}, bringIn},
+	} {
+		c.block()
+		err := c.run()
+		if err == nil {
+			t.Errorf("%s処理が成功した", c.name)
+		} else if got := string(screen.MarshalError(err)); got != strconv.Quote(c.want) {
+			t.Errorf("%sときの理由 = %s, want %q", c.name, got, c.want)
+		}
+	}
+}

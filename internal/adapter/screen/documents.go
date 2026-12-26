@@ -13,11 +13,6 @@ type Document struct {
 	Name string          `json:"name"`
 }
 
-type Snapshot struct {
-	Document Document `json:"document"`
-	Revision int      `json:"revision"`
-}
-
 type ContentsSnapshot struct {
 	Document Contents `json:"document"`
 	Revision int      `json:"revision"`
@@ -32,18 +27,11 @@ type Change struct {
 type Documents struct {
 	session   *session.Session
 	workspace *workspace.Workspace
+	mac       Mac
 }
 
-func NewDocuments(session *session.Session, workspace *workspace.Workspace) *Documents {
-	return &Documents{session, workspace}
-}
-
-func (d *Documents) List() []Snapshot {
-	var files []Snapshot
-	for _, file := range d.session.List() {
-		files = append(files, Snapshot{Document{file.Document.ID(), file.Document.Name()}, file.Revision})
-	}
-	return files
+func NewDocuments(session *session.Session, workspace *workspace.Workspace, mac Mac) *Documents {
+	return &Documents{session, workspace, mac}
 }
 
 func (d *Documents) Get(id document.FileID) (ContentsSnapshot, error) {

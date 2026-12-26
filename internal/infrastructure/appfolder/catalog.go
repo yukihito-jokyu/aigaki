@@ -161,9 +161,18 @@ func (f *Folder) AddProject(p workspace.Project) error {
 	return err
 }
 
-func (f *Folder) AddFolder(d workspace.Folder) error {
-	_, err := f.catalog.Exec("INSERT INTO folders (id, project, parent, name) VALUES (?, ?, nullif(?, ''), ?)", d.ID, d.Project, d.Parent, d.Name)
-	return err
+func (f *Folder) AddFolder(d workspace.Folder, holding ...document.FileID) error {
+	return transact(f.catalog, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("INSERT INTO folders (id, project, parent, name) VALUES (?, ?, nullif(?, ''), ?)", d.ID, d.Project, d.Parent, d.Name); err != nil {
+			return err
+		}
+		for _, id := range holding {
+			if _, err := tx.Exec("UPDATE files SET folder = ? WHERE id = ?", d.ID, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (f *Folder) MoveFolder(id, parent workspace.FolderID) error {

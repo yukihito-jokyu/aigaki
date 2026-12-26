@@ -73,8 +73,8 @@ func (f *faulty) AddProject(p workspace.Project) error {
 	return f.try("AddProject", func() error { return f.Folder.AddProject(p) })
 }
 
-func (f *faulty) AddFolder(d workspace.Folder) error {
-	return f.try("AddFolder", func() error { return f.Folder.AddFolder(d) })
+func (f *faulty) AddFolder(d workspace.Folder, holding ...document.FileID) error {
+	return f.try("AddFolder", func() error { return f.Folder.AddFolder(d, holding...) })
 }
 
 func (f *faulty) MoveFolder(id, parent workspace.FolderID) error {
@@ -141,6 +141,7 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		"CreateFile":    func(a app) error { _, err := a.CreateFile(checkout, "新規"); return err },
 		"MoveFile":      func(a app) error { return a.MoveFile(outsideID, checkout) },
 		"OpenFile":      func(a app) error { _, err := a.OpenFile(outsideID); return err },
+		"ReadFile":      func(a app) error { _, err := a.ReadFile(outsideID); return err },
 		"CloseFile":     func(a app) error { return a.CloseFile(outsideID) },
 		"Save":          func(a app) error { return a.Save(outsideID) },
 		"RenameFile":    func(a app) error { return a.RenameFile(outsideID, "後") },
@@ -230,10 +231,33 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	}
 }
 
+func TestFailedFirstFolderLeavesNothingBehind(t *testing.T) {
+	for failing := 1; ; failing++ {
+		faults := &faulty{called: map[string]bool{}}
+		a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { faults.Folder = f; return faults })
+		shop := must[workspace.ProjectID](t)(a.CreateProject("オンラインストア"))
+		must[document.FileID](t)(a.Import(outside(t, outsideID), ""))
+		index := a.list(t)
+
+		faults.calls, faults.failing = nil, failing
+		_, err := a.CreateFolder(shop, "", "会員登録")
+		faults.failing = 0
+		if len(faults.calls) < failing {
+			check(t, err)
+			return
+		}
+		refuses(t, faults.calls[failing-1]+" が失敗した最初のフォルダ", err, syscall.ENOSPC)
+		if left := a.list(t); !reflect.DeepEqual(left, index) {
+			t.Errorf("最初のフォルダを作れなかったのに、一覧が変わった: %+v, want %+v\n%s", left, index, leftoverFix)
+		}
+	}
+}
+
 func TestNextStartFinishesAFailedOne(t *testing.T) {
 	const found document.FileID = "FOUNDAAAAAAAAAAAAAAAAAAAAA"
 	for failing := 1; ; failing++ {
 		a := start(t, t.TempDir())
+		a.folders(t)
 		must[document.FileID](t)(a.Import(outside(t, outsideID), ""))
 		check(t, os.Remove(a.body(outsideID)))
 		write(t, a.body(found), design(found, "本体だけ"), 4)

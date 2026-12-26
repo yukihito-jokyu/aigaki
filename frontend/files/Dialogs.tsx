@@ -1,0 +1,72 @@
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+
+export function Modal({ onCancel, children }: { onCancel?: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  return (
+    <dialog
+      ref={dialog}
+      className="modal"
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel?.();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+export type Naming = { title: string; action: string; name: string; failed: string; save: (name: string) => Promise<void> };
+
+export const renaming = (name: string, save: Naming["save"]): Naming => ({
+  title: "名前を変える",
+  action: "変える",
+  name,
+  failed: "名前を変えられませんでした。",
+  save,
+});
+
+export function NameDialog({ title, action, name: initial, failed, save, onClose }: Naming & { onClose: () => void }) {
+  const [name, setName] = useState(initial);
+  const [state, setState] = useState<"ready" | "saving" | "failed">("ready");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setState("saving");
+    save(name).then(onClose, () => setState("failed"));
+  };
+  return (
+    <Modal onCancel={state === "saving" ? undefined : onClose}>
+      <form onSubmit={submit}>
+        <h2>{title}</h2>
+        <input aria-label="名前" value={name} onChange={(event) => setName(event.target.value)} />
+        {state === "failed" && <p role="alert">{failed}</p>}
+        <div className="actions">
+          <button type="button" className="button quiet" disabled={state === "saving"} onClick={onClose}>
+            キャンセル
+          </button>
+          <button type="submit" className="button" disabled={state === "saving" || !name.trim()}>
+            {action}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export type Failure = { title: string; reason: string };
+
+export function FailureDialog({ title, reason, onClose, children }: Failure & { onClose: () => void; children?: ReactNode }) {
+  return (
+    <Modal onCancel={onClose}>
+      <h2>{title}</h2>
+      <p>{reason}</p>
+      <div className="actions">
+        {children}
+        <button type="button" className="button" onClick={onClose}>
+          閉じる
+        </button>
+      </div>
+    </Modal>
+  );
+}

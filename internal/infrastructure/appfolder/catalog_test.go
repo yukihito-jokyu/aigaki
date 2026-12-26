@@ -60,3 +60,23 @@ func TestIndexIsReadAtOneMoment(t *testing.T) {
 		}
 	}
 }
+
+func TestFolderIsNotLeftWhenStraysCannotBePlaced(t *testing.T) {
+	f, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	_, err = f.catalog.Exec(`INSERT INTO projects VALUES ('p', '');
+		INSERT INTO files VALUES ('stray', NULL, 'present', '', 0, '2026-12-23T00:00:00Z');
+		CREATE TRIGGER refuse BEFORE UPDATE ON files BEGIN SELECT RAISE(ABORT, ''); END`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.AddFolder(workspace.Folder{ID: "d", Project: "p"}, "stray"); err == nil {
+		t.Fatal("ファイルを入れられないのに、フォルダを作れた")
+	}
+	if index, err := f.Index(); err != nil || len(index.Folders) != 0 {
+		t.Errorf("失敗した後に残ったフォルダ = %+v, %v", index.Folders, err)
+	}
+}
