@@ -78,7 +78,7 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
             onChoose={(width) => choose({ autoWidth: width === "auto" })}
           />
         </div>
-        <div className="aligns" role="group" aria-label="揃え">
+        <div className="text-aligns" role="group" aria-label="揃え">
           {ALIGNS.map((item) => (
             <button key={item.align} type="button" aria-pressed={item.align === align} onClick={() => choose({ align: item.align })}>
               {item.name}

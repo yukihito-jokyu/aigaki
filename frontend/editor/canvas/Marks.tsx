@@ -10,7 +10,7 @@ export function Marks({ marks: { caret, selection, underline }, view }: { marks:
     height: height * view.zoom,
   });
   return (
-    <div className="marks">
+    <div className="typing-marks">
       {selection.map((box, i) => (
         <i key={i} className="selected-text" style={place(box)} />
       ))}

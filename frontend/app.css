@@ -472,7 +472,7 @@ button {
 }
 
 .frames,
-.marks {
+.typing-marks {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -530,7 +530,7 @@ button {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
-.marks i {
+.typing-marks i {
   position: absolute;
 }
 
@@ -779,7 +779,7 @@ button {
   outline: 2px solid var(--accent);
 }
 
-.aligns {
+.text-aligns {
   display: flex;
   gap: 2px;
   padding: 3px;
@@ -787,7 +787,7 @@ button {
   background: var(--bg-soft);
 }
 
-.aligns button {
+.text-aligns button {
   flex: 1;
   height: 28px;
   padding: 0 8px;
@@ -796,7 +796,7 @@ button {
   font-weight: 400;
 }
 
-.aligns button[aria-pressed="true"] {
+.text-aligns button[aria-pressed="true"] {
   background: var(--surface);
   box-shadow: var(--shadow-paper);
   color: var(--ink);
