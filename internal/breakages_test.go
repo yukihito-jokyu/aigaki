@@ -418,6 +418,7 @@ func syncFolder(path string) error {
 	{"変更が断られた後も、次の変更を送る", edits, "before = sent.catch(() => {});", "before = sent;", "まだ表示していない変更があれば失敗を返し、表示した後の変更は受け付ける"},
 	{"欄を離れるか 0.3 秒止まるのを待たずに、確定前の値を確定する", edits, "    for (const confirmOne of [...waiting]) confirmOne();\n", "", "確定は、すべての欄の値と、送っている途中の値が届くまで待つ"},
 	{"確定した値が Go に届くまで待つ", edits, "    await Promise.all(sending);\n", "", "確定は、すべての欄の値と、送っている途中の値が届くまで待つ"},
+	{"値を送る処理が待ってから edit を呼ぶことを、型の検査で止める", edits, "Promise<void> & { [queuedWithoutWaiting]: true }", "Promise<void> & { [queuedWithoutWaiting]?: true }", "値を送る処理が、edit を呼ぶ前に待つと、型の検査で止まる"},
 	{"取り消しの前に、確定前の値を確定する", edits, "const confirmed = confirm();", "const confirmed = Promise.resolve();", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
 	{"取り消しで進んだ番号を、次の取り消しに付ける", edits, "      const confirmed = confirm();\n", "      const confirmed = confirm();\n      const known = revision;\n      send = ((step) => () => step(known))(send);\n", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
 	{"確定前の値が断られたら、その前の変更を取り消さない", edits, "        await confirmed;\n", "        await confirmed.catch(() => {});\n", "確定前の値が断られたら、その前の変更を取り消さない"},

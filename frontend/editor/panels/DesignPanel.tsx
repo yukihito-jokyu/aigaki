@@ -1,5 +1,5 @@
 import type { Color, Element } from "../../render/document.ts";
-import type { Editing } from "../../sync/editing.ts";
+import type { Editing, Sent } from "../../sync/editing.ts";
 import { ColorField, Field } from "./Field.tsx";
 import { readLength, readName } from "./values.ts";
 
@@ -9,7 +9,7 @@ type DesignPanelProps = {
   frame?: Element & { id: string };
   fill?: Color;
   edits: Editing;
-  onChange: (change: FrameChange) => Promise<void>;
+  onChange: (change: FrameChange) => Sent;
 };
 
 export function DesignPanel({ frame, fill, edits, onChange }: DesignPanelProps) {

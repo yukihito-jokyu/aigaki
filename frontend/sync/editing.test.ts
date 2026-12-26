@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { type DraftState, editing as start } from "./editing.ts";
 
@@ -99,6 +103,24 @@ test("取り消しは、値の確定を待つ間に始めた変更より先に�
   hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
   const [undone] = await Promise.allSettled([step(change("取り消し")), edit(change("移動"))]);
   assert.deepEqual([undone.status, accepted], ["rejected", ["移動"]]);
+});
+
+test("値を送る処理が、edit を呼ぶ前に待つと、型の検査で止まる", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "aigaki-hold-"));
+  t.after(() => rmSync(folder, { recursive: true }));
+  const accepted = ["() => edit(send)", "() => onRefused(edit(send), () => {})", "() => undefined"];
+  const late = ["async () => { await null; return edit(send); }", "() => Promise.resolve().then(() => edit(send))"];
+  const lines = [
+    `import { editing, onRefused } from ${JSON.stringify(join(import.meta.dirname, "editing.ts"))};`,
+    "const { draft, edit } = editing(async () => {}), send = async (revision: number) => revision;",
+    ...[...accepted, ...late].map((save) => `draft().hold(${save}, () => {});`),
+  ];
+  writeFileSync(join(folder, "hold.ts"), lines.join("\n"));
+  const options = "--ignoreConfig --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --allowImportingTsExtensions";
+  const { stdout } = spawnSync(join(import.meta.dirname, "../node_modules/.bin/tsc"), [...options.split(" "), "hold.ts"], { cwd: folder, encoding: "utf8" });
+
+  const refused = [...stdout.matchAll(/^hold\.ts\((\d+),/gm)].map(([, line]) => lines[Number(line) - 1]);
+  assert.deepEqual(refused, lines.slice(-late.length), stdout);
 });
 
 test("確定前の値が断られたら、その前の変更を取り消さない", async () => {

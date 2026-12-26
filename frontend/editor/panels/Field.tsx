@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import type { Color } from "../../render/document.ts";
-import type { Editing } from "../../sync/editing.ts";
+import type { Editing, Sent } from "../../sync/editing.ts";
 import { hexOf, withHex } from "./values.ts";
 
 const SETTLED = 300;
@@ -9,7 +9,7 @@ function useDraft(edits: Editing, wait?: number) {
   const [text, setText] = useState<string>();
   const [{ hold, confirm }] = useState(() => edits.draft(wait));
   useEffect(() => confirm, [confirm]);
-  const change = (next: string, save: () => Promise<void> | undefined) => {
+  const change = (next: string, save: () => Sent | undefined) => {
     setText(next);
     hold(save, () => setText((now) => (now === next ? undefined : now)));
   };
@@ -21,7 +21,7 @@ type FieldProps<T> = {
   value: T;
   edits: Editing;
   read: (text: string) => T | undefined;
-  onSave: (value: T) => Promise<void>;
+  onSave: (value: T) => Sent;
 };
 
 export function Field<T extends string | number>({ label, value, edits, read, onSave }: FieldProps<T>) {
@@ -45,7 +45,7 @@ export function Field<T extends string | number>({ label, value, edits, read, on
   );
 }
 
-type ColorFieldProps = { label: string; value?: Color; edits: Editing; onSave: (value: Color) => Promise<void> };
+type ColorFieldProps = { label: string; value?: Color; edits: Editing; onSave: (value: Color) => Sent };
 
 export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
   const { text, change, confirm } = useDraft(edits, SETTLED);
