@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { type ComponentType, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
 import { Unfit } from "../tools/texts.ts";
 import type { Face } from "./faces.ts";
 import { type Answer, answering, dialogOf, inFamily, replaceable, rowsOf, UNANSWERED } from "./notice.ts";
@@ -139,20 +142,22 @@ test("編集画面に、使えない書体と、ほかのダイアログが出�
   ]);
 });
 
+const vite = await createServer({ root: join(import.meta.dirname, "../.."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+after(() => vite.close());
+const { MissingFonts, ReplaceFonts } = await vite.ssrLoadModule("/editor/panels/MissingFonts.tsx");
+
 test("選び直しでは、すべてロック中の書体に選ぶ欄を出さない。ロック中の数、元の書体の名前、変えられない理由を出し、変えている間は操作を受けない", () => {
-  assert.deepEqual(linesOf("MissingFonts.tsx", /leave\(onContinue|dialogOf\(|!dialog|dialog ===|rowsOf\(|saving=|\{saving\}|choosable\(|loading=|options=|locked > 0|failed &&/), [
-    "const onLeave = () => leave(onContinue);",
-    "const dialog = dialogOf(answer, waiting);",
-    "if (!dialog) return null;",
-    'if (dialog === "choosing") return <ReplaceFonts missing={missing} answer={answer} onLeave={onLeave} onChoose={choose} onReplace={() => replace(onReplace)} />;',
-    "<Times key={one.font} rows={rowsOf(one)} />",
-    '<Asking closing="戻る" saving={saving} onLeave={onLeave} action={{ name: "変える", disabled: !replaceable(missing, fonts), run: onReplace }}>',
-    "<fieldset key={font} disabled={saving}>",
-    "{choosable(one) && (",
-    'loading={found ? undefined : "ほかの書体を読み込んでいます…"}',
-    "options={[font, ...familiesOf(faces)].map((family) => ({ value: family, name: family }))}",
-    '<Choice label="太さ" value={now} options={styleOptions(stylesOf(faces, family))} onChoose={(name) => onChoose(font, name)} />',
-    '{locked > 0 && <p className="soft">{`ロック中の${locked}か所は変わりません。`}</p>}',
-    '{failed && <p role="alert">{failed}</p>}',
-  ]);
+  const missing = [{ font: "Gone", places: 2, locked: 1 }, { font: "Held", places: 1, locked: 1 }];
+  const shown = (part: ComponentType<object>, props: object) => renderToStaticMarkup(createElement(part, { missing, ...props }));
+  const choosing = (answer: Partial<Answer>) => shown(ReplaceFonts, { answer: { step: "choosing", fonts: {}, ...answer } });
+  const wordsIn = (answer: Partial<Answer>) => choosing(answer).split("<fieldset").slice(1).map((part) => part.replace(/^[^>]*>|<[^>]+>/g, ""));
+  assert.match(wordsIn({})[0]!, /^Gone（2か所）書体Gone.*太さ.*1か所は変わりません/);
+  assert.match(wordsIn({})[1]!, /^Held（1か所）ロック中の1か所は変わりません/);
+  assert.match(wordsIn({ fonts: { Gone: "" } })[0]!, /太さRegular/);
+  assert.match(choosing({ failed: "理由" }), /<p role="alert".*>理由</);
+  assert.equal(choosing({ step: "saving" }).match(/<fieldset disabled/g)?.length, 2);
+  assert.match(shown(MissingFonts, { waiting: false }), /使えない書体<\/dt><dd>Gone</);
+  assert.equal(shown(MissingFonts, { waiting: true }), "");
+  const source = readFileSync(join(import.meta.dirname, "MissingFonts.tsx"), "utf8");
+  for (const wiring of ["leave(onContinue)", "onChoose={choose}", "replace(onReplace)", "onChoose(font, inFamily(faces, family,", "onChoose(font, name)", 'closing="戻る" saving={saving}', "disabled: !replaceable(missing, fonts)"]) assert.ok(source.includes(wiring), wiring);
 });

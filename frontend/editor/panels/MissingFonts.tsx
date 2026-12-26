@@ -34,7 +34,7 @@ export function MissingFonts({ missing, waiting, onContinue, onReplace }: Missin
 
 type ReplaceFontsProps = { missing: Missing[]; answer: Answer; onLeave: () => void; onChoose: (font: string, name: string) => void; onReplace: () => void };
 
-function ReplaceFonts({ missing, answer: { step, fonts, failed }, onLeave, onChoose, onReplace }: ReplaceFontsProps) {
+export function ReplaceFonts({ missing, answer: { step, fonts, failed }, onLeave, onChoose, onReplace }: ReplaceFontsProps) {
   const found = useFaces();
   const faces = found ?? [];
   const saving = step === "saving";
