@@ -627,10 +627,10 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
 test("長方形へ入れるとき、動かす要素から離れた要素とは、重なるかを調べない", () => {
   const readsWith = (count: number) => {
     const marks = Array.from({ length: count }, (_, i) => [`mark${i}`, element(i, 200, 1, 1, rectangle())] as const);
-    const document = card({ ...Object.fromEntries(marks), far: element(150, 0, 50, 100, rectangle()) });
+    const document = card({ ...Object.fromEntries(marks), far: element(150, 80, 50, 20, rectangle()) });
     const shown = pieces(document);
     let reads = 0;
-    Object.defineProperty(shown.find(({ node }) => node.id === "far")!.node, "y", { get: () => (reads++, 0) });
+    Object.defineProperty(shown.find(({ node }) => node.id === "far")!.node, "height", { get: () => (reads++, 20) });
     const press: Press = { kind: "move", ids: marks.map(([id]) => id), grabbed: "mark0", clicked: [], from: point([0, 200]), to: point([80, 50]), moved: true };
     assert.equal(Object.keys(newParents(draggedRects(press, document, shown))).length, count);
     return reads;
