@@ -1,4 +1,5 @@
 import { type Chosen, resizable } from "../tools/selection.ts";
+import { type Face, faceOf, nearest } from "./faces.ts";
 import { type ElementChange, withHex } from "./values.ts";
 
 export type Length = "x" | "y" | "width" | "height";
@@ -24,3 +25,6 @@ export const changeAll = (chosen: Chosen[], changeOf: (element: Chosen) => Eleme
   Object.fromEntries(chosen.map((element) => [element.id, changeOf(element)]));
 
 export const fillAll = (chosen: Chosen[], hex: string) => changeAll(chosen, ({ fill }) => ({ fill: withHex(hex, fill) }));
+
+export const familyAll = (chosen: Chosen[], faces: Face[], family: string) =>
+  changeAll(chosen, ({ letters }) => ({ font: nearest(faces, family, faceOf(faces, letters!.font))?.name ?? family }));

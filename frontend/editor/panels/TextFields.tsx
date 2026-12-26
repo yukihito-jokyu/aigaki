@@ -5,8 +5,8 @@ import type { Editing } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import type { Changes } from "../tools/texts.ts";
 import { Choice, Field, LongField } from "./Field.tsx";
-import { type Face, faceOf, familiesOf, nearest, stylesOf } from "./faces.ts";
-import { changeAll } from "./sections.ts";
+import { type Face, faceOf, familyOptions, styleOptions, stylesOf } from "./faces.ts";
+import { changeAll, familyAll } from "./sections.ts";
 import { common, type ElementChange, MIXED, readSize } from "./values.ts";
 
 const ALIGNS: { align: Align; name: string }[] = [
@@ -62,13 +62,13 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
           label="書体"
           value={family}
           loading={found ? undefined : "ほかの書体を読み込んでいます…"}
-          options={[...new Set([...familiesOf(faces), ...families])].map((family) => ({ value: family, name: family }))}
+          options={familyOptions(found, families)}
           onChoose={(family) => {
-            choose({ font: nearest(faces, family, font === MIXED ? undefined : faceOf(faces, font))?.name ?? family });
+            onChange(familyAll(chosen, faces, family)).catch(() => {});
           }}
         />
         <div className="two">
-          <Choice label="太さ" value={font} options={styles.map(({ name, style }) => ({ value: name, name: style }))} onChoose={(font) => choose({ font })} />
+          <Choice label="太さ" value={font} options={styleOptions(styles)} onChoose={(font) => choose({ font })} />
           <Field label="大きさ" value={common(letters.map(({ fontSize }) => fontSize))} edits={edits} read={readSize} onSave={(fontSize) => save({ fontSize })} />
           <Field label="行間" value={common(letters.map(({ lineHeight }) => lineHeight))} edits={edits} read={readSize} onSave={(lineHeight) => save({ lineHeight })} />
           <Choice
