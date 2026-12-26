@@ -34,6 +34,7 @@ func main() {
 	if designs, err = workspace.Open(storage, files); err != nil {
 		log.Fatal(err)
 	}
+	go designs.KeepCopies(time.Tick(workspace.CopyInterval))
 	permissions := access.New(storage, 30*time.Second, app.NotifyAccess)
 	helper, err := agentsocket.Helper()
 	if err != nil {

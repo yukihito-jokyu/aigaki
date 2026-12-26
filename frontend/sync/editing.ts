@@ -1,0 +1,104 @@
+export type DraftState = "none" | "held" | "refused";
+
+export type Editing = ReturnType<typeof editing>;
+
+export function editing(report: (state: DraftState) => Promise<void>) {
+  let revision = 0;
+  let displayed = 0;
+  let before = Promise.resolve();
+  let reported: DraftState = "none";
+  let reporting = Promise.resolve();
+  let refused = false;
+  let unseen: { at: number; drop: () => void }[] = [];
+  const waiting = new Set<() => void>();
+  const sending = new Set<Promise<void>>();
+
+  const learn = (known: number) => {
+    revision = Math.max(revision, known);
+  };
+  const tell = () => {
+    const held = waiting.size + sending.size > 0;
+    if (held && reported !== "held") refused = false;
+    const state = held ? "held" : refused ? "refused" : "none";
+    if (state === reported) return;
+    reported = state;
+    reporting = reporting.then(() => report(state)).catch(() => {});
+  };
+  const dropSeen = () => {
+    const seen = unseen.filter(({ at }) => at <= displayed);
+    unseen = unseen.filter(({ at }) => at > displayed);
+    for (const { drop } of seen) drop();
+  };
+
+  const edit = (send: (revision: number) => Promise<number>): Promise<void> => {
+    const sent = before.then(() => send(revision)).then(learn);
+    before = sent.catch(() => {});
+    return sent;
+  };
+  const confirm = async () => {
+    for (const confirmOne of [...waiting]) confirmOne();
+    await Promise.all(sending);
+  };
+
+  return {
+    edit,
+    confirm,
+    shown(known: number) {
+      learn(known);
+      displayed = known;
+      dropSeen();
+    },
+    step(send: (revision: number) => Promise<number>) {
+      const confirmed = confirm();
+      confirmed.catch(() => {});
+      return edit(async (revision) => {
+        await confirmed;
+        return send(revision);
+      });
+    },
+    async save(write: () => Promise<void>) {
+      await confirm().catch(() => {});
+      await write();
+    },
+    draft(wait?: number) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let held: { save: () => Promise<void> | undefined; drop: () => void } | undefined;
+      const confirm = () => {
+        if (!held) return;
+        const { save, drop } = held;
+        held = undefined;
+        waiting.delete(confirm);
+        const sent = save();
+        if (sent) {
+          sending.add(sent);
+          sent
+            .then(
+              () => {
+                unseen.push({ at: revision, drop });
+                dropSeen();
+              },
+              () => {
+                refused = true;
+                drop();
+              },
+            )
+            .then(() => {
+              sending.delete(sent);
+              tell();
+            });
+        } else drop();
+        tell();
+      };
+      return {
+        confirm,
+        hold(save: () => Promise<void> | undefined, drop: () => void) {
+          clearTimeout(timer);
+          held = { save, drop };
+          waiting.add(confirm);
+          if (wait !== undefined) timer = setTimeout(confirm, wait);
+          tell();
+        },
+      };
+    },
+  };
+}

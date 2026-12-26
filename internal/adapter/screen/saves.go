@@ -7,6 +7,8 @@ import (
 	"syscall"
 
 	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/session"
+	"aigaki/internal/usecase/workspace"
 )
 
 const CommandChosen = "command:chosen"
@@ -20,6 +22,8 @@ type Save struct {
 	Reason      string   `json:"reason"`
 	SavedAt     int64    `json:"savedAt"`
 	StoppedQuit bool     `json:"stoppedQuit"`
+	CopiedAt    int64    `json:"copiedAt"`
+	CopyFailed  bool     `json:"copyFailed"`
 }
 
 type Saves struct {
@@ -41,8 +45,10 @@ func (d *Documents) Saves() Saves {
 		}
 		if file.Failure != nil {
 			save.Reason = reason(file.Failure)
-			if at := d.workspace.SavedAt(file.Document.ID()); !at.IsZero() {
-				save.SavedAt = at.UnixMilli()
+			save.SavedAt = milliseconds(d.workspace.SavedAt(file.Document.ID()))
+			save.CopyFailed = file.CopyFailure != nil
+			if file.Copied > file.Saved {
+				save.CopiedAt = milliseconds(file.CopiedAt)
 			}
 		}
 		saves.Files = append(saves.Files, save)
@@ -52,6 +58,10 @@ func (d *Documents) Saves() Saves {
 
 func reason(failure error) string {
 	switch {
+	case errors.Is(failure, session.ErrUnsaved):
+		return "unsaved"
+	case errors.Is(failure, workspace.ErrNotEmpty):
+		return "notEmpty"
 	case errors.Is(failure, syscall.ENOSPC):
 		return "space"
 	case errors.Is(failure, fs.ErrPermission):
@@ -86,12 +96,16 @@ func (d *Documents) Discard(ids []document.FileID) {
 	d.workspace.Discard(ids)
 }
 
-func (d *Documents) Undo(id document.FileID, revision int) error {
-	_, err := d.session.Undo(id, revision)
-	return err
+func (d *Documents) SetDraft(state string) {
+	d.workspace.SetDraft(workspace.DraftState(state))
 }
 
-func (d *Documents) Redo(id document.FileID, revision int) error {
-	_, err := d.session.Redo(id, revision)
-	return err
+func (d *Documents) Undo(id document.FileID, revision int) (int, error) {
+	undone, err := d.session.Undo(id, revision)
+	return undone.Revision, err
+}
+
+func (d *Documents) Redo(id document.FileID, revision int) (int, error) {
+	redone, err := d.session.Redo(id, revision)
+	return redone.Revision, err
 }

@@ -5,8 +5,9 @@ import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Element, Snapshot } from "../../render/document.ts";
 import { createEngine, createPainter } from "../../render/painter.ts";
+import { drawPixels } from "../../render/pixels.ts";
 import { around } from "../../render/scene.ts";
-import type { View } from "./view.ts";
+import { toDocument, type View } from "./view.ts";
 import { createViewer } from "./viewer.ts";
 
 const SIZE = { width: 1000, height: 800 };
@@ -141,12 +142,8 @@ test("最初の表示と全体表示は、枠からはみ出した文字も収�
   viewer.show(snapshot);
 
   const lowestInk = () => {
-    const surface = CK.MakeSurface(SIZE.width, SIZE.height)!;
     const view = viewer.view()!;
-    painter.draw(surface.getCanvas(), CK.WHITE, view, view.zoom, SIZE);
-    const info = { ...SIZE, colorType: CK.ColorType.RGBA_8888, alphaType: CK.AlphaType.Unpremul, colorSpace: CK.ColorSpace.SRGB };
-    const pixels = surface.makeImageSnapshot().readPixels(0, 0, info) as Uint8Array;
-    surface.delete();
+    const pixels = drawPixels(CK, SIZE, (canvas) => painter.draw(canvas, CK.WHITE, view, view.zoom, SIZE));
     return Math.floor(pixels.findLastIndex((value, i) => i % 4 === 0 && value < 128) / 4 / SIZE.width);
   };
   const first = lowestInk();
@@ -302,4 +299,8 @@ test("壊れた記録は使わず、全体を表示する", () => {
     storage.setItem(key, broken);
     near(open(storage, file("a", ["page"])).view(), all);
   }
+});
+
+test("画面で押した所は、表示中の倍率と位置を通して文書の点になる", () => {
+  assert.deepEqual(toDocument({ x: -100, y: 50, zoom: 0.5 }, { x: 30, y: 40 }), { x: -40, y: 130 });
 });

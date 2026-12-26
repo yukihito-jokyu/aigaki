@@ -45,9 +45,46 @@ button {
 }
 
 .header h1 {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font: inherit;
   font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header .side {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tools {
+  flex: none;
+  width: 300px;
+  display: flex;
+  gap: 12px;
+}
+
+.tools button {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+}
+
+.tools button:hover {
+  background: var(--bg-soft);
+}
+
+.tools button[aria-pressed="true"] {
+  background: var(--accent-soft);
 }
 
 .header .access {
@@ -84,10 +121,13 @@ button {
 }
 
 .name button {
+  max-width: 100%;
   min-height: 32px;
   padding: 0 8px;
+  overflow: hidden;
   background: transparent;
   text-align: left;
+  text-overflow: ellipsis;
 }
 
 .name button:hover {
@@ -134,28 +174,47 @@ button {
   font-weight: 700;
 }
 
-.fold {
+.row.fold {
   margin-left: -12px;
+  padding-right: 0;
 }
 
+.project,
 .folder {
   position: relative;
 }
 
-.folder .row {
-  padding-right: 32px;
+.folder > .row {
+  padding-right: 56px;
 }
 
-.folder .icon {
+.row-tools {
   position: absolute;
   top: 0;
   right: 0;
+  display: flex;
+}
+
+.row-tools .icon,
+.icon.more {
   opacity: 0;
 }
 
 .folder:hover .icon,
-.folder .icon:focus-visible {
+.project:hover .more,
+.row-tools .icon:focus-visible,
+.more:focus-visible,
+.more[aria-expanded="true"] {
   opacity: 1;
+}
+
+.icon.more {
+  width: 24px;
+}
+
+.sidebar .menu {
+  top: 36px;
+  font-weight: 400;
 }
 
 .row {
@@ -537,8 +596,14 @@ button {
   margin: 0;
 }
 
+.workspace {
+  flex: 1;
+  display: flex;
+}
+
 .editor {
   flex: 1;
+  min-width: 0;
   position: relative;
   background: var(--bg-soft);
 }
@@ -563,6 +628,101 @@ button {
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.canvas[data-tool="frame"] canvas {
+  cursor: crosshair;
+}
+
+.frames {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.frame,
+.outline {
+  position: absolute;
+}
+
+.frame-name {
+  position: absolute;
+  top: -26px;
+  left: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline {
+  border: 1.5px solid var(--accent);
+}
+
+.size {
+  position: absolute;
+  top: calc(100% + 11.5px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  white-space: nowrap;
+}
+
+.first-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.first-screen h2 {
+  margin: 0;
+  font-size: 24.8px;
+  line-height: 32.24px;
+}
+
+.first-screen p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.sizes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+
+.sizes button {
+  width: 176px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 16px 20px;
+  border-radius: 28px;
+  background: var(--surface);
+  pointer-events: auto;
+}
+
+.sizes span {
+  color: var(--ink-soft);
+}
+
+.sizes .picture {
+  margin: auto auto 14px;
+  border: 1.5px solid var(--accent);
+  border-radius: 4px;
 }
 
 .zoom {
@@ -595,23 +755,146 @@ button {
   background: var(--bg-soft);
 }
 
+.panel {
+  flex: none;
+  width: 288px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.panel p {
+  margin: 0;
+  color: var(--ink-soft);
+  word-break: keep-all;
+}
+
+.tabs {
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+}
+
+.tabs span {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-paper);
+  font-weight: 700;
+  line-height: 28px;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.settings section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings h2 {
+  margin: 0;
+  font: inherit;
+  font-weight: 700;
+  line-height: 32px;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.field {
+  position: relative;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+}
+
+.field:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.field > span:first-child {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+
+.field input[type="color"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.color {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
 .refresh-failed {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.modal .last-saved {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
+.times {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0 0;
   padding: 16px 20px;
   border-radius: 24px;
   background: var(--bg-soft);
 }
 
-.last-saved span {
+.times div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.times dt {
   color: var(--ink-soft);
+}
+
+.times dd {
+  margin: 0;
 }
 
 .quit {
@@ -715,6 +998,10 @@ button {
 .modal p {
   margin: 20px 0 0;
   text-wrap: pretty;
+}
+
+.modal .soft {
+  color: var(--ink-soft);
 }
 
 .modal input {

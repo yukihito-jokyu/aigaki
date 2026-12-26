@@ -174,6 +174,16 @@ func (f *Folder) AddProject(p workspace.Project) error {
 	return err
 }
 
+func (f *Folder) RenameProject(id workspace.ProjectID, name string) error {
+	_, err := f.catalog.Exec("UPDATE projects SET name = ? WHERE id = ?", name, id)
+	return err
+}
+
+func (f *Folder) RemoveProject(id workspace.ProjectID) error {
+	_, err := f.catalog.Exec("DELETE FROM projects WHERE id = ?", id)
+	return err
+}
+
 func (f *Folder) AddFolder(d workspace.Folder, holding ...document.FileID) error {
 	return transact(f.catalog, func(tx *sql.Tx) error {
 		if _, err := tx.Exec("INSERT INTO folders (id, project, parent, name) VALUES (?, ?, nullif(?, ''), ?)", d.ID, d.Project, d.Parent, d.Name); err != nil {
@@ -191,6 +201,21 @@ func (f *Folder) AddFolder(d workspace.Folder, holding ...document.FileID) error
 func (f *Folder) MoveFolder(id, parent workspace.FolderID) error {
 	_, err := f.catalog.Exec("UPDATE folders SET parent = nullif(?, '') WHERE id = ?", parent, id)
 	return err
+}
+
+func (f *Folder) RenameFolder(id workspace.FolderID, name string) error {
+	_, err := f.catalog.Exec("UPDATE folders SET name = ? WHERE id = ?", name, id)
+	return err
+}
+
+func (f *Folder) RemoveFolder(id workspace.FolderID) error {
+	return transact(f.catalog, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE files SET folder = NULL WHERE folder = ?", id); err != nil {
+			return err
+		}
+		_, err := tx.Exec("DELETE FROM folders WHERE id = ?", id)
+		return err
+	})
 }
 
 func (f *Folder) Place(id document.FileID, folder workspace.FolderID) error {

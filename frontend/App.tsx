@@ -5,10 +5,11 @@ import { AccessAllowed, AccessQuestion } from "./files/AccessQuestion.tsx";
 import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
+import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { switching } from "./files/switching.ts";
 import { fileAccess, type Permission } from "./sync/access.ts";
-import { undoTarget } from "./sync/commands.ts";
+import { undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, indexWrites, lostByQuitting, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
@@ -27,6 +28,7 @@ export function App() {
   const [changes, setChanges] = useState(0);
   const [closed, setClosed] = useState<string[]>([]);
   const [unopened, setUnopened] = useState<Failure>();
+  const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
   const [allowed, setAllowed] = useState<Permission>();
   const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
@@ -34,7 +36,7 @@ export function App() {
   const permissions = access.status === "loading" ? undefined : access.value;
   const question = permissions?.questions?.[0];
   const failure = failureToShow(files, seen, chosen);
-  const covered = !!(copying || naming || failure);
+  const covered = !!(copying || naming || failure || unsaved[0]);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const badge = permissions && screen.name === "editor" && fileAccess(permissions, screen.fileId);
@@ -44,7 +46,7 @@ export function App() {
     setScreen({ name: "access" });
   };
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
-  const [{ open, create, saveAs }] = useState(() => switching(documents, edit));
+  const [{ open, create, saveAs, recover }] = useState(() => switching(documents, edit));
   const answered = ({ alert }: Pick<Save, "alert">) => {
     setSeen((seen) => [...seen, alert]);
     setChosen(undefined);
@@ -52,12 +54,15 @@ export function App() {
 
   useEffect(() =>
     documents.onCommand((command) => {
-      if (undoTarget(command, document.activeElement) === "text") document.execCommand(command);
+      if (undoTarget(command, document.activeElement) === "text") undoInField(command, document);
       if (covered || !editing) return;
-      if (command === "save") documents.save(editing.document.id).catch(ignore);
       if (command === "saveAs") setCopying(editing);
     }),
   );
+
+  useEffect(() => {
+    documents.unsavedCopies().then((copies) => setUnsaved(copies ?? []), ignore);
+  }, []);
 
   return (
     <div className="window">
@@ -78,6 +83,7 @@ export function App() {
           }
           onCreate={create}
           onSaveAs={(document) => setCopying({ document, alert: 0 })}
+          onDeleted={showFiles}
           access={screen.name === "access" && <AccessPage latest={access} />}
           onAccess={showAccess}
         />
@@ -135,6 +141,14 @@ export function App() {
             onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
           />
         )
+      )}
+      {unsaved[0] && !copying && !naming && !failure && (
+        <RecoverDialog
+          key={unsaved[0].id}
+          unsaved={unsaved[0]}
+          recover={() => recover(unsaved[0].id)}
+          onClose={() => setUnsaved((all) => all.slice(1))}
+        />
       )}
       {naming && <NameDialog {...naming} onClose={() => setNaming(undefined)} />}
       {unopened && (

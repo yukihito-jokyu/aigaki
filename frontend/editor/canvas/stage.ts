@@ -1,11 +1,11 @@
 import type { Snapshot } from "../../render/document.ts";
 import { createPainter, type Engine } from "../../render/painter.ts";
 import { createScreen } from "../../render/webgl.ts";
-import { wheelZoom } from "./view.ts";
+import { type View, wheelZoom } from "./view.ts";
 import { createViewer } from "./viewer.ts";
 import type { Cursor, Zoom } from "./zooming.ts";
 
-type Handlers = { onZoom: (zoom: number) => void; onFailure: (failed: boolean) => void };
+type Handlers = { onView: (view: View) => void; onFailure: (failed: boolean) => void };
 
 const WHEEL_PAUSE = 200;
 
@@ -13,7 +13,7 @@ type PinchEvent = UIEvent & Cursor & { scale: number };
 
 export type Stage = ReturnType<typeof openStage>;
 
-export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure }: Handlers) {
+export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure }: Handlers) {
   const { CK } = engine;
   const canvas = document.createElement("canvas");
   host.prepend(canvas);
@@ -30,6 +30,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
     if (lost) return;
     const view = viewer.view();
     if (!view) return;
+    onView(view);
     const density = devicePixelRatio;
     const pixels = {
       width: Math.round(host.clientWidth * density),
@@ -43,10 +44,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
     frame ||= requestAnimationFrame(draw);
   };
 
-  const viewer = createViewer(localStorage, painter.show, (view) => {
-    onZoom(view.zoom);
-    redraw();
-  });
+  const viewer = createViewer(localStorage, painter.show, redraw);
 
   const on = <E extends Event>(target: EventTarget, type: string, handle: (event: E) => void) =>
     target.addEventListener(type, (event) => handle(event as E), { passive: false, signal: closing.signal });

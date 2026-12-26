@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { destinations, importFailure, opened, openFailure, savedLabel, toggled } from "./library.ts";
+import { deleteFailure, deletion, destinations, importFailure, opened, openFailure, savedLabel, selectedAfterDeleting, toggled } from "./library.ts";
 
 const folder = (id: string, depth = 0) => ({ id, name: id, depth });
 const file = (folder: string) => ({ id: "file", name: "商品画面", folder, revision: 0, savedAt: 0 });
@@ -31,6 +31,15 @@ test("フォルダを足したプロジェクトだけを開き、開いてい�
   assert.deepEqual(opened(["personal"], "shop"), ["personal"]);
 });
 
+test("選んでいたフォルダを削除したら、同じプロジェクトのすぐ上を選び、なければすぐ下、ほかになければ画面の先頭に任せる", () => {
+  const shop = { id: "shop", name: "オンラインストア", folders: [folder("商品"), folder("中", 1), folder("会員登録")] };
+
+  assert.equal(selectedAfterDeleting(shop, "会員登録"), "中");
+  assert.equal(selectedAfterDeleting(shop, "中"), "商品");
+  assert.equal(selectedAfterDeleting(shop, "商品"), "中");
+  assert.equal(selectedAfterDeleting({ ...shop, folders: [folder("商品")] }, "商品"), undefined);
+});
+
 test("更新日時は、今日なら時刻、昨日なら「昨日」、それより前なら日付で出す", () => {
   const now = new Date(2027, 0, 1, 15, 0);
   const label = (...at: [number, number, number, number, number]) => savedLabel(new Date(...at).getTime(), now);
@@ -52,4 +61,26 @@ test("取り込めない理由を、権限がないとき、空きがないと�
   assert.equal(importFailure(failure("permission")), "ファイルを読む権限か、保存先を使う権限がありません。");
   assert.equal(importFailure(failure("space")), "Macの空き容量が足りません。");
   assert.equal(importFailure(failure("unknown")), "ファイルが壊れているか、対応していない形式です。");
+});
+
+test("削除の前に、名前と、ゴミ箱に移すのか元に戻せないのかを書いて確かめる", () => {
+  assert.deepEqual(deletion("ファイル", "特集"), { title: "「特集」を削除しますか？", text: "Macのゴミ箱に移します。", action: "ファイルを削除" });
+  assert.deepEqual(deletion("フォルダ", "商品"), {
+    title: "「商品」を削除しますか？",
+    text: "空のフォルダだけを削除できます。削除すると元に戻せません。",
+    action: "フォルダを削除",
+  });
+  assert.deepEqual(deletion("プロジェクト", "個人サイト"), {
+    title: "「個人サイト」を削除しますか？",
+    text: "フォルダのないプロジェクトだけを削除できます。削除すると元に戻せません。",
+    action: "プロジェクトを削除",
+  });
+});
+
+test("削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる", () => {
+  assert.equal(deleteFailure(failure("notEmpty")), "中にファイルかフォルダがあります。空にしてから、もう一度試してください。");
+  assert.equal(deleteFailure(failure("permission")), "保存先を使う権限がありません。");
+  assert.equal(deleteFailure(failure("space")), "Macの空き容量が足りません。");
+  assert.equal(deleteFailure(failure("unknown")), "原因を特定できませんでした。");
+  assert.equal(deleteFailure(failure("unsaved")), undefined);
 });
