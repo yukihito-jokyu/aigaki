@@ -259,6 +259,26 @@ test("まとめて移した要素の並びは、崩さないと見えない要�
   assert.deepEqual(landed(pair, ["left", "right"], "phone"), [["left", 168, 100], ["right", 228, 100]], "並びを保ったまま、隠さない所へ");
 });
 
+test("隠すか、隠れるかは、移した先のフレームの中に見えている部分だけで比べる", () => {
+  const bar = element(0, 340, 300, 60, rectangle());
+  const set = (x: number) => ({ title: element(x + 80, 16, 80, 24, rectangle()), photo: element(x, 60, 260, 200, rectangle()), button: element(x, 350, 260, 40, rectangle()) });
+  for (const [x, by, name] of [[420, -380, "右から"], [-590, 590, "左から"]] as const) {
+    const document = file({ phone: phone(["bar"]), bar, ...set(x) }, ["phone", "title", "photo", "button"]);
+    const near = [["title", x + by + 80, 16], ["photo", x + by, 60], ["button", x + by, 350]];
+    assert.deepEqual(landed(document, ["title", "photo", "button"], "phone"), near, `${name}、帯の手前へ`);
+    assert.deepEqual(landed(document, ["title", "photo", "button"], "phone", "bar"), near, `${name}、帯の後ろへ。ボタンの端を切り取らせるために、遠くへ寄せない`);
+  }
+
+  const shelf = file({ phone: phone(["dot", "bar"]), dot: element(200, 100, 10, 10, rectangle()), bar: { ...bar, width: 150 }, photo: element(420, 60, 140, 200, rectangle()), pair: element(420, 350, 0, 0, { group: {}, children: ["near", "far"] }), near: element(0, 0, 80, 30, rectangle()), far: element(400, 0, 40, 30, rectangle()) }, ["phone", "photo", "pair"]);
+  assert.deepEqual(landed(shelf, ["photo", "pair"], "phone", "bar"), [["photo", 160, 60], ["pair", 160, 350]], "グループの 1 つが隠れ、残りが切り取られるなら、見えない");
+
+  const tagged = file({ phone: phone(), card: element(400, 100, 200, 40, { ...rectangle(), children: ["tag"] }), tag: element(500, 0, 20, 20, rectangle()), other: element(600, 90, 200, 60, rectangle()) }, ["phone", "card", "other"]);
+  assert.deepEqual(landed(tagged, ["card"], "phone"), [["card", 100, 100]], "切り取られて見えない子は、隠れたと数えない");
+
+  const edge = file({ phone: phone(), sliver: element(-75, 100, 80, 24, rectangle()), gone: element(-900, 100, 100, 40, rectangle()) }, ["phone", "sliver", "gone"]);
+  assert.deepEqual(landed(edge, ["sliver", "gone"], "phone"), [["sliver", -75, 100], ["gone", 16, 100]], "一緒に移した要素の、端に見えている所を隠さない");
+});
+
 test("グループと置いた部品は、描かれている所で、見えるかどうかを決める", () => {
   const grouped = (first: Element) => {
     const document = windows({ moved: element(1000, 150, 0, 0, { group: {}, children: ["first", "second"] }), empty: element(900, 0, 0, 0, { group: {} }) });
