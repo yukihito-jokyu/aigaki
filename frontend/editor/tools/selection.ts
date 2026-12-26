@@ -174,7 +174,7 @@ export const meets = ({ node, seen }: Piece, other: Node): boolean => showsIn(se
 
 export function paintedAbove(pieces: Piece[], shape: Piece): Piece[] {
   const outside = pieces.slice(pieces.indexOf(shape) + 1).filter(({ within }) => !within.includes(shape.node.id));
-  return [...outside, ...shape.lockedAbove()].filter(paints).map((piece) => ({ ...piece, seen: painted(piece.node, piece.seen) }));
+  return [...outside, ...shape.lockedAbove()].filter(paints).map((piece) => ({ ...piece, seen: piece.clip ? overlap(painted(piece.node), piece.clip) : painted(piece.node) }));
 }
 
 export const sizeOf = ({ width, height }: Rect) => width * height;

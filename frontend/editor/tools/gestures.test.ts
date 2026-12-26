@@ -350,6 +350,7 @@ test("入れると、ロック中の要素の裏に隠れるフレームへは�
       },
       ["outer", "grabbed"],
     );
+  const clear = { direct: { ...color(9), a: 0 } };
   const text = { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "" };
   const inside = element(0, 0, 200, 200, rectangle());
   const part = lock({ instance: { component: "part", choice: null, texts: null } });
@@ -361,10 +362,14 @@ test("入れると、ロック中の要素の裏に隠れるフレームへは�
     ["文字", onPage(lock({ text })), {}],
     ["直線", onPage(lock({ line: { stroke, opacity: 100, rising: false } })), {}],
     ["透明な直線", onPage(lock({ line: { stroke, opacity: 0, rising: false } })), { grabbed: "low" }],
+    ["線の色が透明な直線", onPage(lock({ line: { stroke: { ...stroke, color: clear }, opacity: 100, rising: false } })), { grabbed: "low" }],
+    ...Object.entries(kinds).flatMap(([kind, look]): [string, Contents, { [id: string]: string }][] =>
+      [null, clear].map((fill) => [`塗りが${fill ? "透明な" : "ない"}${kind}`, onPage(lock(Object.fromEntries(Object.entries(look).map(([type, of]) => [type, { ...of, fill }])))), { grabbed: "low" }]),
+    ),
     ["不透明度が 0 の長方形", onPage(lock({ rectangle: { ...rectangle().rectangle, opacity: 0 } })), { grabbed: "low" }],
     ["塗りのない共通部品の中の要素", onPage(part, { root: element(0, 0, 200, 200, { frame: { mode: "" }, children: ["inside"] }), inside }), {}],
     ["カーソルにかからない要素", onPage(element(50, 50, 50, 50, { ...rectangle(), locked: true })), { grabbed: "low" }],
-    ["透明な塗り", onPage(lock({ frame: { mode: "", fill: { direct: { ...color(9), a: 0 } } } })), { grabbed: "low" }],
+    ["透明な塗り", onPage(lock({ frame: { mode: "", fill: clear } })), { grabbed: "low" }],
     ["入る先の中の要素", inFrame(["cover"]), { grabbed: "outer" }],
     ["手前のフレームには隠れるが、外側のフレームでは手前になる", inFrame(["inner", "cover"]), { grabbed: "outer" }],
     ["入る先の後ろの要素", inFrame(["cover", "inner"]), { grabbed: "inner" }],
@@ -489,6 +494,8 @@ test("長方形の上で離すと、その長方形の、いちばん手前に�
   framed.elements!.screen!.children = ["panel", "icon", "inner"];
   const clipping = card({ window: element(180, 0, 20, 20, { frame: { mode: "" }, children: ["photo"] }) });
   clipping.elements!.photo = element(-100, 0, 120, 100, { image: {} });
+  const clippedLine = card({ window: element(172, 40, 20, 20, { frame: { mode: "" }, children: ["thick"] }) });
+  clippedLine.elements!.thick = element(-5, 10, 30, 0, { line: { stroke: { ...stroke, width: 20 }, opacity: 100, rising: false } });
   checkEntered([
     ["ページから", card(), "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
     ["はみ出す所へ", card(), "chip", [310, 10], [190, 50], "card", ["title", "chip"]],
@@ -513,6 +520,7 @@ test("長方形の上で離すと、その長方形の、いちばん手前に�
     ["手前の楕円の枠の角だけに重なる", card({ ellipse: element(160, 70, 100, 100, kinds.楕円) }), "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
     ["手前の多角形の枠の角だけに重なる", card({ polygon: element(160, 70, 100, 100, { polygon: { ...kinds.多角形.polygon, sides: 3 } }) }), "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
     ["手前の要素の、切り取られて見えない所に重なる", clipping, "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
+    ["手前の太い直線の、切り取られて見えない所に重なる", clippedLine, "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
     ["手前の要素に、端が接する", card({ photo: element(150, 0, 50, 100, { image: {} }) }), "chip", [310, 10], [100, 50], "card", ["title", "chip"]],
   ]);
 });
