@@ -60,8 +60,8 @@ func (d *Documents) MoveElements(id document.FileID, revision int, elements []do
 		})}
 		added := map[document.Parent]int{}
 		for _, element := range moved {
-			if frame, changing := into[element]; changing {
-				to := destinationOf(now, element, frame)
+			if holder, changing := into[element]; changing {
+				to := destinationOf(now, element, holder)
 				added[placeOf(now, element).parent]--
 				operations = append(operations, document.MoveElements{IDs: []document.ElementID{element}, Parent: to.parent, Index: to.children + added[to.parent]})
 				added[to.parent]++
@@ -212,13 +212,13 @@ func pageOf(now document.Contents, id document.ElementID) place {
 	return at
 }
 
-func destinationOf(now document.Contents, id, frame document.ElementID) place {
+func destinationOf(now document.Contents, id, holder document.ElementID) place {
 	page := pageOf(now, id)
-	if frame == "" {
+	if holder == "" {
 		return page
 	}
-	if !document.Holds(now.Elements[frame].Content) || pageOf(now, frame) != page {
+	if !document.Holds(now.Elements[holder].Content) || pageOf(now, holder) != page {
 		return place{}
 	}
-	return place{parent: document.InElement(frame), children: len(now.Elements[frame].Children)}
+	return place{parent: document.InElement(holder), children: len(now.Elements[holder].Children)}
 }

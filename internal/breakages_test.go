@@ -75,6 +75,7 @@ const (
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
+	parts      = "internal/breakage_parts_test.go"
 	singleRead = "internal/single_read_test.go"
 	strictRead = "internal/strict_input_test.go"
 	pointing   = "internal/usecase/workspace/target.go"
@@ -464,12 +465,12 @@ func syncFolder(path string) error {
 	{"外へ出した要素を、いちばん手前に置く", framing, "Index: to.children + added[to.parent]}", "Index: 0}", "TestElementsLeavingAFrameComeToTheFront"},
 	{"外へ出した複数の要素の、重なり順を保つ", framing, "Index: to.children + added[to.parent]}", "Index: to.children + min(added[to.parent], 0)}", "TestElementsLeavingAFrameComeToTheFront"},
 	{"移す先から出る要素の分を、順番に数えない", framing, "\t\t\t\tadded[placeOf(now, element).parent]--\n", "", "TestElementsLeavingAFrameComeToTheFront"},
-	{"内側のフレームから出した要素を、外側のフレームに残す", framing, "to := destinationOf(now, element, frame)", "to := destinationOf(now, element, frame[:0])", "TestElementsLeavingAFrameComeToTheFront"},
-	{"外へ出しても、動かした量を足す", framing, "to := destinationOf(now, element, frame)\n", "to := destinationOf(now, element, frame)\n\t\t\t\toperations = slices.DeleteFunc(operations, func(operation document.Operation) bool {\n\t\t\t\t\t_, moving := operation.(document.UpdateElements)\n\t\t\t\t\treturn moving\n\t\t\t\t})\n", "TestElementsLeavingAFrameComeToTheFront"},
-	{"ほかのページのフレームへ移す依頼を断る", framing, " || pageOf(now, frame) != page {", " {", "TestRefusedEditChangesNothing"},
-	{"中に入れない種類の要素へ移す依頼を断る", framing, "!document.Holds(now.Elements[frame].Content) || ", "", "TestOnlyFramesAndRectanglesTakeMovedElements"},
-	{"どのフレームにも、ページから入れられる", framing, "|| pageOf(now, frame) != page {", "|| pageOf(now, frame) != page || placeOf(now, id) == page {", "TestElementsEnteringAnotherElementComeToTheFront"},
-	{"フレームに入れた要素を、いちばん手前に置く", framing, "children: len(now.Elements[frame].Children)}", "children: 0}", "TestElementsEnteringAnotherElementComeToTheFront"},
+	{"内側のフレームから出した要素を、外側のフレームに残す", framing, "to := destinationOf(now, element, holder)", "to := destinationOf(now, element, holder[:0])", "TestElementsLeavingAFrameComeToTheFront"},
+	{"外へ出しても、動かした量を足す", framing, "to := destinationOf(now, element, holder)\n", "to := destinationOf(now, element, holder)\n\t\t\t\toperations = slices.DeleteFunc(operations, func(operation document.Operation) bool {\n\t\t\t\t\t_, moving := operation.(document.UpdateElements)\n\t\t\t\t\treturn moving\n\t\t\t\t})\n", "TestElementsLeavingAFrameComeToTheFront"},
+	{"ほかのページのフレームへ移す依頼を断る", framing, " || pageOf(now, holder) != page {", " {", "TestRefusedEditChangesNothing"},
+	{"中に入れない種類の要素へ移す依頼を断る", framing, "!document.Holds(now.Elements[holder].Content) || ", "", "TestOnlyFramesAndRectanglesTakeMovedElements"},
+	{"どのフレームにも、ページから入れられる", framing, "|| pageOf(now, holder) != page {", "|| pageOf(now, holder) != page || placeOf(now, id) == page {", "TestElementsEnteringAnotherElementComeToTheFront"},
+	{"フレームに入れた要素を、いちばん手前に置く", framing, "children: len(now.Elements[holder].Children)}", "children: 0}", "TestElementsEnteringAnotherElementComeToTheFront"},
 	{"移したフレームへの遷移を外さない", layering, "\tfor i, id := range ids {\n\t\tif err := d.insert(", "\tfor _, id := range ids {\n\t\tfor _, row := range d.elements {\n\t\t\tif link, ok := row.Click.(GoTo); ok && link.Frame == id {\n\t\t\t\trow.Click = nil\n\t\t\t}\n\t\t}\n\t}\n\tfor i, id := range ids {\n\t\tif err := d.insert(", "TestFrameKeepsItsIncomingLinksWhenItLeaves"},
 	{"いま見ているページにない要素も、複製する", framing, "\tfor _, page := range now.Settings.PageOrder {\n", "\tfor _, page := range now.Settings.PageOrder[:1] {\n", "TestDuplicateIsPlacedInFrontOfTheOriginal"},
 	{"複製は、指定した分だけずらす", framing, "DX: dx, DY: dy", "DX: 0, DY: 0", "TestDuplicateIsPlacedInFrontOfTheOriginal"},
@@ -718,10 +719,14 @@ func syncFolder(path string) error {
 	{"選んだグループが見えるかどうかは、中の要素で決める", selecting, "...unclipped.filter((id) => types.get(id) === \"group\")", "", "選んだグループも、中の要素が見えるかどうかで、フレームの外へ移す"},
 	{"空のグループを、フレームの中で動かしただけでは外へ出さない", gestures, "(!own || shows(parent))", "shows(parent)", "選んだグループも、中の要素が見えるかどうかで、フレームの外へ移す"},
 	{"空のグループを、一緒に動かした要素が入る所へ入れない", gestures, "own?.some((node)", "!own || own.some((node)", "選んだグループも、フレームか長方形の上で離すと中に入る。グループの枠ではなく、中の要素で決める"},
-	{"グループの枠ではなく、中の要素が隠れるかどうかで決める", gestures, "(drawn.get(node.id) ?? []).map((node) => shifted(node, dx, dy))", "[shifted(node as Node, dx, dy)]", "選んだグループも、フレームか長方形の上で離すと中に入る。グループの枠ではなく、中の要素で決める"},
+	{"グループの枠ではなく、中の要素が隠れるかどうかで決める", gestures, "node.type === \"group\" ? [] : [shifted(node, dx, dy)]", "[shifted(node as Node, dx, dy)]", "選んだグループも、フレームか長方形の上で離すと中に入る。グループの枠ではなく、中の要素で決める"},
 	{"グループの枠は、中の長方形からはみ出した要素も囲む", selecting, "element.frame ? [] : inside", "[]", "選んだグループの枠は、中の見えている要素を囲む。見えている要素がなければ、グループの位置に大きさ 0 で出す"},
 	{"グループと要素を一緒に外へ移しても、重なり順を保つ", selecting, "[...ancestors.keys()].flatMap((id) => pieces.get(id) ?? [])", "[...pieces.values()].flat()", "選んだグループも、中の要素が見えるかどうかで、フレームの外へ移す"},
 	{"見えるかどうかを、動かした後の位置で決める", gestures, "{ ...node, x: node.x + dx, y: node.y + dy }", "node", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"動かした量が丸めて 0 なら、選ぶだけにする", gestures, "dx === 0 && dy === 0 ? { select: press.ids } : ", "", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"動かした量が丸めて 0 なら、離す前の表示も変えない", gestures, "    if (dx === 0 && dy === 0) return {};\n", "", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"動かした量が丸めて 0 なら、選んだほかの要素を外さない", gestures, "{ select: press.ids }", "{ select: press.clicked }", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"横か縦のどちらかが動けば、動かす", gestures, "return dx === 0 && dy === 0 ?", "return dx === 0 || dy === 0 ?", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
 	{"フレームの上で離した要素を、中へ入れる", gestures, "(follows && entered.filter(shows).at(-1)) || kept", "kept", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
 	{"フレームが重なった所では、手前のフレームへ入れる", gestures, "entered.filter(shows).at(-1)", "entered.filter(shows).at(0)", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
 	{"共通部品の中のフレームへは入れない", selecting, "holds: holds(document.elements![node.id]!)", "holds: node.type === \"frame\"", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
@@ -756,14 +761,24 @@ func syncFolder(path string) error {
 	{"入れると手前の要素に隠れる長方形へは入れない", gestures, "...outside(shape), ", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
 	{"入れると手前のロック中の要素に隠れる長方形へは入れない", gestures, ", ...shape.lockedAbove()", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
 	{"一緒に動く要素は、長方形へ入れるのを妨げない", gestures, "!isCarried(piece) && dropped", "dropped", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
-	{"親と一緒に選んだ子をつかんだら、親の位置で、隠れるかどうかを決める", gestures, "[...pressed.within, pressed.node.id].find((id) => ids.includes(id))", "pressed.node.id", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"親と一緒に選んだ子をつかんだら、親をつかんだとみなす", gestures, "[...pressed.within, pressed.node.id].find((id) => ids.includes(id))", "pressed.node.id", "長方形の中の要素は、カーソルが長方形の外へ出ると外へ移り、離した所に見えて押せる"},
+	{"一緒に動かす要素が 1 つでも隠れるなら、長方形へ入れない", gestures, "const dropped = pieces.filter((piece) => isCarried(piece) &&", "const dropped = pieces.filter((piece) => (grabbed.includes(piece) || piece.within.includes(grabbed[0]!.node.id)) &&", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"動かす長方形からはみ出した子が隠れるなら、長方形へ入れない", gestures, "const dropped = pieces.filter((piece) => isCarried(piece) &&", "const dropped = pieces.filter((piece) => carried.has(piece.node.id) &&", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"動かすフレームに切り取られて見えない所は、長方形へ入れるのを妨げない", gestures, " && !piece.within.some((id) => framed.has(id))", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"入れないと長方形の裏に回る要素は、手前の要素に隠れても入れる", gestures, "(!isHiddenIn(shape) || endsBehind(shape, entered))", "!isHiddenIn(shape)", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"後ろのフレームへ入ると長方形の裏に回る要素は、長方形へ入れる", gestures, "destinationsOf(press, grabbed, drawn, entered, pieces)(piece.node.id)", "destinationsOf(press, grabbed, drawn, [], pieces)(piece.node.id)", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"長方形を含むフレームへ入る要素は、長方形の裏に回るとみなさない", gestures, " && !shape.within.includes(into!)", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"外へ移る要素は、長方形の裏に回るとみなさない", gestures, "const layer = into === undefined ? piece :", "const layer = !into ? piece :", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"ページの直下のフレームは、長方形へ入れない", gestures, "!hasScreen && ", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"画面の中のフレームは、長方形へ入れる", gestures, " && within.length === 0 && ", " && ", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"ページの直下にあっても、フレームでない要素は、長方形へ入れる", gestures, "within.length === 0 && !!document.elements![node.id]!.frame", "within.length === 0", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
 	{"重ねて置いてあるフレームの中の、すでに重なっている長方形へは入れない", gestures, "[...holder.within, holder.node.id].some((id) => overlappedFrames", "[holder.node.id].some((id) => overlappedFrames", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
 	{"角丸の外は、長方形の中とみなさない", selecting, "contains(seen, at) && covers(node, at)", "contains(seen, at)", "長方形の中の要素は、カーソルが長方形の外へ出ると外へ移り、離した所に見えて押せる"},
 	{"長方形からはみ出した所をつかんでも、別の長方形へ入れる", gestures, "id === grabbed[0]?.node.id || ", "", "長方形の中の要素は、カーソルが長方形の外へ出ると外へ移り、離した所に見えて押せる"},
 	{"長方形と、その中の要素を一緒に選んでも、二重に動かさない", selecting, "visit(element.children, at, [...within, id],", "visit(element.children, at, within,", "長方形を動かすと、中の要素も一緒に、同じだけ動く"},
 	{"大きさを変えても、中の要素を動かさない", gestures, "return { [press.id]: resized(element(press.id), press.corner, dx, dy) };", "return { [press.id]: resized(element(press.id), press.corner, dx, dy), ...Object.fromEntries((element(press.id).children ?? []).map((id) => [id, { x: element(id).x - dx }])) };", "フレームか長方形の大きさを変えても、中の要素の大きさと、左上からの位置は変えない"},
 	{"範囲に長方形が入ったら、中の要素は選ばない", selecting, "visit(element.children, at, [...within, id],", "visit(element.children, at, within,", "長方形の中の要素は、はみ出した所でも選べる。長方形がロック中か非表示なら選べない"},
-	{"つかんだ要素が初めから入っているフレームへ、ほかの要素を入れない", gestures, ".map(({ node }) => node.id);\n}\n\nfunction destinationsOf(", ".map(({ node }) => node.id)\n    .concat(holding);\n}\n\nfunction destinationsOf(", "複数をフレームの上で離すと、カーソルと一緒に動いた要素のうち、そのフレームの中に見えるものが入る"},
+	{"つかんだ要素が初めから入っているフレームへ、ほかの要素を入れない", gestures, "  }, []);\n}\n\nfunction destinationsOf(", "  }, []).concat(holding);\n}\n\nfunction destinationsOf(", "複数をフレームの上で離すと、カーソルと一緒に動いた要素のうち、そのフレームの中に見えるものが入る"},
 	{"カーソルが入っていなかったフレームに見えている要素は、別のフレームへ入れない", gestures, "const follows = id === grabbed[0]?.node.id || kept !== now || !now || isAt(holder(now), from);", "const follows = true;", "複数をフレームの上で離すと、カーソルと一緒に動いた要素のうち、そのフレームの中に見えるものが入る"},
 	{"手前のフレームでは見えない要素を、後ろのフレームへ入れる", gestures, "entered.filter(shows)", "entered.slice(-1).filter(shows)", "複数をフレームの上で離すと、カーソルと一緒に動いた要素のうち、そのフレームの中に見えるものが入る"},
 	{"外側のフレームの要素も、中のフレームへ入れる", gestures, " || isAt(holder(now), from);", ";", "複数をフレームの上で離すと、カーソルと一緒に動いた要素のうち、そのフレームの中に見えるものが入る"},
@@ -935,6 +950,12 @@ func syncFolder(path string) error {
 	{"フラグの位置がずれる呼び方でも、パニックにならない", changes, " || flag.Kind() != constant.Int", "", "TestFileChangesAreFound"},
 	{"既存のファイルに書ける開き方を見つける", changes, "opens && i < len(n.Args) && keepsContent(info.Types[n.Args[i]].Value)", "opens && i < len(n.Args)", "TestFileChangesAreFound"},
 	{"新しいファイルを作るだけの処理は止めない", changes, "	case has(os.O_CREATE | os.O_EXCL):\n		return true\n", "", "TestFileChangesAreFound"},
+	{"何も渡さなければ、壊し方の行をすべて動かす", parts, "return rows, nil", "return rows[1:], nil", "TestPartsRunEveryBreakageOnce"},
+	{"いくつに分けても、動かない行を作らない", parts, "i%count == at", "i%(count+1) == at", "TestPartsRunEveryBreakageOnce"},
+	{"いくつに分けても、同じ行を 2 回動かさない", parts, "i%count == at", "i%count <= at", "TestPartsRunEveryBreakageOnce"},
+	{"1 行も動かさない番号を断る", parts, "len(part) == 0", "false", "TestPartsThatRunNothingAreRefused"},
+	{"決めた形と違う分け方を断る", parts, `fmt.Sprintf("%d/%d", at, count) != which`, "false", "TestPartsThatRunNothingAreRefused"},
+	{"分け方を断ったら、直し方を伝える", parts, "直し方: 「番号/分ける数」を渡す。", "", "TestPartsThatRunNothingAreRefused"},
 	{"一覧にない C のライブラリを止める", bundled, "!slices.ContainsFunc(listed, func(b bundle) bool { return b.sum == a.sum })", "false", "TestUnlistedLibrariesAreReported"},
 	{"版が不明の C のライブラリを止める", bundled, "l.version == unknown || ", "", "TestUnlistedLibrariesAreReported"},
 	{"版を書いていない C のライブラリを止める", bundled, `l.version == "" || `, "", "TestUnlistedLibrariesAreReported"},
@@ -1335,6 +1356,10 @@ func TestFailureIsFoundAmongLogs(t *testing.T) {
 }
 
 func TestBrokenBehaviorIsDetected(t *testing.T) {
+	rows, err := choosePart(breakages, os.Getenv(breakagePart))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"../go.mod", "../frontend/package-lock.json"} {
 		if _, err := os.ReadFile(path); err != nil {
 			t.Fatal(err)
@@ -1343,7 +1368,7 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 	tests := findTests(t)
 	// go test の -timeout は、試験の中の go list -export が外部のパッケージをコンパイルする時間も数える。キャッシュが空でも超えないように、先に済ませる。
 	findChanges(t, "..")
-	for _, b := range breakages {
+	for _, b := range rows {
 		t.Run(b.behavior, func(t *testing.T) {
 			t.Parallel()
 			path, found := tests[toTAP.Replace(b.test)]
