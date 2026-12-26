@@ -63,7 +63,9 @@ sequenceDiagram
 |---|---|
 | 変換していない Enter で、改行する | `frontend/editor/canvas/caret.ts` の `ENDING_KEYS` |
 | 変換していない Escape で、確定して編集を終える | 同上。編集前に戻すなら、`frontend/editor/canvas/useTyping.ts` の `press`（いまは `confirm` を呼ぶ） |
-| Apple Color Emoji は、絵文字のある文字を描くか、大きさを測るときだけ読み込む。ファイル一覧の見た目を描くときも読み込む。読み込むと、画面の側のメモリが約 190 MB 増え、アプリを終了するまで減らない。読んだ直後は、約 390 MB 増えていることもある | `frontend/render/fonts.ts` の `fontsFor` |
+| Apple Color Emoji は、絵文字のある文字を描くか、大きさを測るときだけ読み込む。ファイル一覧の見た目を描くときも読み込む。読み込むと、画面の側のメモリが約 190 MB か、約 390 MB 増える | `frontend/render/fonts.ts` の `fontsFor` |
+
+メモリは、アプリと同じ WebKit でファイルを開いた 24 秒後の Physical footprint で、絵文字のある文字を 1 つ入れたときと、ないとき（3 回とも 177 MB）の差である。絵文字ありの 6 回のうち、4 回は約 190 MB、2 回は約 390 MB 多かった。ファイル一覧に戻った 90 秒後は、測った 4 回とも約 190 MB 多いままだった（ないときは 1 回だけ測り、144 MB）。約 390 MB の 2 回が後で減るかは、確かめていない。
 
 ### 編集の始まりと終わり
 
@@ -117,7 +119,7 @@ sequenceDiagram
 |---|---|
 | 一覧とデータは、Go が Core Text から作り、画面はアセットと同じ道（`/system-fonts`）で受け取る。一覧は `CTFontCollectionCreateFromAvailableFonts` で作り、データは使う書体だけを 1 つずつ読み込む | 1 書体で 188 MB あるものがある。Wails の呼び出しで返すと base64 になり、3 分の 1 大きくなる。アセットの要求はメインスレッドの外で動くので、読み込みの間も操作できる |
 | データは `CTFontCopyTable` で全部の表を読み、単独の書体ファイルの形で送る | `.ttc` から切り出す方法では、見つけられない書体があった |
-| 表は、Go のメモリに写さず、Core Text のメモリからそのまま順に送る | 写すと、Apple Color Emoji（188 MB）を 1 回送った後、Go に約 360 MB が残った。写さなければ 5 MB である |
+| 表は、Go のメモリに写さず、Core Text のメモリからそのまま順に送る | Apple Color Emoji（188 MB）を、Wails で WebKit に 1 回送った 20 秒後、Go の側のプロセスの Physical footprint は、写すと 395 MB、写さなければ 21 MB だった（隠した窓だけの小さいアプリで、1 回ずつ） |
 | CanvasKit に渡す直前に、先頭の 4 バイトが OpenType か TrueType のものだけを通す。同梱の書体も通す | CanvasKit の中の Brotli 1.0.9 は、細工した WOFF2 で範囲外に書き込む（CVE-2026-111497）。WOFF と WOFF2 を断る |
 | 1 書体ごとに、PostScript 名で登録する。`Paragraph` には `fontFamilies` でその名前だけを渡し、`fontStyle` は指定しない | 太さや傾きで選ばせると、CanvasKit が別の書体を選ぶか、偽の太字や偽の斜体を作る |
 | 同じ PostScript 名の書体が 2 つあれば、ファイルの場所の順で先のものだけを使う | 文書に入れるのは名前だけなので、どちらか 1 つに決める。`hvgl` の書体を除くと、確かめた Mac では重ならなかった |
