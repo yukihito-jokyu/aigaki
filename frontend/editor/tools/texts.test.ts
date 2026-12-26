@@ -8,13 +8,14 @@ import { createEngine } from "../../render/painter.ts";
 import { resolve, textsIn } from "../../render/scene.ts";
 import { undoTarget } from "../../sync/commands.ts";
 import { editing } from "../../sync/editing.ts";
-import { pressAt, release } from "./gestures.ts";
+import { pressAt, release, reshaped, withRects } from "./gestures.ts";
 import { element, everyKind, file, rectangle } from "./sample.ts";
 import { piecesOf } from "./selection.ts";
 import {
   type Changes,
   finishing,
   fit,
+  fitted,
   keeping,
   type NewText,
   NONE_KEPT,
@@ -335,4 +336,24 @@ test("文字の上の辺は動かさない。位置だけを変えるなら、�
   assert.deepEqual(await fit(engine, document, { label: { x: 1, y: 2 } }), { label: { x: 1, y: 2 } });
   assert.equal(touchesText(document, { label: { x: 1 }, shape: { width: 1 } }), false);
   assert.equal(touchesText(document, { label: { fontSize: 1 } }), true);
+});
+
+test("グループの大きさを変えると、中の文字は、位置と幅だけが同じ割合で変わる。高さは中身に合わせ、文字の大きさは変えない", () => {
+  const document = file(
+    {
+      group: element(100, 200, 0, 0, { group: {}, children: ["shape", "text"] }),
+      shape: element(0, 0, 200, 40, rectangle()),
+      text: element(20, 60, 80, 24, { text: { ...everyKind().elements!.label!.text!, text: "確認する", lineHeight: { direct: 24 }, autoWidth: true } }),
+    },
+    ["group"],
+  );
+  const pieces = piecesOf(document, pageOf(document));
+  const scaled = (change: { width?: number; height?: number }) => {
+    const after = withRects(document, fitted(engine, document, reshaped(document, pieces, { group: change })) as ReturnType<typeof reshaped>);
+    const { x, y, width, height, text } = after.elements!.text!;
+    return { x, y, width, height, fontSize: text!.fontSize.direct, autoWidth: text!.autoWidth };
+  };
+  assert.deepEqual(scaled({ width: 400, height: 168 }), { x: 40, y: 120, width: 160, height: 24, fontSize: 16, autoWidth: false });
+  assert.deepEqual(scaled({ width: 100 }), { x: 10, y: 60, width: 40, height: 48, fontSize: 16, autoWidth: false });
+  assert.deepEqual(scaled({ height: 168 }), { x: 20, y: 120, width: 80, height: 24, fontSize: 16, autoWidth: true });
 });

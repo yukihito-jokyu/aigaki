@@ -140,7 +140,8 @@ export function reshaped(document: Contents, pieces: Piece[], changes: Rects): R
       const scale = (parent: string, fixed: number) => {
         for (const child of document.elements![parent]!.children ?? []) {
           const element = document.elements![child]!;
-          add(child, { [start]: tidy(fixed + (element[start] - fixed) * ratio), [side]: tidy(element[side] * ratio) });
+          add(child, { [start]: tidy(fixed + (element[start] - fixed) * ratio) });
+          if (side === "width" || !element.text) add(child, { [side]: tidy(element[side] * ratio) });
           scale(child, 0);
         }
       };
