@@ -15,6 +15,11 @@ export const allowed = (pages: Page[], id: string) => {
   return { up: at > 0, down: at < pages.length - 1, remove: pages.length > 1 };
 };
 
+export const deletingOn = (pages: Page[], id: string | undefined) => {
+  const page = pages.find((page) => page.id === id);
+  return page && { name: page.name, last: pages.length === 1 };
+};
+
 export type Span = { top: number; bottom: number };
 type Drop = { by: number; line: number };
 export type PageDrag = { id: string; order: string[]; from: number; moved: boolean; drop?: Drop };

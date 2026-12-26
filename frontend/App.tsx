@@ -21,6 +21,7 @@ export function App() {
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [naming, setNaming] = useState<Naming>();
+  const [asking, setAsking] = useState(false);
   const [folderId, setFolderId] = useState<string>();
   const [closed, setClosed] = useState<string[]>([]);
   const [unopened, setUnopened] = useState<Failure>();
@@ -28,7 +29,7 @@ export function App() {
   const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
   const failure = failureToShow(files, seen, chosen);
-  const covered = !!(copying || naming || failure || unsaved[0]);
+  const covered = !!(copying || naming || asking || failure || unsaved[0]);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const edit = (fileId: string) => setScreen({ name: "editor", fileId });
@@ -73,6 +74,7 @@ export function App() {
           save={editing}
           covered={covered}
           onNaming={setNaming}
+          onAsking={setAsking}
           onFailure={() => setChosen(screen.fileId)}
           onBack={() => setScreen({ name: "files" })}
         />
@@ -90,7 +92,7 @@ export function App() {
           }}
         />
       ) : (
-        !naming && failure && (
+        !naming && !asking && failure && (
           <SaveFailed
             key={failure.alert}
             failure={failure}
@@ -109,7 +111,7 @@ export function App() {
           />
         )
       )}
-      {unsaved[0] && !copying && !naming && !failure && (
+      {unsaved[0] && !copying && !naming && !asking && !failure && (
         <RecoverDialog
           key={unsaved[0].id}
           unsaved={unsaved[0]}

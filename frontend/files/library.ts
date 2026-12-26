@@ -43,6 +43,7 @@ const DELETIONS = {
   ファイル: "Macのゴミ箱に移します。",
   フォルダ: "空のフォルダだけを削除できます。削除すると元に戻せません。",
   プロジェクト: "フォルダのないプロジェクトだけを削除できます。削除すると元に戻せません。",
+  ページ: "中の要素も消えます。⌘Zで元に戻せます。",
 };
 
 export const deletion = (kind: keyof typeof DELETIONS, name: string) => ({

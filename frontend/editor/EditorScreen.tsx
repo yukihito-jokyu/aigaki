@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
+import { ConfirmDialog, type Failure, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
+import { deletion } from "../files/library.ts";
 import type { Rect } from "../render/scene.ts";
 import { isTyping, undoTarget } from "../sync/commands.ts";
 import {
@@ -25,34 +26,41 @@ import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel, type FrameChange } from "./panels/DesignPanel.tsx";
 import { PageList } from "./panels/PageList.tsx";
-import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
+import { deletingOn, openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import { fillOf, framesOf, nextName, selectionAfterRefusal, toolOf, type Working, workingOn } from "./tools/frames.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
+
+const NOT_CHANGED: Failure = { title: "変更できませんでした", reason: "もう一度試してください。" };
 
 type EditorScreenProps = {
   fileId: string;
   save?: Save;
   covered: boolean;
   onNaming: (naming: Naming) => void;
+  onAsking: (asking: boolean) => void;
   onFailure: () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, onNaming, onAsking, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
   const [edits] = useState(() => editing(setDraft));
   const [working, setWorking] = useState<Working>({});
-  const [refused, setRefused] = useState(false);
+  const [refused, setRefused] = useState<Failure>();
+  const [deletingId, setDeleting] = useState<string>();
   const [opened, setOpened] = useState<string[]>([]);
 
   const pages = file?.document.pages ?? [];
   const known = withShownPage(opened, pages);
   if (known !== opened) setOpened(known);
   const page = shownPage(known, pages);
+  const deleting = deletingOn(pages, deletingId);
+  if (deletingId && (!deleting || deleting.last)) setDeleting(undefined);
+  if (deleting?.last) setRefused({ title: `「${deleting.name}」を削除できません`, reason: "ページは、1つ以上必要です。" });
   const { selected, chosen } = workingOn(working, page?.id);
   if (working.page !== page?.id) setWorking(workingOn(working, page?.id));
   const tool = toolOf(chosen, page);
@@ -60,7 +68,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
 
   const change = (send: (revision: number) => Promise<number>) =>
     edits.edit(send).catch((error) => {
-      setRefused(true);
+      setRefused(NOT_CHANGED);
       throw error;
     });
   const place = (rect: Rect) => {
@@ -74,9 +82,8 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
     });
   };
   const open = (id: string) => setOpened(openPage(known, id));
-  const changePages = (send: (revision: number) => Promise<number>) => {
-    edits.confirmThenEdit(send).catch(() => setRefused(true));
-  };
+  const changePages = (send: (revision: number) => Promise<number>) =>
+    edits.confirmThenEdit(send).catch(() => setRefused(NOT_CHANGED));
   const addPage = (create: (revision: number, id: string) => Promise<number>) => {
     const id = crypto.randomUUID();
     changePages((revision) => create(revision, id));
@@ -91,6 +98,12 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
     if (file) edits.shown(file.revision);
   }, [edits, file]);
 
+  const asking = !!deleting;
+  useEffect(() => {
+    onAsking(asking);
+    return () => onAsking(false);
+  }, [onAsking, asking]);
+
   useEffect(() =>
     onCommand((command) => {
       if (command === "confirm") {
@@ -101,7 +114,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
         leave();
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
-      if (!file || undoTarget(command, document.activeElement, covered || refused) !== "file") return;
+      if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;
       edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
     }),
   );
@@ -152,7 +165,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
           }
           onDuplicate={(original) => addPage((revision, id) => duplicatePage(fileId, revision, original, id))}
           onMove={(id, by) => changePages((revision) => movePage(fileId, revision, id, by))}
-          onDelete={(id) => changePages((revision) => deletePage(fileId, revision, id))}
+          onDelete={setDeleting}
         />
         <main className="editor" aria-label="キャンバス">
           {latest.status === "failed" && (
@@ -162,7 +175,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
             <Canvas
               snapshot={file}
               page={page}
-              covered={covered || refused}
+              covered={covered || !!refused}
               tool={tool}
               selected={selected}
               onPlace={place}
@@ -172,9 +185,14 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
         </main>
         <DesignPanel frame={frame} fill={frame && fillOf(file.document, page, frame.id)} edits={edits} onChange={changeSelected} />
       </div>
-      {refused && (
-        <FailureDialog title="変更できませんでした" reason="もう一度試してください。" onClose={() => setRefused(false)} />
+      {deletingId && deleting && (
+        <ConfirmDialog
+          {...deletion("ページ", deleting.name)}
+          run={() => changePages((revision) => deletePage(fileId, revision, deletingId))}
+          onClose={() => setDeleting(undefined)}
+        />
       )}
+      {refused && <FailureDialog {...refused} onClose={() => setRefused(undefined)} />}
     </>
   );
 }
