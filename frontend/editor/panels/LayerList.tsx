@@ -4,7 +4,7 @@ import type { Element } from "../../render/document.ts";
 import { toggled } from "../tools/selection.ts";
 import { Ghost } from "./Ghost.tsx";
 import { type Box, grab } from "./grab.ts";
-import { ancestorsOf, carried, dragOn, type Drop, dropAt, endsDrag, type Fix, heightIn, type Layer, type Layers, lineIn, opening, picked, pulled, ROW, type RowPress, rowsOf } from "./layers.ts";
+import { ancestorsOf, dragOn, type Drop, dropAt, endsDrag, type Fix, heightIn, heldRow, type Layer, type Layers, lineIn, opening, picked, pulled, type RowPress, rowsOf } from "./layers.ts";
 import { scrollStep } from "./scroll.ts";
 
 const INDENT = 18;
@@ -122,8 +122,8 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
     cursor.current = event.clientY;
     const ids = picked(layers, selected, layer.id, event.shiftKey);
     const { left, top, width } = list.current!.children[rows.indexOf(layer)]!.getBoundingClientRect();
-    carry.current = grab({ left, top: top - carried(layers, ids).indexOf(layer) * ROW, width }, event);
-    setPressed({ ids, from: event.clientY, at: heightOf(event.clientY), moved: false, rows });
+    carry.current = grab({ left, top, width }, event);
+    setPressed({ id: layer.id, ids, from: event.clientY, at: heightOf(event.clientY), moved: false, rows });
   };
   const move = (event: PointerEvent) => {
     if (!press) return;
@@ -192,9 +192,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
       </div>
       {moving && ghost && (
         <Ghost at={ghost}>
-          {carried(layers, press.ids).map((layer) => (
-            <Row key={layer.id} layer={layer} opened={opened.has(layer.id)} current target={false} />
-          ))}
+          <Row layer={heldRow(layers, press)} opened={opened.has(press.id)} current target={false} />
         </Ghost>
       )}
     </nav>

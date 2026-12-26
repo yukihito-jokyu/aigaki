@@ -62,7 +62,7 @@ export const sameRows = (a: Layer[], b: Layer[]): boolean =>
 export const picked = (layers: Layers, selected: string[], id: string, adding: boolean): string[] =>
   editable(layers, selected.includes(id) ? selected : [...(adding ? selected : []), id]);
 
-export const ROW = 34;
+const ROW = 34;
 
 export function heightIn({ top, height }: { top: number; height: number }, scrolled: number, y: number): number {
   const at = (Math.min(Math.max(y - top, 0), height) + scrolled) / ROW;
@@ -72,12 +72,12 @@ export function heightIn({ top, height }: { top: number; height: number }, scrol
 export const lineIn = (height: number, scrolled: number, row: number): number =>
   Math.min(Math.max(row * ROW - 2, scrolled), scrolled + height - 2);
 
-export function carried(layers: Layers, ids: string[]): Layer[] {
-  const held = new Set(ids);
-  return [...layers.values()].filter(({ id }) => held.has(id));
+export function heldRow(layers: Layers, { id, ids }: RowPress): Layer {
+  const layer = layers.get(id)!;
+  return ids.length > 1 ? { ...layer, element: { ...layer.element, name: `${ids.length} 個: ${layer.element.name}` } } : layer;
 }
 
-export type RowPress = { ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] };
+export type RowPress = { id: string; ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] };
 
 export const pulled = (press: RowPress, { buttons, clientY }: { buttons: number; clientY: number }, at: number): RowPress | undefined =>
   buttons & 1 ? { ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG } : undefined;
