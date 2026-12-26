@@ -92,7 +92,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
     onRefused(edits.confirmThenEdit(send), (error) =>
-      setRefused(error instanceof Unfit ? { ...failure, reason: error.message } : failure),
+      flushSync(() => setRefused(error instanceof Unfit ? { ...failure, reason: error.message } : failure)),
     );
   const place = (drawn: Drawn & { id: string }) => {
     const placed = [drawn.id];
@@ -154,7 +154,14 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     return true;
   };
 
-  useEffect(() => whenLeaving(edits.confirm), [whenLeaving, edits]);
+  useEffect(
+    () =>
+      whenLeaving(() => {
+        leave();
+        return edits.finish();
+      }),
+    [whenLeaving, edits],
+  );
 
   useEffect(() => {
     if (loaded) edits.shown(loaded.revision);

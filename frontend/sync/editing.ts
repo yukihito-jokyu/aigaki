@@ -28,12 +28,13 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   let unseen: { at: number; drop: () => void }[] = [];
   const waiting = new Set<() => void>();
   const sending = new Set<Promise<void>>();
+  const unanswered = new Set<Promise<void>>();
 
   const learn = (known: number) => {
     revision = Math.max(revision, known);
   };
   const tell = () => {
-    const held = waiting.size + sending.size > 0;
+    const held = waiting.size + unanswered.size > 0;
     if (held && reported !== "held") refused = false;
     const state = held ? "held" : refused ? "refused" : "none";
     if (state === reported) return;
@@ -48,12 +49,30 @@ export function editing(report: (state: DraftState) => Promise<void>) {
 
   const edit = (send: (revision: number) => Promise<number>): Sent => {
     const sent = before.then(() => send(revision)).then(learn);
-    before = sent.catch(() => {});
+    unanswered.add(sent);
+    tell();
+    before = sent
+      .catch(() => {
+        refused = true;
+      })
+      .then(() => {
+        unanswered.delete(sent);
+        tell();
+      });
     return sent as Sent;
   };
-  const confirm = async () => {
+  const confirmAll = () => {
     for (const confirmOne of [...waiting]) confirmOne();
+  };
+  const confirm = async () => {
+    confirmAll();
     await Promise.all(sending);
+  };
+  const finish = async (): Promise<void> => {
+    confirmAll();
+    const last = before;
+    await Promise.all(unanswered);
+    if (waiting.size > 0 || before !== last) await finish();
   };
 
   return {
@@ -76,6 +95,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
         return send(revision);
       });
     },
+    finish,
     async save(write: () => Promise<void>) {
       await confirm().catch(() => {});
       await write();
@@ -91,20 +111,11 @@ export function editing(report: (state: DraftState) => Promise<void>) {
         if (sent) {
           sending.add(sent);
           sent
-            .then(
-              () => {
-                unseen.push({ at: revision, drop });
-                dropSeen();
-              },
-              () => {
-                refused = true;
-                drop();
-              },
-            )
             .then(() => {
-              sending.delete(sent);
-              tell();
-            });
+              unseen.push({ at: revision, drop });
+              dropSeen();
+            }, drop)
+            .then(() => void sending.delete(sent));
         } else drop();
         tell();
       };
