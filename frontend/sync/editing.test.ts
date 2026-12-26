@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type DraftState, editing as start, whenUnchanged } from "./editing.ts";
+import { type DraftState, editing as start, onLatest, whenUnchanged } from "./editing.ts";
 
 const editing = (report: (state: DraftState) => void = () => {}) => start(async (state) => report(state));
 
@@ -225,4 +225,17 @@ test("要素への操作は、確定前の値を先に確定してから送る�
   await confirmThenEdit(change("削除"));
 
   assert.deepEqual(accepted, ["色", "複製", "削除"]);
+});
+
+test("最新の文書から作る変更は、前の変更が届いてから文書を読み、読んだ文書の番号で送る", async () => {
+  const { accepted, change } = file(5);
+  const { shown, draft, edit, confirmThenEdit } = editing();
+  shown(5);
+  const load = async () => ({ document: [...accepted], revision: 5 + accepted.length });
+  const align = onLatest(load, ({ document, revision }) => change(`${document} の後に揃える`)(revision));
+
+  draft().hold(() => edit(change("幅")), () => {});
+  await Promise.allSettled([confirmThenEdit(align), confirmThenEdit(align)]);
+
+  assert.deepEqual(accepted, ["幅", "幅 の後に揃える", "幅,幅 の後に揃える の後に揃える"]);
 });

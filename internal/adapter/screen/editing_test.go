@@ -194,6 +194,29 @@ func TestMoveAddsTheSameDistanceOnceToEachElement(t *testing.T) {
 	}
 }
 
+func TestMoveLeavesNoCalculationError(t *testing.T) {
+	files, documents := openPage(t, map[document.ElementID]document.Element{
+		"shape": {Attributes: document.Attributes{X: 10.1, Y: 10.1, Content: document.Rectangle{CornerRadius: document.Direct(0.0)}}},
+	}, "shape")
+	must[int](t)(documents.MoveElements("file", 0, []document.ElementID{"shape"}, 35.2, 35.2, nil))
+	if got := contentsOf(t, files).Elements["shape"]; got.X != 45.3 || got.Y != 45.3 {
+		t.Errorf("動かした位置 = %v, %v, want 45.3, 45.3", got.X, got.Y)
+	}
+}
+
+func TestMoveKeepsTheDirectionThatDidNotMove(t *testing.T) {
+	files, documents := openPage(t, map[document.ElementID]document.Element{
+		"shape": {Attributes: document.Attributes{X: 0.1234567, Y: 0.7654321, Content: document.Rectangle{CornerRadius: document.Direct(0.0)}}},
+	}, "shape")
+	revision := must[int](t)(documents.MoveElements("file", 0, []document.ElementID{"shape"}, 20, 0, nil))
+	if got := contentsOf(t, files).Elements["shape"]; got.X != 20.123457 || got.Y != 0.7654321 {
+		t.Errorf("横に動かした位置 = %v, %v, want 20.123457, 0.7654321", got.X, got.Y)
+	}
+	if again := must[int](t)(documents.MoveElements("file", revision, []document.ElementID{"shape"}, 0, 0, nil)); again != revision {
+		t.Errorf("動かしていないのに、番号が %d から %d になった", revision, again)
+	}
+}
+
 type reparenting struct {
 	name      string
 	elements  ids
@@ -283,6 +306,55 @@ func checkReparenting(t *testing.T, cases []reparenting) {
 				}
 				pages["page"] = document.Page{Children: c.page}
 			})
+	}
+}
+
+func TestArrangedElementsLeaveTheirFramesInOneChange(t *testing.T) {
+	outside, inOuter := document.ElementID(""), document.ElementID("screen")
+	placed := func(x, y float64, into *document.ElementID) screen.ElementChange {
+		return screen.ElementChange{X: &x, Y: &y, Into: into}
+	}
+	positions := map[document.ElementID][2]float64{"linked": {500.25, 209}, "text": {500.25, 222}, "button": {500.25, 6}, "photo": {80, 44.5}, "front": {500.25, 0.25}}
+	checkEdit(t, "揃えて外へ出る要素",
+		func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{
+				"button": placed(500.25, 6, &outside), "text": placed(500.25, 222, &outside), "linked": placed(500.25, 209, &outside),
+				"photo": placed(80, 44.5, &inOuter), "front": placed(500.25, 0.25, nil),
+			})
+		},
+		func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
+			for id, at := range positions {
+				row := elements[id]
+				row.X, row.Y = at[0], at[1]
+				elements[id] = row
+			}
+			for id, children := range map[document.ElementID]ids{"screen": {"group", "nested", "photo"}, "group": nil, "nested": nil, "detail": nil} {
+				row := elements[id]
+				row.Children = children
+				elements[id] = row
+			}
+			pages["page"] = document.Page{Children: ids{"screen", "detail", "front", "linked", "text", "button"}}
+		})
+}
+
+func TestElementLeavesAFrameAtTheGuideInOneChange(t *testing.T) {
+	at := func(x, y float64, content document.Content, children ...document.ElementID) document.Element {
+		return document.Element{Attributes: document.Attributes{X: x, Y: y, Content: content}, Children: children}
+	}
+	files, documents := openPage(t, map[document.ElementID]document.Element{
+		"screen": at(20.1, 20.2, document.Frame{}, "mover"),
+		"mover":  at(10.1, 10.1, document.Rectangle{CornerRadius: document.Direct(0.0)}),
+	}, "screen")
+	before := contentsOf(t, files)
+
+	revision := must[int](t)(documents.MoveElements("file", 0, ids{"mover"}, 770.2, 35.2, copies{"mover": ""}))
+	got := contentsOf(t, files)
+	if row := got.Elements["mover"]; row.X != 800.4 || row.Y != 65.5 || !slices.Equal(got.Pages["page"].Children, ids{"screen", "mover"}) {
+		t.Errorf("位置 = %v, %v、ページの子 = %v, want 800.4, 65.5, [screen mover]", row.X, row.Y, got.Pages["page"].Children)
+	}
+	must[int](t)(documents.Undo("file", revision))
+	if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
+		t.Errorf("1 回取り消した後が %+v, want %+v", got, before)
 	}
 }
 

@@ -16,15 +16,17 @@ import {
   setDraft,
   undo,
 } from "../sync/documents.ts";
-import { editing, whenUnchanged } from "../sync/editing.ts";
+import { editing, onLatest, whenUnchanged } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import type { ElementChange } from "./panels/values.ts";
+import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
-import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
+import { arranged } from "./tools/gestures.ts";
+import { chosenOf, outermost, piecesOf, targetsOf } from "./tools/selection.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
@@ -90,6 +92,13 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
     const giveUp = () => setSelected(selectionBefore(copies, selected));
     flushSync(() => setSelected(copies));
     change(whenUnchanged((revision) => duplicateElements(fileId, revision, as, BESIDE, BESIDE), giveUp)).catch(giveUp);
+  };
+  const arrange = (arrangement: Arrangement) => {
+    const send = onLatest(source.load, ({ document, revision }) => {
+      const now = piecesOf(document, document.pages?.find(({ id }) => id === page?.id));
+      return changeElements(fileId, revision, arranged(document, now, selected, arrangement));
+    });
+    change(send).catch(ignore);
   };
   const remove = (ids: string[]) => {
     change((revision) => deleteElements(fileId, revision, ids), NOT_DELETED).catch(ignore);
@@ -181,7 +190,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
             />
           )}
         </main>
-        <DesignPanel chosen={chosenElements} edits={edits} onChange={changeEach} />
+        <DesignPanel chosen={chosenElements} movable={outermost(pieces, selected).length} edits={edits} onChange={changeEach} onArrange={arrange} />
       </div>
       {refused && (
         <FailureDialog {...refused} onClose={() => setRefused(undefined)} />

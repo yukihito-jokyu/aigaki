@@ -6,10 +6,11 @@ import type { Rect } from "../../render/scene.ts";
 import { onCommand } from "../../sync/documents.ts";
 import type { Editing } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
+import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
+import { areaOf, type Corner, draggedRects, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { outlinesOf, piecesOf } from "../tools/selection.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
@@ -69,7 +70,11 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
   const settled = useMemo(() => withRects(snapshot.document, settling), [snapshot, settling]);
   const page = settled.pages?.[0];
   const pieces = useMemo(() => piecesOf(settled, page), [settled, page]);
-  const document = useMemo(() => (press ? withRects(settled, draggedRects(press, settled, pieces)) : settled), [press, settled, pieces]);
+  const carried = press?.kind === "move" ? press.ids : undefined;
+  const into = carried ? holdersAfter(press!, settled, pieces) : [];
+  const stops = useMemo(() => carried && stopsOf(pieces, carried, into), [pieces, carried, into.join()]);
+  const travel = useMemo(() => (press && view ? snapped(press, stops, view.zoom) : undefined), [press, stops, view]);
+  const document = useMemo(() => (press ? withRects(settled, draggedRects(press, settled, pieces, travel)) : settled), [press, settled, pieces, travel]);
   const shownPage = document.pages?.[0];
   const shown = useMemo(() => (document === settled ? pieces : piecesOf(document, shownPage)), [document, settled, pieces, shownPage]);
 
@@ -143,7 +148,15 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
         <RefreshFailed message="キャンバスを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />
       )}
       {shownPage && view && (
-        <Frames document={document} page={shownPage} view={view} outlines={outlines} drawn={drawn} area={press?.kind === "area" ? areaOf(press) : undefined} />
+        <Frames
+          document={document}
+          page={shownPage}
+          view={view}
+          outlines={outlines}
+          drawn={drawn}
+          area={press?.kind === "area" ? areaOf(press) : undefined}
+          guides={travel?.guides ?? []}
+        />
       )}
       {page && isEmpty(page) && !drawn && (
         <FirstScreen
