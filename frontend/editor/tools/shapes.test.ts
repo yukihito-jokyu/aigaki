@@ -123,6 +123,9 @@ test("描いた図形が、手前の要素の裏に隠れる所と、中に見�
   checkPlaced("手前の要素に重なる", onScreen(rectangle(), { photo }), [250, 200], [310, 208], "screen", [150, 100]);
   checkPlaced("手前のロック中の要素に重なる", onScreen(rectangle(), { photo: { ...photo, locked: true } }), [250, 220], [310, 200], "screen", [150, 100]);
   checkPlaced("端から外へ描き、中に見える部分がない", onScreen(rectangle()), [100, 200], [60, 230], undefined, [60, 200]);
+  const parents = (document: Contents, from: [number, number], to: [number, number]) => SHAPES.map(({ shape }) => draw(shape, document, from, to)!.parent);
+  assert.deepEqual(parents(onScreen(rectangle()), [495, 495], [600, 600]), ["screen", undefined, "screen", undefined], "楕円と多角形は、枠の角だけがフレームに重なる");
+  assert.deepEqual(parents(onScreen(rectangle(), { photo }), [250, 200], [310, 230]), ["screen", "screen", "card", "screen"], "直線は、枠だけが手前の要素に重なる");
   const line = element(160, 40, 80, 80, { line: { stroke, opacity: 100, rising: false } });
   checkPlaced("手前の直線の枠だけに重なる", onScreen(rectangle(), { line }), [250, 200], [270, 210], "card", [100, 50]);
 

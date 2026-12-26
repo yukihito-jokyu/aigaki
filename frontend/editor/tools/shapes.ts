@@ -1,5 +1,5 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
-import type { Rect } from "../../render/scene.ts";
+import { cornersOf, endsOf, type Node, type Rect } from "../../render/scene.ts";
 import { drawnFrame, nextName, type Tool } from "./frames.ts";
 import { holderAt, type Piece, type Point } from "./selection.ts";
 
@@ -33,17 +33,24 @@ const LOOKS: { [tool in Placing["tool"]]: Pick<Element, "frame" | Shape> } = {
 
 export const newFrame = (rect: Rect): Drawn => ({ ...rect, ...LOOKS.frame });
 
+function nodeOf(rect: Rect, { ellipse, line, polygon }: Pick<Element, Shape>): Node {
+  const box = { ...rect, id: "", locked: false, opacity: 100 };
+  if (line) return { ...box, type: "line", ends: endsOf(rect, line.rising) };
+  if (polygon) return { ...box, type: "polygon", corners: cornersOf(rect, polygon.sides) };
+  return ellipse ? { ...box, type: "ellipse" } : { ...box, type: "rectangle", radius: 0 };
+}
+
 export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Point }, zoom: number, pieces: Piece[]): Drawn | undefined {
   const rectIn = (origin: Point) => {
     const inside = ({ x, y }: Point) => ({ x: x - origin.x, y: y - origin.y });
     return drawnFrame({ from: inside(from), to: inside(to) }, zoom, tool === "line" ? Math.max : Math.min);
   };
-  const onPage = rectIn({ x: 0, y: 0 });
-  const parent = onPage && tool !== "frame" ? holderAt(pieces, from, onPage) : undefined;
-  const rect = parent ? rectIn(parent) : onPage;
-  if (!rect) return undefined;
   const rising = (to.x - from.x) * (to.y - from.y) < 0;
   const look = tool === "line" ? { line: { ...LOOKS.line.line!, rising } } : LOOKS[tool];
+  const onPage = rectIn({ x: 0, y: 0 });
+  const parent = onPage && tool !== "frame" ? holderAt(pieces, from, nodeOf(onPage, look)) : undefined;
+  const rect = parent ? rectIn(parent) : onPage;
+  if (!rect) return undefined;
   return { ...rect, ...(parent && { parent: parent.id }), ...look };
 }
 

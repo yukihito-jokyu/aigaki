@@ -140,18 +140,22 @@ function covers(node: Node, at: Point, zoom: number): boolean {
   return rounded === 0 || Math.hypot(dx, dy) <= rounded + outside;
 }
 
-export function showsIn(range: Rect, node: Node): boolean {
-  const seen = overlap(node, range);
-  if (seen.width < Math.min(node.width, 1) / 2 || seen.height < Math.min(node.height, 1) / 2) return false;
+function reaches(range: Rect, node: Node): boolean {
   if (node.width === 0 || node.height === 0) return true;
   if (node.type === "line" || node.type === "polygon") {
     const { x, y, width, height } = range;
     const corners = [{ x, y }, { x: x + width, y }, { x, y: y + height }, { x: x + width, y: y + height }];
     return everyEdge(node.type === "line" ? node.ends : node.corners, (depthOf) => corners.some((corner) => depthOf(corner) > 0));
   }
+  const seen = overlap(node, range);
   const nearest = (start: number, length: number, center: number) => Math.min(Math.max(center, start), start + length);
   const at = { x: nearest(seen.x, seen.width, node.x + node.width / 2), y: nearest(seen.y, seen.height, node.y + node.height / 2) };
   return covers(node, at, 1);
+}
+
+export function showsIn(range: Rect, node: Node): boolean {
+  const seen = overlap(node, range);
+  return seen.width >= Math.min(node.width, 1) / 2 && seen.height >= Math.min(node.height, 1) / 2 && reaches(range, node);
 }
 
 export const isAt = ({ node, clip }: Piece, at: Point, zoom = Infinity): boolean => (!clip || contains(clip, at)) && covers(node, at, zoom);
@@ -168,17 +172,16 @@ export function paintedAbove(pieces: Piece[], shape: Piece): Piece[] {
   return [...outside, ...shape.lockedAbove()].filter(paints);
 }
 
-export const hides = ({ node, seen }: Piece, below: Node): boolean => showsIn(seen, below) && showsIn(below, node);
+export const hides = ({ node, seen }: Piece, below: Node): boolean => showsIn(seen, below) && reaches(below, node);
 
 export const sizeOf = ({ width, height }: Rect) => width * height;
 
-export function holderAt(pieces: Piece[], at: Point, box: Rect): Node | undefined {
-  const placed: Node = { ...box, id: "", locked: false, type: "image" };
+export function holderAt(pieces: Piece[], at: Point, placed: Node): Node | undefined {
   let into: Piece | undefined;
   for (const holder of holdersAt(pieces, at).filter(({ seen }) => showsIn(seen, placed))) {
     const endsBehind = !!into && !holder.within.includes(into.node.id);
     const isHidden = () => paintedAbove(pieces, holder).some((piece) => hides(piece, placed));
-    const enters = holder.node.type === "frame" ? !isCovered(holder, at) : sizeOf(box) < sizeOf(holder.node) && (endsBehind || !isHidden());
+    const enters = holder.node.type === "frame" ? !isCovered(holder, at) : sizeOf(placed) < sizeOf(holder.node) && (endsBehind || !isHidden());
     if (enters) into = holder;
   }
   return into?.node;
