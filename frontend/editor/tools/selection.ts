@@ -4,7 +4,7 @@ import { around, type Node, type Rect, resolve } from "../../render/scene.ts";
 
 export type Point = { x: number; y: number };
 
-export type Piece = { node: Node; seen: Rect; within: string[] };
+export type Piece = { node: Node; seen: Rect; within: string[]; holds: boolean; lockedAbove: () => Piece[] };
 
 export type Outline = Rect & { id: string; handles: boolean };
 
@@ -16,19 +16,48 @@ function overlap(a: Rect, b: Rect): Rect {
   return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
 }
 
-function split(nodes: Node[], within: string[], clip?: Rect): Piece[] {
-  return nodes
-    .filter(({ locked }) => !locked)
-    .flatMap((node) => {
-      const seen = clip ? overlap(node, clip) : node;
-      const inside = node.type === "frame" ? node.children.filter(({ id }) => id !== node.id) : [];
-      return [{ node, seen, within }, ...split(inside, [...within, node.id], seen)];
-    });
+function ancestorsIn(document: Contents, page: Page): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  const visit = (ids: string[] | null, within: string[]) => {
+    for (const id of ids ?? []) {
+      found.set(id, within);
+      visit(document.elements![id]!.children, [...within, id]);
+    }
+  };
+  visit(page.children, []);
+  return found;
+}
+
+function split(document: Contents, nodes: Node[], ancestors: Map<string, string[]>, clip?: Rect): Piece[] {
+  return nodes.flatMap((node) => {
+    const seen = clip ? overlap(node, clip) : node;
+    const inside = node.type === "frame" ? node.children.filter(({ id }) => node.locked || id !== node.id) : [];
+    const { frame, rectangle } = document.elements![node.id]!;
+    return [
+      { node, seen, within: ancestors.get(node.id)!, holds: !!(frame || rectangle), lockedAbove: () => [] },
+      ...split(document, inside, ancestors, seen),
+    ];
+  });
+}
+
+export const paints = ({ node }: Piece) => !("fill" in node) || !!node.fill?.a;
+
+function selectable(pieces: Piece[]): Piece[] {
+  const locked: Piece[] = [];
+  const found: Piece[] = [];
+  for (const piece of [...pieces].reverse()) {
+    const { node, holds } = piece;
+    const above = locked.length;
+    const lockedAbove = () => locked.slice(0, above).filter(({ within }) => !within.includes(node.id));
+    if (!node.locked) found.push(holds ? { ...piece, lockedAbove } : piece);
+    else if (paints(piece)) locked.push(piece);
+  }
+  return found.reverse();
 }
 
 export function piecesOf(document: Contents, page?: Page): Piece[] {
   try {
-    return page ? split(resolve(document, page), []) : [];
+    return page ? selectable(split(document, resolve(document, page), ancestorsIn(document, page))) : [];
   } catch {
     return [];
   }
@@ -53,7 +82,14 @@ export function showsIn(range: Rect, node: Node): boolean {
   });
 }
 
-export const piecesAt = (pieces: Piece[], at: Point): Piece[] => pieces.filter(({ node, seen }) => contains(seen, at) && covers(node, at));
+export const isAt = ({ node, seen }: Piece, at: Point): boolean => contains(seen, at) && covers(node, at);
+
+export const piecesAt = (pieces: Piece[], at: Point): Piece[] => pieces.filter((piece) => isAt(piece, at));
+
+export const holdersAt = (pieces: Piece[], at: Point): Piece[] => piecesAt(pieces, at).filter(({ holds }) => holds);
+
+export const isCovered = ({ lockedAbove }: Piece, at: Point, carried: Set<string>): boolean =>
+  piecesAt(lockedAbove(), at).some(({ within }) => !within.some((id) => carried.has(id)));
 
 export const elementAt = (pieces: Piece[], at: Point): string | undefined => piecesAt(pieces, at).at(-1)?.node.id;
 

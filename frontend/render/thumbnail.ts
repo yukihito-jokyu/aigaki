@@ -1,6 +1,7 @@
 import type { Snapshot } from "./document.ts";
 import { createPainter } from "./painter.ts";
 import type { Engine } from "./paragraph.ts";
+import { drawPixels } from "./pixels.ts";
 import { resolve, textsIn } from "./scene.ts";
 
 export type Thumbnail = { width: number; height: number; pixels: Uint8ClampedArray<ArrayBuffer> };
@@ -21,18 +22,7 @@ export async function drawThumbnail(engine: Engine, { document }: Snapshot, box:
       width: Math.max(1, Math.round(content.width * scale)),
       height: Math.max(1, Math.round(content.height * scale)),
     };
-    const surface = CK.MakeSurface(size.width, size.height)!;
-    painter.draw(surface.getCanvas(), CK.TRANSPARENT, content, scale, size);
-    const image = surface.makeImageSnapshot();
-    const pixels = image.readPixels(0, 0, {
-      ...size,
-      colorType: CK.ColorType.RGBA_8888,
-      alphaType: CK.AlphaType.Unpremul,
-      colorSpace: CK.ColorSpace.SRGB,
-    })!;
-    image.delete();
-    surface.dispose();
-    return { ...size, pixels: new Uint8ClampedArray(pixels) };
+    return { ...size, pixels: drawPixels(CK, size, (canvas) => painter.draw(canvas, CK.TRANSPARENT, content, scale, size)) };
   } finally {
     painter.delete();
   }

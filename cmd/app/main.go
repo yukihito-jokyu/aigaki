@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"time"
 
 	"aigaki/frontend"
 	"aigaki/internal/adapter/agent"
@@ -33,6 +34,7 @@ func main() {
 	if designs, err = workspace.Open(storage, files); err != nil {
 		log.Fatal(err)
 	}
+	go designs.KeepCopies(time.Tick(workspace.CopyInterval))
 	go func() {
 		log.Print("AI の依頼を受け付けられません: ", agentsocket.Serve(path, (&agent.App{Files: designs}).Do))
 	}()

@@ -1,4 +1,4 @@
-export const isTyping = (focused: Pick<Element, "matches"> | null) => !!focused?.matches("input:not([type=color]), textarea");
+export const isTyping = (focused: Pick<Element, "matches"> | null) => !!focused?.matches("input, textarea");
 
 export function undoTarget(command: string, focused: Pick<Element, "matches"> | null): "text" | "file" | undefined {
   if (command !== "undo" && command !== "redo") return undefined;

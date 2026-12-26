@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Contents } from "../../render/document.ts";
+import type { Contents, Element } from "../../render/document.ts";
 import { color, element, everyKind, file, rectangle } from "./sample.ts";
 import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf } from "./selection.ts";
 
@@ -40,6 +40,22 @@ test("非表示の要素と、自分か祖先がロック中の要素は選べ�
 test("親のフレームに切り取られた部分は選べない", () => {
   const document = everyKind();
   assert.deepEqual([at(document, 299, 260), at(document, 301, 260), at(document, 260, 320)], ["photo", undefined, undefined]);
+});
+
+test("長方形の中の要素は、はみ出した所でも選べる。長方形がロック中か非表示なら選べない", () => {
+  const holding = (state: Partial<Element> = {}) =>
+    file(
+      {
+        back: element(0, 0, 300, 100, { image: {} }),
+        card: element(0, 0, 100, 100, { ...rectangle(), children: ["spilled"], ...state }),
+        spilled: element(80, 10, 60, 20, rectangle()),
+      },
+      ["back", "card"],
+    );
+  assert.deepEqual([at(holding(), 90, 20), at(holding(), 130, 20), at(holding(), 130, 50)], ["spilled", "spilled", "back"]);
+  assert.deepEqual(inside(holding(), 0, 0, 150, 100), ["card"], "長方形が入ったら、中の要素は選ばない");
+  assert.deepEqual(inside(holding(), 70, 0, 80, 100), ["spilled"]);
+  for (const state of [{ hidden: true }, { locked: true }]) assert.deepEqual([at(holding(state), 90, 20), at(holding(state), 130, 20)], ["back", "back"], JSON.stringify(state));
 });
 
 test("角丸の外側は選べない。塗りのない要素は、輪郭の内側で選べる", () => {

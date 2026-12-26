@@ -42,16 +42,23 @@ export const {
   DuplicateElements: duplicateElements,
   DeleteElements: deleteElements,
   CreateProject: createProject,
+  RenameProject: renameProject,
+  DeleteProject: deleteProject,
   CreateFolder: createFolder,
+  RenameFolder: renameFolder,
+  DeleteFolder: deleteFolder,
   CreateFile: createFile,
   RenameFile: renameFile,
   MoveFile: moveFile,
+  DeleteFile: deleteFile,
   ReadFile: readFile,
   OpenFile: openFile,
   CloseOthers: closeOthers,
   ChooseFile: chooseFile,
   ImportFile: importFile,
   RevealFile: revealFile,
+  Unsaved: unsavedCopies,
+  Recover: recover,
 } = Documents;
 
 export const quitWithoutSaving = async (lost: string[]) => {

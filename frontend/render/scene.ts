@@ -39,7 +39,8 @@ export function resolve(document: Contents, page: Page): Node[] {
     }
     if (rectangle) {
       const fill = rectangle.fill ? pick(rectangle.fill, document.colors, place.mode) : undefined;
-      return [{ ...box, type: "rectangle", fill, radius: pick(rectangle.cornerRadius, document.numbers, place.mode) }];
+      const radius = pick(rectangle.cornerRadius, document.numbers, place.mode);
+      return [{ ...box, type: "rectangle", fill, radius }, ...nodes(element.children, { ...place, locked })];
     }
     if (text) {
       return [

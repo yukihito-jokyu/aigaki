@@ -91,11 +91,12 @@ func (s *studio) open(id document.FileID) {
 	s.t.Helper()
 	version := must[session.Snapshot](s.t)(s.storage.Load(id))
 	must[session.Snapshot](s.t)(s.session.Open(version.Document.Contents(), version.Revision))
+	s.session.Show(id)
 }
 
 func (s *studio) close(id document.FileID) {
 	s.t.Helper()
-	must[session.Snapshot](s.t)(s.session.Close(id))
+	must[func()](s.t)(s.session.Close(id))
 }
 
 func (s *studio) finds(input string, want document.FileID) {
@@ -305,6 +306,7 @@ func TestTargetIsDecidedOnce(t *testing.T) {
 			{current, func() error {
 				_, opening := s.session.Open(next.Document.Contents(), next.Revision)
 				_, closing := s.session.Close(before)
+				s.session.Show(after)
 				return errors.Join(opening, closing)
 			}},
 			{fmt.Sprintf(`{"path":["店","会員",%q]}`, connection), func() error {
@@ -328,15 +330,4 @@ func TestTargetIsDecidedOnce(t *testing.T) {
 		s.finds(current, after)
 		s.close(after)
 	}
-}
-
-func TestCurrentFileIsTheOneNotYetClosed(t *testing.T) {
-	s := newStudio(t)
-	folder := s.folder("", "会員")
-	editing, chosen := s.file(folder, "編集中"), s.file(folder, "選んだ")
-	s.open(editing)
-	s.open(chosen)
-	s.finds(current, editing)
-	s.close(editing)
-	s.finds(current, chosen)
 }

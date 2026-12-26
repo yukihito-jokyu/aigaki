@@ -106,6 +106,10 @@ func TestRandomDocumentsSurviveSaving(t *testing.T) {
 
 func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	contents, originals := sample()
+	open := contents.Elements["open"]
+	open.Children = nil
+	contents.Elements["open"] = open
+	delete(contents.Elements, "badge")
 	title := contents.Elements["title1"]
 	title.Content = document.Text{Text: "ログイン", FontSize: document.Direct(16.0)}
 	contents.Elements["title1"] = title

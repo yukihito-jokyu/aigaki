@@ -120,7 +120,9 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 		"フレームでない行き先":    {update("open", func(a *document.Attributes) { a.Click = goTo("title") }), document.ErrType},
 		"色への数値の変数":      {update("open", fill("radius")), document.ErrType},
 		"種類の変更":         {update("title", func(a *document.Attributes) { a.Content = document.Group{} }), document.ErrType},
-		"図形の中への作成":      {create(document.InElement("open"), 0, rectangle("")), document.ErrType},
+		"文字の中への作成":      {create(document.InElement("title"), 0, rectangle("")), document.ErrType},
+		"画像の中への作成":      {create(document.InElement("photo"), 0, rectangle("")), document.ErrType},
+		"置いた部品の中への作成":   {create(document.InElement("button"), 0, rectangle("")), document.ErrType},
 		"種類のない要素":       {create(page, 0, document.Attributes{}), document.ErrType},
 		"ポインタで渡した種類":    {create(page, 0, document.Attributes{Content: &document.Group{}}), document.ErrType},
 		"空の操作":          {nil, document.ErrType},
@@ -260,6 +262,25 @@ func TestElementsDuplicatedTogetherPointToEachOther(t *testing.T) {
 	}
 	if link := got.Elements["open"].Click; link != goTo("detail") {
 		t.Errorf("元の要素の遷移 = %+v, want detail", link)
+	}
+}
+
+func TestRectanglesAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
+	before := sample()
+	before.Elements["open"] = document.Element{Attributes: before.Elements["open"].Attributes, Children: []document.ElementID{"mark"}}
+	before.Elements["mark"] = document.Element{Attributes: rectangle("印")}
+
+	got := apply(t, before, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"open": "copy"}})
+	inside := got.Elements["copy"].Children
+	if len(inside) != 1 || inside[0] == "mark" || !reflect.DeepEqual(got.Elements[inside[0]], before.Elements["mark"]) {
+		t.Errorf("複製した長方形の子 = %v, want 印の複製 1 つ", inside)
+	}
+
+	got = apply(t, before, document.DeleteElement{ID: "open"})
+	for _, id := range []document.ElementID{"open", "mark"} {
+		if element, left := got.Elements[id]; left {
+			t.Errorf("長方形を削除しても、%s が残った: %+v", id, element)
+		}
 	}
 }
 
