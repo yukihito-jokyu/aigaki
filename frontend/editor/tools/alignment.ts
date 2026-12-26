@@ -28,15 +28,14 @@ const linesOf = (box: Rect, axis: Axis) => {
   ];
 };
 
-export function stopsOf(pieces: Piece[], ids: string[], left: string[] = []): Stops | undefined {
+export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {
   const boxes = boxesOf(pieces);
   const moved = new Set(outermost(pieces, ids));
   const holders = new Set(pieces.filter(({ holds }) => holds).map(({ node }) => node.id));
-  const holderOf = (within: string[], left: string[] = []) => within.filter((id) => holders.has(id) && !left.includes(id)).at(-1);
-  const parents = new Set(pieces.filter(({ node }) => moved.has(node.id)).map(({ within }) => holderOf(within, left)));
+  const holderOf = (within: string[]) => within.filter((id) => holders.has(id)).at(-1) ?? "";
   const beside = pieces.filter(
     ({ node, seen, within }) =>
-      !moved.has(node.id) && seen.width > 0 && seen.height > 0 && (parents.has(node.id) || parents.has(holderOf(within))),
+      !moved.has(node.id) && seen.width > 0 && seen.height > 0 && (into.includes(node.id) || into.includes(holderOf(within))),
   );
   const others = [...new Set(beside.map(({ node }) => node.id))].map((id) => boxes.get(id)!);
   const moving = around([...moved].map((id) => boxes.get(id)!));

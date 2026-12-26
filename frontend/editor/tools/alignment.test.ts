@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { type Arrangement, arranged, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
-import { draggedRects, dragTo, holdersLeft, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
+import { draggedRects, dragTo, holdersAfter, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
 import { element, file, rectangle } from "./sample.ts";
 import { boxesOf, elementAt, piecesOf } from "./selection.ts";
 
@@ -12,7 +12,7 @@ const shape = (x: number, y: number, width: number, height: number, more = {}) =
 const frame = (x: number, y: number, width: number, height: number, children: string[], more = {}) =>
   element(x, y, width, height, { frame: { mode: "" }, children, ...more });
 
-const travel = (press: Press, document: Contents, ids: string[], zoom = 1) => snapped(press, stopsOf(pieces(document), ids, holdersLeft(press, pieces(document))), zoom);
+const travel = (press: Press, document: Contents, ids: string[], zoom = 1) => snapped(press, stopsOf(pieces(document), ids, holdersAfter(press, document, pieces(document))), zoom);
 
 function carry(document: Contents, ids: string[], dx: number, dy: number, zoom = 1, grabbed = 0.5) {
   const { x, y, width, height } = boxOf(document, ids[0]!);
@@ -143,7 +143,19 @@ const leaving = () =>
     ["board", "loose"],
   );
 
-test("カーソルがフレームを出たら、移す先のフレームかページの直下の要素に合わせる。合わせて置いた要素は、見えて押せる", () => {
+const cards = () =>
+  file(
+    {
+      card: shape(0, 0, 300, 300, { children: ["pack"] }),
+      pack: element(60.5, 0, 0, 0, { children: ["chip"] }),
+      chip: shape(0, 200, 30, 30),
+      side: shape(400, 100.25, 50, 50),
+      loose: shape(600, 40, 40, 40),
+    },
+    ["card", "side", "loose"],
+  );
+
+test("ガイドは、離すと入る先の中の要素に合わせる。合わせて置いた要素は、見えて押せる", () => {
   const cases: [string, [number, number], number, Guide[], string | undefined][] = [
     ["フレームの中", [188, 100], 220, [vertical(220, 130, 270)], undefined],
     ["フレームの中で、外の要素の位置", [265, 142], 295.25, [], undefined],
@@ -152,13 +164,20 @@ test("カーソルがフレームを出たら、移す先のフレームかペ�
     ["ページの直下", [772, 60], 800.125, [vertical(800.125, 90, 247)], ""],
     ["ページの直下で、出たフレームの端", [672, 90], 700, [vertical(700, 0, 400)], ""],
   ];
-  for (const [name, [dx, dy], x, guides, into] of cases) {
-    const document = leaving();
-    const dragged = carry(document, ["mover"], dx, dy);
-    const box = boxOf(dragged.after, "mover");
-    assert.deepEqual([box.x, dragged.guides, dragged.into.mover], [x, guides, into], name);
-    assert.equal(elementAt(pieces(dragged.after), { x: box.x + 20, y: box.y + 20 }), "mover", name);
-  }
+  const check = (name: string, document: Contents, id: string, [dx, dy]: [number, number], x: number, guides: Guide[], into: string | undefined) => {
+    const dragged = carry(document, [id], dx, dy);
+    const box = boxOf(dragged.after, id);
+    assert.deepEqual([box.x, dragged.guides, dragged.into[id]], [x, guides, into], name);
+    assert.equal(elementAt(pieces(dragged.after), { x: box.x + 10, y: box.y + 10 }), id, name);
+  };
+  for (const [name, by, x, guides, into] of cases) check(name, leaving(), "mover", by, x, guides, into);
+  check("外からフレームの中へ", leaving(), "loose", [-582, 60], 220, [vertical(220, 220, 307)], "screen");
+  check("外から長方形の中へ、グループの中の要素の位置", cards(), "loose", [-541, 80], 60.5, [vertical(60.5, 120, 230)], "card");
+  check("外から長方形の中へ、外の要素の位置", cards(), "loose", [-400, 61], 200, [], "card");
+  check("長方形の中から外へ", cards(), "chip", [341, -30], 400, [vertical(400, 100.25, 200)], "");
+  check("長方形の中から外へ、出た長方形の端", cards(), "chip", [241, -70], 300, [vertical(300, 0, 300)], "");
+
+  assert.deepEqual([-9, -29].map((dx) => carry(leaving(), ["mover", "loose"], dx, 0).by.dx), [-10.25, -30.25], "入る先が分かれるときは、どちらの要素にも合わせる");
 });
 
 test("合わせて置いた結果、フレームの中に見える部分がなくなったら、フレームの外へ移す", () => {
@@ -173,7 +192,7 @@ test("複数を動かすと、全体を囲む枠で合わせ、動かしてい�
     {
       first: frame(0, 0, 50, 50, ["inner", "resting"]),
       resting: shape(30, 30, 9, 9),
-      inner: shape(10, 10, 7, 7),
+      inner: shape(45, 10, 70, 7),
       second: shape(80, 60, 20, 20),
       target: shape(300, 300, 60, 60),
     },
@@ -208,12 +227,12 @@ test("動かしている途中に文書が変わったら、変わった後の�
 });
 
 test("ガイドに合って元の位置に戻ったら、選んだままにして、何も変えない", () => {
-  const document = file({ card: shape(0, 0, 300, 300), beside: shape(60, 400, 40, 40), mover: shape(60, 60, 40, 40) }, ["card", "beside", "mover"]);
-  const at = (x: number, y: number) => dragTo(dragTo(pressAt("select", { x: 80, y: 80 }, pieces(document), [], false), { x: 200, y: 200 }, 1), { x, y }, 1);
-  assert.deepEqual(release(at(83, 80), 1, document, pieces(document)), { select: ["mover"] });
-  const held = travel(at(83, 80), document, ["mover"]);
-  assert.deepEqual([held.dx, held.dy, draggedRects(at(83, 80), document, pieces(document), held)], [0, 0, {}], "離す前の表示");
-  assert.ok("move" in release(at(90, 80), 1, document, pieces(document)));
+  const document = file({ card: shape(0, 0, 300, 300), mover: shape(130, 130, 40, 40) }, ["card", "mover"]);
+  const at = (x: number, y: number) => dragTo(dragTo(pressAt("select", { x: 140, y: 140 }, pieces(document), [], false), { x: 200, y: 200 }, 1), { x, y }, 1);
+  assert.deepEqual(release(at(143, 137), 1, document, pieces(document)), { select: ["mover"] });
+  const held = travel(at(143, 137), document, ["mover"]);
+  assert.deepEqual([held.dx, held.dy, draggedRects(at(143, 137), document, pieces(document), held)], [0, 0, {}], "離す前の表示");
+  assert.ok("move" in release(at(145, 137), 1, document, pieces(document)));
 });
 
 const scattered = () =>
