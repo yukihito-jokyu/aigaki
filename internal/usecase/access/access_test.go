@@ -171,36 +171,6 @@ func TestRevokedFileIsAskedAgain(t *testing.T) {
 	})
 }
 
-func TestRequestsBeforeTheRevocationAreRefused(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		a := access.New(&memory{}, limit, silent)
-		other := access.Question{Source: claude, File: "a"}
-		before, others := ask(a, question, access.ReadOnly), ask(a, other, access.ReadOnly)
-		revoke(t, a, question)
-		asked(t, a, other)
-		after := ask(a, question, access.ReadOnly)
-		set(t, a, question, access.Editable)
-		set(t, a, other, access.Editable)
-		if err := <-before; err != access.ErrDenied {
-			t.Errorf("解除の前から待っていた依頼 = %v", err)
-		}
-		if err := errors.Join(<-after, <-others); err != nil {
-			t.Errorf("解除の後の依頼と、ほかの接続元の依頼 = %v", err)
-		}
-
-		revoke(t, a, question)
-		answered := ask(a, question, access.ReadOnly)
-		if err := a.Set(access.Permission{Question: question, Level: access.Editable}); err != nil {
-			t.Fatal(err)
-		}
-		revoke(t, a, question)
-		asked(t, a)
-		if err := <-answered; err != nil && err != access.ErrDenied {
-			t.Errorf("許可した直後に解除した依頼 = %v", err)
-		}
-	})
-}
-
 func TestQuestionOutlivesTheWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := access.New(&memory{}, limit, silent)

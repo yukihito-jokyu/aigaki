@@ -67,7 +67,6 @@ type Access struct {
 
 	mu       sync.Mutex
 	waiting  []waiting
-	revoked  map[Question]int
 	sequence int
 }
 
@@ -77,14 +76,13 @@ type waiting struct {
 }
 
 func New(storage Storage, limit time.Duration, notify func(sequence int)) *Access {
-	return &Access{storage: storage, limit: limit, notify: notify, stopped: make(chan struct{}), revoked: map[Question]int{}}
+	return &Access{storage: storage, limit: limit, notify: notify, stopped: make(chan struct{})}
 }
 
 func (a *Access) Check(source Source, file document.FileID, need Level) error {
-	q, limit := Question{source, file}, time.After(a.limit)
-	started := a.revocations(q)
+	limit := time.After(a.limit)
 	for {
-		answered, err := a.check(q, need, started)
+		answered, err := a.check(Question{source, file}, need)
 		if answered == nil {
 			return err
 		}
@@ -98,18 +96,9 @@ func (a *Access) Check(source Source, file document.FileID, need Level) error {
 	}
 }
 
-func (a *Access) revocations(q Question) int {
+func (a *Access) check(q Question, need Level) (answered chan struct{}, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.revoked[q]
-}
-
-func (a *Access) check(q Question, need Level, started int) (answered chan struct{}, err error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.revoked[q] != started {
-		return nil, ErrDenied
-	}
 	permissions, err := a.storage.Permissions()
 	if err != nil {
 		return nil, fmt.Errorf("許可を読めませんでした: %w", err)
@@ -142,7 +131,13 @@ func (a *Access) Set(p Permission) error {
 	if err := a.storage.SetPermission(p); err != nil {
 		return err
 	}
-	a.wake(p.Question)
+	a.waiting = slices.DeleteFunc(a.waiting, func(w waiting) bool {
+		if w.Question == p.Question {
+			close(w.answered)
+		}
+		return w.Question == p.Question
+	})
+	a.changed()
 	return nil
 }
 
@@ -152,19 +147,8 @@ func (a *Access) Revoke(q Question) error {
 	if err := a.storage.RemovePermission(q); err != nil {
 		return err
 	}
-	a.revoked[q]++
-	a.wake(q)
-	return nil
-}
-
-func (a *Access) wake(q Question) {
-	a.waiting = slices.DeleteFunc(a.waiting, func(w waiting) bool {
-		if w.Question == q {
-			close(w.answered)
-		}
-		return w.Question == q
-	})
 	a.changed()
+	return nil
 }
 
 func (a *Access) State() (State, error) {
