@@ -168,16 +168,17 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
     const isSeen = (nodes: Node[], range: Rect, by: Point) => moved(nodes, by).some((node) => showsIn(range, node));
     const enters = (by: Point) => isSeen(own, room, by);
     const shows = (id: string, by: Point) => !clip || isSeen(drawn.get(id)!, clip, by);
-    const isCovered = (node: Node) => front.some((other) => encloses(other, node));
-    const hides = (id: string, by: Point) => moved(whole.get(id)!, by).some((node) => behind.some((other) => encloses(node, other)) || isCovered(node));
+    const parts = (nodes: Node[], by: Point): Rect[] => moved(nodes, by).flatMap((node) => (!clip ? node : showsIn(clip, node) ? overlap(node, clip) : []));
+    const isCovered = (part: Rect) => front.some((other) => encloses(other, part));
+    const hides = (id: string, by: Point) => parts(whole.get(id)!, by).some((part) => behind.some((other) => encloses(part, other)) || isCovered(part));
     const settle = (by: Point, kept = ids) => {
-      behind.push(...kept.flatMap((id) => moved(whole.get(id)!, by)));
+      behind.push(...kept.flatMap((id) => parts(whole.get(id)!, by)));
       return { by, kept };
     };
     if (enters(still) && ids.every((id) => shows(id, still))) return settle(still);
 
     const spots = [fits ? box : around(own)!, own[0]!].flatMap((box) => spotsIn(room, clip, box)).concat(clip ? spotsIn(clip, clip, box) : []);
-    const tries = [still, ...spots].filter(enters).map((by) => ({ by, kept: ids.filter((id) => shows(id, by) && !moved(drawn.get(id)!, by).every(isCovered)) }));
+    const tries = [still, ...spots].filter(enters).map((by) => ({ by, kept: ids.filter((id) => !parts(drawn.get(id)!, by).every(isCovered)) }));
     const most = Math.max(...tries.map(({ kept }) => kept.length));
     const best = tries.filter(({ kept }) => kept.length === most);
     const free = best.find(({ by, kept }) => kept.length > 0 && !kept.some((id) => hides(id, by)));
