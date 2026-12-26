@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { boxOf, drawnIn, elementAt, enclosed, holdersAt, isAt, isCovered, isScreen, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, shifted, showsIn, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
+import { boxOf, drawnIn, elementAt, enclosed, groupAround, holdersAt, isAt, isCovered, isScreen, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, shifted, showsIn, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -27,7 +27,7 @@ const HANDLE_REACH = 6;
 export function handleAt(pieces: Piece[], outlines: Outline[], at: Point, zoom: number): Handle | undefined {
   const touched = piecesAt(pieces, at);
   const unitOf = unitsIn(pieces, outlines.map(({ id }) => id));
-  const under = new Set(touched.map(unitOf));
+  const under = new Set([...touched.map(unitOf), groupAround(pieces, at, outlines.map(({ id }) => id))]);
   const front = touched.slice(-1).map((piece) => pieces.find(({ node }) => node.type === "group" && node.id === unitOf(piece)) ?? piece);
   const pressed = [...outlines.filter(({ id }) => under.has(id)), ...front.map(({ node }) => node)];
   const reach = (side: "width" | "height") => Math.min(HANDLE_REACH, ...pressed.map((outline) => (outline[side] * zoom) / 2 - HANDLE_REACH));
@@ -51,7 +51,7 @@ export function pressAt(tool: Tool, at: Point, pieces: Piece[], selected: string
   const start = { from: at, to: at, moved: false };
   if (tool === "frame") return { ...start, kind: "place" };
   if (handle) return { ...start, kind: "resize", ...handle };
-  const pressed = elementAt(pieces, at, unitsIn(pieces, selected));
+  const pressed = groupAround(pieces, at, selected) ?? elementAt(pieces, at, unitsIn(pieces, selected));
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
   const added = selected.includes(pressed) ? selected : [...(shift ? selected : []), pressed];
   return { ...start, kind: "move", ids: added, clicked: shift ? toggled(selected, pressed) : [pressed] };
@@ -59,7 +59,7 @@ export function pressAt(tool: Tool, at: Point, pieces: Piece[], selected: string
 
 export function pressedAgain(press: Press | undefined, pieces: Piece[], { detail, shiftKey }: { detail: number; shiftKey: boolean }): Press | undefined {
   if (press?.kind !== "move" || shiftKey || detail % 2 === 1) return press;
-  return { ...press, clicked: [elementAt(pieces, press.from, unitsIn(pieces, press.clicked, true))!] };
+  return { ...press, clicked: [groupAround(pieces, press.from, press.clicked) ?? elementAt(pieces, press.from, unitsIn(pieces, press.clicked, true))!] };
 }
 
 export function dragTo(press: Press, to: Point, zoom: number): Press {
@@ -127,7 +127,7 @@ const sizeOf = ({ width, height }: Rect) => width * height;
 
 function grabbedIn(pieces: Piece[], ids: string[], at: Point): Piece[] {
   const pressed = piecesAt(pieces, at).at(-1);
-  const grabbed = pressed && [...pressed.within, pressed.node.id].find((id) => ids.includes(id));
+  const grabbed = groupAround(pieces, at, ids) ?? (pressed && [...pressed.within, pressed.node.id].find((id) => ids.includes(id)));
   return pieces.filter(({ node }) => node.id === grabbed);
 }
 

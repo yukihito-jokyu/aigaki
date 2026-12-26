@@ -152,6 +152,13 @@ export function elementAt(pieces: Piece[], at: Point, unitOf = itself): string |
   return pressed && unitOf(pressed);
 }
 
+export function groupAround(pieces: Piece[], at: Point, selected: string[]): string | undefined {
+  const wanted = new Set(selected);
+  const front = piecesAt(pieces, at).at(-1);
+  const isAround = ({ node, within }: Piece) => node.type === "group" && wanted.has(node.id) && contains(node, at) && (!front || within.includes(front.node.id));
+  return pieces.filter(isAround).at(-1)?.node.id;
+}
+
 export const encloses = (area: Rect, { x, y, width, height }: Rect) =>
   x >= area.x && y >= area.y && x + width <= area.x + area.width && y + height <= area.y + area.height;
 
