@@ -615,6 +615,7 @@ func syncFolder(path string) error {
 	{"グループの角にある小さい要素の内側からも、グループの大きさを変えられる", gestures, "pieces.find(({ node }) => node.type === \"group\" && node.id === unitOf(piece)) ?? piece", "piece", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},
 	{"選んだ小さいグループの内側を押したら、大きさを変えない", gestures, "[...touched.map(unitOf), ", "[...touched.map(({ node }) => node.id), ", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},
 	{"選んだ小さいグループのすき間を押したら、大きさを変えない", gestures, "[...touched.map(unitOf), groupAround(pieces, at, outlines.map(({ id }) => id))]", "touched.map(unitOf)", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},
+	{"グループの中で選んだ小さい要素の内側を押したら、大きさを変えない", gestures, "unitsIn(pieces, outlines.map(({ id }) => id))", "unitsIn(pieces, [])", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},
 	{"選んだグループのすき間をつかむと、グループを動かす", gestures, "groupAround(pieces, at, selected) ?? ", "", "選んだグループの枠の中の、すき間を押すと、グループを押したことにする。見えている別の要素は選べる"},
 	{"選んだグループのすき間をダブルクリックしても、グループを選んだままにする", gestures, "groupAround(pieces, press.from, press.clicked) ?? ", "", "選んだグループの枠の中の、すき間を押すと、グループを押したことにする。見えている別の要素は選べる"},
 	{"選んだグループのすき間をつかんでも、フレームへ入れられる", gestures, "groupAround(pieces, at, ids) ?? ", "", "選んだグループの枠の中の、すき間を押すと、グループを押したことにする。見えている別の要素は選べる"},

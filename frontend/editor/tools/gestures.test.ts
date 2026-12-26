@@ -203,8 +203,11 @@ test("範囲で囲むと、グループを 1 つの要素として選ぶ。Shift
 });
 
 test("グループをドラッグすると、中の要素が、どの種類でも、同じだけ動く", () => {
-  const document = everyMember();
-  const members = Object.keys(document.elements!).filter((id) => id !== "root" && id !== "caption" && id !== "unseen");
+  const document = { ...everyMember(), components: everyKind().components };
+  document.elements = { ...everyKind().elements, ...document.elements, button: element(150, 10, 1, 1, everyKind().elements!.button!) };
+  document.elements.inner!.children!.push("button");
+  const members = pieces(document).map(({ node }) => node.id);
+  assert.deepEqual(new Set(members.map((id) => Object.keys(document.elements![id]!).find((key) => ["group", "rectangle", "text", "image", "frame", "instance"].includes(key)))).size, 6);
   const released = drag(document, [110, 110], [[131, 98]]);
   assert.ok("move" in released);
   assert.deepEqual(released, { move: { ids: ["pack"], dx: 21, dy: -12 }, rects: { pack: { x: 121, y: 98 } } });
@@ -371,6 +374,7 @@ test("選んだグループの内側を押すと、中の要素が小さくて�
   assert.deepEqual(handle(document(10, 40), ["group"], { x: 3, y: 3 }), { id: "group", corner: "nw" }, "小さい要素が、大きいグループの角にある");
   assert.equal(handle(document(8, 4), ["group"], { x: 2, y: 2 }), undefined, "グループが 12 ポイント");
   assert.equal(handle(document(2, 10), ["group"], { x: 9, y: 2 }), undefined, "すき間");
+  assert.equal(handle(document(10, 40), ["a"], { x: 3, y: 3 }), undefined, "中で選んだ、小さい要素");
   const card = (x: number) => {
     const holding = document(8, 4);
     holding.elements!.card = element(x, x, 98, 98, rectangle());
