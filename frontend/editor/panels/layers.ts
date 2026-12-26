@@ -64,8 +64,10 @@ export const picked = (layers: Layers, selected: string[], id: string, adding: b
 
 export const ROW = 34;
 
-export const heightIn = ({ top, height }: { top: number; height: number }, scrolled: number, y: number): number =>
-  Math.min(Math.max(y - top, 0) + scrolled, Math.ceil(height + scrolled)) / ROW;
+export function heightIn({ top, height }: { top: number; height: number }, scrolled: number, y: number): number {
+  const at = (Math.min(Math.max(y - top, 0), height) + scrolled) / ROW;
+  return y < top || y > top + height ? Math.round(at) : at;
+}
 
 export const lineIn = (height: number, scrolled: number, row: number): number =>
   Math.min(Math.max(row * ROW - 2, scrolled), scrolled + height - 2);

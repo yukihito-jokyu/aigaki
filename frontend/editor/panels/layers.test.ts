@@ -365,10 +365,11 @@ test("選択に選べない要素が残っていても、ドラッグの線と�
   }
 });
 
-test("落とす所は、カーソルの下の行にし、一覧の外では、見えている端の行にする", () => {
+test("落とす所は、カーソルの下の行にし、一覧の外では、見えている端の行の間にする", () => {
   const box = { top: 100, height: 136 };
   assert.deepEqual([heightIn(box, 0, 151), heightIn(box, 68, 151)], [1.5, 3.5], "カーソルを動かさずに 2 行分スクロールした");
   assert.deepEqual([heightIn(box, 136, 40), heightIn(box, 136, 900)], [4, 8]);
+  assert.deepEqual([heightIn(box, 50, 40), heightIn(box, 50, 900)], [1, 5], "一覧の外では、行の間だけにし、行の中には入れない");
   assert.equal(heightIn({ top: 100, height: 135.6 }, 204, 900), 10, "端数のある高さで下端まで動かした一覧の下は、最後の行より下");
 });
 
