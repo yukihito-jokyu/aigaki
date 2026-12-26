@@ -103,6 +103,13 @@ function shifted(node: Node, dx: number, dy: number): Node {
   return node.type === "polygon" ? { ...by(node), corners: node.corners.map(by) } : by(node);
 }
 
+function isNear(parts: Piece[]): (piece: Piece) => boolean {
+  const nodes = parts.map(({ node }) => node);
+  const [left, right] = [Math.min(...nodes.map(({ x }) => x)), Math.max(...nodes.map(({ x, width }) => x + width))];
+  const [top, bottom] = [Math.min(...nodes.map(({ y }) => y)), Math.max(...nodes.map(({ y, height }) => y + height))];
+  return ({ seen }) => seen.x <= right && seen.x + seen.width >= left && seen.y <= bottom && seen.y + seen.height >= top;
+}
+
 function grabbedIn(pieces: Piece[], ids: string[], id: string): Piece[] {
   const pressed = pieces.find(({ node }) => node.id === id);
   const grabbed = pressed && [...pressed.within, pressed.node.id].find((id) => ids.includes(id));
@@ -140,20 +147,24 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document:
   const entered = new Map(roots.map((id) => [id, [] as string[]]));
   const destination = destinationsOf(press, grabbed, pieces);
   const layers = new Map(pieces.map(({ node }, index) => [node.id, index]));
-  const endsBehind = (shape: Piece, id: string) => {
-    const into = destination(id, entered.get(id)!);
-    return into !== "" && !shape.within.includes(into!) && layers.get(into ?? id)! < layers.get(shape.node.id)!;
-  };
+  const endsBehind = (shape: Piece, into: string) => into !== "" && !shape.within.includes(into) && layers.get(into)! < layers.get(shape.node.id)!;
+  const endsInside = (shape: Piece, into: string) => into === shape.node.id || pieces[layers.get(into)!]?.within.includes(shape.node.id);
   const entering = (shape: Piece): string[] => {
     if (isFrame(shape)) return isCovered(shape, to, carried) ? [] : roots;
     if (hasScreen || !fits(shape)) return [];
     const above = paintedAbove(pieces, shape).filter((piece) => !isCarried(piece));
-    const joins = (id: string) => destination(id, [...entered.get(id)!, shape.node.id]) === shape.node.id;
-    const isHidden = (id: string) => dropped.get(id)!.some(({ node }) => above.some((piece) => meets(piece, node)));
+    const joins = (id: string, holder = shape) => destination(id, [...entered.get(id)!, holder.node.id]) === holder.node.id;
+    const later = inFrontAt(to).filter((holder) => !isFrame(holder) && fits(holder) && !wasUnder(holder) && layers.get(holder.node.id)! > layers.get(shape.node.id)! && !holder.within.includes(shape.node.id));
+    const isHidden = (id: string) => {
+      const near = above.filter(isNear(dropped.get(id)!));
+      return dropped.get(id)!.some(({ node }) => near.some((piece) => meets(piece, node)));
+    };
     return roots.filter((id) => {
-      if (endsBehind(shape, id) || (joins(id) && !isHidden(id))) return true;
-      above.push(...dropped.get(id)!.filter(paints).map((piece) => ({ ...piece, seen: painted(piece.node) })));
-      return false;
+      const into = destination(id, entered.get(id)!) ?? id;
+      const enters = endsBehind(shape, into) || (joins(id) && !isHidden(id));
+      const endsOutside = (!enters && !endsInside(shape, into)) || later.some((holder) => joins(id, holder));
+      if (endsOutside) above.push(...dropped.get(id)!.filter(paints).map((piece) => ({ ...piece, seen: painted(piece.node) })));
+      return enters;
     });
   };
 
@@ -180,7 +191,8 @@ function destinationsOf(press: Press, grabbed: Piece[], pieces: Piece[]) {
     const kept = within[stays.lastIndexOf(true)];
     const now = within.at(-1);
     const follows = id === grabbed[0]?.node.id || kept !== now || !now || isAt(holder(now), from);
-    const into = (follows && entered.filter(shows).at(-1)) || kept;
+    const next = follows ? entered.filter(shows).at(-1) : undefined;
+    const into = next && !(kept && holder(kept).within.includes(next)) ? next : kept;
     return into === now ? undefined : (into ?? "");
   };
 }

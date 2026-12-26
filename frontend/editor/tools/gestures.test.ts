@@ -538,6 +538,7 @@ test("どの種類の要素も、長方形、楕円、多角形の中に入る�
 test("入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない", () => {
   const twin = element(0, 200, 200, 100, rectangle());
   const photo = element(120, 0, 80, 100, { image: {} });
+  const band = element(120, 40, 80, 20, { image: {} });
   const large = element(0, 400, 400, 400, rectangle());
   const withSpill = (kind: Partial<Element>) => {
     const document = card({ pack: element(300, 200, 0, 0, { children: ["base"] }), cover: element(120, 40, 60, 60, { image: {} }) });
@@ -546,7 +547,23 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
   };
   const veiled = card();
   veiled.elements!.icon = element(20, 110, 40, 40, rectangle());
+  const leaving = card({ photo: element(95, 50, 10, 40, { image: {} }), label: element(45, 40, 12, 10, rectangle()) });
+  leaving.elements!.title!.children = ["badge"];
+  leaving.elements!.badge = element(30, 15, 20, 20, rectangle());
+  const bedded = card({ bed: element(-20, -20, 400, 300, { ...rectangle(), children: ["card"] }), label: element(30, 25, 20, 10, rectangle()) });
+  bedded.pages[0]!.children = ["bed", "label"];
+  const holding = card({ label: element(80, 40, 10, 10, rectangle()) }, { children: ["view"] });
+  holding.elements!.view = element(20, 20, 120, 60, { frame: { mode: "" }, children: ["words"] });
+  holding.elements!.words = element(10, 10, 60, 30, rectangle());
   const beforeFront = { front: element(-100, 250, 200, 150, rectangle()), photo: element(-20, 270, 40, 40, { image: {} }) };
+  const label = { label: element(22, 25, 12, 10, rectangle()), held: element(95, 65, 10, 10, rectangle()) };
+  const outer = { box: element(20, 200, 40, 20, rectangle()), label: element(22, 205, 12, 10, rectangle()) };
+  const inward = card(label, { children: ["title", "inner"] });
+  inward.elements!.inner = element(75, 10, 100, 80, rectangle());
+  const tabled = card({ view: element(75, 0, 200, 150, { frame: { mode: "", fill: { direct: color(9) } }, children: ["tray"] }), ...label });
+  tabled.elements!.tray = element(0, 0, 200, 150, rectangle());
+  const stacked = card({ front: element(10, 10, 180, 80, { ...rectangle(), children: ["badge"] }), ...label });
+  stacked.elements!.badge = element(10, 10, 40, 20, rectangle());
   const cases: [string, Contents, string[], [number, number], [number, number], { [id: string]: string }][] = [
     ["同じ大きさ", card({ twin }), ["twin"], [100, 250], [110, 60], {}],
     ["動かす要素のほうが大きい", card({ twin: { ...twin, width: 201 } }), ["twin"], [100, 250], [110, 60], {}],
@@ -559,6 +576,10 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
     ["手前の太い斜めの直線の、太さの分だけに重なる", card({ thick: element(100, 80, 100, 50, { line: { stroke: { ...stroke, width: 20 }, opacity: 100, rising: false } }) }), ["chip"], [310, 10], [120, 50], {}],
     ["水平の直線の一部が、手前の要素に隠れる", card({ photo, rule: element(300, -50, 60, 0, { line: { stroke, opacity: 100, rising: false } }) }), ["rule"], [310, -50], [100, 50], {}],
     ["垂直の直線の一部が、手前の要素に隠れる", card({ photo: element(0, 60, 200, 20, { image: {} }), rule: element(300, -90, 0, 60, { line: { stroke, opacity: 100, rising: false } }) }), ["rule"], [300, -80], [100, 20], {}],
+    ["水平の直線が、手前の要素の上の端に接する", card({ band, rule: element(300, -50, 60, 0, { line: { stroke, opacity: 100, rising: false } }) }), ["rule"], [310, -50], [120, 40], {}],
+    ["水平の直線が、手前の要素の下の端に接する", card({ band, rule: element(300, -50, 60, 0, { line: { stroke, opacity: 100, rising: false } }) }), ["rule"], [310, -50], [120, 60], {}],
+    ["垂直の直線が、手前の要素の左の端に接する", card({ band, rule: element(300, -90, 0, 60, { line: { stroke, opacity: 100, rising: false } }) }), ["rule"], [300, -80], [120, 50], {}],
+    ["垂直の直線が、手前の要素の右の端に接する", card({ band, rule: element(300, -90, 0, 60, { line: { stroke, opacity: 100, rising: false } }) }), ["rule"], [300, -80], [200, 50], {}],
     ["手前の楕円に、一部が隠れる", card({ ellipse: element(150, 60, 100, 100, kinds.楕円) }), ["chip"], [310, 10], [120, 50], {}],
     ["手前のロック中の要素に、一部が隠れる", card({ photo: { ...photo, locked: true } }), ["chip"], [310, 10], [100, 50], {}],
     ["手前の長方形には大きく、後ろの長方形では手前の長方形に隠れる", card({ dot: element(100, 50, 10, 10, rectangle()) }), ["chip"], [310, 10], [105, 55], {}],
@@ -571,6 +592,21 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
     ["長方形の外へ一緒に動かす、水平の直線に重なる要素", card({ aside: element(475, 0, 40, 0, { line: { stroke, opacity: 100, rising: false } }), over: element(460, -5, 25, 15, rectangle()) }), ["chip", "aside", "over"], [310, 10], [40, 60], { chip: "card" }],
     ["長方形の外へ一緒に動かす、塗りのない要素に重なる要素", card({ aside: element(480, -10, 20, 20, { rectangle: { cornerRadius: { direct: 0 } } }), over: element(460, -5, 25, 15, rectangle()) }), ["chip", "aside", "over"], [310, 10], [40, 60], { chip: "card", over: "card" }],
     ["一緒に動かす要素だけが、手前の要素に隠れる", card({ button: element(20, 60, 120, 30, rectangle()), label: element(60, 65, 40, 20, rectangle()), resting: element(150, 20, 30, 30, rectangle()) }), ["label", "resting"], [160, 30], [164, 30], { resting: "card" }],
+    ["長方形より後ろの要素のうち、右の端だけが長方形に掛かる四角と、掛からない字", card({ label: element(305, 10, 20, 20, rectangle()), ...beforeFront }), ["chip", "label"], [355, 20], [-95, 300], { chip: "front" }],
+    ["初めから長方形の中にある要素に重なる要素", card({ label: element(30, 25, 20, 10, rectangle()) }), ["title", "label"], [35, 30], [95, 60], { label: "card" }],
+    ["つかんだ要素が初めから入っている長方形へ、重なる要素を一緒に動かす", card({ label: element(30, 25, 20, 10, rectangle()) }), ["title", "label"], [25, 30], [85, 60], {}],
+    ["中の長方形から外側の長方形へ出る要素に重なる要素", leaving, ["badge", "label"], [50, 45], [80, 65], { badge: "card", label: "card" }],
+    ["長方形の中から、長方形を含むフレームへ出る要素に重なる要素", card({ label: element(380, 95, 150, 25, rectangle()) }), ["tag", "label"], [385, 100], [475, 195], { tag: "screen", label: "screen" }],
+    ["長方形の中から、手前の長方形へ移る要素に重なる要素", card({ front: element(75, 0, 200, 150, rectangle()), ...label }), ["title", "label", "held"], [100, 70], [130, 70], { title: "front", held: "front" }],
+    ["長方形の中に残り、手前の小さな長方形にも掛かる要素に重なる要素", card({ front: element(80, 35, 55, 40, rectangle()), ...label, held: element(95, 55, 60, 40, rectangle()) }), ["title", "label", "held"], [100, 70], [130, 70], { label: "card" }],
+    ["長方形の外から入り、手前の塗りのない小さな長方形にも掛かる要素に重なる要素", card({ front: element(85, 40, 25, 25, { rectangle: { cornerRadius: { direct: 0 } } }), ...outer }), ["box", "label"], [55, 210], [95, 50], { box: "card", label: "card" }],
+    ["長方形の中に残り、初めから重なっていたフレームの中の長方形にも掛かる要素に重なる要素", tabled, ["title", "label", "held"], [100, 70], [130, 70], { label: "card" }],
+    ["長方形の中から、手前のフレームへ移る要素に重なる要素", card({ front: element(110, 0, 200, 150, { frame: { mode: "", fill: { direct: color(9) } } }), ...label }), ["title", "label", "held"], [100, 70], [160, 70], { title: "front", label: "card", held: "front" }],
+    ["長方形の外から、手前の塗りのない長方形へ移る要素に重なる要素", card({ front: element(75, 0, 200, 150, { rectangle: { cornerRadius: { direct: 0 } } }), ...outer }), ["box", "label"], [55, 210], [95, 50], { box: "front" }],
+    ["別の長方形に入っている長方形の中の要素に重なる要素", bedded, ["title", "label"], [35, 30], [39, 34], { label: "card" }],
+    ["長方形に入っているフレームの中の要素に重なる要素", holding, ["words", "label"], [85, 45], [91, 45], { label: "card" }],
+    ["長方形の中から、その中の長方形へ移る要素に重なる要素", inward, ["title", "label", "held"], [100, 70], [130, 70], { title: "inner", label: "card", held: "inner" }],
+    ["後ろの長方形にも重なる、手前の長方形の中の要素に重なる要素", stacked, ["badge", "label", "held"], [100, 70], [130, 70], { label: "front", held: "front" }],
     ["動かす長方形からはみ出した子が、手前の要素に隠れる", withSpill(rectangle()), ["base"], [310, 210], [30, 50], {}],
     ["動かすフレームの中で切り取られた所だけが、手前の要素に重なる", withSpill({ frame: { mode: "" } }), ["base"], [310, 210], [30, 50], { base: "card" }],
     ["ページの直下のフレーム", card({ large, sheet: element(500, 500, 50, 50, { frame: { mode: "" }, children: null }) }), ["sheet"], [510, 510], [200, 600], {}],
@@ -586,6 +622,20 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
     ["重ねて置いてあるフレームの中の長方形", card({ resting: element(420, 110, 20, 20, rectangle()) }), ["resting"], [430, 120], [440, 130], {}],
   ];
   for (const [name, document, selected, from, to, into] of cases) assert.deepEqual(changedParents(document, from, to, selected), into, name);
+});
+
+test("長方形へ入れるとき、動かす要素から離れた要素とは、重なるかを調べない", () => {
+  const readsWith = (count: number) => {
+    const marks = Array.from({ length: count }, (_, i) => [`mark${i}`, element(i, 200, 1, 1, rectangle())] as const);
+    const document = card({ ...Object.fromEntries(marks), far: element(150, 80, 50, 20, rectangle()) });
+    const shown = pieces(document);
+    let reads = 0;
+    Object.defineProperty(shown.find(({ node }) => node.id === "far")!.node, "height", { get: () => (reads++, 20) });
+    const press: Press = { kind: "move", ids: marks.map(([id]) => id), grabbed: "mark0", clicked: [], from: point([0, 200]), to: point([80, 50]), moved: true };
+    assert.equal(Object.keys(newParents(draggedRects(press, document, shown))).length, count);
+    return reads;
+  };
+  assert.equal(readsWith(20), readsWith(1));
 });
 
 test("長方形の中の要素は、カーソルが長方形の外へ出ると外へ移り、離した所に見えて押せる", () => {
