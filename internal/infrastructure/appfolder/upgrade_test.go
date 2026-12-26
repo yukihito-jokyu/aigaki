@@ -3,12 +3,16 @@ package appfolder_test
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 
+	"github.com/mattn/go-sqlite3"
+
 	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/appfolder"
 	"aigaki/internal/usecase/access"
 	"aigaki/internal/usecase/workspace"
 )
@@ -122,5 +126,42 @@ func TestNestedFoldersMoveToTheirProject(t *testing.T) {
 			a = a.restart(t)
 			has("中にフォルダがあった空のフォルダを削除した後")
 		})
+	}
+}
+
+func TestInterruptedUpgradeLeavesOneVersion(t *testing.T) {
+	driver := must[*sql.DB](t)(sql.Open("aigaki-catalog", "")).Driver().(*sqlite3.SQLiteDriver)
+	connect := driver.ConnectHook
+	t.Cleanup(func() { driver.ConnectHook = connect })
+	for allowed, stopped := 0, true; stopped; allowed++ {
+		folder := t.TempDir()
+		catalog := filepath.Join(folder, "catalog.sqlite")
+		check(t, writeIndex(catalog, nestedIndex))
+		commits := 0
+		driver.ConnectHook = func(c *sqlite3.SQLiteConn) error {
+			c.RegisterCommitHook(func() int {
+				commits++
+				return max(0, commits-allowed)
+			})
+			return connect(c)
+		}
+		opened, err := appfolder.Open(folder)
+		if stopped = err != nil; !stopped {
+			check(t, opened.Close())
+		}
+		want := "版 3、親の列 false"
+		if allowed == 0 {
+			want = "版 1、親の列 true"
+		}
+		index := must[*sql.DB](t)(sql.Open("sqlite3", catalog))
+		var version int
+		var parent bool
+		check(t, index.QueryRow("SELECT user_version, EXISTS (SELECT 1 FROM pragma_table_info('folders') WHERE name = 'parent') FROM pragma_user_version").Scan(&version, &parent))
+		check(t, index.Close())
+		if got := fmt.Sprintf("版 %d、親の列 %t", version, parent); got != want {
+			t.Errorf("%d 回だけ確定して止まった後の索引 = %s, want %s", allowed, got, want)
+		}
+		driver.ConnectHook = connect
+		check(t, start(t, folder).storage.Close())
 	}
 }

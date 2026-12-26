@@ -90,7 +90,7 @@ func prepareCatalog(path string) (_ *sql.DB, err error) {
 		if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 			return err
 		}
-		if version > len(upgrades) {
+		if version < 0 || version > len(upgrades) {
 			return fmt.Errorf("%w: %d", ErrCatalogVersion, version)
 		}
 		var result string

@@ -225,6 +225,7 @@ func TestRefusedStartChangesNothing(t *testing.T) {
 			content[63] = 4
 			return os.WriteFile(catalog, content, 0o600)
 		}, appfolder.ErrCatalogVersion},
+		{"索引の版の番号が負の数である", func(_, catalog string) error { return writeIndex(catalog, "PRAGMA user_version = -1") }, appfolder.ErrCatalogVersion},
 		{"前の版の索引を、新しい形に変え終えられない", func(_, catalog string) error {
 			return errors.Join(os.Remove(catalog), writeIndex(catalog, nestedIndex+"CREATE INDEX parents ON folders (parent)"))
 		}, nil},
