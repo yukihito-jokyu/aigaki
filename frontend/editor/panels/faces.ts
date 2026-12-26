@@ -4,9 +4,11 @@ export type { Face };
 
 export const BUNDLED: Face = { name: "", family: "Noto Sans JP（同梱）", style: "Regular", weight: 0, italic: false };
 
+const { compare } = new Intl.Collator("ja");
+
 export function familiesOf(faces: Face[]): string[] {
   const installed = new Set(faces.map(({ family }) => family));
-  return [BUNDLED.family, ...[...installed].sort((a, b) => a.localeCompare(b, "ja"))];
+  return [BUNDLED.family, ...[...installed].sort(compare)];
 }
 
 export const faceOf = (faces: Face[], name: string): Face | undefined => [BUNDLED, ...faces].find((face) => face.name === name);

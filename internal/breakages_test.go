@@ -61,6 +61,7 @@ const (
 	caret      = "frontend/editor/canvas/caret.ts"
 	typing     = "frontend/editor/canvas/typing.ts"
 	faces      = "frontend/editor/panels/faces.ts"
+	choosing   = "frontend/editor/panels/choosing.ts"
 	fileList   = "frontend/files/library.ts"
 	switching  = "frontend/files/switching.ts"
 	webgl      = "frontend/render/webgl.ts"
@@ -356,6 +357,17 @@ var breakages = []breakage{
 	{"ウィンドウが裏に回っただけでは、編集を終えない", typing, "if (document.activeElement !== field) onLeave();", "onLeave();", "ウィンドウが裏に回っても編集を続け、ほかの欄に移ったら終える"},
 	{"同梱の書体を、一覧の先頭に出す", faces, "[BUNDLED.family, ...[", "[...[", "書体は、同梱の書体を先頭に、ファミリーを 1 回ずつ並べる"},
 	{"ファミリーにない太さを出さない", faces, "filter((face) => face.family === family)", "filter(() => true)", "太さは、そのファミリーにある書体だけを選べる"},
+	{"下のキーで、選べない行を飛ばす", choosing, "options.flatMap(({ disabled }, index) => (disabled ? [] : [index]))", "options.map((_, index) => index)", "上下のキーは、選べる行だけを移り、端で止まる"},
+	{"上のキーで、すぐ上の行に移る", choosing, "filter((index) => index < at).at(-1)", "filter((index) => index < at).at(0)", "上下のキーは、選べる行だけを移り、端で止まる"},
+	{"最後の行で、下のキーを押しても選ばない", choosing, "find((index) => index > at) ?? at", "find((index) => index > at)", "上下のキーは、選べる行だけを移り、端で止まる"},
+	{"続けて打った文字を、つなげて探す", choosing, "typed += key.toLowerCase()", "typed = key.toLowerCase()", "続けて打った文字で始まる、選べる行に移る"},
+	{"大文字で打っても見つける", choosing, "typed += key.toLowerCase()", "typed += key", "続けて打った文字で始まる、選べる行に移る"},
+	{"合う行がなければ、いまの行にとどまる", choosing, "startsWith(typed)) ?? at", "startsWith(typed))", "続けて打った文字で始まる、選べる行に移る"},
+	{"1 秒空けた後は、新しい文字だけで探す", choosing, "now - last >= TYPED_TOGETHER", "false", "1 秒空けると、打った文字を最初から数え直す"},
+	{"最後に打ったときから、1 秒を数える", choosing, "    last = now;\n", "    last ||= now;\n", "1 秒空けると、打った文字を最初から数え直す"},
+	{"名前の中の空白を打てる", choosing, "(key === \" \" && !typed)", "key === \" \"", "Enter と、文字の途中でない空白は、いまの行を選ぶ"},
+	{"空白で、いまの行を選ぶ", choosing, " || (key === \" \" && !typed)", "", "Enter と、文字の途中でない空白は、いまの行を選ぶ"},
+	{"文字でないキーを、打った文字に数えない", choosing, "    if (key.length > 1) return at;\n", "", "ほかのキーでは移らず、打っている途中の文字も変えない"},
 	{"ファミリーを変えても、傾きを保つ", faces, "(face.italic === now.italic ? 0 : 10) + ", "", "ファミリーを変えると、傾きが同じで、太さが最も近い書体になる"},
 	{"文字の大きさと行間に、0 を受け付けない", values, "size > 0 ?", "size >= 0 ?", "文字の大きさと行間は、0 より大きい数だけを受け付ける"},
 	{"文字を選んだら、色と位置を出す", sections, "  if (chosen.length > 0 && chosen.every(({ text }) => text)) return [{ title: \"色\", lengths: [] }, { title: \"位置\", lengths: [\"x\", \"y\"] }];\n", "", "1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す"},

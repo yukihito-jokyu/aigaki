@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Editing } from "../../sync/editing.ts";
+import { ChoiceList } from "./ChoiceList.tsx";
+import type { Option } from "./choosing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { readHex, shownHex } from "./color.ts";
 import { MIXED, type Mixed, readName } from "./values.ts";
@@ -89,30 +91,45 @@ export function LongField({ label, value, edits, onSave }: LongFieldProps) {
 type ChoiceProps = {
   label: string;
   value: string | Mixed;
-  options: { value: string; name: string }[];
+  options: Option[];
   loading?: string;
   onChoose: (value: string) => void;
 };
 
 export function Choice({ label, value, options, loading, onChoose }: ChoiceProps) {
-  const known = options.some((option) => option.value === value);
+  const [open, setOpen] = useState(false);
+  const field = useRef<HTMLButtonElement>(null);
   return (
-    <Labeled label={label}>
-      <select value={known ? (value as string) : UNKNOWN} disabled={options.length === 0} onChange={(event) => onChoose(event.target.value)}>
-        {!known && (
-          <option value={UNKNOWN} disabled hidden>
-            {value === MIXED ? "混在" : ""}
-          </option>
-        )}
-        {options.map(({ value, name }) => (
-          <option key={value} value={value}>
-            {name}
-          </option>
-        ))}
-        {loading && <option disabled>{loading}</option>}
-      </select>
-      <Chevron />
-    </Labeled>
+    <>
+      <button
+        ref={field}
+        type="button"
+        className="field"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={options.length === 0}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          event.preventDefault();
+          setOpen(true);
+        }}
+      >
+        <span>{label}</span>
+        <span className="chosen">{value === MIXED ? "混在" : options.find((option) => option.value === value)?.name}</span>
+        <Chevron />
+      </button>
+      {open && (
+        <ChoiceList
+          label={label}
+          value={value}
+          options={loading ? [...options, { value: UNKNOWN, name: loading, disabled: true }] : options}
+          field={field}
+          onChoose={onChoose}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
   );
 }
 
