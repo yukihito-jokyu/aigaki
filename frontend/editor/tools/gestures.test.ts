@@ -467,6 +467,7 @@ test("長方形の上で離すと、その長方形の、いちばん手前に�
     ["フレームを、長方形へ", card({ large }), "screen", [410, 10], [30, 450], "large", ["screen"]],
     ["塗りのない長方形へ", card({}, { rectangle: { cornerRadius: { direct: 0 } } }), "chip", [310, 10], [120, 50], "card", ["title", "chip"]],
     ["手前に重なる要素が透明である", card({ clear: element(80, 40, 80, 40, clear) }), "chip", [310, 10], [120, 30], "card", ["title", "chip"]],
+    ["手前に重なる要素に塗りがない", card({ clear: element(80, 40, 80, 40, { rectangle: { cornerRadius: { direct: 0 } } }) }), "chip", [310, 10], [120, 30], "card", ["title", "chip"]],
     ["手前の要素に、端が接する", card({ photo: element(150, 0, 50, 100, { image: {} }) }), "chip", [310, 10], [100, 50], "card", ["title", "chip"]],
   ]);
 });
@@ -505,7 +506,8 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
 test("長方形の中の要素は、カーソルが長方形の外へ出ると外へ移り、離した所に見えて押せる", () => {
   const spilling = () => {
     const near = element(210, 30, 100, 60, rectangle());
-    const document = card({ near }, { children: ["title", "badge"] });
+    const sheet = element(210, 100, 100, 60, { frame: { mode: "" }, children: null });
+    const document = card({ near, sheet }, { children: ["title", "badge"] });
     return { ...document, elements: { ...document.elements, badge: element(180, 40, 60, 20, rectangle()) } };
   };
   const cases: [string, string, [number, number], [number, number], { [id: string]: string }][] = [
@@ -516,6 +518,7 @@ test("長方形の中の要素は、カーソルが長方形の外へ出ると�
     ["はみ出した所をつかみ、重なったまま動かす", "badge", [205, 50], [207, 60], {}],
     ["はみ出した所をつかみ、重ならない所へ動かす", "badge", [205, 50], [205, 250], { badge: "" }],
     ["はみ出した所をつかみ、重なったまま、別の長方形の上へ動かす", "badge", [205, 50], [212, 55], { badge: "near" }],
+    ["はみ出した所をつかみ、重なったまま、フレームの上へ動かす", "badge", [205, 50], [212, 102], { badge: "sheet" }],
     ["フレームの中の長方形から、フレームの中へ", "tag", [560, 150], [660, 250], { tag: "screen" }],
   ];
   for (const [name, id, from, to, into] of cases) {
