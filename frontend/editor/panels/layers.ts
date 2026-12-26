@@ -146,6 +146,12 @@ function spotsIn(room: Rect, clip: Rect | undefined, box: Rect): Point[] {
   return spots.filter((by, index) => index === 0 || !clip || encloses(clip, { ...box, x: box.x + by.x, y: box.y + by.y }));
 }
 
+function mostOf<T>(some: T[], count: (one: T) => number): T[] {
+  const counts = some.map(count);
+  const most = Math.max(...counts);
+  return some.filter((_, index) => counts[index] === most);
+}
+
 export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { parent, before }: Pick<Drop, "parent" | "before">): { [id: string]: Point } {
   const path = parent === undefined ? [] : [...layers.get(parent)!.within, parent];
   const { room, clip } = roomIn(layers, path);
@@ -157,10 +163,14 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
   const next = others.findIndex((piece) => isIn(piece, before));
   const at = next < 0 ? others.map((piece) => isIn(piece, parent)).lastIndexOf(true) + 1 || others.length : next;
   const seenIn = (some: Piece[]): Rect[] => some.map(({ seen }) => seen).filter(({ width, height }) => width > 0 && height > 0);
-  const [behind, front] = [seenIn(others.slice(0, at)), seenIn(others.slice(at))];
+  const [back, fore] = [seenIn(others.slice(0, at)), seenIn(others.slice(at))];
+  const placed = new Map<string, Rect[]>();
   const still = { x: 0, y: 0 };
 
-  const place = (ids: string[], first = still): { by: Point; kept: string[] } => {
+  const place = (ids: string[], beside?: Point): { by: Point; kept: string[] } => {
+    const order = entering.indexOf(ids[0]!);
+    const settled = (some: string[]) => some.flatMap((id) => placed.get(id) ?? []);
+    const [behind, front] = [[...back, ...settled(entering.slice(0, order))], [...fore, ...settled(entering.slice(order))]];
     const own = ids.flatMap((id) => drawn.get(id)!);
     const box = around(ids.flatMap((id) => whole.get(id)!))!;
     const fits = box.width <= room.width && box.height <= room.height;
@@ -168,20 +178,23 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
     const isSeen = (nodes: Node[], range: Rect, by: Point) => moved(nodes, by).some((node) => showsIn(range, node));
     const enters = (by: Point) => isSeen(own, room, by);
     const shows = (id: string, by: Point) => !clip || isSeen(drawn.get(id)!, clip, by);
-    const isCovered = (node: Node) => front.some((other) => encloses(other, node));
-    const hides = (id: string, by: Point) => moved(whole.get(id)!, by).some((node) => behind.some((other) => encloses(node, other)) || isCovered(node));
+    const parts = (nodes: Node[], by: Point): Rect[] => moved(nodes, by).flatMap((node) => (!clip ? node : showsIn(clip, node) ? overlap(node, clip) : []));
+    const isCovered = (part: Rect) => front.some((other) => encloses(other, part));
+    const hides = (id: string, by: Point) => parts(whole.get(id)!, by).some((part) => behind.some((other) => encloses(part, other)) || isCovered(part));
     const settle = (by: Point, kept = ids) => {
-      behind.push(...kept.flatMap((id) => moved(whole.get(id)!, by)));
+      for (const id of kept) placed.set(id, parts(whole.get(id)!, by));
       return { by, kept };
     };
     if (enters(still) && ids.every((id) => shows(id, still))) return settle(still);
 
     const spots = [fits ? box : around(own)!, own[0]!].flatMap((box) => spotsIn(room, clip, box)).concat(clip ? spotsIn(clip, clip, box) : []);
-    const tries = [still, ...spots].filter(enters).map((by) => ({ by, kept: ids.filter((id) => shows(id, by) && !moved(drawn.get(id)!, by).every(isCovered)) }));
-    const most = Math.max(...tries.map(({ kept }) => kept.length));
-    const best = tries.filter(({ kept }) => kept.length === most);
+    const far = (by: Point) => (beside ? Math.hypot(by.x - beside.x, by.y - beside.y) : 0);
+    const unique = [...new Map([beside ?? still, ...spots].map((by) => [`${by.x},${by.y}`, by])).values()].sort((a, b) => far(a) - far(b));
+    const tries = unique.filter(enters).map((by) => ({ by, kept: ids.filter((id) => !parts(drawn.get(id)!, by).every(isCovered)) }));
+    const uncut = (by: Point) => ids.filter((id) => !clip || moved(whole.get(id)!, by).every((node) => encloses(clip, node)));
+    const best = mostOf(mostOf(tries, ({ kept }) => kept.length), ({ by }) => uncut(by).length);
     const free = best.find(({ by, kept }) => kept.length > 0 && !kept.some((id) => hides(id, by)));
-    if (ids.length === 1) return settle(free?.by ?? [first, ...spots].find((by) => shows(ids[0]!, by)) ?? still);
+    if (ids.length === 1) return settle(free?.by ?? unique.find((by) => shows(ids[0]!, by)) ?? still);
     const { by, kept } = free ?? best[0] ?? { by: still, kept: [] };
     return settle(by, kept);
   };
