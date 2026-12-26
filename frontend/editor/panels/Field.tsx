@@ -17,7 +17,8 @@ function useDraft(edits: Editing) {
 
 type FieldProps<T> = {
   label: string;
-  value: T | Mixed;
+  value: T | Mixed | undefined;
+  unit?: string;
   edits: Editing;
   read: (text: string) => T | undefined;
   onSave: (value: T) => Promise<void>;
@@ -29,7 +30,7 @@ export function Field<T extends string | number>({ edits, ...rest }: FieldProps<
 
 type DraftFieldProps<T> = Omit<FieldProps<T>, "edits"> & { draft: ReturnType<typeof useDraft> };
 
-function DraftField<T extends string | number>({ label, value, draft, read, onSave }: DraftFieldProps<T>) {
+function DraftField<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftFieldProps<T>) {
   const { text, change, confirm } = draft;
   const type = (text: string) =>
     change(text, () => {
@@ -45,7 +46,7 @@ function DraftField<T extends string | number>({ label, value, draft, read, onSa
     >
       <Labeled label={label}>
         <input
-          value={text ?? (value === MIXED ? "" : value)}
+          value={text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`)}
           placeholder={value === MIXED ? "混在" : undefined}
           onChange={(event) => type(event.target.value)}
           onBlur={confirm}

@@ -46,13 +46,16 @@ func contentsOf(t *testing.T, files *session.Session) document.Contents {
 func TestNewFrameIsPlacedInFrontAndUndoneOnce(t *testing.T) {
 	old := map[document.ElementID]document.Element{"old": {Attributes: document.Attributes{Content: document.Frame{}}}}
 	files, documents := openPage(t, old, "old")
-	revision := must[int](t)(documents.CreateFrame("file", 0, screen.NewFrame{ID: "new", Page: "page", Name: "画面1", X: -10, Y: 20, Width: 390, Height: 844}))
+	revision := must[int](t)(documents.CreateElement("file", 0, screen.NewElement{
+		ID: "new", Page: "page", Name: "画面1", X: -10, Y: 20, Width: 390, Height: 844,
+		Frame: &screen.Frame{Mode: "dark", Fill: &screen.Value[screen.Color]{Direct: &screen.Color{R: 255, G: 255, B: 255, A: 255}}},
+	}))
 	if revision != 1 {
 		t.Errorf("変更番号 = %d, want 1", revision)
 	}
 
 	white := document.Direct(document.Color{R: 255, G: 255, B: 255, A: 255})
-	want := document.Attributes{Name: "画面1", X: -10, Y: 20, Width: 390, Height: 844, Content: document.Frame{Fill: &white}}
+	want := document.Attributes{Name: "画面1", X: -10, Y: 20, Width: 390, Height: 844, Content: document.Frame{Mode: document.Dark, Fill: &white}}
 	placed := contentsOf(t, files)
 	if got := placed.Elements["new"].Attributes; !reflect.DeepEqual(got, want) {
 		t.Errorf("置いたフレーム = %+v, want %+v", got, want)
@@ -66,6 +69,40 @@ func TestNewFrameIsPlacedInFrontAndUndoneOnce(t *testing.T) {
 	}
 	if got := contentsOf(t, files).Elements; !reflect.DeepEqual(got, old) {
 		t.Errorf("1 回取り消した後の要素 = %+v, want %+v", got, old)
+	}
+}
+
+func TestNewShapesKeepTheirLookAndEnterTheirParent(t *testing.T) {
+	accent, radius := document.VariableID("accent"), 4.0
+	shown := &screen.Value[screen.Color]{Direct: &screen.Color{R: 255, A: 128}}
+	line := &screen.Stroke{Color: screen.Value[screen.Color]{Variable: &accent}, Width: 2.5}
+	drawn := &document.Stroke{Color: document.FromVariable[document.Color]("accent"), Width: 2.5}
+	for _, c := range []struct {
+		name  string
+		shape screen.NewElement
+		want  document.Content
+	}{
+		{"長方形", screen.NewElement{Rectangle: &screen.Rectangle{Fill: shown, Stroke: line, Opacity: 50, CornerRadius: screen.Value[float64]{Direct: &radius}}}, document.Rectangle{Fill: &red, Stroke: drawn, Opacity: 50, CornerRadius: document.Direct(4.0)}},
+		{"塗りも線もない長方形", screen.NewElement{Rectangle: &screen.Rectangle{Opacity: 100, CornerRadius: screen.Value[float64]{Direct: &radius}}}, document.Rectangle{Opacity: 100, CornerRadius: document.Direct(4.0)}},
+		{"楕円", screen.NewElement{Ellipse: &screen.Ellipse{Fill: shown, Stroke: line, Opacity: 50}}, document.Ellipse{Fill: &red, Stroke: drawn, Opacity: 50}},
+		{"直線", screen.NewElement{Line: &screen.Line{Stroke: *line, Opacity: 50, Rising: true}}, document.Line{Stroke: *drawn, Opacity: 50, Rising: true}},
+		{"多角形", screen.NewElement{Polygon: &screen.Polygon{Fill: shown, Stroke: line, Opacity: 50, Sides: 7}}, document.Polygon{Fill: &red, Stroke: drawn, Opacity: 50, Sides: 7}},
+	} {
+		c.shape.ID, c.shape.Page, c.shape.Name, c.shape.X, c.shape.Y, c.shape.Width, c.shape.Height = "new", "page", "図形1", -1, 2, 30, 0
+		want := document.Element{Attributes: document.Attributes{Name: "図形1", X: -1, Y: 2, Width: 30, Content: c.want}}
+		run := func(d *screen.Documents) (int, error) { return d.CreateElement("file", 0, c.shape) }
+		checkEdit(t, "ページに置く"+c.name, run, func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
+			elements["new"] = want
+			pages["page"] = document.Page{Children: append(slices.Clone(pages["page"].Children), "new")}
+		})
+		parent := document.ElementID("nested")
+		c.shape.Parent = &parent
+		checkEdit(t, "フレームに置く"+c.name, run, func(elements map[document.ElementID]document.Element, _ map[document.PageID]document.Page) {
+			elements["new"] = want
+			nested := elements["nested"]
+			nested.Children = ids{"photo", "new"}
+			elements["nested"] = nested
+		})
 	}
 }
 
@@ -83,6 +120,7 @@ func goTo(frame document.ElementID) document.Action {
 
 func everyKind() document.Contents {
 	accent := document.FromVariable[document.Color]("accent")
+	bound := document.Stroke{Color: accent, Width: 1}
 	place := func(x, y float64, content document.Content, click document.Action) document.Attributes {
 		return document.Attributes{Name: "前", X: x, Y: y, Width: 100, Height: 50, Click: click, Content: content}
 	}
@@ -94,8 +132,11 @@ func everyKind() document.Contents {
 			"other": {Children: ids{"far"}},
 		},
 		Elements: map[document.ElementID]document.Element{
-			"screen":   {Attributes: place(-100, 200, document.Frame{Fill: &red}, nil), Children: ids{"linked", "group", "nested"}},
-			"linked":   {Attributes: place(8, 9, document.Rectangle{Fill: &red, CornerRadius: document.Direct(4.0)}, goTo("detail"))},
+			"screen":   {Attributes: place(-100, 200, document.Frame{Fill: &red}, nil), Children: ids{"linked", "group", "nested", "circle", "rule", "star"}},
+			"circle":   {Attributes: place(11, 12, document.Ellipse{Fill: &red, Opacity: 100}, nil)},
+			"rule":     {Attributes: place(13, 14, document.Line{Stroke: bound, Opacity: 100}, nil)},
+			"star":     {Attributes: place(15, 16, document.Polygon{Stroke: &bound, Opacity: 100, Sides: 5}, nil)},
+			"linked":   {Attributes: place(8, 9, document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 60, CornerRadius: document.Direct(4.0)}, goTo("detail"))},
 			"group":    {Attributes: place(10, 20, document.Group{}, nil), Children: ids{"text"}},
 			"text":     {Attributes: place(1, 2, document.Text{Text: "注文", Color: red, FontSize: document.Direct(16.0)}, nil)},
 			"nested":   {Attributes: place(30, 40, document.Frame{}, nil), Children: ids{"photo"}},
@@ -134,7 +175,10 @@ func checkEdit(t *testing.T, name string, run func(*screen.Documents) (int, erro
 
 func TestChangeKeepsEverythingElse(t *testing.T) {
 	name, x, y, width, height := "後", -1.5, 0.0, 0.0, 12.5
+	sides, rising := 8, true
+	added := &screen.Stroke{Color: screen.Value[screen.Color]{Direct: &screen.Color{R: 255, A: 128}}, Width: 2}
 	fill := document.Direct(document.Color{R: 5, G: 6, B: 7, A: 8})
+	bound := document.Stroke{Color: document.FromVariable[document.Color]("accent"), Width: 1}
 	color := &screen.Color{R: 5, G: 6, B: 7, A: 8}
 	for _, c := range []struct {
 		item    string
@@ -154,10 +198,66 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 		{"フレームと長方形の塗り", changes{"detail": {Fill: color}, "linked": {Fill: color}, "front": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
 			"detail": func(a *document.Attributes) { a.Content = document.Frame{Mode: document.Dark, Fill: &fill} },
 			"linked": func(a *document.Attributes) {
-				a.Content = document.Rectangle{Fill: &fill, CornerRadius: document.Direct(4.0)}
+				a.Content = document.Rectangle{Fill: &fill, Stroke: &bound, Opacity: 60, CornerRadius: document.Direct(4.0)}
 			},
 			"front": func(a *document.Attributes) { a.Content = document.Rectangle{Fill: &fill} },
 		}},
+		{"楕円と多角形の塗り", changes{"circle": {Fill: color}, "star": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
+			"circle": func(a *document.Attributes) { a.Content = document.Ellipse{Fill: &fill, Opacity: 100} },
+			"star": func(a *document.Attributes) {
+				a.Content = document.Polygon{Fill: &fill, Stroke: &bound, Opacity: 100, Sides: 5}
+			},
+		}},
+		{"塗りを外す", changes{"linked": {NoFill: true}, "circle": {NoFill: true}, "star": {NoFill: true}}, map[document.ElementID]func(*document.Attributes){
+			"linked": func(a *document.Attributes) {
+				a.Content = document.Rectangle{Stroke: &bound, Opacity: 60, CornerRadius: document.Direct(4.0)}
+			},
+			"circle": func(a *document.Attributes) { a.Content = document.Ellipse{Opacity: 100} },
+			"star":   func(*document.Attributes) {},
+		}},
+		{"線がなければ付け、あれば残す", changes{"front": {AddStroke: added, StrokeWidth: &height}, "circle": {AddStroke: added, StrokeColor: color}, "star": {AddStroke: added}, "rule": {AddStroke: added}}, map[document.ElementID]func(*document.Attributes){
+			"front": func(a *document.Attributes) {
+				a.Content = document.Rectangle{Stroke: &document.Stroke{Color: red, Width: 12.5}}
+			},
+			"circle": func(a *document.Attributes) {
+				a.Content = document.Ellipse{Fill: &red, Stroke: &document.Stroke{Color: fill, Width: 2}, Opacity: 100}
+			},
+			"star": func(*document.Attributes) {},
+			"rule": func(*document.Attributes) {},
+		}},
+		{"線の太さだけ", changes{"linked": {StrokeWidth: &height}, "rule": {StrokeWidth: &height}}, map[document.ElementID]func(*document.Attributes){
+			"linked": func(a *document.Attributes) {
+				a.Content = document.Rectangle{Fill: &red, Stroke: &document.Stroke{Color: bound.Color, Width: 12.5}, Opacity: 60, CornerRadius: document.Direct(4.0)}
+			},
+			"rule": func(a *document.Attributes) {
+				a.Content = document.Line{Stroke: document.Stroke{Color: bound.Color, Width: 12.5}, Opacity: 100}
+			},
+		}},
+		{"線の色だけ", changes{"star": {StrokeColor: color}}, map[document.ElementID]func(*document.Attributes){
+			"star": func(a *document.Attributes) {
+				a.Content = document.Polygon{Stroke: &document.Stroke{Color: fill, Width: 1}, Opacity: 100, Sides: 5}
+			},
+		}},
+		{"線を外す", changes{"linked": {NoStroke: true}, "star": {NoStroke: true}, "circle": {NoStroke: true}}, map[document.ElementID]func(*document.Attributes){
+			"linked": func(a *document.Attributes) {
+				a.Content = document.Rectangle{Fill: &red, Opacity: 60, CornerRadius: document.Direct(4.0)}
+			},
+			"star":   func(a *document.Attributes) { a.Content = document.Polygon{Opacity: 100, Sides: 5} },
+			"circle": func(*document.Attributes) {},
+		}},
+		{"不透明度", changes{"linked": {Opacity: &height}, "circle": {Opacity: &height}, "rule": {Opacity: &height}, "star": {Opacity: &height}}, map[document.ElementID]func(*document.Attributes){
+			"linked": func(a *document.Attributes) {
+				a.Content = document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 12.5, CornerRadius: document.Direct(4.0)}
+			},
+			"circle": func(a *document.Attributes) { a.Content = document.Ellipse{Fill: &red, Opacity: 12.5} },
+			"rule":   func(a *document.Attributes) { a.Content = document.Line{Stroke: bound, Opacity: 12.5} },
+			"star":   func(a *document.Attributes) { a.Content = document.Polygon{Stroke: &bound, Opacity: 12.5, Sides: 5} },
+		}},
+		{"角丸", changes{"linked": {CornerRadius: &height}}, map[document.ElementID]func(*document.Attributes){"linked": func(a *document.Attributes) {
+			a.Content = document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 60, CornerRadius: document.Direct(12.5)}
+		}}},
+		{"角の数", changes{"star": {Sides: &sides}}, map[document.ElementID]func(*document.Attributes){"star": func(a *document.Attributes) { a.Content = document.Polygon{Stroke: &bound, Opacity: 100, Sides: 8} }}},
+		{"直線の向き", changes{"rule": {Rising: &rising}}, map[document.ElementID]func(*document.Attributes){"rule": func(a *document.Attributes) { a.Content = document.Line{Stroke: bound, Opacity: 100, Rising: true} }}},
 	} {
 		checkEdit(t, c.item,
 			func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 0, c.changes) },
@@ -206,22 +306,25 @@ type reparenting struct {
 func TestElementsLeavingAFrameComeToTheFront(t *testing.T) {
 	checkReparenting(t, []reparenting{
 		{"フレームの直下", ids{"linked"}, copies{"linked": ""},
-			map[document.ElementID]ids{"screen": {"group", "nested"}}, ids{"screen", "detail", "front", "linked"},
+			map[document.ElementID]ids{"screen": {"group", "nested", "circle", "rule", "star"}}, ids{"screen", "detail", "front", "linked"},
 			map[document.ElementID][2]float64{"linked": {-91.5, 216}}},
 		{"グループの最後の 1 つ", ids{"text"}, copies{"text": ""},
 			map[document.ElementID]ids{"group": nil}, ids{"screen", "detail", "front", "text"},
 			map[document.ElementID][2]float64{"text": {-88.5, 229}}},
+		{"図形と直線", ids{"star", "circle", "rule"}, copies{"circle": "", "rule": "", "star": ""},
+			map[document.ElementID]ids{"screen": {"linked", "group", "nested"}}, ids{"screen", "detail", "front", "circle", "rule", "star"},
+			map[document.ElementID][2]float64{"circle": {-88.5, 219}, "rule": {-86.5, 221}, "star": {-84.5, 223}}},
 		{"内側のフレームから、外側のフレームへ", ids{"photo"}, copies{"photo": "screen"},
-			map[document.ElementID]ids{"nested": nil, "screen": {"linked", "group", "nested", "photo"}}, ids{"screen", "detail", "front"},
+			map[document.ElementID]ids{"nested": nil, "screen": {"linked", "group", "nested", "circle", "rule", "star", "photo"}}, ids{"screen", "detail", "front"},
 			map[document.ElementID][2]float64{"photo": {33.5, 51}}},
 		{"内側のフレームから、ページへ", ids{"photo"}, copies{"photo": ""},
 			map[document.ElementID]ids{"nested": nil}, ids{"screen", "detail", "front", "photo"},
 			map[document.ElementID][2]float64{"photo": {-66.5, 251}}},
 		{"同じフレームから出る、親が違う要素", ids{"text", "linked"}, copies{"linked": "", "text": ""},
-			map[document.ElementID]ids{"screen": {"group", "nested"}, "group": nil}, ids{"screen", "detail", "front", "linked", "text"},
+			map[document.ElementID]ids{"screen": {"group", "nested", "circle", "rule", "star"}, "group": nil}, ids{"screen", "detail", "front", "linked", "text"},
 			map[document.ElementID][2]float64{"linked": {-91.5, 216}, "text": {-88.5, 229}}},
 		{"親が違う複数の要素", ids{"front", "button", "photo", "text", "linked"}, copies{"linked": "", "text": "", "photo": "screen", "button": ""},
-			map[document.ElementID]ids{"screen": {"group", "nested", "photo"}, "group": nil, "nested": nil, "detail": nil}, ids{"screen", "detail", "front", "linked", "text", "button"},
+			map[document.ElementID]ids{"screen": {"group", "nested", "circle", "rule", "star", "photo"}, "group": nil, "nested": nil, "detail": nil}, ids{"screen", "detail", "front", "linked", "text", "button"},
 			map[document.ElementID][2]float64{"linked": {-91.5, 216}, "text": {-88.5, 229}, "photo": {33.5, 51}, "button": {5.5, 13}, "front": {1, 7.25}}},
 	})
 }
@@ -241,18 +344,21 @@ func TestElementsEnteringAnotherElementComeToTheFront(t *testing.T) {
 			map[document.ElementID]ids{"linked": {"front"}}, ids{"screen", "detail"},
 			map[document.ElementID][2]float64{"front": {93, -201.75}}},
 		{"長方形を、長方形へ", ids{"linked"}, copies{"linked": "front"},
-			map[document.ElementID]ids{"screen": {"group", "nested"}, "front": {"linked"}}, ids{"screen", "detail", "front"},
+			map[document.ElementID]ids{"screen": {"group", "nested", "circle", "rule", "star"}, "front": {"linked"}}, ids{"screen", "detail", "front"},
 			map[document.ElementID][2]float64{"linked": {-92, 215.75}}},
 		{"入る要素と、出る要素", ids{"front", "linked", "photo"}, copies{"front": "nested", "linked": "nested", "photo": ""},
-			map[document.ElementID]ids{"screen": {"group", "nested"}, "nested": {"linked", "front"}}, ids{"screen", "detail", "photo"},
+			map[document.ElementID]ids{"screen": {"group", "nested", "circle", "rule", "star"}, "nested": {"linked", "front"}}, ids{"screen", "detail", "photo"},
 			map[document.ElementID][2]float64{"front": {71, -232.75}, "linked": {-21.5, -24}, "photo": {-66.5, 251}}},
 	})
 }
 
-func TestOnlyFramesAndRectanglesTakeMovedElements(t *testing.T) {
+func TestOnlyFramesAndShapesWithAreaTakeMovedElements(t *testing.T) {
 	for into, want := range map[document.ElementID]error{
 		"detail": nil,
 		"linked": nil,
+		"circle": nil,
+		"star":   nil,
+		"rule":   document.ErrNotFound,
 		"group":  document.ErrNotFound,
 		"text":   document.ErrNotFound,
 		"photo":  document.ErrNotFound,
@@ -312,7 +418,7 @@ func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 	if want := (ids{"far", "far2"}); !slices.Equal(got.Pages["other"].Children, want) {
 		t.Errorf("ほかのページの重なりの順 = %v, want %v", got.Pages["other"].Children, want)
 	}
-	if want := len(original.Elements) + 6 + 2 + 1; len(got.Elements) != want {
+	if want := len(original.Elements) + 9 + 2 + 1; len(got.Elements) != want {
 		t.Errorf("要素は %d 個, want %d 個。親と一緒に選んだ子が、二重に複製された", len(got.Elements), want)
 	}
 	shifted := func(id document.ElementID) document.Attributes {
@@ -348,8 +454,8 @@ func TestDeleteRemovesElementsWithTheirLinks(t *testing.T) {
 		elements, removed ids
 		page              ids
 	}{
-		{"行き先が先", ids{"detail", "screen"}, ids{"screen", "linked", "group", "text", "nested", "photo", "detail", "button"}, ids{"front"}},
-		{"行き先が後", ids{"screen", "detail", "photo"}, ids{"screen", "linked", "group", "text", "nested", "photo", "detail", "button"}, ids{"front"}},
+		{"行き先が先", ids{"detail", "screen"}, ids{"screen", "linked", "group", "text", "nested", "photo", "circle", "rule", "star", "detail", "button"}, ids{"front"}},
+		{"行き先が後", ids{"screen", "detail", "photo"}, ids{"screen", "linked", "group", "text", "nested", "photo", "circle", "rule", "star", "detail", "button"}, ids{"front"}},
 		{"もうない要素", ids{"none", "front"}, ids{"front"}, ids{"screen", "detail"}},
 	} {
 		checkEdit(t, c.name,
@@ -388,7 +494,10 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		contents.Elements[id] = row
 		return contents
 	}
-	name, negative := "後", -1.0
+	name, negative, one, sides, rising, nested := "後", -1.0, 1.0, 5, true, document.ElementID("nested")
+	refused := func(changes changes) func(*screen.Documents) (int, error) {
+		return func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, changes) }
+	}
 	rename := func(id document.ElementID) changes { return changes{"front": {Name: &name}, id: {Name: &name}} }
 	for _, c := range []struct {
 		reason string
@@ -397,7 +506,7 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 	}{
 		{"古い番号で変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 0, rename("far")) }, session.ErrRevisionConflict},
 		{"古い番号で置く", func(d *screen.Documents) (int, error) {
-			return d.CreateFrame("file", 0, screen.NewFrame{ID: "new", Page: "page"})
+			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "page", Frame: &screen.Frame{}})
 		}, session.ErrRevisionConflict},
 		{"古い番号で動かす", func(d *screen.Documents) (int, error) { return d.MoveElements("file", 0, ids{"far"}, 1, 1, nil) }, session.ErrRevisionConflict},
 		{"古い番号で複製する", func(d *screen.Documents) (int, error) {
@@ -439,6 +548,19 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"塗りのない種類に塗りを付ける", func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 1, changes{"text": {Fill: &screen.Color{}}})
 		}, document.ErrType},
+		{"直線に塗りを付ける", refused(changes{"rule": {Fill: &screen.Color{}}}), document.ErrType},
+		{"直線の線を外す", refused(changes{"rule": {NoStroke: true}}), document.ErrType},
+		{"フレームに線を付ける", refused(changes{"screen": {AddStroke: &screen.Stroke{}}}), document.ErrType},
+		{"フレームに不透明度を付ける", refused(changes{"screen": {Opacity: &one}}), document.ErrType},
+		{"楕円に角丸を付ける", refused(changes{"circle": {CornerRadius: &one}}), document.ErrType},
+		{"長方形に角の数を付ける", refused(changes{"front": {Sides: &sides}}), document.ErrType},
+		{"長方形に直線の向きを付ける", refused(changes{"front": {Rising: &rising}}), document.ErrType},
+		{"種類のない要素を置く", func(d *screen.Documents) (int, error) {
+			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page"})
+		}, document.ErrType},
+		{"ロック中のフレームに置く", func(d *screen.Documents) (int, error) {
+			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page", Parent: &nested, Ellipse: &screen.Ellipse{}})
+		}, document.ErrLocked},
 		{"要素がない", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("none")) }, document.ErrNotFound},
 		{"大きさが負である", func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 1, changes{"far": {Width: &negative}})

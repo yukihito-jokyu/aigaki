@@ -1,8 +1,9 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import type { Point } from "./selection.ts";
+import type { Shape } from "./shapes.ts";
 
-export type Tool = "select" | "frame";
+export type Tool = "select" | "frame" | Shape;
 
 export const SIZES = [
   { name: "スマホ", width: 390, height: 844 },
@@ -20,12 +21,12 @@ export const framesOf = (document: Contents, page: Page): (Element & { id: strin
 export const toolOf = (chosen: Tool | undefined, page?: Page): Tool =>
   chosen ?? (page && isEmpty(page) ? "frame" : "select");
 
-export function drawnFrame({ from, to }: { from: Point; to: Point }, zoom: number): Rect | undefined {
+export function drawnFrame({ from, to }: { from: Point; to: Point }, zoom: number, side = Math.min): Rect | undefined {
   const x = Math.round(Math.min(from.x, to.x));
   const y = Math.round(Math.min(from.y, to.y));
   const width = Math.round(Math.max(from.x, to.x)) - x;
   const height = Math.round(Math.max(from.y, to.y)) - y;
-  if (Math.min(width, height) * zoom < SMALLEST_DRAG) return undefined;
+  if (side(width, height) * zoom < SMALLEST_DRAG) return undefined;
   return { x, y, width, height };
 }
 
@@ -38,9 +39,9 @@ export function fallbacks() {
   };
 }
 
-export function nextName(document: Contents, page: Page): string {
+export function nextName(document: Contents, page: Pick<Page, "children">, base = "画面"): string {
   const names = new Set((page.children ?? []).map((id) => document.elements![id]!.name));
   let number = 1;
-  while (names.has(`画面${number}`)) number++;
-  return `画面${number}`;
+  while (names.has(`${base}${number}`)) number++;
+  return `${base}${number}`;
 }

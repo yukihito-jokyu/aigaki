@@ -69,7 +69,7 @@ button {
   gap: 12px;
 }
 
-.tools button {
+.tool {
   width: 40px;
   height: 40px;
   display: inline-flex;
@@ -79,12 +79,28 @@ button {
   background: transparent;
 }
 
-.tools button:hover {
+.tool:hover {
   background: var(--bg-soft);
 }
 
-.tools button[aria-pressed="true"] {
+.tool[aria-pressed="true"] {
   background: var(--accent-soft);
+}
+
+.shapes {
+  position: relative;
+}
+
+.shapes .menu {
+  left: 0;
+  right: auto;
+  width: 242px;
+}
+
+.menu kbd {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font: inherit;
 }
 
 .save-failed {
@@ -455,7 +471,7 @@ button {
   height: 100%;
 }
 
-.canvas[data-tool="frame"] canvas {
+.canvas:not([data-tool="select"]) canvas {
   cursor: crosshair;
 }
 
@@ -665,6 +681,12 @@ button {
   gap: 8px;
 }
 
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .settings h2 {
   margin: 0;
   font: inherit;
@@ -672,10 +694,18 @@ button {
   line-height: 32px;
 }
 
+.settings h2.closed {
+  font-weight: 400;
+}
+
 .two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.two.stroke {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
 .field {

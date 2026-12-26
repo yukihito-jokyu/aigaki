@@ -271,7 +271,10 @@ func TestFramesSurviveReopening(t *testing.T) {
 	}
 	revision := 0
 	for id, frame := range want {
-		revision = must[int](t)(a.screen().CreateFrame(file, revision, screen.NewFrame{ID: id, Page: page, Name: frame.Name, X: frame.X, Y: frame.Y, Width: frame.Width, Height: frame.Height}))
+		revision = must[int](t)(a.screen().CreateElement(file, revision, screen.NewElement{
+			ID: id, Page: page, Name: frame.Name, X: frame.X, Y: frame.Y, Width: frame.Width, Height: frame.Height,
+			Frame: &screen.Frame{Fill: &screen.Value[screen.Color]{Direct: &screen.Color{R: 255, G: 255, B: 255, A: 255}}},
+		}))
 	}
 	name, width, height := "変えた名前", 512.5, 640.0
 	must[int](t)(a.screen().ChangeElements(file, revision, map[document.ElementID]screen.ElementChange{"phone": {Name: &name, Width: &width, Height: &height, Fill: &screen.Color{R: 200, G: 30, B: 40, A: 255}}}))

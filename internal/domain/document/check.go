@@ -166,10 +166,19 @@ func (c *checker) element(id ElementID, row *Element) error {
 	case Group:
 		return nil
 	case Rectangle:
-		if err := c.fill(content.Fill); err != nil {
+		if err := c.look(content.Fill, content.Stroke, content.Opacity); err != nil {
 			return err
 		}
 		return c.length(content.CornerRadius)
+	case Ellipse:
+		return c.look(content.Fill, content.Stroke, content.Opacity)
+	case Line:
+		return c.look(nil, &content.Stroke, content.Opacity)
+	case Polygon:
+		if content.Sides < 3 || content.Sides > 60 {
+			return ErrValue
+		}
+		return c.look(content.Fill, content.Stroke, content.Opacity)
 	case Text:
 		if err := c.color(content.Color); err != nil {
 			return err
@@ -236,6 +245,19 @@ func (c *checker) fill(value *Value[Color]) error {
 		return nil
 	}
 	return c.color(*value)
+}
+
+func (c *checker) look(fill *Value[Color], stroke *Stroke, opacity float64) error {
+	if !(opacity >= 0 && opacity <= 100) {
+		return ErrValue
+	}
+	if err := c.fill(fill); err != nil || stroke == nil {
+		return err
+	}
+	if !finite(stroke.Width) || stroke.Width < 0 {
+		return ErrValue
+	}
+	return c.color(stroke.Color)
 }
 
 func (c *checker) color(value Value[Color]) error {

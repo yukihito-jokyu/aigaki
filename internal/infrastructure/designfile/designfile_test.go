@@ -74,7 +74,7 @@ func TestPagesStayEditableAfterReopening(t *testing.T) {
 func TestRandomDocumentsSurviveSaving(t *testing.T) {
 	t.Parallel()
 	var elements, assets, components int
-	for seed := range uint64(60) {
+	for seed := range uint64(80) {
 		contents, originals := random(seed)
 		elements, assets, components = elements+len(contents.Elements), assets+len(contents.Assets), components+len(contents.Components)
 		folder := t.TempDir()
@@ -106,14 +106,28 @@ func TestRandomDocumentsSurviveSaving(t *testing.T) {
 
 func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	contents, originals := sample()
+	group := contents.Elements["group"]
+	group.Children = []document.ElementID{"photo1", "photo2", "open"}
+	contents.Elements["group"] = group
+	for _, id := range []document.ElementID{"circle", "rule", "star", "badge"} {
+		delete(contents.Elements, id)
+	}
 	open := contents.Elements["open"]
 	open.Children = nil
+	shape := open.Content.(document.Rectangle)
+	shape.Stroke, shape.Opacity = nil, 100
+	open.Content = shape
 	contents.Elements["open"] = open
-	delete(contents.Elements, "badge")
 
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
-	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(unpack(t, path)))
+	entries := unpack(t, path)
+	for _, e := range entries {
+		if strings.Contains(string(e.content), `"opacity":100`) {
+			t.Errorf("%s に、省くはずの不透明度 100 がある", e.header.Name)
+		}
+	}
+	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(entries))
 	holds(t, path, snapshot(t, contents, 3), originals)
 
 	edited, _ := sample()
@@ -261,6 +275,9 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 		{"色でない文字列", replaceIn("variables.json", `"#ff0000ff"`, `"赤"`), "variables.json"},
 		{"種類が 2 つある", replaceIn(page1, `"frame":{`, `"group":{},"frame":{`), "必須の項目がない"},
 		{"種類がない", replaceIn(page1, `"text":{"text":"設定","color":{"direct":"#00000000"},"fontSize":{"direct":16}}`, `"children":[]`), document.ErrType.Error()},
+		{"直線の線がない", replaceIn(page2, `"line":{"stroke":{"color":{"variable":"brand"},"width":1.5},`, `"line":{`), "必須の項目がない"},
+		{"角の数がない", replaceIn(page2, `,"sides":5`, ``), document.ErrValue.Error()},
+		{"線の色がない", replaceIn(page2, `"ellipse":{"stroke":{"color":{"direct":"#ff000080"},`, `"ellipse":{"stroke":{`), "必須の項目がない"},
 		{"JSON の途中で終わる", replaceIn(page1, `"children":[`, ``), page1},
 		{"UTF-8 でない文字列", replaceIn("document.json", `注文画面`, "\xff"), "UTF-8"},
 		{"別のページと同じ識別子の要素", replaceIn(page1, `"id":"title2"`, `"id":"title1"`), document.ErrDuplicateID.Error()},

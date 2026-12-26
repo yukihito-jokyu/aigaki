@@ -6,7 +6,7 @@ import CanvasKitInit, { type Canvas } from "canvaskit-wasm";
 import type { Color } from "./document.ts";
 import { createEngine, createPainter, drawVisible, frameMark, type Mark } from "./painter.ts";
 import { drawPixels } from "./pixels.ts";
-import type { Node } from "./scene.ts";
+import { cornersOf, endsOf, type Look, type Node } from "./scene.ts";
 
 const CK = await CanvasKitInit();
 const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
@@ -41,6 +41,9 @@ function inkedRows(at: ReturnType<typeof draw>) {
   return Array.from({ length: SIZE.height }, (_, y) => y).filter((y) => columns.some((x) => at(x, y)[1] < 100));
 }
 
+const inkedColumns = (at: ReturnType<typeof draw>) =>
+  Array.from({ length: SIZE.width }, (_, x) => x).filter((x) => Array.from({ length: SIZE.height }, (_, y) => at(x, y)[1]).some((green) => green! < 200));
+
 test("後ろの要素から順に描き、前の要素が上に重なる", () => {
   const at = show([rectangle(box(0, 0, 50, 50), red), rectangle(box(20, 20, 50, 50), blue)]);
 
@@ -61,6 +64,128 @@ test("半透明の色、角丸、塗りなしを描き分ける", () => {
   ]);
 
   assert.deepEqual([at(20, 20), at(51, 1), at(70, 20), at(20, 70)], [[184, 195, 202], paper, [255, 0, 0], paper]);
+});
+
+const plain: Look = { opacity: 100 };
+const shapes = (at: ReturnType<typeof box>, look: Look): { [kind: string]: Node } => ({
+  長方形: { ...at, id: "a", locked: false, type: "rectangle", radius: 0, ...look },
+  楕円: { ...at, id: "a", locked: false, type: "ellipse", ...look },
+  多角形: { ...at, id: "a", locked: false, type: "polygon", corners: cornersOf(at, 4), ...look },
+});
+const line = (at: ReturnType<typeof box>, rising: boolean, width: number, opacity = 100): Node => ({
+  ...at,
+  id: "a",
+  locked: false,
+  type: "line",
+  ends: endsOf(at, rising),
+  stroke: { color: blue, width },
+  opacity,
+});
+const [RED, BLUE] = [[255, 0, 0], [0, 0, 255]];
+
+test("長方形、楕円、多角形は、塗りを輪郭の内側だけに描く", () => {
+  const inside = Object.entries(shapes(box(20, 20, 60, 30), { ...plain, fill: red })).map(([kind, node]) => {
+    const at = show([node]);
+    return [kind, at(50, 35)[1] === 0, at(30, 26)[1] === 0, at(22, 22)[1] === 0];
+  });
+
+  assert.deepEqual(inside, [
+    ["長方形", true, true, true],
+    ["楕円", true, true, false],
+    ["多角形", true, false, false],
+  ]);
+});
+
+test("多角形は、最初の角を上に置き、枠いっぱいに描く", () => {
+  const corners = cornersOf(box(10, 20, 80, 40), 5).map(({ x, y }) => [Math.round(x), Math.round(y)]);
+  assert.deepEqual(corners, [[50, 20], [90, 35], [75, 60], [25, 60], [10, 35]]);
+  for (const sides of [3, 4, 7, 60]) {
+    const all = cornersOf(box(10, 20, 80, 40), sides);
+    const [xs, ys] = [all.map((at) => at.x), all.map((at) => at.y)];
+    assert.deepEqual([all.length, Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], [sides, 10, 90, 20, 60], `${sides} 個の角`);
+  }
+});
+
+test("線は、輪郭の内側と外側に、半分ずつ描く", () => {
+  for (const [kind, node] of Object.entries(shapes(box(20, 20, 60, 60), { ...plain, fill: red, stroke: { color: blue, width: 10 } }))) {
+    const at = show([node]);
+    const middle = kind === "多角形" ? [[50, 23], [50, 17], [50, 30], [50, 10]] : [[50, 23], [50, 17], [50, 27], [50, 13]];
+    assert.deepEqual(middle.map(([x, y]) => at(x!, y!)), [BLUE, BLUE, RED, paper], kind);
+  }
+});
+
+test("太さ 0 の線は描かない", () => {
+  for (const [kind, node] of Object.entries({ ...shapes(box(20, 20, 60, 60), { ...plain, stroke: { color: blue, width: 0 } }), 直線: line(box(20, 50, 60, 0), false, 0) })) {
+    assert.deepEqual(inkedColumns(show([node])), [], kind);
+  }
+});
+
+test("直線は、右下がり、右上がり、水平、垂直のどれも、両端を結ぶ", () => {
+  for (const [name, node, inked, blank] of [
+    ["右下がり", line(box(20, 20, 60, 60), false, 6), [[25, 25], [50, 50], [75, 75]], [[25, 75], [75, 25], [15, 15], [85, 85]]],
+    ["右上がり", line(box(20, 20, 60, 60), true, 6), [[25, 75], [50, 50], [75, 25]], [[25, 25], [75, 75]]],
+    ["水平", line(box(20, 50, 60, 0), false, 6), [[21, 48], [78, 51]], [[50, 45], [50, 54], [17, 50], [82, 50]]],
+    ["垂直", line(box(50, 20, 0, 60), true, 6), [[48, 21], [51, 78]], [[45, 50], [54, 50], [50, 17], [50, 82]]],
+  ] as const) {
+    const at = show([node]);
+    assert.deepEqual([inked.map(([x, y]) => at(x, y)), blank.map(([x, y]) => at(x, y))], [inked.map(() => BLUE), blank.map(() => paper)], name);
+  }
+});
+
+test("鋭すぎる角は切り落とし、それより開いた角はとがらせる", () => {
+  const tip = (width: number) => {
+    const at = box(50 - width / 2, 40, width, 50);
+    return show([{ ...at, ...plain, id: "a", locked: false, type: "polygon", corners: cornersOf(at, 3), stroke: { color: blue, width: 10 } }]);
+  };
+  assert.deepEqual([tip(60)(50, 33), tip(20)(50, 33), tip(20)(50, 41)], [BLUE, paper, BLUE]);
+});
+
+test("細い線は、縮小しても、不透明度のとおりの濃さになる", () => {
+  const ink = (opacity: number, y: number, scale: number) => {
+    const at = show([line(box(0, y, 2000, 0), false, 1, opacity)], undefined, scale);
+    return Array.from({ length: SIZE.height }, (_, row) => paper[0]! - at(50, row)[0]!).reduce((sum, value) => sum + value, 0);
+  };
+  for (const scale of [0.1, 0.5, 1]) {
+    for (let y = 40; y < 60; y++) {
+      const rate = (ink(50, y, scale) * 2) / ink(100, y, scale);
+      assert.ok(Math.abs(rate - 1) < 0.1, `倍率 ${scale}、位置 ${y} で ${rate.toFixed(2)} 倍`);
+    }
+  }
+});
+
+test("不透明度は、塗りと線をまとめて薄くする", () => {
+  const mixed = (color: number[]) => color.map((value, i) => Math.round((value + paper[i]!) / 2));
+  const near = (got: number[], want: number[], message: string) =>
+    assert.ok(got.every((value, i) => Math.abs(value - want[i]!) <= 2), `${message}: ${got} が ${want} から遠い`);
+  for (const [kind, node] of Object.entries(shapes(box(20, 20, 60, 60), { fill: red, stroke: { color: blue, width: 10 }, opacity: 50 }))) {
+    const at = show([node]);
+    near(at(50, 50), mixed(RED), `${kind}の塗り`);
+    near(at(50, 23), mixed(BLUE), `${kind}の、塗りに重なる線`);
+    near(at(50, 17), mixed(BLUE), `${kind}の、外側の線`);
+  }
+  near(show([line(box(20, 50, 60, 0), false, 10, 50)])(50, 50), mixed(BLUE), "直線");
+  for (const [kind, node] of Object.entries(shapes(box(20, 20, 60, 60), { fill: red, opacity: 0 }))) assert.deepEqual(show([node])(50, 50), paper, `見えない${kind}`);
+});
+
+test("枠の外にはみ出した線は、枠が画面の外でも描く", () => {
+  const look = { ...plain, stroke: { color: blue, width: 20 } };
+  for (const [kind, node] of Object.entries({ ...shapes(box(20, -65, 60, 60), look), 直線: line(box(20, -5, 60, 0), false, 20) })) {
+    assert.deepEqual(show([node])(50, 1), BLUE, kind);
+  }
+  const at = box(20, 112, 60, 60);
+  assert.deepEqual(show([{ ...at, id: "a", locked: false, type: "polygon", corners: cornersOf(at, 3), ...look }])(50, 97), BLUE, "とがった角");
+});
+
+test("多角形の輪郭は、描き直したときと使い終わったときに解放する", (t) => {
+  const made = t.mock.method(CK.PathBuilder.prototype, "detachAndDelete");
+  const painter = createPainter(engine);
+  const show = () => painter.show([shapes(box(0, 0, 10, 10), plain)["多角形"]!]);
+  const freed = () => made.mock.calls.map(({ result }) => result!.isDeleted());
+  show();
+  show();
+  assert.deepEqual(freed(), [true, false]);
+  painter.delete();
+  assert.deepEqual(freed(), [true, true]);
 });
 
 test("文字は指定した幅で折り返す", () => {
