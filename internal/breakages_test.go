@@ -567,6 +567,7 @@ func syncFolder(path string) error {
 	{"選んだツールを使う", frames, "chosen ?? (page", "(page", "ツールを選んでいなければ、要素がないページではフレーム、あれば選択のツールになる"},
 	{"ページにある名前を、新しいフレームに付けない", frames, "while (names.has(`${base}${number}`)) number++;", "number = names.size + 1;", "フレームの名前は、ページの中で空いている最も小さい番号にする"},
 	{"ほかのページの名前は、番号に数えない", frames, "(page.children ?? []).map((id) => document.elements![id]!.name)", "Object.values(document.elements!).map((element) => element!.name)", "フレームの名前は、ページの中で空いている最も小さい番号にする"},
+	{"新しいフレームの背景は白にする", shapes, "fill: solid(255, 255, 255)", "fill: solid(0, 0, 0)", "フレームのツールでは、要素の上から始めても、離した所までのフレームを置く"},
 	{"図形を、見える塗りで置く", shapes, "solid(217, 217, 217)", "solid(255, 255, 255)", "図形のツールで引くと、その図形を、見える色で置く"},
 	{"図形のボタンに、選んでいる図形の絵を出す", shapes, "?.shape ?? \"rectangle\"", " && \"rectangle\" || \"rectangle\"", "図形のボタンには、選んでいる図形の絵を出し、選んでいなければ長方形にする"},
 	{"多角形は、五角形で置く", shapes, "sides: 5", "sides: 6", "図形のツールで引くと、その図形を、見える色で置く"},
