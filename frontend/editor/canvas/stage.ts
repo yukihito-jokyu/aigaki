@@ -1,11 +1,15 @@
 import type { Snapshot } from "../../render/document.ts";
 import { createPainter, type Engine } from "../../render/painter.ts";
 import { createScreen } from "../../render/webgl.ts";
+import { wheelZoom } from "./view.ts";
 import { createViewer } from "./viewer.ts";
+import type { Cursor, Zoom } from "./zooming.ts";
 
 type Handlers = { onZoom: (zoom: number) => void; onFailure: (failed: boolean) => void };
 
-type PinchEvent = UIEvent & { scale: number; clientX: number; clientY: number };
+const WHEEL_PAUSE = 200;
+
+type PinchEvent = UIEvent & Cursor & { scale: number };
 
 export type Stage = ReturnType<typeof openStage>;
 
@@ -47,9 +51,19 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
   const on = <E extends Event>(target: EventTarget, type: string, handle: (event: E) => void) =>
     target.addEventListener(type, (event) => handle(event as E), { passive: false, signal: closing.signal });
 
+  const inCanvas = ({ clientX, clientY }: Cursor) => {
+    const { left, top } = canvas.getBoundingClientRect();
+    return { x: clientX - left, y: clientY - top };
+  };
+
+  let zooming = false;
+  let wheeled = -Infinity;
   on<WheelEvent>(canvas, "wheel", (event) => {
     event.preventDefault();
-    viewer.pan(event.deltaX, event.deltaY);
+    if (event.timeStamp - wheeled > WHEEL_PAUSE) zooming = event.metaKey;
+    wheeled = event.timeStamp;
+    if (zooming) viewer.zoomBy(wheelZoom(event.deltaY), inCanvas(event));
+    else viewer.pan(event.deltaX, event.deltaY);
   });
   let pinched = 1;
   on(canvas, "gesturestart", (event) => {
@@ -58,8 +72,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
   });
   on<PinchEvent>(canvas, "gesturechange", (event) => {
     event.preventDefault();
-    const { left, top } = canvas.getBoundingClientRect();
-    viewer.zoomBy(event.scale / pinched, { x: event.clientX - left, y: event.clientY - top });
+    viewer.zoomBy(event.scale / pinched, inCanvas(event));
     pinched = event.scale;
   });
   on(canvas, "webglcontextlost", (event) => {
@@ -99,6 +112,10 @@ export function openStage(host: HTMLElement, engine: Engine, { onZoom, onFailure
       } catch {
         onFailure(true);
       }
+    },
+    zoomStep(direction: Zoom, cursor?: Cursor) {
+      const over = cursor && document.elementFromPoint(cursor.clientX, cursor.clientY) === canvas;
+      viewer.zoomStep(direction, over ? inCanvas(cursor) : undefined);
     },
     actualSize: viewer.actualSize,
     fit: viewer.fit,

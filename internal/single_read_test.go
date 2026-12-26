@@ -33,7 +33,7 @@ var (
 	}
 	openers = []string{
 		designfile + ".Open",
-		designfile + ".Write",
+		designfile + ".write",
 		designfile + ".syncFolder",
 		appfolder + ".Open",
 		appfolder + ".readBody",
@@ -41,6 +41,7 @@ var (
 		"(*" + appfolder + ".Folder).Images",
 		"(*" + appfolder + ".Folder).summarize",
 		"(*" + appfolder + ".Folder).LoadOutside",
+		"(*" + appfolder + ".Folder).readCopy",
 		appfolder + ".transact",
 		appfolder + ".prepareCatalog",
 		"(*" + appfolder + ".Folder).Index",
@@ -96,7 +97,7 @@ func Open(path string) *Opened {
 
 func ReadImage(path string) { os.Open(path) }
 
-func Write(path string) {
+func write(path string) {
 	os.Open(path)
 	os.OpenFile(path+".tmp", os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 }
@@ -170,7 +171,7 @@ func unknown(path string, flag int) { os.OpenFile(path, flag, 0) }
 			t.Errorf("分けて読むコードを調べた結果に「%s」がない", want)
 		}
 	}
-	for _, function := range []string{designfile + ".Open は", designfile + ".Write は", appfolder + ".readBody は", appfolder + ".transact は", ".Folder).Index は"} {
+	for _, function := range []string{designfile + ".Open は", designfile + ".write は", appfolder + ".readBody は", appfolder + ".transact は", ".Folder).Index は"} {
 		if strings.Contains(problems, function) {
 			t.Errorf("1 回だけ開く「%s」まで止めた", function)
 		}

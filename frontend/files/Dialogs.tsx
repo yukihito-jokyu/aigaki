@@ -17,6 +17,19 @@ export function Modal({ onCancel, children }: { onCancel?: () => void; children:
   );
 }
 
+export function Times({ rows }: { rows: [label: string, value: ReactNode][] }) {
+  return (
+    <dl className="times">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export type Naming = { title: string; action: string; name: string; failed: string; save: (name: string) => Promise<void> };
 
 export const renaming = (name: string, save: Naming["save"]): Naming => ({

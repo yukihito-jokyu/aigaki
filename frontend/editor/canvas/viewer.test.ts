@@ -5,6 +5,7 @@ import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Element, Snapshot } from "../../render/document.ts";
 import { createEngine, createPainter } from "../../render/painter.ts";
+import { drawPixels } from "../../render/pixels.ts";
 import { around } from "../../render/scene.ts";
 import type { View } from "./view.ts";
 import { createViewer } from "./viewer.ts";
@@ -141,12 +142,8 @@ test("最初の表示と全体表示は、枠からはみ出した文字も収�
   viewer.show(snapshot);
 
   const lowestInk = () => {
-    const surface = CK.MakeSurface(SIZE.width, SIZE.height)!;
     const view = viewer.view()!;
-    painter.draw(surface.getCanvas(), CK.WHITE, view, view.zoom, SIZE);
-    const info = { ...SIZE, colorType: CK.ColorType.RGBA_8888, alphaType: CK.AlphaType.Unpremul, colorSpace: CK.ColorSpace.SRGB };
-    const pixels = surface.makeImageSnapshot().readPixels(0, 0, info) as Uint8Array;
-    surface.delete();
+    const pixels = drawPixels(CK, SIZE, (canvas) => painter.draw(canvas, CK.WHITE, view, view.zoom, SIZE));
     return Math.floor(pixels.findLastIndex((value, i) => i % 4 === 0 && value < 128) / 4 / SIZE.width);
   };
   const first = lowestInk();
@@ -166,12 +163,62 @@ test("小さい内容と空のページは、100% より大きくせずに中央
   near(open(memory(), small).view(), { x: -500, y: -400, zoom: 1 });
 });
 
+test("キーでの拡大縮小は、切りのよい倍率を 1 つずつ通り、カーソルの下にある文書の点を動かさない", () => {
+  const viewer = open(memory(), file("a", ["page"]));
+  const { x, y, zoom } = viewer.view()!;
+  assert.equal(zoom, 0.452);
+  const at = { x: 300, y: 200 };
+  const point = { x: x + 300 / zoom, y: y + 200 / zoom };
+  const passed = (["zoomIn", "zoomIn", "zoomIn", "zoomIn", "zoomIn", "zoomOut", "zoomOut", "zoomOut", "zoomOut"] as const).map((direction) => {
+    viewer.zoomStep(direction, at);
+    const view = viewer.view()!;
+    near(view, { x: point.x - 300 / view.zoom, y: point.y - 200 / view.zoom, zoom: view.zoom });
+    return view.zoom;
+  });
+  assert.deepEqual(passed, [1 / 2, 1 / 1.5, 1, 1.5, 2, 1.5, 1, 1 / 1.5, 1 / 2]);
+});
+
+test("カーソルがキャンバスの外にあるときは、表示の中央を動かさずに拡大縮小する", () => {
+  const viewer = open(memory(), file("a", ["page"]));
+  viewer.actualSize();
+  const { x, y } = viewer.view()!;
+
+  viewer.zoomStep("zoomIn");
+  viewer.zoomStep("zoomIn");
+  near(viewer.view(), { x: x + 250, y: y + 200, zoom: 2 });
+
+  for (let i = 0; i < 4; i++) viewer.zoomStep("zoomOut");
+  near(viewer.view(), { x: x - 500, y: y - 400, zoom: 0.5 });
+});
+
+test("キーでの拡大縮小は、決めた倍率をすべて通って 1% と 6400% で止まり、位置は動かない", () => {
+  const viewer = open(memory(), file("a", ["page"]));
+  const larger = [1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48];
+  const passes = [
+    ["zoomIn", [...larger, 64]],
+    ["zoomOut", [...larger.map((step) => 1 / step), 0.01]],
+  ] as const;
+  for (const [direction, zooms] of passes) {
+    viewer.actualSize();
+    for (const zoom of zooms) {
+      viewer.zoomStep(direction, { x: 300, y: 200 });
+      assert.equal(viewer.view()!.zoom, zoom);
+    }
+    const last = viewer.view()!;
+
+    viewer.zoomStep(direction, { x: 300, y: 200 });
+    near(viewer.view(), last);
+  }
+});
+
 test("倍率と位置を変えても、文書と変更番号は変わらない", () => {
   const snapshot = file("a", ["page"]);
   const viewer = open(memory(), snapshot);
 
   viewer.pan(10, 10);
   viewer.zoomBy(2, { x: 1, y: 1 });
+  viewer.zoomStep("zoomIn", { x: 1, y: 1 });
+  viewer.zoomStep("zoomOut");
   viewer.actualSize();
   viewer.fit();
 
