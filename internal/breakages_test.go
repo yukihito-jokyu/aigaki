@@ -629,8 +629,9 @@ func syncFolder(path string) error {
 	{"輪郭からはみ出した線を選べる", selecting, "const outside = (stroke?.width ?? 0) / 2;", "const outside = 0 * (stroke?.width ?? 0);", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
 	{"とがった角の先まで押せる", selecting, "const pointed = (bend / 2) * MITER_LIMIT ** 2 >= 1;", "const pointed = false;", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
 	{"切り落とした角の先を押せない", selecting, "const pointed = (bend / 2) * MITER_LIMIT ** 2 >= 1;", "const pointed = true;", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"角を切り落とす境目を、描く形と同じにする", selecting, "* MITER_LIMIT ** 2 >= 1", "* (MITER_LIMIT + 2) ** 2 >= 1", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
 	{"平たい楕円の線を、輪郭からの距離で選ぶ", selecting, "fromEllipse(dx, dy, width / 2, height / 2) <= outside", "Math.hypot(dx / (width / 2 + outside), dy / (height / 2 + outside)) <= 1", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
-	{"大きさが 0 の多角形が、ほかの要素を押せなくしない", selecting, "Math.min(width, height) < THINNEST", "false", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"幅か高さが 0 の図形で、描かれていない所を選ばない", selecting, "Math.min(width, height) < THINNEST", "false", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
 	{"幅か高さがほぼ 0 の図形も、描かれるとおりに押せる", selecting, "Math.min(width, height) < THINNEST", "Math.min(width, height) === 0", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
 	{"不透明度が 0 の線の所を選ばない", selecting, "node.opacity > 0 && node.stroke", "node.stroke", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
 	{"透明な色の線の所を選ばない", selecting, "node.stroke?.color.a ? node.stroke", "node.stroke ? node.stroke", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
@@ -1432,7 +1433,7 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 		"保存せずに終了を選ぶ前の番号の変更は、開き直した後に通らない":     "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"別名で保存する前の番号の変更は、元のファイルを開き直した後に通らない": "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"失敗を返した処理は、開いているファイルの並びを変えない":        "先に閉じるなら、失敗したときに、session.Close が返す関数で元の位置に戻す。",
-		"大きさが 0 の多角形が、ほかの要素を押せなくしない":         "直し方: frontend/editor/tools/selection.ts の covers を、frontend/render/painter.ts が描く形に合わせる。",
+		"幅か高さが 0 の図形で、描かれていない所を選ばない":         "直し方: frontend/editor/tools/selection.ts の covers を、frontend/render/painter.ts が描く形に合わせる。",
 		"入力欄の取り消しで、execCommand を直接呼ばない":      "直し方: 入力欄の取り消しとやり直しは、frontend/sync/commands.ts の undoInField(command, document) を呼ぶ",
 	} {
 		t.Run(behavior, func(t *testing.T) {

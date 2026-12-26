@@ -34,9 +34,9 @@ const strokes = [
 ];
 const look = { fill: [undefined, { direct: color(1) }], stroke: [undefined, ...strokes], opacity: [100, 50, 0] };
 
-export const SIZES = [0, 1e-7, 1, 40];
+export const SIZES = [0, 1e-7, 0.5, 15, 40];
 
-// 種類か項目を足すと、ここが tsc で失敗する。直し方: 描いた所と押せる所を比べる値を並べる。
+// 種類か、種類ごとの項目を足すと、ここが tsc で失敗する。直し方: 描いた所と押せる所を比べる値を並べる。
 export const everyValue: { [Kind in Node["type"]]: EveryValue<NonNullable<Element[Kind]>> } = {
   frame: { mode: [""], fill: look.fill },
   rectangle: { ...look, cornerRadius: [{ direct: 0 }, { direct: 10 }] },
