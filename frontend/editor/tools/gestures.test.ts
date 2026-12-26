@@ -111,6 +111,15 @@ test("画面の上で 4 ポイント動くまでは動かさない。動き始�
   assert.deepEqual(drag(document, [120, 120], [[150, 120], [121, 120]]), { move: { ids: ["shape"], dx: 1, dy: 0 }, rects: { shape: { x: 11, y: 10 } } });
 });
 
+test("拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない", () => {
+  const document = card({ resting: element(80, 50, 40, 20, rectangle()) });
+  assert.deepEqual(drag(document, [90, 60], [[90.3, 60]], { zoom: 16 }), { select: ["resting"] });
+  assert.deepEqual(drag(document, [90, 60], [[90.3, 60]], { zoom: 16, selected: ["icon", "resting"] }), { select: ["icon", "resting"] });
+  assert.ok("move" in drag(document, [90, 60], [[90, 60.6]], { zoom: 16 }));
+  const held = dragTo(press(document, [90, 60], { zoom: 16 }), { x: 90.3, y: 60 }, 16);
+  assert.deepEqual(draggedRects(held, document, pieces(document)), {}, "離す前の表示");
+});
+
 test("フレームの外で離した要素は、離した所に見え、もう一度動かせる", () => {
   const document = everyKind();
   const released = drag(document, [120, 120], [[350, 60]]);

@@ -141,6 +141,7 @@ export function draggedRects(press: Press, document: Contents, pieces: Piece[]):
   const { dx, dy } = distanceOf(press);
   const element = (id: string) => document.elements![id]!;
   if (press.kind === "move") {
+    if (dx === 0 && dy === 0) return {};
     const grabbed = grabbedIn(pieces, press.ids, press.from);
     const destination = destinationsOf(press, grabbed, holdersEntered(press, press.ids, grabbed, document, pieces), pieces);
     const parents = parentsIn(document);
@@ -177,7 +178,9 @@ export function release(press: Press, zoom: number, document: Contents, pieces: 
   if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press))])] };
   const rects = draggedRects(press, document, pieces);
   if (press.kind === "resize") return { resize: rects };
-  return press.moved ? { move: { ids: targetsOf(document, pieces, press.ids), ...distanceOf(press) }, rects } : { select: press.clicked };
+  if (!press.moved) return { select: press.clicked };
+  const { dx, dy } = distanceOf(press);
+  return dx === 0 && dy === 0 ? { select: press.ids } : { move: { ids: targetsOf(document, pieces, press.ids), dx, dy }, rects };
 }
 
 export function layered(below: Rects, above: Rects): Rects {
