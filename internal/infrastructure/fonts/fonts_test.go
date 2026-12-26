@@ -63,9 +63,50 @@ func TestVariableFontsAreNotSentEvenIfAFileNamesThem(t *testing.T) {
 	}
 }
 
+func TestSymbolFontsAreNeitherOfferedNorSent(t *testing.T) {
+	_, list := get(t, "/system-fonts")
+	for _, name := range []string{"Webdings", "Wingdings-Regular", "Wingdings2", "Wingdings3"} {
+		named(name, func(faces []face) {
+			if len(faces) == 0 {
+				t.Fatalf("macOS の %s が見つからない", name)
+			}
+		})
+		if code, _ := get(t, "/system-fonts/"+name); code != http.StatusNotFound || bytes.Contains(list, []byte(`"name":"`+name+`"`)) {
+			t.Errorf("%s = %d, want 404 で、一覧にもない", name, code)
+		}
+	}
+}
+
+func TestFontsNeedACharacterMapForUnicode(t *testing.T) {
+	cmap := func(kinds ...uint16) []byte {
+		be := binary.BigEndian
+		table := be.AppendUint16([]byte{0, 0}, uint16(len(kinds)/2))
+		for i := 0; i < len(kinds); i += 2 {
+			table = append(be.AppendUint16(be.AppendUint16(table, kinds[i]), kinds[i+1]), 0, 0, 0, 0)
+		}
+		return table
+	}
+	for kind, c := range map[string]struct {
+		cmap []byte
+		want bool
+	}{
+		"Unicode":            {cmap(0, 3), true},
+		"Windows の Unicode":  {cmap(1, 0, 3, 1), true},
+		"Windows の全 Unicode": {cmap(1, 0, 3, 10), true},
+		"記号と Mac だけ":         {cmap(1, 0, 3, 0), false},
+		"数より後ろの表は読まない":       {append(cmap(3, 0), cmap(0, 3)[4:]...), false},
+		"数より短い表":             {cmap(3, 0, 3, 1)[:12], false},
+		"空の表":                {nil, false},
+	} {
+		if got := mapsUnicode(c.cmap); got != c.want {
+			t.Errorf("%s = %v, want %v", kind, got, c.want)
+		}
+	}
+}
+
 func TestUnreadableFontsAreNotOffered(t *testing.T) {
 	font := func(name, family, style, path string, weight float64, class int, tables ...string) face {
-		return face{Face: Face{Name: name, Family: family, Style: style, Weight: weight}, path: path, class: class, tables: tables}
+		return face{Face: Face{Name: name, Family: family, Style: style, Weight: weight}, path: path, class: class, tables: tables, unicode: true}
 	}
 	got := usable([]face{
 		font("B-Bold", "B", "Bold", "/b", 0.4, 700, "glyf"),

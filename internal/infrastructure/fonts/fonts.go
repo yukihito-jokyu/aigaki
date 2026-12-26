@@ -48,7 +48,7 @@ func Handler() http.Handler {
 
 func usable(faces []face) []face {
 	faces = slices.DeleteFunc(faces, func(f face) bool {
-		return f.Name == "" || f.path == "" || slices.ContainsFunc(excluded, func(tag string) bool { return slices.Contains(f.tables, tag) })
+		return f.Name == "" || f.path == "" || !f.unicode || slices.ContainsFunc(excluded, func(tag string) bool { return slices.Contains(f.tables, tag) })
 	})
 	slices.SortFunc(faces, func(a, b face) int {
 		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.path, b.path))
@@ -58,6 +58,17 @@ func usable(faces []face) []face {
 		return cmp.Or(strings.Compare(a.Family, b.Family), cmp.Compare(a.Weight, b.Weight), cmp.Compare(a.class, b.class), strings.Compare(a.Style, b.Style))
 	})
 	return faces
+}
+
+func mapsUnicode(cmap []byte) bool {
+	be := binary.BigEndian
+	for at := 4; at+8 <= len(cmap) && at < 4+8*int(be.Uint16(cmap[2:])); at += 8 {
+		platform, encoding := be.Uint16(cmap[at:]), be.Uint16(cmap[at+2:])
+		if platform == 0 || platform == 3 && (encoding == 1 || encoding == 10) {
+			return true
+		}
+	}
+	return false
 }
 
 func send(w io.Writer, tables []table) {

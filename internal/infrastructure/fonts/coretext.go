@@ -89,10 +89,11 @@ import (
 
 type face struct {
 	Face
-	path   string
-	class  int
-	tables []string
-	font   C.CTFontRef
+	path    string
+	class   int
+	tables  []string
+	unicode bool
+	font    C.CTFontRef
 }
 
 type table struct {
@@ -133,6 +134,9 @@ func described(found C.CFArrayRef, use func([]face)) {
 			tables: tags(from.font),
 			font:   from.font,
 		}
+		faces[i].read([]string{"cmap"}, func(tables []table) {
+			faces[i].unicode = len(tables) > 0 && mapsUnicode(tables[0].data)
+		})
 	}
 	use(faces)
 }
