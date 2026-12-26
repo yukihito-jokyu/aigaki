@@ -743,6 +743,7 @@ button {
 .field .chosen {
   flex: 1;
   min-width: 0;
+  margin-inline: -4px;
   overflow: hidden;
   text-align: right;
   text-overflow: ellipsis;
