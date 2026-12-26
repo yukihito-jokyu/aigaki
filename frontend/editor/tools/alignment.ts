@@ -32,11 +32,13 @@ const linesOf = (box: Rect, axis: Axis) => {
 export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {
   const boxes = boxesOf(pieces);
   const moved = new Set(outermost(pieces, ids));
-  const holders = new Set(pieces.filter(({ holds }) => holds).map(({ node }) => node.id));
-  const holderOf = (within: string[]) => within.filter((id) => holders.has(id)).at(-1) ?? "";
+  const paths = new Map(pieces.map(({ node, within }) => [node.id, [...within, node.id]]));
+  const frames = new Set(pieces.filter(({ node }) => node.type === "frame").map(({ node }) => node.id));
+  const frameOf = (path: string[]) => path.filter((id) => frames.has(id)).at(-1) ?? "";
+  const shared = new Set(into.map((id) => frameOf(paths.get(id) ?? [])));
   const beside = pieces.filter(
     ({ node, seen, within }) =>
-      !moved.has(node.id) && seen.width > 0 && seen.height > 0 && (into.includes(node.id) || into.includes(holderOf(within))),
+      !paths.get(node.id)!.some((id) => moved.has(id)) && seen.width > 0 && seen.height > 0 && (shared.has(node.id) || shared.has(frameOf(within))),
   );
   const others = [...new Set(beside.map(({ node }) => node.id))].map((id) => boxes.get(id)!);
   const moving = around([...moved].map((id) => boxes.get(id)!));

@@ -173,11 +173,30 @@ test("ガイドは、離すと入る先の中の要素に合わせる。合わ�
   for (const [name, by, x, guides, into] of cases) check(name, leaving(), "mover", by, x, guides, into);
   check("外からフレームの中へ", leaving(), "loose", [-582, 60], 220, [vertical(220, 220, 307)], "screen");
   check("外から長方形の中へ、グループの中の要素の位置", cards(), "loose", [-541, 80], 60.5, [vertical(60.5, 120, 230)], "card");
-  check("外から長方形の中へ、外の要素の位置", cards(), "loose", [-400, 61], 200, [], "card");
+  check("外から長方形の中へ、外の要素の位置", cards(), "loose", [-400, 61], 200, [horizontal(100.25, 200, 450)], "card");
   check("長方形の中から外へ", cards(), "chip", [341, -30], 400, [vertical(400, 100.25, 200)], "");
   check("長方形の中から外へ、出た長方形の端", cards(), "chip", [241, -70], 300, [vertical(300, 0, 300)], "");
 
   assert.deepEqual([-9, -29].map((dx) => carry(leaving(), ["mover", "loose"], dx, 0).by.dx), [-10.25, -30.25], "入る先が分かれるときは、どちらの要素にも合わせる");
+});
+
+test("長方形に入っても出ても、同じフレームの中の要素に合わせ続ける", () => {
+  const document = file(
+    {
+      screen: frame(0, 0, 390, 700, ["card", "icon", "title", "note", "button"]),
+      card: shape(20, 40, 350, 260),
+      icon: shape(40, 60, 24, 24),
+      title: element(80, 60, 160, 24, { image: {} }),
+      note: element(80, 130, 240, 20, { image: {} }),
+      button: element(80, 230, 200, 44, { image: {} }),
+    },
+    ["screen"],
+  );
+  const steps = Array.from({ length: 169 }, (_, dy) => carry(document, ["icon"], 38, dy));
+  assert.deepEqual(new Set(steps.map(({ into }) => into.icon)), new Set([undefined, "card"]), "途中で、長方形に入ったり出たりする");
+  for (const [dy, { by, guides }] of steps.entries()) {
+    assert.deepEqual([by.dx, guides.some(({ x, width }) => x === 80 && width === 0)], [40, true], `下へ ${dy}`);
+  }
 });
 
 test("合わせて置いた結果、フレームの中に見える部分がなくなったら、フレームの外へ移す", () => {
@@ -204,6 +223,8 @@ test("複数を動かすと、全体を囲む枠で合わせ、動かしてい�
   const near = carry(document, ["first", "second"], 3, 90);
   assert.deepEqual([near.by, near.guides], [{ dx: 3, dy: 90 }, []], "動かす前の自分の位置");
   assert.deepEqual(carry(document, ["first", "second", "inner"], 28, 10, 1, 0.1).by, { dx: 28, dy: 10 }, "一緒に動く要素の、動かす前の位置");
+  const holder = file({ card: shape(0, 0, 200, 200, { children: ["chip"] }), chip: shape(50, 60, 30, 30) }, ["card"]);
+  assert.deepEqual(carry(holder, ["card"], 48, 57).guides, [], "動かす長方形の中の要素の、動かす前の位置");
 });
 
 test("動かし始めるまでは、ガイドを出さない", () => {
