@@ -309,6 +309,34 @@ func checkReparenting(t *testing.T, cases []reparenting) {
 	}
 }
 
+func TestArrangedElementsLeaveTheirFramesInOneChange(t *testing.T) {
+	outside, inOuter := document.ElementID(""), document.ElementID("screen")
+	placed := func(x, y float64, into *document.ElementID) screen.ElementChange {
+		return screen.ElementChange{X: &x, Y: &y, Into: into}
+	}
+	positions := map[document.ElementID][2]float64{"linked": {500.25, 209}, "text": {500.25, 222}, "button": {500.25, 6}, "photo": {80, 44.5}, "front": {500.25, 0.25}}
+	checkEdit(t, "揃えて外へ出る要素",
+		func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{
+				"button": placed(500.25, 6, &outside), "text": placed(500.25, 222, &outside), "linked": placed(500.25, 209, &outside),
+				"photo": placed(80, 44.5, &inOuter), "front": placed(500.25, 0.25, nil),
+			})
+		},
+		func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
+			for id, at := range positions {
+				row := elements[id]
+				row.X, row.Y = at[0], at[1]
+				elements[id] = row
+			}
+			for id, children := range map[document.ElementID]ids{"screen": {"group", "nested", "photo"}, "group": nil, "nested": nil, "detail": nil} {
+				row := elements[id]
+				row.Children = children
+				elements[id] = row
+			}
+			pages["page"] = document.Page{Children: ids{"screen", "detail", "front", "linked", "text", "button"}}
+		})
+}
+
 func TestElementLeavesAFrameAtTheGuideInOneChange(t *testing.T) {
 	at := func(x, y float64, content document.Content, children ...document.ElementID) document.Element {
 		return document.Element{Attributes: document.Attributes{X: x, Y: y, Content: content}, Children: children}

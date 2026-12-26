@@ -19,12 +19,13 @@ type NewFrame struct {
 }
 
 type ElementChange struct {
-	Name   *string  `json:"name,omitempty"`
-	X      *float64 `json:"x,omitempty"`
-	Y      *float64 `json:"y,omitempty"`
-	Width  *float64 `json:"width,omitempty"`
-	Height *float64 `json:"height,omitempty"`
-	Fill   *Color   `json:"fill,omitempty"`
+	Name   *string             `json:"name,omitempty"`
+	X      *float64            `json:"x,omitempty"`
+	Y      *float64            `json:"y,omitempty"`
+	Width  *float64            `json:"width,omitempty"`
+	Height *float64            `json:"height,omitempty"`
+	Fill   *Color              `json:"fill,omitempty"`
+	Into   *document.ElementID `json:"into,omitempty"`
 }
 
 func (d *Documents) CreateFrame(id document.FileID, revision int, frame NewFrame) (int, error) {
@@ -45,10 +46,14 @@ func (d *Documents) CreateFrame(id document.FileID, revision int, frame NewFrame
 func (d *Documents) ChangeElements(id document.FileID, revision int, changes map[document.ElementID]ElementChange) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
 		var operations []document.Operation
+		into := map[document.ElementID]document.ElementID{}
 		for element, change := range changes {
 			operations = append(operations, document.UpdateElement{ID: element, Attributes: change.of(now.Elements[element].Attributes)})
+			if change.Into != nil {
+				into[element] = *change.Into
+			}
 		}
-		return operations
+		return append(reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into), operations...)
 	})
 }
 
@@ -62,17 +67,22 @@ func (d *Documents) MoveElements(id document.FileID, revision int, elements []do
 			to.Y = shifted(to.Y, dy)
 			operations = append(operations, document.UpdateElement{ID: element, Attributes: to})
 		}
-		added := map[document.Parent]int{}
-		for _, element := range moved {
-			if holder, changing := into[element]; changing {
-				to := destinationOf(now, element, holder)
-				added[placeOf(now, element).parent]--
-				operations = append(operations, document.MoveElements{IDs: []document.ElementID{element}, Parent: to.parent, Index: to.children + added[to.parent]})
-				added[to.parent]++
-			}
-		}
-		return operations
+		return append(operations, reparent(now, moved, into)...)
 	})
+}
+
+func reparent(now document.Contents, elements []document.ElementID, into map[document.ElementID]document.ElementID) []document.Operation {
+	var operations []document.Operation
+	added := map[document.Parent]int{}
+	for _, element := range elements {
+		if holder, changing := into[element]; changing {
+			to := destinationOf(now, element, holder)
+			added[placeOf(now, element).parent]--
+			operations = append(operations, document.MoveElements{IDs: []document.ElementID{element}, Parent: to.parent, Index: to.children + added[to.parent]})
+			added[to.parent]++
+		}
+	}
+	return operations
 }
 
 func shifted(at, by float64) float64 {

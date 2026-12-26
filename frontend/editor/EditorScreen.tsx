@@ -23,8 +23,9 @@ import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import type { ElementChange } from "./panels/values.ts";
-import { arranged, type Arrangement } from "./tools/alignment.ts";
+import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
+import { arranged } from "./tools/gestures.ts";
 import { chosenOf, outermost, piecesOf, targetsOf } from "./tools/selection.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 

@@ -1,4 +1,3 @@
-import type { Contents } from "../../render/document.ts";
 import { around, type Rect } from "../../render/scene.ts";
 import { boxesOf, outermost, type Piece } from "./selection.ts";
 
@@ -17,7 +16,9 @@ const SNAP_REACH = 4;
 
 export const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
 
-export const shifted = (at: number, by: number) => (Math.abs(by) < 2e-6 ? at : tidy(at + by));
+const lasting = (by: number) => (Math.abs(by) < 2e-6 ? 0 : tidy(by));
+
+export const shifted = (at: number, by: number) => (lasting(by) === 0 ? at : tidy(at + by));
 
 const linesOf = (box: Rect, axis: Axis) => {
   const [at, length] = [box[axis], box[LENGTHS[axis]]];
@@ -56,7 +57,7 @@ export function snap(stops: Stops, dx: number, dy: number, zoom: number): Snappe
     let near = { by: Math.round(by), distance: SNAP_REACH / zoom };
     for (const stop of stops[axis]) {
       const distance = Math.abs(stop.by - by);
-      if (distance <= near.distance) near = { by: tidy(stop.by), distance };
+      if (distance <= near.distance) near = { by: lasting(stop.by), distance };
     }
     return near.by;
   };
@@ -97,15 +98,15 @@ function spread(boxes: Box[], axis: Axis) {
   });
 }
 
-export function arranged(document: Contents, pieces: Piece[], selected: string[], { axis, to }: Arrangement): { [id: string]: Partial<Rect> } {
+export function distancesOf(pieces: Piece[], selected: string[], { axis, to }: Arrangement): (Distance & { id: string })[] {
   const known = boxesOf(pieces);
   const boxes = outermost(pieces, selected).map((id) => ({ ...known.get(id)!, id }));
-  if (boxes.length < 2) return {};
+  if (boxes.length < 2) return [];
   const whole = around(boxes)!;
   const length = LENGTHS[axis];
   const moves =
     to === "even"
       ? spread(boxes, axis)
       : boxes.map((box) => ({ id: box.id, by: whole[axis] - box[axis] + (whole[length] - box[length]) * SHARES[to] }));
-  return Object.fromEntries(moves.map(({ id, by }) => [id, { [axis]: shifted(document.elements![id]![axis], by) }]));
+  return moves.filter(({ by }) => lasting(by) !== 0).map(({ id, by }) => ({ id, dx: 0, dy: 0, [`d${axis}`]: by }));
 }
