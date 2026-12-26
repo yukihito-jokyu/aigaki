@@ -237,6 +237,7 @@ test("カーソルがフレームの中にあっても、フレームの中に�
     ["角丸で切り取られた角だけが重なる", element(65, 85, 40, 40, rectangle(20)), true],
     ["円の一部が見える", element(50, 70, 40, 40, rectangle(20)), false],
     ["幅が 0 の要素が中にある", element(10, 10, 0, 30, rectangle()), false],
+    ["幅が 0 の要素が、フレームの右の端にある", element(70, 10, 0, 30, rectangle()), false],
     ["水平の直線が、フレームの下の端にある", element(10, 90, 50, 0, line(false)), false],
     ["斜めの直線の途中までが見える", element(40, 60, 60, 60, line(false)), false],
     ["斜めの直線の枠だけが重なる", element(50, 70, 60, 60, line(true)), true],
@@ -544,6 +545,10 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
     ["一緒に動かす要素の 1 つが大きい", card({ twin }), ["chip", "twin"], [310, 10], [110, 60], {}],
     ["手前の要素に、一部が隠れる", card({ photo }), ["chip"], [310, 10], [100, 50], {}],
     ["手前の直線に重なる", card({ line: element(100, 30, 100, 60, { line: { stroke, opacity: 100, rising: false } }) }), ["chip"], [310, 10], [120, 50], {}],
+    ["手前の水平の直線に重なる", card({ line: element(-10, 50, 220, 0, { line: { stroke, opacity: 100, rising: false } }) }), ["chip"], [310, 10], [120, 50], {}],
+    ["手前の垂直の直線に重なる", card({ line: element(120, -10, 0, 120, { line: { stroke, opacity: 100, rising: false } }) }), ["chip"], [310, 10], [120, 50], {}],
+    ["手前の要素の、枠からはみ出した線に重なる", card({ thick: element(100, 85, 60, 60, { rectangle: { ...rectangle().rectangle, stroke: { ...stroke, width: 20 } } }) }), ["chip"], [310, 10], [120, 50], {}],
+    ["手前の太い斜めの直線の、太さの分だけに重なる", card({ thick: element(100, 80, 100, 50, { line: { stroke: { ...stroke, width: 20 }, opacity: 100, rising: false } }) }), ["chip"], [310, 10], [120, 50], {}],
     ["水平の直線の一部が、手前の要素に隠れる", card({ photo, rule: element(300, -50, 60, 0, { line: { stroke, opacity: 100, rising: false } }) }), ["rule"], [310, -50], [100, 50], {}],
     ["垂直の直線の一部が、手前の要素に隠れる", card({ photo: element(0, 60, 200, 20, { image: {} }), rule: element(300, -90, 0, 60, { line: { stroke, opacity: 100, rising: false } }) }), ["rule"], [300, -80], [100, 20], {}],
     ["手前の楕円に、一部が隠れる", card({ ellipse: element(150, 60, 100, 100, kinds.楕円) }), ["chip"], [310, 10], [120, 50], {}],
@@ -555,6 +560,7 @@ test("入れると見た目が変わる長方形と、動かす要素より大�
     ["一緒に動かす要素だけが、長方形の外で、手前の要素に重なる", card({ photo: element(250, 0, 40, 40, { image: {} }), aside: element(440, -40, 20, 20, rectangle()) }), ["chip", "aside"], [310, 10], [120, 50], { chip: "card" }],
     ["入れない要素に重なる要素", card({ photo, aside: element(370, -30, 40, 20, rectangle()), over: element(365, -20, 20, 20, rectangle()) }), ["chip", "aside", "over"], [310, 10], [40, 60], { chip: "card" }],
     ["長方形の外へ一緒に動かす要素に重なる要素", card({ aside: element(480, -10, 20, 20, rectangle()), over: element(460, -5, 25, 15, rectangle()) }), ["chip", "aside", "over"], [310, 10], [40, 60], { chip: "card" }],
+    ["長方形の外へ一緒に動かす、水平の直線に重なる要素", card({ aside: element(475, 0, 40, 0, { line: { stroke, opacity: 100, rising: false } }), over: element(460, -5, 25, 15, rectangle()) }), ["chip", "aside", "over"], [310, 10], [40, 60], { chip: "card" }],
     ["長方形の外へ一緒に動かす、塗りのない要素に重なる要素", card({ aside: element(480, -10, 20, 20, { rectangle: { cornerRadius: { direct: 0 } } }), over: element(460, -5, 25, 15, rectangle()) }), ["chip", "aside", "over"], [310, 10], [40, 60], { chip: "card", over: "card" }],
     ["一緒に動かす要素だけが、手前の要素に隠れる", card({ button: element(20, 60, 120, 30, rectangle()), label: element(60, 65, 40, 20, rectangle()), resting: element(150, 20, 30, 30, rectangle()) }), ["label", "resting"], [160, 30], [164, 30], { resting: "card" }],
     ["動かす長方形からはみ出した子が、手前の要素に隠れる", withSpill(rectangle()), ["base"], [310, 210], [30, 50], {}],
@@ -592,6 +598,9 @@ test("長方形の中の要素は、カーソルが長方形の外へ出ると�
     ["はみ出した所をつかみ、重ならない所へ動かす", "badge", [205, 50], [205, 250], { badge: "" }],
     ["はみ出した所をつかみ、重なったまま、別の長方形の上へ動かす", "badge", [205, 50], [212, 55], { badge: "near" }],
     ["はみ出した所をつかみ、重なったまま、フレームの上へ動かす", "badge", [205, 50], [212, 102], { badge: "sheet" }],
+    ["はみ出した所をつかみ、角丸の外へ動かす", "badge", [205, 50], [-27, -2], { badge: "" }],
+    ["はみ出した所をつかみ、楕円の枠の角へ動かす", "badge", [205, 50], [-27, -2], { badge: "" }, { rectangle: undefined, ...kinds.楕円 }],
+    ["はみ出した所をつかみ、多角形の枠の角へ動かす", "badge", [205, 50], [-27, -2], { badge: "" }, { rectangle: undefined, ...kinds.多角形 }],
     ["フレームの中の長方形から、フレームの中へ", "tag", [560, 150], [660, 250], { tag: "screen" }],
   ];
   for (const [name, id, from, to, into, look] of cases) {
@@ -603,6 +612,12 @@ test("長方形の中の要素は、カーソルが長方形の外へ出ると�
     assert.equal(elementAt(pieces(after), point(to), 1), id, name);
     const [was, now] = [boxOf(document, id), boxOf(after, id)];
     assert.ok(Math.hypot(now.x - was.x - released.move.dx, now.y - was.y - released.move.dy) < 1e-9, `${name}: ${JSON.stringify(now)}`);
+  }
+
+  for (const look of [rectangle(), { polygon: { ...kinds.多角形.polygon, sides: 5 } }]) {
+    const edged = card({}, { rectangle: undefined, ...look, children: ["title", "rule"] });
+    edged.elements!.rule = element(150, 100, 80, 0, { line: { stroke, opacity: 100, rising: false } });
+    assert.deepEqual(changedParents(edged, [220, 100.25], [215, 100.25], ["rule"]), {}, "下の端に引いた水平の直線の、はみ出した所をつかみ、端に沿って動かす");
   }
 
   const nestedSpill = spilling();

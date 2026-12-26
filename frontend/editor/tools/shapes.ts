@@ -35,7 +35,7 @@ export const newFrame = (rect: Rect): Drawn => ({ ...rect, ...LOOKS.frame });
 
 function nodeOf(rect: Rect, { ellipse, line, polygon }: Pick<Element, Shape>): Node {
   const box = { ...rect, id: "", locked: false, opacity: 100 };
-  if (line) return { ...box, type: "line", ends: endsOf(rect, line.rising) };
+  if (line) return { ...box, type: "line", stroke: { color: NEW_STROKE.color.direct, width: NEW_STROKE.width }, ends: endsOf(rect, line.rising) };
   if (polygon) return { ...box, type: "polygon", corners: cornersOf(rect, polygon.sides) };
   return ellipse ? { ...box, type: "ellipse" } : { ...box, type: "rectangle", radius: 0 };
 }

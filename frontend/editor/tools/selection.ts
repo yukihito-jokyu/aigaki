@@ -149,12 +149,12 @@ function reaches(range: Rect, node: Node): boolean {
     return everyEdge(node.type === "line" ? node.ends : node.corners, (depthOf) => corners.some((corner) => depthOf(corner) > 0));
   }
   const seen = overlap(node, range);
-  const nearest = (start: number, length: number, center: number) => Math.min(Math.max(center, start), start + length);
+  const nearest = (start: number, length: number, center: number) => center - Math.abs(Math.min(Math.max(center, start), start + length) - center);
   const at = { x: nearest(seen.x, seen.width, node.x + node.width / 2), y: nearest(seen.y, seen.height, node.y + node.height / 2) };
   return covers(node, at, 1);
 }
 
-export function showsIn(range: Rect, node: Node): boolean {
+function showsIn(range: Rect, node: Node): boolean {
   const seen = overlap(node, range);
   return seen.width >= Math.min(node.width, 1) / 2 && seen.height >= Math.min(node.height, 1) / 2 && reaches(range, node);
 }
@@ -168,20 +168,22 @@ export const holdersAt = (pieces: Piece[], at: Point): Piece[] => piecesAt(piece
 export const isCovered = ({ lockedAbove }: Piece, at: Point, carried = new Set<string>()): boolean =>
   piecesAt(lockedAbove(), at, Infinity).some(({ within }) => !within.some((id) => carried.has(id)));
 
+export const painted = (node: Node, box: Rect = node): Rect => ("stroke" in node && node.stroke ? grown(box, node.stroke) : box);
+
+export const meets = ({ node, seen }: Piece, other: Node): boolean => showsIn(seen, other) && reaches(painted(node, painted(other)), node);
+
 export function paintedAbove(pieces: Piece[], shape: Piece): Piece[] {
   const outside = pieces.slice(pieces.indexOf(shape) + 1).filter(({ within }) => !within.includes(shape.node.id));
-  return [...outside, ...shape.lockedAbove()].filter(paints);
+  return [...outside, ...shape.lockedAbove()].filter(paints).map((piece) => ({ ...piece, seen: painted(piece.node, piece.seen) }));
 }
-
-export const hides = ({ node, seen }: Piece, below: Node): boolean => showsIn(seen, below) && reaches(below, node);
 
 export const sizeOf = ({ width, height }: Rect) => width * height;
 
 export function holderAt(pieces: Piece[], at: Point, placed: Node): Node | undefined {
   let into: Piece | undefined;
-  for (const holder of holdersAt(pieces, at).filter(({ seen }) => showsIn(seen, placed))) {
+  for (const holder of holdersAt(pieces, at).filter((holder) => meets(holder, placed))) {
     const endsBehind = !!into && !holder.within.includes(into.node.id);
-    const isHidden = () => paintedAbove(pieces, holder).some((piece) => hides(piece, placed));
+    const isHidden = () => paintedAbove(pieces, holder).some((piece) => meets(piece, placed));
     const enters = holder.node.type === "frame" ? !isCovered(holder, at) : sizeOf(placed) < sizeOf(holder.node) && (endsBehind || !isHidden());
     if (enters) into = holder;
   }

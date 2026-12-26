@@ -1,7 +1,7 @@
 import type { Contents, Element } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { type Corner, elementAt, enclosed, hides, holdersAt, isAt, isCovered, outermost, type Outline, outlinesOf, paintedAbove, paints, type Piece, piecesAt, type Point, showsIn, sizeOf, targetsOf } from "./selection.ts";
+import { type Corner, elementAt, enclosed, holdersAt, isAt, isCovered, meets, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, sizeOf, targetsOf } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 
 export type Handle = { id: string; corner: Corner };
@@ -149,10 +149,10 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document:
     if (hasScreen || !fits(shape)) return [];
     const above = paintedAbove(pieces, shape).filter((piece) => !isCarried(piece));
     const joins = (id: string) => destination(id, [...entered.get(id)!, shape.node.id]) === shape.node.id;
-    const isHidden = (id: string) => dropped.get(id)!.some(({ node }) => above.some((piece) => hides(piece, node)));
+    const isHidden = (id: string) => dropped.get(id)!.some(({ node }) => above.some((piece) => meets(piece, node)));
     return roots.filter((id) => {
       if (endsBehind(shape, id) || (joins(id) && !isHidden(id))) return true;
-      above.push(...dropped.get(id)!.filter(paints).map((piece) => ({ ...piece, seen: piece.node })));
+      above.push(...dropped.get(id)!.filter(paints).map((piece) => ({ ...piece, seen: painted(piece.node) })));
       return false;
     });
   };
@@ -172,7 +172,7 @@ function destinationsOf(press: Press, grabbed: Piece[], pieces: Piece[]) {
   return (id: string, entered: string[]): string | undefined => {
     const own = parts.get(id)!;
     const within = own[0]!.within.filter((id) => parts.get(id)?.[0]!.holds);
-    const shows = (into: string) => own.some(({ node }) => showsIn(holder(into).seen, shifted(node, dx, dy)));
+    const shows = (into: string) => own.some(({ node }) => meets(holder(into), shifted(node, dx, dy)));
     const stays = within.map((parent) => {
       const cursorLeft = isAt(holder(parent), from) && !isAt(holder(parent), to);
       return !cursorLeft && shows(parent);
