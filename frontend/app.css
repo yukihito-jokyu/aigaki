@@ -467,7 +467,15 @@ button {
   width: 16px;
   height: 16px;
   margin: 1px 0 0;
-  accent-color: var(--accent);
+  appearance: none;
+  border: 1px solid var(--ink-soft);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.levels input:checked {
+  border-color: var(--accent);
+  background: radial-gradient(var(--accent) 4.5px, var(--surface) 5px);
 }
 
 .levels b {
