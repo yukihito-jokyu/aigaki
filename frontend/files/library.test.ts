@@ -78,9 +78,10 @@ test("削除の前に、名前と、ゴミ箱に移すのか元に戻せない�
 });
 
 test("削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる", () => {
-  assert.equal(deleteFailure(failure("notEmpty")), "中が空ではありません。空にしてから、もう一度試してください。");
-  assert.equal(deleteFailure(failure("permission")), "保存先を使う権限がありません。");
-  assert.equal(deleteFailure(failure("space")), "Macの空き容量が足りません。");
-  assert.equal(deleteFailure(failure("unknown")), "原因を特定できませんでした。");
-  assert.equal(deleteFailure(failure("unsaved")), undefined);
+  assert.equal(deleteFailure("フォルダ", failure("notEmpty")), "中にファイルがあります。ファイルを移すか削除してから、もう一度試してください。");
+  assert.equal(deleteFailure("プロジェクト", failure("notEmpty")), "中にフォルダがあります。フォルダを削除してから、もう一度試してください。");
+  assert.equal(deleteFailure("ファイル", failure("permission")), "保存先を使う権限がありません。");
+  assert.equal(deleteFailure("ファイル", failure("space")), "Macの空き容量が足りません。");
+  assert.equal(deleteFailure("ファイル", failure("unknown")), "原因を特定できませんでした。");
+  assert.equal(deleteFailure("ファイル", failure("unsaved")), undefined);
 });

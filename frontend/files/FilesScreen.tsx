@@ -80,7 +80,7 @@ export function FilesScreen({
       ...deletion(kind, name),
       run: () =>
         change(run()).catch((error) => {
-          const reason = deleteFailure(error);
+          const reason = deleteFailure(kind, error);
           if (reason) setFailure({ title: `「${name}」を削除できません`, reason });
         }),
     });
