@@ -209,10 +209,6 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     if (editable(layers, ids).length > 0) setSelected(ids);
     setMenu({ ids: menuTargets(file!.document, pieces, ids), x, y });
   };
-  const back = () => {
-    leave();
-    edits.finish().then(onBack, ignore);
-  };
   const editSelected = (command: string | undefined) => {
     if (!file || covered || refused) return false;
     const chosenCommand = elementCommand(command, document.activeElement);
@@ -272,7 +268,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     <>
       <header className="header">
         <div className="side">
-          <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={back}>
+          <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={onBack}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M15 6l-6 6 6 6" />
             </svg>

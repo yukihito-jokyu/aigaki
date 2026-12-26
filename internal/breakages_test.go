@@ -243,6 +243,7 @@ var breakages = []breakage{
 	{"AI接続の画面を開く前に、確定を待つ", "frontend/App.tsx", "void leaveFor({ name: \"access\" }).then(() => setAllowed(undefined), ignore)", "setScreen({ name: \"access\" })", "画面を替える操作は、どれも確定を待つ"},
 	{"ほかのファイルを開く前に、確定を待つ", "frontend/App.tsx", "show({ name: \"editor\", fileId })", "(async () => setScreen({ name: \"editor\", fileId }))()", "画面を替える操作は、どれも確定を待つ"},
 	{"ほかのファイルの保存失敗から「編集に戻る」前に、確定を待つ", "frontend/App.tsx", "leaveFor({ name: \"editor\", fileId })", "(async () => setScreen({ name: \"editor\", fileId }))()", "画面を替える操作は、どれも確定を待つ"},
+	{"「<」で一覧へ戻るときは、押した順を覚えてから、確定を待つ", editor, "onClick={onBack}", "onClick={() => edits.finish().then(onBack, ignore)}", "編集画面の「<」は、先に確定を待たずに、画面を替える操作へつなぐ"},
 	{"離れた後は、前の編集画面の確定を待たない", switching, "      return () => {\n        confirm = nothingHeld;\n      };\n", "      return () => {};\n", "編集画面を離れる前に確定を待ち、断られたら離れない。離れた後は、前の編集画面を待たない"},
 	{"ファイルを開く途中で押した画面を、開き終わっても替えない", switching, "run(turn).finally(", "run({ chosen: () => true, show: (id) => choose().show(id) }).finally(", "画面を替える操作が重なったら、最後に受け付けた方の画面を残す"},
 	{"受け付けなかった操作は、後から押したものに数えない", switching, "    if (accepted?.chosen()) return;\n    const turn = choose();\n", "    const taken = accepted?.chosen();\n    const turn = choose();\n    if (taken) return;\n", "画面を替える操作が重なったら、最後に受け付けた方の画面を残す"},

@@ -191,6 +191,17 @@ test("画面を替える操作は、どれも確定を待つ", () => {
   ]);
 });
 
+test("編集画面の「<」は、先に確定を待たずに、画面を替える操作へつなぐ", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
+  const back = editor.match(/className="back".*onClick=\{(.*)\}>/)?.[1];
+  const waiting = editor.match(/.*\.finish\(\).*/g)?.map((line) => line.trim());
+  assert.deepEqual(
+    [back, waiting],
+    ["onBack", ["return edits.finish();"]],
+    "先に待つと、待つ間に押した AI接続や「編集に戻る」より、「<」が後に押したことになる。直し方: EditorScreen.tsx の「<」は onBack だけを呼び、確定は whenLeaving で待つ",
+  );
+});
+
 test("復元したら、新しいファイルの編集画面に移る", async () => {
   const { calls, recover } = setUp();
   await recover("copy");
