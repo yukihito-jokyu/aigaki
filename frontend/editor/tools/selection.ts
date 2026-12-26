@@ -1,5 +1,5 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
-import { around, grown, type Look, MITER_LIMIT, type Node, type Point, type Rect, resolve } from "../../render/scene.ts";
+import { around, endsOf, grown, type Look, MITER_LIMIT, type Node, type Point, type Rect, resolve } from "../../render/scene.ts";
 
 export type { Point };
 
@@ -13,6 +13,8 @@ export type Outline = Rect & { id: string; handles: readonly Corner[]; ends?: [P
 export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; screen: boolean };
 
 const LINE_REACH = 4;
+// 描画は 32 ビットの小数で行うので、これより薄い図形は、幅のない線として描かれる。
+const THINNEST = 1e-6;
 
 function overlap(a: Rect, b: Rect): Rect {
   const x = Math.max(a.x, b.x);
@@ -76,14 +78,13 @@ export const contains = (rect: Rect, { x, y }: Point) => x >= rect.x && y >= rec
 
 function besides({ x, y }: Point, from: Point, to: Point): { along: number; distance: number } {
   const [dx, dy] = [to.x - from.x, to.y - from.y];
-  const along = ((x - from.x) * dx + (y - from.y) * dy) / (dx * dx + dy * dy || 1);
-  const nearest = Math.min(1, Math.max(0, along));
+  const along = ((x - from.x) * dx + (y - from.y) * dy) / (dx * dx + dy * dy);
+  const nearest = Math.min(1, Math.max(0, along || 0));
   return { along, distance: Math.hypot(x - from.x - dx * nearest, y - from.y - dy * nearest) };
 }
 
-function outlined(corners: Point[], by: number): Point[] {
+function outlined(points: Point[], by: number): Point[] {
   const length = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
-  const points = corners.filter((at, i) => length(corners.at(i - 1)!, at) > 1e-6);
   const normals = points.map((from, i) => {
     const to = points[(i + 1) % points.length]!;
     return { x: (to.y - from.y) / length(from, to), y: (from.x - to.x) / length(from, to) };
@@ -118,17 +119,14 @@ function fromEllipse(x: number, y: number, width: number, height: number): numbe
 
 function covers(node: Node, at: Point, zoom: number): boolean {
   const { x, y, width, height } = node;
-  const stroke = "stroke" in node ? node.stroke : undefined;
+  const stroke = "stroke" in node && node.opacity > 0 && node.stroke?.color.a ? node.stroke : undefined;
   const outside = (stroke?.width ?? 0) / 2;
-  if (node.type === "line") {
-    const { along, distance } = besides(at, ...node.ends);
-    return distance * zoom <= LINE_REACH || (along >= 0 && along <= 1 && distance <= outside);
+  if (node.type === "line" || Math.min(width, height) < THINNEST) {
+    const { along, distance } = besides(at, ...(node.type === "line" ? node.ends : endsOf(node, false)));
+    return (node.type === "line" && distance * zoom <= LINE_REACH) || (along >= 0 && along <= 1 && distance < outside);
   }
   if (node.type === "polygon") {
-    if (contains(node, at) && holdsPoint(node.corners, at)) return true;
-    if (outside === 0) return false;
-    const outline = outlined(node.corners, outside);
-    return outline.length > 0 ? holdsPoint(outline, at) : Math.hypot(at.x - x, at.y - y) <= outside;
+    return (contains(node, at) && holdsPoint(node.corners, at)) || (outside > 0 && holdsPoint(outlined(node.corners, outside), at));
   }
   if (!contains(grown(node, stroke), at)) return false;
   if (node.type === "ellipse") {
