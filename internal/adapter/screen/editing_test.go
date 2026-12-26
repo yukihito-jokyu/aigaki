@@ -342,6 +342,21 @@ func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 	}
 }
 
+func TestChangingManyElementsIsOneOperation(t *testing.T) {
+	contents := everyKind()
+	row := contents.Elements["nested"]
+	row.Locked = true
+	contents.Elements["nested"] = row
+	_, documents := openContents(t, contents)
+	x := 1.0
+	for range 50 {
+		_, err := documents.ChangeElements("file", 0, changes{"far": {X: &x}, "front": {X: &x}, "nested": {X: &x}})
+		if failed, ok := errors.AsType[*document.OperationError](err); !ok || failed.Index != 0 {
+			t.Fatalf("ロック中の要素を含む変更 = %v, want 0 番の操作の失敗", err)
+		}
+	}
+}
+
 func TestDeleteRemovesElementsWithTheirLinks(t *testing.T) {
 	for _, c := range []struct {
 		name              string
