@@ -197,6 +197,12 @@ test("長方形を一覧で移すと、はみ出した子も入る所へ寄せ�
   assert.deepEqual(landed(cardWith(element(0, -200, 40, 24, rectangle())), ["card"], "phone"), [["card", 100, 300]], "子だけが見えている");
   const framed = file({ phone: phone(), card: element(100, 440, 180, 100, { ...rectangle(), children: ["window"] }), window: element(0, 0, 50, 50, { frame: { mode: "" }, children: ["cut"] }), cut: element(150, 0, 50, 24, rectangle()) }, ["phone", "card"]);
   assert.deepEqual(landed(framed, ["card"], "phone"), [["card", 100, 300]], "中のフレームに切り取られた子は数えない");
+
+  const tagged = (x: number, y: number) => ({ card: element(x, y, 40, 30, { ...rectangle(), children: ["tag"] }), tag: element(-60, 0, 20, 20, rectangle()) });
+  const ground = file({ ground: element(0, 0, 100, 100, rectangle()), ...tagged(110, 50) }, ["ground", "card"]);
+  assert.deepEqual(landed(ground, ["card"], "ground"), [["card", 60, 50]], "子だけが、移した先の長方形に重なっている");
+  const panel = file({ phone: phone(["ground"]), ground: element(0, 0, 200, 200, rectangle()), first: element(100, 100, 40, 30, rectangle()), ...tagged(310, 100) }, ["phone", "first", "card"]);
+  assert.deepEqual(landed(panel, ["first", "card"], "ground"), [["first", 0, 100], ["card", 210, 100]], "まとめて移した 1 つは、子だけがフレームの中に出ている");
 });
 
 test("寄せる先でほかの要素を隠すか、ほかの要素に隠れるなら、寄せる向きへ 16 ずつずらす", () => {
@@ -236,6 +242,9 @@ test("寄せる先でほかの要素を隠すか、ほかの要素に隠れる�
 
   const cards = file({ card: element(0, 268, 340, 172, rectangle()), next: element(0, 460, 340, 900, rectangle()), above: element(20, 124, 40, 30, rectangle()), below: element(20, 551, 40, 30, rectangle()) }, ["card", "next", "above", "below"]);
   assert.deepEqual(landed(cards, ["above", "below"], "card"), [["above", 20, 268], ["below", 20, 410]], "まとめて長方形へ寄せると、手前の長方形に隠れる");
+
+  const shelf = file({ shelf: element(0, 0, 100, 100, { ...rectangle(), children: ["plate"] }), plate: element(60, 60, 40, 40, rectangle()), moved: element(300, 300, 90, 90, rectangle()) }, ["shelf", "moved"]);
+  assert.deepEqual(landed(shelf, ["moved"], "shelf"), [["moved", -6, -6]], "ページの直下の長方形では、長方形からはみ出す所までずらす");
 });
 
 test("まとめて移した要素の並びは、崩さないと見えない要素だけを、別に寄せる", () => {
@@ -247,6 +256,11 @@ test("まとめて移した要素の並びは、崩さないと見えない要�
   const logo = element(20, 20, 40, 24, rectangle());
   assert.deepEqual(moved({ logo }), kept, "元からある要素を隠す");
   assert.deepEqual(moved({ logo, card: element(24, 150, 252, 60, rectangle()) }, "card"), kept, "長方形に合わせると、フレームからはみ出す");
+  const tall = { back: element(0, 440, 300, 390, rectangle()), button: element(40, 790, 220, 40, { ...rectangle(), children: ["tag"] }), tag: element(0, 18, 40, 30, rectangle()) };
+  const small = file({ phone: phone(["card"]), card: element(24, 156, 252, 60, rectangle()), ...tall }, ["phone", "back", "button"]);
+  assert.deepEqual(landed(small, ["back", "button"], "card"), [["back", 0, 2], ["button", 40, 352]], "フレームに合わせるときも、はみ出した子を入れる");
+  const low = file({ phone: phone(["card"]), card: element(24, 150, 252, 60, rectangle()), ...tall, back: element(0, 440, 300, 360, rectangle()), button: element(40, 750, 220, 40, rectangle()) }, ["phone", "back", "button"]);
+  assert.deepEqual(landed(low, ["back", "button"], "card"), [["back", 0, 38], ["button", 40, 348]], "ずらす途中でフレームに収まらない所は飛ばし、収まる所を候補にする");
   assert.deepEqual(moved({ cover: element(0, 330, 300, 70, rectangle()) }, "phone", "cover"), [[0, 0], [20, 20], [40, 328]], "1 つだけが、手前の要素に隠れる");
   assert.deepEqual(moved({ cover: element(0, 0, 300, 400, rectangle()) }, "phone", "cover"), kept, "どこへ寄せても、手前の要素に隠れる");
 
@@ -274,6 +288,10 @@ test("隠すか、隠れるかは、移した先のフレームの中に見え�
 
   const tagged = file({ phone: phone(), card: element(400, 100, 200, 40, { ...rectangle(), children: ["tag"] }), tag: element(500, 0, 20, 20, rectangle()), other: element(600, 90, 200, 60, rectangle()) }, ["phone", "card", "other"]);
   assert.deepEqual(landed(tagged, ["card"], "phone"), [["card", 100, 100]], "切り取られて見えない子は、隠れたと数えない");
+
+  const sheet = { back: element(0, 440, 300, 400, rectangle()), button: element(40, 780, 220, 40, { ...rectangle(), children: ["tag"] }), tag: element(0, -30, 20, 20, rectangle()) };
+  const under = file({ phone: phone(["cover"]), cover: element(0, 330, 300, 70, rectangle()), ...sheet }, ["phone", "back", "button"]);
+  assert.deepEqual(landed(under, ["back", "button"], "phone", "cover"), [["back", 0, 0], ["button", 40, 328]], "子が見えていても、長方形が隠れるなら、見えない");
 
   const edge = file({ phone: phone(), sliver: element(-75, 100, 80, 24, rectangle()), gone: element(-900, 100, 100, 40, rectangle()) }, ["phone", "sliver", "gone"]);
   assert.deepEqual(landed(edge, ["sliver", "gone"], "phone"), [["sliver", -75, 100], ["gone", 16, 100]], "一緒に移した要素の、端に見えている所を隠さない");
