@@ -924,7 +924,7 @@ func syncFolder(path string) error {
 	{"復元できないことを、呼び出し側に伝える", switching, "change(await recover(copyId))", "recover(copyId).then(change, ignore)", "復元できなければ、失敗を返し、何も開かない"},
 
 	{"許可の確認は、組ごとに 1 つだけ出す", permitting, "\tif i := slices.IndexFunc(a.waiting, func(w waiting) bool { return w.Question == q }); i >= 0 {\n\t\treturn a.waiting[i].answered, nil\n\t}\n", "", "TestRequestsWaitForOneAnswer"},
-	{"ほかの組へ答えても、確認を消さない", permitting, "\t\treturn w.Question == q\n", "\t\treturn true\n", "TestRequestsWaitForOneAnswer"},
+	{"ほかの組へ答えても、確認を消さない", permitting, "\t\treturn w.Question == p.Question\n", "\t\treturn true\n", "TestRequestsWaitForOneAnswer"},
 	{"許可の確認を、届いた順に並べる", permitting, "a.waiting = append(a.waiting, waiting{q, answered})", "a.waiting = append([]waiting{{q, answered}}, a.waiting...)", "TestQuestionsStayInTheOrderTheyArrived"},
 	{"閲覧のみのファイルは、変更できない", permitting, "l == ReadOnly && need == ReadOnly", "l == ReadOnly", "TestLevelDecidesWhatIsAllowed"},
 	{"許可しないファイルは、取得もできない", permitting, "\treturn ErrDenied\n", "\treturn nil\n", "TestLevelDecidesWhatIsAllowed"},
