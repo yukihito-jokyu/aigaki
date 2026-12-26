@@ -175,7 +175,7 @@ export const sizeOf = ({ width, height }: Rect) => width * height;
 export function holderAt(pieces: Piece[], at: Point, box: Rect): Node | undefined {
   const placed: Node = { ...box, id: "", locked: false, type: "image" };
   let into: Piece | undefined;
-  for (const holder of holdersAt(pieces, at)) {
+  for (const holder of holdersAt(pieces, at).filter(({ seen }) => showsIn(seen, placed))) {
     const endsBehind = !!into && !holder.within.includes(into.node.id);
     const isHidden = () => paintedAbove(pieces, holder).some((piece) => hides(piece, placed));
     const enters = holder.node.type === "frame" ? !isCovered(holder, at) : sizeOf(box) < sizeOf(holder.node) && (endsBehind || !isHidden());
