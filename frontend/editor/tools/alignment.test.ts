@@ -334,6 +334,32 @@ test("等間隔にした後に、もう一度押しても動かない。並び�
   }
 });
 
+test("等間隔にしても、左右と上下の順番が入れ替わらない", () => {
+  const places = [0, 1, 2, 3].flatMap((at) => [0, 1, 2].map((length) => [at, length] as const));
+  const rows = (count: number): (typeof places)[] =>
+    count === 0 ? [[]] : rows(count - 1).flatMap((row) => places.slice(row.length && places.indexOf(row.at(-1)!)).map((place) => [...row, place]));
+  const ids = ["e0", "e1", "e2", "e3"];
+  const precedes = (a: number[], b: number[]) => a.every((edge, i) => edge - b[i]! < 1e-5);
+  for (const axis of ["x", "y"] as const) {
+    const box = (at: number, length: number) => (axis === "x" ? shape(at, 0, length, 1) : shape(0, at, 1, length));
+    const edges = (document: Contents) => {
+      const boxes = boxesOf(pieces(document));
+      return ids.map((id) => boxes.get(id)!).map((box) => [box[axis], box[axis] + box[axis === "x" ? "width" : "height"]]);
+    };
+    for (const row of rows(ids.length)) {
+      const elements = row.map(([at, length], i) => [ids[i]!, box((i % 2 ? at + 1 : at) / 10, length / 10)] as const);
+      const document = file({ ...Object.fromEntries(elements), screen: frame(-0.1, -0.1, 9, 9, ["e1", "e3"]) }, ["e2", "screen", "e0"]);
+      const before = edges(document);
+      const after = edges(withRects(document, arranged(document, pieces(document), ids, { axis, to: "even" })));
+      const swapped = before.some((a, i) => before.some((b, j) => precedes(a, b) && !precedes(b, a) && !precedes(after[i]!, after[j]!)));
+      assert.ok(
+        !swapped,
+        `${axis} の向きに等間隔にすると、順番が入れ替わる。[始まり, 終わり] が ${JSON.stringify(before)} から ${JSON.stringify(after)} に変わった。直し方: frontend/editor/tools/alignment.ts の spread で、始まりも終わりも先にある要素を、並べた後も先に置く。間隔が負になるなら、どれも動かさない`,
+      );
+    }
+  }
+});
+
 test("重なりが避けられなければ、等間隔にしても動かさない", () => {
   const cases: [string, [number, number][]][] = [
     ["背景と、その上の 3 個", [[0, 390], [20, 100], [140, 100], [260, 100]]],
