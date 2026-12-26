@@ -124,7 +124,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
   };
   const placeLayers = (ids: string[], { parent, before }: Drop) => {
     const moving = editable(layers, ids);
-    const by = shiftsInto(layers, pieces, moving, parent);
+    const by = shiftsInto(layers, pieces, moving, { parent, before });
     change((revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by)).catch(ignore);
   };
   const act = (action: Action, ids: string[]) => {

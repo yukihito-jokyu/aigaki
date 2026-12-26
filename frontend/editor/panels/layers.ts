@@ -1,7 +1,7 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
 import { around, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
-import { drawnIn, holds, outermost, overlap, type Piece, type Point, showsIn } from "../tools/selection.ts";
+import { drawnIn, encloses, holds, outermost, overlap, type Piece, type Point, shifted, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -108,21 +108,26 @@ export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string
   return { parent: parents.at(-1), before, row: below && !inside ? row + 1 : row, depth: parents.length, inside };
 }
 
-const framesIn = (layers: Layers, path: string[]): string[] => path.filter((id) => layers.get(id)!.element.frame);
+const STEP = 16;
 
-function windowOf(layers: Layers, path: string[]): Rect | undefined {
+const holderIn = (layers: Layers, path: string[]): string | undefined => path.filter((id) => holds(layers.get(id)!.element)).at(-1);
+
+function roomIn(layers: Layers, path: string[]): { room?: Rect; clip?: Rect } {
   const at = { x: 0, y: 0 };
-  let window: Rect | undefined;
+  let clip: Rect | undefined;
+  let room: Rect | undefined;
   for (const id of path) {
-    const { frame, x, y, width, height } = layers.get(id)!.element;
-    at.x += x;
-    at.y += y;
-    if (!frame) continue;
-    const box = { ...at, width, height };
-    const seen = window ? overlap(window, box) : box;
-    window = seen.width > 0 && seen.height > 0 ? seen : box;
+    const { element } = layers.get(id)!;
+    at.x += element.x;
+    at.y += element.y;
+    if (!holds(element)) continue;
+    const box = { ...at, width: element.width, height: element.height };
+    const seen = clip ? overlap(clip, box) : box;
+    const isSeen = seen.width > 0 && seen.height > 0;
+    if (element.frame) clip = isSeen ? seen : box;
+    room = isSeen ? seen : clip;
   }
-  return window;
+  return { room, clip };
 }
 
 function pull(start: number, length: number, from: number, size: number): number {
@@ -130,22 +135,44 @@ function pull(start: number, length: number, from: number, size: number): number
   return least > 0 ? Math.ceil(least) : most < 0 ? Math.floor(most) : 0;
 }
 
-function pulledInto(window: Rect, nodes: Node[], by: Point): Point {
-  const { x, y, width, height } = around(nodes)!;
-  return { x: by.x + pull(x + by.x, width, window.x, window.width), y: by.y + pull(y + by.y, height, window.y, window.height) };
+function spotsIn(room: Rect, clip: Rect | undefined, box: Rect): Point[] {
+  const [x, y] = [pull(box.x, box.width, room.x, room.width), pull(box.y, box.height, room.y, room.height)];
+  const steps = Array.from({ length: Math.ceil(Math.max(room.width + box.width, room.height + box.height) / STEP) }, (_, index) => index * STEP);
+  const spots = steps.map((step) => ({ x: x + Math.sign(x) * step, y: y + Math.sign(y) * step }));
+  return spots.filter((by, index) => index === 0 || !clip || encloses(clip, { ...box, x: box.x + by.x, y: box.y + by.y }));
 }
 
-export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], parent: string | undefined): { [id: string]: Point } {
+export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { parent, before }: Pick<Drop, "parent" | "before">): { [id: string]: Point } {
   const path = parent === undefined ? [] : [...layers.get(parent)!.within, parent];
-  const window = windowOf(layers, path);
-  if (!window) return {};
-  const drawn = drawnIn(pieces);
-  const frame = framesIn(layers, path).at(-1);
-  const entering = outermost(pieces, ids).filter((id) => drawn.has(id) && framesIn(layers, layers.get(id)!.within).at(-1) !== frame);
-  const shows = (id: string, by: Point) => drawn.get(id)!.some((node) => showsIn({ ...window, x: window.x - by.x, y: window.y - by.y }, node));
+  const { room, clip } = roomIn(layers, path);
+  if (!room) return {};
+  const [drawn, whole] = [drawnIn(pieces), drawnIn(pieces, true)];
+  const entering = outermost(pieces, ids).filter((id) => drawn.has(id) && holderIn(layers, layers.get(id)!.within) !== holderIn(layers, path));
+  const isIn = ({ node, within }: Piece, id?: string) => id !== undefined && (node.id === id || within.includes(id));
+  const others = pieces.filter((piece) => piece.node.type !== "group" && !entering.some((id) => isIn(piece, id)));
+  const next = others.findIndex((piece) => isIn(piece, before));
+  const at = next < 0 ? others.map((piece) => isIn(piece, parent)).lastIndexOf(true) + 1 || others.length : next;
+  const seenIn = (some: Piece[]): Rect[] => some.map(({ seen }) => seen).filter(({ width, height }) => width > 0 && height > 0);
+  const [behind, front] = [seenIn(others.slice(0, at)), seenIn(others.slice(at))];
   const still = { x: 0, y: 0 };
-  const together = entering.every((id) => shows(id, still)) ? still : pulledInto(window, entering.flatMap((id) => drawn.get(id)!), still);
-  return Object.fromEntries(entering.map((id) => [id, shows(id, together) ? together : pulledInto(window, drawn.get(id)!, together)]));
+
+  const place = (ids: string[]): Point | undefined => {
+    const own = ids.map((id) => drawn.get(id)!);
+    const all = ids.flatMap((id) => whole.get(id)!);
+    const box = around(all)!;
+    const fits = box.width <= room.width && box.height <= room.height;
+    const moved = (by: Point) => all.map((node) => shifted(node, by.x, by.y));
+    const isSeen = (nodes: Node[], range: Rect, by: Point) => nodes.some((node) => showsIn(range, shifted(node, by.x, by.y)));
+    const shows = (by: Point) => !clip || own.every((nodes) => isSeen(nodes, clip, by));
+    const enters = (by: Point) => shows(by) && isSeen(own.flat(), room, by);
+    const hides = (by: Point) => moved(by).some((node) => behind.some((other) => encloses(node, other)) || front.some((other) => encloses(other, node)));
+    const spots = [fits ? box : around(own.flat())!, own[0]![0]!].flatMap((box) => spotsIn(room, clip, box));
+    const by = enters(still) ? still : (spots.find((by) => enters(by) && !hides(by)) ?? [still, ...spots].find(shows));
+    if (by) behind.push(...moved(by));
+    return by;
+  };
+  const together = entering.length > 0 ? place(entering) : undefined;
+  return Object.fromEntries(entering.map((id) => [id, together ?? place([id]) ?? still]));
 }
 
 export type Action = "rename" | "duplicate" | "group" | "ungroup" | "forward" | "backward" | "hide" | "lock" | "delete" | Fix;

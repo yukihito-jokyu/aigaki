@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { drawnIn, elementAt, enclosed, holdersAt, isAt, isCovered, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, showsIn, targetsOf, toggled } from "./selection.ts";
+import { drawnIn, elementAt, enclosed, holdersAt, isAt, isCovered, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, shifted, showsIn, targetsOf, toggled } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -81,8 +81,6 @@ function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: 
 
 const parentsIn = ({ elements }: Contents) =>
   new Map(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
-
-const shifted = (node: Node, dx: number, dy: number): Node => ({ ...node, x: node.x + dx, y: node.y + dy });
 
 const sizeOf = ({ width, height }: Rect) => width * height;
 

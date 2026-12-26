@@ -17,6 +17,8 @@ export function overlap(a: Rect, b: Rect): Rect {
   return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
 }
 
+export const shifted = (node: Node, dx: number, dy: number): Node => ({ ...node, x: node.x + dx, y: node.y + dy });
+
 export const holds = ({ frame, rectangle }: Element): boolean => !!(frame || rectangle);
 
 function split(document: Contents, nodes: Node[], ancestors: Map<string, string[]>, clip?: Rect): (Piece & { node: Node })[] {
@@ -89,13 +91,13 @@ export function piecesOf(document: Contents, page?: Page): Piece[] {
   }
 }
 
-export function drawnIn(pieces: Piece[]): Map<string, Node[]> {
+export function drawnIn(pieces: Piece[], whole = false): Map<string, Node[]> {
   const types = new Map(pieces.map(({ node }) => [node.id, node.type]));
   const drawn = new Map<string, Node[]>();
   for (const { node, within } of pieces) {
     if (node.type === "group") continue;
     const unclipped = within.slice(within.lastIndexOf(within.filter((id) => types.get(id) === "frame").at(-1) ?? "") + 1);
-    for (const id of [node.id, ...unclipped.filter((id) => types.get(id) === "group")]) {
+    for (const id of [node.id, ...unclipped.filter((id) => whole || types.get(id) === "group")]) {
       const nodes = drawn.get(id);
       if (nodes) nodes.push(node);
       else drawn.set(id, [node]);
@@ -134,7 +136,7 @@ export const isCovered = ({ lockedAbove }: Piece, at: Point, carried: Set<string
 
 export const elementAt = (pieces: Piece[], at: Point): string | undefined => piecesAt(pieces, at).at(-1)?.node.id;
 
-const encloses = (area: Rect, { x, y, width, height }: Rect) =>
+export const encloses = (area: Rect, { x, y, width, height }: Rect) =>
   x >= area.x && y >= area.y && x + width <= area.x + area.width && y + height <= area.y + area.height;
 
 export function enclosed(pieces: Piece[], area: Rect): string[] {
