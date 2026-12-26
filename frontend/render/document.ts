@@ -4,6 +4,17 @@ export type Color = { r: number; g: number; b: number; a: number };
 export type Modes<T> = { light: T; dark: T };
 export type Value<T> = { variable?: string | null; direct?: T | null };
 
+export type Text = {
+  text: string;
+  role: string;
+  color: Value<Color>;
+  fontSize: Value<number>;
+  font: string;
+  lineHeight?: Value<number> | null;
+  align: string;
+  autoWidth: boolean;
+};
+
 export type Element = {
   name: string;
   x: number;
@@ -15,7 +26,7 @@ export type Element = {
   children: string[] | null;
   frame?: { mode: string; fill?: Value<Color> | null } | null;
   rectangle?: { fill?: Value<Color> | null; cornerRadius: Value<number> } | null;
-  text?: { text: string; role: string; color: Value<Color>; fontSize: Value<number> } | null;
+  text?: Text | null;
   image?: object | null;
   instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;
 };

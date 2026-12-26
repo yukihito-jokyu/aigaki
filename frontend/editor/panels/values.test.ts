@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { common, hexOf, MIXED, readLength, readName, readPosition, withHex } from "./values.ts";
+import { common, hexOf, MIXED, readLength, readName, readPosition, readSize, withHex } from "./values.ts";
 
 test("大きさは、0 以上の数だけを受け付け、全角の数字も読む", () => {
   const accepted = { "390": 390, "0": 0, " 12.5 ": 12.5, "８４４": 844, "１２．５": 12.5 };
@@ -8,6 +8,11 @@ test("大きさは、0 以上の数だけを受け付け、全角の数字も読
   for (const text of ["", " ", "-1", "−1", "abc", "390px", "1e3", "0x10", "NaN", "Infinity", "1.2.3", "9".repeat(400)]) {
     assert.equal(readLength(text), undefined, text);
   }
+});
+
+test("文字の大きさと行間は、0 より大きい数だけを受け付ける", () => {
+  assert.deepEqual(["1", "0.5", "２８"].map(readSize), [1, 0.5, 28]);
+  for (const text of ["0", "0.0", "-1", "", "abc"]) assert.equal(readSize(text), undefined, text);
 });
 
 test("位置は、負の数も受け付け、全角の数字とマイナス記号も読む", () => {

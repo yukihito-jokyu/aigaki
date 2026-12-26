@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { FailureDialog } from "../files/Dialogs.tsx";
+import { loadEngine } from "../render/load.ts";
 import type { Rect } from "../render/scene.ts";
 import { commandOfKey, elementCommand, isTyping, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
   createFrame,
+  createText,
   deleteElements,
   duplicateElements,
   moveElements,
@@ -22,9 +24,9 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
-import type { ElementChange } from "./panels/values.ts";
 import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
 import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
+import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
 const ignore = () => {};
@@ -32,6 +34,7 @@ const ignore = () => {};
 const BESIDE = 16;
 
 const NOT_CHANGED = { title: "変更できませんでした", reason: "もう一度試してください。" };
+const TYPED = "打った文字は、まだファイルに入っていません。閉じる前にコピーできます。";
 const NOT_DELETED = {
   title: "削除できませんでした",
   reason: "ほかの要素の移動先になっているか、中にロックした要素があります。",
@@ -43,14 +46,18 @@ type EditorScreenProps = {
   covered: boolean;
   onRename: (name: string) => void;
   onFailure: () => void;
+  whenLeaving: (confirm: () => Promise<void>) => () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, onRename, onFailure, whenLeaving, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
-  const file = latest.status === "loading" ? undefined : latest.value;
+  const loaded = latest.status === "loading" ? undefined : latest.value;
   const [edits] = useState(() => editing(setDraft));
+  const [kept, setKept] = useState(NONE_KEPT);
+  const [{ keep, discard }] = useState(() => keeping(edits, setKept));
+  const file = useMemo(() => loaded && { ...loaded, document: kept.arriving.reduce(withText, loaded.document) }, [loaded, kept.arriving]);
   const [chosen, setChosen] = useState<Tool>();
   const [selected, setSelected] = useState<string[]>([]);
   const [selectionBefore] = useState(fallbacks);
@@ -63,7 +70,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
     edits.confirmThenEdit(send).catch((error) => {
-      setRefused(failure);
+      setRefused(error instanceof Unfit ? { ...failure, reason: error.message } : failure);
       throw error;
     });
   const place = (rect: Rect) => {
@@ -81,7 +88,25 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   const leave = () => {
     if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
   };
-  const changeEach = (changes: { [id: string]: ElementChange }) => change((revision) => changeElements(fileId, revision, changes));
+  const changeEach = (changes: Changes) =>
+    change(async (revision) => {
+      if (!touchesText(file!.document, changes)) return changeElements(fileId, revision, changes);
+      return saveChanges(await loadEngine(), source.load, changes, (revision, changes) => changeElements(fileId, revision, changes));
+    });
+  const write = (writing: Writing) =>
+    keep(writing, () =>
+      change(async () =>
+        saveWriting(await loadEngine(), source.load, writing, {
+          create: (revision, text) => createText(fileId, revision, text),
+          change: (revision, changes) => changeElements(fileId, revision, changes),
+          remove: (revision, ids) => deleteElements(fileId, revision, ids),
+        }),
+      ),
+    );
+  const writeInPanel = (id: string, text: string) => {
+    const writing = rewrite(file!.document, page!, pieces.find(({ node }) => node.id === id)!.node);
+    if (writing) write({ ...writing, text });
+  };
   const move = (ids: string[], dx: number, dy: number, into: { [id: string]: string }) =>
     change((revision) => moveElements(fileId, revision, ids, dx, dy, into));
   const duplicate = (ids: string[]) => {
@@ -103,13 +128,15 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
     return true;
   };
 
+  useEffect(() => whenLeaving(edits.confirm), [whenLeaving, edits]);
+
   useEffect(() => {
-    if (file) edits.shown(file.revision);
-  }, [edits, file]);
+    if (loaded) edits.shown(loaded.revision);
+  }, [edits, loaded]);
 
   useEffect(() =>
     onCommand((command) => {
-      if (command === "confirm") {
+      if (command === "confirm" || command === "saveAs") {
         leave();
         edits.confirm().catch(ignore);
       }
@@ -178,13 +205,27 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
               onSelect={setSelected}
               onMove={move}
               onChange={changeEach}
+              onWriting={(id) => {
+                setChosen(undefined);
+                setSelected([id]);
+              }}
+              arriving={kept.arriving}
+              onWrite={write}
             />
           )}
         </main>
-        <DesignPanel chosen={chosenElements} edits={edits} onChange={changeEach} />
+        <DesignPanel chosen={chosenElements} edits={edits} onChange={changeEach} onText={writeInPanel} />
       </div>
       {refused && (
-        <FailureDialog {...refused} onClose={() => setRefused(undefined)} />
+        <FailureDialog
+          {...refused}
+          reason={kept.refused.length > 0 ? TYPED : refused.reason}
+          typed={kept.refused.map(({ text }) => text)}
+          onClose={() => {
+            setRefused(undefined);
+            discard();
+          }}
+        />
       )}
     </>
   );

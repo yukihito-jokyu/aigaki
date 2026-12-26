@@ -1,0 +1,211 @@
+import type { Contents, Element, Page, Snapshot, Text } from "../../render/document.ts";
+import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
+import { type Node, type Rect, textsOf } from "../../render/scene.ts";
+import type { Editing } from "../../sync/editing.ts";
+import type { ElementChange } from "../panels/values.ts";
+import { nextName } from "./frames.ts";
+import { holderAt, type Piece, type Point } from "./selection.ts";
+
+export type Changes = { [id: string]: ElementChange };
+
+export type NewText = Rect & { id: string; page: string; parent?: string; name: string; text: Text };
+
+export type Writing = { id: string; page: string; parent?: string; origin: Point; element: Element & { text: Text }; text: string };
+
+const LINE_HEIGHT = 24;
+
+const NEW_TEXT: Text = {
+  text: "",
+  role: "",
+  color: { direct: { r: 15, g: 28, b: 38, a: 255 } },
+  fontSize: { direct: 16 },
+  font: "",
+  lineHeight: { direct: LINE_HEIGHT },
+  align: "",
+  autoWidth: true,
+};
+
+const LETTERS = ["text", "font", "fontSize", "lineHeight", "align", "autoWidth"] as const;
+
+const lettersIn = (change: ElementChange): Partial<Letters> =>
+  Object.fromEntries(LETTERS.flatMap((item) => (change[item] === undefined ? [] : [[item, change[item]]])));
+
+const resizes = (change: ElementChange) => change.width !== undefined || change.height !== undefined || Object.keys(lettersIn(change)).length > 0;
+
+export const touchesText = ({ elements }: Contents, changes: Changes) =>
+  Object.entries(changes).some(([id, change]) => (!elements?.[id] || elements[id].text) && resizes(change));
+
+function rewritten(document: Contents, changes: Changes) {
+  const wanted = Object.entries(changes).filter(([id, change]) => document.elements?.[id]?.text && resizes(change));
+  if (wanted.length === 0) return [];
+  const nodes = new Map((document.pages ?? []).flatMap((page) => textsOf(document, page)).map((node) => [node.id, node]));
+  return wanted.flatMap(([id, change]) => {
+    const node = nodes.get(id);
+    if (!node) return [];
+    const width = change.width === node.width ? undefined : change.width;
+    const letters: Letters = { ...node, ...lettersIn(change), ...(width !== undefined && { autoWidth: false }) };
+    return [{ id, change, letters, width: Math.max(1, width ?? node.width) }];
+  });
+}
+
+export function fitted(engine: Engine, document: Contents, changes: Changes): Changes {
+  const texts = rewritten(document, changes).map(({ id, change: { y, height, ...change }, letters, width }) => {
+    const moved = height === undefined && y !== undefined ? { y } : {};
+    return [id, { ...change, ...moved, autoWidth: letters.autoWidth, ...sizeOf(engine, letters, width) }];
+  });
+  return { ...changes, ...Object.fromEntries(texts) };
+}
+
+export class Unfit extends Error {}
+
+export async function fit(engine: Engine, document: Contents, changes: Changes): Promise<Changes> {
+  await engine.fonts.prepare(rewritten(document, changes).map(({ letters }) => letters));
+  const sized = fitted(engine, document, changes);
+  for (const [id, { font = "", fontSize, lineHeight }] of Object.entries(changes)) {
+    if (!engine.fonts.has(font)) throw new Unfit("書体を読み込めませんでした。");
+    const { height } = sized[id]!;
+    if ((fontSize ?? lineHeight) !== undefined && height !== undefined && !(height > 0 && height < Infinity)) throw new Unfit("この値では、文字を表示できません。");
+  }
+  return sized;
+}
+
+export function applied(element: Element, { text, autoWidth, ...rect }: Partial<Rect> & { text?: string; autoWidth?: boolean }): Element {
+  const { text: before } = element;
+  return { ...element, ...rect, ...(before && { text: { ...before, text: text ?? before.text, autoWidth: autoWidth ?? before.autoWidth } }) };
+}
+
+export function writeAt(document: Contents, page: Page, pieces: Piece[], at: Point): Writing {
+  const frame = holderAt(pieces, at);
+  const origin = frame ? { x: frame.x, y: frame.y } : { x: 0, y: 0 };
+  const holder: Pick<Page, "children"> = frame ? document.elements![frame.id]! : page;
+  const element = {
+    name: nextName(document, holder, "文字"),
+    x: Math.round(at.x - origin.x),
+    y: Math.round(at.y - origin.y - LINE_HEIGHT / 2),
+    width: 0,
+    height: LINE_HEIGHT,
+    hidden: false,
+    locked: false,
+    children: null,
+    text: NEW_TEXT,
+  };
+  return { id: crypto.randomUUID(), page: page.id, parent: frame?.id, origin, element, text: "" };
+}
+
+export function rewrite(document: Contents, page: Page, node: Node): Writing | undefined {
+  const element = document.elements![node.id];
+  if (!element?.text) return undefined;
+  const [parent] = Object.entries(document.elements!).find(([, element]) => element!.children?.includes(node.id)) ?? [];
+  return {
+    id: node.id,
+    page: page.id,
+    parent,
+    origin: { x: node.x - element.x, y: node.y - element.y },
+    element: { ...element, text: element.text },
+    text: element.text.text.replace(/\r\n?/g, "\n"),
+  };
+}
+
+function placeOf(document: Contents, { parent, origin, element }: Writing) {
+  if (parent !== undefined && document.elements?.[parent]) return { parent, x: element.x, y: element.y };
+  return parent === undefined ? { x: element.x, y: element.y } : { x: element.x + origin.x, y: element.y + origin.y };
+}
+
+export function withWriting(engine: Engine, document: Contents, writing: Writing): Contents {
+  const { id, text } = writing;
+  const placed = withText(document, writing);
+  return withElement(placed, id, fitted(engine, placed, { [id]: { text } })[id]!);
+}
+
+export const withText = (document: Contents, writing: Writing): Contents =>
+  withElement(document.elements?.[writing.id] ? document : withNew(document, writing), writing.id, { text: writing.text });
+
+function withElement(document: Contents, id: string, change: Parameters<typeof applied>[1]): Contents {
+  return { ...document, elements: { ...document.elements, [id]: applied(document.elements![id]!, change) } };
+}
+
+function withNew(document: Contents, writing: Writing): Contents {
+  const { parent, x, y } = placeOf(document, writing);
+  const added = <T extends { children: string[] | null }>(to: T): T => ({ ...to, children: [...(to.children ?? []), writing.id] });
+  const elements = { ...document.elements, [writing.id]: { ...writing.element, x, y } };
+  if (parent !== undefined) return { ...document, elements: { ...elements, [parent]: added(document.elements![parent]!) } };
+  return { ...document, elements, pages: document.pages!.map((page) => (page.id === writing.page ? added(page) : page)) };
+}
+
+export const finishing = (from: Writing, close: () => string, onWrite: (writing: Writing) => void) => () => {
+  const text = close();
+  if (text !== from.text) onWrite({ ...from, text });
+  return undefined;
+};
+
+export type Kept = { arriving: Writing[]; refused: Writing[] };
+
+export const NONE_KEPT: Kept = { arriving: [], refused: [] };
+
+export function keeping(edits: Editing, show: (kept: Kept) => void) {
+  const { hold, confirm } = edits.draft();
+  let kept = NONE_KEPT;
+  const set = (next: Partial<Kept>) => {
+    kept = { ...kept, ...next };
+    show(kept);
+  };
+  return {
+    keep(writing: Writing, send: () => Promise<void>) {
+      const refuse = (error: unknown) => {
+        if (writing.text.trim()) set({ refused: [...kept.refused.filter(({ id }) => id !== writing.id), writing] });
+        throw error;
+      };
+      set({ arriving: [...kept.arriving, writing] });
+      hold(
+        () => send().catch(refuse),
+        () => set({ arriving: kept.arriving.filter((one) => one !== writing) }),
+      );
+      confirm();
+    },
+    discard: () => set({ refused: [] }),
+  };
+}
+
+type Send = {
+  create: (revision: number, text: NewText) => Promise<number>;
+  change: (revision: number, changes: Changes) => Promise<number>;
+  remove: (revision: number, ids: string[]) => Promise<number>;
+};
+
+type Load = () => Promise<Snapshot>;
+
+async function sendLatest(load: Load, prepare: (now: Snapshot) => Promise<() => Promise<number>>): Promise<number> {
+  for (let now = await load(); ; ) {
+    const send = await prepare(now);
+    const { document, revision } = await load();
+    if (revision === now.revision) return send();
+    now = { document, revision };
+  }
+}
+
+export const saveChanges = (engine: Engine, load: Load, changes: Changes, change: Send["change"]) =>
+  sendLatest(load, async ({ document, revision }) => {
+    const sized = await fit(engine, document, changes);
+    return () => change(revision, sized);
+  });
+
+export function save(engine: Engine, load: Load, writing: Writing, { create, change, remove }: Send): Promise<number> {
+  const { id, text } = writing;
+  if (text.trim()) {
+    return sendLatest(load, async ({ document, revision }) => {
+      if (document.elements?.[id]) {
+        const sized = await fit(engine, document, { [id]: { text } });
+        return () => change(revision, sized);
+      }
+      const added = await newText(engine, document, writing);
+      return () => create(revision, added);
+    });
+  }
+  return sendLatest(load, async ({ document, revision }) => async () => (document.elements?.[id] ? remove(revision, [id]) : revision));
+}
+
+async function newText(engine: Engine, document: Contents, writing: Writing): Promise<NewText> {
+  const { id, page, text, element } = writing;
+  const { width, height } = (await fit(engine, withNew(document, writing), { [id]: { text } }))[id]!;
+  return { id, page, name: element.name, ...placeOf(document, writing), width: width!, height: height!, text: { ...element.text, text } };
+}

@@ -1,6 +1,7 @@
-import { type CSSProperties, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { type Hsv, hexFrom, hsvOf, recall } from "./color.ts";
-import { isArrow, nudged, placeBeside, pressing, type Spot, spotAt } from "./picker.ts";
+import { isArrow, nudged, pressing, type Spot, spotAt } from "./picker.ts";
+import { useBeside } from "./useBeside.ts";
 
 type ColorPickerProps = {
   hex?: string;
@@ -28,21 +29,7 @@ export function ColorPicker({ hex = "#ffffff", drafting, field, onPick, onConfir
   const track = { onStart: press.start, onRelease: (key: string) => press.release(key, onConfirm), onEnd: onConfirm };
   const colors = { "--color": hex, "--hue": hexFrom({ h, s: 1, v: 1 }) } as CSSProperties;
 
-  useLayoutEffect(() => {
-    const place = () => {
-      const { offsetWidth: width, offsetHeight: height, style } = picker.current!;
-      const { left, top } = placeBeside(field.current!.getBoundingClientRect(), { width, height }, { width: innerWidth, height: innerHeight });
-      style.left = `${left}px`;
-      style.top = `${top}px`;
-    };
-    place();
-    addEventListener("resize", place);
-    addEventListener("scroll", place, true);
-    return () => {
-      removeEventListener("resize", place);
-      removeEventListener("scroll", place, true);
-    };
-  });
+  useBeside(picker, field);
 
   useEffect(() => picker.current!.querySelector<HTMLElement>("[role=slider]")!.focus(), []);
 

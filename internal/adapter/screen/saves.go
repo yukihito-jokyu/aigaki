@@ -66,6 +66,8 @@ func reason(failure error) string {
 		return "space"
 	case errors.Is(failure, fs.ErrPermission):
 		return "permission"
+	case errors.Is(failure, workspace.ErrDraft):
+		return "draft"
 	}
 	return "unknown"
 }
@@ -80,6 +82,9 @@ func (d *Documents) Save(id document.FileID) error {
 }
 
 func (d *Documents) SaveAs(id document.FileID, name string) (document.FileID, error) {
+	if err := d.workspace.AwaitDraft(); err != nil {
+		return "", err
+	}
 	copied, err := d.workspace.SaveAs(id, name)
 	if err != nil {
 		return "", err
@@ -87,9 +92,12 @@ func (d *Documents) SaveAs(id document.FileID, name string) (document.FileID, er
 	return copied.Document.ID(), nil
 }
 
-func (d *Documents) KeepEditing(id document.FileID) {
-	d.session.Show(id)
+func (d *Documents) KeepEditing() {
 	d.session.KeepEditing()
+}
+
+func (d *Documents) Show(id document.FileID) {
+	d.session.Show(id)
 }
 
 func (d *Documents) Discard(ids []document.FileID) {

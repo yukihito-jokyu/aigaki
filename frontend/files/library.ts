@@ -32,7 +32,11 @@ export function savedLabel(savedAt: number, now: Date): string {
 
 const BROKEN = "ファイルが壊れているか、対応していない形式です。";
 
-export const openFailure = ({ cause }: Error): string => (cause === "permission" ? "ファイルを読む権限がありません。" : BROKEN);
+export const unconfirmed = ({ cause }: Error): string =>
+  cause === "draft" ? "いまの変更を、まだファイルに入れています。少し待ってから、もう一度試してください。" : "";
+
+export const openFailure = (error: Error): string =>
+  unconfirmed(error) || (error.cause === "permission" ? "ファイルを読む権限がありません。" : BROKEN);
 
 export function importFailure({ cause }: Error): string {
   if (cause === "permission") return "ファイルを読む権限か、保存先を使う権限がありません。";

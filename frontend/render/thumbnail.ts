@@ -1,16 +1,21 @@
 import type { Snapshot } from "./document.ts";
-import { createPainter, type Engine } from "./painter.ts";
+import { createPainter } from "./painter.ts";
+import type { Engine } from "./paragraph.ts";
 import { drawPixels } from "./pixels.ts";
-import { resolve } from "./scene.ts";
+import { resolve, textsIn } from "./scene.ts";
 
 export type Thumbnail = { width: number; height: number; pixels: Uint8ClampedArray<ArrayBuffer> };
 
-export function drawThumbnail(engine: Engine, { document }: Snapshot, box: { width: number; height: number }): Thumbnail | undefined {
+export async function drawThumbnail(engine: Engine, { document }: Snapshot, box: { width: number; height: number }, closed: () => boolean): Promise<Thumbnail | undefined> {
+  if (closed()) return undefined;
   const { CK } = engine;
   const page = document.pages?.[0];
+  const nodes = page ? resolve(document, page) : [];
+  await engine.fonts.prepare(textsIn(nodes));
+  if (closed()) return undefined;
   const painter = createPainter(engine);
   try {
-    const content = page && painter.show(resolve(document, page));
+    const content = painter.show(nodes);
     if (!content) return undefined;
     const scale = Math.min(1, box.width / content.width, box.height / content.height);
     const size = {

@@ -103,10 +103,14 @@ type rectangleJSON struct {
 }
 
 type textJSON struct {
-	Text     string                     `json:"text"`
-	Role     document.TextRole          `json:"role,omitzero"`
-	Color    *valueJSON[document.Color] `json:"color"`
-	FontSize *valueJSON[float64]        `json:"fontSize"`
+	Text       string                     `json:"text"`
+	Role       document.TextRole          `json:"role,omitzero"`
+	Color      *valueJSON[document.Color] `json:"color"`
+	FontSize   *valueJSON[float64]        `json:"fontSize"`
+	Font       string                     `json:"font,omitzero"`
+	LineHeight *valueJSON[float64]        `json:"lineHeight,omitzero"`
+	Align      document.Align             `json:"align,omitzero"`
+	AutoWidth  bool                       `json:"autoWidth,omitzero"`
 }
 
 type imageJSON struct {
@@ -258,7 +262,10 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 		case document.Rectangle:
 			to.Rectangle = &rectangleJSON{encodeFill(content.Fill), encodeValue(content.CornerRadius)}
 		case document.Text:
-			to.Text = &textJSON{content.Text, content.Role, encodeValue(content.Color), encodeValue(content.FontSize)}
+			to.Text = &textJSON{
+				content.Text, content.Role, encodeValue(content.Color), encodeValue(content.FontSize),
+				content.Font, encodeLength(content.LineHeight), content.Align, content.AutoWidth,
+			}
 		case document.Image:
 			image := imageJSON(content)
 			to.Image = &image
@@ -280,6 +287,13 @@ func encodeFill(fill *document.Value[document.Color]) *valueJSON[document.Color]
 		return nil
 	}
 	return encodeValue(*fill)
+}
+
+func encodeLength(length *document.Value[float64]) *valueJSON[float64] {
+	if length == nil {
+		return nil
+	}
+	return encodeValue(*length)
 }
 
 func encodeValue[T document.Color | float64](v document.Value[T]) *valueJSON[T] {
@@ -343,7 +357,10 @@ func decodeContent(e elementJSON) document.Content {
 	case e.Rectangle != nil:
 		return document.Rectangle{Fill: decodeFill(e.Rectangle.Fill), CornerRadius: decodeValue(e.Rectangle.CornerRadius)}
 	case e.Text != nil:
-		return document.Text{Text: e.Text.Text, Role: e.Text.Role, Color: decodeValue(e.Text.Color), FontSize: decodeValue(e.Text.FontSize)}
+		return document.Text{
+			Text: e.Text.Text, Role: e.Text.Role, Color: decodeValue(e.Text.Color), FontSize: decodeValue(e.Text.FontSize),
+			Font: e.Text.Font, LineHeight: decodeLength(e.Text.LineHeight), Align: e.Text.Align, AutoWidth: e.Text.AutoWidth,
+		}
 	case e.Image != nil:
 		return document.Image(*e.Image)
 	case e.Instance != nil:
@@ -358,6 +375,14 @@ func decodeFill(fill *valueJSON[document.Color]) *document.Value[document.Color]
 		return nil
 	}
 	value := decodeValue(fill)
+	return &value
+}
+
+func decodeLength(length *valueJSON[float64]) *document.Value[float64] {
+	if length == nil {
+		return nil
+	}
+	value := decodeValue(length)
 	return &value
 }
 

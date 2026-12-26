@@ -5,18 +5,21 @@ import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
-import { switching } from "./files/switching.ts";
-import { undoInField, undoTarget } from "./sync/commands.ts";
+import { leaving, returnTo, switching } from "./files/switching.ts";
+import { followConversion, undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 type Screen = { name: "files" } | { name: "editor"; fileId: string };
 
+const converting = followConversion(document);
+
 const ignore = () => {};
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
+  const [{ whenLeaving, leaveFor }] = useState(() => leaving(setScreen));
   const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
@@ -31,8 +34,9 @@ export function App() {
   const covered = !!(copying || naming || failure || unsaved[0]);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
-  const edit = (fileId: string) => setScreen({ name: "editor", fileId });
-  const [{ open, create, saveAs, recover }] = useState(() => switching(documents, edit));
+  const showFiles = () => void leaveFor({ name: "files" }).catch(ignore);
+  const edit = (fileId: string) => leaveFor({ name: "editor", fileId });
+  const [{ open, create, saveAs, recover }] = useState(() => switching(documents, (fileId) => edit(fileId).catch(ignore)));
   const answered = ({ alert }: Pick<Save, "alert">) => {
     setSeen((seen) => [...seen, alert]);
     setChosen(undefined);
@@ -40,7 +44,7 @@ export function App() {
 
   useEffect(() =>
     documents.onCommand((command) => {
-      if (undoTarget(command, document.activeElement) === "text") undoInField(command, document);
+      if (undoTarget(command, document.activeElement) === "text" && !converting()) undoInField(command, document);
       if (covered || !editing) return;
       if (command === "saveAs") setCopying(editing);
     }),
@@ -64,7 +68,7 @@ export function App() {
           }
           onCreate={create}
           onSaveAs={(document) => setCopying({ document, alert: 0 })}
-          onDeleted={() => setScreen({ name: "files" })}
+          onDeleted={showFiles}
         />
       ) : (
         <EditorScreen
@@ -74,7 +78,8 @@ export function App() {
           covered={covered}
           onRename={(name) => setNaming(renaming(name, (name) => documents.renameFile(screen.fileId, name)))}
           onFailure={() => setChosen(screen.fileId)}
-          onBack={() => setScreen({ name: "files" })}
+          whenLeaving={whenLeaving}
+          onBack={showFiles}
         />
       )}
       {copying ? (
@@ -101,9 +106,8 @@ export function App() {
             }}
             onSaveAs={() => setCopying(failure)}
             onReturn={() => {
-              answered(failure);
-              documents.keepEditing(failure.document.id).catch(ignore);
-              edit(failure.document.id);
+              const stay = editing?.document.id === failure.document.id;
+              returnTo(failure.document.id, documents, stay ? async () => {} : edit).then(() => answered(failure), ignore);
             }}
             onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
           />

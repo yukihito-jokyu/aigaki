@@ -28,7 +28,8 @@ func sample() document.Contents {
 	open.Click = goTo("detail")
 	open.Content = document.Rectangle{Fill: &brand, CornerRadius: document.FromVariable[float64]("radius")}
 	home.Click = goTo("list")
-	title := document.Attributes{Name: "見出し", Content: document.Text{Text: "注文", FontSize: document.Direct(16.0)}}
+	lineHeight := document.Direct(24.0)
+	title := document.Attributes{Name: "見出し", Content: document.Text{Text: "注文", FontSize: document.Direct(16.0), LineHeight: &lineHeight}}
 	label := document.Attributes{Name: "文言", Content: document.Text{Text: "ボタン", Role: "label", Color: brand}}
 	button := document.Attributes{Name: "ボタン", Content: document.Instance{
 		Component: "button",

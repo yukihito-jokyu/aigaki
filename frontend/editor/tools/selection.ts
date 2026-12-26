@@ -1,4 +1,5 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
+import type { Letters } from "../../render/paragraph.ts";
 import { around, type Node, type Rect, resolve } from "../../render/scene.ts";
 
 export type Point = { x: number; y: number };
@@ -7,7 +8,7 @@ export type Piece = { node: Node; seen: Rect; within: string[]; holds: boolean; 
 
 export type Outline = Rect & { id: string; handles: boolean };
 
-export type Chosen = Element & { id: string; fill?: Color; screen: boolean };
+export type Chosen = Element & { id: string; fill?: Color; letters?: Letters; screen: boolean };
 
 function overlap(a: Rect, b: Rect): Rect {
   const x = Math.max(a.x, b.x);
@@ -87,8 +88,13 @@ export const piecesAt = (pieces: Piece[], at: Point): Piece[] => pieces.filter((
 
 export const holdersAt = (pieces: Piece[], at: Point): Piece[] => piecesAt(pieces, at).filter(({ holds }) => holds);
 
-export const isCovered = ({ lockedAbove }: Piece, at: Point, carried: Set<string>): boolean =>
+export const isCovered = ({ lockedAbove }: Piece, at: Point, carried = new Set<string>()): boolean =>
   piecesAt(lockedAbove(), at).some(({ within }) => !within.some((id) => carried.has(id)));
+
+export const holderAt = (pieces: Piece[], at: Point): Node | undefined =>
+  holdersAt(pieces, at)
+    .filter((holder) => holder.node.type === "frame" && !isCovered(holder, at))
+    .at(-1)?.node;
 
 export const elementAt = (pieces: Piece[], at: Point): string | undefined => piecesAt(pieces, at).at(-1)?.node.id;
 
@@ -122,7 +128,9 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
-    return [{ ...element, id, fill: "fill" in node ? node.fill : undefined, screen: !!element.frame && !!page?.children?.includes(id) }];
+    const letters = element.text && node.type === "text" ? node : undefined;
+    const fill = "fill" in node ? node.fill : letters?.color;
+    return [{ ...element, id, fill, letters, screen: !!element.frame && !!page?.children?.includes(id) }];
   });
 }
 

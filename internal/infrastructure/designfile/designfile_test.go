@@ -110,10 +110,21 @@ func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	open.Children = nil
 	contents.Elements["open"] = open
 	delete(contents.Elements, "badge")
+	title := contents.Elements["title1"]
+	title.Content = document.Text{Text: "ログイン", FontSize: document.Direct(16.0)}
+	contents.Elements["title1"] = title
 
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
-	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(unpack(t, path)))
+	entries := unpack(t, path)
+	for _, e := range entries {
+		for _, added := range []string{"font", "lineHeight", "align", "autoWidth"} {
+			if strings.Contains(string(e.content), `"`+added+`"`) {
+				t.Errorf("%s に、省くはずの %s がある", e.header.Name, added)
+			}
+		}
+	}
+	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(entries))
 	holds(t, path, snapshot(t, contents, 3), originals)
 
 	edited, _ := sample()

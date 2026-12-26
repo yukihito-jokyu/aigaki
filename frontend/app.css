@@ -459,6 +459,10 @@ button {
   cursor: crosshair;
 }
 
+.canvas[data-tool="text"] canvas {
+  cursor: text;
+}
+
 .canvas:is([data-corner="nw"], [data-corner="se"]) canvas {
   cursor: nwse-resize;
 }
@@ -467,7 +471,8 @@ button {
   cursor: nesw-resize;
 }
 
-.frames {
+.frames,
+.typing-marks {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -523,6 +528,30 @@ button {
 .area {
   border: 1px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.typing-marks i {
+  position: absolute;
+}
+
+.selected-text {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.converting {
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.caret {
+  width: 1.5px;
+  background: var(--accent);
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0;
+  }
 }
 
 .size {
@@ -709,6 +738,117 @@ button {
   color: inherit;
   font: inherit;
   text-align: right;
+}
+
+.field .chosen {
+  flex: 1;
+  min-width: 0;
+  margin-inline: -4px;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field svg {
+  flex: none;
+}
+
+.field:disabled {
+  cursor: default;
+}
+
+.choices {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  min-width: max(208px, var(--field));
+  max-width: 256px;
+  max-height: min(332px, var(--room));
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 8px;
+  border: 0;
+  border-radius: 24px;
+  outline: none;
+  background: var(--surface);
+  box-shadow: var(--shadow-stage);
+  color: var(--ink);
+}
+
+.choices .row {
+  padding-block: 8px;
+  border-radius: 16px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.choices .row + .row {
+  margin-top: 2px;
+}
+
+.choices .row:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.choices .row[aria-selected="true"] {
+  outline: none;
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.choices .row[aria-disabled="true"] {
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+.choices .row[aria-disabled="true"]:not([aria-selected="true"]) {
+  background: transparent;
+}
+
+.long-field {
+  max-height: 120px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 20px;
+  outline: none;
+  resize: none;
+  background: var(--bg-soft);
+  color: inherit;
+  font: inherit;
+  line-height: 20px;
+}
+
+.long-field:focus {
+  outline: 2px solid var(--accent);
+}
+
+.text-aligns {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+}
+
+.text-aligns button {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.text-aligns button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: var(--shadow-paper);
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .field input::placeholder {
@@ -901,6 +1041,11 @@ button {
   color: var(--ink);
   font-size: 15.2px;
   line-height: 22.8px;
+}
+
+.modal .long-field {
+  width: 100%;
+  margin-top: 20px;
 }
 
 .modal::backdrop {

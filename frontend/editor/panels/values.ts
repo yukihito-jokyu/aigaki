@@ -1,7 +1,8 @@
 import type { Color } from "../../render/document.ts";
+import type { Letters } from "../../render/paragraph.ts";
 import type { Rect } from "../../render/scene.ts";
 
-export type ElementChange = Partial<Rect> & { name?: string; fill?: Color };
+export type ElementChange = Partial<Rect & Letters> & { name?: string; fill?: Color };
 
 export const MIXED: unique symbol = Symbol("混在");
 
@@ -20,6 +21,11 @@ export function readPosition(text: string): number | undefined {
 export function readLength(text: string): number | undefined {
   const length = readPosition(text);
   return length !== undefined && length >= 0 ? length : undefined;
+}
+
+export function readSize(text: string): number | undefined {
+  const size = readPosition(text);
+  return size !== undefined && size > 0 ? size : undefined;
 }
 
 export const hexOf = ({ r, g, b }: Color) => `#${[r, g, b].map((part) => part.toString(16).padStart(2, "0")).join("")}`;

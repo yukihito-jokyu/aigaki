@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { everyKind } from "../tools/sample.ts";
 import { chosenOf, piecesOf } from "../tools/selection.ts";
-import { fillAll, nameOf, sectionsOf } from "./sections.ts";
+import type { Face } from "./faces.ts";
+import { familyAll, fillAll, nameOf, sectionsOf } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -18,7 +19,7 @@ const PLACE = "位置とサイズ x y width height";
 test("1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す", () => {
   assert.deepEqual(shown("screen"), ["位置 x y", "画面の大きさ width height", "背景"]);
   assert.deepEqual(shown("shape"), [PLACE, "塗り"]);
-  assert.deepEqual(shown("label"), [PLACE]);
+  assert.deepEqual(shown("label"), ["色", "位置 x y"]);
   assert.deepEqual(shown("photo"), [PLACE]);
   assert.deepEqual(shown("button"), ["位置 x y"]);
 });
@@ -29,6 +30,7 @@ test("複数を選ぶと、すべてに当てはまる設定だけを出す", ()
   assert.deepEqual(shown("shape", "photo"), [PLACE]);
   assert.deepEqual(shown("shape", "label"), [PLACE]);
   assert.deepEqual(shown("shape", "button"), ["位置 x y"]);
+  assert.deepEqual(shown("label", "label"), ["色", "位置 x y"]);
 });
 
 test("名前は、1 個を選んだときだけ出す", () => {
@@ -41,4 +43,13 @@ test("まとめて色を変えても、それぞれの透明度を残す", () =>
     screen: { fill: { r: 10, g: 108, b: 150, a: 4 } },
     front: { fill: { r: 10, g: 108, b: 150, a: 255 } },
   });
+});
+
+test("まとめて書体を変えても、それぞれの太さを残す", () => {
+  const face = (name: string, family: string, weight: number): Face => ({ name, family, style: "", weight, italic: false });
+  const faces = [face("Arial-Bold", "Arial", 0.4), face("Arial", "Arial", 0), face("Helvetica", "Helvetica", 0), face("Helvetica-Bold", "Helvetica", 0.4)];
+  const [label] = choose("label");
+  const chosen = ["Arial-Bold", "Arial", "Gone"].map((font) => ({ ...label!, id: font, letters: { ...label!.letters!, font } }));
+  assert.deepEqual(familyAll(chosen, faces, "Helvetica"), { "Arial-Bold": { font: "Helvetica-Bold" }, Arial: { font: "Helvetica" }, Gone: { font: "Helvetica" } });
+  assert.deepEqual(familyAll(chosen.slice(0, 1), [], "HiraginoSans-W6"), { "Arial-Bold": { font: "HiraginoSans-W6" } }, "一覧が届く前");
 });

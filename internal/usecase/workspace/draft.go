@@ -1,6 +1,9 @@
 package workspace
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 type DraftState string
 
@@ -11,6 +14,8 @@ const (
 )
 
 const draftPatience = 2 * time.Second
+
+var ErrDraft = errors.New("確定していない値があります")
 
 type draft struct {
 	settled chan struct{}
@@ -36,17 +41,31 @@ func (w *Workspace) heldDraft() *draft {
 	return w.draft
 }
 
+func (d *draft) settles() bool {
+	select {
+	case <-d.settled:
+		return true
+	case <-time.After(draftPatience):
+		return false
+	}
+}
+
 func (w *Workspace) ConfirmDraft(ask func()) (ok bool) {
 	held := w.heldDraft()
 	if held == nil {
 		return true
 	}
 	ask()
-	select {
-	case <-held.settled:
-		return !held.refused
-	case <-time.After(draftPatience):
+	if !held.settles() {
 		w.SetDraft(NoDraft)
 		return true
 	}
+	return !held.refused
+}
+
+func (w *Workspace) AwaitDraft() error {
+	if held := w.heldDraft(); held != nil && (!held.settles() || held.refused) {
+		return ErrDraft
+	}
+	return nil
 }

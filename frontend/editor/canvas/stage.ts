@@ -1,5 +1,6 @@
 import type { Snapshot } from "../../render/document.ts";
-import { createPainter, type Engine } from "../../render/painter.ts";
+import { createPainter } from "../../render/painter.ts";
+import type { Engine } from "../../render/paragraph.ts";
 import { createScreen } from "../../render/webgl.ts";
 import { type View, wheelZoom } from "./view.ts";
 import { createViewer } from "./viewer.ts";
