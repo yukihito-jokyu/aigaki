@@ -152,7 +152,11 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 			_, err := a.FileAt([]string{"オンラインストア", "会員登録", "旅のしおり"})
 			return err
 		},
-		"CurrentFile": func(a app) error { _, err := a.CurrentFile(); return err },
+		"CurrentFile": func(a app) error {
+			a.session.Show(outsideID)
+			_, err := a.CurrentFile()
+			return err
+		},
 	}
 	situations := map[string]func(a app) (during func()){
 		"開いていない": func(app) func() { return nil },
