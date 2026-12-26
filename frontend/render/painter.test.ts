@@ -5,6 +5,7 @@ import { test } from "node:test";
 import CanvasKitInit, { type Canvas } from "canvaskit-wasm";
 import type { Color } from "./document.ts";
 import { createEngine, createPainter, drawVisible, frameMark, type Mark } from "./painter.ts";
+import { drawPixels } from "./pixels.ts";
 import { cornersOf, endsOf, type Look, type Node } from "./scene.ts";
 
 const CK = await CanvasKitInit();
@@ -21,11 +22,7 @@ const rectangle = (at: ReturnType<typeof box>, fill: Color | undefined, radius =
 const label = (at: ReturnType<typeof box>, text: string): Node => ({ ...at, type: "text", text, color: red, fontSize: 16 });
 
 function draw(paint: (canvas: Canvas) => void) {
-  const surface = CK.MakeSurface(SIZE.width, SIZE.height)!;
-  paint(surface.getCanvas());
-  const info = { ...SIZE, colorType: CK.ColorType.RGBA_8888, alphaType: CK.AlphaType.Unpremul, colorSpace: CK.ColorSpace.SRGB };
-  const pixels = surface.makeImageSnapshot().readPixels(0, 0, info) as Uint8Array;
-  surface.delete();
+  const pixels = drawPixels(CK, SIZE, paint);
   return (x: number, y: number) => [...pixels.subarray((y * SIZE.width + x) * 4, (y * SIZE.width + x) * 4 + 3)];
 }
 

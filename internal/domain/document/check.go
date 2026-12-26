@@ -154,6 +154,9 @@ func (c *checker) element(id ElementID, row *Element) error {
 	if err := c.click(row.Click); err != nil {
 		return err
 	}
+	if _, isGroup := row.Content.(Group); len(row.Children) > 0 && !isGroup && !Holds(row.Content) {
+		return ErrType
+	}
 	switch content := row.Content.(type) {
 	case Frame:
 		if err := mode(content.Mode); err != nil {
@@ -162,11 +165,6 @@ func (c *checker) element(id ElementID, row *Element) error {
 		return c.fill(content.Fill)
 	case Group:
 		return nil
-	}
-	if len(row.Children) > 0 {
-		return ErrType
-	}
-	switch content := row.Content.(type) {
 	case Rectangle:
 		if err := c.look(content.Fill, content.Stroke, content.Opacity); err != nil {
 			return err

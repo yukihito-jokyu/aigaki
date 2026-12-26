@@ -6,7 +6,7 @@ export type { Point };
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
 
-export type Piece = { node: Node; clip?: Rect; seen: Rect; within: string[]; holds: boolean };
+export type Piece = { node: Node; clip?: Rect; seen: Rect; within: string[]; holds: boolean; lockedAbove: () => Piece[] };
 
 export type Outline = Rect & { id: string; handles: readonly Corner[]; ends?: [Point, Point] };
 
@@ -20,19 +20,53 @@ function overlap(a: Rect, b: Rect): Rect {
   return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
 }
 
-function split(document: Contents, nodes: Node[], within: string[], clip?: Rect): Piece[] {
-  return nodes
-    .filter(({ locked }) => !locked)
-    .flatMap((node) => {
-      const seen = clip ? overlap(node, clip) : node;
-      const inside = node.type === "frame" ? node.children.filter(({ id }) => id !== node.id) : [];
-      return [{ node, clip, seen, within, holds: !!document.elements![node.id]!.frame }, ...split(document, inside, [...within, node.id], seen)];
-    });
+function ancestorsIn(document: Contents, page: Page): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  const visit = (ids: string[] | null, within: string[]) => {
+    for (const id of ids ?? []) {
+      found.set(id, within);
+      visit(document.elements![id]!.children, [...within, id]);
+    }
+  };
+  visit(page.children, []);
+  return found;
+}
+
+export const holds = ({ frame, rectangle }: Element): boolean => !!(frame || rectangle);
+
+function split(document: Contents, nodes: Node[], ancestors: Map<string, string[]>, clip?: Rect): Piece[] {
+  return nodes.flatMap((node) => {
+    const seen = clip ? overlap(node, clip) : node;
+    const inside = node.type === "frame" ? node.children.filter(({ id }) => node.locked || id !== node.id) : [];
+    return [
+      { node, clip, seen, within: ancestors.get(node.id)!, holds: holds(document.elements![node.id]!), lockedAbove: () => [] },
+      ...split(document, inside, ancestors, seen),
+    ];
+  });
+}
+
+export function paints({ node }: Piece): boolean {
+  if (node.type === "text" || node.type === "image") return true;
+  if (node.type === "frame") return !!node.fill?.a;
+  return node.opacity > 0 && !!(node.type === "line" ? node.stroke?.color : node.fill)?.a;
+}
+
+function selectable(pieces: Piece[]): Piece[] {
+  const locked: Piece[] = [];
+  const found: Piece[] = [];
+  for (const piece of [...pieces].reverse()) {
+    const { node, holds } = piece;
+    const above = locked.length;
+    const lockedAbove = () => locked.slice(0, above).filter(({ within }) => !within.includes(node.id));
+    if (!node.locked) found.push(holds ? { ...piece, lockedAbove } : piece);
+    else if (paints(piece)) locked.push(piece);
+  }
+  return found.reverse();
 }
 
 export function piecesOf(document: Contents, page?: Page): Piece[] {
   try {
-    return page ? split(document, resolve(document, page), []) : [];
+    return page ? selectable(split(document, resolve(document, page), ancestorsIn(document, page))) : [];
   } catch {
     return [];
   }
@@ -120,8 +154,14 @@ export function showsIn(range: Rect, node: Node): boolean {
   return covers(node, at, 1);
 }
 
-export const piecesAt = (pieces: Piece[], at: Point, zoom: number): Piece[] =>
-  pieces.filter(({ node, clip }) => (!clip || contains(clip, at)) && covers(node, at, zoom));
+export const isAt = ({ node, clip }: Piece, at: Point, zoom = Infinity): boolean => (!clip || contains(clip, at)) && covers(node, at, zoom);
+
+export const piecesAt = (pieces: Piece[], at: Point, zoom: number): Piece[] => pieces.filter((piece) => isAt(piece, at, zoom));
+
+export const holdersAt = (pieces: Piece[], at: Point): Piece[] => piecesAt(pieces, at, Infinity).filter(({ holds }) => holds);
+
+export const isCovered = ({ lockedAbove }: Piece, at: Point, carried: Set<string>): boolean =>
+  piecesAt(lockedAbove(), at, Infinity).some(({ within }) => !within.some((id) => carried.has(id)));
 
 export const elementAt = (pieces: Piece[], at: Point, zoom: number): string | undefined => piecesAt(pieces, at, zoom).at(-1)?.node.id;
 

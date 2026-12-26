@@ -122,6 +122,15 @@ type Instance struct {
 	Texts     map[TextRole]string
 }
 
+func Holds(content Content) bool {
+	switch content.(type) {
+	case Frame, Rectangle:
+		return true
+	default:
+		return false
+	}
+}
+
 func (Frame) content()     {}
 func (Group) content()     {}
 func (Rectangle) content() {}

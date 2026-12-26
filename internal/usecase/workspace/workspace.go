@@ -20,6 +20,7 @@ var (
 	ErrName         = errors.New("名前が正しくありません")
 	ErrOtherProject = errors.New("ほかのプロジェクトには移せません")
 	ErrCycle        = errors.New("フォルダを自分の中には移せません")
+	ErrNotEmpty     = errors.New("中にファイルかフォルダがあります")
 )
 
 type (
@@ -76,8 +77,12 @@ type FoundBody struct {
 type Storage interface {
 	Index() (Index, error)
 	AddProject(Project) error
+	RenameProject(ProjectID, string) error
+	RemoveProject(ProjectID) error
 	AddFolder(folder Folder, holding ...document.FileID) error
 	MoveFolder(id, parent FolderID) error
+	RenameFolder(FolderID, string) error
+	RemoveFolder(FolderID) error
 	Place(document.FileID, FolderID) error
 	Record(State, ...Body) error
 
@@ -87,19 +92,33 @@ type Storage interface {
 	Images(document.Document) Images
 	Save(session.Snapshot, Images) (Body, error)
 	LoadOutside(path string) (session.Snapshot, Images, io.Closer, error)
+
+	Copies() ([]Copy, error)
+	SaveCopy(CopyName, session.Snapshot, time.Time) error
+	KeepCopy(CopyName) error
+	RemoveCopy(CopyName) error
 }
 
 type Workspace struct {
 	storage Storage
 	session *session.Session
 	mu      sync.Mutex
+	unsaved []Copy
+
+	copying sync.Mutex
+	copies  map[document.FileID]written
+
 	draftMu sync.Mutex
 	draft   *draft
 }
 
 func Open(storage Storage, session *session.Session) (*Workspace, error) {
-	w := &Workspace{storage: storage, session: session}
-	return w, w.reconcile()
+	w := &Workspace{storage: storage, session: session, copies: map[document.FileID]written{}}
+	if err := w.reconcile(); err != nil {
+		return w, err
+	}
+	w.findUnsaved()
+	return w, nil
 }
 
 func (w *Workspace) reconcile() error {
@@ -174,6 +193,38 @@ func (w *Workspace) CreateProject(name string) (ProjectID, error) {
 	return project.ID, w.storage.AddProject(project)
 }
 
+func (w *Workspace) RenameProject(id ProjectID, name string) error {
+	if err := checkName(name); err != nil {
+		return err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	index, err := w.list()
+	if err != nil {
+		return err
+	}
+	if err := index.checkProject(id); err != nil {
+		return err
+	}
+	return w.storage.RenameProject(id, name)
+}
+
+func (w *Workspace) DeleteProject(id ProjectID) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	index, err := w.list()
+	if err != nil {
+		return err
+	}
+	if err := index.checkProject(id); err != nil {
+		return err
+	}
+	if slices.ContainsFunc(index.Folders, func(f Folder) bool { return f.Project == id }) {
+		return ErrNotEmpty
+	}
+	return w.storage.RemoveProject(id)
+}
+
 func (w *Workspace) CreateFolder(project ProjectID, parent FolderID, name string) (FolderID, error) {
 	if err := checkName(name); err != nil {
 		return "", err
@@ -184,8 +235,8 @@ func (w *Workspace) CreateFolder(project ProjectID, parent FolderID, name string
 	if err != nil {
 		return "", err
 	}
-	if !slices.ContainsFunc(index.Projects, func(p Project) bool { return p.ID == project }) {
-		return "", fmt.Errorf("プロジェクト: %w", ErrNotFound)
+	if err := index.checkProject(project); err != nil {
+		return "", err
 	}
 	if err := index.checkParent(project, parent); err != nil {
 		return "", err
@@ -225,6 +276,39 @@ func (w *Workspace) MoveFolder(id, parent FolderID) error {
 		ancestor = above.Parent
 	}
 	return w.storage.MoveFolder(id, parent)
+}
+
+func (w *Workspace) RenameFolder(id FolderID, name string) error {
+	if err := checkName(name); err != nil {
+		return err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	index, err := w.list()
+	if err != nil {
+		return err
+	}
+	if _, err := index.folder(id); err != nil {
+		return err
+	}
+	return w.storage.RenameFolder(id, name)
+}
+
+func (w *Workspace) DeleteFolder(id FolderID) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	index, err := w.list()
+	if err != nil {
+		return err
+	}
+	if _, err := index.folder(id); err != nil {
+		return err
+	}
+	if slices.ContainsFunc(index.Folders, func(f Folder) bool { return f.Parent == id }) ||
+		slices.ContainsFunc(index.Files, func(f File) bool { return f.Folder == id }) {
+		return ErrNotEmpty
+	}
+	return w.storage.RemoveFolder(id)
 }
 
 func (w *Workspace) CreateFile(folder FolderID, name string) (document.FileID, error) {
@@ -296,23 +380,64 @@ func (w *Workspace) ReadFile(id document.FileID) (session.Snapshot, error) {
 func (w *Workspace) CloseFile(id document.FileID) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	_, err := w.close(id)
+	return err
+}
+
+func (w *Workspace) close(id document.FileID) (reopen func(), err error) {
 	for {
 		failure := w.save(w.session, id, true)
-		_, err := w.session.Close(id)
+		reopen, err := w.session.Close(id)
 		if !errors.Is(err, session.ErrUnsaved) {
-			return err
+			return reopen, err
 		}
 		if failure != nil {
-			return failure
+			return nil, failure
 		}
 	}
+}
+
+func (w *Workspace) DeleteFile(id document.FileID, trash func(document.FileID) error) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	reopen, err := w.close(id)
+	if errors.Is(err, session.ErrNotOpen) {
+		return w.moveToTrash(id, trash)
+	}
+	if err != nil {
+		return err
+	}
+	if err := w.moveToTrash(id, trash); err != nil {
+		reopen()
+		return err
+	}
+	return nil
+}
+
+func (w *Workspace) moveToTrash(id document.FileID, trash func(document.FileID) error) error {
+	file, err := w.file(id)
+	if err != nil {
+		return err
+	}
+	found, err := w.storage.HasBody(id)
+	if err != nil {
+		return err
+	}
+	if err := w.storage.Record(Missing, file.Body); err != nil || !found {
+		return err
+	}
+	if err := trash(id); err != nil {
+		return errors.Join(err, w.storage.Record(Present, file.Body))
+	}
+	return nil
 }
 
 func (w *Workspace) AutoSave(id document.FileID) {
 	go func() {
 		w.mu.Lock()
-		defer w.mu.Unlock()
 		w.save(w.session, id, false)
+		w.mu.Unlock()
+		w.protect(w.failedAndNotTried)
 	}()
 }
 
@@ -355,8 +480,9 @@ func (w *Workspace) AllSaved() bool {
 
 func (w *Workspace) Discard(ids []document.FileID) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	w.session.Discard(ids)
+	w.mu.Unlock()
+	w.protect(anyFile)
 }
 
 func (w *Workspace) save(files *session.Session, id document.FileID, asked bool) error {
@@ -366,7 +492,9 @@ func (w *Workspace) save(files *session.Session, id document.FileID, asked bool)
 	}
 	saved, err := w.storage.Save(version, w.storage.Images(version.Document))
 	files.FinishSave(id, asked, err)
-	if err == nil {
+	if err != nil {
+		err = fmt.Errorf("%w: %w", session.ErrUnsaved, err)
+	} else {
 		err = w.storage.Record(Present, saved)
 	}
 	if err != nil {
@@ -527,6 +655,13 @@ func (i Index) file(id document.FileID) (File, error) {
 		return File{}, fmt.Errorf("ファイル: %w", ErrNotFound)
 	}
 	return i.Files[at], nil
+}
+
+func (i Index) checkProject(id ProjectID) error {
+	if !slices.ContainsFunc(i.Projects, func(p Project) bool { return p.ID == id }) {
+		return fmt.Errorf("プロジェクト: %w", ErrNotFound)
+	}
+	return nil
 }
 
 func (i Index) folder(id FolderID) (Folder, error) {

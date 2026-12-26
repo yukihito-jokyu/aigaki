@@ -186,28 +186,47 @@ button {
   font-weight: 700;
 }
 
-.fold {
+.row.fold {
   margin-left: -12px;
+  padding-right: 0;
 }
 
+.project,
 .folder {
   position: relative;
 }
 
-.folder .row {
-  padding-right: 32px;
+.folder > .row {
+  padding-right: 56px;
 }
 
-.folder .icon {
+.row-tools {
   position: absolute;
   top: 0;
   right: 0;
+  display: flex;
+}
+
+.row-tools .icon,
+.icon.more {
   opacity: 0;
 }
 
 .folder:hover .icon,
-.folder .icon:focus-visible {
+.project:hover .more,
+.row-tools .icon:focus-visible,
+.more:focus-visible,
+.more[aria-expanded="true"] {
   opacity: 1;
+}
+
+.icon.more {
+  width: 24px;
+}
+
+.sidebar .menu {
+  top: 36px;
+  font-weight: 400;
 }
 
 .row {
@@ -700,7 +719,8 @@ button {
   background: var(--bg-soft);
 }
 
-.field:focus-within {
+.field:focus-within,
+.field[aria-expanded="true"] {
   outline: 2px solid var(--accent);
 }
 
@@ -726,12 +746,62 @@ button {
   opacity: 1;
 }
 
-.field input[type="color"] {
-  position: absolute;
-  inset: 0;
+.color-field > .field {
   width: 100%;
-  height: 100%;
-  opacity: 0;
+}
+
+.picker {
+  position: fixed;
+  z-index: 3;
+  width: 256px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: var(--shadow-stage);
+}
+
+.square,
+.hue {
+  position: relative;
+  outline-offset: 2px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.square {
+  height: 128px;
+  border-radius: 20px;
+  background: linear-gradient(0deg, #000, transparent), linear-gradient(90deg, #fff, var(--hue));
+}
+
+.hue {
+  height: 20px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+.square:focus-visible,
+.hue:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.square i,
+.hue i {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--color);
+  box-shadow: 0 0 0 1px var(--ink-soft);
+}
+
+.hue i {
+  background: var(--hue);
 }
 
 .color {
@@ -754,17 +824,27 @@ button {
   gap: 12px;
 }
 
-.modal .last-saved {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
+.times {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0 0;
   padding: 16px 20px;
   border-radius: 24px;
   background: var(--bg-soft);
 }
 
-.last-saved span {
+.times div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.times dt {
   color: var(--ink-soft);
+}
+
+.times dd {
+  margin: 0;
 }
 
 .quit {
@@ -868,6 +948,10 @@ button {
 .modal p {
   margin: 20px 0 0;
   text-wrap: pretty;
+}
+
+.modal .soft {
+  color: var(--ink-soft);
 }
 
 .modal input {

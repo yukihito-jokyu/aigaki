@@ -103,6 +103,7 @@ func sample() (document.Contents, images) {
 	red := document.Stroke{Color: document.Direct(document.Color{R: 255, A: 128}), Width: 3}
 	open := element("開く", document.Rectangle{Fill: &brand, Stroke: &red, Opacity: 12.5, CornerRadius: document.FromVariable[float64]("radius")})
 	open.Click = link("settings")
+	open.Children = []document.ElementID{"badge"}
 	return document.Contents{
 		ID:       "file",
 		Settings: document.Settings{Name: "注文画面", Mode: document.Light, PageOrder: []document.PageID{"page2", "page1"}},
@@ -120,6 +121,7 @@ func sample() (document.Contents, images) {
 			"circle":   element("丸", document.Ellipse{Stroke: &red, Opacity: 0}),
 			"rule":     element("罫線", document.Line{Stroke: document.Stroke{Color: brand, Width: 1.5}, Opacity: 100, Rising: true}),
 			"star":     element("星", document.Polygon{Fill: &brand, Opacity: 100, Sides: 5}),
+			"badge":    element("印", document.Text{Text: "新着", FontSize: document.Direct(12.0)}),
 			"button":   element("ボタン", document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存"}}),
 			"settings": element("画面", document.Frame{Mode: document.Light}, "title2"),
 			"title2":   element("見出し", document.Text{Text: "設定", FontSize: document.Direct(16.0)}),
@@ -251,7 +253,7 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 	case document.Frame:
 		m.frames = append(m.frames, id)
 		e.Children = m.children(m.IntN(4)*min(depth, 1), depth-1, component)
-	case document.Group:
+	case document.Group, document.Rectangle:
 		e.Children = m.children(m.IntN(4)*min(depth, 1), depth-1, component)
 	}
 	m.Elements[id] = e

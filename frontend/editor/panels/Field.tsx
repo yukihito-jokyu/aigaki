@@ -1,12 +1,12 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Editing } from "../../sync/editing.ts";
+import { ColorPicker } from "./ColorPicker.tsx";
+import { readHex, shownHex } from "./color.ts";
 import { MIXED, type Mixed } from "./values.ts";
 
-const SETTLED = 300;
-
-function useDraft(edits: Editing, wait?: number) {
+function useDraft(edits: Editing) {
   const [text, setText] = useState<string>();
-  const [{ hold, confirm }] = useState(() => edits.draft(wait));
+  const [{ hold, confirm }] = useState(() => edits.draft());
   useEffect(() => confirm, [confirm]);
   const change = (next: string, save: () => Promise<void> | undefined) => {
     setText(next);
@@ -24,8 +24,14 @@ type FieldProps<T> = {
   onSave: (value: T) => Promise<void>;
 };
 
-export function Field<T extends string | number>({ label, value, unit = "", edits, read, onSave }: FieldProps<T>) {
-  const { text, change, confirm } = useDraft(edits);
+export function Field<T extends string | number>({ edits, ...rest }: FieldProps<T>) {
+  return <DraftField {...rest} draft={useDraft(edits)} />;
+}
+
+type DraftFieldProps<T> = Omit<FieldProps<T>, "edits"> & { draft: ReturnType<typeof useDraft> };
+
+function DraftField<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftFieldProps<T>) {
+  const { text, change, confirm } = draft;
   const type = (text: string) =>
     change(text, () => {
       const next = read(text);
@@ -53,20 +59,46 @@ export function Field<T extends string | number>({ label, value, unit = "", edit
 type ColorFieldProps = { label: string; value: string | Mixed | undefined; edits: Editing; onSave: (hex: string) => Promise<void> };
 
 export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
-  const { text, change, confirm } = useDraft(edits, SETTLED);
-  const mixed = text === undefined && value === MIXED;
-  const shown = text ?? (value === MIXED ? undefined : value);
+  const draft = useDraft(edits);
+  const { text, change, confirm } = draft;
+  const [open, setOpen] = useState(false);
+  const field = useRef<HTMLDivElement>(null);
+  const shown = shownHex(text, value === MIXED ? undefined : value);
+  const mixed = shown === undefined && value === MIXED;
+  const close = () => {
+    confirm();
+    setOpen(false);
+  };
   return (
-    <Labeled label={label}>
-      <span className="color">
-        {!mixed && <span className="swatch" style={{ background: shown }} />}
-        {mixed ? "混在" : (shown?.toUpperCase() ?? "なし")}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-      </span>
-      <input type="color" value={shown ?? "#ffffff"} onChange={({ target: { value: hex } }) => change(hex, () => onSave(hex))} onBlur={confirm} />
-    </Labeled>
+    <div className="color-field" ref={field}>
+      <button type="button" className="field" aria-haspopup="dialog" aria-expanded={open} onClick={open ? close : () => setOpen(true)}>
+        <span>{label}</span>
+        <span className="color">
+          {!mixed && <span className="swatch" style={{ background: shown }} />}
+          {mixed ? "混在" : (shown?.toUpperCase() ?? "なし")}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </span>
+      </button>
+      {open && (
+        <ColorPicker
+          hex={shown}
+          drafting={text !== undefined}
+          field={field}
+          onPick={(hex, onSent) =>
+            change(hex.toUpperCase(), () => {
+              onSent();
+              return onSave(hex);
+            })
+          }
+          onConfirm={confirm}
+          onClose={close}
+        >
+          <DraftField label="色" value={shown?.toUpperCase() ?? ""} draft={draft} read={readHex} onSave={onSave} />
+        </ColorPicker>
+      )}
+    </div>
   );
 }
 

@@ -109,10 +109,11 @@ func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	group := contents.Elements["group"]
 	group.Children = []document.ElementID{"photo1", "photo2", "open"}
 	contents.Elements["group"] = group
-	for _, id := range []document.ElementID{"circle", "rule", "star"} {
+	for _, id := range []document.ElementID{"circle", "rule", "star", "badge"} {
 		delete(contents.Elements, id)
 	}
 	open := contents.Elements["open"]
+	open.Children = nil
 	shape := open.Content.(document.Rectangle)
 	shape.Stroke, shape.Opacity = nil, 100
 	open.Content = shape

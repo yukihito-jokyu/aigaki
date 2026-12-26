@@ -50,7 +50,8 @@ export function resolve(document: Contents, page: Page): Node[] {
       return [{ ...box, type: "frame", fill, children: nodes(element.children, { ...place, mode, locked }) }];
     }
     if (rectangle) {
-      return [{ ...box, type: "rectangle", ...lookOf(rectangle, place.mode), radius: pick(rectangle.cornerRadius, document.numbers, place.mode) }];
+      const radius = pick(rectangle.cornerRadius, document.numbers, place.mode);
+      return [{ ...box, type: "rectangle", ...lookOf(rectangle, place.mode), radius }, ...nodes(element.children, { ...place, locked })];
     }
     if (ellipse) return [{ ...box, type: "ellipse", ...lookOf(ellipse, place.mode) }];
     if (line) return [{ ...box, type: "line", ...lookOf(line, place.mode), ends: endsOf(box, line.rising) }];

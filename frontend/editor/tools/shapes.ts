@@ -34,7 +34,7 @@ const LOOKS: { [tool in Placing["tool"]]: Pick<Element, "frame" | Shape> } = {
 export const newFrame = (rect: Rect): Drawn => ({ ...rect, ...LOOKS.frame });
 
 export function placingAt(tool: Placing["tool"], under: Piece[]): Placing {
-  const parent = tool === "frame" ? undefined : under.filter(({ holds }) => holds).at(-1)?.node;
+  const parent = tool === "frame" ? undefined : under.filter(({ holds, node }) => holds && node.type === "frame").at(-1)?.node;
   return parent ? { tool, parent: { id: parent.id, x: parent.x, y: parent.y } } : { tool };
 }
 
