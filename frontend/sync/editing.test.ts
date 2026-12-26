@@ -75,6 +75,21 @@ test("取り消しは、確定前の値を確定してから、続けて選ん�
   assert.deepEqual(accepted, ["色", "取り消し", "2 回目の取り消し", "やり直し"]);
 });
 
+test("取り消しは、値の確定を待つ間に始めた変更より先に送る。値が断られて取り消さなくても、その変更は送る", async () => {
+  const { accepted, change } = file(5);
+  const { shown, step, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+
+  hold(() => edit(change("色")), () => {});
+  await Promise.all([step(change("取り消し")), edit(change("移動")), step(change("やり直し"))]);
+  assert.deepEqual(accepted.splice(0), ["色", "取り消し", "移動", "やり直し"]);
+
+  hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+  const [undone] = await Promise.allSettled([step(change("取り消し")), edit(change("移動"))]);
+  assert.deepEqual([undone.status, accepted], ["rejected", ["移動"]]);
+});
+
 test("確定前の値が断られたら、その前の変更を取り消さない", async () => {
   const { accepted, change } = file(5);
   const { shown, step, draft, edit } = editing();
