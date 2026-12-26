@@ -48,6 +48,8 @@ export const {
   ChooseFile: chooseFile,
   ImportFile: importFile,
   RevealFile: revealFile,
+  Unsaved: unsavedCopies,
+  Recover: recover,
 } = Documents;
 
 export const quitWithoutSaving = async (lost: string[]) => {

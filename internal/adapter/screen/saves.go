@@ -21,6 +21,8 @@ type Save struct {
 	Reason      string   `json:"reason"`
 	SavedAt     int64    `json:"savedAt"`
 	StoppedQuit bool     `json:"stoppedQuit"`
+	CopiedAt    int64    `json:"copiedAt"`
+	CopyFailed  bool     `json:"copyFailed"`
 }
 
 type Saves struct {
@@ -42,8 +44,10 @@ func (d *Documents) Saves() Saves {
 		}
 		if file.Failure != nil {
 			save.Reason = reason(file.Failure)
-			if at := d.workspace.SavedAt(file.Document.ID()); !at.IsZero() {
-				save.SavedAt = at.UnixMilli()
+			save.SavedAt = milliseconds(d.workspace.SavedAt(file.Document.ID()))
+			save.CopyFailed = file.CopyFailure != nil
+			if file.Copied > file.Saved {
+				save.CopiedAt = milliseconds(file.CopiedAt)
 			}
 		}
 		saves.Files = append(saves.Files, save)
@@ -78,7 +82,8 @@ func (d *Documents) SaveAs(id document.FileID, name string) (document.FileID, er
 	return copied.Document.ID(), nil
 }
 
-func (d *Documents) KeepEditing() {
+func (d *Documents) KeepEditing(id document.FileID) {
+	d.session.Show(id)
 	d.session.KeepEditing()
 }
 
