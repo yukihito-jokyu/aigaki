@@ -26,6 +26,11 @@ export function zoomTo(view: View, zoom: number, at: Point): View {
   };
 }
 
+export const toDocument = (view: View, at: { x: number; y: number }) => ({
+  x: view.x + at.x / view.zoom,
+  y: view.y + at.y / view.zoom,
+});
+
 export const nextZoom = (zoom: number, direction: Zoom): number =>
   direction === "zoomIn"
     ? Math.min(...STEPS.filter((step) => step > zoom))

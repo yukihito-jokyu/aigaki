@@ -96,12 +96,16 @@ func (d *Documents) Discard(ids []document.FileID) {
 	d.workspace.Discard(ids)
 }
 
-func (d *Documents) Undo(id document.FileID, revision int) error {
-	_, err := d.session.Undo(id, revision)
-	return err
+func (d *Documents) SetDraft(state string) {
+	d.workspace.SetDraft(workspace.DraftState(state))
 }
 
-func (d *Documents) Redo(id document.FileID, revision int) error {
-	_, err := d.session.Redo(id, revision)
-	return err
+func (d *Documents) Undo(id document.FileID, revision int) (int, error) {
+	undone, err := d.session.Undo(id, revision)
+	return undone.Revision, err
+}
+
+func (d *Documents) Redo(id document.FileID, revision int) (int, error) {
+	redone, err := d.session.Redo(id, revision)
+	return redone.Revision, err
 }

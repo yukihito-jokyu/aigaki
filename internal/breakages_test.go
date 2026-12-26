@@ -30,6 +30,7 @@ const (
 	saves      = "internal/adapter/screen/saves.go"
 	browsing   = "internal/adapter/screen/library.go"
 	drawn      = "internal/adapter/screen/contents.go"
+	framing    = "internal/adapter/screen/editing.go"
 	saving     = "internal/infrastructure/designfile/write.go"
 	reading    = "internal/infrastructure/designfile/read.go"
 	format     = "internal/infrastructure/designfile/format.go"
@@ -39,6 +40,7 @@ const (
 	recovering = "internal/usecase/workspace/recovery.go"
 	copying    = "internal/infrastructure/appfolder/recovery.go"
 	offering   = "internal/adapter/screen/recovery.go"
+	drafts     = "internal/usecase/workspace/draft.go"
 	appFolder  = "internal/infrastructure/appfolder/folder.go"
 	catalog    = "internal/infrastructure/appfolder/catalog.go"
 	failures   = "internal/infrastructure/appfolder/failure_test.go"
@@ -47,6 +49,7 @@ const (
 	scene      = "frontend/render/scene.ts"
 	painter    = "frontend/render/painter.ts"
 	commands   = "frontend/sync/commands.ts"
+	edits      = "frontend/sync/editing.ts"
 	thumbnail  = "frontend/render/thumbnail.ts"
 	pixels     = "frontend/render/pixels.ts"
 	fileList   = "frontend/files/library.ts"
@@ -56,6 +59,8 @@ const (
 	view       = "frontend/editor/canvas/view.ts"
 	viewer     = "frontend/editor/canvas/viewer.ts"
 	remembered = "frontend/editor/canvas/remembered.ts"
+	frames     = "frontend/editor/tools/frames.ts"
+	values     = "frontend/editor/panels/values.ts"
 	zooming    = "frontend/editor/canvas/zooming.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
@@ -168,8 +173,13 @@ var breakages = []breakage{
 	{"ファイルを作るか開く間は、次の操作を受け付けない", switching, "if (!running) await start(run);", "await start(run);", "ファイルを作るか開く間は、次の操作を受け付けない"},
 	{"ファイルを開けなかった後も、次の操作を受け付ける", switching, "run().finally(", "run().then(", "ファイルを開けなければ、失敗を返し、次の操作を受け付ける"},
 	{"別名で保存する処理は、開く処理を待つ", switching, "    while (running) await running;\n", "", "別名で保存する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
-	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "focused?.matches(\"input\") ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
-	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "isTyping(focused) ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"色の欄に留まっていても、取り消しはファイルに行う", commands, ":not([type=color])", "", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"入力欄の取り消しは、別の欄の入力を戻さない", commands, "    event.preventDefault();\n", "", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
+	{"入力欄の取り消しは、いまの欄の入力を戻す", commands, "    if (event.target === focused) return;\n", "", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
+	{"別の欄で止めた取り消しを、履歴に戻す", commands, "  if (refused) page.execCommand(command === \"undo\" ? \"redo\" : \"undo\");\n", "", "別の欄で取り消しかやり直しを止めても、もとの欄に戻れば、入力した順に取り消してやり直せる"},
+	{"別の欄で止めたやり直しを、履歴に戻す", commands, "command === \"undo\" ? \"redo\" : \"undo\"", "\"redo\"", "別の欄で取り消しかやり直しを止めても、もとの欄に戻れば、入力した順に取り消してやり直せる"},
 	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
 	{"縦長のページも、全体を枠に収める", thumbnail, ", box.height / content.height", "", "縦長のデザインも、一覧の見た目の枠に収まる大きさに縮めて描く"},
 	{"描いた一覧の見た目のメモリを残さない", pixels, "surface.dispose()", "surface.delete()", "一覧の見た目を何枚描いても、使うメモリが増えない"},
@@ -236,6 +246,7 @@ var breakages = []breakage{
 
 	{"動かした量を倍率で割る", view, "x: view.x + dx / view.zoom", "x: view.x + dx", "倍率 50% で画面上を 10 ポイント動かすと、文書上で 20 単位動く"},
 	{"ピンチの中心を保って拡大する", view, "x: view.x + at.x / view.zoom - at.x / next", "x: view.x", "ピンチの中心にある文書の点は、拡大縮小しても動かない"},
+	{"押した所を、倍率を通して文書の点に直す", view, "  y: view.y + at.y / view.zoom,\n", "  y: view.y + at.y,\n", "画面で押した所は、表示中の倍率と位置を通して文書の点になる"},
 	{"倍率に上限がある", view, "Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))", "Math.max(MIN_ZOOM, zoom)", "倍率は 1% から 6400% に収まり、限度を超えても位置は動かない"},
 	{"等倍は画面の中央を保つ", viewer, "zoomTo(view, 1, center(size))", "zoomTo(view, 1, { x: 0, y: 0 })", "等倍は、画面の中央に見えている点を保って 100% にする"},
 	{"⌘ を押しながらホイールを回すと、拡大縮小する", stage, "zooming = event.metaKey", "zooming = false", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
@@ -379,6 +390,73 @@ func syncFolder(path string) error {
 	{"壊れた画像を写す保存は失敗する", reading, "			if err := a.copy(io.Discard, item.name); err != nil {\n				return err\n			}\n", "", "TestBrokenImageIsNotCopied"},
 	{"required の一覧が文書と違う本体を上書きしない", saving, "err = current.checkRequired()", "err = nil", "TestBrokenManifestIsNotOverwritten"},
 	{"manifest.json の項目が欠けた本体は、ページも壊れていても上書きしない", reading, "	return a, a.same(manifestName, complete)", "	_ = complete\n	return a, nil", "TestBrokenManifestIsNotOverwritten"},
+
+	{"画面は、要素の名前を受け取る", drawn, "Element{Name: row.Name, X", "Element{X", "TestScreenReceivesEverythingItDraws"},
+	{"新しいフレームを、一番手前に置く", framing, "len(now.Pages[frame.Page].Children)", "0 * len(now.Pages[frame.Page].Children)", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
+	{"新しいフレームの背景は白にする", framing, "{R: 255, G: 255, B: 255, A: 255}", "{}", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
+	{"新しいフレームは、指定した位置に置く", framing, "X: frame.X, Y: frame.Y", "X: frame.Y, Y: frame.X", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
+	{"フレームの名前だけを変えられる", framing, "to.Name = *change.Name", "_ = *change.Name", "TestFrameChangeKeepsEverythingElse"},
+	{"フレームの幅だけを変えられる", framing, "to.Width = *change.Width", "_ = *change.Width", "TestFrameChangeKeepsEverythingElse"},
+	{"フレームの高さだけを変えられる", framing, "to.Height = *change.Height", "_ = *change.Height", "TestFrameChangeKeepsEverythingElse"},
+	{"フレームの背景色だけを変えられる", framing, "\t\t\tcontent.Fill = &fill\n", "\t\t\t_ = fill\n", "TestFrameChangeKeepsEverythingElse"},
+	{"フレームを変えても、画面に渡していない項目を残す", framing, "to := now.Elements[frame].Attributes\n", "to := now.Elements[frame].Attributes\n\t\tto.Click = nil\n", "TestFrameChangeKeepsEverythingElse"},
+	{"背景色を変えても、フレームのモードを残す", framing, "content.Fill = &fill", "content = document.Frame{Fill: &fill}", "TestFrameChangeKeepsEverythingElse"},
+	{"フレームの大きさを変えても、中の要素の大きさを変えない", framing, "\tchanged, err := d.session.Apply(id, revision, change(file.Document.Contents()))\n", "\toperations := []document.Operation{change(file.Document.Contents())}\n\tfor inside, row := range file.Document.Contents().Elements {\n\t\tif _, ok := row.Content.(document.Rectangle); ok {\n\t\t\trow.Width *= 2\n\t\t\toperations = append(operations, document.UpdateElement{ID: inside, Attributes: row.Attributes})\n\t\t}\n\t}\n\tchanged, err := d.session.Apply(id, revision, operations...)\n", "TestFrameChangeKeepsEverythingElse"},
+	{"画面が知っている番号で変更する", framing, "d.session.Apply(id, revision,", "d.session.Apply(id, file.Revision,", "TestRefusedFrameEditChangesNothing"},
+	{"フレームの名前が、開き直しても残る", managing, "\treturn w.session.Open(version.Document.Contents(), version.Revision)\n", "\tcontents := version.Document.Contents()\n\tfor id, row := range contents.Elements {\n\t\trow.Name = \"\"\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
+	{"フレームの大きさが、開き直しても残る", managing, "\treturn w.session.Open(version.Document.Contents(), version.Revision)\n", "\tcontents := version.Document.Contents()\n\tfor id, row := range contents.Elements {\n\t\trow.Width, row.Height = 0, 0\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
+	{"フレームの背景色が、開き直しても残る", managing, "\treturn w.session.Open(version.Document.Contents(), version.Revision)\n", "\tcontents := version.Document.Contents()\n\tfor id, row := range contents.Elements {\n\t\trow.Content = document.Frame{}\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
+	{"前の変更の応答を待ってから、次の変更を送る", edits, "before.then(() => send(revision))", "send(revision)", "続けて送った変更は、画面の更新を待たずに、順番どおりにすべて確定する"},
+	{"次の変更に、前の変更で進んだ番号を付ける", edits, "send(revision)).then(learn)", "send(revision)).then(() => {})", "続けて送った変更は、画面の更新を待たずに、順番どおりにすべて確定する"},
+	{"知っている番号を、古い番号に戻さない", edits, "Math.max(revision, known)", "known", "取り消しなどで進んだ番号を表示した後は、その番号で変更する"},
+	{"表示した番号で変更する", edits, "    shown(known: number) {\n      learn(known);\n", "    shown(known: number) {\n", "取り消しなどで進んだ番号を表示した後は、その番号で変更する"},
+	{"変更が断られた後も、次の変更を送る", edits, "before = sent.catch(() => {});", "before = sent;", "まだ表示していない変更があれば失敗を返し、表示した後の変更は受け付ける"},
+	{"欄を離れるか 0.3 秒止まるのを待たずに、確定前の値を確定する", edits, "    for (const confirmOne of [...waiting]) confirmOne();\n", "", "確定は、すべての欄の値と、送っている途中の値が届くまで待つ"},
+	{"確定した値が Go に届くまで待つ", edits, "    await Promise.all(sending);\n", "", "確定は、すべての欄の値と、送っている途中の値が届くまで待つ"},
+	{"取り消しの前に、確定前の値を確定する", edits, "const confirmed = confirm();", "const confirmed = Promise.resolve();", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
+	{"取り消しで進んだ番号を、次の取り消しに付ける", edits, "      const confirmed = confirm();\n", "      const confirmed = confirm();\n      const known = revision;\n      send = ((step) => () => step(known))(send);\n", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
+	{"確定前の値が断られたら、その前の変更を取り消さない", edits, "        await confirmed;\n", "        await confirmed.catch(() => {});\n", "確定前の値が断られたら、その前の変更を取り消さない"},
+	{"値の確定を待つ間に始めた変更を、先に押した取り消しより先に送らない", edits, "return edit(async (revision) => {\n        await confirmed;\n        return send(revision);\n      });", "return confirmed.then(() => edit(send));", "取り消しは、値の確定を待つ間に始めた変更より先に送る。値が断られて取り消さなくても、その変更は送る"},
+	{"保存の前に、確定前の値を確定する", edits, "      await confirm().catch(() => {});\n", "", "保存は、確定前の値が届いてから行い、断られても行う"},
+	{"確定前の値が断られても、保存する", edits, "await confirm().catch(() => {});", "await confirm();", "保存は、確定前の値が届いてから行い、断られても行う"},
+	{"確定した値が Go に届くまで、確定前の値があると知らせる", edits, "waiting.size + sending.size > 0", "waiting.size > 0", "確定前の値があるか、断られたかを、変わるたびに順番に知らせる"},
+	{"確定前の値があることを知らせる", edits, "waiting.size + sending.size > 0", "sending.size > 0", "確定前の値があるか、断られたかを、変わるたびに順番に知らせる"},
+	{"断られたことを知らせる", edits, "                refused = true;\n", "", "確定前の値があるか、断られたかを、変わるたびに順番に知らせる"},
+	{"前に断られたことを、次の値に持ち越さない", edits, "    if (held && reported !== \"held\") refused = false;\n", "", "確定前の値があるか、断られたかを、変わるたびに順番に知らせる"},
+	{"変わったときだけ知らせる", edits, "    if (state === reported) return;\n", "", "確定前の値があるか、断られたかを、変わるたびに順番に知らせる"},
+	{"確定した値を、新しい文書が出るまで欄に残す", edits, "({ at }) => at <= displayed", "() => true", "確定した値は、その変更より後の文書が表示されるまで欄に残し、断られたらすぐに捨てる"},
+	{"取り消した後の文書だけが届いても、確定した値を欄に残さない", edits, "({ at }) => at <= displayed", "({ at }) => at === displayed", "確定した値は、その変更より後の文書が表示されるまで欄に残し、断られたらすぐに捨てる"},
+	{"断られた値を、欄に残さない", edits, "                refused = true;\n                drop();\n", "                refused = true;\n", "確定した値は、その変更より後の文書が表示されるまで欄に残し、断られたらすぐに捨てる"},
+	{"読めない値を、欄に残さない", edits, "} else drop();", "}", "確定した値は、その変更より後の文書が表示されるまで欄に残し、断られたらすぐに捨てる"},
+	{"左へドラッグしても、フレームを置ける", frames, "Math.round(Math.min(from.x, to.x))", "Math.round(from.x)", "どの向きにドラッグしても、角から角までのフレームになる"},
+	{"上へドラッグしても、フレームを置ける", frames, "Math.round(Math.min(from.y, to.y))", "Math.round(from.y)", "どの向きにドラッグしても、角から角までのフレームになる"},
+	{"置くフレームの位置を整数にする", frames, "Math.round(Math.min(from.x, to.x))", "Math.min(from.x, to.x)", "置くフレームの位置と大きさは、整数になる"},
+	{"押しただけでは、フレームを置かない", frames, " || Math.min(width, height) * zoom < SMALLEST_DRAG", "", "画面の上で 4 ポイントに満たないドラッグは、フレームにしない"},
+	{"ドラッグの短さを、画面の上の長さで決める", frames, "Math.min(width, height) * zoom", "Math.min(width, height)", "画面の上で 4 ポイントに満たないドラッグは、フレームにしない"},
+	{"選択のツールでは、フレームを置かない", frames, "tool !== \"frame\" || ", "", "選択のツールでドラッグしても、フレームにならない"},
+	{"速いドラッグでも、離した所までのフレームを置く", frames, "drawnFrame({ ...press, to }, zoom)", "drawnFrame(press, zoom)", "速いドラッグでも、ボタンを離した所までのフレームになる"},
+	{"離した所ではなく、押した所のフレームを選ぶ", frames, "frameAt(document, page, press.from)", "frameAt(document, page, to)", "押した所で一番手前にある、見えているフレームを選ぶ"},
+	{"置くのを断られたら、前の選択に戻す", frames, "now === refused ? before : now", "now === refused ? undefined : now", "置くのを断られたら、前の選択に戻す"},
+	{"置くのを断られても、その間に選んだものは残す", frames, "now === refused ? before : now", "before", "置くのを断られたら、前の選択に戻す"},
+	{"重なったフレームは、手前のものを選ぶ", frames, ".at(-1)?.id", ".at(0)?.id", "押した所で一番手前にある、見えているフレームを選ぶ"},
+	{"非表示のフレームを選ばない", frames, "frame && !hidden", "frame", "押した所で一番手前にある、見えているフレームを選ぶ"},
+	{"フレームではない要素を選ばない", frames, "frame && !hidden", "!hidden", "押した所で一番手前にある、見えているフレームを選ぶ"},
+	{"要素がないページでは、初めからフレームのツールにする", frames, "page && isEmpty(page) ? \"frame\" : \"select\"", "\"select\"", "ツールを選んでいなければ、要素がないページではフレーム、あれば選択のツールになる"},
+	{"置いた後は、選択のツールに戻る", frames, "page && isEmpty(page) ? \"frame\" : \"select\"", "\"frame\"", "ツールを選んでいなければ、要素がないページではフレーム、あれば選択のツールになる"},
+	{"選んだツールを使う", frames, "chosen ?? (page", "(page", "ツールを選んでいなければ、要素がないページではフレーム、あれば選択のツールになる"},
+	{"変数を割り当てた背景に、いまの色を出す", frames, "  const [shown] = resolve(document, { ...page, children: [id] });\n  return shown?.type === \"frame\" ? shown.fill : undefined;", "  return document.elements![id]!.frame?.fill?.direct ?? undefined;", "背景の欄には、変数とモードを当てはめた、いまの色を出す"},
+	{"ページにある名前を、新しいフレームに付けない", frames, "while (names.has(`画面${number}`)) number++;", "number = names.size + 1;", "フレームの名前は、ページの中で空いている最も小さい番号にする"},
+	{"ほかのページの名前は、番号に数えない", frames, "(page.children ?? []).map((id) => document.elements![id]!.name)", "Object.values(document.elements!).map((element) => element!.name)", "フレームの名前は、ページの中で空いている最も小さい番号にする"},
+	{"最初の画面に、スマホの大きさがある", frames, "{ name: \"スマホ\", width: 390, height: 844 }", "{ name: \"スマホ\", width: 375, height: 812 }", "最初の画面は、スマホ、Webサイト、正方形の大きさから選べる"},
+	{"全角の数字を読む", values, "text.normalize(\"NFKC\").trim()", "text.trim()", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
+	{"負の大きさを受け付けない", values, "/^\\d+", "/^-?\\d+", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
+	{"大きさを空にしても、0 にしない", values, "/^\\d+(\\.\\d+)?$/.test(plain) && ", "", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
+	{"空白だけの名前を受け付けない", values, "text.trim() ? text : undefined", "text ? text : undefined", "空白だけの名前は受け付けない"},
+	{"色を変えても、透明度を変えない", values, "a: now?.a ?? 255", "a: 255", "色は、選んだ値のとおりに変わり、透明度は変わらない"},
+	{"続けて選んだ色を、1 回だけ確定する", edits, "          clearTimeout(timer);\n", "", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},
+	{"欄を離れて確定した色を、もう一度確定しない", edits, "        held = undefined;\n", "", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},
+	{"描いた倍率と位置を伝える", stage, "    onView(view);\n", "", "描くたびに、描いた倍率と位置を伝える"},
+	{"最初の画面を置くとき、その大きさが収まる表示にする", viewer, "fit(content, size)", "fit(shown?.content, size)", "描くたびに、描いた倍率と位置を伝える"},
 
 	{"production のタグが付いたファイルも、内側だけを参照する", "internal/domain/document/production.go", "", "//go:build production\n\npackage document\n\nimport _ \"github.com/wailsapp/wails/v3/pkg/application\"\n", "TestLayersDependOnlyInward"},
 
@@ -550,6 +628,13 @@ func syncFolder(path string) error {
 	{"別名で保存した後に元のファイルを開き直すと、保存できなかった編集は出ない", managing, "	return err\n}\n\nfunc (w *Workspace) SavedAt(", "	if err != nil {\n		w.storage = tried{w.storage, version}\n	}\n	return err\n}\n\ntype tried struct {\n	Storage\n	version session.Snapshot\n}\n\nfunc (t tried) Load(id document.FileID) (session.Snapshot, error) {\n	if id == t.version.Document.ID() {\n		return t.version, nil\n	}\n	return t.Storage.Load(id)\n}\n\nfunc (w *Workspace) SavedAt(", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
 	{"頼まれた保存は、失敗した番号をもう一度書く", managing, "	return w.save(w.session, id, true)\n", "	return w.save(w.session, id, false)\n", "TestSaveRequestRetriesAFailure"},
 	{"終了の前に、すべてのファイルを保存する", managing, "		w.save(w.session, file.Document.ID(), true)\n", "		_ = file\n", "TestOneFailureDoesNotStopOtherFiles"},
+	{"確定前の値があれば、すぐに終了しない", managing, "\tif w.heldDraft() != nil {\n\t\treturn false\n\t}\n", "", "TestQuittingConfirmsTheValueBeingTyped"},
+	{"終了の前に、画面に確定を頼む", drafts, "\task()\n", "\t_ = ask\n", "TestQuittingConfirmsTheValueBeingTyped"},
+	{"確定前の値がなければ、確定を頼まない", drafts, "\tif held == nil {\n\t\treturn true\n\t}\n", "\tif held == nil {\n\t\task()\n\t\treturn true\n\t}\n", "TestQuittingConfirmsTheValueBeingTyped"},
+	{"値を断られたら、終了しない", drafts, "return !held.refused", "return true", "TestRefusedValueStopsQuitting"},
+	{"断られた後にもう一度選んだ終了は、止めない", drafts, "\t\tclose(w.draft.settled)\n\t\tw.draft = nil\n", "\t\tclose(w.draft.settled)\n\t\tif w.draft.refused {\n\t\t\tw.draft = &draft{settled: make(chan struct{})}\n\t\t} else {\n\t\t\tw.draft = nil\n\t\t}\n", "TestRefusedValueStopsQuitting"},
+	{"画面が答えなければ、2 秒で待つのをやめる", drafts, "2 * time.Second", "3 * time.Second", "TestQuittingWaitsTwoSecondsForTheScreen"},
+	{"待つのをやめた後は、確定前の値がないものとして終了する", drafts, "\t\tw.SetDraft(NoDraft)\n", "", "TestQuittingWaitsTwoSecondsForTheScreen"},
 	{"保存に失敗したファイルがあれば、終了しない", managing, "return f.State == session.Failed", "return false", "TestOneFailureDoesNotStopOtherFiles"},
 	{"別名保存の間は、閉じる処理を待たせる", managing, "func (w *Workspace) CloseFile(id document.FileID) error {\n	w.mu.Lock()\n	defer w.mu.Unlock()\n", "func (w *Workspace) CloseFile(id document.FileID) error {\n", "TestClosingWaitsForSaveAs"},
 	{"本体を書けたら、索引を書けなくても保存済みにする", managing, "	files.FinishSave(id, asked, err)\n", "	if err == nil {\n		err = w.storage.Record(Present, saved)\n	}\n	files.FinishSave(id, asked, err)\n", "TestSavedBodyCountsEvenIfTheIndexFails"},
@@ -586,7 +671,9 @@ func syncFolder(path string) error {
 	{"保存せずに終了を選んでも、画面に出していないファイルは捨てない", saves, "	d.workspace.Discard(ids)\n", "	for _, file := range d.session.List() {\n		ids = append(ids, file.Document.ID())\n	}\n	d.workspace.Discard(ids)\n", "TestQuittingWithoutSavingKeepsFilesNotShown"},
 	{"保存せずに終了を選ぶ間に保存できたファイルは、その後の編集も捨てない", files, "err == nil && file.State == Failed", "err == nil", "TestQuittingWithoutSavingWaitsForTheRetry"},
 	{"保存せずに終了を選んだら、書いている途中の保存を待ってから捨てる", managing, "	w.mu.Lock()\n	w.session.Discard(ids)\n	w.mu.Unlock()\n", "	w.session.Discard(ids)\n", "TestQuittingWithoutSavingWaitsForTheRetry"},
-	{"画面の取り消しは、表示していない変更を取り消さない", saves, "	_, err := d.session.Undo(id, revision)\n", "	latest, _ := d.session.Get(id)\n	_, err := d.session.Undo(id, latest.Revision)\n", "TestScreenUndoesOnlyWhatItShows"},
+	{"画面の取り消しは、画面が知らない変更を取り消さない", saves, "\tundone, err := d.session.Undo(id, revision)\n", "\tlatest, _ := d.session.Get(id)\n\tundone, err := d.session.Undo(id, latest.Revision)\n", "TestScreenUndoesOnlyWhatItShows"},
+	{"取り消した後の番号を、画面に返す", saves, "undone.Revision, err", "undone.Revision - 1, err", "TestScreenUndoesOnlyWhatItShows"},
+	{"やり直した後の番号を、画面に返す", saves, "redone.Revision, err", "redone.Revision - 1, err", "TestScreenUndoesOnlyWhatItShows"},
 	{"書いている間は、保存中と表示する", saveLabels, "  if (state === \"saving\") return \"保存中\";\n", "", "ファイル名の横には、4 つの状態のどれかを出す"},
 	{"書けなければ、保存失敗と表示する", saveLabels, "  if (state === \"failed\") return \"保存失敗\";\n", "", "ファイル名の横には、4 つの状態のどれかを出す"},
 	{"保存の状態が古いままなら、保存済みと出さない", saveLabels, "saved === revision && saved === shown", "saved === revision", "文書か保存の状態のどちらかが古いままでも、保存済みと出さない"},

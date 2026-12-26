@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"syscall"
@@ -247,6 +248,43 @@ func TestScreenReceivesWhyAFileCannotBeUsed(t *testing.T) {
 			t.Errorf("%s処理が成功した", c.name)
 		} else if got := string(screen.MarshalError(err)); got != strconv.Quote(c.want) {
 			t.Errorf("%sときの理由 = %s, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestFramesSurviveReopening(t *testing.T) {
+	a := start(t, t.TempDir())
+	folder, _ := a.folders(t)
+	file := must[document.FileID](t)(a.screen().CreateFile(folder, "無題"))
+	if err := a.screen().OpenFile(file); err != nil {
+		t.Fatal(err)
+	}
+	page := must[screen.ContentsSnapshot](t)(a.screen().Get(file)).Document.Pages[0].ID
+	white, red := document.Direct(document.Color{R: 255, G: 255, B: 255, A: 255}), document.Direct(document.Color{R: 200, G: 30, B: 40, A: 255})
+	want := map[document.ElementID]document.Attributes{
+		"phone":   {Name: "スマホ", Width: 390, Height: 844, Content: document.Frame{Fill: &white}},
+		"website": {Name: "Webサイト", X: 400, Width: 1440, Height: 900, Content: document.Frame{Fill: &white}},
+		"square":  {Name: "正方形", Y: -900, Width: 800, Height: 800, Content: document.Frame{Fill: &white}},
+	}
+	revision := 0
+	for id, frame := range want {
+		revision = must[int](t)(a.screen().CreateFrame(file, revision, screen.NewFrame{ID: id, Page: page, Name: frame.Name, X: frame.X, Y: frame.Y, Width: frame.Width, Height: frame.Height}))
+	}
+	name, width, height := "変えた名前", 512.5, 640.0
+	must[int](t)(a.screen().ChangeFrame(file, revision, "phone", screen.FrameChange{Name: &name, Width: &width, Height: &height, Fill: &screen.Color{R: 200, G: 30, B: 40, A: 255}}))
+	want["phone"] = document.Attributes{Name: name, Width: width, Height: height, Content: document.Frame{Fill: &red}}
+	if err := a.CloseFile(file); err != nil {
+		t.Fatal(err)
+	}
+
+	a = a.restart(t)
+	reopened := must[session.Snapshot](t)(a.OpenFile(file)).Document.Contents().Elements
+	if len(reopened) != len(want) {
+		t.Errorf("開き直した後の要素は %d 個, want %d", len(reopened), len(want))
+	}
+	for id, frame := range want {
+		if got := reopened[id].Attributes; !reflect.DeepEqual(got, frame) {
+			t.Errorf("開き直した後の %s = %+v, want %+v", id, got, frame)
 		}
 	}
 }

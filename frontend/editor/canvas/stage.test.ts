@@ -4,6 +4,7 @@ import CanvasKitInit, { type Surface } from "canvaskit-wasm";
 import type { Element, Snapshot } from "../../render/document.ts";
 import { createEngine } from "../../render/painter.ts";
 import { openStage } from "./stage.ts";
+import type { View } from "./view.ts";
 
 const frames: (() => void)[] = [];
 let canvas: EventTarget;
@@ -53,7 +54,7 @@ function nextFrame() {
 test("等倍では、画面の倍率に合わせた数の画素で描く", () => {
   let surface!: Surface;
   const engine = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => (surface = CK.MakeSurface(width, height)!) });
-  const stage = openStage(host, engine, { onZoom() {}, onFailure() {} });
+  const stage = openStage(host, engine, { onView() {}, onFailure() {} });
 
   stage.show(snapshot);
   stage.actualSize();
@@ -65,8 +66,22 @@ test("等倍では、画面の倍率に合わせた数の画素で描く", () =>
   assert.deepEqual([surface.width(), surface.height(), reds.length], [400, 200, 100]);
 });
 
+test("描くたびに、描いた倍率と位置を伝える", () => {
+  const views: View[] = [];
+  const engine = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => CK.MakeSurface(width, height) });
+  const stage = openStage(host, engine, { onView: (view) => views.push(view), onFailure() {} });
+  stage.show(snapshot);
+  nextFrame();
+
+  stage.fit({ x: 0, y: 0, width: 1040, height: 40 });
+  assert.equal(views.length, 1);
+  nextFrame();
+
+  assert.deepEqual(views[1], { x: -480, y: -480, zoom: 0.1 });
+});
+
 test("キーでの拡大縮小は、カーソルの下を動かさない。カーソルがキャンバスになければ、中央を動かさない", () => {
-  const stage = openStage(host, engine, { onZoom() {}, onFailure() {} });
+  const stage = openStage(host, engine, { onView() {}, onFailure() {} });
   stage.show(snapshot);
   const still = (x: number, y: number) => [remembered.x + x / remembered.zoom, remembered.y + y / remembered.zoom].map(Math.round);
   const cursor = { clientX: 60, clientY: 98 };
@@ -91,7 +106,7 @@ test("キーでの拡大縮小は、カーソルの下を動かさない。カ�
 });
 
 test("⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす", () => {
-  const stage = openStage(host, engine, { onZoom() {}, onFailure() {} });
+  const stage = openStage(host, engine, { onView() {}, onFailure() {} });
   stage.show(snapshot);
   let now = 0;
   const turn = (deltaY: number, metaKey: boolean, after = 201) => {
@@ -136,7 +151,7 @@ const unavailable = {
 test("描画先を作れなければ、例外を漏らさず、CPU 描画にも替えずに、失敗を伝える", () => {
   for (const [reason, made] of Object.entries(unavailable)) {
     const failures: boolean[] = [];
-    const stage = openStage(host, withWebGL(made), { onZoom() {}, onFailure: (failed) => failures.push(failed) });
+    const stage = openStage(host, withWebGL(made), { onView() {}, onFailure: (failed) => failures.push(failed) });
 
     stage.show(snapshot);
     assert.doesNotThrow(nextFrame, reason);
@@ -151,7 +166,7 @@ test("コンテキストが失われている間は CanvasKit を呼ばず、戻
   const GetWebGLContext = () => ++calls;
   const MakeOnScreenGLSurface = (_: unknown, width: number, height: number) => CK.MakeSurface(width, height);
   const made = withWebGL({ GetWebGLContext, MakeOnScreenGLSurface, deleteContext() {} });
-  const stage = openStage(host, made, { onZoom() {}, onFailure: (failed) => failures.push(failed) });
+  const stage = openStage(host, made, { onView() {}, onFailure: (failed) => failures.push(failed) });
   stage.show(snapshot);
   nextFrame();
 
@@ -167,7 +182,7 @@ test("コンテキストが失われている間は CanvasKit を呼ばず、戻
 
 test("描く要素の一覧を作る途中で例外が出たら、例外を漏らさずに失敗を伝える", () => {
   const failures: boolean[] = [];
-  const stage = openStage(host, engine, { onZoom() {}, onFailure: (failed) => failures.push(failed) });
+  const stage = openStage(host, engine, { onView() {}, onFailure: (failed) => failures.push(failed) });
   const depth = 100_000;
   const group = { x: 0, y: 0, width: 0, height: 0, hidden: false };
   const elements = Object.fromEntries(

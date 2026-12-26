@@ -107,6 +107,9 @@ type Workspace struct {
 
 	copying sync.Mutex
 	copies  map[document.FileID]written
+
+	draftMu sync.Mutex
+	draft   *draft
 }
 
 func Open(storage Storage, session *session.Session) (*Workspace, error) {
@@ -464,6 +467,9 @@ func (w *Workspace) SaveAll(quit int) (ok bool) {
 }
 
 func (w *Workspace) AllSaved() bool {
+	if w.heldDraft() != nil {
+		return false
+	}
 	if !w.mu.TryLock() {
 		return false
 	}

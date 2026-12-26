@@ -7,7 +7,7 @@ import type { Element, Snapshot } from "../../render/document.ts";
 import { createEngine, createPainter } from "../../render/painter.ts";
 import { drawPixels } from "../../render/pixels.ts";
 import { around } from "../../render/scene.ts";
-import type { View } from "./view.ts";
+import { toDocument, type View } from "./view.ts";
 import { createViewer } from "./viewer.ts";
 
 const SIZE = { width: 1000, height: 800 };
@@ -299,4 +299,8 @@ test("壊れた記録は使わず、全体を表示する", () => {
     storage.setItem(key, broken);
     near(open(storage, file("a", ["page"])).view(), all);
   }
+});
+
+test("画面で押した所は、表示中の倍率と位置を通して文書の点になる", () => {
+  assert.deepEqual(toDocument({ x: -100, y: 50, zoom: 0.5 }, { x: 30, y: 40 }), { x: -40, y: 130 });
 });

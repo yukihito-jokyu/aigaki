@@ -9,11 +9,13 @@ import (
 	"slices"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
 	"aigaki/internal/usecase/session"
+	"aigaki/internal/usecase/workspace"
 )
 
 const quitOtherID document.FileID = "OTHERAAAAAAAAAAAAAAAAAAAAA"
@@ -313,4 +315,67 @@ func TestQuittingWithoutSavingWaitsForTheRetry(t *testing.T) {
 			holds(t, a.body(id), last.Document.Contents())
 		})
 	}
+}
+
+func TestQuittingConfirmsTheValueBeingTyped(t *testing.T) {
+	a := startSaving(t, t.TempDir())
+	id := a.imported(t, outsideID)
+	documents := a.screen()
+	never := func() { t.Error("確定前の値がないのに、確定を頼んだ") }
+	if !a.canQuit(5*time.Second) || !a.ConfirmDraft(never) {
+		t.Error("確定前の値も未保存の変更もないのに、終了できない")
+	}
+
+	documents.SetDraft("held")
+	if a.canQuit(300 * time.Millisecond) {
+		t.Error("確定前の値があるのに、すぐに終了できると答えた")
+	}
+	var typed session.Snapshot
+	confirm := func() {
+		typed = a.edit(t, id, "確定した値")
+		documents.SetDraft("none")
+	}
+	confirmed := a.ConfirmDraft(confirm)
+	if typed.Revision == 0 {
+		t.Fatal("終了の前に、画面に確定を頼まなかった")
+	}
+	if !confirmed || !a.SaveAll() || !a.canQuit(5*time.Second) {
+		t.Error("値を確定して保存したのに、終了できない")
+	}
+	holds(t, a.body(id), typed.Document.Contents())
+}
+
+func TestRefusedValueStopsQuitting(t *testing.T) {
+	a := startSaving(t, t.TempDir())
+	documents := a.screen()
+	refuse := func() { documents.SetDraft("refused") }
+	for range 2 {
+		documents.SetDraft("held")
+		documents.SetDraft("held")
+		if a.ConfirmDraft(refuse) {
+			t.Error("値を断られたのに、終了できると答えた")
+		}
+		if !a.AllSaved() || !a.ConfirmDraft(refuse) {
+			t.Error("断られた後にもう一度選んだ終了が、できないと答えた")
+		}
+	}
+	documents.SetDraft("held")
+	if !a.ConfirmDraft(func() { documents.SetDraft("none") }) {
+		t.Error("前の値を断られた後に、次の値を確定できても、終了できないと答えた")
+	}
+}
+
+func TestQuittingWaitsTwoSecondsForTheScreen(t *testing.T) {
+	a := startSaving(t, t.TempDir())
+	synctest.Test(t, func(t *testing.T) {
+		a.SetDraft(workspace.HeldDraft)
+		began := time.Now()
+		ok := a.ConfirmDraft(func() {})
+		if waited := time.Since(began); !ok || waited != 2*time.Second {
+			t.Errorf("画面が答えないとき、%v 待って %t と答えた, want 2 秒待って true", waited, ok)
+		}
+		if !a.AllSaved() {
+			t.Error("画面が答えないまま待ち終えても、終了できない")
+		}
+	})
 }

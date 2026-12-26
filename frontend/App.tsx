@@ -6,7 +6,7 @@ import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { switching } from "./files/switching.ts";
-import { undoTarget } from "./sync/commands.ts";
+import { undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
@@ -40,9 +40,8 @@ export function App() {
 
   useEffect(() =>
     documents.onCommand((command) => {
-      if (undoTarget(command, document.activeElement) === "text") document.execCommand(command);
+      if (undoTarget(command, document.activeElement) === "text") undoInField(command, document);
       if (covered || !editing) return;
-      if (command === "save") documents.save(editing.document.id).catch(ignore);
       if (command === "saveAs") setCopying(editing);
     }),
   );

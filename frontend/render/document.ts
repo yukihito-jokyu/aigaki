@@ -5,6 +5,7 @@ export type Modes<T> = { light: T; dark: T };
 export type Value<T> = { variable?: string | null; direct?: T | null };
 
 export type Element = {
+  name: string;
   x: number;
   y: number;
   width: number;
