@@ -10,7 +10,7 @@ type FolderListProps = {
   onToggle: (project: Project) => void;
   onSelect: (folder: Folder) => void;
   onAddProject: () => void;
-  onAddFolder: (project: Project, parent?: Folder) => void;
+  onAddFolder: (project: Project) => void;
   onRenameProject: (project: Project) => void;
   onDeleteProject: (project: Project) => void;
   onRenameFolder: (folder: Folder) => void;
@@ -46,12 +46,7 @@ export function FolderList({ projects, closed, selected, onToggle, onSelect, onA
                 <FolderIcon />
                 {folder.name}
               </button>
-              <div className="row-tools">
-                <More name={folder.name} onRename={() => actions.onRenameFolder(folder)} onDelete={() => actions.onDeleteFolder(project, folder)} />
-                <button type="button" className="icon" aria-label={`「${folder.name}」の中にフォルダを追加`} onClick={() => onAddFolder(project, folder)}>
-                  <PlusIcon size={16} />
-                </button>
-              </div>
+              <More name={folder.name} onRename={() => actions.onRenameFolder(folder)} onDelete={() => actions.onDeleteFolder(project, folder)} />
             </div>
           ))}
         </section>

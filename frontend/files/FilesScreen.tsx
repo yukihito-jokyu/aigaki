@@ -62,14 +62,14 @@ export function FilesScreen({
       failed: "プロジェクトを追加できませんでした。",
       save: (name) => change(documents.createProject(name)),
     });
-  const addFolder = (project: Project, parent?: Folder) =>
+  const addFolder = (project: Project) =>
     setNaming({
-      title: `「${(parent ?? project).name}」にフォルダを追加`,
+      title: `「${project.name}」にフォルダを追加`,
       action: "追加",
       name: "",
       failed: "フォルダを追加できませんでした。",
       save: async (name) => {
-        await change(documents.createFolder(project.id, parent?.id ?? "", name).then(onFolder));
+        await change(documents.createFolder(project.id, "", name).then(onFolder));
         onClosed(opened(closed, project.id));
       },
     });

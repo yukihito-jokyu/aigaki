@@ -185,31 +185,25 @@ button {
 }
 
 .folder > .row {
-  padding-right: 56px;
+  padding-right: 32px;
 }
 
-.row-tools {
+.folder > .more {
   position: absolute;
   top: 0;
-  right: 0;
-  display: flex;
-}
-
-.row-tools .icon,
-.icon.more {
-  opacity: 0;
-}
-
-.folder:hover .icon,
-.project:hover .more,
-.row-tools .icon:focus-visible,
-.more:focus-visible,
-.more[aria-expanded="true"] {
-  opacity: 1;
+  right: 4px;
 }
 
 .icon.more {
   width: 24px;
+  opacity: 0;
+}
+
+.folder:hover .more,
+.project:hover .more,
+.more:focus-visible,
+.more[aria-expanded="true"] {
+  opacity: 1;
 }
 
 .sidebar .menu {
