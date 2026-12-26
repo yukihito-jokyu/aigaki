@@ -515,6 +515,7 @@ func syncFolder(path string) error {
 	{"フレームの中の要素も選べる", selecting, "node.type === \"frame\" ? node.children", "node.type !== \"frame\" ? []: false ? node.children", "押した所で一番手前にある要素を選ぶ。フレームの中の要素も、どの種類でも選べる"},
 	{"ロック中の要素を選ばない", selecting, "if (!node.locked) found.push(", "if (true) found.push(", "非表示の要素と、自分か祖先がロック中の要素は選べず、後ろの要素を選ぶ"},
 	{"切り取られた部分を選ばない", selecting, "clip ? overlap(node, clip) : node", "node", "親のフレームに切り取られた部分は選べない"},
+	{"入れ子のフレームの中でも、外側のフレームに切り取られた部分を選ばない", selecting, "...split(document, inside, ancestors, seen),", "...split(document, inside, ancestors, node),", "親のフレームに切り取られた部分は選べない"},
 	{"角丸の外側を選ばない", selecting, "return Math.hypot(dx, dy) <= radius", "return true", "角丸の外側は選べない。塗りのない要素は、輪郭の内側で選べる"},
 	{"角丸を、描くときと同じ半径に抑える", selecting, "Math.min(node.radius, node.width / 2, node.height / 2)", "node.radius", "角丸の外側は選べない。塗りのない要素は、輪郭の内側で選べる"},
 	{"フレームの端に接するだけの要素は、見えないとみなす", selecting, "seen.width < Math.min(node.width, 1) / 2", "seen.width < 0", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
@@ -746,6 +747,12 @@ func syncFolder(path string) error {
 	{"フレームの外へ移した横の位置に、計算の誤差を残さない", gestures, "x: shifted(at.x, was.x - now.x)", "x: at.x + was.x - now.x", "揃えた位置と動かした位置に、計算の誤差を残さない"},
 	{"フレームの外へ移した縦の位置に、計算の誤差を残さない", gestures, "y: shifted(at.y, was.y - now.y)", "y: at.y + was.y - now.y", "揃えた位置と動かした位置に、計算の誤差を残さない"},
 	{"ガイドに合わせてフレームの外へ出す移動を、1 件の変更にする", framing, "\tchanged, err := d.session.Apply(id, revision, change(file.Document.Contents())...)\n\treturn changed.Revision, err\n", "\tfor _, operation := range change(file.Document.Contents()) {\n\t\tchanged, err := d.session.Apply(id, revision, operation)\n\t\tif err != nil {\n\t\t\treturn 0, err\n\t\t}\n\t\trevision = changed.Revision\n\t}\n\treturn revision, nil\n", "TestElementLeavesAFrameAtTheGuideInOneChange"},
+	{"ドラッグして見えなくなる要素を、フレームの子のまま残さない", gestures, "changes: into !== now }", "changes: false }", "動かす前に見えて押せた要素は、動かした後にも、見えて押せる"},
+	{"揃えて見えなくなる要素を、フレームの子のまま残さない", gestures, "changes: outermostHiding >= 0", "changes: false", "動かす前に見えて押せた要素は、動かした後にも、見えて押せる"},
+	{"親と一緒に選んだ子を、二重に動かさない", selecting, " && !within.some((id) => wanted.has(id))", "", "動かす前に見えて押せた要素は、動かした後にも、見えて押せる"},
+	{"ドラッグした共通部品が見えるかを、囲む枠ではなく、中の形で決める", gestures, "own.some(({ node }) => showsIn(holder(into).seen, movedBy(node, by)))", "showsIn(holder(into).seen, movedBy({ ...own[0]!.node, ...boxesOf(own).get(id)! } as Node, by))", "動かす前に見えて押せた要素は、動かした後にも、見えて押せる"},
+	{"揃えた共通部品が見えるかを、囲む枠ではなく、中の形で決める", gestures, "!own.some((part) => showsIn(seen, movedBy(part.node, by)))", "!showsIn(seen, movedBy({ ...own[0]!.node, ...box } as Node, by))", "動かす前に見えて押せた要素は、動かした後にも、見えて押せる"},
+	{"一緒に動くフレームの、中のフレームへ入れない", gestures, "holdersAt(pieces, at).filter((piece) => !isCarried(piece))", "holdersAt(pieces, at).filter((piece) => !carried.has(piece.node.id))", "動かす前に見えて押せた要素は、動かした後にも、見えて押せる"},
 	{"揃えるときは、前の変更が届いた後の文書から計算する", edits, "async () => send(await load())", "((now) => async () => send(await now))(load())", "最新の文書から作る変更は、前の変更が届いてから文書を読み、読んだ文書の番号で送る"},
 	{"空白だけの名前を受け付けない", values, "text.trim() ? text : undefined", "text ? text : undefined", "空白だけの名前は受け付けない"},
 	{"色を変えても、透明度を変えない", values, "a: now?.a ?? 255", "a: 255", "色は、選んだ値のとおりに変わり、透明度は変わらない"},
@@ -1361,6 +1368,8 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 		"別名で保存する前の番号の変更は、元のファイルを開き直した後に通らない": "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"失敗を返した処理は、開いているファイルの並びを変えない":        "先に閉じるなら、失敗したときに、session.Close が返す関数で元の位置に戻す。",
 		"入力欄の取り消しで、execCommand を直接呼ばない":      "直し方: 入力欄の取り消しとやり直しは、frontend/sync/commands.ts の undoInField(command, document) を呼ぶ",
+		"ドラッグして見えなくなる要素を、フレームの子のまま残さない":      "直し方: 位置だけでなく、入れ物も決める。",
+		"揃えて見えなくなる要素を、フレームの子のまま残さない":         "直し方: 位置だけでなく、入れ物も決める。",
 	} {
 		t.Run(behavior, func(t *testing.T) {
 			t.Parallel()
