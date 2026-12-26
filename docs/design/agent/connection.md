@@ -33,7 +33,7 @@ sequenceDiagram
 | 2、6 と 10 の補助プログラムの側 | `internal/infrastructure/agentsocket/client.go` |
 | 6 と 10 のアプリの側 | `internal/infrastructure/agentsocket/server.go`。受け始めるのは `cmd/app/main.go`、残ったソケットを消すのは `internal/infrastructure/designfile/write.go` の `RemoveSocket` |
 | 操作の一覧、依頼と結果の形、操作の実行 | `internal/adapter/agent/agent.go` |
-| 7 | 指定の読み取りは `internal/adapter/agent/agent.go`、ファイルを探す処理は `internal/usecase/workspace/target.go` |
+| 7 | 指定の読み取りは `internal/adapter/agent/agent.go`、ファイルを探す処理は `internal/usecase/workspace/target.go`、現在のファイルを覚える処理は `internal/usecase/session/session.go` |
 | 保存先 | `internal/infrastructure/appfolder/folder.go` |
 | 3 から 5、8、9 | まだない。いまは、同じ利用者のどのプログラムの依頼にも答える |
 
@@ -88,7 +88,8 @@ stateDiagram-v2
 | 階層の名前は、上から順にすべて並べた配列にする | 名前には `/` を使え、フォルダは何段でも入れ子にできる。区切り文字でつなぐ形は、名前の中の `/` を書き換え忘れると、別のファイルを指す（[比べた形](https://github.com/yukihito-jokyu/aigaki/issues/45#issuecomment-7994505464)） |
 | 名前は、ファイル一覧に出ている名前と、1 文字も違わないものだけを探す。同じ名前のフォルダがいくつあっても、当てはまるファイルが 1 つなら、それに決める。一覧に置き先がないファイルは、名前では見つけない | 似た名前で補うと、別のファイルを選ぶことがある。置き先がないファイルには、上の階層の名前がない |
 | 識別子は、依頼を受けたときに 1 回だけ決め、操作には識別子だけを渡す | 処理の間に、ファイルを移しても、別のファイルを開いても、対象が変わらない |
-| 現在のファイルは、開いているファイルのうち、最も先に開いたものにする | 画面は、選んだファイルを開いてから前のファイルを閉じ、閉じられたときだけ、選んだファイルを表示する（#11）。前のファイルを保存できず 2 つ開いたままなら、編集していたのは前のファイルである |
+| 現在のファイルは、編集画面に出ているファイルにする。ファイル一覧を出している間は、最後に編集画面に出ていたファイルのままにする。`session` が 1 つだけ覚え、選んだファイルのほかをすべて閉じたとき、別名で保存したとき、「編集に戻る」を選んだときに変える | 前のファイルを保存できないと、画面に出ていないファイルも開いたまま残るので、開いた順番からは決まらない。一覧に戻るだけでは、ファイルを閉じない（[workspace.md](../files/workspace.md)） |
+| 覚えたファイルが閉じられていれば、ほかのファイルが開いていても、現在のファイルはないと答える | 「保存せずに終了」を選んだ後に、ほかのファイルを保存できず終了しなかったときなどに起きる。残ったファイルに決めると、AI が、人が選んでいないファイルを編集する |
 | 1 つに決まらない理由は、`reason` の文で分ける。同じ名前のファイルの識別子は返さない | 結果の種類は、基本設計書 第8.4節の `TARGET_UNRESOLVED` 1 つである。どの理由でも次にすることは同じで、人が使うファイルを開けば、`current` で識別子がわかる |
 
 ### 接続元の見分け方
@@ -134,7 +135,7 @@ stateDiagram-v2
 | 一覧にない操作を頼む | `INVALID_OPERATION`、`executed: false`、使える操作の一覧。アプリは起動しない | なし | 操作の名前を直す |
 | ファイルの指定がない、値が空、2 つ以上ある、知らない項目がある、同じ項目が重なる、JSON か文字として読めない | `INVALID_OPERATION`、`executed: false`、理由、正しい書き方。アプリは起動しない | なし | 指定を直す |
 | ファイルを使わない操作に、入力を書く | `INVALID_OPERATION`、`executed: false`、入力が要らないこと。アプリは起動しない | なし | 入力を消す |
-| 指定に当てはまるファイルがない、同じ名前のファイルが複数ある、開いているファイルがない、一覧を読めない | `TARGET_UNRESOLVED`、`executed: false`、理由、書き方と次にすること | なし | 識別子を確かめる。わからなければ、人にファイルを開いてもらい、`current` で指定する |
+| 指定に当てはまるファイルがない、同じ名前のファイルが複数ある、現在のファイルがない、一覧を読めない | `TARGET_UNRESOLVED`、`executed: false`、理由、書き方と次にすること | なし | 識別子を確かめる。わからなければ、人にファイルを開いてもらい、`current` で指定する |
 | アプリがソケットを作れない | `APP_START_FAILED` か `CONNECT_BLOCKED`、`executed: false`、理由、起動の仕方 | なし。アプリは動き続け、作れない理由を標準エラーに出す | 理由を確かめて送り直す |
 | 取得が、許可を待つ時間を過ぎる | `awaiting_permission`、`done: false` | なし | 許可の後に、同じ取得を送り直す |
 | 編集が、許可を待つ時間を過ぎる | `awaiting_permission`、`done: false`、依頼識別子 | 依頼。許可されると実行する | `request.status` で確かめる |
@@ -145,7 +146,7 @@ stateDiagram-v2
 - 人がターミナルから直接動かした補助プログラムと、シェルが終わって親子関係が切れたコマンドは、製品が親にいないので拒否される。
 - Codex のコマンドラインはサンドボックスの中で動き、既定ではソケットにつながらない。利用者が `permissions.<名前>.network.unix_sockets` でパスを許可し、`network.enabled=true` と `network_proxy` を有効にすると、つながる。`network_proxy` を有効にしないと、外部への TCP 接続と、許可していないソケットへの接続も通る。それでも、中からアプリは起動できない（`kLSNoExecutableErr`）。既定の設定でアプリが終了していると、前に動いたアプリのソケットが残っていれば `CONNECT_BLOCKED`、なければ `APP_START_FAILED` になる。
 
-基本設計書 第8.4節の結果の一覧には、`APP_START_FAILED`、`CONNECT_BLOCKED`、`RESULT_UNKNOWN` と、接続元の拒否、描画の失敗を足す必要がある。後の 2 つの試作の名前は、`SOURCE_REJECTED`、`RENDER_FAILED`、`RENDER_TIMEOUT` である。
+基本設計書 第8.4節の結果の一覧には、接続元の拒否と、描画の失敗を足す必要がある。試作の名前は、`SOURCE_REJECTED`、`RENDER_FAILED`、`RENDER_TIMEOUT` である。
 
 ## まだ決めていないこと
 

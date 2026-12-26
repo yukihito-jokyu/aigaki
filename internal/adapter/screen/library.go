@@ -128,6 +128,7 @@ func (d *Documents) CloseOthers(kept document.FileID) error {
 			}
 		}
 	}
+	d.session.Show(kept)
 	return nil
 }
 

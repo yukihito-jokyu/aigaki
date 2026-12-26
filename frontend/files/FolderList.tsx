@@ -44,7 +44,7 @@ export function FolderList({ projects, closed, selected, onToggle, onSelect, onA
                 <FolderIcon />
                 {folder.name}
               </button>
-              <div className="tools">
+              <div className="row-tools">
                 <More name={folder.name} onRename={() => actions.onRenameFolder(folder)} onDelete={() => actions.onDeleteFolder(project, folder)} />
                 <button type="button" className="icon" aria-label={`「${folder.name}」の中にフォルダを追加`} onClick={() => onAddFolder(project, folder)}>
                   <PlusIcon size={16} />
