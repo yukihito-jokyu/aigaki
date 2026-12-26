@@ -146,6 +146,9 @@ func TestInterruptedUpgradeLeavesOneVersion(t *testing.T) {
 			return connect(c)
 		}
 		opened, err := appfolder.Open(folder)
+		if err == nil && commits > allowed {
+			t.Errorf("%d 回だけ確定して止まったのに、起動した。直し方: 確定の失敗を返す", allowed)
+		}
 		if stopped = err != nil; !stopped {
 			check(t, opened.Close())
 		}
