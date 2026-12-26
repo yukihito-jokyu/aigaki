@@ -1169,6 +1169,32 @@ func TestEveryTestHasABreakage(t *testing.T) {
 	}
 }
 
+// 壊したコードが書く記録の行は、「--- FAIL: 試験の名前 (秒数)」のどこにでも割り込む。
+var logLine = regexp.MustCompile(`\d{4}/\d\d/\d\d \d\d:\d\d:\d\d .*\n`)
+
+func failed(test, output string) bool {
+	return regexp.MustCompile(`(?m)^\s*--- FAIL: ` + test + ` `).MatchString(logLine.ReplaceAllString(output, ""))
+}
+
+func TestFailureIsFoundAmongLogs(t *testing.T) {
+	const line, record = "--- FAIL: TestCopy (0.26s)\n", "2026/12/26 02:55:11 コピーを作れません\n"
+	for at := range len(line) + 1 {
+		if output := record + line[:at] + record + record + line[at:]; !failed("TestCopy", output) {
+			t.Errorf("記録の行が割り込むと、失敗を見つけない。直し方: internal/breakages_test.go の logLine で、記録の行を取り除いてから探す\n%s", output)
+		}
+	}
+	for _, output := range []string{
+		"--- FAIL: TestCopyTwice (0.26s)\n",
+		"--- PASS: TestCopy (0.26s)\n--- FAIL: TestOther (0.01s)\n",
+		"# aigaki/internal\n./copy.go:1:1: syntax error\nFAIL\taigaki/internal [build failed]\n",
+		"panic: test timed out after 1m0s\n\trunning tests:\n\t\tTestCopy (1m0s)\nFAIL\taigaki/internal\t60.1s\n",
+	} {
+		if failed("TestCopy", output) {
+			t.Errorf("試験 TestCopy が失敗していないのに、壊れを見つけたとみなす\n%s", output)
+		}
+	}
+}
+
 func TestBrokenBehaviorIsDetected(t *testing.T) {
 	for _, path := range []string{"../go.mod", "../frontend/package-lock.json"} {
 		if _, err := os.ReadFile(path); err != nil {
@@ -1187,18 +1213,18 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 			}
 			broken := b.apply(t)
 			var output string
-			var detected *regexp.Regexp
+			var detected bool
 			if strings.HasSuffix(path, ".ts") {
 				output = runBrokenNode(t, path, b.file, broken)
-				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(toTAP.Replace(b.test)) + `$`)
+				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(toTAP.Replace(b.test)) + `$`).MatchString(output)
 			} else {
 				output = runGo(t, path, b, broken)
-				detected = regexp.MustCompile(`(?m)^\s*--- FAIL: ` + b.test + ` `)
+				detected = failed(b.test, output)
 			}
 			if b.stoppedBySQL(output) {
 				t.Fatalf("「%s」を壊した SQL が、一覧を比べる前にエラーで止まった。%s\n%s", b.behavior, indexChangeFix, output)
 			}
-			if detected.MatchString(output) {
+			if detected {
 				return
 			}
 			if strings.Contains(output, "\nok ") || strings.HasPrefix(output, "ok ") {
