@@ -4,7 +4,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import { element, everyKind, file, rectangle } from "../tools/sample.ts";
 import { withRects } from "../tools/gestures.ts";
 import { chosenOf, menuTargets, outlinesOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, opening, picked, pulled, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
+import { type Action, actionsOf, ancestorsOf, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -382,6 +382,15 @@ test("非表示かロック中の要素のメニューには、元に戻す操�
 
 test("グループを解除したら、中の要素を選ぶ。一緒に選んでいた要素は残す", () => {
   assert.deepEqual(ungrouped(layers(nested()), ["group", "front", "inner", "gone"]), ["label", "front", "dot", "gone"]);
+});
+
+test("グループが文書に戻ったら、選んでいた中の要素の代わりに、グループを選ぶ", () => {
+  const grouped = layers(nested());
+  const without = new Map([...grouped].filter(([id]) => id !== "inner"));
+  const selected = ["dot", "front", "gone"];
+  assert.deepEqual(regrouped(without, grouped, selected), ["inner", "front", "gone"]);
+  assert.equal(regrouped(grouped, grouped, selected), selected, "前からあるグループ");
+  assert.equal(regrouped(new Map([...grouped].filter(([id]) => id !== "detail")), grouped, selected), selected, "戻ったのがフレーム");
 });
 
 test("選択に選べない要素が残っていても、ドラッグの線と結果は、動く要素だけで決まる", () => {
