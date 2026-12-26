@@ -92,17 +92,30 @@ type Storage interface {
 	Images(document.Document) Images
 	Save(session.Snapshot, Images) (Body, error)
 	LoadOutside(path string) (session.Snapshot, Images, io.Closer, error)
+
+	Copies() ([]Copy, error)
+	SaveCopy(CopyName, session.Snapshot, time.Time) error
+	KeepCopy(CopyName) error
+	RemoveCopy(CopyName) error
 }
 
 type Workspace struct {
 	storage Storage
 	session *session.Session
 	mu      sync.Mutex
+	unsaved []Copy
+
+	copying sync.Mutex
+	copies  map[document.FileID]written
 }
 
 func Open(storage Storage, session *session.Session) (*Workspace, error) {
-	w := &Workspace{storage: storage, session: session}
-	return w, w.reconcile()
+	w := &Workspace{storage: storage, session: session, copies: map[document.FileID]written{}}
+	if err := w.reconcile(); err != nil {
+		return w, err
+	}
+	w.findUnsaved()
+	return w, nil
 }
 
 func (w *Workspace) reconcile() error {
@@ -419,8 +432,9 @@ func (w *Workspace) moveToTrash(id document.FileID, trash func(document.FileID) 
 func (w *Workspace) AutoSave(id document.FileID) {
 	go func() {
 		w.mu.Lock()
-		defer w.mu.Unlock()
 		w.save(w.session, id, false)
+		w.mu.Unlock()
+		w.protect(w.failedAndNotTried)
 	}()
 }
 
@@ -460,8 +474,9 @@ func (w *Workspace) AllSaved() bool {
 
 func (w *Workspace) Discard(ids []document.FileID) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	w.session.Discard(ids)
+	w.mu.Unlock()
+	w.protect(anyFile)
 }
 
 func (w *Workspace) save(files *session.Session, id document.FileID, asked bool) error {

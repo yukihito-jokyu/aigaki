@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"aigaki/internal/domain/document"
 	"aigaki/internal/infrastructure/appfolder"
@@ -52,6 +53,7 @@ var decided = []struct {
 	{"CreateFile", "Record", []string{added}, bodyWins},
 	{"Import", "Record", []string{added}, bodyWins},
 	{"SaveAs", "Record", []string{added}, bodyWins},
+	{"Recover", "Record", []string{added}, bodyWins},
 	{"Save", "Record", []string{changed}, bodyWins},
 	{"RenameFile", "Record", []string{changed, edited, saveState}, bodyWins},
 	{"RenameFile", "Save", []string{edited, saveState}, "開いているファイルの名前の変更は、未保存の編集として残し、保存失敗の画面で知らせる（workspace.md）"},
@@ -150,6 +152,23 @@ func (f *faulty) Save(version session.Snapshot, images workspace.Images) (body w
 	return body, err
 }
 
+func (f *faulty) Copies() (copies []workspace.Copy, err error) {
+	err = f.try("Copies", func() error { copies, err = f.Folder.Copies(); return err })
+	return copies, err
+}
+
+func (f *faulty) SaveCopy(name workspace.CopyName, version session.Snapshot, at time.Time) error {
+	return f.try("SaveCopy", func() error { return f.Folder.SaveCopy(name, version, at) })
+}
+
+func (f *faulty) KeepCopy(name workspace.CopyName) error {
+	return f.try("KeepCopy", func() error { return f.Folder.KeepCopy(name) })
+}
+
+func (f *faulty) RemoveCopy(name workspace.CopyName) error {
+	return f.try("RemoveCopy", func() error { return f.Folder.RemoveCopy(name) })
+}
+
 func (f *faulty) LoadOutside(path string) (version session.Snapshot, images workspace.Images, source io.Closer, err error) {
 	err = f.try("LoadOutside", func() error { version, images, source, err = f.Folder.LoadOutside(path); return err })
 	return version, images, source, err
@@ -161,6 +180,8 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	shop := prepared.list(t).Projects[0].ID
 	empty := must[workspace.ProjectID](t)(prepared.CreateProject("空のプロジェクト"))
 	must[document.FileID](t)(prepared.Import(outside(t, outsideID), signup))
+	prepared.open(t, outsideID)
+	check(t, prepared.storage.SaveCopy(workspace.CopyName{File: outsideID, ID: "COPY"}, prepared.edit(t, outsideID, "コピーにだけある編集"), time.Now()))
 	first := must[document.FileID](t)(prepared.CreateFile(signup, "先に開くファイル"))
 	last := must[document.FileID](t)(prepared.CreateFile(signup, "後に開くファイル"))
 	check(t, prepared.storage.Close())
@@ -189,11 +210,17 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		"SaveAs":     func(a app) error { _, err := a.SaveAs(outsideID, "別名"); return err },
 		"Import":     func(a app) error { _, err := a.Import(source, checkout); return err },
 		"FindFile":   func(a app) error { _, err := a.FindFile(outsideID); return err },
+		"Discard":    func(a app) error { a.Discard(nil); return nil },
+		"Recover":    func(a app) error { _, err := a.Recover("COPY"); return err },
 		"FileAt": func(a app) error {
 			_, err := a.FileAt([]string{"オンラインストア", "会員登録", "旅のしおり"})
 			return err
 		},
-		"CurrentFile": func(a app) error { _, err := a.CurrentFile(); return err },
+		"CurrentFile": func(a app) error {
+			a.session.Show(outsideID)
+			_, err := a.CurrentFile()
+			return err
+		},
 	}
 	situations := map[string]func(a app) (during func()){
 		"開いていない": func(app) func() { return nil },
@@ -320,6 +347,10 @@ func TestNextStartFinishesAFailedOne(t *testing.T) {
 		if len(faults.calls) < failing {
 			check(t, err)
 			return
+		}
+		if faults.calls[failing-1] == "Copies" {
+			check(t, err)
+			continue
 		}
 		refuses(t, faults.calls[failing-1]+" が失敗した起動", err, syscall.ENOSPC)
 		a.restart(t).matchesBodies(t)

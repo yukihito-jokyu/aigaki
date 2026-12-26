@@ -61,7 +61,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
         {latest.status === "failed" && (
           <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
         )}
-        {file && <Canvas snapshot={file} />}
+        {file && <Canvas snapshot={file} covered={covered} />}
       </main>
     </>
   );

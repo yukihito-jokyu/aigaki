@@ -68,6 +68,9 @@ func (a *App) menu() *application.Menu {
 	file.Add("別名で保存…").SetAccelerator("CmdOrCtrl+Shift+s").OnClick(choose("saveAs"))
 	menu.FindByRole(application.Undo).SetRole(application.NoRole).SetLabel("取り消す").OnClick(choose("undo"))
 	menu.FindByRole(application.Redo).SetRole(application.NoRole).SetLabel("やり直す").OnClick(choose("redo"))
+	menu.FindByRole(application.ZoomIn).SetRole(application.NoRole).SetLabel("拡大").OnClick(choose("zoomIn"))
+	menu.FindByRole(application.ResetZoom).SetRole(application.NoRole).SetLabel("等倍").OnClick(choose("actualSize"))
+	menu.FindByRole(application.ZoomOut).SetRole(application.NoRole).SetLabel("縮小").OnClick(choose("zoomOut"))
 	return menu
 }
 
