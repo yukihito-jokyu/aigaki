@@ -1,6 +1,6 @@
 import { failureReason } from "../sync/saves.ts";
 
-export type Folder = { id: string; name: string; depth: number };
+export type Folder = { id: string; name: string };
 export type Project = { id: string; name: string; folders: Folder[] | null };
 export type File = { id: string; name: string; folder: string; revision: number; savedAt: number };
 export type Library = { projects: Project[] | null; files: File[] | null };
@@ -53,6 +53,6 @@ export const deletion = (kind: keyof typeof DELETIONS, name: string) => ({
 
 export function deleteFailure({ cause }: Error): string | undefined {
   if (cause === "unsaved") return undefined;
-  if (cause === "notEmpty") return "中にファイルかフォルダがあります。空にしてから、もう一度試してください。";
+  if (cause === "notEmpty") return "中が空ではありません。空にしてから、もう一度試してください。";
   return failureReason({ reason: String(cause) });
 }

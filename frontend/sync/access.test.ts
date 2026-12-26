@@ -60,6 +60,6 @@ test("できることは、3 つの言葉のどれかで出す", () => {
 
 test("確認には、プロジェクトとフォルダの名前を順に出し、置き先がなければ、わからないと出す", () => {
   const names = (place: string[] | null) => placeNames({ ...permission("codex", "a", ""), place });
-  assert.deepEqual(names(["オンラインストア", "購入/手続き", "スマホ"]), ["オンラインストア", "購入/手続き", "スマホ"]);
+  assert.deepEqual(names(["オンラインストア", "購入/手続き"]), ["オンラインストア", "購入/手続き"]);
   assert.deepEqual(names(null), ["置き場所のわからないファイルです。"]);
 });

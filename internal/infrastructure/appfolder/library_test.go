@@ -24,17 +24,18 @@ func TestScreenListsFoldersInOrder(t *testing.T) {
 	a := start(t, t.TempDir())
 	signup, checkout := a.folders(t)
 	shop := a.list(t).Projects[0].ID
-	inner := must[workspace.FolderID](t)(a.CreateFolder(shop, signup, "中"))
-	deep := must[workspace.FolderID](t)(a.CreateFolder(shop, inner, "奥"))
-	personal := must[workspace.ProjectID](t)(a.CreateProject("個人サイト"))
-	id := must[document.FileID](t)(a.CreateFile(deep, "商品画面"))
+	personal, empty := must[workspace.ProjectID](t)(a.CreateProject("個人サイト")), must[workspace.ProjectID](t)(a.CreateProject("空"))
+	top := must[workspace.FolderID](t)(a.CreateFolder(personal, "トップ"))
+	season := must[workspace.FolderID](t)(a.CreateFolder(shop, "季節"))
+	id := must[document.FileID](t)(a.CreateFile(season, "商品画面"))
 	saved := a.file(t, id).SavedAt.UnixMilli()
 
 	library := must[screen.Library](t)(a.screen().Library())
 	want := fmt.Sprintf(`{"projects":[{"id":%q,"name":"オンラインストア","folders":[`+
-		`{"id":%q,"name":"会員登録","depth":0},{"id":%q,"name":"中","depth":1},{"id":%q,"name":"奥","depth":2},{"id":%q,"name":"購入手続き","depth":0}]},`+
-		`{"id":%q,"name":"個人サイト","folders":null}],"files":[{"id":%q,"name":"商品画面","folder":%q,"revision":0,"savedAt":%d}]}`,
-		shop, signup, inner, deep, checkout, personal, id, deep, saved)
+		`{"id":%q,"name":"会員登録"},{"id":%q,"name":"購入手続き"},{"id":%q,"name":"季節"}]},`+
+		`{"id":%q,"name":"個人サイト","folders":[{"id":%q,"name":"トップ"}]},{"id":%q,"name":"空","folders":null}],`+
+		`"files":[{"id":%q,"name":"商品画面","folder":%q,"revision":0,"savedAt":%d}]}`,
+		shop, signup, checkout, season, personal, top, empty, id, season, saved)
 	if got := must[[]byte](t)(json.Marshal(library)); string(got) != want {
 		t.Errorf("Library()\n got %s\nwant %s", got, want)
 	}
@@ -52,11 +53,11 @@ func TestStrayFilesGoToTheFirstFolder(t *testing.T) {
 	}
 	empty := must[workspace.ProjectID](t)(a.CreateProject("フォルダのないプロジェクト"))
 	shop := must[workspace.ProjectID](t)(a.CreateProject("オンラインストア"))
-	first := must[workspace.FolderID](t)(a.CreateFolder(shop, "", "最初に作ったフォルダ"))
+	first := must[workspace.FolderID](t)(a.CreateFolder(shop, "最初に作ったフォルダ"))
 	if file := a.file(t, stray); file.Folder != first {
 		t.Errorf("最初のフォルダを作った後の置き先 = %q, want %q", file.Folder, first)
 	}
-	top := must[workspace.FolderID](t)(a.CreateFolder(empty, "", "画面の先頭のフォルダ"))
+	top := must[workspace.FolderID](t)(a.CreateFolder(empty, "画面の先頭のフォルダ"))
 	write(t, a.body(late), design(late, "後から見つかったファイル"), 0)
 	a.putBack(t, returned)
 	a = a.restart(t)

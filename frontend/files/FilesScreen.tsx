@@ -69,7 +69,7 @@ export function FilesScreen({
       name: "",
       failed: "フォルダを追加できませんでした。",
       save: async (name) => {
-        await change(documents.createFolder(project.id, "", name).then(onFolder));
+        await change(documents.createFolder(project.id, name).then(onFolder));
         onClosed(opened(closed, project.id));
       },
     });

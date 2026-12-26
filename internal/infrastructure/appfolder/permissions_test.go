@@ -1,10 +1,8 @@
 package appfolder_test
 
 import (
-	"database/sql"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -71,27 +69,6 @@ func TestOnlyKnownFilesAndLevelsArePermitted(t *testing.T) {
 	}
 }
 
-func TestPreviousIndexGainsPermissions(t *testing.T) {
-	a := start(t, t.TempDir())
-	signup, _ := a.folders(t)
-	id := must[document.FileID](t)(a.CreateFile(signup, "画面"))
-	want := a.list(t)
-	check(t, a.storage.Close())
-	catalog := must[*sql.DB](t)(sql.Open("sqlite3", filepath.Join(a.path, "catalog.sqlite")))
-	_, err := catalog.Exec("DROP TABLE permissions; PRAGMA user_version = 1")
-	check(t, err)
-	check(t, catalog.Close())
-
-	a = start(t, a.path)
-	if got := a.list(t); !slices.Equal(got.Files, want.Files) || !slices.Equal(got.Folders, want.Folders) || !slices.Equal(got.Projects, want.Projects) {
-		t.Errorf("前の版の索引を開いた後の一覧 = %+v, want %+v", got, want)
-	}
-	check(t, a.storage.SetPermission(allowing(codex, id, access.Editable)))
-	if got := must[[]access.Permission](t)(a.restart(t).storage.Permissions()); !slices.Equal(got, []access.Permission{allowing(codex, id, access.Editable)}) {
-		t.Errorf("前の版の索引に書いた許可 = %v", got)
-	}
-}
-
 func TestScreenShowsAndChangesPermissions(t *testing.T) {
 	a := start(t, t.TempDir())
 	signup, _ := a.folders(t)
@@ -134,21 +111,19 @@ func TestScreenShowsAndChangesPermissions(t *testing.T) {
 func TestQuestionShowsWhereTheFileIs(t *testing.T) {
 	a := start(t, t.TempDir())
 	shop, site := must[workspace.ProjectID](t)(a.CreateProject("店")), must[workspace.ProjectID](t)(a.CreateProject("店/会員"))
-	folder := func(project workspace.ProjectID, parent workspace.FolderID, name string) workspace.FolderID {
-		return must[workspace.FolderID](t)(a.CreateFolder(project, parent, name))
+	folder := func(project workspace.ProjectID, name string) workspace.FolderID {
+		return must[workspace.FolderID](t)(a.CreateFolder(project, name))
 	}
-	member, home := folder(shop, "", "会員"), folder(site, "", "トップ")
-	signup := folder(shop, member, "登録/確認")
-	phone := folder(shop, signup, "スマホ")
+	member, home, signup := folder(shop, "会員"), folder(site, "トップ"), folder(shop, "登録/確認")
 	permissions := access.New(a.storage, 0, func(int) {})
 	shownBy := screen.NewAccess(permissions, a.Workspace)
 	var asked []document.FileID
-	for _, to := range []workspace.FolderID{member, signup, phone, home, member} {
+	for _, to := range []workspace.FolderID{member, signup, home, member} {
 		id := must[document.FileID](t)(a.CreateFile(to, "画面"))
 		permissions.Check(codex, id, access.ReadOnly)
 		asked = append(asked, id)
 	}
-	check(t, a.storage.Place(asked[4], ""))
+	check(t, a.storage.Place(asked[3], ""))
 	expect := func(moment string, want ...[]string) {
 		t.Helper()
 		var got [][]string
@@ -159,13 +134,11 @@ func TestQuestionShowsWhereTheFileIs(t *testing.T) {
 			t.Errorf("%sの場所 = %q, want %q", moment, got, want)
 		}
 	}
-	inMember, inSignup := []string{"店", "会員"}, []string{"店", "会員", "登録/確認"}
-	inPhone, inHome := []string{"店", "会員", "登録/確認", "スマホ"}, []string{"店/会員", "トップ"}
-	expect("確認が出た後", inMember, inSignup, inPhone, inHome, nil)
-	check(t, a.MoveFile(asked[0], phone))
-	expect("移した後", inPhone, inSignup, inPhone, inHome, nil)
+	inMember, inSignup, inHome := []string{"店", "会員"}, []string{"店", "登録/確認"}, []string{"店/会員", "トップ"}
+	expect("確認が出た後", inMember, inSignup, inHome, nil)
+	check(t, a.MoveFile(asked[1], member))
+	expect("移した後", inMember, inMember, inHome, nil)
 	check(t, a.RenameFolder(member, "会員登録"))
 	check(t, a.RenameProject(site, "サイト"))
-	expect("プロジェクトとフォルダの名前を変えた後",
-		[]string{"店", "会員登録", "登録/確認", "スマホ"}, []string{"店", "会員登録", "登録/確認"}, []string{"店", "会員登録", "登録/確認", "スマホ"}, []string{"サイト", "トップ"}, nil)
+	expect("プロジェクトとフォルダの名前を変えた後", []string{"店", "会員登録"}, []string{"店", "会員登録"}, []string{"サイト", "トップ"}, nil)
 }

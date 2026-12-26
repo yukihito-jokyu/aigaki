@@ -122,8 +122,8 @@ func check(t testing.TB, err error) {
 func (a app) folders(t testing.TB) (signup, checkout workspace.FolderID) {
 	t.Helper()
 	shop := must[workspace.ProjectID](t)(a.CreateProject("オンラインストア"))
-	signup = must[workspace.FolderID](t)(a.CreateFolder(shop, "", "会員登録"))
-	checkout = must[workspace.FolderID](t)(a.CreateFolder(shop, "", "購入手続き"))
+	signup = must[workspace.FolderID](t)(a.CreateFolder(shop, "会員登録"))
+	checkout = must[workspace.FolderID](t)(a.CreateFolder(shop, "購入手続き"))
 	return signup, checkout
 }
 

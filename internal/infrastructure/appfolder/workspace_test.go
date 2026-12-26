@@ -445,52 +445,23 @@ func TestFailuresKeepTheEditedFile(t *testing.T) {
 	}
 }
 
-func TestMovesStayInTheProjectAndMakeNoCycle(t *testing.T) {
+func TestMovesStayInTheProject(t *testing.T) {
 	a := start(t, t.TempDir())
-	signup, checkout := a.folders(t)
-	shop := a.list(t).Projects[0].ID
-	inner := must[workspace.FolderID](t)(a.CreateFolder(shop, signup, "中"))
-	deep := must[workspace.FolderID](t)(a.CreateFolder(shop, inner, "奥"))
+	signup, _ := a.folders(t)
 	personal := must[workspace.ProjectID](t)(a.CreateProject("個人サイト"))
-	top := must[workspace.FolderID](t)(a.CreateFolder(personal, "", "トップ"))
-	id := must[document.FileID](t)(a.CreateFile(inner, "商品画面"))
+	top := must[workspace.FolderID](t)(a.CreateFolder(personal, "トップ"))
+	id := must[document.FileID](t)(a.CreateFile(signup, "商品画面"))
 	before := a.list(t)
 
-	refuses(t, "自分の中への移動", a.MoveFolder(signup, signup), workspace.ErrCycle)
-	refuses(t, "子孫の中への移動", a.MoveFolder(signup, deep), workspace.ErrCycle)
-	refuses(t, "ほかのプロジェクトへのフォルダの移動", a.MoveFolder(signup, top), workspace.ErrOtherProject)
 	refuses(t, "ほかのプロジェクトへのファイルの移動", a.MoveFile(id, top), workspace.ErrOtherProject)
 	refuses(t, "ないフォルダへのファイルの移動", a.MoveFile(id, "ない"), workspace.ErrNotFound)
-	refuses(t, "ないフォルダへのフォルダの移動", a.MoveFolder(signup, "ない"), workspace.ErrNotFound)
 	refuses(t, "ないファイルの移動", a.MoveFile("ない", signup), workspace.ErrNotFound)
-	_, err := a.CreateFolder(personal, signup, "名前")
-	refuses(t, "ほかのプロジェクトのフォルダの中でのフォルダの作成", err, workspace.ErrOtherProject)
-	_, err = a.CreateFolder("ない", "", "名前")
+	_, err := a.CreateFolder("ない", "名前")
 	refuses(t, "ないプロジェクトでのフォルダの作成", err, workspace.ErrNotFound)
 	_, err = a.CreateFile("ない", "名前")
 	refuses(t, "ないフォルダでのファイルの作成", err, workspace.ErrNotFound)
 	if after := a.list(t); !reflect.DeepEqual(after, before) {
 		t.Errorf("拒んだ操作で一覧が変わった\n got %+v\nwant %+v", after, before)
-	}
-
-	check(t, a.MoveFolder(inner, checkout))
-	a = a.restart(t)
-	parents := map[workspace.FolderID]workspace.FolderID{}
-	for _, folder := range a.list(t).Folders {
-		parents[folder.ID] = folder.Parent
-	}
-	want := map[workspace.FolderID]workspace.FolderID{signup: "", checkout: "", inner: checkout, deep: inner, top: ""}
-	if !reflect.DeepEqual(parents, want) {
-		t.Errorf("移動の後の親 = %v, want %v", parents, want)
-	}
-	if file := a.file(t, id); file.Folder != inner {
-		t.Errorf("フォルダを移した後のファイルの置き先 = %q", file.Folder)
-	}
-	check(t, a.MoveFolder(inner, ""))
-	for _, folder := range a.list(t).Folders {
-		if folder.ID == inner && (folder.Parent != "" || folder.Project != shop) {
-			t.Errorf("いちばん上に戻したフォルダ = %+v", folder)
-		}
 	}
 }
 
@@ -501,8 +472,8 @@ func TestNamesMayRepeatButNotBeBlank(t *testing.T) {
 	const odd = "a/b:c\n\x00'\"%"
 	id := must[document.FileID](t)(a.CreateFile(signup, odd))
 	must[document.FileID](t)(a.CreateFile(signup, odd))
-	must[workspace.FolderID](t)(a.CreateFolder(shop, "", odd))
-	must[workspace.FolderID](t)(a.CreateFolder(shop, "", odd))
+	must[workspace.FolderID](t)(a.CreateFolder(shop, odd))
+	must[workspace.FolderID](t)(a.CreateFolder(shop, odd))
 	must[workspace.ProjectID](t)(a.CreateProject(odd))
 	a = a.restart(t)
 	index := a.list(t)
@@ -511,7 +482,7 @@ func TestNamesMayRepeatButNotBeBlank(t *testing.T) {
 	}
 	for _, name := range []string{"", " \t\n　", "\xff"} {
 		_, project := a.CreateProject(name)
-		_, folder := a.CreateFolder(shop, "", name)
+		_, folder := a.CreateFolder(shop, name)
 		_, file := a.CreateFile(signup, name)
 		_, copied := a.SaveAs(id, name)
 		for what, err := range map[string]error{"プロジェクト": project, "フォルダ": folder, "ファイル": file, "別名保存": copied, "名前の変更": a.RenameFile(id, name)} {
