@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
+import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, release, withRects } from "./gestures.ts";
 import { type Node, resolve } from "../../render/scene.ts";
 import { color, element, everyKind, file, rectangle } from "./sample.ts";
 import { contains, elementAt, outlinesOf, piecesOf, type Point } from "./selection.ts";
@@ -105,19 +105,132 @@ test("親と子を一緒に選んでも、子が二重に動かない", () => {
   assert.deepEqual(boxOf(withRects(document, released.rects), "shape"), { x: 120, y: 120, width: 50, height: 50 });
 });
 
-test("選んだグループの中の要素を押すと、グループを動かす。動かさずに離すと、押した要素を選ぶ", () => {
-  const document = everyKind();
-  document.elements!.outer = element(0, 0, 0, 0, { group: {}, children: ["group"] });
-  document.elements!.screen!.children = ["shape", "outer", "photo", "button"];
-  const start = { selected: ["outer", "front"] };
-  assert.deepEqual(drag(document, [220, 115], [[230, 120]], start), {
-    move: { ids: ["outer", "front"], dx: 10, dy: 5 },
-    rects: { outer: { x: 10, y: 5 }, front: { x: 410, y: 105 } },
+const grouped = () =>
+  file(
+    {
+      screen: element(0, 0, 400, 400, { frame: { mode: "" }, children: ["outer", "beside"] }),
+      outer: element(10, 10, 0, 0, { group: {}, children: ["back", "inner", "holder"] }),
+      back: element(0, 0, 200, 40, rectangle()),
+      inner: element(0, 50, 0, 0, { group: {}, children: ["first", "second"] }),
+      first: element(0, 0, 40, 40, rectangle()),
+      second: element(60, 0, 40, 40, rectangle()),
+      holder: element(0, 100, 100, 100, { frame: { mode: "" }, children: ["icon", "deep"] }),
+      icon: element(10, 10, 30, 30, rectangle()),
+      deep: element(60, 60, 0, 0, { group: {}, children: ["dot"] }),
+      dot: element(0, 0, 30, 30, rectangle()),
+      beside: element(300, 10, 40, 40, rectangle()),
+      pair: element(500, 0, 0, 0, { group: {}, children: ["left", "right"] }),
+      left: element(0, 0, 40, 40, rectangle()),
+      right: element(60, 0, 40, 40, rectangle()),
+    },
+    ["screen", "pair"],
+  );
+
+const spots = { back: [150, 20], first: [20, 70], second: [80, 70], holder: [100, 200], icon: [30, 130], dot: [80, 180], beside: [310, 20], left: [510, 10], right: [570, 10] } satisfies { [id: string]: [number, number] };
+
+const select = (id: keyof typeof spots, start: Start = {}) => {
+  const released = drag(grouped(), spots[id], [], start);
+  assert.ok("select" in released);
+  return released.select;
+};
+
+const selectTwice = (id: keyof typeof spots, selected: string[], detail = 2) => {
+  const shown = pieces(grouped());
+  const again = pressedAgain(press(grouped(), spots[id], { selected }), shown, { detail, shiftKey: false })!;
+  const released = release(again, 1, grouped(), shown);
+  assert.ok("select" in released);
+  return released.select;
+};
+
+test("グループの中の要素を押すと、いちばん外側のグループを選び、そのまま動かす。グループでない親は飛ばす", () => {
+  for (const id of ["back", "first", "second", "holder", "icon", "dot"] as const) assert.deepEqual(select(id), ["outer"], id);
+  assert.deepEqual([select("beside"), select("left")], [["beside"], ["pair"]]);
+  assert.deepEqual(select("first", { selected: ["screen"] }), ["outer"], "外のフレームを選んでいる");
+
+  const start = { selected: ["outer", "pair"] };
+  assert.deepEqual(select("first", start), ["outer"]);
+  assert.deepEqual(drag(grouped(), spots.first, [[30, 75]], start), {
+    move: { ids: ["outer", "pair"], dx: 10, dy: 5 },
+    rects: { outer: { x: 20, y: 15 }, pair: { x: 510, y: 5 } },
   });
-  assert.deepEqual(drag(document, [220, 115], [[220, 115]], start), { select: ["label"] });
-  assert.deepEqual(drag(document, [220, 115], [[220, 115]], { ...start, shift: true }), { select: ["outer", "front", "label"] });
-  assert.deepEqual(drag(document, [120, 120], [[130, 120]], { selected: ["screen"] }), { move: { ids: ["shape"], dx: 10, dy: 0 }, rects: { shape: { x: 20, y: 10 } } });
+  assert.deepEqual(drag(grouped(), spots.first, [[30, 75]]), { move: { ids: ["outer"], dx: 10, dy: 5 }, rects: { outer: { x: 20, y: 15 } } });
 });
+
+test("Shift を押しながらの足し引きは、グループを単位にする", () => {
+  assert.deepEqual(select("left", { selected: ["beside"], shift: true }), ["beside", "pair"]);
+  assert.deepEqual(select("right", { selected: ["beside", "pair"], shift: true }), ["beside"]);
+  assert.deepEqual(select("back", { selected: ["first"], shift: true }), ["first", "back"], "中を選んでいるグループの中");
+});
+
+test("グループの中を選んでいる間は、同じグループの中を 1 回押すと選べる。外を押すと、元に戻る", () => {
+  assert.deepEqual([select("back", { selected: ["inner"] }), select("first", { selected: ["back"] }), select("second", { selected: ["first"] })], [["back"], ["inner"], ["second"]]);
+  assert.deepEqual([select("dot", { selected: ["icon"] }), select("right", { selected: ["first"] })], [["deep"], ["pair"]]);
+  assert.deepEqual(select("back", { selected: ["beside"] }), ["outer"], "外の要素を選んだ後");
+  assert.deepEqual(select("back", { selected: ["outer", "first"] }), ["outer"], "一覧で、グループと中の要素を一緒に選んでいる");
+});
+
+test("ダブルクリックすると、押した所にある、1 段内側のグループか要素を選ぶ", () => {
+  assert.deepEqual([selectTwice("first", ["outer"]), selectTwice("first", ["inner"]), selectTwice("first", ["first"])], [["inner"], ["first"], ["first"]]);
+  assert.deepEqual([selectTwice("back", ["outer"]), selectTwice("icon", ["outer"]), selectTwice("holder", ["outer"]), selectTwice("dot", ["outer"])], [["back"], ["icon"], ["holder"], ["deep"]]);
+  assert.deepEqual(selectTwice("beside", ["beside"]), ["beside"]);
+  assert.deepEqual([selectTwice("first", ["outer"], 1), selectTwice("first", ["inner"], 3), selectTwice("first", ["inner"], 4)], [["outer"], ["inner"], ["first"]], "続けて押した回数");
+});
+
+test("ダブルクリックの 2 回目でドラッグすると、グループを動かす。Shift を押しているときと、要素を押していないときは、何もしない", () => {
+  const shown = pieces(grouped());
+  const twice = { detail: 2, shiftKey: false };
+  const again = pressedAgain(press(grouped(), spots.first, { selected: ["outer"] }), shown, twice)!;
+  const released = release(dragTo(again, { x: 40, y: 70 }, 1), 1, grouped(), shown);
+  assert.deepEqual("move" in released && released.move, { ids: ["outer"], dx: 20, dy: 0 });
+
+  const others = [press(grouped(), spots.first, { selected: ["outer"], shift: true }), press(grouped(), [450, 300]), pressAt("frame", point(spots.first), shown, [], false)];
+  for (const other of others) assert.deepEqual(pressedAgain(other, shown, { detail: 2, shiftKey: true }), other);
+  assert.deepEqual(others.slice(1).map((other) => pressedAgain(other, shown, twice)), others.slice(1));
+  assert.equal(pressedAgain(undefined, shown, twice), undefined);
+});
+
+test("範囲で囲むと、グループを 1 つの要素として選ぶ。Shift を押しながらなら、中を選んでいるグループでは、中の要素を足す", () => {
+  const around = (from: [number, number], to: [number, number], start: Start = {}) => {
+    const released = drag(grouped(), from, [to], start);
+    assert.ok("select" in released);
+    return released.select;
+  };
+  assert.deepEqual(around([490, -10], [610, 50]), ["pair"]);
+  assert.deepEqual(around([490, -10], [550, 50]), [], "一部だけ");
+  assert.deepEqual(around([-20, -20], [700, 500]), ["screen", "pair"]);
+  assert.deepEqual(around([590, 60], [555, -10], { selected: ["left"] }), [], "Shift を押さなければ、中を選んでいても、グループを単位にする");
+  assert.deepEqual(around([610, 60], [555, -10], { selected: ["left"], shift: true }), ["left", "right"]);
+});
+
+test("グループをドラッグすると、中の要素が、どの種類でも、同じだけ動く", () => {
+  const document = everyMember();
+  const members = Object.keys(document.elements!).filter((id) => id !== "root" && id !== "caption" && id !== "unseen");
+  const released = drag(document, [110, 110], [[131, 98]]);
+  assert.ok("move" in released);
+  assert.deepEqual(released, { move: { ids: ["pack"], dx: 21, dy: -12 }, rects: { pack: { x: 121, y: 88 } } });
+  for (const id of members) {
+    const [was, now] = [boxOf(document, id), boxOf(withRects(document, released.rects), id)];
+    assert.deepEqual([now.x - was.x, now.y - was.y, now.width - was.width, now.height - was.height], [21, -12, 0, 0], id);
+  }
+});
+
+const everyMember = () =>
+  file(
+    {
+      pack: element(100, 100, 7, 7, { group: {}, children: ["shape", "card", "label", "photo", "frame", "inner", "unseen"] }),
+      shape: element(-20, 0, 60, 30, rectangle(4)),
+      card: element(60, 0, 80, 60, { ...rectangle(), children: ["spilling"] }),
+      spilling: element(70, 10, 30, 20, rectangle()),
+      label: element(-20, 50, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "" } }),
+      photo: element(0, 80, 40, 40, { image: {} }),
+      frame: element(60, 80, 60, 60, { frame: { mode: "" }, children: ["clipped"] }),
+      clipped: element(20, 20, 90, 90, rectangle()),
+      inner: element(130, 90, 0, 0, { group: {}, children: ["dot"] }),
+      dot: element(5, 10, 25, 20, rectangle()),
+      unseen: element(30, 40, 50, 60, { ...rectangle(), hidden: true }),
+    },
+    ["pack"],
+  );
 
 test("画面の上で 4 ポイント動くまでは動かさない。動き始めたら、4 ポイント以内に戻しても動かす", () => {
   const document = everyKind();
@@ -180,7 +293,7 @@ test("フレームの外で離すと、カーソルの位置を含む一番近�
   ];
   for (const [name, id, from, to, parent, children] of cases) {
     const document = nested();
-    const released = drag(document, from, [to]);
+    const released = drag(document, from, [to], { selected: [id] });
     assert.ok("move" in released, name);
     assert.deepEqual(released.move, { ids: [id], dx: to[0] - from[0], dy: to[1] - from[1] }, name);
     const after = withRects(document, released.rects);
@@ -195,7 +308,7 @@ test("フレームの外で離すと、カーソルの位置を含む一番近�
 test("どの種類の要素も、フレームの外で離すと、離した所に見えて押せる", () => {
   const starts = { shape: [120, 120], label: [220, 115], photo: [260, 260], button: [115, 205] } as const;
   for (const [id, [x, y]] of Object.entries(starts)) {
-    const released = drag(everyKind(), [x, y], [[600, 500]]);
+    const released = drag(everyKind(), [x, y], [[600, 500]], { selected: [id] });
     assert.ok("move" in released, id);
     const after = withRects(everyKind(), released.rects);
     assert.equal(elementAt(pieces(after), { x: 600, y: 500 }), id);
@@ -298,7 +411,7 @@ type Entering = [string, Contents, string, [number, number], [number, number], s
 
 function checkEntered(cases: Entering[]) {
   for (const [name, document, id, from, to, parent, children] of cases) {
-    const released = drag(document, from, [to]);
+    const released = drag(document, from, [to], { selected: [id] });
     assert.ok("move" in released, name);
     assert.deepEqual(newParents(released.rects), { [id]: parent }, name);
     const after = withRects(document, released.rects);
@@ -308,7 +421,7 @@ function checkEntered(cases: Entering[]) {
     assert.ok(Math.hypot(now.x - was.x - released.move.dx, now.y - was.y - released.move.dy) < 1e-9, `${name}: ${JSON.stringify(now)}`);
     assert.deepEqual(withRects(after, released.rects), after, `${name}: 確定した文書に当て直す`);
 
-    const again = drag(after, to, [[to[0] + 5, to[1]]]);
+    const again = drag(after, to, [[to[0] + 5, to[1]]], { selected: [id] });
     assert.ok("move" in again && !again.rects[id]!.into, `${name}: 入った先の中で、もう一度動かす`);
   }
 }
@@ -395,7 +508,7 @@ test("入れると、ロック中の要素の裏に隠れるフレームへは�
 test("どの種類の要素も、フレームの上で離すと中に入り、離した所に見えて押せる", () => {
   const starts = { shape: [120, 120], label: [220, 115], photo: [260, 260], button: [115, 205] } as const;
   for (const [id, [x, y]] of Object.entries(starts)) {
-    const left = drag(everyKind(), [x, y], [[600, 500]]);
+    const left = drag(everyKind(), [x, y], [[600, 500]], { selected: [id] });
     assert.ok("move" in left, id);
     const document = withRects(everyKind(), left.rects);
     const entered = drag(document, [600, 500], [[200, 190]]);

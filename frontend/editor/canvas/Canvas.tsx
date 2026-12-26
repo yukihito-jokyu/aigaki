@@ -9,7 +9,7 @@ import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
+import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, type Rects, release, withRects } from "../tools/gestures.ts";
 import { outlinesOf, piecesOf } from "../tools/selection.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { toDocument, type View } from "./view.ts";
@@ -142,6 +142,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
       data-corner={press?.kind === "resize" ? press.corner : hovered}
       ref={host}
       onPointerDown={start}
+      onMouseDown={(event) => setPress(pressedAgain(press, pieces, event))}
       onPointerMove={move}
       onPointerUp={finish}
       onPointerCancel={() => setPress(undefined)}

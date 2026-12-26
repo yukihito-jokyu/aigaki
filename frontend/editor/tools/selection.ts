@@ -136,15 +136,29 @@ export const holdersAt = (pieces: Piece[], at: Point): Piece[] => piecesAt(piece
 export const isCovered = ({ lockedAbove }: Piece, at: Point, carried: Set<string>): boolean =>
   piecesAt(lockedAbove(), at).some(({ within }) => !within.some((id) => carried.has(id)));
 
-export const elementAt = (pieces: Piece[], at: Point): string | undefined => piecesAt(pieces, at).at(-1)?.node.id;
+type UnitOf = (piece: Piece) => string;
+
+const itself: UnitOf = ({ node }) => node.id;
+
+export function unitsIn(pieces: Piece[], selected: string[], entering = false): UnitOf {
+  const roots = new Set(outermost(pieces, selected));
+  const opened = new Set(pieces.filter(({ node }) => roots.has(node.id)).flatMap(({ node, within }) => (entering ? [...within, node.id] : within)));
+  const closed = new Set(pieces.filter(({ node }) => node.type === "group" && !opened.has(node.id)).map(itself));
+  return ({ node, within }) => within.find((id) => closed.has(id)) ?? node.id;
+}
+
+export function elementAt(pieces: Piece[], at: Point, unitOf = itself): string | undefined {
+  const pressed = piecesAt(pieces, at).at(-1);
+  return pressed && unitOf(pressed);
+}
 
 export const encloses = (area: Rect, { x, y, width, height }: Rect) =>
   x >= area.x && y >= area.y && x + width <= area.x + area.width && y + height <= area.y + area.height;
 
-export function enclosed(pieces: Piece[], area: Rect): string[] {
+export function enclosed(pieces: Piece[], area: Rect, unitOf: UnitOf): string[] {
   const visible = pieces.filter(({ seen }) => seen.width > 0 && seen.height > 0);
-  const outside = new Set(visible.filter(({ seen }) => !encloses(area, seen)).map(({ node }) => node.id));
-  return outermost(pieces, visible.map(({ node }) => node.id).filter((id) => !outside.has(id)));
+  const outside = new Set(visible.filter(({ seen }) => !encloses(area, seen)).map(unitOf));
+  return outermost(pieces, visible.map(unitOf).filter((id) => !outside.has(id)));
 }
 
 export const toggled = (selected: string[], id: string): string[] =>

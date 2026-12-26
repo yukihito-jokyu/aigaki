@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { drawnFrame, SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { drawnIn, elementAt, enclosed, holdersAt, isAt, isCovered, isScreen, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, shifted, showsIn, targetsOf, toggled } from "./selection.ts";
+import { drawnIn, elementAt, enclosed, holdersAt, isAt, isCovered, isScreen, outermost, type Outline, outlinesOf, paints, type Piece, piecesAt, type Point, shifted, showsIn, targetsOf, toggled, unitsIn } from "./selection.ts";
 
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
@@ -49,16 +49,15 @@ export function pressAt(tool: Tool, at: Point, pieces: Piece[], selected: string
   const start = { from: at, to: at, moved: false };
   if (tool === "frame") return { ...start, kind: "place" };
   if (handle) return { ...start, kind: "resize", ...handle };
-  const pressed = elementAt(pieces, at);
+  const pressed = elementAt(pieces, at, unitsIn(pieces, selected));
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
-  const added = isChosen(pieces, selected, pressed) ? selected : [...(shift ? selected : []), pressed];
+  const added = selected.includes(pressed) ? selected : [...(shift ? selected : []), pressed];
   return { ...start, kind: "move", ids: added, clicked: shift ? toggled(selected, pressed) : [pressed] };
 }
 
-function isChosen(pieces: Piece[], selected: string[], pressed: string): boolean {
-  const wanted = new Set(selected);
-  const above = new Set(pieces.find(({ node }) => node.id === pressed)!.within);
-  return wanted.has(pressed) || pieces.some(({ node }) => node.type === "group" && above.has(node.id) && wanted.has(node.id));
+export function pressedAgain(press: Press | undefined, pieces: Piece[], { detail, shiftKey }: { detail: number; shiftKey: boolean }): Press | undefined {
+  if (press?.kind !== "move" || shiftKey || detail % 2 === 1) return press;
+  return { ...press, clicked: [elementAt(pieces, press.from, unitsIn(pieces, press.clicked, true))!] };
 }
 
 export function dragTo(press: Press, to: Point, zoom: number): Press {
@@ -209,7 +208,7 @@ export const areaOf = ({ from, to }: Press): Rect => ({
 
 export function release(press: Press, zoom: number, document: Contents, pieces: Piece[]): Released {
   if (press.kind === "place") return { place: drawnFrame(press, zoom) };
-  if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press))])] };
+  if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press), unitsIn(pieces, press.kept))])] };
   const rects = draggedRects(press, document, pieces);
   if (press.kind === "resize") return { resize: rects };
   if (!press.moved) return { select: press.clicked };

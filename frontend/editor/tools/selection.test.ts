@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { color, element, everyKind, file, rectangle } from "./sample.ts";
-import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf } from "./selection.ts";
+import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const at = (document: Contents, x: number, y: number) => elementAt(pieces(document), { x, y });
 const inside = (document: Contents, x: number, y: number, width: number, height: number) =>
-  enclosed(pieces(document), { x, y, width, height });
+  enclosed(pieces(document), { x, y, width, height }, unitsIn(pieces(document), []));
 const outlines = (document: Contents, ...ids: string[]) => outlinesOf(document, pieces(document), ids, true);
 
 test("押した所で一番手前にある要素を選ぶ。フレームの中の要素も、どの種類でも選べる", () => {
@@ -152,10 +152,11 @@ test("選んだグループの枠は、中の見えている要素を囲む。�
   assert.deepEqual(outlines(shapes, "group"), [{ id: "group", x: 10, y: 10, width: 70, height: 70, handles: false }], "長方形からはみ出した要素");
 });
 
-test("グループは、押しても囲んでも選ばず、中の要素を選ぶ", () => {
+test("グループの、要素がない所は押せない。範囲では、見えている要素がすべて入ったグループを選ぶ", () => {
   const document = nestedGroups();
   assert.deepEqual([at(document, 7, 22), at(document, 60, 30), at(document, 7, 8)], ["shape", undefined, undefined]);
-  assert.deepEqual(inside(document, -50, -50, 2000, 2000), ["shape", "screen"]);
+  assert.deepEqual(inside(document, 0, 0, 200, 100), ["outer"]);
+  assert.deepEqual(inside(document, 0, 0, 25, 35), [], "一部だけ");
 });
 
 test("非表示の要素と、自分か祖先がロック中の要素は、キャンバスと一覧のどちらで選んでも、選んでいないものとする", () => {
