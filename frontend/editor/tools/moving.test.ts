@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Contents, Element } from "../../render/document.ts";
+import { type Node, type Rect, resolve } from "../../render/scene.ts";
+import type { Arrangement } from "./alignment.ts";
+import { arranged, dragTo, pressAt, release, withRects } from "./gestures.ts";
+import { element, everyKind, file, rectangle } from "./sample.ts";
+import { piecesAt, piecesOf, type Point } from "./selection.ts";
+
+type Random = ReturnType<typeof randomFrom>;
+type Start = { document: Contents; chosen: string[]; at: Point };
+type Moved = { how: string; after: Contents };
+
+const SEED = 137;
+const TIMES = 4000;
+
+function randomFrom(seed: number) {
+  let state = seed;
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  };
+  const between = (least: number, most: number) => least + Math.floor(next() * (most - least + 1));
+  const pick = <T>(all: readonly T[]) => all[between(0, all.length - 1)]!;
+  const some = <T>(all: readonly T[]) => {
+    const left = [...all];
+    return Array.from({ length: Math.min(between(1, 5), left.length) }, () => left.splice(between(0, left.length - 1), 1)[0]!);
+  };
+  return { between, pick, some };
+}
+
+const { elements, components } = everyKind();
+const { root, caption, front, ...kinds } = elements as { [id: string]: Element };
+const INSIDE_PARTS = {
+  root: root!,
+  caption: caption!,
+  pair: element(0, 0, 0, 0, { children: ["left", "right"] }),
+  left: element(0, 0, 20, 30, rectangle(10)),
+  right: element(60, 0, 20, 30, rectangle()),
+};
+const KINDS: { [kind: string]: Element } = {
+  ...kinds,
+  shape: element(0, 0, 0, 0, rectangle(40)),
+  split: element(0, 0, 0, 0, { instance: { component: "split", choice: null, texts: null } }),
+};
+const HOLDERS = ["screen", "group", "shape"];
+
+const kindOf = (id: string) => id.replace(/\d+$/, "");
+
+function placed({ between, pick }: Random): Contents {
+  const elements: { [id: string]: Element } = { ...INSIDE_PARTS };
+  const top: string[] = [];
+  const holders = [top];
+  for (let i = 0, count = between(5, 9); i < count; i++) {
+    const kind = i === 0 ? "screen" : pick(Object.keys(KINDS));
+    const id = `${kind}${i}`;
+    const beside = pick([holders.at(-1)!, pick(holders)]);
+    const children: string[] = [];
+    const [least, most] = beside === top ? ([-300, 500] as const) : ([-20, 60] as const);
+    const size = () => (kind === "group" ? 0 : HOLDERS.includes(kind) ? between(30, 200) : between(5, 30));
+    beside.splice(between(0, beside.length), 0, id);
+    elements[id] = {
+      ...KINDS[kind]!,
+      x: between(least, most) + pick([0, 0.5]),
+      y: between(least, most) + pick([0, 0.25]),
+      width: size(),
+      height: size(),
+      locked: between(1, 20) === 1,
+      hidden: between(1, 40) === 1,
+      children,
+    };
+    if (HOLDERS.includes(kind)) holders.push(children);
+  }
+  return file(elements, top, { components: { ...components, split: [{ choice: null, root: "pair" }] } });
+}
+
+const pageOf = (document: Contents) => document.pages![0]!;
+const pieces = (document: Contents) => piecesOf(document, pageOf(document));
+
+function overlap(a: Rect, b: Rect): Rect {
+  const [x, y] = [Math.max(a.x, b.x), Math.max(a.y, b.y)];
+  return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
+}
+
+function pressableIfUncovered(document: Contents): Map<string, Point> {
+  const shown = pieces(document);
+  const found = new Map<string, Point>();
+  const visit = (nodes: Node[], clip?: Rect) => {
+    for (const node of nodes) {
+      const seen = clip ? overlap(node, clip) : node;
+      const nearest = (start: number, length: number, center: number) => Math.min(Math.max(center, start), start + length - 0.001);
+      const at = { x: nearest(seen.x, seen.width, node.x + node.width / 2), y: nearest(seen.y, seen.height, node.y + node.height / 2) };
+      if (seen.width >= 0.5 && seen.height >= 0.5 && piecesAt(shown, at).some((piece) => piece.node.id === node.id)) found.set(node.id, at);
+      if (node.type === "frame") visit(node.children, seen);
+    }
+  };
+  visit(resolve(document, pageOf(document)));
+  return found;
+}
+
+function pathsIn(document: Contents): Map<string, string[]> {
+  const paths = new Map<string, string[]>();
+  const visit = (ids: string[] | null, within: string[]) => {
+    for (const id of ids ?? []) {
+      paths.set(id, within);
+      visit(document.elements![id]!.children, [...within, id]);
+    }
+  };
+  visit(pageOf(document).children, []);
+  return paths;
+}
+
+function drag({ document, chosen, at }: Start, { between, pick }: Random): Moved {
+  const zoom = pick([0.5, 1, 2]);
+  const to = { x: at.x + between(-250, 250), y: at.y + between(-250, 250) };
+  const press = dragTo(pressAt("select", at, pieces(document), chosen, false), to, zoom);
+  const released = release(press, zoom, document, pieces(document));
+  return { how: `x ${at.x}、y ${at.y} を押し、x ${to.x}、y ${to.y} で離す。倍率 ${zoom}`, after: withRects(document, "move" in released ? released.rects : {}) };
+}
+
+const arrange =
+  (...to: Arrangement["to"][]) =>
+  ({ document, chosen }: Start, { pick }: Random): Moved => {
+    const arrangement: Arrangement = { axis: pick(["x", "y"]), to: pick(to) };
+    return { how: JSON.stringify(arrangement), after: withRects(document, arranged(document, pieces(document), chosen, arrangement)) };
+  };
+
+const OPERATIONS: { [name: string]: (start: Start, random: Random) => Moved } = {
+  ドラッグ: drag,
+  揃える: arrange("start", "center", "end"),
+  等間隔: arrange("even"),
+};
+
+function lostBy(document: Contents, before: Iterable<string>, after: Contents): string[] {
+  const now = pressableIfUncovered(after);
+  const [from, to] = [pathsIn(document), pathsIn(after)];
+  const placeIn = ({ elements }: Contents, paths: Map<string, string[]>, id: string) => `${paths.get(id)} ${elements![id]!.x} ${elements![id]!.y}`;
+  const isMoved = (id: string) => placeIn(document, from, id) !== placeIn(after, to, id);
+  const comesBackWithParent = (id: string) => to.get(id)?.some((parent) => isMoved(parent) && now.has(parent));
+  return [...before].filter((id) => !now.has(id) && !comesBackWithParent(id));
+}
+
+const listed = (document: Contents) =>
+  [...pathsIn(document)].map(([id, within]) => {
+    const { x, y, width, height, locked, hidden } = document.elements![id]!;
+    return `${"  ".repeat(within.length + 1)}${id}: x ${x}、y ${y}、幅 ${width}、高さ ${height}${locked ? "、ロック中" : ""}${hidden ? "、非表示" : ""}`;
+  });
+
+test("動かす前に見えて押せた要素は、動かした後にも、見えて押せる", () => {
+  const random = randomFrom(SEED);
+  const leaving = [...Object.keys(KINDS).filter((kind) => kind !== "group"), ...HOLDERS.map((kind) => `${kind} の中の要素`)];
+  const untried = new Set(Object.keys(OPERATIONS).flatMap((name) => leaving.map((what) => `${name}: ${what}`)));
+  for (let i = 0; i < TIMES; i++) {
+    const document = placed(random);
+    const before = pressableIfUncovered(document);
+    if (before.size === 0) continue;
+    for (const [name, operate] of Object.entries(OPERATIONS)) {
+      const chosen = random.some([...before.keys()]);
+      const { how, after } = operate({ document, chosen, at: before.get(chosen[0]!)! }, random);
+      const lost = lostBy(document, before.keys(), after);
+      if (lost.length > 0) {
+        assert.fail(
+          `「${name}」の後、${lost.join("、")} が、フレームに切り取られるか、文書からなくなり、キャンバスで押せなくなった。` +
+            "直し方: 位置だけでなく、入れ物も決める。フレームの中に見える部分がなくなる要素は、フレームの外へ移す。" +
+            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationInSight（揃える、等間隔）で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない\n" +
+            [`選んでおいた要素: ${chosen.join("、")}`, `操作: ${how}`, "前:", ...listed(document), "後:", ...listed(after)].join("\n"),
+        );
+      }
+      const [from, to] = [pathsIn(document), pathsIn(after)];
+      for (const id of chosen) {
+        const within = from.get(id)!;
+        const frame = within.filter((parent) => document.elements![parent]!.frame).at(-1);
+        if (!frame || to.get(id)!.includes(frame)) continue;
+        untried.delete(`${name}: ${kindOf(id)}`);
+        untried.delete(`${name}: ${kindOf(within.at(-1)!)} の中の要素`);
+      }
+    }
+  }
+  assert.deepEqual([...untried], [], "フレームの外へ移る場合を、1 回も試していない組み合わせがある。直し方: moving.test.ts の placed で、位置と大きさの範囲を変えるか、TIMES を増やす");
+});
