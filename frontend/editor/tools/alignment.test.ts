@@ -501,7 +501,7 @@ test("2 個では等間隔にせず、1 個では揃えない。祖先も選ん�
   assert.deepEqual([count(["front"], "start"), count(["front"], "even"), count(["screen", "small"], "start"), count(["front", "small"], "start")], [0, 0, 0, 1]);
   for (const state of [{ hidden: true }, { locked: true }]) {
     Object.assign(document.elements!.small!, { hidden: false, locked: false }, state);
-    assert.deepEqual([count(ALL, "even"), count(["front", "small"], "start")], [0, 0], JSON.stringify(state));
+    assert.deepEqual([count(ALL, "even"), count(["front", "small"], "start"), count(["small"], "even")], [0, 0, 0], JSON.stringify(state));
   }
 });
 
