@@ -26,8 +26,8 @@ const (
 )
 
 const (
-	howToPoint = `ファイルは、{"fileId": "識別子"}、{"path": ["プロジェクト", "フォルダ", "ファイル"]}、{"current": true} のどれか 1 つで指定してください。path には、上の階層から順に、すべての名前を並べます。`
-	askToOpen  = "識別子も階層の名前も分からなければ、人がアプリでファイルを開いてから、current で指定してください。"
+	howToPoint = `ファイルは、{"fileId": "識別子"}、{"path": ["プロジェクト", "フォルダ", "ファイル"]}、{"current": true} のどれか 1 つで指定してください。path には、プロジェクト、フォルダ、ファイルの名前を、この順に 3 つとも書きます。`
+	askToOpen  = "識別子も名前も分からなければ、人がアプリでファイルを開いてから、current で指定してください。"
 	askToAllow = "アプリの画面の右上に、確認を出しています。人が許可した後に、同じ依頼をもう一度送ってください。"
 	howToAllow = "依頼を中止してください。許可を変えられるのは、アプリの「AI接続」の画面で操作する人だけです。"
 )
@@ -83,7 +83,7 @@ func (o Operation) InputSchema() jsontext.Value {
 	}
 	return jsontext.Value(`{"type":"object","additionalProperties":false,"minProperties":1,"maxProperties":1,"properties":{
 		"fileId":{"type":"string","minLength":1,"description":"ファイルの識別子"},
-		"path":{"type":"array","minItems":1,"items":{"type":"string"},"description":"プロジェクト、フォルダ、ファイルの名前を、上の階層から順にすべて並べた配列。フォルダの中のフォルダも、1 つずつ入れる。名前の中の / は、そのまま書く"},
+		"path":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"string"},"description":"プロジェクト、フォルダ、ファイルの名前を、この順に 3 つ並べた配列。名前の中の / は、そのまま書く"},
 		"current":{"type":"boolean","const":true,"description":"アプリで現在開いているファイル"}}}`)
 }
 

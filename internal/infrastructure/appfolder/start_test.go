@@ -202,7 +202,7 @@ func TestLostIndexIsRebuiltFromBodies(t *testing.T) {
 			}
 
 			personal := must[workspace.ProjectID](t)(a.CreateProject("個人サイト"))
-			top := must[workspace.FolderID](t)(a.CreateFolder(personal, "", "トップ"))
+			top := must[workspace.FolderID](t)(a.CreateFolder(personal, "トップ"))
 			check(t, a.MoveFile(id, top))
 			if got := a.restart(t).file(t, id).Folder; got != top {
 				t.Errorf("所属のないファイルを移した後の置き先 = %q, want %q", got, top)
@@ -222,9 +222,13 @@ func TestRefusedStartChangesNothing(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			content[63] = 3
+			content[63] = 4
 			return os.WriteFile(catalog, content, 0o600)
 		}, appfolder.ErrCatalogVersion},
+		{"索引の版の番号が負の数である", func(_, catalog string) error { return writeIndex(catalog, "PRAGMA user_version = -1") }, appfolder.ErrCatalogVersion},
+		{"前の版の索引を、新しい形に変え終えられない", func(_, catalog string) error {
+			return errors.Join(os.Remove(catalog), writeIndex(catalog, nestedIndex+"CREATE INDEX parents ON folders (parent)"))
+		}, nil},
 		{"索引を読む権限がない", func(_, catalog string) error { return os.Chmod(catalog, 0) }, nil},
 		{"保存先がほかのアプリに使われている", func(folder, _ string) error {
 			other, err := appfolder.Open(folder)

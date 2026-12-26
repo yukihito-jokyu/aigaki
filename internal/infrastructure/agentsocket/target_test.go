@@ -102,9 +102,9 @@ func must[T any](t *testing.T) func(T, error) T {
 	}
 }
 
-func (s *studio) folder(parent workspace.FolderID, name string) workspace.FolderID {
+func (s *studio) folder(name string) workspace.FolderID {
 	s.t.Helper()
-	return must[workspace.FolderID](s.t)(s.CreateFolder(s.shop, parent, name))
+	return must[workspace.FolderID](s.t)(s.CreateFolder(s.shop, name))
 }
 
 func (s *studio) file(folder workspace.FolderID, name string) document.FileID {
@@ -177,16 +177,16 @@ const current = `{"current":true}`
 
 func TestThreeWaysPointToTheSameFile(t *testing.T) {
 	s := newStudio(t)
-	member := s.folder("", "会員")
-	signup := s.folder(member, "登録")
-	slash := s.folder("", "会員/登録")
-	twin := s.folder("", "会員")
+	member := s.folder("会員")
+	signup := s.folder("登録")
+	slash := s.folder("会員/登録")
+	twin := s.folder("会員")
 	for _, c := range []struct {
 		id   document.FileID
 		path string
 	}{
 		{s.file(member, "画面"), `{"path":["店","会員","画面"]}`},
-		{s.file(signup, "画面"), `{"path":["店","会員","登録","画面"]}`},
+		{s.file(signup, "画面"), `{"path":["店","登録","画面"]}`},
 		{s.file(slash, "画面"), `{"path":["店","会員/登録","画面"]}`},
 		{s.file(member, "登録/画面"), `{"path":["店","会員","登録/画面"]}`},
 		{s.file(twin, "一覧"), `{"path":["店","会員","一覧"]}`},
@@ -201,7 +201,7 @@ func TestThreeWaysPointToTheSameFile(t *testing.T) {
 
 func TestMovedFileKeepsItsIdentifier(t *testing.T) {
 	s := newStudio(t)
-	from, to := s.folder("", "会員登録"), s.folder("", "購入手続き")
+	from, to := s.folder("会員登録"), s.folder("購入手続き")
 	id := s.file(from, "画面")
 	s.finds(byID(id), id)
 	if err := s.MoveFile(id, to); err != nil {
@@ -214,12 +214,13 @@ func TestMovedFileKeepsItsIdentifier(t *testing.T) {
 
 func TestUnresolvedTargetsChangeNothing(t *testing.T) {
 	s := newStudio(t)
-	first, second := s.folder("", "会員"), s.folder("", "会員")
-	twins := s.folder("", "双子")
+	first, second := s.folder("会員"), s.folder("会員")
+	twins := s.folder("双子")
 	s.file(first, "画面")
 	s.file(second, "画面")
 	s.file(twins, "一覧")
 	s.file(twins, "一覧")
+	s.finds(`{"path":["店","双子","一枚だけ"]}`, s.file(twins, "一枚だけ"))
 	stray := s.file(twins, "置き先なし")
 	if err := s.storage.Place(stray, ""); err != nil {
 		t.Fatal(err)
@@ -233,12 +234,15 @@ func TestUnresolvedTargetsChangeNothing(t *testing.T) {
 	s.refuses(`{"path":["店","双子","一覧"]}`, "複数あります")
 	s.refuses(`{"path":["店","会員","画面"]}`, "複数あります")
 	s.refuses(`{"path":["店","双子","ない"]}`, "見つかりません")
+	for _, path := range []string{`["一枚だけ"]`, `["店","一枚だけ"]`, `["双子","一枚だけ"]`, `["店","双子","中","一枚だけ"]`, `["店","双子","一枚だけ","余分"]`} {
+		s.refuses(`{"path":`+path+`}`, "見つかりません")
+	}
 	s.refuses(`{"fileId":"NONE"}`, "見つかりません")
 }
 
 func TestOnlyExactNamesAreFound(t *testing.T) {
 	s := newStudio(t)
-	folder := s.folder("", "home")
+	folder := s.folder("home")
 	s.finds(`{"path":["店","home","menu"]}`, s.file(folder, "menu"))
 	for _, path := range []string{`["店","home","Menu"]`, `["店","Home","menu"]`, `["店","home"," menu"]`, `["店","home ","menu"]`} {
 		s.refuses(`{"path":`+path+`}`, "見つかりません")
@@ -249,7 +253,7 @@ func TestOnlyExactNamesAreFound(t *testing.T) {
 
 func TestUnreadableListIsExplained(t *testing.T) {
 	s := newStudio(t)
-	id := s.file(s.folder("", "会員"), "画面")
+	id := s.file(s.folder("会員"), "画面")
 	s.storage.Close()
 	_, err := s.List()
 	if err == nil {
@@ -261,7 +265,7 @@ func TestUnreadableListIsExplained(t *testing.T) {
 
 func TestOnlyOneTargetIsAccepted(t *testing.T) {
 	s := newStudio(t)
-	folder := s.folder("", "会員")
+	folder := s.folder("会員")
 	a, b := s.file(folder, "A"), s.file(folder, "B")
 	s.file(folder, "\ufffd")
 	s.open(a)
@@ -307,6 +311,9 @@ func TestOnlyOneTargetIsAccepted(t *testing.T) {
 		s.refusesWith(agent.InvalidOperation, c.input, c.reason)
 		allows("document_inspect", c.input, false)
 	}
+	for _, path := range []string{`["A"]`, `["会員","A"]`, `["店","会員","中","A"]`} {
+		allows("document_inspect", `{"path":`+path+`}`, false)
+	}
 	s.refusesWith(agent.InvalidOperation, `{"fileId":"`+string(a)+`","fileId":"`+string(b)+`"}`, "fileId")
 	for _, broken := range []string{`\ud800`, "\xff"} {
 		s.refusesWith(agent.InvalidOperation, `{"path":["店","会員","`+broken+`"]}`, "読めません")
@@ -330,7 +337,7 @@ func (c changing) FileAt(path []string) (document.FileID, error) {
 
 func TestTargetIsDecidedOnce(t *testing.T) {
 	s := newStudio(t)
-	from, to := s.folder("", "会員"), s.folder("", "購入")
+	from, to := s.folder("会員"), s.folder("購入")
 	for connection, call := range s.callers {
 		before, after := s.file(from, connection), s.file(from, "次")
 		s.open(before)

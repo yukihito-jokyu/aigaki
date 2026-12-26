@@ -16,9 +16,8 @@ import (
 )
 
 const (
-	catalogDriver  = "aigaki-catalog"
-	catalogVersion = 2
-	places         = `
+	catalogDriver = "aigaki-catalog"
+	places        = `
 CREATE TABLE projects (
 	id   TEXT PRIMARY KEY,
 	name TEXT NOT NULL
@@ -36,7 +35,8 @@ CREATE TABLE files (
 	name     TEXT NOT NULL,
 	revision INTEGER NOT NULL,
 	saved_at TEXT NOT NULL
-) STRICT;`
+) STRICT;
+PRAGMA user_version = 1;`
 	permissions = `
 CREATE TABLE permissions (
 	source TEXT NOT NULL,
@@ -45,9 +45,13 @@ CREATE TABLE permissions (
 	PRIMARY KEY (source, file)
 ) STRICT;
 PRAGMA user_version = 2;`
+	withoutParents = `
+ALTER TABLE folders DROP COLUMN parent;
+PRAGMA user_version = 3;`
 )
 
 var (
+	upgrades          = []string{places, permissions, withoutParents}
 	ErrCatalogVersion = errors.New("この版の索引には対応していません")
 	errBroken         = errors.New("索引が壊れています")
 )
@@ -86,7 +90,7 @@ func prepareCatalog(path string) (_ *sql.DB, err error) {
 		if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 			return err
 		}
-		if version > catalogVersion {
+		if version < 0 || version > len(upgrades) {
 			return fmt.Errorf("%w: %d", ErrCatalogVersion, version)
 		}
 		var result string
@@ -96,14 +100,10 @@ func prepareCatalog(path string) (_ *sql.DB, err error) {
 		if result != "ok" {
 			return fmt.Errorf("%w: %s", errBroken, result)
 		}
-		if version == 0 {
-			if _, err := tx.Exec(places); err != nil {
+		for _, upgrade := range upgrades[version:] {
+			if _, err := tx.Exec(upgrade); err != nil {
 				return err
 			}
-		}
-		if version < catalogVersion {
-			_, err := tx.Exec(permissions)
-			return err
 		}
 		return nil
 	})
@@ -133,8 +133,8 @@ func (f *Folder) Index() (index workspace.Index, err error) {
 		if err != nil {
 			return err
 		}
-		index.Folders, err = query(tx, "SELECT id, project, coalesce(parent, ''), name FROM folders ORDER BY rowid", func(rows *sql.Rows) (d workspace.Folder, err error) {
-			return d, rows.Scan(&d.ID, &d.Project, &d.Parent, &d.Name)
+		index.Folders, err = query(tx, "SELECT id, project, name FROM folders ORDER BY rowid", func(rows *sql.Rows) (d workspace.Folder, err error) {
+			return d, rows.Scan(&d.ID, &d.Project, &d.Name)
 		})
 		if err != nil {
 			return err
@@ -186,7 +186,7 @@ func (f *Folder) RemoveProject(id workspace.ProjectID) error {
 
 func (f *Folder) AddFolder(d workspace.Folder, holding ...document.FileID) error {
 	return transact(f.catalog, func(tx *sql.Tx) error {
-		if _, err := tx.Exec("INSERT INTO folders (id, project, parent, name) VALUES (?, ?, nullif(?, ''), ?)", d.ID, d.Project, d.Parent, d.Name); err != nil {
+		if _, err := tx.Exec("INSERT INTO folders (id, project, name) VALUES (?, ?, ?)", d.ID, d.Project, d.Name); err != nil {
 			return err
 		}
 		for _, id := range holding {
@@ -196,11 +196,6 @@ func (f *Folder) AddFolder(d workspace.Folder, holding ...document.FileID) error
 		}
 		return nil
 	})
-}
-
-func (f *Folder) MoveFolder(id, parent workspace.FolderID) error {
-	_, err := f.catalog.Exec("UPDATE folders SET parent = nullif(?, '') WHERE id = ?", parent, id)
-	return err
 }
 
 func (f *Folder) RenameFolder(id workspace.FolderID, name string) error {

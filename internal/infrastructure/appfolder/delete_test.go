@@ -213,9 +213,9 @@ func TestOnlyEmptyPlacesAreDeleted(t *testing.T) {
 	a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { broken.Folder = f; return broken })
 	signup, checkout := a.folders(t)
 	shop := a.list(t).Projects[0].ID
-	inner := must[workspace.FolderID](t)(a.CreateFolder(shop, signup, "中"))
+	empty := must[workspace.FolderID](t)(a.CreateFolder(shop, "空のフォルダ"))
 	personal := must[workspace.ProjectID](t)(a.CreateProject("個人サイト"))
-	top := must[workspace.FolderID](t)(a.CreateFolder(personal, "", "トップ"))
+	top := must[workspace.FolderID](t)(a.CreateFolder(personal, "トップ"))
 	must[workspace.ProjectID](t)(a.CreateProject("残る空のプロジェクト"))
 	kept := a.file(t, must[document.FileID](t)(a.CreateFile(top, "残るファイル")))
 	id := must[document.FileID](t)(a.Import(outside(t, outsideID), checkout))
@@ -225,7 +225,6 @@ func TestOnlyEmptyPlacesAreDeleted(t *testing.T) {
 	}
 
 	before := a.list(t)
-	refuses(t, "中にフォルダがあるフォルダの削除", a.DeleteFolder(signup), workspace.ErrNotEmpty)
 	refuses(t, "中にファイルがあるフォルダの削除", a.DeleteFolder(checkout), workspace.ErrNotEmpty)
 	refuses(t, "中にフォルダがあるプロジェクトの削除", a.DeleteProject(shop), workspace.ErrNotEmpty)
 	refuses(t, "ないフォルダの削除", a.DeleteFolder("ない"), workspace.ErrNotFound)
@@ -244,7 +243,7 @@ func TestOnlyEmptyPlacesAreDeleted(t *testing.T) {
 			t.Errorf("%sの一覧 = %+v, want %+v", when, got, want)
 		}
 	}
-	for _, folder := range []workspace.FolderID{checkout, inner} {
+	for _, folder := range []workspace.FolderID{checkout, empty} {
 		check(t, a.DeleteFolder(folder))
 		remains("空のフォルダを削除した後", folder)
 	}

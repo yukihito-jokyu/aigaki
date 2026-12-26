@@ -533,8 +533,8 @@ func syncFolder(path string) error {
 	{"識別子が重なる取り込みは、別の名前にする", managing, "\" コピー\"", "\"\"", "TestImportedDuplicateBecomesAnotherFile"},
 	{"同じフォルダにコピーがあれば、番号を付ける", managing, "f.Folder == folder && f.Name == copied", "f.Folder == \"\" && f.Name == copied", "TestImportedDuplicateBecomesAnotherFile"},
 	{"コピーの番号は、同じフォルダだけで数える", managing, "f.Folder == folder && f.Name == copied", "f.Name == copied", "TestImportedDuplicateBecomesAnotherFile"},
-	{"フォルダを、親のすぐ後に並べる", managing, "				show(project, folder.ID)\n			}\n		}\n", "			}\n		}\n		for _, folder := range i.Folders {\n			if folder.Project == project && folder.Parent == parent {\n				show(project, folder.ID)\n			}\n		}\n", "TestScreenListsFoldersInOrder"},
-	{"中のフォルダは、親より 1 段深い", browsing, "depths[folder.Parent] + 1", "1", "TestScreenListsFoldersInOrder"},
+	{"フォルダを、作った順に並べる", managing, "shown = append(shown, folder)", "shown = append([]Folder{folder}, shown...)", "TestScreenListsFoldersInOrder"},
+	{"フォルダを、プロジェクトの順に並べる", managing, "	index.Folders = index.shownOrder()\n", "", "TestStrayFilesGoToTheFirstFolder"},
 	{"起動したら、置き先のないファイルを、画面の先頭のフォルダに入れる", managing, "w.storage.Place(file.ID, index.Folders[0].ID)", "w.storage.Place(file.ID, index.Folders[len(index.Folders)-1].ID)", "TestStrayFilesGoToTheFirstFolder"},
 	{"最初に作ったフォルダに、置き先のないファイルを入れる", managing, "w.storage.AddFolder(folder, strays...)", "w.storage.AddFolder(folder, strays[:0]...)", "TestStrayFilesGoToTheFirstFolder"},
 	{"置き先のないファイルを入れられなければ、フォルダも作らない", catalog, "			if _, err := tx.Exec(\"UPDATE files SET folder = ? WHERE id = ?\", d.ID, id); err != nil {\n				return err\n			}\n		}\n		return nil\n	})\n", "			_ = id\n		}\n		return nil\n	})\n", "TestFolderIsNotLeftWhenStraysCannotBePlaced"},
@@ -553,10 +553,7 @@ func syncFolder(path string) error {
 	{"索引を書けなければ、別名保存は元のファイルの編集を続ける", managing, "	return w.storage.Record(Present, saved)\n", "	w.storage.Record(Present, saved)\n	return nil\n", "TestFailuresKeepTheEditedFile"},
 	{"保存先を外から渡せる", appFolder, `path != ""`, `path == "/"`, "TestDataFolder"},
 	{"保存先の名前は、アプリ識別子と同じ", appFolder, `"dev.aigaki.app"`, `"aigaki"`, "TestDataFolder"},
-	{"フォルダを、自分の中に移せない", managing, "if ancestor == id {", "if ancestor == id && ancestor != parent {", "TestMovesStayInTheProjectAndMakeNoCycle"},
-	{"フォルダを、自分の子孫の中に移せない", managing, "if ancestor == id {", "if parent == id {", "TestMovesStayInTheProjectAndMakeNoCycle"},
-	{"ファイルを、ほかのプロジェクトに移せない", managing, "from.Project != target.Project", "from.Project == \"\" && target.Project == \"\"", "TestMovesStayInTheProjectAndMakeNoCycle"},
-	{"フォルダを、ほかのプロジェクトのフォルダに入れられない", managing, "folder.Project != project", "folder.Project == \"\"", "TestMovesStayInTheProjectAndMakeNoCycle"},
+	{"ファイルを、ほかのプロジェクトに移せない", managing, "from.Project != target.Project", "from.Project == \"\" && target.Project == \"\"", "TestMovesStayInTheProject"},
 	{"空白だけの名前を拒む", managing, "strings.TrimSpace(name) == \"\"", "strings.Trim(name, \"\") == \"\"", "TestNamesMayRepeatButNotBeBlank"},
 	{"空白だけの名前のファイルは取り込まない", managing, "checkName(contents.Settings.Name)", "error(nil)", "TestNamesMayRepeatButNotBeBlank"},
 	{"変更の途中の一覧を返さない", managing, "	w.mu.Lock()\n	defer w.mu.Unlock()\n	return w.list()\n", "	return w.list()\n", "TestListWaitsForTheChange"},
@@ -577,7 +574,8 @@ func syncFolder(path string) error {
 	{"データベースでない索引を作り直す", catalog, "failure.Code == sqlite3.ErrNotADB", "false", "TestLostIndexIsRebuiltFromBodies"},
 	{"途中が壊れた索引を作り直す", catalog, "result != \"ok\"", "result == \"\"", "TestLostIndexIsRebuiltFromBodies"},
 	{"壊れた索引を消さずに残す", saving, "os.Rename(path, fmt.Sprintf(\"%s.broken-%016x\", path, rand.Uint64()))", "os.Remove(path)", "TestLostIndexIsRebuiltFromBodies"},
-	{"新しい版の索引を書き換えない", catalog, "version > catalogVersion", "version < 0", "TestRefusedStartChangesNothing"},
+	{"版の番号が負の数の索引を書き換えない", catalog, "if version < 0 || version > len(upgrades) {", "if version = max(0, version); version > len(upgrades) {", "TestRefusedStartChangesNothing"},
+	{"新しい版の索引を書き換えない", catalog, "version > len(upgrades)", "version < 0", "TestRefusedStartChangesNothing"},
 	{"索引を開けずに起動をやめるときは、一時ファイルを消さない", appFolder, "	catalog, err := openCatalog(", "	designfile.RemoveUnfinished(documents)\n	catalog, err := openCatalog(", "TestRefusedStartChangesNothing"},
 	{"保存と索引の間で止まっても、次の起動で一覧が本体と合う", managing, "			present = append(present, body.Body)\n", "			present = append(present, file.Body)\n", "TestKilledBetweenSteps"},
 	{"本体を書いた直後に止まっても、置き先を失わない", managing, "	if err := w.storage.Place(contents.ID, folder); err != nil {\n		return err\n	}\n	saved, err := w.storage.Save(session.Snapshot{Document: doc}, images)\n	if err != nil {\n		return err\n	}\n	return w.storage.Record(Present, saved)\n", "	saved, err := w.storage.Save(session.Snapshot{Document: doc}, images)\n	if err != nil {\n		return err\n	}\n	return errors.Join(w.storage.Record(Present, saved), w.storage.Place(contents.ID, folder))\n", "TestKilledBetweenSteps"},
@@ -590,8 +588,8 @@ func syncFolder(path string) error {
 	{"索引の synchronous を EXTRA にする", catalog, "synchronous = EXTRA", "synchronous = FULL", "TestCatalogWritesReachTheDisk"},
 	{"索引の表は、すべて同じ時点の内容を読む", catalog, "	return index, err\n", `	if err == nil {
 		err = transact(f.catalog, func(tx *sql.Tx) (err error) {
-			index.Folders, err = query(tx, "SELECT id, project, coalesce(parent, ''), name FROM folders ORDER BY rowid", func(rows *sql.Rows) (d workspace.Folder, err error) {
-				return d, rows.Scan(&d.ID, &d.Project, &d.Parent, &d.Name)
+			index.Folders, err = query(tx, "SELECT id, project, name FROM folders ORDER BY rowid", func(rows *sql.Rows) (d workspace.Folder, err error) {
+				return d, rows.Scan(&d.ID, &d.Project, &d.Name)
 			})
 			return err
 		})
@@ -779,12 +777,13 @@ func syncFolder(path string) error {
 	{"MCP で道具の一覧を返すだけでは、依頼を送らない", tools, "		server.AddTool(", "		call(agent.Request{Operation: operation.Name})\n		server.AddTool(", "TestToolsCallTheSameOperations"},
 	{"MCP でも、失敗を失敗として返す", tools, `IsError: response.Error != ""`, "IsError: false", "TestToolsCallTheSameOperations"},
 	{"MCP でも、ファイルの指定を渡す", tools, ", Input: request.Params.Arguments", "", "TestThreeWaysPointToTheSameFile"},
-	{"フォルダの中のフォルダの名前も比べる", pointing, "folder = folders[folder.Parent]", "folder = (Folder{})", "TestThreeWaysPointToTheSameFile"},
-	{"名前の中の / を、階層の区切りにしない", pointing, "slices.Equal(append(place, file.Name), path)", `func(join func([]string) string) bool { return join(append(place, file.Name)) == join(path) }(func(parts []string) (joined string) {
+	{"フォルダの名前も比べる", pointing, "slices.Equal(append(place, file.Name), path)", "len(path) == 3 && slices.Equal([]string{place[0], path[1], file.Name}, path)", "TestThreeWaysPointToTheSameFile"},
+	{"名前の中の / を、階層の区切りにしない", pointing, "slices.Equal(append(place, file.Name), path)", `func(join func([]string) []string) bool { return slices.Equal(join(append(place, file.Name)), join(path)) }(func(parts []string) []string {
+			joined := ""
 			for _, part := range parts {
 				joined += "/" + part
 			}
-			return joined
+			return []string{joined}
 		})`, "TestThreeWaysPointToTheSameFile"},
 	{"本体は、索引を書き換えてからゴミ箱に移す", managing, "\tif err := w.storage.Record(Missing, file.Body); err != nil || !found {\n\t\treturn err\n\t}\n\tif err := trash(id); err != nil {\n\t\treturn errors.Join(err, w.storage.Record(Present, file.Body))\n\t}\n\treturn nil\n", "\tif !found {\n\t\treturn w.storage.Record(Missing, file.Body)\n\t}\n\tif err := trash(id); err != nil {\n\t\treturn err\n\t}\n\treturn w.storage.Record(Missing, file.Body)\n", "TestDeletedFileReturnsFromTheTrash"},
 	{"削除したファイルの置き先を覚えておく", managing, "\tif err := w.storage.Record(Missing, file.Body); err != nil || !found {", "\tw.storage.Place(id, \"\")\n\tif err := w.storage.Record(Missing, file.Body); err != nil || !found {", "TestDeletedFileReturnsFromTheTrash"},
@@ -799,7 +798,6 @@ func syncFolder(path string) error {
 	{"編集中のファイルは、閉じてからゴミ箱に移す", managing, "\treopen, err := w.close(id)\n", "\treopen, err := func() {}, w.save(w.session, id, true)\n", "TestNothingWritesADeletedFile"},
 	{"ほかの処理は、削除が終わるまで待つ", managing, "func (w *Workspace) DeleteFile(id document.FileID, trash func(document.FileID) error) error {\n\tw.mu.Lock()\n\tdefer w.mu.Unlock()\n", "func (w *Workspace) DeleteFile(id document.FileID, trash func(document.FileID) error) error {\n", "TestNothingWritesADeletedFile"},
 	{"本体がもうないファイルも、一覧から削除できる", managing, "err != nil || !found {", "err != nil || !found && err != nil {", "TestFileWithoutABodyLeavesTheList"},
-	{"中にフォルダがあるフォルダは、空ではない", managing, "slices.ContainsFunc(index.Folders, func(f Folder) bool { return f.Parent == id }) ||\n\t\t", "", "TestOnlyEmptyPlacesAreDeleted"},
 	{"中にファイルがあるフォルダは、空ではない", managing, "slices.ContainsFunc(index.Files, func(f File) bool { return f.Folder == id })", "false", "TestOnlyEmptyPlacesAreDeleted"},
 	{"フォルダのあるプロジェクトは削除できない", managing, "slices.ContainsFunc(index.Folders, func(f Folder) bool { return f.Project == id })", "false", "TestOnlyEmptyPlacesAreDeleted"},
 	{"書きかけの行だけが残るフォルダを削除できる", catalog, "SET folder = NULL WHERE folder = ?", "SET folder = NULL WHERE folder = ? AND state = 'missing'", "TestOnlyEmptyPlacesAreDeleted"},
@@ -812,8 +810,7 @@ func syncFolder(path string) error {
 	{"一覧から消えるのは、削除したファイルだけである", catalog, "b.Revision, stamp(b.SavedAt))\n", "b.Revision, stamp(b.SavedAt))\n\t\t\tif state == workspace.Missing {\n\t\t\t\ttx.Exec(\"UPDATE files SET state = ?\", state)\n\t\t\t}\n", "TestOnlyEmptyPlacesAreDeleted"},
 	{"フォルダを削除しても、ほかのフォルダのファイルは移らない", catalog, "SET folder = NULL WHERE folder = ?", "SET folder = NULL WHERE folder = ? OR true", "TestOnlyEmptyPlacesAreDeleted"},
 	{"最初のフォルダに入るのは、一覧にあるファイルだけである", catalog, "UPDATE files SET folder = ? WHERE id = ?", "UPDATE files SET folder = ? WHERE id = ? OR true", "TestStrayFilesGoToTheFirstFolder"},
-	{"親が変わるのは、移したフォルダだけである", catalog, "UPDATE folders SET parent = nullif(?, '') WHERE id = ?", "UPDATE folders SET parent = nullif(?, '') WHERE id = ? OR true", "TestMovesStayInTheProjectAndMakeNoCycle"},
-	{"フォルダを削除しても、ほかの空のフォルダは消えない", catalog, "DELETE FROM folders WHERE id = ?", "DELETE FROM folders WHERE id = ? OR id NOT IN (SELECT parent FROM folders WHERE parent NOT NULL UNION SELECT folder FROM files WHERE folder NOT NULL)", "TestOnlyEmptyPlacesAreDeleted"},
+	{"フォルダを削除しても、ほかの空のフォルダは消えない", catalog, "DELETE FROM folders WHERE id = ?", "DELETE FROM folders WHERE id = ? OR id NOT IN (SELECT folder FROM files WHERE folder NOT NULL)", "TestOnlyEmptyPlacesAreDeleted"},
 	{"プロジェクトを削除しても、ほかの空のプロジェクトは消えない", catalog, "DELETE FROM projects WHERE id = ?", "DELETE FROM projects WHERE id = ? OR id NOT IN (SELECT project FROM folders)", "TestOnlyEmptyPlacesAreDeleted"},
 	{"プロジェクトの名前を、空白だけに変えられない", managing, "func (w *Workspace) RenameProject(id ProjectID, name string) error {\n\tif err := checkName(name); err != nil {\n\t\treturn err\n\t}\n", "func (w *Workspace) RenameProject(id ProjectID, name string) error {\n", "TestPlaceNamesLastAfterRestart"},
 	{"フォルダの名前を、空白だけに変えられない", managing, "func (w *Workspace) RenameFolder(id FolderID, name string) error {\n\tif err := checkName(name); err != nil {\n\t\treturn err\n\t}\n", "func (w *Workspace) RenameFolder(id FolderID, name string) error {\n", "TestPlaceNamesLastAfterRestart"},
@@ -826,7 +823,8 @@ func syncFolder(path string) error {
 	{"上にフォルダがなければ、すぐ下のフォルダを選ぶ", fileList, "(all[at - 1] ?? all[at + 1])", "all[at - 1]", "選んでいたフォルダを削除したら、同じプロジェクトのすぐ上を選び、なければすぐ下、ほかになければ画面の先頭に任せる"},
 	{"削除の確認に、名前を出す", fileList, "「${name}」を削除しますか？", "削除しますか？", "削除の前に、名前と、ゴミ箱に移すのか元に戻せないのかを書いて確かめる"},
 	{"削除の確認に、種類ごとの結果を書く", fileList, "DELETIONS[kind]", "DELETIONS.フォルダ", "削除の前に、名前と、ゴミ箱に移すのか元に戻せないのかを書いて確かめる"},
-	{"空でなくて削除できない理由を書く", fileList, "  if (cause === \"notEmpty\") return \"中にファイルかフォルダがあります。空にしてから、もう一度試してください。\";\n", "", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
+	{"空でなくて削除できない理由を書く", fileList, "cause === \"notEmpty\"", "cause === \"\"", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
+	{"削除できない理由に、フォルダにはファイルが、プロジェクトにはフォルダが残っていると書く", fileList, "kind === \"フォルダ\"", "kind !== \"フォルダ\"", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
 	{"保存できずに削除できないときは、保存失敗の画面に任せる", fileList, "  if (cause === \"unsaved\") return undefined;\n", "", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
 
 	{"移したファイルを、元の識別子で見つける", managing, "return w.storage.Place(id, to)", "return errors.Join(w.storage.Place(id, to), w.storage.Record(Missing, file.Body))", "TestMovedFileKeepsItsIdentifier"},
@@ -836,6 +834,10 @@ func syncFolder(path string) error {
 	{"前後に空白がある名前では見つけない", agents, "	return a.Files.FileAt(target.Path)", "	for i, name := range target.Path {\n		target.Path[i] = strings.TrimSpace(name)\n	}\n	return a.Files.FileAt(target.Path)", "TestOnlyExactNamesAreFound"},
 	{"階層の名前から探すとき、一覧を読めない理由を返す", pointing, "index, err := w.List()", "index, err := w.List()\n	err = nil", "TestUnreadableListIsExplained"},
 	{"識別子から探すとき、一覧を読めない理由を返す", pointing, "	return file.ID, err", "	if err != nil {\n		err = ErrNotFound\n	}\n	return file.ID, err", "TestUnreadableListIsExplained"},
+	{"プロジェクトとファイルの間に、フォルダの名前が 2 つある指定を断る", pointing, "slices.Equal(append(place, file.Name), path)", "len(path) > 2 && slices.Equal(append(place, file.Name), append(slices.Clone(path[:2]), path[len(path)-1]))", "TestUnresolvedTargetsChangeNothing"},
+	{"プロジェクトの名前がない指定を断る", pointing, "slices.Equal(append(place, file.Name), path)", "len(path) > 0 && slices.Equal(append(place, file.Name)[max(0, 3-len(path)):], path)", "TestUnresolvedTargetsChangeNothing"},
+	{"フォルダの名前がない指定を断る", pointing, "slices.Equal(append(place, file.Name), path)", "(slices.Equal(append(place, file.Name), path) || slices.Equal([]string{place[0], file.Name}, path))", "TestUnresolvedTargetsChangeNothing"},
+	{"ファイルの名前の後ろに余分な名前がある指定を断る", pointing, "slices.Equal(append(place, file.Name), path)", "slices.Equal(append(place, file.Name), path[:min(3, len(path))])", "TestUnresolvedTargetsChangeNothing"},
 	{"置き先のないファイルを、名前だけで選ばない", pointing, "placed && slices.Equal", "(placed || place == nil) && slices.Equal", "TestUnresolvedTargetsChangeNothing"},
 	{"ない識別子を断る", pointing, "	file, err := w.file(id)\n	return file.ID, err", "	return id, nil", "TestUnresolvedTargetsChangeNothing"},
 	{"開いているファイルがなければ断る", files, "	return s.shown, err\n", "	_ = err\n	return s.shown, nil\n", "TestUnresolvedTargetsChangeNothing"},
@@ -857,7 +859,8 @@ func syncFolder(path string) error {
 	{"MCP に示す入力の形でも、知らない項目を認めない", agents, "\"additionalProperties\":false,\"minProperties\"", "\"minProperties\"", "TestOnlyOneTargetIsAccepted"},
 	{"MCP に示す入力の形でも、2 つ以上の指定を認めない", agents, ",\"maxProperties\":1", "", "TestOnlyOneTargetIsAccepted"},
 	{"MCP に示す入力の形でも、入力の要らない操作に入力を認めない", agents, "`{\"type\":\"object\",\"additionalProperties\":false}`", "`{\"type\":\"object\"}`", "TestOnlyOneTargetIsAccepted"},
-	{"MCP に示す入力の形でも、空の階層の名前を認めない", agents, "\"minItems\":1,", "", "TestOnlyOneTargetIsAccepted"},
+	{"MCP に示す入力の形でも、3 つより少ない名前を認めない", agents, "\"minItems\":3,", "", "TestOnlyOneTargetIsAccepted"},
+	{"MCP に示す入力の形でも、3 つより多い名前を認めない", agents, "\"maxItems\":3,", "", "TestOnlyOneTargetIsAccepted"},
 	{"ファイルを指定しない依頼を断る", agents, "len(target.Path) == 0 && !target.Current", "len(target.Path) == 0 && !target.Current && len(given) > 0", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"値が空の指定を断る", agents, "len(target.Path) == 0 && !target.Current", "len(target.Path) == 0 && !target.Current && len(given) == 0", "TestOnlyOneTargetIsAccepted"},
 	{"JSON でない入力を、送る前に断る", agents, "&struct{}{}); err != nil", "&struct{}{}); err != nil && input.IsValid()", "TestFailuresBeforeSendingAreNotExecuted"},
@@ -964,13 +967,17 @@ func syncFolder(path string) error {
 	{"削除したファイルの許可を、戻したときのために残す", catalog, "\t\tfor _, b := range bodies {\n\t\t\t_, err := tx.Exec(", "\t\tfor _, b := range bodies {\n\t\t\tif state == workspace.Missing {\n\t\t\t\ttx.Exec(\"DELETE FROM permissions WHERE file = ?\", b.ID)\n\t\t\t}\n\t\t\t_, err := tx.Exec(", "TestDeletedFileReturnsFromTheTrash"},
 	{"索引にないファイルを許可できない", catalog, "\tfile   TEXT NOT NULL REFERENCES files,\n\tlevel", "\tfile   TEXT NOT NULL,\n\tlevel", "TestOnlyKnownFilesAndLevelsArePermitted"},
 	{"ない段階で許可できない", catalog, " CHECK (level IN ('denied', 'readOnly', 'editable'))", "", "TestOnlyKnownFilesAndLevelsArePermitted"},
-	{"前の版の索引に、許可の表を足す", catalog, "\t\tif version < catalogVersion {", "\t\tif version == 0 {", "TestPreviousIndexGainsPermissions"},
+	{"前の版の索引に、許可の表を足す", catalog, "\t\tfor _, upgrade := range upgrades[version:] {", "\t\tif version == 1 {\n\t\t\tversion = 2\n\t\t}\n\t\tfor _, upgrade := range upgrades[version:] {", "TestNestedFoldersMoveToTheirProject"},
+	{"前の版で作った、フォルダの中のフォルダを、中のファイルと一緒に残す", catalog, "ALTER TABLE folders DROP COLUMN parent;", "UPDATE files SET folder = NULL WHERE folder IN (SELECT id FROM folders WHERE parent NOT NULL);\nDELETE FROM folders WHERE parent NOT NULL;\nALTER TABLE folders DROP COLUMN parent;", "TestNestedFoldersMoveToTheirProject"},
+	{"前の版で中にフォルダがあった、空のフォルダを削除できる", catalog, "ALTER TABLE folders DROP COLUMN parent;\n", "", "TestNestedFoldersMoveToTheirProject"},
+	{"索引の形と版の番号を、一緒に変える", catalog, "ALTER TABLE folders DROP COLUMN parent;\n", "ALTER TABLE folders DROP COLUMN parent;\nCOMMIT; BEGIN;\n", "TestInterruptedUpgradeLeavesOneVersion"},
+	{"索引の形を変え終えられなければ、途中までの変更を残さない", catalog, "tx.Exec(upgrade)", "tx.Exec(upgrade + \"COMMIT; BEGIN;\")", "TestRefusedStartChangesNothing"},
 	{"画面には、一覧にあるファイルの許可だけを出す", permitted, "\tif file < 0 || product < 0 {\n\t\treturn to\n\t}\n", "\tif product < 0 {\n\t\treturn to\n\t}\n\tfile = max(file, 0)\n", "TestScreenShowsAndChangesPermissions"},
-	{"確認の場所に、プロジェクトと上のフォルダの名前も渡す", permitted, "places[p.File], string", "places[p.File][max(0, len(places[p.File])-1):], string", "TestQuestionShowsWhereTheFileIs"},
-	{"確認の場所を、プロジェクトから順に並べる", pointing, "\t\tslices.Reverse(names)\n", "", "TestQuestionShowsWhereTheFileIs"},
-	{"置き先のないファイルの確認には、場所を渡さない", pointing, "if !placed {", "if !placed && file.Name == \"\" {", "TestQuestionShowsWhereTheFileIs"},
-	{"フォルダの名前を変えたら、出ている確認の場所も変える", pointing, "func (i Index) Places() map[document.FileID][]string {\n", "var firstNames = map[FolderID]string{}\n\nfunc (i Index) Places() map[document.FileID][]string {\n\tfor n, named := range i.Folders {\n\t\tif name, known := firstNames[named.ID]; known {\n\t\t\ti.Folders[n].Name = name\n\t\t}\n\t\tfirstNames[named.ID] = i.Folders[n].Name\n\t}\n", "TestQuestionShowsWhereTheFileIs"},
-	{"プロジェクトの名前を変えたら、出ている確認の場所も変える", pointing, "func (i Index) Places() map[document.FileID][]string {\n", "var firstNames = map[ProjectID]string{}\n\nfunc (i Index) Places() map[document.FileID][]string {\n\tfor n, named := range i.Projects {\n\t\tif name, known := firstNames[named.ID]; known {\n\t\t\ti.Projects[n].Name = name\n\t\t}\n\t\tfirstNames[named.ID] = i.Projects[n].Name\n\t}\n", "TestQuestionShowsWhereTheFileIs"},
+	{"確認の場所に、プロジェクトの名前も渡す", pointing, "[]string{projects[folder.Project], folder.Name}", "[]string{folder.Name}", "TestQuestionShowsWhereTheFileIs"},
+	{"確認の場所を、プロジェクトから順に並べる", pointing, "[]string{projects[folder.Project], folder.Name}", "[]string{folder.Name, projects[folder.Project]}", "TestQuestionShowsWhereTheFileIs"},
+	{"置き先のないファイルの確認には、場所を渡さない", pointing, "map[FolderID][]string{}\n", "map[FolderID][]string{\"\": {}}\n", "TestQuestionShowsWhereTheFileIs"},
+	{"フォルダの名前を変えたら、出ている確認の場所も変える", pointing, "func (i Index) Places() map[FolderID][]string {\n", "var firstNames = map[FolderID]string{}\n\nfunc (i Index) Places() map[FolderID][]string {\n\tfor n, named := range i.Folders {\n\t\tif name, known := firstNames[named.ID]; known {\n\t\t\ti.Folders[n].Name = name\n\t\t}\n\t\tfirstNames[named.ID] = i.Folders[n].Name\n\t}\n", "TestQuestionShowsWhereTheFileIs"},
+	{"プロジェクトの名前を変えたら、出ている確認の場所も変える", pointing, "func (i Index) Places() map[FolderID][]string {\n", "var firstNames = map[ProjectID]string{}\n\nfunc (i Index) Places() map[FolderID][]string {\n\tfor n, named := range i.Projects {\n\t\tif name, known := firstNames[named.ID]; known {\n\t\t\ti.Projects[n].Name = name\n\t\t}\n\t\tfirstNames[named.ID] = i.Projects[n].Name\n\t}\n", "TestQuestionShowsWhereTheFileIs"},
 	{"ファイルを移したら、出ている確認の場所も変える", permitted, "func (a *Access) Permissions() (Permissions, error) {\n", `var first = map[document.FileID][]string{}
 
 func (a *Access) Permissions() (result Permissions, err error) {

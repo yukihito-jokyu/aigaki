@@ -103,10 +103,6 @@ func (f *faulty) AddFolder(d workspace.Folder, holding ...document.FileID) error
 	return f.try("AddFolder", func() error { return f.Folder.AddFolder(d, holding...) })
 }
 
-func (f *faulty) MoveFolder(id, parent workspace.FolderID) error {
-	return f.try("MoveFolder", func() error { return f.Folder.MoveFolder(id, parent) })
-}
-
 func (f *faulty) RenameFolder(id workspace.FolderID, name string) error {
 	return f.try("RenameFolder", func() error { return f.Folder.RenameFolder(id, name) })
 }
@@ -213,8 +209,7 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		"State":         func(app) error { _, err := permissions.State(); return err },
 		"List":          func(a app) error { _, err := a.List(); return err },
 		"CreateProject": func(a app) error { _, err := a.CreateProject("個人サイト"); return err },
-		"CreateFolder":  func(a app) error { _, err := a.CreateFolder(shop, signup, "中"); return err },
-		"MoveFolder":    func(a app) error { return a.MoveFolder(signup, checkout) },
+		"CreateFolder":  func(a app) error { _, err := a.CreateFolder(shop, "特集"); return err },
 		"RenameProject": func(a app) error { return a.RenameProject(shop, "後") },
 		"DeleteProject": func(a app) error { return a.DeleteProject(empty) },
 		"RenameFolder":  func(a app) error { return a.RenameFolder(signup, "後") },
@@ -350,7 +345,7 @@ func TestFailedFirstFolderLeavesNothingBehind(t *testing.T) {
 		index := a.list(t)
 
 		faults.calls, faults.failing = nil, failing
-		_, err := a.CreateFolder(shop, "", "会員登録")
+		_, err := a.CreateFolder(shop, "会員登録")
 		faults.failing = 0
 		if len(faults.calls) < failing {
 			check(t, err)
