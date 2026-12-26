@@ -108,11 +108,14 @@ test("置いた共通部品は、部品 1 つとして選び、枠は描かれ�
 test("枠の大きさは、位置に小数があっても、文書の値と同じになる", () => {
   const document = file(
     {
-      screen: element(10.5, 0.1, 300, 300, { frame: { mode: "" }, children: ["shape"] }),
-      shape: element(109.5, 119.9, 45.3, 0.1, rectangle()),
+      screen: element(10.5, 0.1, 300, 300, { frame: { mode: "" }, children: ["group"] }),
+      group: element(100, 100, 0, 0, { group: {}, children: ["shape"] }),
+      shape: element(9.5, 19.9, 45.3, 0.1, rectangle()),
     },
     ["screen"],
   );
+  const { width, height } = pieces(document).find(({ node }) => node.id === "group")!.node;
+  assert.deepEqual([width, height], [45.3, 0.1], "グループの枠の、丸める前の値");
   assert.deepEqual(outlines(document, "shape", "none", "screen").map(({ id, width, height }) => [id, width, height]), [
     ["shape", 45.3, 0.1],
     ["screen", 300, 300],
@@ -185,7 +188,7 @@ test("中に、ロック中の要素か共通部品があるグループと、�
   }
 });
 
-test("グループの枠は、計算の誤差を出さず、右の欄と同じ値にする", () => {
+test("選択の枠と右の欄の値は、小数第 3 位に丸める", () => {
   const document = file(
     {
       group: element(10, 20, 0, 0, { group: {}, children: ["left", "inner"] }),
@@ -195,9 +198,9 @@ test("グループの枠は、計算の誤差を出さず、右の欄と同じ�
     },
     ["group"],
   );
-  const [outline] = outlines(document, "group");
-  const [chosen] = chosenOf(document, document.pages![0], pieces(document), ["group"]);
-  assert.deepEqual([outline!.x, outline!.width, chosen!.x, chosen!.y, chosen!.width, chosen!.height], [7, 103, 7, 20, 103, 40]);
+  const values = (id: string) => [outlines(document, id), chosenOf(document, document.pages![0], pieces(document), [id])].map(([{ x, y, width, height }]) => [x, y, width, height]);
+  assert.deepEqual(values("group"), [[7, 20, 103, 40], [7, 20, 103, 40]]);
+  assert.deepEqual(values("right"), [[76.667, 20, 33.333, 40], [33.333, 0, 33.333, 40]]);
 });
 
 test("非表示の要素と、自分か祖先がロック中の要素は、キャンバスと一覧のどちらで選んでも、選んでいないものとする", () => {

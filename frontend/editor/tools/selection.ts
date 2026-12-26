@@ -182,7 +182,7 @@ export function outlinesOf(document: Contents, pieces: Piece[], selected: string
   for (const { node } of pieces) boxes.set(node.id, around([boxes.get(node.id) ?? node, node])!);
   return selected.flatMap((id) => {
     const box = boxes.get(id);
-    return box ? [{ ...(document.elements![id]!.group ? neat(box) : box), id, handles: handles && resizable(document, id, box) }] : [];
+    return box ? [{ ...neat(box), id, handles: handles && resizable(document, id, box) }] : [];
   });
 }
 
@@ -198,7 +198,7 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
     if (!node) return [];
     const element = document.elements![id]!;
     const screen = !!element.frame && !!page?.children?.includes(id);
-    return [{ ...element, ...(element.group && neat(boxOf(element, node))), id, fill: "fill" in node ? node.fill : undefined, screen, resizable: resizable(document, id, node) }];
+    return [{ ...element, ...neat(boxOf(element, node)), id, fill: "fill" in node ? node.fill : undefined, screen, resizable: resizable(document, id, node) }];
   });
 }
 
