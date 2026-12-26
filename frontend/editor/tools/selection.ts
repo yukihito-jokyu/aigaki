@@ -140,7 +140,7 @@ function covers(node: Node, at: Point, zoom: number): boolean {
 }
 
 function reaches(range: Rect, node: Node): boolean {
-  if (node.width === 0 || node.height === 0) return true;
+  if (Math.min(node.width, node.height) < THINNEST) return true;
   if (node.type === "line" || node.type === "polygon") {
     const { x, y, width, height } = range;
     const corners = [{ x, y }, { x: x + width, y }, { x, y: y + height }, { x: x + width, y: y + height }];
