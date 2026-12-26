@@ -61,6 +61,7 @@ const (
 	texts      = "frontend/editor/tools/texts.ts"
 	caret      = "frontend/editor/canvas/caret.ts"
 	typing     = "frontend/editor/canvas/typing.ts"
+	writing    = "frontend/editor/canvas/useTyping.ts"
 	faces      = "frontend/editor/panels/faces.ts"
 	choosing   = "frontend/editor/panels/choosing.ts"
 	fileList   = "frontend/files/library.ts"
@@ -386,6 +387,8 @@ var breakages = []breakage{
 	{"閉じるときに、入力欄から焦点を外す", typing, "      field.blur();\n", "", "閉じると、変換中の文字も含めて返し、その後に届く入力は次の編集に混ざらない"},
 	{"スクロールした分も、変換の候補の位置をずらす", typing, " + field.scrollLeft}px", "}px", "入力欄の中が長い文字でスクロールしていても、変換の候補の位置を、描いた文字に合わせる"},
 	{"ウィンドウが裏に回っただけでは、編集を終えない", typing, "if (document.activeElement !== field) onLeave();", "onLeave();", "ウィンドウが裏に回っても編集を続け、ほかの欄に移ったら終える"},
+	{"ページが替わったら、書いている文字を確定して閉じる", writing, "[confirm, pageId]", "[confirm]", "ページが替わったら、変換の途中の文字も確定し、書き始めたページに入れて閉じる"},
+	{"ページが替わっていなければ、書いている文字を閉じない", writing, "useEffect(() => confirm, [confirm, pageId]);", "useEffect(() => confirm);", "ページが替わったら、変換の途中の文字も確定し、書き始めたページに入れて閉じる"},
 	{"同梱の書体を、一覧の先頭に出す", faces, "[BUNDLED.family, ...[", "[...[", "書体は、同梱の書体を先頭に、ファミリーを 1 回ずつ並べる"},
 	{"ファミリーにない太さを出さない", faces, "filter((face) => face.family === family)", "filter(() => true)", "太さは、そのファミリーにある書体だけを選べる"},
 	{"いまの値の行から始める", choosing, "return chosen < 0 ? usableOf(options)[0] : chosen;", "return usableOf(options)[0];", "開くと、いまの値の行から始め、混在と一覧にない値では、選べる最初の行から始める"},

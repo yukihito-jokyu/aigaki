@@ -13,7 +13,7 @@ type Open = { writing: Writing; typed?: Typed; upstream: boolean };
 
 export type Marks = { caret: Rect; selection: Rect[]; underline: Rect[] };
 
-export function useTyping(host: { current: HTMLElement | null }, engine: Engine | undefined, document: Contents, view: View | undefined, edits: Editing, arriving: Writing[], onWrite: (writing: Writing) => void) {
+export function useTyping(host: { current: HTMLElement | null }, engine: Engine | undefined, document: Contents, pageId: string | undefined, view: View | undefined, edits: Editing, arriving: Writing[], onWrite: (writing: Writing) => void) {
   const [open, setOpen] = useState<Open>();
   const [{ hold, confirm }] = useState(() => edits.draft());
   const field = useRef<Field>(undefined);
@@ -85,7 +85,7 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
     opened.select(from.text.length, from.text.length);
   };
 
-  useEffect(() => confirm, [confirm]);
+  useEffect(() => confirm, [confirm, pageId]);
 
   const placeAt = (at: Point) => {
     const { lines, node } = now.current;
