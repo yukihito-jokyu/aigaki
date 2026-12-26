@@ -9,9 +9,15 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  part:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
     runs-on: macos-15
     timeout-minutes: 20
+    env:
+      AIGAKI_BREAKAGES: ${{ strategy.job-index }}/${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -24,3 +30,11 @@ jobs:
       - run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
       - run: wails3 task test
       - run: wails3 task build
+        if: strategy.job-index == 0
+
+  test:
+    needs: part
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "${{ needs.part.result }}" = success
