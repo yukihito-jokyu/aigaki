@@ -89,6 +89,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
   const drop = moving ? dropAt(layers, rows, opened, press.ids, press.at) : undefined;
 
   useLayoutEffect(() => {
+    if (moving) return;
     const row = rows.findIndex(({ id }) => id === selected.at(-1));
     list.current!.children[row]?.scrollIntoView({ block: "nearest" });
   }, [selected, ancestors]);
