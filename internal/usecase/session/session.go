@@ -101,18 +101,23 @@ func (s *Session) open(doc document.Document, revision int) (Snapshot, error) {
 	return opened, nil
 }
 
-func (s *Session) Close(id document.FileID) (Snapshot, error) {
+func (s *Session) Close(id document.FileID) (reopen func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	closing, err := s.find(id)
 	if err != nil {
-		return Snapshot{}, err
+		return nil, err
 	}
 	if closing.Saved != closing.Revision {
-		return Snapshot{}, ErrUnsaved
+		return nil, ErrUnsaved
 	}
+	at := slices.Index(s.files, closing)
 	s.close(id, closing)
-	return closing.Snapshot, nil
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.files = slices.Insert(s.files, min(at, len(s.files)), closing)
+	}, nil
 }
 
 func (s *Session) Discard(ids []document.FileID) {

@@ -7,6 +7,8 @@ import (
 	"syscall"
 
 	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/session"
+	"aigaki/internal/usecase/workspace"
 )
 
 const CommandChosen = "command:chosen"
@@ -56,6 +58,10 @@ func (d *Documents) Saves() Saves {
 
 func reason(failure error) string {
 	switch {
+	case errors.Is(failure, session.ErrUnsaved):
+		return "unsaved"
+	case errors.Is(failure, workspace.ErrNotEmpty):
+		return "notEmpty"
 	case errors.Is(failure, syscall.ENOSPC):
 		return "space"
 	case errors.Is(failure, fs.ErrPermission):

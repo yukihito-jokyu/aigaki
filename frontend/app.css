@@ -130,28 +130,47 @@ button {
   font-weight: 700;
 }
 
-.fold {
+.row.fold {
   margin-left: -12px;
+  padding-right: 0;
 }
 
+.project,
 .folder {
   position: relative;
 }
 
-.folder .row {
-  padding-right: 32px;
+.folder > .row {
+  padding-right: 56px;
 }
 
-.folder .icon {
+.row-tools {
   position: absolute;
   top: 0;
   right: 0;
+  display: flex;
+}
+
+.row-tools .icon,
+.icon.more {
   opacity: 0;
 }
 
 .folder:hover .icon,
-.folder .icon:focus-visible {
+.project:hover .more,
+.row-tools .icon:focus-visible,
+.more:focus-visible,
+.more[aria-expanded="true"] {
   opacity: 1;
+}
+
+.icon.more {
+  width: 24px;
+}
+
+.sidebar .menu {
+  top: 36px;
+  font-weight: 400;
 }
 
 .row {

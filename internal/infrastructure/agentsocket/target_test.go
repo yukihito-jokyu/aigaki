@@ -96,7 +96,7 @@ func (s *studio) open(id document.FileID) {
 
 func (s *studio) close(id document.FileID) {
 	s.t.Helper()
-	must[session.Snapshot](s.t)(s.session.Close(id))
+	must[func()](s.t)(s.session.Close(id))
 }
 
 func (s *studio) finds(input string, want document.FileID) {

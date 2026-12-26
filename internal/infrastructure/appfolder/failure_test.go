@@ -48,6 +48,7 @@ var decided = []struct {
 	{"Save", "Record", []string{changed}, bodyWins},
 	{"RenameFile", "Record", []string{changed}, bodyWins},
 	{"CloseFile", "", []string{listed, changed}, "閉じる間に編集が確定すると、保存をやり直す。やり直しが失敗しても、直前の本体を残す（autosave.md）"},
+	{"DeleteFile", "", []string{listed, changed}, "保存していない編集は、ゴミ箱に移す前に本体に書く。移せなくても、書けた編集は残す（workspace.md）"},
 }
 
 type faulty struct {
@@ -75,12 +76,28 @@ func (f *faulty) AddProject(p workspace.Project) error {
 	return f.try("AddProject", func() error { return f.Folder.AddProject(p) })
 }
 
+func (f *faulty) RenameProject(id workspace.ProjectID, name string) error {
+	return f.try("RenameProject", func() error { return f.Folder.RenameProject(id, name) })
+}
+
+func (f *faulty) RemoveProject(id workspace.ProjectID) error {
+	return f.try("RemoveProject", func() error { return f.Folder.RemoveProject(id) })
+}
+
 func (f *faulty) AddFolder(d workspace.Folder, holding ...document.FileID) error {
 	return f.try("AddFolder", func() error { return f.Folder.AddFolder(d, holding...) })
 }
 
 func (f *faulty) MoveFolder(id, parent workspace.FolderID) error {
 	return f.try("MoveFolder", func() error { return f.Folder.MoveFolder(id, parent) })
+}
+
+func (f *faulty) RenameFolder(id workspace.FolderID, name string) error {
+	return f.try("RenameFolder", func() error { return f.Folder.RenameFolder(id, name) })
+}
+
+func (f *faulty) RemoveFolder(id workspace.FolderID) error {
+	return f.try("RemoveFolder", func() error { return f.Folder.RemoveFolder(id) })
 }
 
 func (f *faulty) Place(id document.FileID, folder workspace.FolderID) error {
@@ -148,6 +165,7 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	prepared := start(t, t.TempDir())
 	signup, checkout := prepared.folders(t)
 	shop := prepared.list(t).Projects[0].ID
+	empty := must[workspace.ProjectID](t)(prepared.CreateProject("空のプロジェクト"))
 	must[document.FileID](t)(prepared.Import(outside(t, outsideID), signup))
 	prepared.open(t, outsideID)
 	check(t, prepared.storage.SaveCopy(workspace.CopyName{File: outsideID, ID: "COPY"}, prepared.edit(t, outsideID, "コピーにだけある編集"), time.Now()))
@@ -159,6 +177,11 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		"CreateProject": func(a app) error { _, err := a.CreateProject("個人サイト"); return err },
 		"CreateFolder":  func(a app) error { _, err := a.CreateFolder(shop, signup, "中"); return err },
 		"MoveFolder":    func(a app) error { return a.MoveFolder(signup, checkout) },
+		"RenameProject": func(a app) error { return a.RenameProject(shop, "後") },
+		"DeleteProject": func(a app) error { return a.DeleteProject(empty) },
+		"RenameFolder":  func(a app) error { return a.RenameFolder(signup, "後") },
+		"DeleteFolder":  func(a app) error { return a.DeleteFolder(checkout) },
+		"DeleteFile":    func(a app) error { return a.DeleteFile(outsideID, a.trash) },
 		"CreateFile":    func(a app) error { _, err := a.CreateFile(checkout, "新規"); return err },
 		"MoveFile":      func(a app) error { return a.MoveFile(outsideID, checkout) },
 		"OpenFile":      func(a app) error { _, err := a.OpenFile(outsideID); return err },

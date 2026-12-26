@@ -182,6 +182,9 @@ func (i Index) original(copied Copy) File {
 	if err != nil {
 		file.Name = copied.Document.Name()
 	}
+	if folders := i.shownOrder(); file.Folder == "" && len(folders) > 0 {
+		file.Folder = folders[0].ID
+	}
 	return file
 }
 

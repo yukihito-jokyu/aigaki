@@ -8,6 +8,7 @@ import (
 
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/designfile"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -95,6 +96,10 @@ func (a *App) ChooseFile() (string, error) {
 
 func (a *App) Reveal(id document.FileID) error {
 	return a.app.Env.OpenFileManager(a.path(id), true)
+}
+
+func (a *App) Trash(id document.FileID) error {
+	return designfile.Trash(a.path(id))
 }
 
 func (a *App) Run(documents *screen.Documents, workspace *workspace.Workspace, path func(document.FileID) string) error {
