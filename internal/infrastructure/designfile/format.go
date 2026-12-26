@@ -13,7 +13,8 @@ import (
 )
 
 const (
-	formatVersion  = 1
+	oldestVersion  = 1
+	formatVersion  = 2
 	manifestName   = "manifest.json"
 	documentName   = "document.json"
 	componentsName = "components.json"
@@ -169,7 +170,7 @@ type item struct {
 	image document.AssetID
 }
 
-func encode(version session.Snapshot, savedAt time.Time) ([]item, error) {
+func encode(format int, version session.Snapshot, savedAt time.Time) ([]item, error) {
 	c := version.Document.Contents()
 	files := []struct {
 		name  string
@@ -203,7 +204,7 @@ func encode(version session.Snapshot, savedAt time.Time) ([]item, error) {
 	for _, id := range slices.Sorted(maps.Keys(c.Assets)) {
 		items = append(items, item{name: imageName(id, c.Assets[id].Type), image: id})
 	}
-	manifest := manifestJSON{FormatVersion: formatVersion, FileID: c.ID, Revision: version.Revision, SavedAt: savedAt}
+	manifest := manifestJSON{FormatVersion: format, FileID: c.ID, Revision: version.Revision, SavedAt: savedAt}
 	for _, item := range items[1:] {
 		manifest.Required = append(manifest.Required, item.name)
 	}

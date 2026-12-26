@@ -98,7 +98,7 @@ type Instance struct {
 
 func Holds(content Content) bool {
 	switch content.(type) {
-	case Frame:
+	case Frame, Rectangle:
 		return true
 	default:
 		return false
