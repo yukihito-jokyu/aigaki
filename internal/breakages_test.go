@@ -71,6 +71,7 @@ const (
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
+	parts      = "internal/breakage_parts_test.go"
 	singleRead = "internal/single_read_test.go"
 	strictRead = "internal/strict_input_test.go"
 	pointing   = "internal/usecase/workspace/target.go"
@@ -797,6 +798,12 @@ func syncFolder(path string) error {
 	{"フラグの位置がずれる呼び方でも、パニックにならない", changes, " || flag.Kind() != constant.Int", "", "TestFileChangesAreFound"},
 	{"既存のファイルに書ける開き方を見つける", changes, "opens && i < len(n.Args) && keepsContent(info.Types[n.Args[i]].Value)", "opens && i < len(n.Args)", "TestFileChangesAreFound"},
 	{"新しいファイルを作るだけの処理は止めない", changes, "	case has(os.O_CREATE | os.O_EXCL):\n		return true\n", "", "TestFileChangesAreFound"},
+	{"何も渡さなければ、壊し方の行をすべて動かす", parts, "return rows, nil", "return rows[1:], nil", "TestPartsRunEveryBreakageOnce"},
+	{"いくつに分けても、動かない行を作らない", parts, "i%count == at", "i%(count+1) == at", "TestPartsRunEveryBreakageOnce"},
+	{"いくつに分けても、同じ行を 2 回動かさない", parts, "i%count == at", "i%count <= at", "TestPartsRunEveryBreakageOnce"},
+	{"1 行も動かさない番号を断る", parts, "len(part) == 0", "false", "TestPartsThatRunNothingAreRefused"},
+	{"決めた形と違う分け方を断る", parts, `fmt.Sprintf("%d/%d", at, count) != which`, "false", "TestPartsThatRunNothingAreRefused"},
+	{"分け方を断ったら、直し方を伝える", parts, "直し方: 「番号/分ける数」を渡す。", "", "TestPartsThatRunNothingAreRefused"},
 	{"一覧にない C のライブラリを止める", bundled, "!slices.ContainsFunc(listed, func(b bundle) bool { return b.sum == a.sum })", "false", "TestUnlistedLibrariesAreReported"},
 	{"版が不明の C のライブラリを止める", bundled, "l.version == unknown || ", "", "TestUnlistedLibrariesAreReported"},
 	{"版を書いていない C のライブラリを止める", bundled, `l.version == "" || `, "", "TestUnlistedLibrariesAreReported"},
@@ -1197,6 +1204,10 @@ func TestFailureIsFoundAmongLogs(t *testing.T) {
 }
 
 func TestBrokenBehaviorIsDetected(t *testing.T) {
+	rows, err := choosePart(breakages, os.Getenv(breakagePart))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"../go.mod", "../frontend/package-lock.json"} {
 		if _, err := os.ReadFile(path); err != nil {
 			t.Fatal(err)
@@ -1205,7 +1216,7 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 	tests := findTests(t)
 	// go test の -timeout は、試験の中の go list -export が外部のパッケージをコンパイルする時間も数える。キャッシュが空でも超えないように、先に済ませる。
 	findChanges(t, "..")
-	for _, b := range breakages {
+	for _, b := range rows {
 		t.Run(b.behavior, func(t *testing.T) {
 			t.Parallel()
 			path, found := tests[toTAP.Replace(b.test)]
