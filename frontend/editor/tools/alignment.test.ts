@@ -312,8 +312,12 @@ test("等間隔にすると、両端の要素を動かさず、間の要素だ�
     ["割り切れない", [[0, 10], [15, 10], [40, 10], [100, 10]], [1, 2], 70 / 3],
     ["右端の要素が、左端の順では最後でない", [[0, 10], [60, 10], [50, 100]], [1], 15],
     ["ぴったり並ぶ", [[0, 10], [12, 10], [20, 10]], [1], 0],
-    ["小数の位置でぴったり並ぶ", [[0, 0.1], [0.05, 0.2], [0.3, 0.1]], [1], 0],
+    ["小数の位置でぴったり並ぶ", [[0, 0.2], [0.1, 0.4], [0.6, 0.1]], [1], 0],
     ["もう等しい", [[0, 10], [20, 10], [40, 10]], [], 10],
+    ["右の要素が、長い要素の右端の少し内側にある", [[0, 10], [40, 60], [85, 10]], [1], 7.5],
+    ["左の要素が、長い要素の左端の少し内側にある", [[48, 16], [40, 400], [600, 80]], [1], 68],
+    ["間の要素が、長い要素の左寄りに収まる", [[0, 10], [50, 10], [40, 60], [300, 10]], [1, 2], 220 / 3],
+    ["長い要素の右端だけが、0.000001 ずれている", [[0, 10], [40, 60.000001], [90, 10]], [1], 10],
   ];
   for (const axis of ["x", "y"] as const) {
     for (const [name, places, moved, gap] of cases) {
@@ -324,13 +328,26 @@ test("等間隔にすると、両端の要素を動かさず、間の要素だ�
   }
 });
 
-test("等間隔にした後に、もう一度押しても動かない。並びの端が同じ位置なら、短い要素を先にする", () => {
+test("等間隔にしても、左右と上下の順番が入れ替わらず、もう一度押しても動かない", () => {
+  const places = [0, 1, 2, 3].flatMap((at) => [0, 1, 3].map((length): [number, number] => [at, length]));
+  const rows = (count: number): [number, number][][] =>
+    count === 0 ? [[]] : rows(count - 1).flatMap((row) => places.slice(row.length && places.indexOf(row.at(-1)!)).map((place) => [...row, place]));
+  const ids = ["e0", "e1", "e2", "e3"];
   for (const axis of ["x", "y"] as const) {
-    const document = spaced([[0, 80], [60, 0], [80, 16], [96, 20]], axis);
-    const ids = ["e0", "e1", "e2", "e3"];
-    const after = withRects(document, arranged(document, pieces(document), ids, { axis, to: "even" }));
-    assert.deepEqual(ids.map((id) => boxOf(after, id)[axis]), [0, 80, 80, 96], axis);
-    assert.deepEqual(arranged(after, pieces(after), ids, { axis, to: "even" }), {}, axis);
+    const even = (document: Contents) => withRects(document, arranged(document, pieces(document), ids, { axis, to: "even" }));
+    const middles = (document: Contents) => {
+      const boxes = boxesOf(pieces(document));
+      return ids.map((id) => boxes.get(id)!).map((box) => box[axis] + box[axis === "x" ? "width" : "height"] / 2);
+    };
+    for (const row of rows(ids.length)) {
+      const document = spaced(row, axis);
+      const after = even(document);
+      const [was, now] = [middles(document), middles(after)];
+      const swapped = was.some((a, i) => was.some((b, j) => a < b && now[i]! > now[j]! + 1e-5));
+      const moved = `${axis} の向きに、[始まり, 長さ] が ${JSON.stringify(row)} の要素を等間隔にすると、まん中が ${JSON.stringify(was)} から ${JSON.stringify(now)} へ動く`;
+      assert.ok(!swapped, `${moved}。順番が入れ替わっている。直し方: frontend/editor/tools/alignment.ts の spread で、要素のまん中の順に並べる。間隔が負になるなら、どれも動かさない`);
+      assert.deepEqual(even(after), after, `${moved}。もう一度押すと、また動く`);
+    }
   }
 });
 
@@ -484,7 +501,7 @@ test("2 個では等間隔にせず、1 個では揃えない。祖先も選ん�
   assert.deepEqual([count(["front"], "start"), count(["front"], "even"), count(["screen", "small"], "start"), count(["front", "small"], "start")], [0, 0, 0, 1]);
   for (const state of [{ hidden: true }, { locked: true }]) {
     Object.assign(document.elements!.small!, { hidden: false, locked: false }, state);
-    assert.deepEqual([count(ALL, "even"), count(["front", "small"], "start")], [0, 0], JSON.stringify(state));
+    assert.deepEqual([count(ALL, "even"), count(["front", "small"], "start"), count(["small"], "even")], [0, 0, 0], JSON.stringify(state));
   }
 });
 
