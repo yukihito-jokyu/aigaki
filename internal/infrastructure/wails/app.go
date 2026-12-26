@@ -16,6 +16,7 @@ import (
 func init() {
 	application.RegisterEvent[screen.Change](screen.DocumentChanged)
 	application.RegisterEvent[string](screen.CommandChosen)
+	application.RegisterEvent[int](screen.AccessChanged)
 }
 
 type App struct {
@@ -92,6 +93,10 @@ func (a *App) NotifyChange(change session.Change) {
 	a.app.Event.Emit(screen.DocumentChanged, screen.Change(change))
 }
 
+func (a *App) NotifyAccess(sequence int) {
+	a.app.Event.Emit(screen.AccessChanged, sequence)
+}
+
 func (a *App) ChooseFile() (string, error) {
 	return a.app.Dialog.OpenFile().AddFilter("デザインファイル", "*.aigaki").AttachToWindow(a.window).PromptForSingleSelection()
 }
@@ -104,8 +109,9 @@ func (a *App) Trash(id document.FileID) error {
 	return designfile.Trash(a.path(id))
 }
 
-func (a *App) Run(documents *screen.Documents, workspace *workspace.Workspace, path func(document.FileID) string) error {
+func (a *App) Run(documents *screen.Documents, access *screen.Access, workspace *workspace.Workspace, path func(document.FileID) string) error {
 	a.workspace, a.path = workspace, path
 	a.app.RegisterService(application.NewServiceWithOptions(documents, application.ServiceOptions{MarshalError: screen.MarshalError}))
+	a.app.RegisterService(application.NewService(access))
 	return a.app.Run()
 }

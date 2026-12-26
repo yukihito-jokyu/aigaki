@@ -19,6 +19,7 @@ import (
 	"aigaki/internal/infrastructure/agentsocket"
 	"aigaki/internal/infrastructure/appfolder"
 	"aigaki/internal/infrastructure/mcpserver"
+	"aigaki/internal/usecase/access"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -26,10 +27,14 @@ import (
 type studio struct {
 	*workspace.Workspace
 	t       *testing.T
+	path    string
 	storage *appfolder.Folder
 	session *session.Session
 	shop    workspace.ProjectID
+	access  *access.Access
+	mu      sync.Mutex
 	app     *agent.App
+	source  access.Source
 	tools   *mcp.ClientSession
 	callers map[string]func(input string) string
 }
@@ -37,16 +42,17 @@ type studio struct {
 func newStudio(t *testing.T) *studio {
 	t.Helper()
 	path := shortFolder(t)
-	s := &studio{t: t, session: session.New(func(session.Change) {})}
+	s := &studio{t: t, path: path, session: session.New(func(session.Change) {})}
 	s.storage = must[*appfolder.Folder](t)(appfolder.Open(path))
 	t.Cleanup(func() { s.storage.Close() })
 	s.Workspace = must[*workspace.Workspace](t)(workspace.Open(s.storage, s.session))
 	s.shop = must[workspace.ProjectID](t)(s.CreateProject("店"))
 
-	s.app = &agent.App{Files: s.Workspace}
-	client := agentsocket.Client{Folder: path, Timeout: 5 * time.Second, Launch: func() error {
+	s.access = access.New(s.storage, 5*time.Second, func(int) {})
+	s.use(s.Workspace, codex)
+	client := agentsocket.Client{Folder: path, Timeout: 5 * time.Second, Reply: 10 * time.Second, Launch: func() error {
 		go func() {
-			t.Log(agentsocket.Serve(path, s.app.Do))
+			t.Log(agentsocket.Serve(path, s.identify, s.do))
 		}()
 		return nil
 	}}
@@ -67,6 +73,25 @@ func newStudio(t *testing.T) *studio {
 	return s
 }
 
+func (s *studio) identify(agentsocket.Token) (access.Source, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.source, nil
+}
+
+func (s *studio) do(source access.Source, request agent.Request) agent.Response {
+	s.mu.Lock()
+	app := s.app
+	s.mu.Unlock()
+	return app.Do(source, request)
+}
+
+func (s *studio) use(files agent.Files, source access.Source) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.app, s.source = &agent.App{Files: files, Permissions: s.access}, source
+}
+
 func must[T any](t *testing.T) func(T, error) T {
 	return func(value T, err error) T {
 		t.Helper()
@@ -84,7 +109,16 @@ func (s *studio) folder(parent workspace.FolderID, name string) workspace.Folder
 
 func (s *studio) file(folder workspace.FolderID, name string) document.FileID {
 	s.t.Helper()
-	return must[document.FileID](s.t)(s.CreateFile(folder, name))
+	id := must[document.FileID](s.t)(s.CreateFile(folder, name))
+	s.allow(id, access.Editable)
+	return id
+}
+
+func (s *studio) allow(id document.FileID, level access.Level) {
+	s.t.Helper()
+	if err := s.access.Set(access.Permission{Question: access.Question{Source: s.source, File: id}, Level: level}); err != nil {
+		s.t.Fatal(err)
+	}
 }
 
 func (s *studio) open(id document.FileID) {
@@ -117,7 +151,9 @@ func (s *studio) refusesWith(code agent.Code, input string, reasons ...string) {
 	s.t.Helper()
 	index, _ := s.List()
 	open := s.session.List()
-	reasons = append(reasons, `{"fileId": "識別子"}`, `{"path": ["プロジェクト", "フォルダ", "ファイル"]}`, `{"current": true}`)
+	if code != agent.AccessDenied {
+		reasons = append(reasons, `{"fileId": "識別子"}`, `{"path": ["プロジェクト", "フォルダ", "ファイル"]}`, `{"current": true}`)
+	}
 	for connection, call := range s.callers {
 		text := call(input)
 		var response agent.Response
@@ -316,7 +352,7 @@ func TestTargetIsDecidedOnce(t *testing.T) {
 			}},
 		} {
 			changed := errors.New("対象を決めていない")
-			s.app.Files = changing{s.Workspace, sync.OnceFunc(func() { changed = c.change() })}
+			s.use(changing{s.Workspace, sync.OnceFunc(func() { changed = c.change() })}, codex)
 			got := call(c.input)
 			if changed != nil {
 				t.Fatal(changed)
@@ -324,7 +360,7 @@ func TestTargetIsDecidedOnce(t *testing.T) {
 			if got != byID(before) {
 				t.Errorf("%s で %s を指定し、対象を決めた直後に変えた応答 = %s, want %s", connection, c.input, got, before)
 			}
-			s.app.Files = s.Workspace
+			s.use(s.Workspace, codex)
 		}
 		s.finds(byID(before), before)
 		s.finds(current, after)

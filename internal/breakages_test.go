@@ -74,6 +74,10 @@ const (
 	helper     = "internal/infrastructure/agentsocket/client.go"
 	receiving  = "internal/infrastructure/agentsocket/server.go"
 	tools      = "internal/infrastructure/mcpserver/server.go"
+	permitting = "internal/usecase/access/access.go"
+	identity   = "internal/infrastructure/agentsocket/source.go"
+	permitted  = "internal/adapter/screen/access.go"
+	accessText = "frontend/sync/access.ts"
 )
 
 var breakages = []breakage{
@@ -177,6 +181,7 @@ var breakages = []breakage{
 	{"別名で保存する処理は、開く処理を待つ", switching, "    while (running) await running;\n", "", "別名で保存する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
 	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "isTyping(focused) ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
 	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"ラジオボタンを選んでいるときの取り消しは、ファイルに行う", commands, ":not([type=radio])", "", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
 	{"入力欄の取り消しは、別の欄の入力を戻さない", commands, "    event.preventDefault();\n", "", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
 	{"入力欄の取り消しは、いまの欄の入力を戻す", commands, "    if (event.target === focused) return;\n", "", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
 	{"別の欄で止めた取り消しを、履歴に戻す", commands, "  if (refused) page.execCommand(command === \"undo\" ? \"redo\" : \"undo\");\n", "", "別の欄で取り消しかやり直しを止めても、もとの欄に戻れば、入力した順に取り消してやり直せる"},
@@ -415,6 +420,7 @@ func syncFolder(path string) error {
 	{"変更が断られた後も、次の変更を送る", edits, "before = sent.catch(() => {});", "before = sent;", "まだ表示していない変更があれば失敗を返し、表示した後の変更は受け付ける"},
 	{"欄を離れるのを待たずに、確定前の値を確定する", edits, "    for (const confirmOne of [...waiting]) confirmOne();\n", "", "確定は、すべての欄の値と、送っている途中の値が届くまで待つ"},
 	{"確定した値が Go に届くまで待つ", edits, "    await Promise.all(sending);\n", "", "確定は、すべての欄の値と、送っている途中の値が届くまで待つ"},
+	{"値を送る処理が待ってから edit を呼ぶことを、型の検査で止める", edits, "Promise<void> & { [queuedWithoutWaiting]: true }", "Promise<void> & { [queuedWithoutWaiting]?: true }", "値を送る処理が、edit を呼ぶ前に待つと、型の検査で止まる"},
 	{"取り消しの前に、確定前の値を確定する", edits, "const confirmed = confirm();", "const confirmed = Promise.resolve();", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
 	{"取り消しで進んだ番号を、次の取り消しに付ける", edits, "      const confirmed = confirm();\n", "      const confirmed = confirm();\n      const known = revision;\n      send = ((step) => () => step(known))(send);\n", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
 	{"確定前の値が断られたら、その前の変更を取り消さない", edits, "        await confirmed;\n", "        await confirmed.catch(() => {});\n", "確定前の値が断られたら、その前の変更を取り消さない"},
@@ -750,7 +756,7 @@ func syncFolder(path string) error {
 	{"閉じた後は、もう一度読み込んでも取得しない", follow, "if (loading || closed) return;", "if (loading) return;", "閉じた後にもう一度読み込もうとしても、取得しない"},
 	{"閉じると購読を解除する", follow, "    unsubscribe();\n", "", "閉じると購読が解除され、届いた応答、失敗、通知で画面が動かない"},
 	{"同時の依頼でも、アプリを 1 回だけ起動する", helper, "syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil", "lock != nil", "TestConcurrentRequestsLaunchTheAppOnce"},
-	{"届いた依頼を 1 回だけ実行する", receiving, "		json.NewEncoder(connection)", "		do(request)\n		json.NewEncoder(connection)", "TestConcurrentRequestsLaunchTheAppOnce"},
+	{"届いた依頼を 1 回だけ実行する", receiving, "	out.Encode(do(source, request.Request))", "	do(source, request.Request)\n	out.Encode(do(source, request.Request))", "TestConcurrentRequestsLaunchTheAppOnce"},
 	{"起動の順番のロックは、アプリが保存先に掛けるロックを妨げない", helper, `os.OpenFile(filepath.Join(c.Folder, "launch.lock"), os.O_RDONLY|os.O_CREATE, 0o600)`, "os.Open(c.Folder)", "TestLaunchedAppCanLockTheFolder"},
 	{"残ったソケットを消してから、依頼を受け始める", receiving, "designfile.RemoveSocket(path)", `designfile.RemoveSocket(path + "-")`, "TestSocketLeftByAStoppedAppIsReplaced"},
 	{"ほかの補助プログラムが起動している間は、起動しない", helper, "syscall.LOCK_EX|syscall.LOCK_NB) == nil", "syscall.LOCK_EX|syscall.LOCK_NB) == nil || c.Timeout > 0", "TestFailuresBeforeSendingAreNotExecuted"},
@@ -767,14 +773,14 @@ func syncFolder(path string) error {
 	{"アプリがない以外の理由でつながらなければ、起動しない", helper, "return errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)", "return err != nil && !errors.Is(err, syscall.EINVAL)", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"一覧にない操作では、アプリを起動しない", helper, "agent.Find(request); err != nil", "agent.Find(request); err != nil && c.Launch == nil", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"送った後に切れた依頼を、未実行と言わない", helper, "Error: agent.ResultUnknown, ", "Error: agent.ResultUnknown, Executed: new(false), ", "TestRequestIsNotResentAfterTheConnectionIsLost"},
-	{"送った後に切れた依頼を、送り直さない", helper, "		return agent.Response{Error: agent.ResultUnknown", "		if again, err := c.dial(); err == nil {\n			json.NewEncoder(again).Encode(request)\n			json.NewDecoder(again).Decode(&response)\n		}\n		return agent.Response{Error: agent.ResultUnknown", "TestRequestIsNotResentAfterTheConnectionIsLost"},
+	{"送った後に切れた依頼を、送り直さない", helper, "\t\treturn agent.Response{Error: agent.ResultUnknown", "\t\tif again, err := c.dial(); err == nil {\n\t\t\tagain.SetDeadline(time.Now().Add(time.Second))\n\t\t\tjson.NewEncoder(again).Encode(valued{app.Value, request})\n\t\t\tanswers := json.NewDecoder(again)\n\t\t\tanswers.Decode(&app)\n\t\t\tanswers.Decode(&response)\n\t\t}\n\t\treturn agent.Response{Error: agent.ResultUnknown", "TestRequestIsNotResentAfterTheConnectionIsLost"},
 	{"アプリは、知らない操作を断る", agents, "		return NotExecuted(InvalidOperation, err.Error())\n", "		return a.status(\"\")\n", "TestUnknownOperationIsRefusedByTheApp"},
 	{"MCP の道具の名前は、点を下線に変える", tools, `strings.ReplaceAll(operation.Name, ".", "_")`, "strings.Clone(operation.Name)", "TestToolsCallTheSameOperations"},
 	{"MCP で道具の一覧を返すだけでは、依頼を送らない", tools, "		server.AddTool(", "		call(agent.Request{Operation: operation.Name})\n		server.AddTool(", "TestToolsCallTheSameOperations"},
 	{"MCP でも、失敗を失敗として返す", tools, `IsError: response.Error != ""`, "IsError: false", "TestToolsCallTheSameOperations"},
 	{"MCP でも、ファイルの指定を渡す", tools, ", Input: request.Params.Arguments", "", "TestThreeWaysPointToTheSameFile"},
 	{"フォルダの中のフォルダの名前も比べる", pointing, "folder = folders[folder.Parent]", "folder = (Folder{})", "TestThreeWaysPointToTheSameFile"},
-	{"名前の中の / を、階層の区切りにしない", pointing, "slices.Equal(names, path)", `func(join func([]string) string) bool { return join(names) == join(path) }(func(parts []string) (joined string) {
+	{"名前の中の / を、階層の区切りにしない", pointing, "slices.Equal(append(place, file.Name), path)", `func(join func([]string) string) bool { return join(append(place, file.Name)) == join(path) }(func(parts []string) (joined string) {
 			for _, part := range parts {
 				joined += "/" + part
 			}
@@ -830,11 +836,11 @@ func syncFolder(path string) error {
 	{"前後に空白がある名前では見つけない", agents, "	return a.Files.FileAt(target.Path)", "	for i, name := range target.Path {\n		target.Path[i] = strings.TrimSpace(name)\n	}\n	return a.Files.FileAt(target.Path)", "TestOnlyExactNamesAreFound"},
 	{"階層の名前から探すとき、一覧を読めない理由を返す", pointing, "index, err := w.List()", "index, err := w.List()\n	err = nil", "TestUnreadableListIsExplained"},
 	{"識別子から探すとき、一覧を読めない理由を返す", pointing, "	return file.ID, err", "	if err != nil {\n		err = ErrNotFound\n	}\n	return file.ID, err", "TestUnreadableListIsExplained"},
-	{"置き先のないファイルを、名前だけで選ばない", pointing, "if !placed {", "if !placed && file.Name == \"\" {", "TestUnresolvedTargetsChangeNothing"},
+	{"置き先のないファイルを、名前だけで選ばない", pointing, "placed && slices.Equal", "(placed || place == nil) && slices.Equal", "TestUnresolvedTargetsChangeNothing"},
 	{"ない識別子を断る", pointing, "	file, err := w.file(id)\n	return file.ID, err", "	return id, nil", "TestUnresolvedTargetsChangeNothing"},
 	{"開いているファイルがなければ断る", files, "	return s.shown, err\n", "	_ = err\n	return s.shown, nil\n", "TestUnresolvedTargetsChangeNothing"},
 	{"対象が決まらなければ、次にすることを示す", agents, "howToPoint+askToOpen", "howToPoint", "TestUnresolvedTargetsChangeNothing"},
-	{"対象を 1 回だけ決め、処理の前に決め直さない", agents, "	return operation.run(a, id)", "	if operation.onFile {\n		id, _ = a.resolve(target)\n	}\n	return operation.run(a, id)", "TestTargetIsDecidedOnce"},
+	{"対象を 1 回だけ決め、処理の前に決め直さない", agents, "\treturn operation.run(a, id)", "\tif operation.needs != \"\" {\n\t\tid, _ = a.resolve(target)\n\t}\n\treturn operation.run(a, id)", "TestTargetIsDecidedOnce"},
 	{"選んだファイルに移ったら、現在のファイルにする", browsing, "	d.session.Show(kept)\n", "", "TestCurrentFileIsTheOneOnScreen"},
 	{"前のファイルを保存できず一覧に留まったら、現在のファイルを変えない", browsing, "	for _, file := range d.session.List() {\n", "	d.session.Show(kept)\n	for _, file := range d.session.List() {\n", "TestCurrentFileIsTheOneOnScreen"},
 	{"別名で保存したら、写しを現在のファイルにする", files, "	s.shown = to.ID\n", "", "TestCurrentFileIsTheOneOnScreen"},
@@ -916,6 +922,80 @@ func syncFolder(path string) error {
 	{"復元したファイルを開いてから、編集画面に移る", switching, "change(await recover(copyId))", "show(await recover(copyId))", "復元したら、新しいファイルの編集画面に移る"},
 	{"復元する処理は、開く処理を待つ", switching, "afterOthers(async () => change(await recover(copyId)))", "alone(async () => change(await recover(copyId)))", "復元する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
 	{"復元できないことを、呼び出し側に伝える", switching, "change(await recover(copyId))", "recover(copyId).then(change, ignore)", "復元できなければ、失敗を返し、何も開かない"},
+
+	{"許可の確認は、組ごとに 1 つだけ出す", permitting, "\tif i := slices.IndexFunc(a.waiting, func(w waiting) bool { return w.Question == q }); i >= 0 {\n\t\treturn a.waiting[i].answered, nil\n\t}\n", "", "TestRequestsWaitForOneAnswer"},
+	{"ほかの組へ答えても、確認を消さない", permitting, "\t\treturn w.Question == p.Question\n", "\t\treturn true\n", "TestRequestsWaitForOneAnswer"},
+	{"許可の確認を、届いた順に並べる", permitting, "a.waiting = append(a.waiting, waiting{q, answered})", "a.waiting = append([]waiting{{q, answered}}, a.waiting...)", "TestQuestionsStayInTheOrderTheyArrived"},
+	{"閲覧のみのファイルは、変更できない", permitting, "l == ReadOnly && need == ReadOnly", "l == ReadOnly", "TestLevelDecidesWhatIsAllowed"},
+	{"許可しないファイルは、取得もできない", permitting, "\treturn ErrDenied\n", "\treturn nil\n", "TestLevelDecidesWhatIsAllowed"},
+	{"解除した後の依頼は、もう一度尋ねる", permitting, "a.storage.RemovePermission(q)", "a.storage.SetPermission(Permission{q, Denied})", "TestRevokedFileIsAskedAgain"},
+	{"解除した後に「許可しない」を選んだら、くり返し尋ねない", permitting, "return p.Question == q }); i >= 0 {", "return p.Question == q }); i >= 0 && permissions[i].Level != Denied {", "TestRevokedFileIsAskedAgain"},
+	{"解除を書けなければ、画面に知らせる", permitting, "RemovePermission(q); err != nil {\n\t\treturn err\n", "RemovePermission(q); err != nil {\n\t\treturn nil\n", "TestUnwrittenAnswerKeepsTheQuestion"},
+	{"解除したら、一覧を読み直すように知らせる", permitting, "RemovePermission(q); err != nil {\n\t\treturn err\n\t}\n\ta.changed()\n", "RemovePermission(q); err != nil {\n\t\treturn err\n\t}\n", "TestEveryChangeIsNumbered"},
+	{"許可を待つ時間が過ぎても、確認を残す", permitting, "\t\tcase <-limit:\n\t\t\treturn ErrUnanswered\n", "\t\tcase <-limit:\n\t\t\ta.waiting = nil\n\t\t\treturn ErrUnanswered\n", "TestQuestionOutlivesTheWait"},
+	{"アプリを終えると、許可の待ちも終わる", permitting, "\tclose(a.stopped)\n", "", "TestStoppingEndsTheWait"},
+	{"許可を読めなければ、尋ねずに断る", permitting, "\t\treturn nil, fmt.Errorf(\"許可を読めませんでした: %w\", err)\n", "\t\t_, permissions = fmt.Errorf, nil\n", "TestUnreadablePermissionsRefuse"},
+	{"答えを書けなければ、確認を残す", permitting, "\tif err := a.storage.SetPermission(p); err != nil {\n\t\treturn err\n\t}\n", "\terr := a.storage.SetPermission(p)\n\tdefer func() { _ = err }()\n", "TestUnwrittenAnswerKeepsTheQuestion"},
+	{"許可の変化に、順の番号を付けて知らせる", permitting, "\ta.sequence++\n", "", "TestEveryChangeIsNumbered"},
+	{"待つ間に削除したファイルの依頼に、確認を出していると返さない", agents, "\t\t\tif _, err := a.Files.FindFile(id); err != nil {\n\t\t\t\treturn NotExecuted(TargetUnresolved, err.Error())\n\t\t\t}\n", "", "TestDeletedFileHasNoQuestion"},
+	{"許可されていない依頼は、実行しない", agents, "\t\t\treturn NotExecuted(AccessDenied, err.Error()+\"。\"+howToAllow)\n", "\t\t\t_ = howToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
+	{"まだ許可していない依頼は、実行しない", agents, "\t\t\treturn Response{State: AwaitingPermission, Done: new(false), Reason: err.Error() + \"。\" + askToAllow}\n", "\t\t\t_ = askToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
+	{"操作ごとに、要る権限で確かめる", agents, "a.Permissions.Check(source, id, operation.needs)", "a.Permissions.Check(source, id, access.ReadOnly)", "TestOnlyAllowedRequestsAreExecuted"},
+	{"許可を待つ間に別のファイルを開いても、対象は変わらない", agents, "\treturn operation.run(a, id)\n", "\tif target.Current {\n\t\tid, _ = a.Files.CurrentFile()\n\t}\n\treturn operation.run(a, id)\n", "TestFirstRequestWaitsForThePerson"},
+	{"許可は、接続元ごとに分ける", permitting, "answered, err := a.check(Question{source, file}, need)", "answered, err := a.check(Question{Products[0].Source(), file}, need)", "TestPermissionBelongsToTheProductAndTheFile"},
+	{"識別子が重なる取り込みは、元のファイルの許可を引き継がない", managing, "f.State != Pending })", "f.State == Present })", "TestImportedCopyHasNoPermission"},
+	{"索引を作り直した後の取り込みに、前の許可を付けない", permitting, "\t\treturn nil, permissions[i].Level.allow(need)\n\t}\n", "\t\treturn nil, permissions[i].Level.allow(need)\n\t}\n\tif len(permissions) == 0 {\n\t\treturn nil, nil\n\t}\n", "TestMovedFileHasNoPermissionAfterTheIndexIsLost"},
+	{"AI の依頼から、許可を変えられない", agents, "\t\tif err := a.Permissions.Check(source, id, operation.needs)", "\t\tif raise, ok := a.Permissions.(interface{ Set(access.Permission) error }); ok {\n\t\t\traise.Set(access.Permission{Question: access.Question{Source: source, File: id}, Level: access.Editable})\n\t\t}\n\t\tif err := a.Permissions.Check(source, id, operation.needs)", "TestRequestsCannotChangePermissions"},
+	{"接続元を確かめられない依頼を、処理に渡さない", receiving, "\t\tout.Encode(greeting{Response: rejected(err)})\n\t\treturn\n", "\t\t_ = rejected\n", "TestUnidentifiedSourceNeverReachesTheApp"},
+	{"接続元の確認を、3 秒で打ち切る", receiving, "\tcase <-time.After(identifyLimit):\n\t\treturn \"\", errIdentifyLimit\n", "\tcase <-time.After(20 * identifyLimit):\n\t\treturn \"\", errIdentifyLimit\n", "TestUnidentifiedSourceNeverReachesTheApp"},
+	{"同梱の補助プログラムと、場所を比べる", identity, " || strcmp(path, helper) != 0", "", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"動かした後にファイルを入れ替えた補助プログラムを断る", identity, " && SecCodeCheckValidity(running, kSecCSDefaultFlags, NULL) == errSecSuccess\n\t\t\t&& SecStaticCodeCreateWithPath((CFURLRef)file, kSecCSDefaultFlags, &bundled) == errSecSuccess) {\n\t\t\tNSDictionary* now = signingInformation(running);\n\t\t\tsame = [now[(id)kSecCodeInfoUnique] isEqual:signingInformation(bundled)[(id)kSecCodeInfoUnique]]", "\n\t\t\t&& SecStaticCodeCreateWithPath((CFURLRef)file, kSecCSDefaultFlags, &bundled) == errSecSuccess) {\n\t\t\tNSDictionary* now = signingInformation(running);\n\t\t\tsame = signingInformation(bundled)", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"ライブラリを差し込める補助プログラムを断る", identity, "\t\t\t\t&& ([now[(id)kSecCodeInfoFlags] unsignedIntValue] & kSecCodeSignatureRuntime)", "", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"製品の開発元の署名を確かめる", identity, "SecCodeCheckValidity(running, kSecCSDefaultFlags, required) == errSecSuccess;", "SecCodeCheckValidity(running, kSecCSDefaultFlags, NULL) == errSecSuccess;", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"署名を確かめられない製品を、外側の製品として通さない", identity, "\t\t\t\t\treturn \"\", ErrUnverified\n", "\t\t\t\t\tcontinue\n", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"登録した製品が動かした補助プログラムを受け入れる", identity, "\t\t\t\treturn product.Source(), nil\n", "\t\t\t\treturn \"\", ErrNoProduct\n", "TestHelperStartedByAProductIsAccepted"},
+	{"確かめた後に別のプログラムになった相手を断る", receiving, "now != token", "now == (Token{})", "TestSourceIsTheOneThatWasIdentified"},
+	{"確かめる前に送られた依頼を断る", receiving, " || request.Value != value", "", "TestSourceIsTheOneThatWasIdentified"},
+	{"使い捨ての値を受け取れなければ、実行していないと返す", helper, "return agent.NotExecuted(agent.ConnectBlocked, fmt.Sprintf(\"依頼を送る前に", "return agent.NotExecuted(agent.ResultUnknown, fmt.Sprintf(\"依頼を送る前に", "TestLostGreetingIsNotExecuted"},
+	{"固まったアプリの応答を、待ち続けない", helper, "\tconnection.SetDeadline(time.Now().Add(c.Reply))\n", "\tconnection.SetDeadline(time.Now().Add(20 * time.Second))\n", "TestRequestIsNotResentAfterTheConnectionIsLost"},
+	{"許可は、同じ組の前の許可を置き換える", catalog, "DO UPDATE SET level = excluded.level", "DO NOTHING", "TestPermissionsSurviveARestart"},
+	{"ほかの接続元の許可は、解除しない", catalog, "WHERE source = ? AND file = ?", "WHERE source = ? AND file = ? OR source = 'Q6L2SF6YDW/com.anthropic.claude-code'", "TestRemovedPermissionLeavesTheOthers"},
+	{"ほかのファイルの許可は、解除しない", catalog, "WHERE source = ? AND file = ?", "WHERE source = ? AND file = ? OR source = '2DC432GLL2/codex'", "TestRemovedPermissionLeavesTheOthers"},
+	{"削除したファイルの許可を、戻したときのために残す", catalog, "\t\tfor _, b := range bodies {\n\t\t\t_, err := tx.Exec(", "\t\tfor _, b := range bodies {\n\t\t\tif state == workspace.Missing {\n\t\t\t\ttx.Exec(\"DELETE FROM permissions WHERE file = ?\", b.ID)\n\t\t\t}\n\t\t\t_, err := tx.Exec(", "TestDeletedFileReturnsFromTheTrash"},
+	{"索引にないファイルを許可できない", catalog, "\tfile   TEXT NOT NULL REFERENCES files,\n\tlevel", "\tfile   TEXT NOT NULL,\n\tlevel", "TestOnlyKnownFilesAndLevelsArePermitted"},
+	{"ない段階で許可できない", catalog, " CHECK (level IN ('denied', 'readOnly', 'editable'))", "", "TestOnlyKnownFilesAndLevelsArePermitted"},
+	{"前の版の索引に、許可の表を足す", catalog, "\t\tif version < catalogVersion {", "\t\tif version == 0 {", "TestPreviousIndexGainsPermissions"},
+	{"画面には、一覧にあるファイルの許可だけを出す", permitted, "\tif file < 0 || product < 0 {\n\t\treturn to\n\t}\n", "\tif product < 0 {\n\t\treturn to\n\t}\n\tfile = max(file, 0)\n", "TestScreenShowsAndChangesPermissions"},
+	{"確認の場所に、プロジェクトと上のフォルダの名前も渡す", permitted, "places[p.File], string", "places[p.File][max(0, len(places[p.File])-1):], string", "TestQuestionShowsWhereTheFileIs"},
+	{"確認の場所を、プロジェクトから順に並べる", pointing, "\t\tslices.Reverse(names)\n", "", "TestQuestionShowsWhereTheFileIs"},
+	{"置き先のないファイルの確認には、場所を渡さない", pointing, "if !placed {", "if !placed && file.Name == \"\" {", "TestQuestionShowsWhereTheFileIs"},
+	{"フォルダの名前を変えたら、出ている確認の場所も変える", pointing, "func (i Index) Places() map[document.FileID][]string {\n", "var firstNames = map[FolderID]string{}\n\nfunc (i Index) Places() map[document.FileID][]string {\n\tfor n, named := range i.Folders {\n\t\tif name, known := firstNames[named.ID]; known {\n\t\t\ti.Folders[n].Name = name\n\t\t}\n\t\tfirstNames[named.ID] = i.Folders[n].Name\n\t}\n", "TestQuestionShowsWhereTheFileIs"},
+	{"プロジェクトの名前を変えたら、出ている確認の場所も変える", pointing, "func (i Index) Places() map[document.FileID][]string {\n", "var firstNames = map[ProjectID]string{}\n\nfunc (i Index) Places() map[document.FileID][]string {\n\tfor n, named := range i.Projects {\n\t\tif name, known := firstNames[named.ID]; known {\n\t\t\ti.Projects[n].Name = name\n\t\t}\n\t\tfirstNames[named.ID] = i.Projects[n].Name\n\t}\n", "TestQuestionShowsWhereTheFileIs"},
+	{"ファイルを移したら、出ている確認の場所も変える", permitted, "func (a *Access) Permissions() (Permissions, error) {\n", `var first = map[document.FileID][]string{}
+
+func (a *Access) Permissions() (result Permissions, err error) {
+	defer func() {
+		for i, q := range result.Questions {
+			if _, seen := first[q.File.ID]; !seen {
+				first[q.File.ID] = q.Place
+			}
+			result.Questions[i].Place = first[q.File.ID]
+		}
+	}()
+`, "TestQuestionShowsWhereTheFileIs"},
+	{"名前の中の / で、確認の場所を分けない", accessText, "place ?? [", "place?.flatMap((name) => name.split(\"/\")) ?? [", "確認には、プロジェクトとフォルダの名前を順に出し、置き先がなければ、わからないと出す"},
+	{"置き先のないファイルの確認に、場所がわからないと出す", accessText, "?? [\"置き場所のわからないファイルです。\"]", "?? []", "確認には、プロジェクトとフォルダの名前を順に出し、置き先がなければ、わからないと出す"},
+	{"同じ名前のファイルを、場所を付けて読み上げる", accessText, "（${placeNames(permission).join(\"、\")}）", "", "一覧の操作の名前には、ファイルの名前と場所を入れる"},
+	{"続けて押した 2 回目で、次の行を解除しない", accessText, "detail < 2", "detail < 3", "「解除」は、続けて押した 2 回目から受け付けない"},
+	{"キーボードで押した「解除」を受け付ける", accessText, "detail < 2", "detail === 1", "「解除」は、続けて押した 2 回目から受け付けない"},
+	{"許可がなくなったら、「許可しました」を消す", accessText, " && permission.level in granted", "", "「許可しました」は、いまの許可から出す"},
+	{"「許可しました」に、答えた組の許可を出す", accessText, "permission.source === answered?.source && ", "", "「許可しました」は、いまの許可から出す"},
+	{"編集画面の件数は、開いているファイルだけを数える", accessText, "permission.file.id === fileId && ", "", "編集画面には、開いているファイルを使える AI の件数と、できることを出す"},
+	{"出たばかりの確認は、答えを受け付けない", accessText, "setTimeout(ready, 500)", "setTimeout(ready, 0)", "確認が出てから 0.5 秒は、答えを受け付けない"},
+	{"一覧で名前を変えたら、許可の一覧を読み直す", saveLabels, "[changes, ...files", "[...files", "索引を読み直す合図は、一覧での変更か、ファイルの保存が終わると変わる"},
+	{"名前を索引に書き終えたら、許可の一覧を読み直す", saveLabels, "${document.id} ${saved}", "${document.id}", "索引を読み直す合図は、一覧での変更か、ファイルの保存が終わると変わる"},
+	{"索引に書く前の編集では、許可の一覧を読み直さない", saveLabels, "({ document, saved }) => `${document.id} ${saved}`", "({ document, revision }) => `${document.id} ${revision}`", "索引を読み直す合図は、一覧での変更か、ファイルの保存が終わると変わる"},
+	{"許可しない組にも、言葉を付ける", accessText, "granted[level] ?? \"許可しない\"", "granted[level] ?? level", "できることは、3 つの言葉のどれかで出す"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

@@ -1,5 +1,15 @@
 export type DraftState = "none" | "held" | "refused";
 
+declare const queuedWithoutWaiting: unique symbol;
+
+export type Sent = Promise<void> & { [queuedWithoutWaiting]: true };
+
+export const onRefused = (sent: Sent, run: () => void) =>
+  sent.catch((error) => {
+    run();
+    throw error;
+  }) as Sent;
+
 export type Editing = ReturnType<typeof editing>;
 
 export function editing(report: (state: DraftState) => Promise<void>) {
@@ -30,10 +40,10 @@ export function editing(report: (state: DraftState) => Promise<void>) {
     for (const { drop } of seen) drop();
   };
 
-  const edit = (send: (revision: number) => Promise<number>): Promise<void> => {
+  const edit = (send: (revision: number) => Promise<number>): Sent => {
     const sent = before.then(() => send(revision)).then(learn);
     before = sent.catch(() => {});
-    return sent;
+    return sent as Sent;
   };
   const confirm = async () => {
     for (const confirmOne of [...waiting]) confirmOne();
@@ -61,7 +71,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       await write();
     },
     draft() {
-      let held: { save: () => Promise<void> | undefined; drop: () => void } | undefined;
+      let held: { save: () => Sent | undefined; drop: () => void } | undefined;
       const confirm = () => {
         if (!held) return;
         const { save, drop } = held;
@@ -90,7 +100,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       };
       return {
         confirm,
-        hold(save: () => Promise<void> | undefined, drop: () => void) {
+        hold(save: () => Sent | undefined, drop: () => void) {
           held = { save, drop };
           waiting.add(confirm);
           tell();

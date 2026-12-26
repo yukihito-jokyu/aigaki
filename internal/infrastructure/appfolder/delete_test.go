@@ -16,6 +16,7 @@ import (
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
 	"aigaki/internal/infrastructure/appfolder"
+	"aigaki/internal/usecase/access"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -40,6 +41,8 @@ func TestDeletedFileReturnsFromTheTrash(t *testing.T) {
 	_, checkout := a.folders(t)
 	id := must[document.FileID](t)(a.Import(outside(t, outsideID), checkout))
 	listed, content := a.file(t, id), bytesOf(t, a.body(id))
+	permission := allowing(codex, id, access.Editable)
+	check(t, a.storage.SetPermission(permission))
 
 	check(t, a.DeleteFile(id, func(id document.FileID) error {
 		if state := must[workspace.Index](t)(a.storage.Index()).Files[0].State; state != workspace.Missing {
@@ -62,6 +65,9 @@ func TestDeletedFileReturnsFromTheTrash(t *testing.T) {
 	}
 	if !bytes.Equal(bytesOf(t, a.body(id)), content) {
 		t.Error("戻した本体の中身が変わった")
+	}
+	if got := must[[]access.Permission](t)(a.storage.Permissions()); !slices.Equal(got, []access.Permission{permission}) {
+		t.Errorf("戻した後の許可 = %v, want %v", got, permission)
 	}
 }
 

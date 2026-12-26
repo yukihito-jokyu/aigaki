@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { FailureDialog } from "../files/Dialogs.tsx";
 import type { Rect } from "../render/scene.ts";
 import { isTyping, undoTarget } from "../sync/commands.ts";
 import { changeFrame, createFrame, oneFile, onCommand, redo, save as saveFile, setDraft, undo } from "../sync/documents.ts";
-import { editing } from "../sync/editing.ts";
+import { editing, onRefused } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
@@ -18,12 +18,13 @@ type EditorScreenProps = {
   fileId: string;
   save?: Save;
   covered: boolean;
+  access: ReactNode;
   onRename: (name: string) => void;
   onFailure: () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, access, onRename, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
@@ -37,10 +38,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   const frame = file && page && framesOf(file.document, page).find(({ id }) => id === selected);
 
   const change = (send: (revision: number) => Promise<number>) =>
-    edits.edit(send).catch((error) => {
-      setRefused(true);
-      throw error;
-    });
+    onRefused(edits.edit(send), () => setRefused(true));
   const place = (rect: Rect) => {
     const id = crypto.randomUUID();
     setChosen(undefined);
@@ -105,7 +103,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
           )}
         </div>
         <ToolBar tool={tool} onChoose={setChosen} />
-        <div className="side" />
+        <div className="side">{access}</div>
       </header>
       <div className="workspace">
         <main className="editor" aria-label="キャンバス">

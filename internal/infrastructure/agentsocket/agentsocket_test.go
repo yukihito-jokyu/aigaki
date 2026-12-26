@@ -16,7 +16,10 @@ import (
 
 	"aigaki/internal/adapter/agent"
 	"aigaki/internal/infrastructure/agentsocket"
+	"aigaki/internal/usecase/access"
 )
+
+const codex, claude access.Source = "2DC432GLL2/codex", "Q6L2SF6YDW/com.anthropic.claude-code"
 
 var status = agent.Request{Operation: "app.status"}
 
@@ -30,14 +33,16 @@ func shortFolder(t *testing.T) string {
 	return filepath.Join(folder, "data")
 }
 
+func identified(agentsocket.Token) (access.Source, error) { return codex, nil }
+
 func serve(t *testing.T, folder string) {
-	go func() { t.Log(agentsocket.Serve(folder, new(agent.App).Do)) }()
+	go func() { t.Log(agentsocket.Serve(folder, identified, new(agent.App).Do)) }()
 }
 
 func TestConcurrentRequestsLaunchTheAppOnce(t *testing.T) {
 	folder := shortFolder(t)
 	var launches atomic.Int32
-	client := agentsocket.Client{Folder: folder, Timeout: 5 * time.Second, Launch: func() error {
+	client := agentsocket.Client{Folder: folder, Timeout: 5 * time.Second, Reply: 5 * time.Second, Launch: func() error {
 		launches.Add(1)
 		time.AfterFunc(200*time.Millisecond, func() { serve(t, folder) })
 		return nil
@@ -69,7 +74,7 @@ func TestConcurrentRequestsLaunchTheAppOnce(t *testing.T) {
 
 func TestLaunchedAppCanLockTheFolder(t *testing.T) {
 	folder := shortFolder(t)
-	client := agentsocket.Client{Folder: folder, Timeout: time.Second, Launch: func() error {
+	client := agentsocket.Client{Folder: folder, Timeout: time.Second, Reply: 5 * time.Second, Launch: func() error {
 		opened, err := os.Open(folder)
 		if err != nil {
 			return err
@@ -97,7 +102,7 @@ func TestSocketLeftByAStoppedAppIsReplaced(t *testing.T) {
 	}
 	left.SetUnlinkOnClose(false)
 	left.Close()
-	client := agentsocket.Client{Folder: folder, Timeout: 2 * time.Second, Launch: func() error { serve(t, folder); return nil }}
+	client := agentsocket.Client{Folder: folder, Timeout: 2 * time.Second, Reply: 5 * time.Second, Launch: func() error { serve(t, folder); return nil }}
 	if response := client.Call(status); response.Status == nil {
 		t.Errorf("応答 = %+v", response)
 	}
@@ -109,7 +114,7 @@ func TestServeReturnsWhyItCannotStart(t *testing.T) {
 	if err := errors.Join(os.Mkdir(folder, 0o700), os.WriteFile(path, []byte("中身"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	if err := agentsocket.Serve(folder, new(agent.App).Do); !errors.Is(err, syscall.EADDRINUSE) {
+	if err := agentsocket.Serve(folder, identified, new(agent.App).Do); !errors.Is(err, syscall.EADDRINUSE) {
 		t.Errorf("同じ名前のファイルがあるときの失敗 = %v", err)
 	}
 	if content, err := os.ReadFile(path); err != nil || string(content) != "中身" {
@@ -128,7 +133,7 @@ func TestOnlyTheOwnerCanConnect(t *testing.T) {
 			}
 			start = func() error { return nil }
 		}
-		client := agentsocket.Client{Folder: folder, Timeout: 2 * time.Second, Launch: start}
+		client := agentsocket.Client{Folder: folder, Timeout: 2 * time.Second, Reply: 5 * time.Second, Launch: start}
 		if response := client.Call(status); response.Status == nil {
 			t.Fatalf("応答 = %+v", response)
 		}
@@ -147,7 +152,7 @@ func TestOnlyTheOwnerCanConnect(t *testing.T) {
 func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
 	blocked := func(t *testing.T, folder string) {
 		serve(t, folder)
-		client := agentsocket.Client{Folder: folder, Timeout: 2 * time.Second, Launch: func() error { return nil }}
+		client := agentsocket.Client{Folder: folder, Timeout: 2 * time.Second, Reply: 5 * time.Second, Launch: func() error { return nil }}
 		if response := client.Call(status); response.Status == nil {
 			t.Fatalf("応答 = %+v", response)
 		}
@@ -207,7 +212,7 @@ func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
 				c.prepare(t, folder)
 			}
 			var launches atomic.Int32
-			client := agentsocket.Client{Folder: folder, Timeout: 300 * time.Millisecond, Launch: func() error {
+			client := agentsocket.Client{Folder: folder, Timeout: 300 * time.Millisecond, Reply: 5 * time.Second, Launch: func() error {
 				launches.Add(1)
 				return c.launch()
 			}}
@@ -231,8 +236,9 @@ func TestFailuresBeforeSendingAreNotExecuted(t *testing.T) {
 	}
 }
 
-func TestRequestIsNotResentAfterTheConnectionIsLost(t *testing.T) {
-	folder := shortFolder(t)
+func fakeApp(t *testing.T, answer func(net.Conn)) (folder string) {
+	t.Helper()
+	folder = shortFolder(t)
 	if err := os.Mkdir(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -240,27 +246,54 @@ func TestRequestIsNotResentAfterTheConnectionIsLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var received atomic.Int32
+	t.Cleanup(func() { listener.Close() })
 	go func() {
 		for {
 			connection, err := listener.Accept()
-			if errors.Is(err, net.ErrClosed) {
+			if err != nil {
 				return
 			}
-			var request agent.Request
-			if json.NewDecoder(connection).Decode(&request) == nil {
-				received.Add(1)
-			}
-			connection.Close()
+			go func() {
+				defer connection.Close()
+				answer(connection)
+			}()
 		}
 	}()
-	client := agentsocket.Client{Folder: folder, Timeout: time.Second, Launch: func() error { return errors.New("起動しない") }}
-	response := client.Call(status)
-	listener.Close()
-	if response.Error != agent.ResultUnknown || response.Executed != nil {
-		t.Errorf("応答 = %+v, want 結果が分からない", response)
+	return folder
+}
+
+func TestRequestIsNotResentAfterTheConnectionIsLost(t *testing.T) {
+	stuck := make(chan struct{})
+	t.Cleanup(func() { close(stuck) })
+	for name, after := range map[string]func(){"切れる": func() {}, "固まる": func() { <-stuck }} {
+		var received atomic.Int32
+		folder := fakeApp(t, func(connection net.Conn) {
+			connection.Write([]byte(`{"value":"v"}`))
+			var request struct{ Value, Operation string }
+			if json.NewDecoder(connection).Decode(&request) == nil && request.Value == "v" && request.Operation == status.Operation {
+				received.Add(1)
+			}
+			after()
+		})
+		client := agentsocket.Client{Folder: folder, Timeout: time.Second, Reply: 200 * time.Millisecond, Launch: func() error { return errors.New("起動しない") }}
+		started := time.Now()
+		response := client.Call(status)
+		if response.Error != agent.ResultUnknown || response.Executed != nil {
+			t.Errorf("依頼を送った後にアプリが%s応答 = %+v, want 結果が分からない", name, response)
+		}
+		if waited := time.Since(started); waited > 3*time.Second {
+			t.Errorf("依頼を送った後にアプリが%sとき、%s 待った", name, waited)
+		}
+		if got := received.Load(); got != 1 {
+			t.Errorf("届いた依頼 = %d 件, want 1", got)
+		}
 	}
-	if got := received.Load(); got != 1 {
-		t.Errorf("届いた依頼 = %d 件, want 1", got)
+}
+
+func TestLostGreetingIsNotExecuted(t *testing.T) {
+	client := agentsocket.Client{Folder: fakeApp(t, func(net.Conn) {}), Timeout: time.Second, Reply: 5 * time.Second, Launch: func() error { return errors.New("起動しない") }}
+	response := client.Call(status)
+	if response.Error != agent.ConnectBlocked || response.Executed == nil || *response.Executed || !strings.Contains(response.Reason, "依頼を送る前") {
+		t.Errorf("使い捨ての値の前に切れた応答 = %+v", response)
 	}
 }
