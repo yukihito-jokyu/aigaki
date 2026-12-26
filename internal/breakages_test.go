@@ -937,6 +937,7 @@ func syncFolder(path string) error {
 	{"許可を読めなければ、尋ねずに断る", permitting, "\t\treturn nil, fmt.Errorf(\"許可を読めませんでした: %w\", err)\n", "\t\t_, permissions = fmt.Errorf, nil\n", "TestUnreadablePermissionsRefuse"},
 	{"答えを書けなければ、確認を残す", permitting, "\tif err := a.storage.SetPermission(p); err != nil {\n\t\treturn err\n\t}\n", "\terr := a.storage.SetPermission(p)\n\tdefer func() { _ = err }()\n", "TestUnwrittenAnswerKeepsTheQuestion"},
 	{"許可の変化に、順の番号を付けて知らせる", permitting, "\ta.sequence++\n", "", "TestEveryChangeIsNumbered"},
+	{"待つ間に削除したファイルの依頼に、確認を出していると返さない", agents, "\t\t\tif _, err := a.Files.FindFile(id); err != nil {\n\t\t\t\treturn NotExecuted(TargetUnresolved, err.Error())\n\t\t\t}\n", "", "TestDeletedFileHasNoQuestion"},
 	{"許可されていない依頼は、実行しない", agents, "\t\t\treturn NotExecuted(AccessDenied, err.Error()+\"。\"+howToAllow)\n", "\t\t\t_ = howToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
 	{"まだ許可していない依頼は、実行しない", agents, "\t\t\treturn Response{State: AwaitingPermission, Done: new(false), Reason: err.Error() + \"。\" + askToAllow}\n", "\t\t\t_ = askToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
 	{"操作ごとに、要る権限で確かめる", agents, "a.Permissions.Check(source, id, operation.needs)", "a.Permissions.Check(source, id, access.ReadOnly)", "TestOnlyAllowedRequestsAreExecuted"},

@@ -42,6 +42,22 @@ func (a answer) Check(from access.Source, file document.FileID, need access.Leve
 	return nil
 }
 
+type deleted struct{ agent.Files }
+
+func (deleted) CurrentFile() (document.FileID, error) { return "a", nil }
+
+func (deleted) FindFile(document.FileID) (document.FileID, error) {
+	return "", errors.New("見つからない")
+}
+
+func TestDeletedFileHasNoQuestion(t *testing.T) {
+	app := agent.App{Files: deleted{}, Permissions: answer{err: access.ErrUnanswered}}
+	response := app.Do(source, agent.Request{Operation: "document.inspect", Input: []byte(`{"current":true}`)})
+	if response.Error != agent.TargetUnresolved || *response.Executed || response.State != "" || response.Reason != "見つからない" {
+		t.Errorf("待つ間に削除したファイルの応答 = %+v", response)
+	}
+}
+
 func TestOnlyAllowedRequestsAreExecuted(t *testing.T) {
 	executed := false
 	defer agent.AddChange(func(*agent.App, document.FileID) agent.Response {

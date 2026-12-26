@@ -114,6 +114,7 @@ stateDiagram-v2
 | 取得が、許可を待つ時間を過ぎる | `awaiting_permission`、`done: false`、許可の後に同じ依頼を送り直すこと | 確認 | 許可の後に、同じ取得を送り直す |
 | 許可を待つ間に、人がアプリを終える | 上と同じ | なし | 送り直すと、アプリが起動し、もう一度確認を出す |
 | 「許可しない」を選ぶ、その後に依頼が届く | `ACCESS_DENIED`、`executed: false`、理由 | 「許可しない」 | 依頼を中止する |
+| 許可を待つ間に、人がファイルを削除する | 待つ時間が過ぎた後に、`TARGET_UNRESOLVED`、`executed: false`、理由 | なし。確認もすぐに消える | ファイルの指定を確かめる |
 | 「閲覧のみ」のファイルに、変更が届く | `ACCESS_DENIED`、`executed: false`、理由 | 「閲覧のみ」 | 依頼を中止する |
 | 許可を読めない | `ACCESS_DENIED`、`executed: false`、理由 | なし | 人に知らせる |
 | 編集が、許可を待つ時間を過ぎる（#50） | `awaiting_permission`、`done: false`、依頼識別子 | 依頼。許可されると実行する | `request.status` で確かめる |

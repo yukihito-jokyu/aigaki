@@ -157,6 +157,9 @@ func (a *App) Do(source access.Source, request Request) Response {
 			return NotExecuted(TargetUnresolved, err.Error()+"\n"+howToPoint+askToOpen)
 		}
 		if err := a.Permissions.Check(source, id, operation.needs); errors.Is(err, access.ErrUnanswered) {
+			if _, err := a.Files.FindFile(id); err != nil {
+				return NotExecuted(TargetUnresolved, err.Error())
+			}
 			return Response{State: AwaitingPermission, Done: new(false), Reason: err.Error() + "。" + askToAllow}
 		} else if err != nil {
 			return NotExecuted(AccessDenied, err.Error()+"。"+howToAllow)
