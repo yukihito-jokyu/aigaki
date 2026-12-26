@@ -303,7 +303,7 @@ var breakages = []breakage{
 	{"作り直しに失敗した描画先を、二重に解放しない", webgl, "    surface?.delete();\n    surface = null;\n    canvas", "    surface?.delete();\n    canvas", "大きさを変えて描画先を作り直せなくても、次に描くときは作り直せる"},
 	{"描画先を作れないとき、CPU 描画に替えない", webgl, "CK.MakeOnScreenGLSurface(context, width, height, CK.ColorSpace.SRGB)", "(CK.MakeOnScreenGLSurface(context, width, height, CK.ColorSpace.SRGB) ?? CK.MakeSurface(width, height))", "描画先を作れなければ、例外を漏らさず、CPU 描画にも替えずに、失敗を伝える"},
 	{"例外を投げるか CPU 描画に替わる関数を使わせない", "frontend/render/past.js", "", "const surface = backend === 'webgl' ? CK.MakeWebGLCanvasSurface(canvas) : CK.MakeSWCanvasSurface(canvas);\nif (!surface) throw new Error('surface null');\nconst isGPU = surface.reportBackendTypeIsGPU();\nif (isGPU !== (backend === 'webgl')) errors.push('backend mismatch: gpu=' + isGPU);\n", "例外を投げるか CPU 描画に替わる関数で、描画先を作らない"},
-	{"フレームからはみ出した子を切り取る", painter, "      canvas.clipRect(rect, CK.ClipOp.Intersect, true);\n", "", "フレームの外にはみ出した子は切り取る"},
+	{"フレームからはみ出した子を切り取る", painter, "      canvas.clipRect(rect, CK.ClipOp.Intersect, true);\n      canvas.saveLayer();\n", "      canvas.saveLayer();\n", "フレームの外にはみ出した子は切り取る"},
 	{"フレームを独立した層に描く", painter, "canvas.saveLayer()", "canvas.save()", "フレームの透明な部分に置いた乗算の要素は、台紙の色と混ざらない"},
 	{"画面の外の要素を描かない", painter, "if (overlaps(mark.reach, visible)) mark.draw", "mark.draw", "画面の外の要素とフレームは描かない"},
 	{"文字の届く範囲は、描いた文字の高さで決める", painter, "height: paragraph.getHeight() + fontSize * 2", "height: height + fontSize * 2", "要素の枠からはみ出した文字は、枠が画面の外でも描く"},
