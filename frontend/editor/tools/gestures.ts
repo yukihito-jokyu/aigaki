@@ -51,11 +51,11 @@ export function pressAt(tool: Tool, at: Point, pieces: Piece[], selected: string
   if (handle) return { ...start, kind: "resize", ...handle };
   const pressed = elementAt(pieces, at);
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
-  const added = holds(pieces, selected, pressed) ? selected : [...(shift ? selected : []), pressed];
+  const added = isChosen(pieces, selected, pressed) ? selected : [...(shift ? selected : []), pressed];
   return { ...start, kind: "move", ids: added, clicked: shift ? toggled(selected, pressed) : [pressed] };
 }
 
-function holds(pieces: Piece[], selected: string[], pressed: string): boolean {
+function isChosen(pieces: Piece[], selected: string[], pressed: string): boolean {
   const wanted = new Set(selected);
   const above = new Set(pieces.find(({ node }) => node.id === pressed)!.within);
   return wanted.has(pressed) || pieces.some(({ node }) => node.type === "group" && above.has(node.id) && wanted.has(node.id));

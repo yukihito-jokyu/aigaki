@@ -84,6 +84,21 @@ test("行の上の端はその手前、下の端はその奥、フレームと�
   assert.deepEqual(drop(document, ["shape"], undefined, 3), { parent: undefined, before: "screen" }, "最後の行より下");
 });
 
+test("長方形の中にも、一覧から入れて外へ出せる。中に入れられる種類は、キャンバスと同じにする", () => {
+  const document = change(nested(), "shape", { children: ["mark"] });
+  document.elements!.mark = element(5, 5, 10, 10, rectangle());
+  assert.deepEqual(list(document, "screen", "shape").slice(-3), [" group", " shape", "  mark"], "長方形の子を 1 段ずらす");
+  assert.deepEqual(drop(document, ["photo"], "shape", 0.5), { parent: "shape", before: undefined }, "中央");
+  assert.deepEqual(drop(document, ["photo"], "shape", 0.9, ["screen", "shape"]), { parent: "shape", before: undefined }, "開いた長方形の下の端");
+  assert.deepEqual(drop(document, ["mark"], "shape", 0.1, ["screen", "shape"]), { parent: "screen", before: "group" }, "外へ出す");
+  assert.equal(drop(document, ["shape"], "mark", 0.5, ["screen", "shape"]), undefined, "自分の子の中");
+  const pieces = piecesOf(document, document.pages![0]);
+  for (const id of ["screen", "shape", "label", "photo", "button"]) {
+    const entered = drop(document, ["front"], id, 0.4)!.parent === id;
+    assert.equal(entered, pieces.find(({ node }) => node.id === id)!.holds, id);
+  }
+});
+
 test("落とす先は、動かす要素を除いた並びで示す", () => {
   const document = nested();
   assert.deepEqual(drop(document, ["photo", "button"], "group", 0.1), { parent: "screen", before: undefined });

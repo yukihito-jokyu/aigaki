@@ -17,13 +17,14 @@ function overlap(a: Rect, b: Rect): Rect {
   return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
 }
 
+export const holds = ({ frame, rectangle }: Element): boolean => !!(frame || rectangle);
+
 function split(document: Contents, nodes: Node[], ancestors: Map<string, string[]>, clip?: Rect): (Piece & { node: Node })[] {
   return nodes.flatMap((node) => {
     const seen = clip ? overlap(node, clip) : node;
     const inside = node.type === "frame" ? node.children.filter(({ id }) => node.locked || id !== node.id) : [];
-    const { frame, rectangle } = document.elements![node.id]!;
     return [
-      { node, seen, within: ancestors.get(node.id)!, holds: !!(frame || rectangle), lockedAbove: () => [] },
+      { node, seen, within: ancestors.get(node.id)!, holds: holds(document.elements![node.id]!), lockedAbove: () => [] },
       ...split(document, inside, ancestors, seen),
     ];
   });

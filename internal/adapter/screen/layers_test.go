@@ -49,6 +49,11 @@ func TestPlacingFindsThePositionInTheCurrentDocument(t *testing.T) {
 			children(rows, "detail", "linked", "button")
 			place(rows, "linked", -92, 209)
 		}},
+		{"長方形へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("front")}, func(rows elementRows, _ pageRows) {
+			children(rows, "screen", "group", "nested")
+			children(rows, "front", "linked")
+			place(rows, "linked", -92.5, 208.75)
+		}},
 		{"選んだ順でなく、いまの並びのまま、ページへ", ids{"nested", "text", "group"}, screen.Place{Page: "page", Before: at("detail")}, func(rows elementRows, pages pageRows) {
 			children(rows, "screen", "linked")
 			pages["page"] = document.Page{Children: ids{"screen", "group", "nested", "detail", "front"}}

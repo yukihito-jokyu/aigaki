@@ -1,5 +1,6 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
+import { holds } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -30,7 +31,7 @@ export function layersOf(document: Contents, page?: Page): Layers {
         within,
         behind: ids[index - 1],
         front: ids[index + 1],
-        holds: !!element.frame || !!element.group,
+        holds: holds(element) || !!element.group,
         covered,
         fixed: covered || element.locked || element.hidden,
         fix: above.locked ? undefined : element.locked ? "unlock" : element.hidden ? "show" : undefined,
