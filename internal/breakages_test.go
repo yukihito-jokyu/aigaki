@@ -70,6 +70,7 @@ const (
 	sections   = "frontend/editor/panels/sections.ts"
 	layerList  = "frontend/editor/panels/layers.ts"
 	grabbing   = "frontend/editor/panels/grab.ts"
+	scrolling  = "frontend/editor/panels/scroll.ts"
 	zooming    = "frontend/editor/canvas/zooming.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
@@ -608,6 +609,10 @@ func syncFolder(path string) error {
 	{"同じフレームの中で移した要素は、寄せない", layerList, " && framesIn(layers, layers.get(id)!.within).at(-1) !== frame", "", "切り取るフレームが変わらなければ、一覧で移しても位置を変えない"},
 	{"ページの直下へ移した要素は、寄せない", layerList, "if (!window) return {};", "if (!window) return { ...ids.map(() => ({ x: 0, y: 0 })) };", "切り取るフレームが変わらなければ、一覧で移しても位置を変えない"},
 	{"空のグループは、寄せない", layerList, "drawn.has(id) && framesIn", "framesIn", "グループと置いた部品は、描かれている所で、見えるかどうかを決める"},
+	{"一覧の端から離れていれば、自動で動かさない", scrolling, "if (inside >= EDGE) return 0;\n  ", "", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"一覧の端に近いほど、速く動かす", scrolling, "Math.min(FASTEST, Math.ceil((EDGE - inside) / 4))", "FASTEST", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"一覧の外では、決めた速さより速く動かさない", scrolling, "Math.min(FASTEST, Math.ceil((EDGE - inside) / 4))", "Math.ceil((EDGE - inside) / 4)", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"一覧の上の端では、上へ動かす", scrolling, "? -step : step", "? step : step", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
 	{"つかんだ行の複製は、横にもカーソルに付いてくる", grabbing, "left + clientX - from.clientX", "left", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
 	{"つかんだ行の複製は、つかんだ所をカーソルの下に保つ", grabbing, "top + clientY - from.clientY", "clientY", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
 	{"つかんだ行の複製は、元の行と同じ幅にする", grabbing, "  width,\n", "  width: 0,\n", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},

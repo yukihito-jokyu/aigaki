@@ -5,6 +5,7 @@ import { toggled } from "../tools/selection.ts";
 import { Ghost } from "./Ghost.tsx";
 import { type Box, grab } from "./grab.ts";
 import { ancestorsOf, carried, dragOn, type Drop, dropAt, endsDrag, type Fix, heightIn, type Layer, type Layers, lineIn, opening, picked, pulled, ROW, type RowPress, rowsOf } from "./layers.ts";
+import { scrollStep } from "./scroll.ts";
 
 const INDENT = 18;
 
@@ -94,13 +95,20 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
 
   useEffect(() => {
     if (!moving) return;
+    let frame = requestAnimationFrame(function scroll() {
+      list.current!.scrollTop += scrollStep(list.current!.getBoundingClientRect(), cursor.current);
+      frame = requestAnimationFrame(scroll);
+    });
     const cancel = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
       setPressed(undefined);
     };
     window.addEventListener("keydown", cancel);
-    return () => window.removeEventListener("keydown", cancel);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", cancel);
+    };
   }, [moving]);
 
   const layerAt = ({ target }: MouseEvent) => layers.get((target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id ?? "");
