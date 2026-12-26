@@ -394,6 +394,26 @@ test("どの種類の要素も、揃えて見えなくなるなら外へ移す�
   assert.deepEqual(["shape", "label", "photo", "button"].map((id) => boxOf(after, id).x), [400, 390, 350, 370]);
 });
 
+test("部品がいくつかの形に分かれる共通部品は、揃えて、どの形も見えなくなるときだけ外へ移す", () => {
+  const document = file(
+    {
+      screen: frame(100, 0, 200, 200, ["pair"]),
+      pair: element(100, 50, 1, 1, { instance: { component: "pair", choice: null, texts: null } }),
+      root: element(0, 0, 0, 0, { children: ["left", "right"] }),
+      left: shape(0, 0, 30, 20),
+      right: shape(60, 0, 30, 20),
+      near: shape(60, 300, 20, 20),
+      far: shape(0, 300, 20, 20),
+    },
+    ["screen", "near", "far"],
+    { components: { pair: [{ choice: null, root: "root" }] } },
+  );
+  checkInSight(document, [
+    ["右の形だけが見える", ["pair", "near"], { axis: "x", to: "start" }, { pair: 60 }, {}],
+    ["どちらの形も見えない", ["pair", "far"], { axis: "x", to: "start" }, { pair: 0 }, { pair: "" }],
+  ]);
+});
+
 test("2 個では等間隔にせず、1 個では揃えない。祖先も選んでいる要素、非表示とロック中の要素は、数に入れない", () => {
   const document = scattered();
   const count = (ids: string[], to: Arrangement["to"]) => Object.keys(arranged(document, pieces(document), ids, { axis: "x", to })).length;
