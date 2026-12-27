@@ -1,6 +1,12 @@
 package document
 
-import "math"
+import (
+	"maps"
+	"math"
+	"slices"
+)
+
+type UpdateElements []UpdateElement
 
 type MoveElements struct {
 	IDs    []ElementID
@@ -8,8 +14,123 @@ type MoveElements struct {
 	Index  int
 }
 
+type StepElements struct {
+	IDs     []ElementID
+	Forward bool
+}
+
+type GroupElements struct {
+	IDs  []ElementID
+	As   ElementID
+	Name string
+}
+
+type UngroupElements struct {
+	IDs []ElementID
+}
+
+func (op UpdateElements) apply(d *draft) error {
+	for _, update := range op {
+		if err := update.apply(d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (op MoveElements) apply(d *draft) error {
 	return d.move(op.IDs, op.Parent, d.origin(op.Parent), op.Index)
+}
+
+func (op StepElements) apply(d *draft) error {
+	moving := map[ElementID]bool{}
+	parents := map[Parent]bool{}
+	for _, id := range op.IDs {
+		if err := d.writable(id); err != nil {
+			return err
+		}
+		moving[id] = true
+		parents[d.places[id]] = true
+	}
+	for parent := range parents {
+		siblings, err := d.children(parent)
+		if err != nil {
+			return err
+		}
+		if op.Forward {
+			slices.Reverse(*siblings)
+		}
+		for i := 1; i < len(*siblings); i++ {
+			if back, id := (*siblings)[i-1], (*siblings)[i]; moving[id] && !moving[back] {
+				(*siblings)[i-1], (*siblings)[i] = id, back
+			}
+		}
+		if op.Forward {
+			slices.Reverse(*siblings)
+		}
+	}
+	return nil
+}
+
+func (op GroupElements) apply(d *draft) error {
+	if d.elements[op.As] != nil {
+		return ErrDuplicateID
+	}
+	if len(op.IDs) == 0 {
+		return ErrStructure
+	}
+	corner := point{math.Inf(1), math.Inf(1)}
+	for _, id := range op.IDs {
+		if err := d.writable(id); err != nil {
+			return err
+		}
+		at := d.origin(InElement(id))
+		corner = point{min(corner.x, at.x), min(corner.y, at.y)}
+	}
+	parent, front := d.sharedParent(op.IDs)
+	siblings, err := d.children(parent)
+	if err != nil {
+		return err
+	}
+	base := d.origin(parent)
+	group := Attributes{Name: op.Name, X: tidy(corner.x - base.x), Y: tidy(corner.y - base.y), Content: Group{}}
+	d.elements[op.As] = &Element{Attributes: group}
+	if err := d.insert(parent, slices.Index(*siblings, front)+1, op.As); err != nil {
+		return err
+	}
+	return d.move(op.IDs, InElement(op.As), point{base.x + group.X, base.y + group.Y}, 0)
+}
+
+func (op UngroupElements) apply(d *draft) error {
+	d.places = maps.Clone(d.places)
+	for _, id := range op.IDs {
+		if err := d.writable(id); err != nil {
+			return err
+		}
+		group := d.elements[id]
+		if _, ok := group.Content.(Group); !ok {
+			return ErrType
+		}
+		parent := d.places[id]
+		siblings, err := d.children(parent)
+		if err != nil {
+			return err
+		}
+		if err := d.move(group.Children, parent, d.origin(parent), slices.Index(*siblings, id)); err != nil {
+			return err
+		}
+		if err := d.remove(id); err != nil {
+			return err
+		}
+		delete(d.elements, id)
+		for _, child := range group.Children {
+			row := *d.elements[child]
+			row.Hidden = row.Hidden || group.Hidden
+			d.elements[child] = &row
+			d.places[child] = parent
+		}
+	}
+	return nil
 }
 
 type point struct{ x, y float64 }
@@ -21,6 +142,23 @@ func (d *draft) origin(parent Parent) point {
 		at.y += d.elements[id].Y
 	}
 	return at
+}
+
+func (d *draft) sharedParent(ids []ElementID) (Parent, ElementID) {
+	holds := map[Parent]int{}
+	for _, id := range ids {
+		for id != "" {
+			holds[d.places[id]]++
+			id = d.places[id].element
+		}
+	}
+	front := ids[len(ids)-1]
+	parent := d.places[front]
+	for parent.element != "" && holds[parent] < len(ids) {
+		front = parent.element
+		parent = d.places[front]
+	}
+	return parent, front
 }
 
 func (d *draft) move(ids []ElementID, parent Parent, to point, index int) error {
