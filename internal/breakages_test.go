@@ -2498,6 +2498,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"グループの中のグループを、内側から数える", unmovable, "[...pieces].reverse()", "pieces", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
 	{"グループでない要素の中身を全部動かしても、親の理由を出さない", unmovable, "    if (node.type !== \"group\") continue;\n", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
 	{"グループの理由も、奥の要素を先に出す", unmovable, "outermost(pieces, [...kept].filter((id) => flowing.has(id)))", "[...kept].filter((id) => flowing.has(id))", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"自動配置のフレームごと動かした要素には、理由を出さない", gestures, "outermost(pieces, press.ids).filter((id) => rects", "press.ids.filter((id) => rects", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
 	{"理由は、右より先に下に出す", unmovable, "    { left, top: box.top + box.height + SIZE_LABEL + GAP },\n    { left: box.left + box.width + GAP, top },\n", "    { left: box.left + box.width + GAP, top },\n    { left, top: box.top + box.height + SIZE_LABEL + GAP },\n", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
 	{"横に出す理由を、キャンバスの上の端より上に出さない", unmovable, "const top = Math.max(MARGIN, Math.min(box.top + (box.height - height) / 2, bottom));", "const top = Math.min(box.top + (box.height - height) / 2, bottom);", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
 	{"まわりに入らなければ、理由を上の端に出す", unmovable, "const over = { left, top: MARGIN };", "const over = { left, top };", "要素がキャンバスより大きいか、外にあっても、理由はキャンバスの中に収める"},
