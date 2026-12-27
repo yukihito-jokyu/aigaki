@@ -657,6 +657,7 @@ button {
 
 .workspace {
   flex: 1;
+  min-height: 0;
   display: flex;
 }
 
@@ -1098,7 +1099,8 @@ button {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 16px;
+  padding: 16px var(--scrollbar) 16px 16px;
+  overflow-y: auto;
   border-left: 1px solid var(--line);
   background: var(--surface);
 }
