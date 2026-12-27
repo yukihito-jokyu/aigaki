@@ -8,6 +8,7 @@ import (
 
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/designfile"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -15,6 +16,7 @@ import (
 func init() {
 	application.RegisterEvent[screen.Change](screen.DocumentChanged)
 	application.RegisterEvent[string](screen.CommandChosen)
+	application.RegisterEvent[int](screen.AccessChanged)
 }
 
 type App struct {
@@ -69,6 +71,7 @@ func (a *App) menu() *application.Menu {
 	menu.FindByRole(application.Redo).SetRole(application.NoRole).SetLabel("やり直す").OnClick(choose("redo"))
 	menu.FindByRole(application.EditMenu).GetSubmenu().Add("複製").SetAccelerator("CmdOrCtrl+d").OnClick(choose("duplicate"))
 	menu.FindByRole(application.ZoomIn).SetRole(application.NoRole).SetLabel("拡大").OnClick(choose("zoomIn"))
+	menu.FindByRole(application.ResetZoom).SetRole(application.NoRole).SetLabel("等倍").OnClick(choose("actualSize"))
 	menu.FindByRole(application.ZoomOut).SetRole(application.NoRole).SetLabel("縮小").OnClick(choose("zoomOut"))
 	return menu
 }
@@ -91,6 +94,10 @@ func (a *App) NotifyChange(change session.Change) {
 	a.app.Event.Emit(screen.DocumentChanged, screen.Change(change))
 }
 
+func (a *App) NotifyAccess(sequence int) {
+	a.app.Event.Emit(screen.AccessChanged, sequence)
+}
+
 func (a *App) ChooseFile() (string, error) {
 	return a.app.Dialog.OpenFile().AddFilter("デザインファイル", "*.aigaki").AttachToWindow(a.window).PromptForSingleSelection()
 }
@@ -99,8 +106,13 @@ func (a *App) Reveal(id document.FileID) error {
 	return a.app.Env.OpenFileManager(a.path(id), true)
 }
 
-func (a *App) Run(documents *screen.Documents, workspace *workspace.Workspace, path func(document.FileID) string) error {
+func (a *App) Trash(id document.FileID) error {
+	return designfile.Trash(a.path(id))
+}
+
+func (a *App) Run(documents *screen.Documents, access *screen.Access, workspace *workspace.Workspace, path func(document.FileID) string) error {
 	a.workspace, a.path = workspace, path
 	a.app.RegisterService(application.NewServiceWithOptions(documents, application.ServiceOptions{MarshalError: screen.MarshalError}))
+	a.app.RegisterService(application.NewService(access))
 	return a.app.Run()
 }

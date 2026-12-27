@@ -1,6 +1,6 @@
 import { failureReason } from "../sync/saves.ts";
 
-export type Folder = { id: string; name: string; depth: number };
+export type Folder = { id: string; name: string };
 export type Project = { id: string; name: string; folders: Folder[] | null };
 export type File = { id: string; name: string; folder: string; revision: number; savedAt: number };
 export type Library = { projects: Project[] | null; files: File[] | null };
@@ -14,6 +14,12 @@ export const opened = (closed: string[], projectId: string): string[] => closed.
 
 export const toggled = (closed: string[], projectId: string): string[] =>
   closed.includes(projectId) ? opened(closed, projectId) : [...closed, projectId];
+
+export function selectedAfterDeleting({ folders }: Project, deletedId: string): string | undefined {
+  const all = folders ?? [];
+  const at = all.findIndex(({ id }) => id === deletedId);
+  return (all[at - 1] ?? all[at + 1])?.id;
+}
 
 export function savedLabel(savedAt: number, now: Date): string {
   const at = new Date(savedAt);
@@ -31,4 +37,27 @@ export const openFailure = ({ cause }: Error): string => (cause === "permission"
 export function importFailure({ cause }: Error): string {
   if (cause === "permission") return "ファイルを読む権限か、保存先を使う権限がありません。";
   return cause === "space" ? failureReason({ reason: cause }) : BROKEN;
+}
+
+const DELETIONS = {
+  ファイル: "Macのゴミ箱に移します。",
+  フォルダ: "空のフォルダだけを削除できます。削除すると元に戻せません。",
+  プロジェクト: "フォルダのないプロジェクトだけを削除できます。削除すると元に戻せません。",
+  ページ: "中の要素も消えます。⌘Zで元に戻せます。",
+};
+
+export const deletion = (kind: keyof typeof DELETIONS, name: string) => ({
+  title: `「${name}」を削除しますか？`,
+  text: DELETIONS[kind],
+  action: `${kind}を削除`,
+});
+
+export function deleteFailure(kind: keyof typeof DELETIONS, { cause }: Error): string | undefined {
+  if (cause === "unsaved") return undefined;
+  if (cause === "notEmpty") {
+    return kind === "フォルダ"
+      ? "中にファイルがあります。ファイルを移すか削除してから、もう一度試してください。"
+      : "中にフォルダがあります。フォルダを削除してから、もう一度試してください。";
+  }
+  return failureReason({ reason: String(cause) });
 }
