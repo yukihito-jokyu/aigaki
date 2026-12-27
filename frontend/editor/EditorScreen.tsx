@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
@@ -36,7 +36,6 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
-import { following } from "./panels/following.ts";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
 import { type Action, actionsOf, type Drop, editable, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
@@ -45,7 +44,7 @@ import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, type Tool, toolOf, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, reshaped } from "./tools/gestures.ts";
-import { chosenOf, menuTargets, outermost, piecesOf, targetsOf } from "./tools/selection.ts";
+import { type Chosen, chosenOf, menuTargets, outermost, piecesOf, targetsOf } from "./tools/selection.ts";
 import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
@@ -79,7 +78,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   const latest = useLatest(source);
   const loaded = latest.status === "loading" ? undefined : latest.value;
   const [edits] = useState(() => editing(setDraft));
-  const [follower] = useState(following);
+  const panel = useRef<(drawn: Chosen[]) => void>(null);
   const [kept, setKept] = useState(NONE_KEPT);
   const [{ keep, discard }] = useState(() => keeping(edits, setKept));
   const file = useMemo(() => loaded && { ...loaded, document: kept.arriving.reduce(withText, loaded.document) }, [loaded, kept.arriving]);
@@ -348,7 +347,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
               onPlace={place}
               onSelect={setSelected}
               onMove={move}
-              onFollow={follower.show}
+              onFollow={(drawn) => panel.current?.(drawn)}
               onChange={changeEach}
               onWriting={(id) => {
                 setChosen(undefined);
@@ -361,8 +360,8 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
           )}
         </main>
         <DesignPanel
+          ref={panel}
           chosen={chosenElements}
-          follower={follower}
           movable={outermost(pieces, selected).length}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}

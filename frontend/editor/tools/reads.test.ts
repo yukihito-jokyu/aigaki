@@ -8,9 +8,9 @@ import type { Node } from "../../render/scene.ts";
 import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, workingOn } from "./frames.ts";
-import { areaOf, arranged, cursorTo, draggedRects, dragInView, dragTo, handleAt, holdersAfter, layered, newParents, panelFollows, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { areaOf, arranged, cursorTo, draggedRects, dragInView, dragTo, handleAt, holdersAfter, layered, newParents, panelDocument, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
 import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
-import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
+import { asDrawn, boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
 import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
 
@@ -115,6 +115,10 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   outermost: ({ pieces, selected }) => outermost(pieces, selected),
   outlinesOf: ({ document, pieces, selected }) => outlinesOf(document, pieces, selected, true),
   chosenOf: ({ document, page, pieces, selected }) => chosenOf(document, page, pieces, selected),
+  asDrawn: ({ document, page, pieces, selected }) => {
+    const chosen = chosenOf(document, page, pieces, selected);
+    return asDrawn(chosen, chosen);
+  },
   targetsOf: ({ document, pieces, selected }) => targetsOf(document, pieces, selected),
   menuTargets: ({ document, pieces, selected }) => menuTargets(document, pieces, selected),
   stopsOf: ({ pieces, presses }) => presses.map((press) => press.kind === "move" && stopsOf(pieces, press.ids, ["", "list"])),
@@ -137,7 +141,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   areaOf: ({ presses }) => presses.map(areaOf),
   release: ({ document, pieces, presses }) => presses.map((press) => release(press, 1, document, pieces)),
   layered: ({ rects }) => layered(rects, rects),
-  panelFollows: ({ presses, rects }) => presses.map((press) => panelFollows(press, rects)),
+  panelDocument: ({ document, presses }) => presses.map((press) => panelDocument(press, document, document)),
   newParents: ({ rects }) => newParents(rects),
   withRects: ({ document, rects }) => withRects(document, rects),
   drawnFrame: ({ presses }) => drawnFrame(presses[0]!, 1),

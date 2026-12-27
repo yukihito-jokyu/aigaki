@@ -327,6 +327,11 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
   });
 }
 
+export function asDrawn(chosen: Chosen[], drawn: Chosen[]): Chosen[] {
+  const elements = new Map(drawn.map((element) => [element.id, element]));
+  return chosen.map((element) => elements.get(element.id) ?? element);
+}
+
 export function boxOf({ x, y, width, height }: Element, node: Piece["node"]): Rect {
   if (node.type !== "group") return { x, y, width, height };
   return { x: x + node.x - node.origin.x, y: y + node.y - node.origin.y, width: node.width, height: node.height };

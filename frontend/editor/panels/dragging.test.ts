@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { onEscape } from "../canvas/escape.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { stopsOf } from "../tools/alignment.ts";
-import { cursorTo, draggedRects, dragInView, type Handle, holdersAfter, panelFollows, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { cursorTo, draggedRects, dragInView, type Handle, holdersAfter, panelDocument, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { element, file, rectangle } from "../tools/sample.ts";
-import { chosenOf, piecesOf } from "../tools/selection.ts";
-import { following, placeOf } from "./following.ts";
-import { MIXED } from "./values.ts";
+import type { Tool } from "../tools/frames.ts";
+import { asDrawn, chosenOf, piecesOf } from "../tools/selection.ts";
+import { valueOf } from "./sections.ts";
+import { common, MIXED } from "./values.ts";
 
 type At = [number, number];
 
@@ -28,7 +31,6 @@ const document = file(
   ["left", "right", "card", "loose"],
 );
 
-const follower = following();
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const chosen = (document: Contents, selected: string[]) => chosenOf(document, document.pages![0], pieces(document), selected);
 
@@ -37,18 +39,13 @@ function panel(selected: string[], press?: Press, settling: Rects = {}, stored =
   const shown = pieces(written);
   const stops = press?.kind === "move" ? stopsOf(shown, press.ids, holdersAfter(press, written, shown)) : undefined;
   const drawn = press ? withRects(written, draggedRects(press, written, shown, snapped(press, stops, 1))) : written;
-  let fields: unknown[] = [];
-  const leave = follower.subscribe(() => {
-    fields = (["x", "y", "width", "height"] as const).map((item) => follower.valueOf(chosen(stored, selected), item));
-  });
-  follower.show(panelFollows(press, settling) ? placeOf(chosen(drawn, selected)) : undefined);
-  leave();
-  return fields;
+  const elements = asDrawn(chosen(stored, selected), chosen(panelDocument(press, written, drawn), selected));
+  return (["x", "y", "width", "height"] as const).map((item) => common(elements.map((element) => valueOf(element, item))));
 }
 
-function drag(selected: string[], from: At, to: At, view = STILL, handle?: Handle): Press {
+function drag(selected: string[], from: At, to: At, view = STILL, handle?: Handle, tool: Tool = "select"): Press {
   const [start, end] = [from, to].map(([x, y]) => ({ x, y }));
-  const press = pressAt("select", toDocument(STILL, start!), pieces(document), selected, false, handle, 1);
+  const press = pressAt(tool, toDocument(STILL, start!), pieces(document), selected, false, handle, 1);
   return dragInView(cursorTo({ press, cursor: start! }, end!), view);
 }
 
@@ -80,21 +77,51 @@ test("ドラッグの途中の X と Y は、同じ所で離した後と同じ�
 test("大きさを変えている間は、右の欄の値を変えない。離したら、変更が届く前から、新しい値を出す", () => {
   const press = drag(["a"], [30, 50], [20, 35], STILL, { id: "a", corner: "nw" });
   assert.deepEqual(panel(["a"], press), [20, 30, 40, 40]);
+  assert.deepEqual(panel(["a"], press, { a: { x: 37, y: 41 } }), [37, 41, 40, 40], "動かした変更が届く前に、大きさを変える");
   const released = release(press, 1, document, pieces(document));
   assert.ok("resize" in released);
   assert.deepEqual(panel(["a"], undefined, released.resize), [10, 15, 50, 55]);
   assert.deepEqual(panel(["a"], drag([], [250, 440], [260, 450]), released.resize), [10, 15, 50, 55], "続けて、何もない所を押す");
 });
 
-test("Escape を押したときだけ、ドラッグをやめる。ほかのキーと、離した後の Escape は、受け取らない", () => {
-  const page = new EventTarget();
-  let press: Press | undefined = drag(["a"], [50, 70], [67, 81]);
-  const stop = onEscape(page, () => {
-    press = undefined;
-  });
-  const type = (key: string) => !page.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key }));
-  assert.deepEqual([type("r"), panel(["a"], press)], [false, [37, 41, 40, 40]]);
-  assert.deepEqual([type("Escape"), panel(["a"], press)], [true, [20, 30, 40, 40]]);
-  stop();
-  assert.equal(type("Escape"), false);
+test("どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない", () => {
+  const presses: { [kind in Press["kind"]]: Press } = {
+    move: drag(["a"], [50, 70], [67, 81]),
+    resize: drag(["a"], [30, 50], [20, 35], STILL, { id: "a", corner: "nw" }),
+    place: drag(["a"], [250, 440], [280, 470], STILL, undefined, "rectangle"),
+    area: drag(["a"], [250, 440], [280, 470]),
+    write: drag(["a"], [250, 440], [280, 470], STILL, undefined, "text"),
+  };
+  for (const [kind, press] of Object.entries(presses)) {
+    const page = new EventTarget();
+    const type = (key: string) => !page.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key }));
+    let cancelled = 0;
+    const stop = onEscape({ press, cursor: press.to }, page, () => cancelled++);
+    assert.deepEqual([press.kind, press.moved, type("r"), cancelled], [kind, true, false, 0]);
+    assert.deepEqual([type("Escape"), cancelled], [true, 1], kind);
+    stop?.();
+    onEscape(undefined, page, () => cancelled++);
+    assert.deepEqual([type("Escape"), cancelled], [false, 1], `${kind}: 離した後`);
+  }
+});
+
+test("キャンバスは、描いている要素を右の欄に渡し、押している間は Escape でやめる。右の欄は、渡された要素の値を出す", () => {
+  const lines = (path: string, about: RegExp) => readFileSync(join(import.meta.dirname, path), "utf8").match(about)?.map((line) => line.trim());
+  assert.deepEqual(lines("../canvas/Canvas.tsx", /.*(?:panelDocument|chosenOf|onFollow|onEscape)\(.*/g), [
+    "const seen = panelDocument(press, written, document);",
+    "const chosen = useMemo(() => chosenOf(seen, pageOf(seen, pageId), seen === written ? pieces : shown, selected), [seen, pageId, pieces, shown, selected]);",
+    "useLayoutEffect(() => onFollow(chosen), [chosen]);",
+    "useEffect(() => onEscape(held, window, () => setHeld(undefined)), [!!held]);",
+  ]);
+  assert.deepEqual(lines("../EditorScreen.tsx", /.*\bpanel\b.*/g), [
+    "const panel = useRef<(drawn: Chosen[]) => void>(null);",
+    "onFollow={(drawn) => panel.current?.(drawn)}",
+    "ref={panel}",
+  ]);
+  assert.deepEqual(lines("DesignPanel.tsx", /.*(?:setDrawn|asDrawn\(|drawn\.).*/g), [
+    "const [drawn, setDrawn] = useState<Chosen[]>([]);",
+    "useImperativeHandle(ref, () => setDrawn, []);",
+    "<Settings key={chosen.map(({ id }) => id).join()} {...props} drawn={asDrawn(chosen, drawn)} />",
+    "value={common(drawn.map((element) => valueOf(element, item)))}",
+  ]);
 });

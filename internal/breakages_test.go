@@ -91,7 +91,6 @@ const (
 	scrolling  = "frontend/editor/panels/scroll.ts"
 	zooming    = "frontend/editor/canvas/zooming.ts"
 	escaping   = "frontend/editor/canvas/escape.ts"
-	followed   = "frontend/editor/panels/following.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
@@ -1190,16 +1189,18 @@ func syncFolder(path string) error {
 	{"押しただけで表示を動かしても、動かし始めない", gestures, "(press.moved ? dragTo(press, toDocument(view, cursor), view.zoom) : press)", "dragTo(press, toDocument(view, cursor), view.zoom)", "押しただけなら、表示を動かしても、押しただけのまま。カーソルが画面の上で 4 ポイント動いたら、動かし始める"},
 	{"押しただけかどうかを、画面の上のカーソルの長さで決める", gestures, "from: cursor }, to, 1)", "from: cursor }, to, 2)", "押しただけなら、表示を動かしても、押しただけのまま。カーソルが画面の上で 4 ポイント動いたら、動かし始める"},
 	{"少しずつ動かしても、押した所から数える", gestures, ": { press, cursor };", ": { press, cursor: to };", "押しただけなら、表示を動かしても、押しただけのまま。カーソルが画面の上で 4 ポイント動いたら、動かし始める"},
-	{"ドラッグの途中も、右の欄の X と Y を変える", gestures, "press?.kind === \"move\" || Object", "!press && Object", "ドラッグの途中の X と Y は、同じ所で離した後と同じ値を出し、やめると元の値に戻る"},
-	{"離してから変更が届くまで、右の欄を前の値に戻さない", gestures, " || Object.keys(settling).length > 0", "", "ドラッグの途中の X と Y は、同じ所で離した後と同じ値を出し、やめると元の値に戻る"},
-	{"右の欄の X と Y を、キャンバスに描いている値にする", followed, "place?.[item] ?? ", "", "ドラッグの途中の X と Y は、同じ所で離した後と同じ値を出し、やめると元の値に戻る"},
-	{"ドラッグの途中で、右の欄に、値が変わったことを知らせる", followed, "      for (const refresh of fields) refresh();\n", "", "ドラッグの途中の X と Y は、同じ所で離した後と同じ値を出し、やめると元の値に戻る"},
-	{"大きさを変えている間は、右の欄の値を変えない", gestures, "press?.kind === \"move\" || Object", "!!press || Object", "大きさを変えている間は、右の欄の値を変えない。離したら、変更が届く前から、新しい値を出す"},
-	{"大きさを変えて離した後、幅と高さも、X と Y と一緒に変える", followed, "  width: together(chosen, \"width\"),\n", "", "大きさを変えている間は、右の欄の値を変えない。離したら、変更が届く前から、新しい値を出す"},
-	{"Escape でドラッグをやめる", escaping, "    cancel();\n", "", "Escape を押したときだけ、ドラッグをやめる。ほかのキーと、離した後の Escape は、受け取らない"},
-	{"Escape のほかのキーでは、ドラッグをやめない", escaping, "    if ((event as KeyboardEvent).key !== \"Escape\") return;\n", "", "Escape を押したときだけ、ドラッグをやめる。ほかのキーと、離した後の Escape は、受け取らない"},
-	{"ドラッグをやめる Escape を、WebKit に渡さない", escaping, "    event.preventDefault();\n", "", "Escape を押したときだけ、ドラッグをやめる。ほかのキーと、離した後の Escape は、受け取らない"},
-	{"離した後の Escape は、受け取らない", escaping, "page.removeEventListener(\"keydown\", press)", "undefined", "Escape を押したときだけ、ドラッグをやめる。ほかのキーと、離した後の Escape は、受け取らない"},
+	{"ドラッグの途中も、右の欄の X と Y を変える", gestures, "(press?.kind === \"move\" ? drawn : written)", "written", "ドラッグの途中の X と Y は、同じ所で離した後と同じ値を出し、やめると元の値に戻る"},
+	{"大きさを変えている間は、右の欄の値を変えない", gestures, "(press?.kind === \"move\" ? drawn : written)", "drawn", "大きさを変えている間は、右の欄の値を変えない。離したら、変更が届く前から、新しい値を出す"},
+	{"右の欄の X と Y を、キャンバスに描いている値にする", selecting, "elements.get(element.id) ?? element", "element", "ドラッグの途中の X と Y は、同じ所で離した後と同じ値を出し、やめると元の値に戻る"},
+	{"大きさを変えて離した後、幅と高さも、X と Y と一緒に変える", selecting, "elements.get(element.id) ?? element", "({ ...element, x: elements.get(element.id)!.x, y: elements.get(element.id)!.y })", "大きさを変えている間は、右の欄の値を変えない。離したら、変更が届く前から、新しい値を出す"},
+	{"ドラッグの途中で、右の欄の値を、選んだ要素ごとに一覧から探さない", selecting, "elements.get(element.id) ?? element", "drawn.find(({ id }) => id === element.id) ?? element", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
+	{"キャンバスに描いている要素を、右の欄に渡す", canvas, "  useLayoutEffect(() => onFollow(chosen), [chosen]);\n", "", "キャンバスは、描いている要素を右の欄に渡し、押している間は Escape でやめる。右の欄は、渡された要素の値を出す"},
+	{"キャンバスは、どのドラッグでも Escape を受け取る", canvas, "onEscape(held, window", "onEscape(press?.kind === \"move\" ? held : undefined, window", "キャンバスは、描いている要素を右の欄に渡し、押している間は Escape でやめる。右の欄は、渡された要素の値を出す"},
+	{"動かす以外のドラッグも、Escape でやめる", escaping, "if (!held) return;", "if (held?.press.kind !== \"move\") return;", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
+	{"Escape でドラッグをやめる", escaping, "    cancel();\n", "", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
+	{"Escape のほかのキーでは、ドラッグをやめない", escaping, "    if ((event as KeyboardEvent).key !== \"Escape\") return;\n", "", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
+	{"ドラッグをやめる Escape を、WebKit に渡さない", escaping, "    event.preventDefault();\n", "", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
+	{"離した後の Escape は、受け取らない", escaping, "page.removeEventListener(\"keydown\", press)", "undefined", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
 	{"仮の位置を当てる要素を、動かす要素ごとに文書の一覧から探さない", gestures, "filter(([id]) => document.elements?.[id])", "filter(([id]) => Object.keys(document.elements ?? {}).includes(id))", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"揃える相手を、要素ごとに、動かす要素の一覧から探さない", aligning, "some((id) => moved.has(id))", "some((id) => [...moved].includes(id))", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"大きさを変えている間、文字の要素ごとに全要素から探さない", texts, "const node = nodes.get(id);", "const node = (document.pages ?? []).flatMap((page) => textsOf(document, page, true)).find((node) => node.id === id);", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
