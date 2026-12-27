@@ -10,7 +10,7 @@ export type Stroke = { points: Point[]; cursor: Point; page: string; pen: Pen };
 
 type Curve = Extract<Side, { length: 4 }>;
 
-const TOLERANCE = 1.5;
+const TOLERANCE = 1;
 const REACH = 2;
 const SHARP = Math.cos(Math.PI / 3);
 const REFITS = 4;
@@ -121,7 +121,7 @@ function nearestCurve(points: Point[], start: Point, end: Point, tolerance: numb
   for (let refit = 0; ; refit++) {
     const curve = curveAt(points, times, start, end);
     const { worst, away } = farthest(points, times, curve);
-    if (away <= tolerance || away > tolerance * 4 || refit === REFITS) return { curve, worst, away };
+    if (away > tolerance * 4 || refit === REFITS) return { curve, worst, away };
     times = times.map((t, i) => {
       const [[, , before, at], [, after]] = split(curve, t) as [Curve, Curve];
       const way = minus(after, before);

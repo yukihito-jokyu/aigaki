@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Contents, Point } from "../../render/document.ts";
+import type { Contents, Point, Vertex } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
 import { nearestOn, type PathShape, sidesOf, split } from "../../render/path.ts";
 import type { View } from "../canvas/view.ts";
@@ -23,12 +23,12 @@ const WAYS: { [name: string]: { way: Way; step?: number; most: number } } = {
   短い線: { way: through([0, 0], [7, 3]), most: 2 },
   まっすぐな横線: { way: through([0, 0], [400, 0]), most: 2 },
   まっすぐな斜めの線: { way: through([0, 0], [400, 173]), most: 2 },
-  角のある線: { way: through([0, 0], [50, 80], [100, 0], [150, 80], [200, 0], [250, 80]), most: 9 },
+  角のある線: { way: through([0, 0], [50, 80], [100, 0], [150, 80], [200, 0], [250, 80]), most: 10 },
   四角: { way: through([0, 0], [150, 0], [150, 150], [0, 150], [0, 0]), most: 5 },
   同じ所を戻る線: { way: through([0, 0], [150, 0], [0, 0]), most: 4 },
   円: { way: (t) => [100 * Math.cos(t * TURN), 100 * Math.sin(t * TURN)], most: 8 },
   小さい円: { way: (t) => [8 * Math.cos(t * TURN), 8 * Math.sin(t * TURN)], most: 5 },
-  うずまき: { way: (t) => [(5 + t * 120) * Math.cos(t * 5 * TURN), (5 + t * 120) * Math.sin(t * 5 * TURN)], most: 20 },
+  うずまき: { way: (t) => [(5 + t * 120) * Math.cos(t * 5 * TURN), (5 + t * 120) * Math.sin(t * 5 * TURN)], most: 23 },
   自分と交わる線: { way: (t) => [150 * Math.sin(t * TURN), 80 * Math.sin(t * 2 * TURN)], most: 12 },
   文字のような小さい線: { way: (t) => [t * 60 + 14 * Math.sin(t * 31), 9 * Math.sin(t * 38) + 4 * Math.sin(t * 71)], most: 20 },
   とても長い線: { way: (t) => [600 * Math.sin(t * 31) + t * 200, 400 * Math.sin(t * 20 + 1)], most: 110 },
@@ -78,13 +78,13 @@ const drawnOn = (document: Contents, along: Point[], { view = SEEN, id = "new" }
 const empty = () => file({}, []);
 
 for (const zoom of [1, 8, 0.1]) {
-  test(`離した線は、見えていた線から 1.65 ポイントより離れず、点は少ない（${zoom} 倍）`, () => {
+  test(`離した線は、見えていた線から 1.1 ポイントより離れず、点は少ない（${zoom} 倍）`, () => {
     for (const [name, { way, step, most }] of Object.entries(WAYS)) {
       const { points } = strokeAlong(cursorsOn(way, step), { ...SEEN, zoom });
       const seen = { points: throughAll(points, zoom), closed: false };
       const left = { points: simplified(points, zoom), closed: false };
       const away = Math.max(farthest(seen, left), farthest(left, seen)) * zoom;
-      assert.ok(away <= 1.65, `${name}: ${away} ポイント離れた`);
+      assert.ok(away <= 1.1, `${name}: ${away} ポイント離れた`);
       assert.ok(left.points.length <= most, `${name}: ${points.length} か所を通った線が、${left.points.length} 点になった`);
       const [first, last] = [left.points[0]!, left.points.at(-1)!];
       assert.deepEqual([first.x, first.y, last.x, last.y], [points[0]!.x, points[0]!.y, points.at(-1)!.x, points.at(-1)!.y], `${name}: 端が動いた`);
@@ -123,12 +123,30 @@ test("小さい丸は、離しても、とがらない", () => {
   }
 });
 
+test("直径 20〜60 の丸は、離しても、ゆがまない", () => {
+  for (const size of [20, 28, 36, 48, 60]) {
+    const more = [0, 1, 2, 3, 4, 5].flatMap((start) =>
+      [2, 4, 6].map((step) => {
+        const circle: Way = (t) => [(size / 2) * Math.cos(t * TURN * 0.98 + start), (size / 2) * Math.sin(t * TURN * 0.98 + start)];
+        const { points } = strokeAlong(cursorsOn(circle, step), { x: 0, y: 0, zoom: 1 });
+        const uneven = (shape: Vertex[]) => {
+          const away = spotsOn({ points: shape, closed: false }).map(({ x, y }) => Math.hypot(x - 300, y - 300));
+          return Math.max(...away) - Math.min(...away);
+        };
+        return uneven(simplified(points, 1)) - uneven(throughAll(points, 1));
+      }),
+    );
+    const most = Math.max(...more);
+    assert.ok(most <= 0.8, `直径 ${size}: 中心からの距離の差が、${most} ポイント増えた`);
+  }
+});
+
 test("小さい範囲で細かく動かした線は、離しても、飛び出さない", () => {
   const lines: [number, number][][] = [[[1, 0], [6, 1], [1, 0], [4, 1]], [[3, 1], [1, 2], [4, 0], [1, 3]], [[1, 2], [3, 2], [1, 4], [3, 3]]];
   for (const line of lines) {
     const points = line.map(([x, y]) => ({ x, y }));
     const away = farthest({ points: simplified(points, 1), closed: false }, { points: throughAll(points, 1), closed: false });
-    assert.ok(away <= 1.65, `${JSON.stringify(line)}: ${away} ポイント飛び出した`);
+    assert.ok(away <= 1.1, `${JSON.stringify(line)}: ${away} ポイント飛び出した`);
   }
 });
 
