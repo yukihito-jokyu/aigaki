@@ -1,4 +1,5 @@
 import type { Contents, Element } from "../../render/document.ts";
+import type { Node } from "../../render/scene.ts";
 
 export const color = (r: number) => ({ r, g: 0, b: 0, a: 255 });
 
@@ -14,13 +15,43 @@ export const element = (x: number, y: number, width: number, height: number, mor
   ...more,
 });
 
-export const rectangle = (cornerRadius = 0) => ({ rectangle: { fill: { direct: color(1) }, cornerRadius: { direct: cornerRadius } } });
+export const rectangle = (cornerRadius = 0) => ({ rectangle: { fill: { direct: color(1) }, opacity: 100, cornerRadius: { direct: cornerRadius } } });
+
+export const kinds = {
+  長方形: rectangle(),
+  楕円: { ellipse: { fill: { direct: color(1) }, opacity: 100 } },
+  多角形: { polygon: { fill: { direct: color(1) }, opacity: 100, sides: 6 } },
+};
+
+export const stroke = { color: { direct: color(4) }, width: 2 };
+
+type EveryValue<T> = { [Item in keyof T]-?: T[Item][] };
+
+const strokes = [
+  { color: { direct: color(4) }, width: 1 },
+  { color: { direct: color(4) }, width: 30 },
+  { color: { direct: { ...color(4), a: 0 } }, width: 30 },
+];
+const look = { fill: [undefined, { direct: color(1) }], stroke: [undefined, ...strokes], opacity: [100, 50, 0] };
+
+export const SIZES = [0, 1e-7, 0.5, 15, 40];
+
+// 種類か、種類ごとの項目を足すと、ここが tsc で失敗する。直し方: 描いた所と押せる所を比べる値を並べる。
+export const everyValue: { [Kind in Node["type"]]: EveryValue<NonNullable<Element[Kind]>> } = {
+  frame: { mode: [""], fill: look.fill },
+  rectangle: { ...look, cornerRadius: [{ direct: 0 }, { direct: 10 }] },
+  ellipse: look,
+  line: { stroke: strokes, opacity: look.opacity, rising: [false, true] },
+  polygon: { ...look, sides: [3, 5, 60] },
+  text: { text: ["注文"], role: [""], color: [{ direct: color(1) }], fontSize: [{ direct: 16 }] },
+  image: {},
+};
 
 export const file = (elements: { [id: string]: Element }, children: string[], rest: Partial<Contents> = {}): Contents => ({
   id: "file",
   name: "",
   mode: "light",
-  pages: [{ id: "page", mode: "", children }],
+  pages: [{ id: "page", name: "", mode: "", children }],
   elements,
   components: {},
   colors: { accent: { light: color(2), dark: color(3) } },
@@ -31,12 +62,16 @@ export const file = (elements: { [id: string]: Element }, children: string[], re
 export const everyKind = () =>
   file(
     {
-      screen: element(100, 100, 200, 200, { frame: { mode: "" }, children: ["shape", "group", "photo", "button"] }),
+      screen: element(100, 100, 200, 200, { frame: { mode: "" }, children: ["shape", "group", "photo", "button", "circle", "falling", "rising", "star"] }),
       shape: element(10, 10, 50, 50, rectangle()),
-      group: element(100, 0, 0, 0, { children: ["label"] }),
+      group: element(100, 0, 0, 0, { group: {}, children: ["label"] }),
       label: element(10, 10, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "" } }),
       photo: element(150, 150, 100, 100, { image: {} }),
       button: element(10, 100, 1, 1, { instance: { component: "button", choice: null, texts: null } }),
+      circle: element(110, 40, 20, 20, { ellipse: { fill: { direct: color(1) }, opacity: 100 } }),
+      falling: element(140, 40, 40, 20, { line: { stroke, opacity: 100, rising: false } }),
+      rising: element(110, 70, 40, 20, { line: { stroke, opacity: 100, rising: true } }),
+      star: element(10, 150, 40, 40, { polygon: { fill: { direct: color(1) }, stroke, opacity: 100, sides: 5 } }),
       root: element(999, 999, 80, 30, { frame: { mode: "" }, children: ["caption"] }),
       caption: element(60, 5, 40, 20, { text: { text: "押す", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "" } }),
       front: element(400, 100, 50, 50, rectangle()),

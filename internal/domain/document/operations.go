@@ -40,15 +40,34 @@ type DeleteElement struct {
 	ID ElementID
 }
 
-type MoveElement struct {
-	ID     ElementID
-	Parent Parent
-	Index  int
-}
-
 type DuplicateElements struct {
 	As     map[ElementID]ElementID
 	DX, DY float64
+}
+
+type CreatePage struct {
+	ID   PageID
+	Name string
+}
+
+type RenamePage struct {
+	ID   PageID
+	Name string
+}
+
+type MovePage struct {
+	ID    PageID
+	Index int
+}
+
+type DuplicatePage struct {
+	ID   PageID
+	As   PageID
+	Name string
+}
+
+type DeletePage struct {
+	ID PageID
 }
 
 func (op RenameFile) apply(d *draft) error {
@@ -108,16 +127,6 @@ func (op DeleteElement) apply(d *draft) error {
 	return nil
 }
 
-func (op MoveElement) apply(d *draft) error {
-	if err := d.writable(op.ID); err != nil {
-		return err
-	}
-	if err := d.remove(op.ID); err != nil {
-		return err
-	}
-	return d.insert(op.Parent, op.Index, op.ID)
-}
-
 func (op DuplicateElements) apply(d *draft) error {
 	for id, as := range op.As {
 		if d.elements[id] == nil {
@@ -141,6 +150,54 @@ func (op DuplicateElements) apply(d *draft) error {
 		if err := d.insert(parent, slices.Index(*siblings, id)+1, as); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (op CreatePage) apply(d *draft) error {
+	return d.insertPage(op.ID, len(d.settings.PageOrder), Page{Name: op.Name})
+}
+
+func (op RenamePage) apply(d *draft) error {
+	if d.pages[op.ID] == nil {
+		return ErrNotFound
+	}
+	page := *d.pages[op.ID]
+	page.Name = op.Name
+	d.pages[op.ID] = &page
+	return nil
+}
+
+func (op MovePage) apply(d *draft) error {
+	page := d.pages[op.ID]
+	if page == nil {
+		return ErrNotFound
+	}
+	d.removePage(op.ID)
+	return d.insertPage(op.ID, op.Index, *page)
+}
+
+func (op DuplicatePage) apply(d *draft) error {
+	original := d.pages[op.ID]
+	if original == nil {
+		return ErrNotFound
+	}
+	copies := newIDs(d.subtree(original.Children...))
+	d.copyAs(copies)
+	page := clone(*original)
+	page.Name = op.Name
+	retarget(page.Children, copies)
+	return d.insertPage(op.As, slices.Index(d.settings.PageOrder, op.ID)+1, page)
+}
+
+func (op DeletePage) apply(d *draft) error {
+	page := d.pages[op.ID]
+	if page == nil {
+		return ErrNotFound
+	}
+	d.removePage(op.ID)
+	for _, id := range d.subtree(page.Children...) {
+		delete(d.elements, id)
 	}
 	return nil
 }
@@ -204,6 +261,27 @@ func (d *draft) remove(id ElementID) error {
 		*siblings = nil
 	}
 	return nil
+}
+
+func (d *draft) insertPage(id PageID, index int, page Page) error {
+	if d.pages[id] != nil {
+		return ErrDuplicateID
+	}
+	if index < 0 || index > len(d.settings.PageOrder) {
+		return ErrStructure
+	}
+	settings := clone(*d.settings)
+	settings.PageOrder = slices.Insert(settings.PageOrder, index, id)
+	d.settings = &settings
+	d.pages[id] = &page
+	return nil
+}
+
+func (d *draft) removePage(id PageID) {
+	settings := clone(*d.settings)
+	settings.PageOrder = slices.DeleteFunc(settings.PageOrder, func(page PageID) bool { return page == id })
+	d.settings = &settings
+	delete(d.pages, id)
 }
 
 func (d *draft) subtree(roots ...ElementID) []ElementID {

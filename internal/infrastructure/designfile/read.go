@@ -51,7 +51,12 @@ func (o *Opened) Close() error {
 }
 
 func Read(from *Opened) (session.Snapshot, error) {
-	return from.archive.read()
+	return from.archive.read(true)
+}
+
+func ReadCopy(from *Opened) (version session.Snapshot, at time.Time, err error) {
+	version, err = from.archive.read(false)
+	return version, from.archive.manifest.SavedAt.UTC(), err
 }
 
 func ReadImage(from *Opened, id document.AssetID, kind document.AssetType) ([]byte, error) {
@@ -113,7 +118,7 @@ func open(f *os.File) (archive, error) {
 	if err := json.Unmarshal(content, &format); err != nil {
 		return archive{}, fmt.Errorf("%s: %w", manifestName, err)
 	}
-	if format.Version != formatVersion {
+	if format.Version < oldestVersion || format.Version > formatVersion {
 		return archive{}, fmt.Errorf("%w: %d", ErrVersion, format.Version)
 	}
 	if err := a.decode(manifestName, &a.manifest); err != nil {
@@ -186,20 +191,20 @@ func (a archive) decode(name string, to any) error {
 	return nil
 }
 
-func read(f *os.File) (session.Snapshot, error) {
+func read(f *os.File, images bool) (session.Snapshot, error) {
 	a, err := open(f)
 	if err != nil {
 		return session.Snapshot{}, err
 	}
-	return a.read()
+	return a.read(images)
 }
 
-func (a archive) read() (session.Snapshot, error) {
+func (a archive) read(images bool) (session.Snapshot, error) {
 	version, err := a.version()
 	if err != nil {
 		return session.Snapshot{}, err
 	}
-	return version, a.matches(version)
+	return version, a.matches(version, images)
 }
 
 func (a archive) version() (session.Snapshot, error) {
@@ -219,7 +224,7 @@ func (a archive) checkRequired() error {
 	if err != nil {
 		return nil
 	}
-	items, err := encode(version, a.manifest.SavedAt)
+	items, err := encode(a.manifest.FormatVersion, version, a.manifest.SavedAt)
 	if err != nil {
 		return err
 	}
@@ -285,8 +290,8 @@ func (a archive) contents() (document.Contents, error) {
 	return c, nil
 }
 
-func (a archive) matches(version session.Snapshot) error {
-	items, err := encode(version, a.manifest.SavedAt)
+func (a archive) matches(version session.Snapshot, images bool) error {
+	items, err := encode(a.manifest.FormatVersion, version, a.manifest.SavedAt)
 	if err != nil {
 		return err
 	}
@@ -294,6 +299,9 @@ func (a archive) matches(version session.Snapshot) error {
 	for _, item := range items {
 		expected[item.name] = true
 		if item.json == nil {
+			if !images {
+				continue
+			}
 			if err := a.copy(io.Discard, item.name); err != nil {
 				return err
 			}

@@ -1,69 +1,261 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
-import { around, type Node, type Rect, resolve } from "../../render/scene.ts";
+import { around, endsOf, grown, type Look, MITER_LIMIT, type Node, type Point, type Rect, resolve } from "../../render/scene.ts";
 
-export type Point = { x: number; y: number };
+export type { Point };
 
-export type Piece = { node: Node; seen: Rect; within: string[] };
+type Group = Rect & { id: string; type: "group"; origin: Point };
 
-export type Outline = Rect & { id: string; handles: boolean };
+export const CORNERS = ["nw", "ne", "sw", "se"] as const;
+export type Corner = (typeof CORNERS)[number];
 
-export type Chosen = Element & { id: string; fill?: Color; screen: boolean };
+export type Piece = { node: Node | Group; clip?: Rect; seen: Rect; within: string[]; holds: boolean; lockedAbove: () => Piece[] };
 
-function overlap(a: Rect, b: Rect): Rect {
+export type Outline = Rect & { id: string; handles: readonly Corner[]; ends?: [Point, Point] };
+
+export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; screen: boolean; offset?: Point };
+
+const LINE_REACH = 4;
+// 描画は 32 ビットの小数で行うので、これより薄い図形は、幅のない線として描かれる。
+const THINNEST = 1e-6;
+
+export function overlap(a: Rect, b: Rect): Rect {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
   return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
 }
 
-function split(nodes: Node[], within: string[], clip?: Rect): Piece[] {
-  return nodes
-    .filter(({ locked }) => !locked)
-    .flatMap((node) => {
-      const seen = clip ? overlap(node, clip) : node;
-      const inside = node.type === "frame" ? node.children.filter(({ id }) => id !== node.id) : [];
-      return [{ node, seen, within }, ...split(inside, [...within, node.id], seen)];
-    });
+export function shifted(node: Node, dx: number, dy: number): Node {
+  const by = <T extends Point>(at: T): T => ({ ...at, x: at.x + dx, y: at.y + dy });
+  if (node.type === "line") return { ...by(node), ends: [by(node.ends[0]), by(node.ends[1])] };
+  return node.type === "polygon" ? { ...by(node), corners: node.corners.map(by) } : by(node);
+}
+
+export const holds = ({ frame, rectangle, ellipse, polygon }: Element): boolean => !!(frame || rectangle || ellipse || polygon);
+
+export const isScreen = ({ frame }: Element, within: string[]): boolean => !!frame && within.length === 0;
+
+function split(document: Contents, nodes: Node[], ancestors: Map<string, string[]>, clip?: Rect): (Piece & { node: Node })[] {
+  return nodes.flatMap((node) => {
+    const seen = clip ? overlap(node, clip) : node;
+    const inside = node.type === "frame" ? node.children.filter(({ id }) => node.locked || id !== node.id) : [];
+    return [
+      { node, clip, seen, within: ancestors.get(node.id)!, holds: holds(document.elements![node.id]!), lockedAbove: () => [] },
+      ...split(document, inside, ancestors, seen),
+    ];
+  });
+}
+
+export function paints({ node }: Piece): boolean {
+  if (node.type === "group") return false;
+  if (node.type === "text" || node.type === "image") return true;
+  if (node.type === "frame") return !!node.fill?.a;
+  return node.opacity > 0 && !!(node.type === "line" ? node.stroke?.color : node.fill)?.a;
+}
+
+function selectable(pieces: (Piece & { node: Node })[]): Piece[] {
+  const locked: Piece[] = [];
+  const found: Piece[] = [];
+  for (const piece of [...pieces].reverse()) {
+    const { node, holds } = piece;
+    const above = locked.length;
+    const lockedAbove = () => locked.slice(0, above).filter(({ within }) => !within.includes(node.id));
+    if (!node.locked) found.push(holds ? { ...piece, lockedAbove } : piece);
+    else if (paints(piece)) locked.push(piece);
+  }
+  return found.reverse();
+}
+
+function groupPieces(document: Contents, page: Page, nodes: Node[]) {
+  const ancestors = new Map<string, string[]>();
+  const groups: Piece[] = [];
+  const boxes = new Map<string, Rect>();
+  const enclosing = new Map<string, string[]>();
+  const visit = (ids: string[] | null, origin: Point, within: string[], inside: string[], locked: boolean) => {
+    for (const id of ids ?? []) {
+      const element = document.elements![id]!;
+      if (element.hidden) continue;
+      const at = { x: origin.x + element.x, y: origin.y + element.y };
+      const fixed = locked || element.locked;
+      ancestors.set(id, within);
+      enclosing.set(id, inside);
+      if (element.group && !fixed) {
+        const node = { ...at, width: 0, height: 0, id, type: "group" as const, origin: at };
+        groups.push({ node, seen: { ...at, width: 0, height: 0 }, within, holds: false, lockedAbove: () => [] });
+      }
+      visit(element.children, at, [...within, id], element.group ? [...inside, id] : element.frame ? [] : inside, fixed);
+    }
+  };
+  const surround = (nodes: Node[]) => {
+    for (const node of nodes) {
+      for (const id of enclosing.get(node.id)!) boxes.set(id, around([boxes.get(id) ?? node, node])!);
+      if (node.type === "frame") surround(node.children.filter(({ id }) => id !== node.id));
+    }
+  };
+  visit(page.children, { x: 0, y: 0 }, [], [], false);
+  surround(nodes);
+  return { ancestors, groups: groups.map((piece) => ({ ...piece, node: { ...piece.node, ...boxes.get(piece.node.id) } })) };
 }
 
 export function piecesOf(document: Contents, page?: Page): Piece[] {
   try {
-    return page ? split(resolve(document, page), []) : [];
+    if (!page) return [];
+    const nodes = resolve(document, page);
+    const { ancestors, groups } = groupPieces(document, page, nodes);
+    const pieces = new Map<string, Piece[]>(groups.map((piece) => [piece.node.id, [piece]]));
+    for (const piece of selectable(split(document, nodes, ancestors))) pieces.set(piece.node.id, [...(pieces.get(piece.node.id) ?? []), piece]);
+    return [...ancestors.keys()].flatMap((id) => pieces.get(id) ?? []);
   } catch {
     return [];
   }
 }
 
-export const contains = ({ x, y, width, height }: Rect, at: Point) => at.x >= x && at.x < x + width && at.y >= y && at.y < y + height;
+export function drawnIn(pieces: Piece[], whole = false): Map<string, Node[]> {
+  const types = new Map(pieces.map(({ node }) => [node.id, node.type]));
+  const drawn = new Map<string, Node[]>();
+  for (const { node, within } of pieces) {
+    if (node.type === "group") continue;
+    const unclipped = within.slice(within.lastIndexOf(within.filter((id) => types.get(id) === "frame").at(-1) ?? "") + 1);
+    for (const id of [node.id, ...unclipped.filter((id) => whole || types.get(id) === "group")]) {
+      const nodes = drawn.get(id);
+      if (nodes) nodes.push(node);
+      else drawn.set(id, [node]);
+    }
+  }
+  return drawn;
+}
 
-function covers(node: Node, { x, y }: Point): boolean {
-  const radius = node.type === "rectangle" ? Math.min(node.radius, node.width / 2, node.height / 2) : 0;
-  const dx = Math.max(node.x + radius - x, x - (node.x + node.width - radius), 0);
-  const dy = Math.max(node.y + radius - y, y - (node.y + node.height - radius), 0);
-  return Math.hypot(dx, dy) <= radius;
+export const contains = (rect: Rect, { x, y }: Point) => x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height;
+
+function besides({ x, y }: Point, from: Point, to: Point): { along: number; distance: number } {
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const along = ((x - from.x) * dx + (y - from.y) * dy) / (dx * dx + dy * dy);
+  const nearest = Math.min(1, Math.max(0, along || 0));
+  return { along, distance: Math.hypot(x - from.x - dx * nearest, y - from.y - dy * nearest) };
+}
+
+function outlined(points: Point[], by: number): Point[] {
+  const length = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
+  const normals = points.map((from, i) => {
+    const to = points[(i + 1) % points.length]!;
+    return { x: (to.y - from.y) / length(from, to), y: (from.x - to.x) / length(from, to) };
+  });
+  return points.flatMap((at, i) => {
+    const [before, after] = [normals.at(i - 1)!, normals[i]!];
+    const bend = 1 + before.x * after.x + before.y * after.y;
+    const pointed = (bend / 2) * MITER_LIMIT ** 2 >= 1;
+    const tips = pointed ? [{ x: (before.x + after.x) / bend, y: (before.y + after.y) / bend }] : [before, after];
+    return tips.map(({ x, y }) => ({ x: at.x + x * by, y: at.y + y * by }));
+  });
+}
+
+const everyEdge = (corners: Point[], inward: (depthOf: (at: Point) => number) => boolean) =>
+  corners.every((from, i) => {
+    const to = corners[(i + 1) % corners.length]!;
+    return inward((at) => (to.x - from.x) * (at.y - from.y) - (to.y - from.y) * (at.x - from.x));
+  });
+
+const holdsPoint = (corners: Point[], at: Point) => everyEdge(corners, (depthOf) => depthOf(at) >= 0);
+
+function fromEllipse(x: number, y: number, width: number, height: number): number {
+  const distance = (angle: number) => Math.hypot(Math.abs(x) - width * Math.cos(angle), Math.abs(y) - height * Math.sin(angle));
+  let [low, high] = [0, Math.PI / 2];
+  for (let i = 0; i < 30; i++) {
+    const third = (high - low) / 3;
+    if (distance(low + third) < distance(high - third)) high -= third;
+    else low += third;
+  }
+  return distance(low);
+}
+
+function covers(node: Node, at: Point, zoom: number): boolean {
+  const { x, y, width, height } = node;
+  const stroke = "stroke" in node && node.opacity > 0 && node.stroke?.color.a ? node.stroke : undefined;
+  const outside = (stroke?.width ?? 0) / 2;
+  if (node.type === "line" || Math.min(width, height) < THINNEST) {
+    const { along, distance } = besides(at, ...(node.type === "line" ? node.ends : endsOf(node, false)));
+    return (node.type === "line" && distance * zoom <= LINE_REACH) || (along >= 0 && along <= 1 && distance < outside);
+  }
+  if (node.type === "polygon") {
+    return (contains(node, at) && holdsPoint(node.corners, at)) || (outside > 0 && holdsPoint(outlined(node.corners, outside), at));
+  }
+  if (!contains(grown(node, stroke), at)) return false;
+  if (node.type === "ellipse") {
+    const [dx, dy] = [at.x - x - width / 2, at.y - y - height / 2];
+    return Math.hypot(dx / (width / 2), dy / (height / 2)) <= 1 || fromEllipse(dx, dy, width / 2, height / 2) <= outside;
+  }
+  const rounded = node.type === "rectangle" ? Math.min(node.radius, width / 2, height / 2) : 0;
+  const dx = Math.max(x + rounded - at.x, at.x - (x + width - rounded), 0);
+  const dy = Math.max(y + rounded - at.y, at.y - (y + height - rounded), 0);
+  return rounded === 0 || Math.hypot(dx, dy) <= rounded + outside;
+}
+
+function reaches(range: Rect, node: Node): boolean {
+  if (Math.min(node.width, node.height) < THINNEST) return true;
+  if (node.type === "line" || node.type === "polygon") {
+    const { x, y, width, height } = range;
+    const corners = [{ x, y }, { x: x + width, y }, { x, y: y + height }, { x: x + width, y: y + height }];
+    return everyEdge(node.type === "line" ? node.ends : node.corners, (depthOf) => corners.some((corner) => depthOf(corner) > 0));
+  }
+  const seen = overlap(node, range);
+  const nearest = (start: number, length: number, center: number) => center - Math.abs(Math.min(Math.max(center, start), start + length) - center);
+  const at = { x: nearest(seen.x, seen.width, node.x + node.width / 2), y: nearest(seen.y, seen.height, node.y + node.height / 2) };
+  return covers(node, at, 1);
 }
 
 export function showsIn(range: Rect, node: Node): boolean {
   const seen = overlap(node, range);
-  if (seen.width < Math.min(node.width, 1) / 2 || seen.height < Math.min(node.height, 1) / 2) return false;
-  const nearest = (start: number, length: number, center: number) => Math.min(Math.max(center, start), start + length);
-  return covers(node, {
-    x: nearest(seen.x, seen.width, node.x + node.width / 2),
-    y: nearest(seen.y, seen.height, node.y + node.height / 2),
-  });
+  return seen.width >= Math.min(node.width, 1) / 2 && seen.height >= Math.min(node.height, 1) / 2 && reaches(range, node);
 }
 
-export const piecesAt = (pieces: Piece[], at: Point): Piece[] => pieces.filter(({ node, seen }) => contains(seen, at) && covers(node, at));
+export const isAt = ({ node, clip }: Piece, at: Point, zoom = Infinity): boolean =>
+  node.type !== "group" && (!clip || contains(clip, at)) && covers(node, at, zoom);
 
-export const elementAt = (pieces: Piece[], at: Point): string | undefined => piecesAt(pieces, at).at(-1)?.node.id;
+export const piecesAt = (pieces: Piece[], at: Point, zoom: number): Piece[] => pieces.filter((piece) => isAt(piece, at, zoom));
 
-const encloses = (area: Rect, { x, y, width, height }: Rect) =>
+export const holdersAt = (pieces: Piece[], at: Point): Piece[] => piecesAt(pieces, at, Infinity).filter(({ holds }) => holds);
+
+export const isCovered = ({ lockedAbove }: Piece, at: Point, carried = new Set<string>()): boolean =>
+  piecesAt(lockedAbove(), at, Infinity).some(({ within }) => !within.some((id) => carried.has(id)));
+
+export const painted = (node: Piece["node"], box: Rect = node): Rect => ("stroke" in node && node.stroke ? grown(box, node.stroke) : box);
+
+export const meets = ({ node, seen }: Piece, other: Node): boolean =>
+  node.type !== "group" && showsIn(seen, other) && reaches(painted(node, painted(other)), node);
+
+export function paintedAbove(pieces: Piece[], shape: Piece): Piece[] {
+  const outside = pieces.slice(pieces.indexOf(shape) + 1).filter(({ within }) => !within.includes(shape.node.id));
+  return [...outside, ...shape.lockedAbove()].filter(paints).map((piece) => ({ ...piece, seen: piece.clip ? overlap(painted(piece.node), piece.clip) : painted(piece.node) }));
+}
+
+export const sizeOf = ({ width, height }: Rect) => width * height;
+
+export function holderAt(pieces: Piece[], at: Point, placed: Node): Piece["node"] | undefined {
+  let into: Piece | undefined;
+  for (const holder of holdersAt(pieces, at).filter((holder) => meets(holder, placed))) {
+    const endsBehind = !!into && !holder.within.includes(into.node.id);
+    const isHidden = () => paintedAbove(pieces, holder).some((piece) => meets(piece, placed));
+    const enters = holder.node.type === "frame" ? !isCovered(holder, at) : sizeOf(placed) < sizeOf(holder.node) && (endsBehind || !isHidden());
+    if (enters) into = holder;
+  }
+  return into?.node;
+}
+
+export const elementAt = (pieces: Piece[], at: Point, zoom: number): string | undefined => piecesAt(pieces, at, zoom).at(-1)?.node.id;
+
+export const encloses = (area: Rect, { x, y, width, height }: Rect) =>
   x >= area.x && y >= area.y && x + width <= area.x + area.width && y + height <= area.y + area.height;
 
+export const isInSight = ({ node, seen }: Piece): boolean =>
+  (["width", "height"] as const).every((side) => seen[side] > 0 || (node.type === "line" && node[side] === 0 && seen[side] === 0));
+
 export function enclosed(pieces: Piece[], area: Rect): string[] {
-  const visible = pieces.filter(({ seen }) => seen.width > 0 && seen.height > 0);
+  const visible = pieces.filter(isInSight);
   const outside = new Set(visible.filter(({ seen }) => !encloses(area, seen)).map(({ node }) => node.id));
   return outermost(pieces, visible.map(({ node }) => node.id).filter((id) => !outside.has(id)));
 }
+
+export const toggled = (selected: string[], id: string): string[] =>
+  selected.includes(id) ? selected.filter((other) => other !== id) : [...selected, id];
 
 export function outermost(pieces: Piece[], ids: string[]): string[] {
   const wanted = new Set(ids);
@@ -73,10 +265,14 @@ export function outermost(pieces: Piece[], ids: string[]): string[] {
 
 export function outlinesOf(document: Contents, pieces: Piece[], selected: string[], handles: boolean): Outline[] {
   const boxes = new Map<string, Rect>();
+  const lines = new Map(pieces.flatMap(({ node }) => (node.type === "line" ? [[node.id, node.ends] as const] : [])));
   for (const { node } of pieces) boxes.set(node.id, around([boxes.get(node.id) ?? node, node])!);
   return selected.flatMap((id) => {
     const box = boxes.get(id);
-    return box ? [{ ...box, id, handles: handles && resizable(document.elements![id]!) }] : [];
+    if (!box) return [];
+    const element = document.elements![id]!;
+    const corners: readonly Corner[] = !element.line ? CORNERS : element.line.rising ? ["ne", "sw"] : ["nw", "se"];
+    return [{ ...box, id, handles: handles && resizable(element) ? corners : [], ...(lines.has(id) && { ends: lines.get(id)! }) }];
   });
 }
 
@@ -87,13 +283,22 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
-    return [{ ...element, id, fill: "fill" in node ? node.fill : undefined, screen: !!element.frame && placed.has(id) }];
+    const offset = node.type === "group" ? { x: tidy(node.x - node.origin.x), y: tidy(node.y - node.origin.y) } : undefined;
+    const { fill, stroke, radius } = node as Look & { radius?: number };
+    return [{ ...element, id, fill, stroke, radius, screen: !!element.frame && placed.has(id), offset }];
   });
 }
+
+export const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
 
 export const targetsOf = (document: Contents, pieces: Piece[], selected: string[]): string[] => [
   ...outermost(pieces, selected),
   ...selected.filter((id) => !document.elements?.[id]),
 ];
 
-export const resizable = ({ instance }: Element) => !instance;
+export function menuTargets(document: Contents, pieces: Piece[], ids: string[]): string[] {
+  const targets = targetsOf(document, pieces, ids);
+  return targets.length > 0 ? targets : ids;
+}
+
+export const resizable = ({ instance, group }: Element) => !instance && !group;

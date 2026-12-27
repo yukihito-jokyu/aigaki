@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, toolOf } from "./frames.ts";
+import type { Node } from "../../render/scene.ts";
+import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, workingOn } from "./frames.ts";
 import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
-import { element, file, rectangle } from "./sample.ts";
-import { chosenOf, contains, elementAt, enclosed, outermost, outlinesOf, piecesAt, piecesOf, resizable, showsIn, targetsOf } from "./selection.ts";
+import { element, file, kinds, rectangle, stroke } from "./sample.ts";
+import { chosenOf, contains, drawnIn, elementAt, enclosed, encloses, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, resizable, shifted, showsIn, sizeOf, targetsOf, tidy, toggled } from "./selection.ts";
+import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
 
 const READERS = [
   "includes", "indexOf", "lastIndexOf", "find", "findIndex", "findLast", "findLastIndex", "some", "every",
@@ -33,26 +35,32 @@ function readsIn(run: () => unknown): number {
 
 function everythingSelected(screens: number) {
   const numbers = Array.from({ length: screens }, (_, number) => number);
+  const looks = [...Object.values(kinds), { line: { stroke, opacity: 100, rising: false } }];
   const elements = numbers.flatMap((number) => [
     [`screen${number}`, element(number * 200, 0, 100, 100, { frame: { mode: "" }, children: [`shape${number}`] })],
-    [`shape${number}`, element(30, 30, 40, 40, rectangle())],
+    [`shape${number}`, element(30, 30, 40, 40, looks[number % looks.length])],
     [`item${number}`, element(number, 0, 1, 1, rectangle())],
+    [`part${number}`, element(number, 0, 1, 1, rectangle())],
   ]);
   const list = element(0, 200, screens, 100, { frame: { mode: "" }, children: numbers.map((number) => `item${number}`) });
-  const document = file({ ...Object.fromEntries(elements), list }, ["list", ...numbers.map((number) => `screen${number}`)]);
+  const group = element(0, 400, 0, 0, { group: {}, children: numbers.map((number) => `part${number}`) });
+  const document = file({ ...Object.fromEntries(elements), list, group }, ["list", "group", ...numbers.map((number) => `screen${number}`)]);
   const page = document.pages![0]!;
   const pieces = piecesOf(document, page);
   const selected = [...Object.keys(document.elements!), ...numbers.map((number) => `gone${number}`)];
   const at = { x: (screens - 1) * 200 + 50, y: 50 };
   const drag = { from: { x: -1, y: -1 }, to: { x: screens * 100, y: 200 }, moved: true };
   const presses: Press[] = [
-    { ...drag, kind: "place" },
+    { ...drag, kind: "place", tool: "rectangle" },
     { ...drag, kind: "area", kept: selected },
-    { ...drag, kind: "move", ids: selected, clicked: selected },
+    { ...drag, kind: "move", ids: selected, grabbed: "list", clicked: selected },
+    { from: { x: 0, y: 200 }, to: { x: 50, y: 50 }, moved: true, kind: "move", ids: numbers.map((number) => `item${number}`), grabbed: "item0", clicked: [] },
     { ...drag, kind: "resize", id: "list", corner: "se" },
   ];
   const rects = Object.fromEntries(selected.map((id) => [id, { x: 1, y: 1, into: "" }]));
-  return { document, page, pieces, selected, at, presses, rects, outlines: outlinesOf(document, pieces, selected, true) };
+  const outlines = outlinesOf(document, pieces, selected, true);
+  const drawns: Drawn[] = [newFrame(outlines[0]!), { ...newFrame(outlines[0]!), parent: "list" }];
+  return { document, page, pieces, selected, at, presses, rects, outlines, drawns };
 }
 
 type Sample = ReturnType<typeof everythingSelected>;
@@ -61,16 +69,35 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   piecesOf: ({ document, page }) => piecesOf(document, page),
   contains: ({ pieces, at }) => pieces.map(({ seen }) => contains(seen, at)),
   showsIn: ({ pieces }) => pieces.map(({ node, seen }) => showsIn(seen, node)),
-  piecesAt: ({ pieces, at }) => piecesAt(pieces, at),
-  elementAt: ({ pieces, at }) => elementAt(pieces, at),
+  paints: ({ pieces }) => pieces.map(paints),
+  isAt: ({ pieces, at }) => pieces.map((piece) => isAt(piece, at)),
+  piecesAt: ({ pieces, at }) => piecesAt(pieces, at, 1),
+  elementAt: ({ pieces, at }) => elementAt(pieces, at, 1),
+  holds: ({ document }) => Object.values(document.elements!).map((element) => holds(element!)),
+  holdersAt: ({ pieces, at }) => holdersAt(pieces, at),
+  holderAt: ({ pieces, at }) => holderAt(pieces, at, { ...pieces.find(({ node }) => node.type === "rectangle")!.node, ...at } as Node),
+  isCovered: ({ pieces, at }) => pieces.map((piece) => isCovered(piece, at)),
+  isScreen: ({ document, pieces }) => pieces.map(({ node, within }) => isScreen(document.elements![node.id]!, within)),
+  isInSight: ({ pieces }) => pieces.map(isInSight),
+  painted: ({ pieces }) => pieces.map(({ node }) => painted(node)),
+  paintedAbove: ({ pieces }) => paintedAbove(pieces, pieces[0]!),
+  meets: ({ pieces }) => pieces.map((piece) => piece.node.type !== "group" && meets(piece, piece.node)),
+  drawnIn: ({ pieces }) => drawnIn(pieces, true),
+  shifted: ({ pieces }) => pieces.map(({ node }) => node.type !== "group" && shifted(node, 1, 1)),
+  overlap: ({ outlines }) => outlines.map((rect) => overlap(rect, rect)),
+  encloses: ({ outlines }) => outlines.map((rect) => encloses(rect, rect)),
+  sizeOf: ({ outlines }) => outlines.map(sizeOf),
+  tidy: ({ pieces }) => pieces.map(({ node }) => tidy(node.x)),
+  toggled: ({ selected }) => toggled(selected, selected.at(-1)!),
   enclosed: ({ pieces, presses }) => enclosed(pieces, areaOf(presses[1]!)),
   outermost: ({ pieces, selected }) => outermost(pieces, selected),
   outlinesOf: ({ document, pieces, selected }) => outlinesOf(document, pieces, selected, true),
   chosenOf: ({ document, page, pieces, selected }) => chosenOf(document, page, pieces, selected),
   targetsOf: ({ document, pieces, selected }) => targetsOf(document, pieces, selected),
+  menuTargets: ({ document, pieces, selected }) => menuTargets(document, pieces, selected),
   resizable: ({ document, selected }) => resizable(document.elements![selected[0]!]!),
   handleAt: ({ pieces, outlines, at }) => handleAt(pieces, outlines, at, 1),
-  pressAt: ({ pieces, selected, at }) => pressAt("select", at, pieces, selected, true),
+  pressAt: ({ pieces, selected, at }) => pressAt("select", at, pieces, selected, true, undefined, 1),
   dragTo: ({ presses, at }) => presses.map((press) => dragTo(press, at, 1)),
   draggedRects: ({ document, pieces, presses }) => presses.map((press) => draggedRects(press, document, pieces)),
   areaOf: ({ presses }) => presses.map(areaOf),
@@ -79,11 +106,20 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   newParents: ({ rects }) => newParents(rects),
   withRects: ({ document, rects }) => withRects(document, rects),
   drawnFrame: ({ presses }) => drawnFrame(presses[0]!, 1),
+  drawnElement: ({ pieces, presses }) => presses.map((press) => press.kind === "place" && drawnElement(press, 1, pieces)),
+  newFrame: ({ outlines }) => outlines.map(newFrame),
+  nameOfNew: ({ document, page, drawns }) => drawns.map((drawn) => nameOfNew(document, page, drawn)),
+  withDrawn: ({ document, page, drawns }) => drawns.map((drawn) => withDrawn(document, page, { ...drawn, id: "new" })),
+  shapeShown: () => shapeShown("line"),
   isEmpty: ({ page }) => isEmpty(page),
   framesOf: ({ document, page }) => framesOf(document, page),
   toolOf: ({ page }) => toolOf(undefined, page),
   fallbacks: ({ selected }) => fallbacks()(selected, selected)(selected),
   nextName: ({ document, page }) => nextName(document, page),
+  numbered: ({ selected }) => numbered("画面", selected),
+  workingOn: ({ page, selected }) => workingOn({ page: "other", selected }, page.id),
+  pressOn: ({ page, presses }) => presses.map((press) => pressOn({ ...press, page: "other" }, page.id)),
+  pageOf: ({ document, page }) => pageOf(document, page.id),
 };
 
 test("すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む", () => {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"syscall"
 	"testing"
@@ -23,40 +24,44 @@ func TestScreenListsFoldersInOrder(t *testing.T) {
 	a := start(t, t.TempDir())
 	signup, checkout := a.folders(t)
 	shop := a.list(t).Projects[0].ID
-	inner := must[workspace.FolderID](t)(a.CreateFolder(shop, signup, "中"))
-	deep := must[workspace.FolderID](t)(a.CreateFolder(shop, inner, "奥"))
-	personal := must[workspace.ProjectID](t)(a.CreateProject("個人サイト"))
-	id := must[document.FileID](t)(a.CreateFile(deep, "商品画面"))
+	personal, empty := must[workspace.ProjectID](t)(a.CreateProject("個人サイト")), must[workspace.ProjectID](t)(a.CreateProject("空"))
+	top := must[workspace.FolderID](t)(a.CreateFolder(personal, "トップ"))
+	season := must[workspace.FolderID](t)(a.CreateFolder(shop, "季節"))
+	id := must[document.FileID](t)(a.CreateFile(season, "商品画面"))
 	saved := a.file(t, id).SavedAt.UnixMilli()
 
 	library := must[screen.Library](t)(a.screen().Library())
 	want := fmt.Sprintf(`{"projects":[{"id":%q,"name":"オンラインストア","folders":[`+
-		`{"id":%q,"name":"会員登録","depth":0},{"id":%q,"name":"中","depth":1},{"id":%q,"name":"奥","depth":2},{"id":%q,"name":"購入手続き","depth":0}]},`+
-		`{"id":%q,"name":"個人サイト","folders":null}],"files":[{"id":%q,"name":"商品画面","folder":%q,"revision":0,"savedAt":%d}]}`,
-		shop, signup, inner, deep, checkout, personal, id, deep, saved)
+		`{"id":%q,"name":"会員登録"},{"id":%q,"name":"購入手続き"},{"id":%q,"name":"季節"}]},`+
+		`{"id":%q,"name":"個人サイト","folders":[{"id":%q,"name":"トップ"}]},{"id":%q,"name":"空","folders":null}],`+
+		`"files":[{"id":%q,"name":"商品画面","folder":%q,"revision":0,"savedAt":%d}]}`,
+		shop, signup, checkout, season, personal, top, empty, id, season, saved)
 	if got := must[[]byte](t)(json.Marshal(library)); string(got) != want {
 		t.Errorf("Library()\n got %s\nwant %s", got, want)
 	}
 }
 
 func TestStrayFilesGoToTheFirstFolder(t *testing.T) {
-	const stray, late document.FileID = "STRAYAAAAAAAAAAAAAAAAAAAAA", "LATEAAAAAAAAAAAAAAAAAAAAAA"
+	const stray, late, returned document.FileID = "STRAYAAAAAAAAAAAAAAAAAAAAA", "LATEAAAAAAAAAAAAAAAAAAAAAA", "RETURNEDAAAAAAAAAAAAAAAAAA"
 	a := start(t, t.TempDir())
 	write(t, a.body(stray), design(stray, "置き先のないファイル"), 0)
+	write(t, a.body(returned), design(returned, "最初のフォルダを作った後に戻ったファイル"), 0)
 	a = a.restart(t)
+	check(t, a.DeleteFile(returned, a.trash))
 	if file := a.file(t, stray); file.Folder != "" {
 		t.Errorf("フォルダがないときの置き先 = %q", file.Folder)
 	}
 	empty := must[workspace.ProjectID](t)(a.CreateProject("フォルダのないプロジェクト"))
 	shop := must[workspace.ProjectID](t)(a.CreateProject("オンラインストア"))
-	first := must[workspace.FolderID](t)(a.CreateFolder(shop, "", "最初に作ったフォルダ"))
+	first := must[workspace.FolderID](t)(a.CreateFolder(shop, "最初に作ったフォルダ"))
 	if file := a.file(t, stray); file.Folder != first {
 		t.Errorf("最初のフォルダを作った後の置き先 = %q, want %q", file.Folder, first)
 	}
-	top := must[workspace.FolderID](t)(a.CreateFolder(empty, "", "画面の先頭のフォルダ"))
+	top := must[workspace.FolderID](t)(a.CreateFolder(empty, "画面の先頭のフォルダ"))
 	write(t, a.body(late), design(late, "後から見つかったファイル"), 0)
+	a.putBack(t, returned)
 	a = a.restart(t)
-	for id, want := range map[document.FileID]workspace.FolderID{stray: first, late: top} {
+	for id, want := range map[document.FileID]workspace.FolderID{stray: first, late: top, returned: top} {
 		if file := a.file(t, id); file.Folder != want {
 			t.Errorf("%s の置き先 = %q, want %q", file.Name, file.Folder, want)
 		}
@@ -105,6 +110,81 @@ func TestOpeningKeepsTheEditedFileUntilTheOtherOpens(t *testing.T) {
 	check(t, documents.CloseOthers(other))
 	edits("保存できた後", other)
 	holds(t, a.body(id), edited.Document.Contents())
+}
+
+func TestCurrentFileIsTheOneOnScreen(t *testing.T) {
+	const broken document.FileID = "BROKENAAAAAAAAAAAAAAAAAAAA"
+	a := startSaving(t, t.TempDir())
+	documents := a.screen()
+	for _, id := range []document.FileID{outsideID, quitOtherID, broken} {
+		must[document.FileID](t)(a.Import(outside(t, id), ""))
+	}
+	check(t, os.WriteFile(a.body(broken), []byte("ZIP ではない"), 0o600))
+	unsaved := func(ids ...document.FileID) {
+		a.writing.intercept(func(version session.Snapshot) error {
+			if slices.Contains(ids, version.Document.ID()) {
+				return syscall.ENOSPC
+			}
+			return nil
+		})
+	}
+	is := func(when string, want document.FileID) {
+		t.Helper()
+		if got, err := a.CurrentFile(); err != nil || got != want {
+			t.Errorf("%sの、現在のファイル = %q, %v, want %q", when, got, err, want)
+		}
+	}
+	isNone := func(when string) {
+		t.Helper()
+		_, err := a.CurrentFile()
+		refuses(t, when+"の、現在のファイル", err, session.ErrNotOpen)
+	}
+	choose := func(id document.FileID) error {
+		t.Helper()
+		check(t, documents.OpenFile(id))
+		return documents.CloseOthers(id)
+	}
+
+	isNone("起動した直後")
+	if open := a.session.List(); len(open) != 0 {
+		t.Errorf("起動した直後に現在のファイルを尋ねた後の、開いているファイル = %+v", open)
+	}
+	check(t, choose(quitOtherID))
+	check(t, choose(outsideID))
+	is("ファイルを切り替えた後", outsideID)
+	if err := documents.OpenFile(broken); err == nil {
+		t.Error("壊れたファイルを開けた")
+	}
+	is("選んだファイルを開けず、一覧に留まった後", outsideID)
+
+	unsaved(outsideID)
+	a.edit(t, outsideID, "保存できない編集")
+	refuses(t, "保存できないファイルを閉じる処理", choose(quitOtherID), syscall.ENOSPC)
+	is("前のファイルを保存できず、一覧に留まった後", outsideID)
+	copied := must[document.FileID](t)(documents.SaveAs(quitOtherID, "写し"))
+	is("別名で保存した後", copied)
+	refuses(t, "写しに移るときに、保存できないファイルを閉じる処理", documents.CloseOthers(copied), syscall.ENOSPC)
+	is("前のファイルを保存できないまま、写しに移った後", copied)
+	documents.KeepEditing(outsideID)
+	is("保存できないファイルの編集に戻った後", outsideID)
+	check(t, choose(outsideID))
+	is("開いているファイルを選び直した後", outsideID)
+
+	unsaved()
+	check(t, choose(quitOtherID))
+	is("前のファイルを保存できた後", quitOtherID)
+	documents.KeepEditing(outsideID)
+	is("もう閉じたファイルの編集に戻ろうとした後", quitOtherID)
+	is("開いていないファイルを別名で保存した後", must[document.FileID](t)(documents.SaveAs(outsideID, "閉じたファイルの写し")))
+	check(t, choose(quitOtherID))
+
+	check(t, documents.OpenFile(outsideID))
+	unsaved(outsideID, quitOtherID)
+	a.edit(t, outsideID, "画面に出ていないファイルの編集")
+	a.edit(t, quitOtherID, "保存せずに閉じる編集")
+	a.until(t, quitOtherID, "保存失敗", failed)
+	documents.Discard([]document.FileID{quitOtherID})
+	isNone("画面のファイルを保存せずに閉じた後")
 }
 
 func TestFilesAreReadWithoutOpening(t *testing.T) {
@@ -192,7 +272,10 @@ func TestFramesSurviveReopening(t *testing.T) {
 	}
 	revision := 0
 	for id, frame := range want {
-		revision = must[int](t)(a.screen().CreateFrame(file, revision, screen.NewFrame{ID: id, Page: page, Name: frame.Name, X: frame.X, Y: frame.Y, Width: frame.Width, Height: frame.Height}))
+		revision = must[int](t)(a.screen().CreateElement(file, revision, screen.NewElement{
+			ID: id, Page: page, Name: frame.Name, X: frame.X, Y: frame.Y, Width: frame.Width, Height: frame.Height,
+			Frame: &screen.Frame{Fill: &screen.Value[screen.Color]{Direct: &screen.Color{R: 255, G: 255, B: 255, A: 255}}},
+		}))
 	}
 	name, width, height := "変えた名前", 512.5, 640.0
 	must[int](t)(a.screen().ChangeElements(file, revision, map[document.ElementID]screen.ElementChange{"phone": {Name: &name, Width: &width, Height: &height, Fill: &screen.Color{R: 200, G: 30, B: 40, A: 255}}}))
@@ -210,5 +293,52 @@ func TestFramesSurviveReopening(t *testing.T) {
 		if got := reopened[id].Attributes; !reflect.DeepEqual(got, frame) {
 			t.Errorf("開き直した後の %s = %+v, want %+v", id, got, frame)
 		}
+	}
+}
+
+func TestPagesSurviveReopening(t *testing.T) {
+	a := start(t, t.TempDir())
+	folder, _ := a.folders(t)
+	file := must[document.FileID](t)(a.screen().CreateFile(folder, "無題"))
+	if err := a.screen().OpenFile(file); err != nil {
+		t.Fatal(err)
+	}
+	first := must[screen.ContentsSnapshot](t)(a.screen().Get(file)).Document.Pages[0].ID
+	revision := 0
+	edit := func(changed int, err error) {
+		t.Helper()
+		revision = must[int](t)(changed, err)
+	}
+	place := func(page document.PageID, frame document.ElementID) {
+		t.Helper()
+		edit(a.screen().CreateElement(file, revision, screen.NewElement{ID: frame, Page: page, Name: string(frame), Width: 390, Height: 844, Frame: &screen.Frame{}}))
+	}
+	place(first, "入力")
+	edit(a.screen().CreatePage(file, revision, "added"))
+	place("added", "確認")
+	edit(a.screen().RenamePage(file, revision, "added", "確認のページ"))
+	edit(a.screen().MovePage(file, revision, "added", -1))
+	edit(a.screen().DuplicatePage(file, revision, "added", "copy"))
+	edit(a.screen().DeletePage(file, revision, first))
+	if err := a.CloseFile(file); err != nil {
+		t.Fatal(err)
+	}
+
+	a = a.restart(t)
+	listed := must[screen.ContentsSnapshot](t)(a.screen().ReadFile(file)).Document
+	reopened := must[session.Snapshot](t)(a.OpenFile(file)).Document.Contents()
+	if want := []document.PageID{"added", "copy"}; !slices.Equal(reopened.Settings.PageOrder, want) {
+		t.Fatalf("開き直した後のページ = %v, want %v", reopened.Settings.PageOrder, want)
+	}
+	if listed.Pages[0].ID != "added" {
+		t.Errorf("一覧の見た目に使う最初のページ = %s, want added", listed.Pages[0].ID)
+	}
+	if added, copied := reopened.Pages["added"], reopened.Pages["copy"]; added.Name != "確認のページ" || copied.Name != "確認のページ コピー" ||
+		!slices.Equal(added.Children, []document.ElementID{"確認"}) || len(copied.Children) != 1 || copied.Children[0] == "確認" {
+		t.Errorf("開き直した後のページ = %+v と %+v", added, copied)
+	}
+	copied := reopened.Pages["copy"].Children[0]
+	if len(reopened.Elements) != 2 || reopened.Elements["確認"].Name != "確認" || !reflect.DeepEqual(reopened.Elements[copied], reopened.Elements["確認"]) {
+		t.Errorf("開き直した後の要素 = %+v", reopened.Elements)
 	}
 }

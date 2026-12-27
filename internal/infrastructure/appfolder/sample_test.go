@@ -65,6 +65,14 @@ func (a app) body(id document.FileID) string {
 	return filepath.Join(a.path, "documents", string(id)+".aigaki")
 }
 
+func (a app) trashed(id document.FileID) string {
+	return filepath.Join(a.path, "trash", filepath.Base(a.body(id)))
+}
+
+func (a app) trash(id document.FileID) error {
+	return errors.Join(os.MkdirAll(filepath.Dir(a.trashed(id)), 0o700), os.Rename(a.body(id), a.trashed(id)))
+}
+
 func (a app) list(t testing.TB) workspace.Index {
 	t.Helper()
 	index, err := a.List()
@@ -114,8 +122,8 @@ func check(t testing.TB, err error) {
 func (a app) folders(t testing.TB) (signup, checkout workspace.FolderID) {
 	t.Helper()
 	shop := must[workspace.ProjectID](t)(a.CreateProject("オンラインストア"))
-	signup = must[workspace.FolderID](t)(a.CreateFolder(shop, "", "会員登録"))
-	checkout = must[workspace.FolderID](t)(a.CreateFolder(shop, "", "購入手続き"))
+	signup = must[workspace.FolderID](t)(a.CreateFolder(shop, "会員登録"))
+	checkout = must[workspace.FolderID](t)(a.CreateFolder(shop, "購入手続き"))
 	return signup, checkout
 }
 

@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { type DraftState, editing as start, whenUnchanged } from "./editing.ts";
 
@@ -68,36 +72,73 @@ test("何も変わらなかった変更だけを知らせ、その後の変更�
 
 const settled = () => new Promise((done) => setTimeout(done, 5));
 
-test("続けて選んだ色は、止まってから最後の 1 つだけを確定する", ({ mock }) => {
-  mock.timers.enable({ apis: ["setTimeout"] });
+test("続けて選んだ値は、確定したときに、最後の 1 つだけを送る", () => {
   const saved: string[] = [];
-  const { confirm, hold } = editing().draft(300);
-  const pick = (color: string) => hold(() => void saved.push(color), () => {});
-  for (const color of ["赤", "緑", "青"]) {
-    pick(color);
-    mock.timers.tick(299);
-  }
+  const { confirm, hold } = editing().draft();
+  for (const color of ["赤", "緑", "青"]) hold(() => void saved.push(color), () => {});
   assert.deepEqual(saved, []);
-  mock.timers.tick(1);
+  confirm();
+  confirm();
   assert.deepEqual(saved, ["青"]);
-
-  pick("白");
-  confirm();
-  assert.deepEqual(saved, ["青", "白"], "欄を離れたら、待たずに確定する");
-  confirm();
-  mock.timers.tick(1000);
-  assert.deepEqual(saved, ["青", "白"], "確定は 1 回だけ");
 });
 
 test("取り消しは、確定前の値を確定してから、続けて選んだ順に行う", async () => {
   const { accepted, change } = file(5);
   const { shown, step, draft, edit } = editing();
   shown(5);
-  draft(300).hold(() => edit(change("色")), () => {});
+  draft().hold(() => edit(change("色")), () => {});
 
   await Promise.all([step(change("取り消し")), step(change("2 回目の取り消し")), step(change("やり直し"))]);
 
   assert.deepEqual(accepted, ["色", "取り消し", "2 回目の取り消し", "やり直し"]);
+});
+
+test("ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る", async () => {
+  const { accepted, change } = file(5);
+  const { shown, step, confirmThenEdit, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+
+  hold(() => edit(change("色")), () => {});
+  await Promise.all([confirmThenEdit(change("ページの削除")), step(change("取り消し"))]);
+  assert.deepEqual(accepted.splice(0), ["色", "ページの削除", "取り消し"]);
+
+  hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+  await confirmThenEdit(change("ページの追加"));
+  assert.deepEqual(accepted, ["ページの追加"]);
+});
+
+test("取り消しは、値の確定を待つ間に始めた変更より先に送る。値が断られて取り消さなくても、その変更は送る", async () => {
+  const { accepted, change } = file(5);
+  const { shown, step, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+
+  hold(() => edit(change("色")), () => {});
+  await Promise.all([step(change("取り消し")), edit(change("移動")), step(change("やり直し"))]);
+  assert.deepEqual(accepted.splice(0), ["色", "取り消し", "移動", "やり直し"]);
+
+  hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+  const [undone] = await Promise.allSettled([step(change("取り消し")), edit(change("移動"))]);
+  assert.deepEqual([undone.status, accepted], ["rejected", ["移動"]]);
+});
+
+test("値を送る処理が、edit を呼ぶ前に待つと、型の検査で止まる", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "aigaki-hold-"));
+  t.after(() => rmSync(folder, { recursive: true }));
+  const accepted = ["() => edit(send)", "() => onRefused(edit(send), () => {})", "() => undefined"];
+  const late = ["async () => { await null; return edit(send); }", "() => Promise.resolve().then(() => edit(send))"];
+  const lines = [
+    `import { editing, onRefused } from ${JSON.stringify(join(import.meta.dirname, "editing.ts"))};`,
+    "const { draft, edit } = editing(async () => {}), send = async (revision: number) => revision;",
+    ...[...accepted, ...late].map((save) => `draft().hold(${save}, () => {});`),
+  ];
+  writeFileSync(join(folder, "hold.ts"), lines.join("\n"));
+  const options = "--ignoreConfig --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --allowImportingTsExtensions";
+  const { stdout } = spawnSync(join(import.meta.dirname, "../node_modules/.bin/tsc"), [...options.split(" "), "hold.ts"], { cwd: folder, encoding: "utf8" });
+
+  const refused = [...stdout.matchAll(/^hold\.ts\((\d+),/gm)].map(([, line]) => lines[Number(line) - 1]);
+  assert.deepEqual(refused, lines.slice(-late.length), stdout);
 });
 
 test("確定前の値が断られたら、その前の変更を取り消さない", async () => {
@@ -116,7 +157,7 @@ test("確定は、すべての欄の値と、送っている途中の値が届�
   const { accepted, change } = file(5);
   const { shown, confirm, draft, edit } = editing();
   shown(5);
-  const [name, width, color] = [draft(), draft(), draft(300)];
+  const [name, width, color] = [draft(), draft(), draft()];
   name.hold(() => edit(change("名前")), () => {});
   name.confirm();
   width.hold(() => edit(change("幅")), () => {});
@@ -125,6 +166,24 @@ test("確定は、すべての欄の値と、送っている途中の値が届�
   await confirm();
 
   assert.deepEqual(accepted, ["名前", "幅", "色"]);
+});
+
+test("画面を離れる前に、確定前の値も、送っているほかの変更も届くまで待ち、断られたら知らせる", async () => {
+  const { accepted, change } = file(5);
+  const { shown, finish, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+
+  void edit(change("複製"));
+  hold(() => edit(change("幅")), () => {});
+  await finish();
+  assert.deepEqual(accepted.splice(0), ["複製", "幅"]);
+
+  hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+  await assert.rejects(finish());
+  await finish();
+  edit(() => Promise.reject(new Error("ロック中"))).catch(() => {});
+  await assert.rejects(finish());
 });
 
 test("保存は、確定前の値が届いてから行い、断られても行う", async () => {

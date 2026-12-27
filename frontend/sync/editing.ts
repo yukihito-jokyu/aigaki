@@ -1,5 +1,15 @@
 export type DraftState = "none" | "held" | "refused";
 
+declare const queuedWithoutWaiting: unique symbol;
+
+export type Sent = Promise<void> & { [queuedWithoutWaiting]: true };
+
+export const onRefused = (sent: Sent, run: () => void) =>
+  sent.catch((error) => {
+    run();
+    throw error;
+  }) as Sent;
+
 export type Editing = ReturnType<typeof editing>;
 
 export const whenUnchanged = (send: (revision: number) => Promise<number>, act: () => void) => async (revision: number) => {
@@ -18,6 +28,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   let unseen: { at: number; drop: () => void }[] = [];
   const waiting = new Set<() => void>();
   const sending = new Set<Promise<void>>();
+  const unanswered = new Set<Promise<void>>();
 
   const learn = (known: number) => {
     revision = Math.max(revision, known);
@@ -36,13 +47,17 @@ export function editing(report: (state: DraftState) => Promise<void>) {
     for (const { drop } of seen) drop();
   };
 
-  const edit = (send: (revision: number) => Promise<number>): Promise<void> => {
+  const edit = (send: (revision: number) => Promise<number>): Sent => {
     const sent = before.then(() => send(revision)).then(learn);
-    before = sent.catch(() => {});
-    return sent;
+    unanswered.add(sent);
+    before = sent.catch(() => {}).then(() => void unanswered.delete(sent));
+    return sent as Sent;
+  };
+  const confirmAll = () => {
+    for (const confirmOne of [...waiting]) confirmOne();
   };
   const confirm = async () => {
-    for (const confirmOne of [...waiting]) confirmOne();
+    confirmAll();
     await Promise.all(sending);
   };
 
@@ -58,17 +73,24 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       confirm().catch(() => {});
       return edit(send);
     },
-    async step(send: (revision: number) => Promise<number>) {
-      await confirm();
-      await edit(send);
+    step(send: (revision: number) => Promise<number>) {
+      const confirmed = confirm();
+      confirmed.catch(() => {});
+      return edit(async (revision) => {
+        await confirmed;
+        return send(revision);
+      });
+    },
+    async finish() {
+      confirmAll();
+      await Promise.all(unanswered);
     },
     async save(write: () => Promise<void>) {
       await confirm().catch(() => {});
       await write();
     },
-    draft(wait?: number) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let held: { save: () => Promise<void> | undefined; drop: () => void } | undefined;
+    draft() {
+      let held: { save: () => Sent | undefined; drop: () => void } | undefined;
       const confirm = () => {
         if (!held) return;
         const { save, drop } = held;
@@ -97,11 +119,9 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       };
       return {
         confirm,
-        hold(save: () => Promise<void> | undefined, drop: () => void) {
-          clearTimeout(timer);
+        hold(save: () => Sent | undefined, drop: () => void) {
           held = { save, drop };
           waiting.add(confirm);
-          if (wait !== undefined) timer = setTimeout(confirm, wait);
           tell();
         },
       };
