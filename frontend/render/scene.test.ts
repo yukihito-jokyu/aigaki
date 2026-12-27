@@ -21,6 +21,8 @@ const rectangle = (fill: Value<Color>, at: Partial<Element> = {}) =>
 const text = (role: string, at: Partial<Element> = {}) =>
   element({ ...at, text: { text: "原本の文字", role, color: { direct: red }, fontSize: { direct: 16 } } });
 
+const picture = { asset: "a&b", type: "png", file: "写真.png", width: 40, height: 30 };
+
 const file = (children: string[], elements: Contents["elements"], rest: Partial<Contents> = {}): Contents => ({
   id: "file",
   name: "",
@@ -47,8 +49,8 @@ test("一覧は背面から前面へ並び、親の位置を足した座標に�
       badge: rectangle({ direct: blue }, { x: 9, y: 9, children: ["circle"] }),
       circle: element({ x: 1, y: 1, ellipse: { opacity: 50 }, children: ["star"] }),
       star: element({ x: 2, y: 3, polygon: { opacity: 100, sides: 3 }, children: ["mark"] }),
-      mark: element({ x: 4, y: 5, image: {} }),
-      photo: element({ x: 3, y: 4, image: {} }),
+      mark: element({ x: 4, y: 5, image: picture }),
+      photo: element({ x: 3, y: 4, image: picture }),
       front: rectangle({ direct: blue }, { x: 5, y: 6 }),
     }),
   );
@@ -189,7 +191,7 @@ test("描く要素は、どの要素のものかと、自分か祖先がロッ�
         screen: element({ frame: { mode: "" }, children: ["group", "locked", "button"] }),
         group: element({ locked: true, children: ["inGroup"] }),
         inGroup: rectangle({ direct: red }),
-        locked: element({ locked: true, image: {} }),
+        locked: element({ locked: true, image: picture }),
         button: element({ instance: { component: "button", choice: null, texts: null } }),
         root: element({ locked: true, frame: { mode: "" }, children: ["label"] }),
         label: text("label", { locked: true }),
@@ -216,4 +218,12 @@ test("描く要素は、どの要素のものかと、自分か祖先がロッ�
     ["fixed", "rectangle", true],
     ["onFixed", "text", true],
   ]);
+});
+
+test("画像は、元データの場所と、元の大きさを持つ", () => {
+  const [node] = listed(file(["photo"], { photo: element({ width: 5, height: 5, image: picture }) }, { id: "ファイル" }));
+  assert.ok(node?.type === "image");
+  const { source, ...size } = node.picture;
+  assert.deepEqual(size, { width: 40, height: 30 });
+  assert.deepEqual(Object.fromEntries(new URL(source, "wails://app").searchParams), { file: "ファイル", asset: "a&b", type: "png" });
 });

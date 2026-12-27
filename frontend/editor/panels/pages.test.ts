@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowed, clickOpens, dragHeld, dragOn, dragTo, openPage, pressPage, shownPage, withShownPage } from "./pages.ts";
+import { allowed, clickOpens, dragHeld, dragOn, dragTo, openChanged, openPage, pressPage, shownPage, withShownPage } from "./pages.ts";
 
 const inOrder = (ids: string[]) => ids.map((id) => ({ id, name: "", mode: "", children: null }));
 
@@ -34,6 +34,39 @@ test("出しているページを削除すると前に見ていたページを�
 
 test("前に見ていたページがなければ、先頭のページを出し、並べ替えても変えない", () => {
   assert.deepEqual(follow([["a", "b", "c"], ["b", "c"], ["c", "b"], ["a", "c", "b"]]), ["a", "b", "b", "a"]);
+});
+
+const afterStep = (opened: string[], changed: string[], order: string[]) => shownPage(openChanged(opened, changed), inOrder(order))?.id;
+
+test("取り消しで、出していないページの中身だけが変わると、そのページを出す", () => {
+  assert.equal(afterStep(["b", "a"], ["a"], ["a", "b", "c"]), "a");
+  assert.equal(afterStep(["b", "a"], ["c"], ["a", "b", "c"]), "c");
+});
+
+test("取り消しで、出しているページの中身も変わると、切り替えない", () => {
+  assert.equal(afterStep(["b", "a"], ["b"], ["a", "b", "c"]), "b");
+  assert.equal(afterStep(["b", "a"], ["a", "b", "c"], ["a", "b", "c"]), "b");
+});
+
+test("取り消しで、出していない複数のページが変わると、最後に見ていたページを出し、どれも見ていなければ、一覧で上のページを出す", () => {
+  assert.equal(afterStep(["d", "b", "a"], ["a", "b", "c"], ["a", "b", "c", "d"]), "b");
+  assert.equal(afterStep(["d"], ["b", "c"], ["a", "b", "c", "d"]), "b");
+});
+
+test("取り消しで、どのページの中身も変わらないと、切り替えない", () => {
+  assert.equal(afterStep(["b", "a"], [], ["b", "a", "c"]), "b");
+});
+
+test("取り消しで、出しているページがなくなると、中身が変わったページか、前に見ていたページを出す", () => {
+  assert.equal(afterStep(["d", "b", "a"], [], ["a", "b", "c"]), "b");
+  assert.equal(afterStep(["d", "b", "a"], ["c"], ["a", "b", "c"]), "c");
+  assert.equal(afterStep(["b", "a"], ["c"], ["a", "b"]), "b");
+});
+
+test("文書が届く前に続けて取り消しても、最後に中身が変わったページを出す", () => {
+  const step = (opened: string[], ...changed: string[][]) => changed.reduce(openChanged, opened);
+  assert.equal(shownPage(step(["b", "a"], ["new"], ["b"]), inOrder(["a", "b", "new"]))?.id, "b");
+  assert.equal(shownPage(step(["b", "a"], ["a"], [], ["b"]), inOrder(["a", "b"]))?.id, "b");
 });
 
 test("端のページはその向きに移せず、1 ページだけなら削除できない", () => {

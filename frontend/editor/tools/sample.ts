@@ -75,8 +75,10 @@ export const everyValue: { [Kind in Node["type"]]: EveryValue<NonNullable<Elemen
     align: ["", "center", "right"],
     autoWidth: [false, true],
   },
-  image: {},
+  image: { asset: ["photo"], type: ["png"], file: ["写真.png"], width: [100], height: [100] },
 };
+
+export const picture = (width: number, height: number) => ({ asset: "photo", type: "png", file: "写真.png", width, height });
 
 export const file = (elements: { [id: string]: Element }, children: string[], rest: Partial<Contents> = {}): Contents => ({
   id: "file",
@@ -97,7 +99,7 @@ export const everyKind = () =>
       shape: element(10, 10, 50, 50, rectangle()),
       group: element(100, 0, 0, 0, { group: {}, children: ["label"] }),
       label: element(10, 10, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "", font: "", align: "", autoWidth: false } }),
-      photo: element(150, 150, 100, 100, { image: {} }),
+      photo: element(150, 150, 100, 100, { image: picture(100, 100) }),
       button: element(10, 100, 1, 1, { instance: { component: "button", choice: null, texts: null } }),
       circle: element(110, 40, 20, 20, { ellipse: { fill: { direct: color(1) }, opacity: 100 } }),
       falling: element(140, 40, 40, 20, { line: { stroke, opacity: 100, rising: false } }),
