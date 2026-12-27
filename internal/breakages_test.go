@@ -72,6 +72,7 @@ const (
 	view       = "frontend/editor/canvas/view.ts"
 	viewer     = "frontend/editor/canvas/viewer.ts"
 	remembered = "frontend/editor/canvas/remembered.ts"
+	editor     = "frontend/editor/EditorScreen.tsx"
 	frames     = "frontend/editor/tools/frames.ts"
 	selecting  = "frontend/editor/tools/selection.ts"
 	gestures   = "frontend/editor/tools/gestures.ts"
