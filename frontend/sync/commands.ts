@@ -1,12 +1,16 @@
 export const isTyping = (focused: Pick<Element, "matches"> | null) => !!focused?.matches("input:not([type=radio])");
 
-export function undoTarget(command: string, focused: Pick<Element, "matches"> | null): "text" | "file" | undefined {
+export function undoTarget(command: string, focused: Pick<Element, "matches"> | null, covered = false): "text" | "file" | undefined {
   if (command !== "undo" && command !== "redo") return undefined;
-  return isTyping(focused) ? "text" : "file";
+  if (isTyping(focused)) return "text";
+  return covered ? undefined : "file";
 }
 
-export const elementCommand = (command: string | undefined, focused: Pick<Element, "matches"> | null): "duplicate" | "delete" | undefined =>
-  (command === "duplicate" || command === "delete") && !isTyping(focused) ? command : undefined;
+const ELEMENT_COMMANDS = ["duplicate", "delete", "group", "ungroup"] as const;
+export type ElementCommand = (typeof ELEMENT_COMMANDS)[number];
+
+export const elementCommand = (command: string | undefined, focused: Pick<Element, "matches"> | null): ElementCommand | undefined =>
+  isTyping(focused) ? undefined : ELEMENT_COMMANDS.find((known) => known === command);
 
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
 

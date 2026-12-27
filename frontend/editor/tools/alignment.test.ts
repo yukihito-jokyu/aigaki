@@ -83,7 +83,7 @@ test("端どうしか中心どうしが画面の上で 4 ポイント以内に�
 
 test("親のフレームの端と中央にも合う。合った線は、相手と動かした要素の両方にかかる長さで、すべて出す", () => {
   const document = file(
-    { detail: frame(500, 50, 390, 844, ["part"]), part: element(10, 20, 0, 0, { children: ["photo"] }), photo: shape(0, 0, 220, 221) },
+    { detail: frame(500, 50, 390, 844, ["part"]), part: element(10, 20, 0, 0, { group: {}, children: ["photo"] }), photo: shape(0, 0, 220, 221) },
     ["detail"],
   );
   const middle = carry(document, ["photo"], 73, 293);
@@ -136,7 +136,7 @@ const leaving = () =>
     {
       board: frame(0, 0, 700, 400, ["screen", "beside"]),
       screen: frame(20, 20, 300, 300, ["group", "sibling"]),
-      group: element(10.25, 0, 0, 0, { children: ["mover"] }),
+      group: element(10.25, 0, 0, 0, { group: {}, children: ["mover"] }),
       mover: shape(0, 10, 40, 40),
       sibling: shape(200, 200, 50, 50),
       beside: shape(500.5, 200, 33, 33),
@@ -149,7 +149,7 @@ const cards = () =>
   file(
     {
       card: shape(0, 0, 300, 300, { children: ["pack"] }),
-      pack: element(60.5, 0, 0, 0, { children: ["chip"] }),
+      pack: element(60.5, 0, 0, 0, { group: {}, children: ["chip"] }),
       chip: shape(0, 200, 30, 30),
       side: shape(400, 100.25, 50, 50),
       loose: shape(600, 40, 40, 40),
@@ -278,7 +278,7 @@ const scattered = () =>
   file(
     {
       screen: frame(100, 50, 500, 500, ["group", "small"]),
-      group: element(20, 30, 0, 0, { children: ["wide"] }),
+      group: element(20, 30, 0, 0, { group: {}, children: ["wide"] }),
       wide: shape(-30, 10, 120, 40),
       small: shape(60, 200, 25, 15),
       front: shape(-40, -20, 60, 80),
@@ -367,10 +367,10 @@ const apart = () =>
     {
       base: shape(10, 10, 20, 20),
       outer: frame(300.25, 300.5, 400, 400, ["holder"]),
-      holder: element(10.5, 20.25, 0, 0, { children: ["inner", "beside", "edge"] }),
+      holder: element(10.5, 20.25, 0, 0, { group: {}, children: ["inner", "beside", "edge"] }),
       inner: frame(30.125, 10, 100, 100, ["icon", "list", "lost"]),
       icon: shape(5, 5, 20, 20),
-      list: element(0.5, 0.25, 0, 0, { children: ["item"] }),
+      list: element(0.5, 0.25, 0, 0, { group: {}, children: ["item"] }),
       item: shape(50, 50, 30, 30),
       lost: shape(-330.875, 60, 20, 20),
       beside: shape(0, 200, 10, 10),
@@ -389,7 +389,7 @@ const checkInSight = (document: Contents, cases: [string, string[], Arrangement,
     for (const [id, at] of Object.entries(places)) {
       const box = boxOf(after, id);
       assert.deepEqual(box, { ...boxOf(document, id), [arrangement.axis]: at }, `${name} ${id}`);
-      if (id in into) assert.equal(elementAt(pieces(after), { x: box.x + 5, y: box.y + 5 }, 1), id, `${name} ${id}`);
+      if (id in into) assert.ok([id, ...(document.elements![id]!.children ?? [])].includes(elementAt(pieces(after), { x: box.x + 5, y: box.y + 5 }, 1)!), `${name} ${id}`);
     }
     assert.deepEqual(withRects(after, arranged(after, pieces(after), selected, arrangement)), after, `${name}: もう一度押す`);
   }
@@ -459,7 +459,7 @@ test("重なった入れ物の中の要素を揃えると、中心が中に残�
           outer: element(0, 0, 300, 300, { ...outer, children: ["inner", "mark"] }),
           inner: element(200, 100, 200, 100, { ...inner, children: ["wide", "group"] }),
           wide: shape(-60, 40, 100, 20),
-          group: element(10, 40, 0, 0, { children: ["dot"] }),
+          group: element(10, 40, 0, 0, { group: {}, children: ["dot"] }),
           dot: shape(30, 0, 20, 20),
           mark: shape(250, 200, 20, 20),
           ...Object.fromEntries([100, 230, 350, 370, 500].map((at) => [`at${at}`, shape(at, 400, 20, 20)])),
@@ -499,6 +499,39 @@ test("揃えるか等間隔にしても、揃えた所にある別のフレー�
       [`${kind}の上に揃う`, ["near", "chip"], { axis: "y", to: "start" }, { near: 90 }, {}],
       [`${kind}から出て、別の${kind}の上に、等間隔に並ぶ`, ["base", "chip", "far"], { axis: "x", to: "even" }, { chip: 450 }, { chip: "" }],
     ]);
+  }
+});
+
+test("選んだグループは、枠で 1 つの要素として揃える。枠の中心がフレームか図形の外へ出るか、中の要素がどれも重ならなくなると、グループごと外へ移す", () => {
+  const group = (x: number, y: number, children: string[]) => element(x, y, 0, 0, { group: {}, children });
+  for (const [kind, look] of HOLDERS) {
+    const document = file(
+      {
+        outer: frame(0, 0, 900, 900, ["holder"]),
+        holder: group(10, 10, ["screen"]),
+        screen: element(190, 190, 200, 200, { ...look, children: ["pair", "wide", "fixed"] }),
+        pair: group(20, 90, ["a", "b"]),
+        a: shape(0, 0, 20, 20),
+        b: shape(40, 0, 20, 20),
+        wide: group(0, 60, ["c", "d"]),
+        c: shape(0, 0, 20, 20),
+        d: shape(400, 0, 20, 20),
+        fixed: group(20, 120, ["e"]),
+        e: shape(0, 0, 60, 20, { locked: true }),
+        ...Object.fromEntries([0, 50, 90, 169, 170, 210, 1000].map((at) => [`at${at}`, shape(at, 1000, 20, 20)])),
+      },
+      ["outer", "at0", "at50", "at90", "at169", "at170", "at210", "at1000"],
+    );
+    const start = { axis: "x", to: "start" } as const;
+    checkInSight(document, [
+      [`${kind} 中の要素がどれも見えない`, ["pair", "at50"], start, { pair: 50, a: 50, b: 90 }, { pair: "outer" }],
+      [`${kind} 中心がちょうど端にある`, ["pair", "at170"], start, { pair: 170 }, {}],
+      [`${kind} 中の 1 つは見えるが、中心が外へ出る`, ["pair", "at169"], start, { pair: 169 }, { pair: "outer" }],
+      [`${kind} 中心は中にあるが、中の要素がどれも見えない`, ["wide", "at90"], start, { wide: 90 }, { wide: "outer" }],
+      [`${kind} 横に等間隔`, ["at0", "pair", "at1000"], { axis: "x", to: "even" }, { pair: 480, a: 480 }, { pair: "outer" }],
+      [`${kind} 中がロック中の要素だけのグループ`, ["fixed", "at210"], start, { fixed: 210 }, {}],
+    ]);
+    assert.deepEqual(newParents(arranged(document, pieces(document), ["fixed", "at90"], start)), { fixed: "outer" }, `${kind} 中がロック中の要素だけのグループの、中心が外へ出る`);
   }
 });
 

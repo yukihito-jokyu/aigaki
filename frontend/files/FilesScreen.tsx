@@ -62,14 +62,14 @@ export function FilesScreen({
       failed: "プロジェクトを追加できませんでした。",
       save: (name) => change(documents.createProject(name)),
     });
-  const addFolder = (project: Project, parent?: Folder) =>
+  const addFolder = (project: Project) =>
     setNaming({
-      title: `「${(parent ?? project).name}」にフォルダを追加`,
+      title: `「${project.name}」にフォルダを追加`,
       action: "追加",
       name: "",
       failed: "フォルダを追加できませんでした。",
       save: async (name) => {
-        await change(documents.createFolder(project.id, parent?.id ?? "", name).then(onFolder));
+        await change(documents.createFolder(project.id, name).then(onFolder));
         onClosed(opened(closed, project.id));
       },
     });
@@ -80,7 +80,7 @@ export function FilesScreen({
       ...deletion(kind, name),
       run: () =>
         change(run()).catch((error) => {
-          const reason = deleteFailure(error);
+          const reason = deleteFailure(kind, error);
           if (reason) setFailure({ title: `「${name}」を削除できません`, reason });
         }),
     });

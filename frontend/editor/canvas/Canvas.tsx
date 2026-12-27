@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Snapshot } from "../../render/document.ts";
 import { loadEngine } from "../../render/load.ts";
@@ -8,7 +8,7 @@ import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
-import { isEmpty, type Tool } from "../tools/frames.ts";
+import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
 import { areaOf, draggedRects, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { type Corner, outlinesOf, piecesOf } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
@@ -23,6 +23,7 @@ const DRAWING = "drawing";
 
 type CanvasProps = {
   snapshot: Snapshot;
+  page?: string;
   covered: boolean;
   tool: Tool;
   selected: string[];
@@ -31,15 +32,16 @@ type CanvasProps = {
   onSelect: (ids: string[]) => void;
   onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Sent;
   onChange: (changes: Rects) => Sent;
+  onMenu: (ids: string[], x: number, y: number) => void;
 };
 
-export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange }: CanvasProps) {
+export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange, onMenu }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>();
-  const [press, setPress] = useState<Press>();
+  const [pressed, setPress] = useState<Press & { page: string }>();
   const [placing, setPlacing] = useState<Drawn & { id: string }>();
   const [settling, setSettling] = useState(UNMOVED);
   const [{ hold, confirm }] = useState(() => edits.draft());
@@ -69,8 +71,10 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
   }, [attempt]);
 
   const settled = useMemo(() => withRects(snapshot.document, settling), [snapshot, settling]);
-  const page = settled.pages?.[0];
+  const page = pageOf(settled, pageId);
   const pieces = useMemo(() => piecesOf(settled, page), [settled, page]);
+  const press = pressOn(pressed, pageId);
+  if (press !== pressed) setPress(press);
   const zoom = view?.zoom;
   const drawn = useMemo(() => {
     const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom, pieces) : undefined;
@@ -84,12 +88,12 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
     if (page && drawn) return withDrawn(settled, page, drawn);
     return press ? withRects(settled, draggedRects(press, settled, pieces, travel)) : settled;
   }, [press, drawn, settled, page, pieces, travel]);
-  const shownPage = document.pages?.[0];
+  const shownPage = pageOf(document, pageId);
   const shown = useMemo(() => (document === settled ? pieces : piecesOf(document, shownPage)), [document, settled, pieces, shownPage]);
 
-  useLayoutEffect(() => stage?.show({ ...snapshot, document }), [stage, document]);
+  useLayoutEffect(() => stage?.show({ ...snapshot, document }, shownPage), [stage, document, shownPage]);
 
-  useEffect(() => setPlacing(undefined), [snapshot]);
+  useEffect(() => setPlacing(undefined), [snapshot, pageId]);
 
   const outlines = useMemo(
     () => outlinesOf(document, shown, drawn ? [drawn.id] : selected, tool === "select" && !drawn),
@@ -107,17 +111,23 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
     onPlace(placed).catch(() => setPlacing(undefined));
   };
 
-  const pointed = (event: PointerEvent, view: View) => {
+  const pointed = (event: MouseEvent, view: View) => {
     const { left, top } = host.current!.getBoundingClientRect();
     return toDocument(view, { x: event.clientX - left, y: event.clientY - top });
   };
   const start = (event: PointerEvent) => {
-    if (!view || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
+    if (!page || !view || event.button !== 0 || event.ctrlKey || !(event.target instanceof HTMLCanvasElement)) return;
     host.current!.setPointerCapture(event.pointerId);
     const at = pointed(event, view);
     const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom), view.zoom);
-    setPress(next);
+    setPress({ ...next, page: page.id });
     if (next.kind === "move") onSelect(next.ids);
+  };
+  const openMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    if (!view || press || !(event.target instanceof HTMLCanvasElement)) return;
+    const pressed = pressAt("select", pointed(event, view), pieces, selected, false, undefined, view.zoom);
+    if (pressed.kind === "move") onMenu(pressed.ids, event.clientX, event.clientY);
   };
   const move = (event: PointerEvent) => {
     if (!view) return;
@@ -155,6 +165,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
       onPointerMove={move}
       onPointerUp={finish}
       onPointerCancel={() => setPress(undefined)}
+      onContextMenu={openMenu}
     >
       {failed && (
         <RefreshFailed message="キャンバスを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />

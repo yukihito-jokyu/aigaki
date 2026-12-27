@@ -18,6 +18,14 @@ export const isEmpty = (page: Page) => !page.children?.length;
 export const framesOf = (document: Contents, page: Page): (Element & { id: string })[] =>
   (page.children ?? []).map((id) => ({ id, ...document.elements![id]! })).filter(({ frame, hidden }) => frame && !hidden);
 
+export type Working = { page?: string; selected: string[]; chosen?: Tool };
+
+export const workingOn = (now: Working, page?: string): Working => (now.page === page ? now : { page, selected: [] });
+
+export const pressOn = <P extends { page: string }>(press: P | undefined, page?: string) => (press?.page === page ? press : undefined);
+
+export const pageOf = (document: Contents, id?: string) => document.pages?.find((page) => page.id === id);
+
 export const toolOf = (chosen: Tool | undefined, page?: Page): Tool =>
   chosen ?? (page && isEmpty(page) ? "frame" : "select");
 
@@ -40,8 +48,12 @@ export function fallbacks() {
 }
 
 export function nextName(document: Contents, page: Pick<Page, "children">, base = "画面"): string {
-  const names = new Set((page.children ?? []).map((id) => document.elements![id]!.name));
+  return numbered(base, (page.children ?? []).map((id) => document.elements![id]!.name));
+}
+
+export function numbered(base: string, names: string[]): string {
+  const used = new Set(names);
   let number = 1;
-  while (names.has(`${base}${number}`)) number++;
+  while (used.has(`${base}${number}`)) number++;
   return `${base}${number}`;
 }

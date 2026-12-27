@@ -24,9 +24,10 @@ export type Element = {
   text?: { text: string; role: string; color: Value<Color>; fontSize: Value<number> } | null;
   image?: object | null;
   instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;
+  group?: object | null;
 };
 
-export type Page = { id: string; mode: string; children: string[] | null };
+export type Page = { id: string; name: string; mode: string; children: string[] | null };
 
 export type Contents = {
   id: string;

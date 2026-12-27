@@ -19,8 +19,8 @@ test("保存は、取り消しとして扱わない", () => {
   for (const command of ["save", "saveAs"]) assert.equal(undoTarget(command, focused("text")), undefined, command);
 });
 
-test("複製と削除は、文字の入力欄に入力中なら要素に行わない", () => {
-  for (const command of ["duplicate", "delete"]) {
+test("複製、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない", () => {
+  for (const command of ["duplicate", "delete", "group", "ungroup"]) {
     assert.equal(elementCommand(command, focused("text")), undefined, command);
     assert.equal(elementCommand(command, focused("radio")), command);
     assert.equal(elementCommand(command, focused("button")), command);
@@ -44,6 +44,14 @@ test("R、O、L で図形のツールを選ぶ。大文字でも選び、修飾�
     assert.equal(key(name, focused("text")), undefined, name);
     assert.ok(key(name, focused("radio")) && key(name, focused("button")), name);
     for (const held of ["metaKey", "ctrlKey", "altKey", "shiftKey"]) assert.equal(key(name, null, { [held]: true }), undefined, `${held} と ${name}`);
+  }
+});
+
+test("画面の上にダイアログが出ている間は、ファイルを取り消さない。ダイアログの入力欄は取り消す", () => {
+  for (const command of ["undo", "redo"]) {
+    assert.equal(undoTarget(command, focused("button"), true), undefined, command);
+    assert.equal(undoTarget(command, null, true), undefined, command);
+    assert.equal(undoTarget(command, focused("text"), true), "text", command);
   }
 });
 

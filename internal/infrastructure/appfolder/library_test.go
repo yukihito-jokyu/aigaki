@@ -24,17 +24,18 @@ func TestScreenListsFoldersInOrder(t *testing.T) {
 	a := start(t, t.TempDir())
 	signup, checkout := a.folders(t)
 	shop := a.list(t).Projects[0].ID
-	inner := must[workspace.FolderID](t)(a.CreateFolder(shop, signup, "中"))
-	deep := must[workspace.FolderID](t)(a.CreateFolder(shop, inner, "奥"))
-	personal := must[workspace.ProjectID](t)(a.CreateProject("個人サイト"))
-	id := must[document.FileID](t)(a.CreateFile(deep, "商品画面"))
+	personal, empty := must[workspace.ProjectID](t)(a.CreateProject("個人サイト")), must[workspace.ProjectID](t)(a.CreateProject("空"))
+	top := must[workspace.FolderID](t)(a.CreateFolder(personal, "トップ"))
+	season := must[workspace.FolderID](t)(a.CreateFolder(shop, "季節"))
+	id := must[document.FileID](t)(a.CreateFile(season, "商品画面"))
 	saved := a.file(t, id).SavedAt.UnixMilli()
 
 	library := must[screen.Library](t)(a.screen().Library())
 	want := fmt.Sprintf(`{"projects":[{"id":%q,"name":"オンラインストア","folders":[`+
-		`{"id":%q,"name":"会員登録","depth":0},{"id":%q,"name":"中","depth":1},{"id":%q,"name":"奥","depth":2},{"id":%q,"name":"購入手続き","depth":0}]},`+
-		`{"id":%q,"name":"個人サイト","folders":null}],"files":[{"id":%q,"name":"商品画面","folder":%q,"revision":0,"savedAt":%d}]}`,
-		shop, signup, inner, deep, checkout, personal, id, deep, saved)
+		`{"id":%q,"name":"会員登録"},{"id":%q,"name":"購入手続き"},{"id":%q,"name":"季節"}]},`+
+		`{"id":%q,"name":"個人サイト","folders":[{"id":%q,"name":"トップ"}]},{"id":%q,"name":"空","folders":null}],`+
+		`"files":[{"id":%q,"name":"商品画面","folder":%q,"revision":0,"savedAt":%d}]}`,
+		shop, signup, checkout, season, personal, top, empty, id, season, saved)
 	if got := must[[]byte](t)(json.Marshal(library)); string(got) != want {
 		t.Errorf("Library()\n got %s\nwant %s", got, want)
 	}
@@ -52,11 +53,11 @@ func TestStrayFilesGoToTheFirstFolder(t *testing.T) {
 	}
 	empty := must[workspace.ProjectID](t)(a.CreateProject("フォルダのないプロジェクト"))
 	shop := must[workspace.ProjectID](t)(a.CreateProject("オンラインストア"))
-	first := must[workspace.FolderID](t)(a.CreateFolder(shop, "", "最初に作ったフォルダ"))
+	first := must[workspace.FolderID](t)(a.CreateFolder(shop, "最初に作ったフォルダ"))
 	if file := a.file(t, stray); file.Folder != first {
 		t.Errorf("最初のフォルダを作った後の置き先 = %q, want %q", file.Folder, first)
 	}
-	top := must[workspace.FolderID](t)(a.CreateFolder(empty, "", "画面の先頭のフォルダ"))
+	top := must[workspace.FolderID](t)(a.CreateFolder(empty, "画面の先頭のフォルダ"))
 	write(t, a.body(late), design(late, "後から見つかったファイル"), 0)
 	a.putBack(t, returned)
 	a = a.restart(t)
@@ -292,5 +293,52 @@ func TestFramesSurviveReopening(t *testing.T) {
 		if got := reopened[id].Attributes; !reflect.DeepEqual(got, frame) {
 			t.Errorf("開き直した後の %s = %+v, want %+v", id, got, frame)
 		}
+	}
+}
+
+func TestPagesSurviveReopening(t *testing.T) {
+	a := start(t, t.TempDir())
+	folder, _ := a.folders(t)
+	file := must[document.FileID](t)(a.screen().CreateFile(folder, "無題"))
+	if err := a.screen().OpenFile(file); err != nil {
+		t.Fatal(err)
+	}
+	first := must[screen.ContentsSnapshot](t)(a.screen().Get(file)).Document.Pages[0].ID
+	revision := 0
+	edit := func(changed int, err error) {
+		t.Helper()
+		revision = must[int](t)(changed, err)
+	}
+	place := func(page document.PageID, frame document.ElementID) {
+		t.Helper()
+		edit(a.screen().CreateElement(file, revision, screen.NewElement{ID: frame, Page: page, Name: string(frame), Width: 390, Height: 844, Frame: &screen.Frame{}}))
+	}
+	place(first, "入力")
+	edit(a.screen().CreatePage(file, revision, "added"))
+	place("added", "確認")
+	edit(a.screen().RenamePage(file, revision, "added", "確認のページ"))
+	edit(a.screen().MovePage(file, revision, "added", -1))
+	edit(a.screen().DuplicatePage(file, revision, "added", "copy"))
+	edit(a.screen().DeletePage(file, revision, first))
+	if err := a.CloseFile(file); err != nil {
+		t.Fatal(err)
+	}
+
+	a = a.restart(t)
+	listed := must[screen.ContentsSnapshot](t)(a.screen().ReadFile(file)).Document
+	reopened := must[session.Snapshot](t)(a.OpenFile(file)).Document.Contents()
+	if want := []document.PageID{"added", "copy"}; !slices.Equal(reopened.Settings.PageOrder, want) {
+		t.Fatalf("開き直した後のページ = %v, want %v", reopened.Settings.PageOrder, want)
+	}
+	if listed.Pages[0].ID != "added" {
+		t.Errorf("一覧の見た目に使う最初のページ = %s, want added", listed.Pages[0].ID)
+	}
+	if added, copied := reopened.Pages["added"], reopened.Pages["copy"]; added.Name != "確認のページ" || copied.Name != "確認のページ コピー" ||
+		!slices.Equal(added.Children, []document.ElementID{"確認"}) || len(copied.Children) != 1 || copied.Children[0] == "確認" {
+		t.Errorf("開き直した後のページ = %+v と %+v", added, copied)
+	}
+	copied := reopened.Pages["copy"].Children[0]
+	if len(reopened.Elements) != 2 || reopened.Elements["確認"].Name != "確認" || !reflect.DeepEqual(reopened.Elements[copied], reopened.Elements["確認"]) {
+		t.Errorf("開き直した後の要素 = %+v", reopened.Elements)
 	}
 }

@@ -51,7 +51,7 @@ export const file = (elements: { [id: string]: Element }, children: string[], re
   id: "file",
   name: "",
   mode: "light",
-  pages: [{ id: "page", mode: "", children }],
+  pages: [{ id: "page", name: "", mode: "", children }],
   elements,
   components: {},
   colors: { accent: { light: color(2), dark: color(3) } },
@@ -64,7 +64,7 @@ export const everyKind = () =>
     {
       screen: element(100, 100, 200, 200, { frame: { mode: "" }, children: ["shape", "group", "photo", "button", "circle", "falling", "rising", "star"] }),
       shape: element(10, 10, 50, 50, rectangle()),
-      group: element(100, 0, 0, 0, { children: ["label"] }),
+      group: element(100, 0, 0, 0, { group: {}, children: ["label"] }),
       label: element(10, 10, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "" } }),
       photo: element(150, 150, 100, 100, { image: {} }),
       button: element(10, 100, 1, 1, { instance: { component: "button", choice: null, texts: null } }),

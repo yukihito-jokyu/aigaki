@@ -1,5 +1,5 @@
 import { around, type Rect } from "../../render/scene.ts";
-import { boxesOf, isInSight, outermost, type Piece } from "./selection.ts";
+import { boxesOf, isInSight, outermost, type Piece, tidy } from "./selection.ts";
 
 const LENGTHS = { x: "width", y: "height" } as const;
 export type Axis = keyof typeof LENGTHS;
@@ -13,8 +13,6 @@ export type Snapped = Distance & { guides: Guide[] };
 export type Arrangement = { axis: Axis; to: "start" | "center" | "end" | "even" };
 
 const SNAP_REACH = 4;
-
-export const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
 
 const lasting = (by: number) => (Math.abs(by) < 2e-6 ? 0 : tidy(by));
 

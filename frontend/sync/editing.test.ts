@@ -93,6 +93,21 @@ test("取り消しは、確定前の値を確定してから、続けて選ん�
   assert.deepEqual(accepted, ["色", "取り消し", "2 回目の取り消し", "やり直し"]);
 });
 
+test("ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る", async () => {
+  const { accepted, change } = file(5);
+  const { shown, step, confirmThenEdit, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+
+  hold(() => edit(change("色")), () => {});
+  await Promise.all([confirmThenEdit(change("ページの削除")), step(change("取り消し"))]);
+  assert.deepEqual(accepted.splice(0), ["色", "ページの削除", "取り消し"]);
+
+  hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+  await confirmThenEdit(change("ページの追加"));
+  assert.deepEqual(accepted, ["ページの追加"]);
+});
+
 test("取り消しは、値の確定を待つ間に始めた変更より先に送る。値が断られて取り消さなくても、その変更は送る", async () => {
   const { accepted, change } = file(5);
   const { shown, step, draft, edit } = editing();
@@ -151,6 +166,24 @@ test("確定は、すべての欄の値と、送っている途中の値が届�
   await confirm();
 
   assert.deepEqual(accepted, ["名前", "幅", "色"]);
+});
+
+test("画面を離れる前に、確定前の値も、送っているほかの変更も届くまで待ち、断られたら知らせる", async () => {
+  const { accepted, change } = file(5);
+  const { shown, finish, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+
+  void edit(change("複製"));
+  hold(() => edit(change("幅")), () => {});
+  await finish();
+  assert.deepEqual(accepted.splice(0), ["複製", "幅"]);
+
+  hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+  await assert.rejects(finish());
+  await finish();
+  edit(() => Promise.reject(new Error("ロック中"))).catch(() => {});
+  await assert.rejects(finish());
 });
 
 test("保存は、確定前の値が届いてから行い、断られても行う", async () => {

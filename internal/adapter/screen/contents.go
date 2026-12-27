@@ -15,6 +15,7 @@ type Contents struct {
 
 type Page struct {
 	ID       document.PageID      `json:"id"`
+	Name     string               `json:"name"`
 	Mode     string               `json:"mode"`
 	Children []document.ElementID `json:"children"`
 }
@@ -36,6 +37,7 @@ type Element struct {
 	Text      *Text                `json:"text,omitempty"`
 	Image     *Image               `json:"image,omitempty"`
 	Instance  *Instance            `json:"instance,omitempty"`
+	Group     *Group               `json:"group,omitempty"`
 }
 
 type Frame struct {
@@ -89,6 +91,8 @@ type Instance struct {
 	Texts     map[document.TextRole]string `json:"texts"`
 }
 
+type Group struct{}
+
 type Variant struct {
 	Choice []string           `json:"choice"`
 	Root   document.ElementID `json:"root"`
@@ -124,7 +128,7 @@ func contents(doc document.Document) Contents {
 	}
 	for _, id := range from.Settings.PageOrder {
 		page := from.Pages[id]
-		to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})
+		to.Pages = append(to.Pages, Page{id, page.Name, string(page.Mode), page.Children})
 	}
 	for id, row := range from.Elements {
 		to.Elements[id] = element(row)
@@ -162,6 +166,8 @@ func element(row document.Element) Element {
 		to.Image = &Image{}
 	case document.Instance:
 		to.Instance = &Instance{content.Component, content.Choice, content.Texts}
+	case document.Group:
+		to.Group = &Group{}
 	}
 	return to
 }

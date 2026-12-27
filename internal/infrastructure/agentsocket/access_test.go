@@ -50,7 +50,7 @@ func (s *studio) asks(id document.FileID) {
 
 func TestFirstRequestWaitsForThePerson(t *testing.T) {
 	s := newStudio(t)
-	folder := s.folder("", "会員")
+	folder := s.folder("会員")
 	for connection, call := range s.callers {
 		id := must[document.FileID](t)(s.CreateFile(folder, connection))
 		s.open(id)
@@ -73,7 +73,7 @@ func TestFirstRequestWaitsForThePerson(t *testing.T) {
 
 func TestPermissionBelongsToTheProductAndTheFile(t *testing.T) {
 	s := newStudio(t)
-	folder := s.folder("", "会員")
+	folder := s.folder("会員")
 	id, other := s.file(folder, "画面"), must[document.FileID](t)(s.CreateFile(folder, "一覧"))
 	s.finds(byID(id), id)
 	s.asks(other)
@@ -93,7 +93,7 @@ func TestPermissionBelongsToTheProductAndTheFile(t *testing.T) {
 
 func TestImportedCopyHasNoPermission(t *testing.T) {
 	s := newStudio(t)
-	folder := s.folder("", "会員")
+	folder := s.folder("会員")
 	id := s.file(folder, "画面")
 	body := func(id document.FileID) string { return filepath.Join(s.path, "documents", string(id)+".aigaki") }
 	outside := filepath.Join(t.TempDir(), "画面.aigaki")
@@ -124,7 +124,7 @@ func TestImportedCopyHasNoPermission(t *testing.T) {
 
 func TestMovedFileHasNoPermissionAfterTheIndexIsLost(t *testing.T) {
 	s := newStudio(t)
-	id := s.file(s.folder("", "会員"), "画面")
+	id := s.file(s.folder("会員"), "画面")
 	outside := filepath.Join(t.TempDir(), "画面.aigaki")
 	if err := errors.Join(
 		os.Rename(filepath.Join(s.path, "documents", string(id)+".aigaki"), outside),
@@ -153,7 +153,7 @@ func (s *studio) restart() {
 
 func TestRequestsCannotChangePermissions(t *testing.T) {
 	s := newStudio(t)
-	id := s.file(s.folder("", "会員"), "画面")
+	id := s.file(s.folder("会員"), "画面")
 	s.allow(id, access.ReadOnly)
 	before := must[access.State](t)(s.access.State()).Permissions
 	for _, operation := range agent.Operations {

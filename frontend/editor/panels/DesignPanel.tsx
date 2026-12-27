@@ -3,7 +3,7 @@ import type { Chosen } from "../tools/selection.ts";
 import type { Arrangement } from "../tools/alignment.ts";
 import { Arrange } from "./Arrange.tsx";
 import { ColorField, Field } from "./Field.tsx";
-import { addPaint, changeAll, fillAll, type Item, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPaint, changeAll, fillAll, type Item, lengthAll, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides } from "./values.ts";
 
 type DesignPanelProps = {
@@ -73,7 +73,7 @@ function Settings({ chosen, movable, edits, onChange, onArrange }: DesignPanelPr
                   {...FIELDS[item]}
                   value={common(chosen.map((element) => valueOf(element, item)))}
                   edits={edits}
-                  onSave={(value) => onChange(changeAll(chosen, () => ({ [item]: value })))}
+                  onSave={(value) => onChange(lengthAll(chosen, item, value))}
                 />
               ))}
             </div>
