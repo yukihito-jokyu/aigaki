@@ -25,7 +25,7 @@ type FieldProps<T> = {
   unit?: string;
   edits: Editing;
   read: (text: string) => T | undefined;
-  onSave: (value: T) => Sent;
+  onSave: (value: T) => Sent | undefined;
 };
 
 export function Field<T extends string | number>({ edits, ...rest }: FieldProps<T>) {

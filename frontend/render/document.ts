@@ -4,6 +4,9 @@ export type Color = { r: number; g: number; b: number; a: number };
 export type Modes<T> = { light: T; dark: T };
 export type Value<T> = { variable?: string | null; direct?: T | null };
 
+export type Point = { x: number; y: number };
+export type Vertex = Point & { before?: Point | null; after?: Point | null; smooth: boolean };
+
 export type Stroke = { color: Value<Color>; width: number };
 type Look = { fill?: Value<Color> | null; stroke?: Stroke | null; opacity: number };
 
@@ -32,6 +35,7 @@ export type Element = {
   ellipse?: Look | null;
   line?: { stroke: Stroke; opacity: number; rising: boolean } | null;
   polygon?: (Look & { sides: number }) | null;
+  path?: (Look & { points: Vertex[] | null; closed: boolean }) | null;
   text?: Text | null;
   image?: object | null;
   instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;

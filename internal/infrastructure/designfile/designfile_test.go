@@ -104,8 +104,18 @@ func TestRandomDocumentsSurviveSaving(t *testing.T) {
 	}
 }
 
+func withoutPaths(contents document.Contents) {
+	group := contents.Elements["group"]
+	group.Children = []document.ElementID{"photo1", "photo2", "open", "circle", "rule", "star"}
+	contents.Elements["group"] = group
+	for _, id := range []document.ElementID{"straight", "curved"} {
+		delete(contents.Elements, id)
+	}
+}
+
 func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	contents, originals := sample()
+	withoutPaths(contents)
 	group := contents.Elements["group"]
 	group.Children = []document.ElementID{"photo1", "photo2", "open"}
 	contents.Elements["group"] = group
@@ -132,14 +142,32 @@ func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 			}
 		}
 	}
-	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(entries))
+	savesInTheNewVersion(t, path, 1, contents, originals)
+}
+
+func TestFilesOfTheSecondVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
+	contents, originals := sample()
+	withoutPaths(contents)
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 3), originals)
+	for _, e := range unpack(t, path) {
+		if strings.Contains(string(e.content), `"path":`) {
+			t.Errorf("%s に、版 2 にない項目 path がある", e.header.Name)
+		}
+	}
+	savesInTheNewVersion(t, path, 2, contents, originals)
+}
+
+func savesInTheNewVersion(t *testing.T, path string, version int, contents document.Contents, originals images) {
+	t.Helper()
+	pack(t, path, replaceIn("manifest.json", `"formatVersion":3`, fmt.Sprintf(`"formatVersion":%d`, version))(unpack(t, path)))
 	holds(t, path, snapshot(t, contents, 3), originals)
 
 	edited, _ := sample()
 	write(t, path, snapshot(t, edited, 4), originals)
 	holds(t, path, snapshot(t, edited, 4), originals)
-	if manifest := unpack(t, path)[0]; !strings.Contains(string(manifest.content), `"formatVersion":2`) {
-		t.Errorf("保存し直した manifest.json = %s, want 版 2", manifest.content)
+	if manifest := unpack(t, path)[0]; !strings.Contains(string(manifest.content), `"formatVersion":3`) {
+		t.Errorf("保存し直した manifest.json = %s, want 版 3", manifest.content)
 	}
 }
 
@@ -250,14 +278,14 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 		page1 = "pages/page1.json"
 		page2 = "pages/page2.json"
 	)
-	newer := replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":3,"後の版の項目":{}`)
+	newer := replaceIn("manifest.json", `"formatVersion":3`, `"formatVersion":4,"後の版の項目":{}`)
 	for _, c := range []struct {
 		name   string
 		damage func([]entry) []entry
 		reason string
 	}{
 		{"新しい版", func(e []entry) []entry { return with("後の版のファイル", nil)(newer(e)) }, designfile.ErrVersion.Error()},
-		{"版がない", replaceIn("manifest.json", `"formatVersion":2,`, ``), designfile.ErrVersion.Error()},
+		{"版がない", replaceIn("manifest.json", `"formatVersion":3,`, ``), designfile.ErrVersion.Error()},
 		{"負の番号", replaceIn("manifest.json", `"revision":7`, `"revision":-1`), session.ErrRevision.Error()},
 		{"int の上限の番号", replaceIn("manifest.json", `"revision":7`, fmt.Sprintf(`"revision":%d`, math.MaxInt)), session.ErrRevision.Error()},
 		{"int の上限の 1 つ前の番号", replaceIn("manifest.json", `"revision":7`, fmt.Sprintf(`"revision":%d`, math.MaxInt-1)), session.ErrRevision.Error()},
@@ -282,6 +310,9 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 		{"種類がない", replaceIn(page1, `"text":{"text":"設定","color":{"direct":"#00000000"},"fontSize":{"direct":16}}`, `"children":[]`), document.ErrType.Error()},
 		{"直線の線がない", replaceIn(page2, `"line":{"stroke":{"color":{"variable":"brand"},"width":1.5},`, `"line":{`), "必須の項目がない"},
 		{"角の数がない", replaceIn(page2, `,"sides":5`, ``), document.ErrValue.Error()},
+		{"パスの点がない", replaceIn(page2, `"points":[{"x":0,"y":0,"smooth":false},{"x":2.5,"y":4,"smooth":false}]`, `"points":[]`), document.ErrValue.Error()},
+		{"なめらかかどうかがない", replaceIn(page2, `"y":4,"smooth":false}`, `"y":4}`), "必須の項目がない"},
+		{"閉じているかがない", replaceIn(page2, `"closed":false,`, ``), "必須の項目がない"},
 		{"線の色がない", replaceIn(page2, `"ellipse":{"stroke":{"color":{"direct":"#ff000080"},`, `"ellipse":{"stroke":{`), "必須の項目がない"},
 		{"JSON の途中で終わる", replaceIn(page1, `"children":[`, ``), page1},
 		{"UTF-8 でない文字列", replaceIn("document.json", `注文画面`, "\xff"), "UTF-8"},

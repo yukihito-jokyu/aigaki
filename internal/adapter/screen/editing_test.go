@@ -87,6 +87,7 @@ func TestNewShapesKeepTheirLookAndEnterTheirParent(t *testing.T) {
 		{"楕円", screen.NewElement{Ellipse: &screen.Ellipse{Fill: shown, Stroke: line, Opacity: 50}}, document.Ellipse{Fill: &red, Stroke: drawn, Opacity: 50}},
 		{"直線", screen.NewElement{Line: &screen.Line{Stroke: *line, Opacity: 50, Rising: true}}, document.Line{Stroke: *drawn, Opacity: 50, Rising: true}},
 		{"多角形", screen.NewElement{Polygon: &screen.Polygon{Fill: shown, Stroke: line, Opacity: 50, Sides: 7}}, document.Polygon{Fill: &red, Stroke: drawn, Opacity: 50, Sides: 7}},
+		{"パス", screen.NewElement{Path: &screen.Path{Fill: shown, Stroke: line, Opacity: 50, PathShape: sentShape}}, document.Path{Fill: &red, Stroke: drawn, Opacity: 50, Points: curved, Closed: true}},
 	} {
 		c.shape.ID, c.shape.Page, c.shape.Name, c.shape.X, c.shape.Y, c.shape.Width, c.shape.Height = "new", "page", "図形1", -1, 2, 30, 0
 		want := document.Element{Attributes: document.Attributes{Name: "図形1", X: -1, Y: 2, Width: 30, Content: c.want}}
@@ -114,6 +115,11 @@ type (
 
 var red = document.Direct(document.Color{R: 255, A: 128})
 
+var (
+	curved    = []document.Vertex{{X: 1, Y: -2, Smooth: true}, {X: 3, Before: &document.Point{X: 4.5}, After: &document.Point{Y: 6}}}
+	sentShape = screen.PathShape{Points: []screen.Vertex{{X: 1, Y: -2, Smooth: true}, {X: 3, Before: &screen.Point{X: 4.5}, After: &screen.Point{Y: 6}}}, Closed: true}
+)
+
 func goTo(frame document.ElementID) document.Action {
 	return document.GoTo{Frame: frame, Transition: document.Transition{Effect: document.Instant}}
 }
@@ -129,13 +135,14 @@ func everyKind() document.Contents {
 		Settings: document.Settings{Mode: document.Light, PageOrder: []document.PageID{"page", "other"}},
 		Pages: map[document.PageID]document.Page{
 			"page":  {Children: ids{"screen", "detail", "front"}},
-			"other": {Children: ids{"far"}},
+			"other": {Children: ids{"far", "logo"}},
 		},
 		Elements: map[document.ElementID]document.Element{
 			"screen":   {Attributes: place(-100, 200, document.Frame{Fill: &red}, nil), Children: ids{"linked", "group", "nested", "circle", "rule", "star"}},
 			"circle":   {Attributes: place(11, 12, document.Ellipse{Fill: &red, Opacity: 100}, nil)},
 			"rule":     {Attributes: place(13, 14, document.Line{Stroke: bound, Opacity: 100}, nil)},
 			"star":     {Attributes: place(15, 16, document.Polygon{Stroke: &bound, Opacity: 100, Sides: 5}, nil)},
+			"logo":     {Attributes: place(17, 18, document.Path{Stroke: &bound, Opacity: 100, Points: make([]document.Vertex, 2)}, nil)},
 			"linked":   {Attributes: place(8, 9, document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 60, CornerRadius: document.Direct(4.0)}, goTo("detail"))},
 			"group":    {Attributes: place(10, 20, document.Group{}, nil), Children: ids{"text"}},
 			"text":     {Attributes: place(1, 2, document.Text{Text: "注文", Color: red, FontSize: document.Direct(16.0)}, nil)},
@@ -210,10 +217,13 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 			},
 			"front": func(a *document.Attributes) { a.Content = document.Rectangle{Fill: &fill} },
 		}},
-		{"楕円と多角形の塗り", changes{"circle": {Fill: color}, "star": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
+		{"楕円、多角形、パスの塗り", changes{"circle": {Fill: color}, "star": {Fill: color}, "logo": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
 			"circle": func(a *document.Attributes) { a.Content = document.Ellipse{Fill: &fill, Opacity: 100} },
 			"star": func(a *document.Attributes) {
 				a.Content = document.Polygon{Fill: &fill, Stroke: &bound, Opacity: 100, Sides: 5}
+			},
+			"logo": func(a *document.Attributes) {
+				a.Content = document.Path{Fill: &fill, Stroke: &bound, Opacity: 100, Points: make([]document.Vertex, 2)}
 			},
 		}},
 		{"塗りを外す", changes{"linked": {NoFill: true}, "circle": {NoFill: true}, "star": {NoFill: true}}, map[document.ElementID]func(*document.Attributes){
@@ -241,31 +251,47 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 				a.Content = document.Line{Stroke: document.Stroke{Color: bound.Color, Width: 12.5}, Opacity: 100}
 			},
 		}},
-		{"線の色だけ", changes{"star": {StrokeColor: color}}, map[document.ElementID]func(*document.Attributes){
+		{"線の色だけ", changes{"star": {StrokeColor: color}, "logo": {StrokeColor: color}}, map[document.ElementID]func(*document.Attributes){
 			"star": func(a *document.Attributes) {
 				a.Content = document.Polygon{Stroke: &document.Stroke{Color: fill, Width: 1}, Opacity: 100, Sides: 5}
 			},
+			"logo": func(a *document.Attributes) {
+				a.Content = document.Path{Stroke: &document.Stroke{Color: fill, Width: 1}, Opacity: 100, Points: make([]document.Vertex, 2)}
+			},
 		}},
-		{"線を外す", changes{"linked": {NoStroke: true}, "star": {NoStroke: true}, "circle": {NoStroke: true}}, map[document.ElementID]func(*document.Attributes){
+		{"線を外す", changes{"linked": {NoStroke: true}, "star": {NoStroke: true}, "circle": {NoStroke: true}, "logo": {NoStroke: true}}, map[document.ElementID]func(*document.Attributes){
 			"linked": func(a *document.Attributes) {
 				a.Content = document.Rectangle{Fill: &red, Opacity: 60, CornerRadius: document.Direct(4.0)}
 			},
-			"star":   func(a *document.Attributes) { a.Content = document.Polygon{Opacity: 100, Sides: 5} },
+			"star": func(a *document.Attributes) { a.Content = document.Polygon{Opacity: 100, Sides: 5} },
+			"logo": func(a *document.Attributes) {
+				a.Content = document.Path{Opacity: 100, Points: make([]document.Vertex, 2)}
+			},
 			"circle": func(*document.Attributes) {},
 		}},
-		{"不透明度", changes{"linked": {Opacity: &height}, "circle": {Opacity: &height}, "rule": {Opacity: &height}, "star": {Opacity: &height}}, map[document.ElementID]func(*document.Attributes){
+		{"不透明度", changes{"linked": {Opacity: &height}, "circle": {Opacity: &height}, "rule": {Opacity: &height}, "star": {Opacity: &height}, "logo": {Opacity: &height}}, map[document.ElementID]func(*document.Attributes){
 			"linked": func(a *document.Attributes) {
 				a.Content = document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 12.5, CornerRadius: document.Direct(4.0)}
 			},
 			"circle": func(a *document.Attributes) { a.Content = document.Ellipse{Fill: &red, Opacity: 12.5} },
 			"rule":   func(a *document.Attributes) { a.Content = document.Line{Stroke: bound, Opacity: 12.5} },
 			"star":   func(a *document.Attributes) { a.Content = document.Polygon{Stroke: &bound, Opacity: 12.5, Sides: 5} },
+			"logo": func(a *document.Attributes) {
+				a.Content = document.Path{Stroke: &bound, Opacity: 12.5, Points: make([]document.Vertex, 2)}
+			},
 		}},
 		{"角丸", changes{"linked": {CornerRadius: &height}}, map[document.ElementID]func(*document.Attributes){"linked": func(a *document.Attributes) {
 			a.Content = document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 60, CornerRadius: document.Direct(12.5)}
 		}}},
 		{"角の数", changes{"star": {Sides: &sides}}, map[document.ElementID]func(*document.Attributes){"star": func(a *document.Attributes) { a.Content = document.Polygon{Stroke: &bound, Opacity: 100, Sides: 8} }}},
 		{"直線の向き", changes{"rule": {Rising: &rising}}, map[document.ElementID]func(*document.Attributes){"rule": func(a *document.Attributes) { a.Content = document.Line{Stroke: bound, Opacity: 100, Rising: true} }}},
+		{"パスの点と枠", changes{"logo": {X: &x, Width: &height, Path: &sentShape}}, map[document.ElementID]func(*document.Attributes){"logo": func(a *document.Attributes) {
+			a.X, a.Width = -1.5, 12.5
+			a.Content = document.Path{Stroke: &bound, Opacity: 100, Points: curved, Closed: true}
+		}}},
+		{"パスを開く", changes{"logo": {Path: &screen.PathShape{Points: sentShape.Points}}}, map[document.ElementID]func(*document.Attributes){"logo": func(a *document.Attributes) {
+			a.Content = document.Path{Stroke: &bound, Opacity: 100, Points: curved}
+		}}},
 		{"文字の色", changes{"text": {Fill: color}}, texts(func(text *document.Text) { text.Color = fill })},
 		{"文字の内容", changes{"text": {Text: &name}}, texts(func(text *document.Text) { text.Text = "後" })},
 		{"文字の書体", changes{"text": {Font: &name}}, texts(func(text *document.Text) { text.Font = "後" })},
@@ -536,7 +562,7 @@ func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 	if want := (ids{"screen", "screen2", "detail", "detail2", "front"}); !slices.Equal(got.Pages["page"].Children, want) {
 		t.Errorf("重なりの順 = %v, want %v", got.Pages["page"].Children, want)
 	}
-	if want := (ids{"far", "far2"}); !slices.Equal(got.Pages["other"].Children, want) {
+	if want := (ids{"far", "far2", "logo"}); !slices.Equal(got.Pages["other"].Children, want) {
 		t.Errorf("ほかのページの重なりの順 = %v, want %v", got.Pages["other"].Children, want)
 	}
 	if want := len(original.Elements) + 9 + 2 + 1; len(got.Elements) != want {

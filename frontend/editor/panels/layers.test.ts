@@ -25,7 +25,7 @@ const nested = () => {
 
 test("一覧は、上ほど手前になる順に並べ、開いた親の中だけを 1 段ずらして出す", () => {
   assert.deepEqual(list(nested()), ["detail", "front", "screen"]);
-  assert.deepEqual(list(nested(), "screen", "group"), ["detail", "front", "screen", " star", " rising", " falling", " circle", " button", " photo", " group", "  label", " shape"]);
+  assert.deepEqual(list(nested(), "screen", "group"), ["detail", "front", "screen", " star", " rising", " falling", " drop", " curved", " straight", " circle", " button", " photo", " group", "  label", " shape"]);
   assert.deepEqual(list(nested(), "group", "inner"), ["detail", "front", "screen"], "閉じた親の中は、開いていても出さない");
 });
 
@@ -34,7 +34,7 @@ test("一覧を開くために、選んだ要素の祖先をすべて求める",
 });
 
 test("一覧で選べる要素は、キャンバスで選べる要素と同じになる", () => {
-  for (const id of ["screen", "group", "label", "photo", "button", "shape", "circle", "falling", "star"]) {
+  for (const id of ["screen", "group", "label", "photo", "button", "shape", "circle", "falling", "star", "straight", "drop"]) {
     for (const state of [{}, { hidden: true }, { locked: true }]) {
       const document = change(everyKind(), id, state);
       const page = document.pages![0]!;
@@ -95,7 +95,7 @@ test("長方形の中にも、一覧から入れて外へ出せる。中に入�
   assert.deepEqual(drop(document, ["mark"], "shape", 0.1, ["screen", "shape"]), { parent: "screen", before: "group" }, "外へ出す");
   assert.equal(drop(document, ["shape"], "mark", 0.5, ["screen", "shape"]), undefined, "自分の子の中");
   const pieces = piecesOf(document, document.pages![0]);
-  for (const id of ["screen", "shape", "circle", "star", "falling", "label", "photo", "button"]) {
+  for (const id of ["screen", "shape", "circle", "star", "falling", "straight", "drop", "label", "photo", "button"]) {
     const entered = drop(document, ["front"], id, 0.4)!.parent === id;
     assert.equal(entered, pieces.find(({ node }) => node.id === id)!.holds, id);
   }

@@ -34,6 +34,7 @@ type Element struct {
 	Ellipse   *Ellipse             `json:"ellipse,omitempty"`
 	Line      *Line                `json:"line,omitempty"`
 	Polygon   *Polygon             `json:"polygon,omitempty"`
+	Path      *Path                `json:"path,omitempty"`
 	Text      *Text                `json:"text,omitempty"`
 	Image     *Image               `json:"image,omitempty"`
 	Instance  *Instance            `json:"instance,omitempty"`
@@ -74,6 +75,31 @@ type Polygon struct {
 	Stroke  *Stroke       `json:"stroke,omitempty"`
 	Opacity float64       `json:"opacity"`
 	Sides   int           `json:"sides"`
+}
+
+type Path struct {
+	Fill    *Value[Color] `json:"fill,omitempty"`
+	Stroke  *Stroke       `json:"stroke,omitempty"`
+	Opacity float64       `json:"opacity"`
+	PathShape
+}
+
+type PathShape struct {
+	Points []Vertex `json:"points"`
+	Closed bool     `json:"closed"`
+}
+
+type Vertex struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Before *Point  `json:"before,omitempty"`
+	After  *Point  `json:"after,omitempty"`
+	Smooth bool    `json:"smooth"`
+}
+
+type Point struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }
 
 type Text struct {
@@ -164,6 +190,11 @@ func element(row document.Element) Element {
 		to.Line = &Line{*stroke(&content.Stroke), content.Opacity, content.Rising}
 	case document.Polygon:
 		to.Polygon = &Polygon{fill(content.Fill), stroke(content.Stroke), content.Opacity, content.Sides}
+	case document.Path:
+		to.Path = &Path{fill(content.Fill), stroke(content.Stroke), content.Opacity, PathShape{Closed: content.Closed}}
+		for _, at := range content.Points {
+			to.Path.Points = append(to.Path.Points, Vertex{at.X, at.Y, (*Point)(at.Before), (*Point)(at.After), at.Smooth})
+		}
 	case document.Text:
 		to.Text = &Text{
 			content.Text, content.Role, color(content.Color), number(content.FontSize),
