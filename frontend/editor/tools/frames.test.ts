@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { drawnFrame, fallbacks, framesOf, nextName, SIZES, toolOf } from "./frames.ts";
+import { drawnFrame, fallbacks, framesOf, nextName, placedOn, pressOn, SIZES, toolOf, type Working, workingOn } from "./frames.ts";
 
 const element = (name: string, x: number, y: number, more: Partial<Element> = { frame: { mode: "" } }): Element => ({
   name,
@@ -16,7 +16,7 @@ const element = (name: string, x: number, y: number, more: Partial<Element> = { 
 });
 
 const page = (elements: { [id: string]: Element }, children = Object.keys(elements)) => {
-  const shown = { id: "page", mode: "", children };
+  const shown = { id: "page", name: "", mode: "", children };
   const document: Contents = { id: "a", name: "", mode: "light", pages: [shown], elements, components: {}, colors: {}, numbers: {} };
   return [document, shown] as const;
 };
@@ -93,4 +93,23 @@ test("最初の画面は、スマホ、Webサイト、正方形の大きさか�
     { name: "Webサイト", width: 1440, height: 900 },
     { name: "正方形", width: 800, height: 800 },
   ]);
+});
+
+test("出しているページが替わると、選択を外し、ツールを初めのものに戻す。替わらなければ変えない", () => {
+  const working: Working = { page: "a", selected: ["frame"], chosen: "frame" };
+  assert.equal(workingOn(working, "a"), working);
+  assert.deepEqual(workingOn(working, "b"), { page: "b", selected: [] });
+  assert.deepEqual(workingOn(workingOn(working, "b"), "a"), { page: "a", selected: [] });
+});
+
+test("取り込んだ画像を選び、ツールを初めのものに戻す。待つ間にページが替わっていたら、選択もツールも変えない", () => {
+  const working = { page: "a", selected: ["button"], chosen: "ellipse" } as const;
+  assert.deepEqual(placedOn(working, { page: "a" }, ["photo"]), { page: "a", selected: ["photo"] });
+  assert.equal(placedOn(working, { page: "b" }, ["photo"]), working);
+});
+
+test("ドラッグの途中で出しているページが替わると、ドラッグをやめる。文書だけが変わったら続ける", () => {
+  const press = { page: "a", from: { x: 10, y: 20 }, to: { x: 110, y: 120 } };
+  assert.equal(pressOn(press, "a"), press);
+  assert.equal(pressOn(press, "b"), undefined);
 });

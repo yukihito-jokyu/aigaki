@@ -72,9 +72,35 @@ type Frame struct {
 
 type Group struct{}
 
+type Stroke struct {
+	Color Value[Color]
+	Width float64
+}
+
 type Rectangle struct {
 	Fill         *Value[Color]
+	Stroke       *Stroke
+	Opacity      float64
 	CornerRadius Value[float64]
+}
+
+type Ellipse struct {
+	Fill    *Value[Color]
+	Stroke  *Stroke
+	Opacity float64
+}
+
+type Line struct {
+	Stroke  Stroke
+	Opacity float64
+	Rising  bool
+}
+
+type Polygon struct {
+	Fill    *Value[Color]
+	Stroke  *Stroke
+	Opacity float64
+	Sides   int
 }
 
 type TextRole string
@@ -100,7 +126,7 @@ type Instance struct {
 
 func Holds(content Content) bool {
 	switch content.(type) {
-	case Frame, Rectangle:
+	case Frame, Rectangle, Ellipse, Polygon:
 		return true
 	default:
 		return false
@@ -110,6 +136,9 @@ func Holds(content Content) bool {
 func (Frame) content()     {}
 func (Group) content()     {}
 func (Rectangle) content() {}
+func (Ellipse) content()   {}
+func (Line) content()      {}
+func (Polygon) content()   {}
 func (Text) content()      {}
 func (Image) content()     {}
 func (Instance) content()  {}

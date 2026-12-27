@@ -20,8 +20,7 @@ var (
 	ErrNotFound     = errors.New("対象が見つかりません")
 	ErrName         = errors.New("名前が正しくありません")
 	ErrOtherProject = errors.New("ほかのプロジェクトには移せません")
-	ErrCycle        = errors.New("フォルダを自分の中には移せません")
-	ErrNotEmpty     = errors.New("中にファイルかフォルダがあります")
+	ErrNotEmpty     = errors.New("中が空ではありません")
 )
 
 type (
@@ -37,7 +36,6 @@ type Project struct {
 type Folder struct {
 	ID      FolderID
 	Project ProjectID
-	Parent  FolderID
 	Name    string
 }
 
@@ -81,7 +79,6 @@ type Storage interface {
 	RenameProject(ProjectID, string) error
 	RemoveProject(ProjectID) error
 	AddFolder(folder Folder, holding ...document.FileID) error
-	MoveFolder(id, parent FolderID) error
 	RenameFolder(FolderID, string) error
 	RemoveFolder(FolderID) error
 	Place(document.FileID, FolderID) error
@@ -230,7 +227,7 @@ func (w *Workspace) DeleteProject(id ProjectID) error {
 	return w.storage.RemoveProject(id)
 }
 
-func (w *Workspace) CreateFolder(project ProjectID, parent FolderID, name string) (FolderID, error) {
+func (w *Workspace) CreateFolder(project ProjectID, name string) (FolderID, error) {
 	if err := checkName(name); err != nil {
 		return "", err
 	}
@@ -243,10 +240,7 @@ func (w *Workspace) CreateFolder(project ProjectID, parent FolderID, name string
 	if err := index.checkProject(project); err != nil {
 		return "", err
 	}
-	if err := index.checkParent(project, parent); err != nil {
-		return "", err
-	}
-	folder := Folder{document.NewID[FolderID](), project, parent, name}
+	folder := Folder{document.NewID[FolderID](), project, name}
 	var strays []document.FileID
 	if len(index.Folders) == 0 {
 		for _, file := range index.Files {
@@ -254,33 +248,6 @@ func (w *Workspace) CreateFolder(project ProjectID, parent FolderID, name string
 		}
 	}
 	return folder.ID, w.storage.AddFolder(folder, strays...)
-}
-
-func (w *Workspace) MoveFolder(id, parent FolderID) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	index, err := w.list()
-	if err != nil {
-		return err
-	}
-	folder, err := index.folder(id)
-	if err != nil {
-		return err
-	}
-	if err := index.checkParent(folder.Project, parent); err != nil {
-		return err
-	}
-	for ancestor := parent; ancestor != ""; {
-		if ancestor == id {
-			return ErrCycle
-		}
-		above, err := index.folder(ancestor)
-		if err != nil {
-			return err
-		}
-		ancestor = above.Parent
-	}
-	return w.storage.MoveFolder(id, parent)
 }
 
 func (w *Workspace) RenameFolder(id FolderID, name string) error {
@@ -309,8 +276,7 @@ func (w *Workspace) DeleteFolder(id FolderID) error {
 	if _, err := index.folder(id); err != nil {
 		return err
 	}
-	if slices.ContainsFunc(index.Folders, func(f Folder) bool { return f.Parent == id }) ||
-		slices.ContainsFunc(index.Files, func(f File) bool { return f.Folder == id }) {
+	if slices.ContainsFunc(index.Files, func(f File) bool { return f.Folder == id }) {
 		return ErrNotEmpty
 	}
 	return w.storage.RemoveFolder(id)
@@ -691,17 +657,12 @@ func (i Index) folder(id FolderID) (Folder, error) {
 
 func (i Index) shownOrder() []Folder {
 	var shown []Folder
-	var show func(ProjectID, FolderID)
-	show = func(project ProjectID, parent FolderID) {
+	for _, project := range i.Projects {
 		for _, folder := range i.Folders {
-			if folder.Project == project && folder.Parent == parent {
+			if folder.Project == project.ID {
 				shown = append(shown, folder)
-				show(project, folder.ID)
 			}
 		}
-	}
-	for _, project := range i.Projects {
-		show(project.ID, "")
 	}
 	return shown
 }
@@ -713,17 +674,6 @@ func (i Index) copyName(name string, folder FolderID) string {
 		copied = fmt.Sprintf("%s %d", first, n)
 	}
 	return copied
-}
-
-func (i Index) checkParent(project ProjectID, parent FolderID) error {
-	if parent == "" {
-		return nil
-	}
-	folder, err := i.folder(parent)
-	if err == nil && folder.Project != project {
-		err = ErrOtherProject
-	}
-	return err
 }
 
 func checkName(name string) error {

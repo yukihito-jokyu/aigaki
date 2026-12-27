@@ -17,32 +17,26 @@ func (w *Workspace) FindFile(id document.FileID) (document.FileID, error) {
 	return file.ID, err
 }
 
+func (i Index) Places() map[FolderID][]string {
+	projects, places := map[ProjectID]string{}, map[FolderID][]string{}
+	for _, project := range i.Projects {
+		projects[project.ID] = project.Name
+	}
+	for _, folder := range i.Folders {
+		places[folder.ID] = []string{projects[folder.Project], folder.Name}
+	}
+	return places
+}
+
 func (w *Workspace) FileAt(path []string) (document.FileID, error) {
 	index, err := w.List()
 	if err != nil {
 		return "", err
 	}
-	projects, folders := map[ProjectID]string{}, map[FolderID]Folder{}
-	for _, project := range index.Projects {
-		projects[project.ID] = project.Name
-	}
-	for _, folder := range index.Folders {
-		folders[folder.ID] = folder
-	}
+	places := index.Places()
 	var found []document.FileID
 	for _, file := range index.Files {
-		folder, placed := folders[file.Folder]
-		if !placed {
-			continue
-		}
-		project := projects[folder.Project]
-		names := []string{file.Name}
-		for ; folder.ID != ""; folder = folders[folder.Parent] {
-			names = append(names, folder.Name)
-		}
-		names = append(names, project)
-		slices.Reverse(names)
-		if slices.Equal(names, path) {
+		if place, placed := places[file.Folder]; placed && slices.Equal(append(place, file.Name), path) {
 			found = append(found, file.ID)
 		}
 	}

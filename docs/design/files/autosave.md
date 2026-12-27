@@ -63,7 +63,7 @@ sequenceDiagram
 | 確定前の値の状態と、12 の確定を待つ処理 | `internal/usecase/workspace/draft.go`。画面の側は `frontend/sync/editing.ts` |
 | 7、9、15、16 の窓口と、画面に渡す型 | `internal/adapter/screen/saves.go` |
 | 8、10 から 14 | `internal/infrastructure/wails/app.go` |
-| 7 の表示、知らせる失敗の選び方、理由と日時の書き方、「保存せずに終了」を出す条件 | `frontend/sync/saves.ts` |
+| 7 の表示、知らせる失敗の選び方、どのモーダルを出すか、理由と日時の書き方、「保存せずに終了」を出す条件 | `frontend/sync/saves.ts` |
 | 16、17 の順番 | `frontend/sync/documents.ts` |
 | 取り消しとやり直しを、入力欄とファイルのどちらに行うか。入力欄で、いまの欄だけを戻す処理 | `frontend/sync/commands.ts` |
 | 7、9、15、16 の画面 | `frontend/App.tsx`、`frontend/files/SaveDialogs.tsx`、`frontend/editor/EditorScreen.tsx` |

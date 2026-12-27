@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { Editing } from "../../sync/editing.ts";
+import type { Editing, Sent } from "../../sync/editing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { readHex, shownHex } from "./color.ts";
 import { MIXED, type Mixed } from "./values.ts";
@@ -8,7 +8,7 @@ function useDraft(edits: Editing) {
   const [text, setText] = useState<string>();
   const [{ hold, confirm }] = useState(() => edits.draft());
   useEffect(() => confirm, [confirm]);
-  const change = (next: string, save: () => Promise<void> | undefined) => {
+  const change = (next: string, save: () => Sent | undefined) => {
     setText(next);
     hold(save, () => setText((now) => (now === next ? undefined : now)));
   };
@@ -17,10 +17,11 @@ function useDraft(edits: Editing) {
 
 type FieldProps<T> = {
   label: string;
-  value: T | Mixed;
+  value: T | Mixed | undefined;
+  unit?: string;
   edits: Editing;
   read: (text: string) => T | undefined;
-  onSave: (value: T) => Promise<void>;
+  onSave: (value: T) => Sent;
 };
 
 export function Field<T extends string | number>({ edits, ...rest }: FieldProps<T>) {
@@ -29,7 +30,7 @@ export function Field<T extends string | number>({ edits, ...rest }: FieldProps<
 
 type DraftFieldProps<T> = Omit<FieldProps<T>, "edits"> & { draft: ReturnType<typeof useDraft> };
 
-function DraftField<T extends string | number>({ label, value, draft, read, onSave }: DraftFieldProps<T>) {
+function DraftField<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftFieldProps<T>) {
   const { text, change, confirm } = draft;
   const type = (text: string) =>
     change(text, () => {
@@ -45,7 +46,7 @@ function DraftField<T extends string | number>({ label, value, draft, read, onSa
     >
       <Labeled label={label}>
         <input
-          value={text ?? (value === MIXED ? "" : value)}
+          value={text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`)}
           placeholder={value === MIXED ? "混在" : undefined}
           onChange={(event) => type(event.target.value)}
           onBlur={confirm}
@@ -55,7 +56,7 @@ function DraftField<T extends string | number>({ label, value, draft, read, onSa
   );
 }
 
-type ColorFieldProps = { label: string; value: string | Mixed | undefined; edits: Editing; onSave: (hex: string) => Promise<void> };
+type ColorFieldProps = { label: string; value: string | Mixed | undefined; edits: Editing; onSave: (hex: string) => Sent };
 
 export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
   const draft = useDraft(edits);

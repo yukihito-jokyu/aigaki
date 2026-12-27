@@ -1,7 +1,7 @@
-import type { Canvas, CanvasKit, Image, InputColor, Paragraph, TypefaceFontProvider } from "canvaskit-wasm";
+import type { Canvas, CanvasKit, Image, InputColor, Paragraph, Path, TypefaceFontProvider } from "canvaskit-wasm";
 import type { Color } from "./document.ts";
 import { type Decode, decodeWith, type Pictures } from "./images.ts";
-import { around, type Node, type Rect } from "./scene.ts";
+import { around, grown, type Look, MITER_LIMIT, type Node, type Rect } from "./scene.ts";
 
 export type Engine = { CK: CanvasKit; fonts: TypefaceFontProvider; decode: Decode };
 
@@ -43,7 +43,9 @@ const colorOf = (CK: CanvasKit, { r, g, b, a }: Color) => CK.Color(r, g, b, a / 
 export function createPainter({ CK, fonts }: Engine, pictures: Pictures) {
   const paint = new CK.Paint();
   paint.setAntiAlias(true);
+  paint.setStrokeMiter(MITER_LIMIT);
   let paragraphs = new Map<string, Paragraph>();
+  let paths: Path[] = [];
   let marks: Mark[] = [];
   let shown = 1;
 
@@ -65,9 +67,43 @@ export function createPainter({ CK, fonts }: Engine, pictures: Pictures) {
     canvas.drawImageRectOptions(image, whole, rect, CK.FilterMode.Linear, CK.MipmapMode.Linear);
   };
 
+  const shape = ({ fill, stroke, opacity }: Look, reach: Rect, trace: (canvas: Canvas) => void): Mark => ({
+    reach,
+    draw: (canvas) => {
+      const faded = opacity < 100;
+      if (faded) {
+        paint.setColor(CK.Color(0, 0, 0, opacity / 100));
+        const pixel = 1 / canvas.getTotalMatrix()[0]!;
+        canvas.saveLayer(paint, CK.XYWHRect(reach.x - pixel, reach.y - pixel, reach.width + pixel * 2, reach.height + pixel * 2));
+      }
+      if (fill) {
+        paint.setStyle(CK.PaintStyle.Fill);
+        paint.setColor(colorOf(CK, fill));
+        trace(canvas);
+      }
+      if (stroke && stroke.width > 0) {
+        paint.setStyle(CK.PaintStyle.Stroke);
+        paint.setStrokeWidth(stroke.width);
+        paint.setColor(colorOf(CK, stroke.color));
+        trace(canvas);
+      }
+      if (faded) canvas.restore();
+    },
+  });
+
+  const strokedReach = (path: Path, width: number): Rect | undefined => {
+    const outline = path.makeStroked({ width, miter_limit: MITER_LIMIT, join: CK.StrokeJoin.Miter, cap: CK.StrokeCap.Butt });
+    if (!outline) return undefined;
+    const [left, top, right, bottom] = outline.getBounds();
+    outline.delete();
+    return { x: left!, y: top!, width: right! - left!, height: bottom! - top! };
+  };
+
   return {
     show(nodes: Node[]): Rect | undefined {
       const kept = new Map<string, Paragraph>();
+      const old = paths;
+      paths = [];
       const markOf = (node: Node): Mark => {
         const { x, y, width, height } = node;
         const rect = CK.XYWHRect(x, y, width, height);
@@ -75,17 +111,20 @@ export function createPainter({ CK, fonts }: Engine, pictures: Pictures) {
           case "frame":
             return frameMark(CK, { x, y, width, height }, node.fill, node.children.map(markOf));
           case "rectangle": {
-            const { fill, radius } = node;
-            const outline = CK.RRectXY(rect, radius, radius);
-            return {
-              reach: node,
-              draw: (canvas) => {
-                if (!fill) return;
-                paint.setStyle(CK.PaintStyle.Fill);
-                paint.setColor(colorOf(CK, fill));
-                canvas.drawRRect(outline, paint);
-              },
-            };
+            const outline = CK.RRectXY(rect, node.radius, node.radius);
+            return shape(node, grown(node, node.stroke), (canvas) => canvas.drawRRect(outline, paint));
+          }
+          case "ellipse":
+            return shape(node, grown(node, node.stroke), (canvas) => canvas.drawOval(rect, paint));
+          case "line": {
+            const [from, to] = node.ends;
+            return shape(node, grown(node, node.stroke), (canvas) => canvas.drawLine(from.x, from.y, to.x, to.y, paint));
+          }
+          case "polygon": {
+            const path = new CK.PathBuilder().addPolygon(node.corners.flatMap((at) => [at.x, at.y]), true).detachAndDelete();
+            paths.push(path);
+            const stroked = node.stroke && node.stroke.width > 0 ? strokedReach(path, node.stroke.width) : undefined;
+            return shape(node, stroked ?? node, (canvas) => canvas.drawPath(path, paint));
           }
           case "text": {
             const { text, color, fontSize } = node;
@@ -115,8 +154,11 @@ export function createPainter({ CK, fonts }: Engine, pictures: Pictures) {
                 paint.setStyle(CK.PaintStyle.Stroke);
                 paint.setStrokeWidth(1);
                 paint.setColor(CK.Color(150, 160, 170));
+                canvas.save();
+                canvas.clipRect(rect, CK.ClipOp.Intersect, true);
                 canvas.drawLine(x, y, x + width, y + height, paint);
                 canvas.drawLine(x, y + height, x + width, y, paint);
+                canvas.restore();
               },
             };
         }
@@ -124,6 +166,7 @@ export function createPainter({ CK, fonts }: Engine, pictures: Pictures) {
       marks = nodes.map(markOf);
       for (const [key, paragraph] of paragraphs) if (!kept.has(key)) paragraph.delete();
       paragraphs = kept;
+      for (const path of old) path.delete();
       return around(marks.map((mark) => mark.reach));
     },
 
@@ -140,6 +183,7 @@ export function createPainter({ CK, fonts }: Engine, pictures: Pictures) {
 
     delete() {
       for (const paragraph of paragraphs.values()) paragraph.delete();
+      for (const path of paths) path.delete();
       paint.delete();
     },
   };

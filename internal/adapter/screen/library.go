@@ -25,9 +25,8 @@ type Project struct {
 }
 
 type Folder struct {
-	ID    workspace.FolderID `json:"id"`
-	Name  string             `json:"name"`
-	Depth int                `json:"depth"`
+	ID   workspace.FolderID `json:"id"`
+	Name string             `json:"name"`
 }
 
 type File struct {
@@ -44,17 +43,12 @@ func (d *Documents) Library() (Library, error) {
 		return Library{}, err
 	}
 	var library Library
-	depths := map[workspace.FolderID]int{}
 	for _, project := range index.Projects {
 		shown := Project{ID: project.ID, Name: project.Name}
 		for _, folder := range index.Folders {
-			if folder.Project != project.ID {
-				continue
+			if folder.Project == project.ID {
+				shown.Folders = append(shown.Folders, Folder{folder.ID, folder.Name})
 			}
-			if folder.Parent != "" {
-				depths[folder.ID] = depths[folder.Parent] + 1
-			}
-			shown.Folders = append(shown.Folders, Folder{folder.ID, folder.Name, depths[folder.ID]})
 		}
 		library.Projects = append(library.Projects, shown)
 	}
@@ -77,8 +71,8 @@ func (d *Documents) DeleteProject(id workspace.ProjectID) error {
 	return d.workspace.DeleteProject(id)
 }
 
-func (d *Documents) CreateFolder(project workspace.ProjectID, parent workspace.FolderID, name string) (workspace.FolderID, error) {
-	return d.workspace.CreateFolder(project, parent, name)
+func (d *Documents) CreateFolder(project workspace.ProjectID, name string) (workspace.FolderID, error) {
+	return d.workspace.CreateFolder(project, name)
 }
 
 func (d *Documents) RenameFolder(id workspace.FolderID, name string) error {

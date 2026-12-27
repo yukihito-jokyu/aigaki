@@ -1,7 +1,8 @@
 import { Application, Events } from "@wailsio/runtime";
-import { Documents, type Library, type Saves } from "../bindings/aigaki/internal/adapter/screen";
-import { CommandChosen, DocumentChanged, FilesDropped } from "../bindings/events";
+import { Access, Documents, type Library, type Saves } from "../bindings/aigaki/internal/adapter/screen";
+import { AccessChanged, CommandChosen, DocumentChanged, FilesDropped } from "../bindings/events";
 import type * as render from "../render/document.ts";
+import type { Permissions } from "./access.ts";
 import type { Source } from "./follow.ts";
 
 const subscribe: Source<unknown>["subscribe"] = (onChange) =>
@@ -26,6 +27,14 @@ export const allSaves: Source<Saves> = {
   revisionOf: (saves) => saves.sequence,
 };
 
+export const access: Source<Permissions> = {
+  subscribe: (onChange) => Events.On(AccessChanged, ({ data }) => onChange({ fileId: "", revision: data })),
+  load: Access.Permissions,
+  revisionOf: ({ sequence }) => sequence,
+};
+
+export const { Set: setAccess, Revoke: revokeAccess } = Access;
+
 export const onCommand = (run: (command: string) => void) => Events.On(CommandChosen, ({ data }) => run(data));
 
 export const onFilesDropped = (run: (drop: { received: string; x: number; y: number }) => void) =>
@@ -38,7 +47,7 @@ export const {
   SetDraft: setDraft,
   Undo: undo,
   Redo: redo,
-  CreateFrame: createFrame,
+  CreateElement: createElement,
   ChooseImage: chooseImage,
   TakeImages: takeImages,
   PlaceImages: placeImages,
@@ -47,6 +56,11 @@ export const {
   MoveElements: moveElements,
   DuplicateElements: duplicateElements,
   DeleteElements: deleteElements,
+  CreatePage: createPage,
+  RenamePage: renamePage,
+  MovePage: movePage,
+  DuplicatePage: duplicatePage,
+  DeletePage: deletePage,
   CreateProject: createProject,
   RenameProject: renameProject,
   DeleteProject: deleteProject,

@@ -35,7 +35,7 @@ export async function lookAt(taken: Taken[], sizeOf: (image: Taken) => Promise<S
 }
 
 export function spotAt(page: Page, pieces: Piece[], at: Point): Spot {
-  const frames = holdersAt(pieces, at).filter((holder) => holder.node.type === "frame" && !isCovered(holder, at, new Set()));
+  const frames = holdersAt(pieces, at).filter((holder) => holder.node.type === "frame" && !isCovered(holder, at));
   const frame = frames.at(-1)?.node;
   return frame ? { page: page.id, parent: frame.id, x: at.x - frame.x, y: at.y - frame.y } : { page: page.id, ...at };
 }

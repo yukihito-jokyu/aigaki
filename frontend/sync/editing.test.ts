@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { type DraftState, editing as start, whenUnchanged } from "./editing.ts";
 
@@ -89,6 +93,21 @@ test("取り消しは、確定前の値を確定してから、続けて選ん�
   assert.deepEqual(accepted, ["色", "取り消し", "2 回目の取り消し", "やり直し"]);
 });
 
+test("ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る", async () => {
+  const { accepted, change } = file(5);
+  const { shown, step, confirmThenEdit, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+
+  hold(() => edit(change("色")), () => {});
+  await Promise.all([confirmThenEdit(change("ページの削除")), step(change("取り消し"))]);
+  assert.deepEqual(accepted.splice(0), ["色", "ページの削除", "取り消し"]);
+
+  hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+  await confirmThenEdit(change("ページの追加"));
+  assert.deepEqual(accepted, ["ページの追加"]);
+});
+
 test("取り消しは、値の確定を待つ間に始めた変更より先に送る。値が断られて取り消さなくても、その変更は送る", async () => {
   const { accepted, change } = file(5);
   const { shown, step, draft, edit } = editing();
@@ -102,6 +121,24 @@ test("取り消しは、値の確定を待つ間に始めた変更より先に�
   hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
   const [undone] = await Promise.allSettled([step(change("取り消し")), edit(change("移動"))]);
   assert.deepEqual([undone.status, accepted], ["rejected", ["移動"]]);
+});
+
+test("値を送る処理が、edit を呼ぶ前に待つと、型の検査で止まる", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "aigaki-hold-"));
+  t.after(() => rmSync(folder, { recursive: true }));
+  const accepted = ["() => edit(send)", "() => onRefused(edit(send), () => {})", "() => undefined"];
+  const late = ["async () => { await null; return edit(send); }", "() => Promise.resolve().then(() => edit(send))"];
+  const lines = [
+    `import { editing, onRefused } from ${JSON.stringify(join(import.meta.dirname, "editing.ts"))};`,
+    "const { draft, edit } = editing(async () => {}), send = async (revision: number) => revision;",
+    ...[...accepted, ...late].map((save) => `draft().hold(${save}, () => {});`),
+  ];
+  writeFileSync(join(folder, "hold.ts"), lines.join("\n"));
+  const options = "--ignoreConfig --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --allowImportingTsExtensions";
+  const { stdout } = spawnSync(join(import.meta.dirname, "../node_modules/.bin/tsc"), [...options.split(" "), "hold.ts"], { cwd: folder, encoding: "utf8" });
+
+  const refused = [...stdout.matchAll(/^hold\.ts\((\d+),/gm)].map(([, line]) => lines[Number(line) - 1]);
+  assert.deepEqual(refused, lines.slice(-late.length), stdout);
 });
 
 test("確定前の値が断られたら、その前の変更を取り消さない", async () => {
