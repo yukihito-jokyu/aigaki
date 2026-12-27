@@ -1,6 +1,6 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
 import type { Size } from "../../render/images.ts";
-import { type Piece, type Point, piecesAt } from "./selection.ts";
+import { holdersAt, isCovered, type Piece, type Point } from "./selection.ts";
 
 export type Spot = Point & { page: string; parent?: string };
 
@@ -34,8 +34,9 @@ export async function lookAt(taken: Taken[], sizeOf: (image: Taken) => Promise<S
   return { seen, refused };
 }
 
-export function spotAt(document: Contents, page: Page, pieces: Piece[], at: Point): Spot {
-  const frame = piecesAt(pieces, at).filter(({ node }) => document.elements![node.id]!.frame).at(-1)?.node;
+export function spotAt(page: Page, pieces: Piece[], at: Point): Spot {
+  const frames = holdersAt(pieces, at).filter((holder) => holder.node.type === "frame" && !isCovered(holder, at, new Set()));
+  const frame = frames.at(-1)?.node;
   return frame ? { page: page.id, parent: frame.id, x: at.x - frame.x, y: at.y - frame.y } : { page: page.id, ...at };
 }
 
@@ -43,7 +44,7 @@ export function spotOfTool(document: Contents, page: Page, pieces: Piece[], sele
   const [id, ...others] = selected.filter((id) => pieces.some(({ node }) => node.id === id));
   const chosen = id !== undefined && others.length === 0 ? document.elements![id]! : undefined;
   if (chosen?.frame) return { page: page.id, parent: id, x: chosen.width / 2, y: chosen.height / 2 };
-  return spotAt(document, page, pieces, middle);
+  return spotAt(page, pieces, middle);
 }
 
 export const cents = (length: number) => Math.round(length * 100) / 100;

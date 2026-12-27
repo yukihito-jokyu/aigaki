@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lookAt, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
-import { element, everyKind, picture } from "./sample.ts";
+import { element, everyKind, picture, rectangle } from "./sample.ts";
 import { piecesOf } from "./selection.ts";
 
 const document = everyKind();
@@ -9,17 +9,19 @@ document.elements!.screen!.children!.push("inner");
 document.elements!.inner = element(20, 120, 60, 40, { frame: { mode: "" } });
 document.elements!.sealed = element(0, 500, 100, 100, { locked: true, frame: { mode: "" } });
 const page = document.pages![0]!;
-page.children!.push("sealed");
+document.elements!.lid = element(250, 250, 50, 50, { locked: true, ...rectangle() });
+page.children!.push("sealed", "lid");
 const pieces = piecesOf(document, page);
 
 test("落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く", () => {
-  const at = (x: number, y: number) => spotAt(document, page, pieces, { x, y });
+  const at = (x: number, y: number) => spotAt(page, pieces, { x, y });
   assert.deepEqual(at(150, 180), { page: "page", parent: "screen", x: 50, y: 80 });
   assert.deepEqual(at(120, 120), { page: "page", parent: "screen", x: 20, y: 20 }, "長方形の上");
   assert.deepEqual(at(130, 230), { page: "page", parent: "inner", x: 10, y: 10 }, "フレームの中のフレーム");
   assert.deepEqual(at(115, 205), { page: "page", parent: "screen", x: 15, y: 105 }, "共通部品の上");
   assert.deepEqual(at(420, 120), { page: "page", x: 420, y: 120 }, "フレームの外の長方形の上");
   assert.deepEqual(at(50, 550), { page: "page", x: 50, y: 550 }, "ロック中のフレームの上");
+  assert.deepEqual(at(260, 260), { page: "page", x: 260, y: 260 }, "フレームの手前にある、ロック中の長方形の上");
   assert.deepEqual(at(-9, 0), { page: "page", x: -9, y: 0 });
 });
 

@@ -101,7 +101,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, middle, onPla
     onFilesDropped(({ received, x, y }) => {
       if (!page || !view) return;
       const { left, top } = host.current!.getBoundingClientRect();
-      onImages(received, spotAt(settled, page, pieces, toDocument(view, { x: x - left, y: y - top })));
+      onImages(received, spotAt(page, pieces, toDocument(view, { x: x - left, y: y - top })));
     }),
   );
 
