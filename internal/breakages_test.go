@@ -1364,6 +1364,7 @@ func syncFolder(path string) error {
 	{"前の版で作った、フォルダの中のフォルダを、中のファイルと一緒に残す", catalog, "ALTER TABLE folders DROP COLUMN parent;", "UPDATE files SET folder = NULL WHERE folder IN (SELECT id FROM folders WHERE parent NOT NULL);\nDELETE FROM folders WHERE parent NOT NULL;\nALTER TABLE folders DROP COLUMN parent;", "TestNestedFoldersMoveToTheirProject"},
 	{"前の版で中にフォルダがあった、空のフォルダを削除できる", catalog, "ALTER TABLE folders DROP COLUMN parent;\n", "", "TestNestedFoldersMoveToTheirProject"},
 	{"索引の形と版の番号を、一緒に変える", catalog, "ALTER TABLE folders DROP COLUMN parent;\n", "ALTER TABLE folders DROP COLUMN parent;\nCOMMIT; BEGIN;\n", "TestInterruptedUpgradeLeavesOneVersion"},
+	{"索引の変更の確定に失敗したら、起動をやめる", catalog, "\treturn tx.Commit()\n", "\ttx.Commit()\n\treturn nil\n", "TestInterruptedUpgradeLeavesOneVersion"},
 	{"索引の形を変え終えられなければ、途中までの変更を残さない", catalog, "tx.Exec(upgrade)", "tx.Exec(upgrade + \"COMMIT; BEGIN;\")", "TestRefusedStartChangesNothing"},
 	{"画面には、一覧にあるファイルの許可だけを出す", permitted, "\tif file < 0 || product < 0 {\n\t\treturn to\n\t}\n", "\tif product < 0 {\n\t\treturn to\n\t}\n\tfile = max(file, 0)\n", "TestScreenShowsAndChangesPermissions"},
 	{"確認の場所に、プロジェクトの名前も渡す", pointing, "[]string{projects[folder.Project], folder.Name}", "[]string{folder.Name}", "TestQuestionShowsWhereTheFileIs"},
