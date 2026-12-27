@@ -1192,6 +1192,7 @@ func syncFolder(path string) error {
 	{"キャンバスを描くたびに、選んだ要素ごとに枠を探さない", canvas, "outlinesOf(document, shown, drawn ? [drawn.id] : selected, tool === \"select\" && !drawn)", "Array.from(selected, (id) => outlinesOf(document, shown, [id], tool === \"select\")).flat()", "Canvas.tsx と Frames.tsx は、要素の一覧の中を自分で探さない"},
 	{"カーソルを動かしたとき、選んだ要素ごとに枠を探さない", canvas, "    if (press) setPress(", "    if (selected.some((id) => outlines.some((outline) => outline.id === id && outline.width < 0))) return;\n    if (press) setPress(", "Canvas.tsx と Frames.tsx は、要素の一覧の中を自分で探さない"},
 	{"フレームの名前を描くとき、フレームごとに枠を探さない", labels, "className=\"frame\" style", "className={outlines.some(({ id }) => id === frame.id) ? \"frame\" : \"frame \"} style", "Canvas.tsx と Frames.tsx は、要素の一覧の中を自分で探さない"},
+	{"キャンバスのダブルクリックを、canvas に届いた分だけに絞らない", canvas, "!reachesCanvas(event)", "!(event.target instanceof HTMLCanvasElement)", "Canvas.tsx のダブルクリックの処理は、受け付けるかを reachesCanvas で決める"},
 	{"新しい WebKit で、カーソルを捕まえた外側の要素に届いたダブルクリックも受け付ける", pointer, "target === currentTarget || ", "", "ダブルクリックは、canvas に届いても、カーソルを捕まえた外側の要素に届いても受け付け、上に重ねたボタンの分は受け付けない"},
 	{"いまの WKWebView で、canvas に届いたダブルクリックを受け付ける", pointer, " || (target as Element).matches(\"canvas\")", "", "ダブルクリックは、canvas に届いても、カーソルを捕まえた外側の要素に届いても受け付け、上に重ねたボタンの分は受け付けない"},
 	{"キャンバスに重ねたボタンのダブルクリックで、後ろの文字を書き始めない", pointer, ".matches(\"canvas\")", ".matches(\"canvas\") || true", "ダブルクリックは、canvas に届いても、カーソルを捕まえた外側の要素に届いても受け付け、上に重ねたボタンの分は受け付けない"},
