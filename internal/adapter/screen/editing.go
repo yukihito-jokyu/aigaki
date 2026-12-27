@@ -116,11 +116,11 @@ func variableOf[T document.Color | float64](id *document.VariableID) document.Va
 
 func (d *Documents) ChangeElements(id document.FileID, revision int, changes map[document.ElementID]ElementChange) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
-		var operations []document.Operation
+		var updates document.UpdateElements
 		for element, change := range changes {
-			operations = append(operations, document.UpdateElement{ID: element, Attributes: change.of(now.Elements[element].Attributes)})
+			updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(now.Elements[element].Attributes)})
 		}
-		return operations
+		return []document.Operation{updates}
 	})
 }
 

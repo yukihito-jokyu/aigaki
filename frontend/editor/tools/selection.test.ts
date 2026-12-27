@@ -3,12 +3,12 @@ import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { valueOf } from "../panels/sections.ts";
 import { color, element, everyKind, file, rectangle, stroke } from "./sample.ts";
-import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf } from "./selection.ts";
+import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, piecesOf, targetsOf, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const at = (document: Contents, x: number, y: number) => elementAt(pieces(document), { x, y }, 1);
 const inside = (document: Contents, x: number, y: number, width: number, height: number) =>
-  enclosed(pieces(document), { x, y, width, height });
+  enclosed(pieces(document), { x, y, width, height }, unitsIn(pieces(document), []));
 const outlines = (document: Contents, ...ids: string[]) => outlinesOf(document, pieces(document), ids, true);
 
 test("押した所で一番手前にある要素を選ぶ。フレームの中の要素も、どの種類でも選べる", () => {
@@ -125,29 +125,35 @@ test("置いた共通部品は、部品 1 つとして選び、枠は描かれ�
   assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 100, height: 25, handles: [] }]);
   assert.deepEqual(inside(document, 105, 195, 90, 40), [], "一部だけ入った");
   assert.deepEqual(inside(document, 105, 195, 110, 40), ["button"]);
-  assert.equal(resizable(document.elements!.button!), false);
-  assert.equal(resizable(document.elements!.label!), true);
+  assert.deepEqual(outlines(document, "label").map(({ handles }) => handles), [CORNERS]);
 });
 
 test("枠の大きさは、位置に小数があっても、文書の値と同じになる", () => {
-  const sized = Object.keys(everyKind().elements!).filter((id) => !["group", "button", "root", "caption"].includes(id));
+  const sized = Object.keys(everyKind().elements!).filter((id) => !["button", "root", "caption"].includes(id));
   const lengths = [0, 0.1, 100 / 3, 45.3, 100.1, 390];
+  const rounded = (length: number) => Math.round(length * 1e3) / 1e3;
   for (const place of [-20.7, 0.1, 10.5, 120, 1234.56]) {
     for (const [i, width] of lengths.entries()) {
       const document = everyKind();
       const height = lengths.at(-1 - i)!;
       for (const id of sized) Object.assign(document.elements![id]!, { x: place, y: place, width, height });
+      const { node } = pieces(document).find(({ node }) => node.id === "group")!;
+      assert.deepEqual(
+        [node.width, node.height],
+        [width, height],
+        `X と Y が ${place} の要素を囲む枠が、丸める前に「${node.width} × ${node.height}」で、文書の値「${width} × ${height}」とそろわない。` +
+          "直し方: frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す（rect.x - x + rect.width）。位置に大きさを足してから引くと、計算の誤差が残る",
+      );
       const texts = (rects: { id: string; width: number; height: number }[]) => rects.map((rect) => `${rect.id} ${rect.width} × ${rect.height}`);
       const label = texts(outlines(document, ...sized, "none"));
       const chosen = chosenOf(document, document.pages![0], pieces(document), sized);
       const fields = texts(chosen.map((element) => ({ id: element.id, width: valueOf(element, "width"), height: valueOf(element, "height") })));
-      const typed = sized.map((id) => `${id} ${width} × ${height}`);
+      const typed = sized.map((id) => `${id} ${rounded(width)} × ${rounded(height)}`);
       assert.deepEqual(
         { label, fields },
         { label: typed, fields: typed },
-        `X と Y が ${place} のとき、枠の下は「${label.join("、")}」、右の欄は「${fields.join("、")}」で、文書の値「${width} × ${height}」とそろわない。` +
-          "直し方: 枠の下が違うなら、frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す（rect.x - x + rect.width）。位置に大きさを足してから引くと、計算の誤差が残る。around が正しければ、scene.ts の resolve か selection.ts の outlinesOf が、文書の値を変えている。" +
-          "右の欄が違うなら、frontend/editor/tools/selection.ts の chosenOf と frontend/editor/panels/sections.ts の valueOf で、文書の値を計算せずに渡す",
+        `X と Y が ${place} のとき、枠の下は「${label.join("、")}」、右の欄は「${fields.join("、")}」で、小数第 3 位に丸めた文書の値「${rounded(width)} × ${rounded(height)}」とそろわない。` +
+          "直し方: 枠の下は frontend/editor/tools/selection.ts の outlinesOf、右の欄は chosenOf と frontend/editor/panels/sections.ts の valueOf で出す。どちらも、文書の値を selection.ts の neat で 1 回だけ丸める",
       );
     }
   }
@@ -182,13 +188,56 @@ test("選んだグループの枠は、中の見えている要素を囲む。�
 
   const card = { ...rectangle(), children: ["spilling"] };
   const shapes = file({ group: element(10, 10, 0, 0, { group: {}, children: ["card"] }), card: element(0, 0, 50, 50, card), spilling: element(40, 40, 30, 30, rectangle()) }, ["group"]);
-  assert.deepEqual(outlines(shapes, "group"), [{ id: "group", x: 10, y: 10, width: 70, height: 70, handles: [] }], "長方形からはみ出した要素");
+  assert.deepEqual(outlines(shapes, "group"), [{ id: "group", x: 10, y: 10, width: 70, height: 70, handles: CORNERS }], "長方形からはみ出した要素");
 });
 
-test("グループは、押しても囲んでも選ばず、中の要素を選ぶ", () => {
+test("グループの、要素がない所は押せない。範囲では、見えている要素がすべて入ったグループを選ぶ", () => {
   const document = nestedGroups();
   assert.deepEqual([at(document, 7, 22), at(document, 60, 30), at(document, 7, 8)], ["shape", undefined, undefined]);
-  assert.deepEqual(inside(document, -50, -50, 2000, 2000), ["shape", "screen"]);
+  assert.deepEqual(inside(document, 0, 0, 200, 100), ["outer"]);
+  assert.deepEqual(inside(document, 0, 0, 25, 35), [], "一部だけ");
+});
+
+test("中に、ロック中の要素か共通部品があるグループと、幅か高さがないグループには、ハンドルを出さない", () => {
+  const holding = (more: Partial<Element>, height = 10) =>
+    file(
+      {
+        group: element(0, 0, 0, 0, { group: {}, children: ["shape", "screen"] }),
+        shape: element(0, 0, 20, height, rectangle()),
+        screen: element(5, 0, 10, height, { frame: { mode: "" }, children: ["deep"] }),
+        deep: element(0, 0, 5, height, { ...rectangle(), ...more }),
+        root: element(0, 0, 5, 5, rectangle()),
+      },
+      ["group"],
+      { components: { part: [{ choice: null, root: "root" }] } },
+    );
+  const cases: [string, Contents, boolean][] = [
+    ["変えられる要素だけ", holding({}), true],
+    ["非表示の要素", holding({ hidden: true }), true],
+    ["ロック中の要素", holding({ locked: true }), false],
+    ["ロック中で非表示の要素", holding({ locked: true, hidden: true }), false],
+    ["共通部品", holding({ rectangle: null, instance: { component: "part", choice: null, texts: null } }), false],
+    ["高さがない", holding({}, 0), false],
+  ];
+  for (const [name, document, want] of cases) {
+    assert.deepEqual(outlines(document, "group").map(({ handles }) => handles), [want ? CORNERS : []], name);
+    assert.deepEqual(chosenOf(document, document.pages![0], pieces(document), ["group"]).map(({ resizable }) => resizable), [want], name);
+  }
+});
+
+test("選択の枠と右の欄の値は、小数第 3 位に丸める", () => {
+  const document = file(
+    {
+      group: element(10, 20, 0, 0, { group: {}, children: ["left", "inner"] }),
+      left: element(-3, 0, 10, 40, rectangle()),
+      inner: element(33.333333, 0, 0, 0, { group: {}, children: ["right"] }),
+      right: element(33.333333, 0, 33.333333, 40, rectangle()),
+    },
+    ["group"],
+  );
+  const values = (id: string) => [outlines(document, id), chosenOf(document, document.pages![0], pieces(document), [id])].map(([{ x, y, width, height }]) => [x, y, width, height]);
+  assert.deepEqual(values("group"), [[7, 20, 103, 40], [7, 20, 103, 40]]);
+  assert.deepEqual(values("right"), [[76.667, 20, 33.333, 40], [33.333, 0, 33.333, 40]]);
 });
 
 test("非表示の要素と、自分か祖先がロック中の要素は、キャンバスと一覧のどちらで選んでも、選んでいないものとする", () => {
