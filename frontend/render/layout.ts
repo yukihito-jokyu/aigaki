@@ -15,6 +15,8 @@ const AXES = {
 
 type Axis = keyof typeof AXES;
 
+const SLACK = 0.01;
+
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
 export const hasLayout = ({ elements }: Contents) => Object.values(elements ?? {}).some((element) => element?.frame?.layout);
@@ -97,6 +99,9 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     return around(group ? inside : [boxOf(id), ...inside])!;
   };
 
+  const lines = new Map<string, string[][]>();
+  let inColumns = false;
+
   const settle = (axis: Axis) => {
     const { size, by, before, after, direction } = AXES[axis];
     const fills = (id: string) => elementOf(id)[by] === "fill";
@@ -105,7 +110,8 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
       const spacing = spacingOf(document, frame!.layout!, modes.get(id)!);
       const inside = shown(children);
       const flows = spacing.direction === direction;
-      return { flows, inside, gap: spacing.gap, gaps: spacing.gap * Math.max(0, inside.length - 1), before: spacing[before], after: spacing[after] };
+      const gapsOf = (items: unknown[]) => spacing.gap * Math.max(0, items.length - 1);
+      return { flows, wrap: spacing.wrap, inside, gap: spacing.gap, gapsOf, before: spacing[before], after: spacing[after] };
     };
 
     const decided = (id: string): boolean =>
@@ -131,26 +137,72 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
       if (frame?.layout && element[by]) return fills(id) || decided(id) ? needInside(id) : Math.max(needInside(id), element[size]);
       return fills(id) && !text ? 0 : element[size];
     };
+    const most = (ids: string[]) => Math.max(0, ...ids.map(need));
+    const heldBy = (ids: string[]) => ids.filter((id) => !fills(id));
+    const thicknessOf = (rows: string[][]): number[] => {
+      const thickest = most(rows.flat());
+      return rows.map((row) => most(row) || (row.some(fills) ? thickest : 0));
+    };
     const needInside = (id: string): number => {
-      const { flows, inside, gaps, before, after } = layoutOf(id);
-      const widest = Math.max(0, ...inside.filter(fills).map(need));
+      const { flows, inside, gapsOf, before, after } = layoutOf(id);
+      const rows = lines.get(id) ?? [inside];
+      const widest = most(inside.filter(fills));
       const lengths = inside.map((child) => (fills(child) ? widest : need(child)));
-      return before + after + (flows ? sum(lengths) + gaps : Math.max(0, ...lengths));
+      return before + after + (flows ? sum(lengths) + gapsOf(inside) : sum(thicknessOf(rows)) + gapsOf(rows));
+    };
+
+    const wrapped = (inside: string[], room: number, gap: number): string[][] => {
+      const rows: string[][] = [];
+      let used = Infinity;
+      for (const child of inside) {
+        used += gap + need(child);
+        if (used > room + SLACK) {
+          rows.push([]);
+          used = need(child);
+        }
+        rows.at(-1)!.push(child);
+      }
+      return rows;
+    };
+
+    const leveled = (rows: string[][], room: number): number[] => {
+      if (rows.length < 2) return [room];
+      const needed = thicknessOf(rows);
+      const short = room < sum(needed) - SLACK;
+      const least = rows.map((row, at) => (short ? most(heldBy(row)) : needed[at]!));
+      const largest = rows.map((row, at) => (short || !row.some(fills) ? needed[at]! : Infinity));
+      const thickAt = (level: number) => least.map((thick, at) => Math.max(thick, Math.min(largest[at]!, level)));
+      let [low, high] = [0, room];
+      for (let step = 0; step < 50; step++) {
+        const level = (low + high) / 2;
+        if (sum(thickAt(level)) > room) high = level;
+        else low = level;
+      }
+      return thickAt(low);
     };
 
     const place = (id: string) => {
-      const { flows, inside, gap, gaps, before, after } = layoutOf(id);
+      const { flows, wrap, inside, gap, gapsOf, before, after } = layoutOf(id);
       const room = at(id)[size] - before - after;
-      const stretched = inside.filter(fills);
-      const rest = room - gaps - sum(inside.filter((child) => !fills(child)).map(need));
-      const share = Math.max(0, flows ? rest / stretched.length : room);
-      let next = before;
-      for (const child of inside) {
-        const { group, instance } = elementOf(child);
-        const length = fills(child) ? share : need(child);
-        if (!group && !instance) at(child)[size] = tidy(length);
-        at(child)[axis] = tidy(group ? next - boxOf(child)[axis] : next);
-        if (flows) next += length + gap;
+      if (wrap && flows && !(axis === "y" && lines.has(id))) {
+        lines.set(id, wrapped(inside, room, gap));
+        inColumns ||= axis === "y" && lines.get(id)!.length > 1;
+      }
+      const rows = lines.get(id) ?? [inside];
+      const thick = flows ? [] : leveled(rows, room - gapsOf(rows));
+      let start = before;
+      for (const [index, row] of rows.entries()) {
+        const rest = room - gapsOf(row) - sum(heldBy(row).map(need));
+        const share = Math.max(0, flows ? rest / row.filter(fills).length : thick[index]!);
+        let next = start;
+        for (const child of row) {
+          const { group, instance } = elementOf(child);
+          const length = fills(child) ? share : need(child);
+          if (!group && !instance) at(child)[size] = tidy(length);
+          at(child)[axis] = tidy(group ? next - boxOf(child)[axis] : next);
+          if (flows) next += length + gap;
+        }
+        if (!flows) start += thick[index]! + gap;
       }
     };
     const settleAll = (ids: string[] | null) => {
@@ -167,6 +219,10 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
   };
   settle("x");
   settle("y");
+  if (inColumns) {
+    settle("x");
+    settle("y");
+  }
   return rects;
 }
 

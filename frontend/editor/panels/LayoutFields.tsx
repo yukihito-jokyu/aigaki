@@ -23,7 +23,7 @@ type LayoutFieldsProps = { chosen: Chosen[]; edits: Editing; onChange: (changes:
 export function LayoutFields({ chosen, edits, onChange }: LayoutFieldsProps) {
   const spacings = chosen.flatMap(({ spacing }) => spacing ?? []);
   const direction = common(spacings.map(({ direction }) => direction));
-  const lengthOf = (item: Exclude<keyof Spacing, "direction">) => common(spacings.map((spacing) => spacing[item]));
+  const lengthOf = (item: Exclude<keyof Spacing, "direction" | "wrap">) => common(spacings.map((spacing) => spacing[item]));
   const save = (change: Parameters<typeof layOut>[1]) => onChange(layOut(chosen, change));
   const padding = common(spacings.flatMap(({ top, right, bottom, left }) => [top, right, bottom, left]));
   const [apart, setApart] = useState(typeof padding !== "number");
