@@ -53,13 +53,13 @@ func (a *Access) Permissions() (Permissions, error) {
 	return shown, nil
 }
 
-func appendListed(to []Permission, index workspace.Index, places map[document.FileID][]string, p access.Permission) []Permission {
+func appendListed(to []Permission, index workspace.Index, places map[workspace.FolderID][]string, p access.Permission) []Permission {
 	file := slices.IndexFunc(index.Files, func(f workspace.File) bool { return f.ID == p.File })
 	product := slices.IndexFunc(access.Products, func(product access.Product) bool { return product.Source() == p.Source })
 	if file < 0 || product < 0 {
 		return to
 	}
-	return append(to, Permission{p.Source, access.Products[product].Name, Document{p.File, index.Files[file].Name}, places[p.File], string(p.Level)})
+	return append(to, Permission{p.Source, access.Products[product].Name, Document{p.File, index.Files[file].Name}, places[index.Files[file].Folder], string(p.Level)})
 }
 
 func (a *Access) Set(source access.Source, file document.FileID, level string) error {
