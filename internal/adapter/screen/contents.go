@@ -77,10 +77,14 @@ type Polygon struct {
 }
 
 type Text struct {
-	Text     string            `json:"text"`
-	Role     document.TextRole `json:"role"`
-	Color    Value[Color]      `json:"color"`
-	FontSize Value[float64]    `json:"fontSize"`
+	Text       string            `json:"text"`
+	Role       document.TextRole `json:"role"`
+	Color      Value[Color]      `json:"color"`
+	FontSize   Value[float64]    `json:"fontSize"`
+	Font       string            `json:"font"`
+	LineHeight *Value[float64]   `json:"lineHeight,omitempty"`
+	Align      string            `json:"align"`
+	AutoWidth  bool              `json:"autoWidth"`
 }
 
 type Image struct{}
@@ -161,7 +165,10 @@ func element(row document.Element) Element {
 	case document.Polygon:
 		to.Polygon = &Polygon{fill(content.Fill), stroke(content.Stroke), content.Opacity, content.Sides}
 	case document.Text:
-		to.Text = &Text{content.Text, content.Role, color(content.Color), number(content.FontSize)}
+		to.Text = &Text{
+			content.Text, content.Role, color(content.Color), number(content.FontSize),
+			content.Font, length(content.LineHeight), string(content.Align), content.AutoWidth,
+		}
 	case document.Image:
 		to.Image = &Image{}
 	case document.Instance:
@@ -177,6 +184,14 @@ func fill(from *document.Value[document.Color]) *Value[Color] {
 		return nil
 	}
 	to := color(*from)
+	return &to
+}
+
+func length(from *document.Value[float64]) *Value[float64] {
+	if from == nil {
+		return nil
+	}
+	to := number(*from)
 	return &to
 }
 

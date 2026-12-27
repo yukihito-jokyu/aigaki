@@ -118,13 +118,18 @@ func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	shape.Stroke, shape.Opacity = nil, 100
 	open.Content = shape
 	contents.Elements["open"] = open
+	title := contents.Elements["title1"]
+	title.Content = document.Text{Text: "ログイン", FontSize: document.Direct(16.0)}
+	contents.Elements["title1"] = title
 
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
 	entries := unpack(t, path)
 	for _, e := range entries {
-		if strings.Contains(string(e.content), `"opacity":100`) {
-			t.Errorf("%s に、省くはずの不透明度 100 がある", e.header.Name)
+		for _, added := range []string{`"opacity":100`, `"font"`, `"lineHeight"`, `"align"`, `"autoWidth"`} {
+			if strings.Contains(string(e.content), added) {
+				t.Errorf("%s に、省くはずの %s がある", e.header.Name, added)
+			}
 		}
 	}
 	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(entries))
