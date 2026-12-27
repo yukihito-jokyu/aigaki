@@ -51,7 +51,7 @@ export const file = (elements: { [id: string]: Element }, children: string[], re
   id: "file",
   name: "",
   mode: "light",
-  pages: [{ id: "page", mode: "", children }],
+  pages: [{ id: "page", name: "", mode: "", children }],
   elements,
   components: {},
   colors: { accent: { light: color(2), dark: color(3) } },
