@@ -1336,6 +1336,7 @@ func syncFolder(path string) error {
 	{"待つ間に削除したファイルの依頼に、確認を出していると返さない", agents, "\t\t\tif _, err := a.Files.FindFile(id); err != nil {\n\t\t\t\treturn NotExecuted(TargetUnresolved, err.Error())\n\t\t\t}\n", "", "TestDeletedFileHasNoQuestion"},
 	{"許可されていない依頼は、実行しない", agents, "\t\t\treturn NotExecuted(AccessDenied, err.Error()+\"。\"+howToAllow)\n", "\t\t\t_ = howToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
 	{"まだ許可していない依頼は、実行しない", agents, "\t\t\treturn Response{State: AwaitingPermission, Done: new(false), Reason: err.Error() + \"。\" + askToAllow}\n", "\t\t\t_ = askToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
+	{"しまった確認の出し方も、AI に返す", agents, "人がしまったときは、通知のボタンを押すと、もう一度出ます。", "", "TestOnlyAllowedRequestsAreExecuted"},
 	{"操作ごとに、要る権限で確かめる", agents, "a.Permissions.Check(source, id, operation.needs)", "a.Permissions.Check(source, id, access.ReadOnly)", "TestOnlyAllowedRequestsAreExecuted"},
 	{"許可を待つ間に別のファイルを開いても、対象は変わらない", agents, "\treturn operation.run(a, id)\n", "\tif target.Current {\n\t\tid, _ = a.Files.CurrentFile()\n\t}\n\treturn operation.run(a, id)\n", "TestFirstRequestWaitsForThePerson"},
 	{"許可は、接続元ごとに分ける", permitting, "answered, err := a.check(Question{source, file}, need)", "answered, err := a.check(Question{Products[0].Source(), file}, need)", "TestPermissionBelongsToTheProductAndTheFile"},
