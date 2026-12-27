@@ -1,6 +1,7 @@
 package document
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 )
@@ -45,9 +46,9 @@ type MoveElement struct {
 	Index  int
 }
 
-type DuplicateElement struct {
-	ID ElementID
-	As ElementID
+type DuplicateElements struct {
+	As     map[ElementID]ElementID
+	DX, DY float64
 }
 
 type CreatePage struct {
@@ -142,22 +143,31 @@ func (op MoveElement) apply(d *draft) error {
 	return d.insert(op.Parent, op.Index, op.ID)
 }
 
-func (op DuplicateElement) apply(d *draft) error {
-	if d.elements[op.ID] == nil {
-		return ErrNotFound
+func (op DuplicateElements) apply(d *draft) error {
+	for id, as := range op.As {
+		if d.elements[id] == nil {
+			return ErrNotFound
+		}
+		if d.elements[as] != nil {
+			return ErrDuplicateID
+		}
 	}
-	if d.elements[op.As] != nil {
-		return ErrDuplicateID
-	}
-	copies := newIDs(d.subtree(op.ID))
-	copies[op.ID] = op.As
+	copies := newIDs(d.subtree(slices.Collect(maps.Keys(op.As))...))
+	maps.Copy(copies, op.As)
 	d.copyAs(copies)
-	parent := d.places[op.ID]
-	siblings, err := d.children(parent)
-	if err != nil {
-		return err
+	for id, as := range op.As {
+		d.elements[as].X += op.DX
+		d.elements[as].Y += op.DY
+		parent := d.places[id]
+		siblings, err := d.children(parent)
+		if err != nil {
+			return err
+		}
+		if err := d.insert(parent, slices.Index(*siblings, id)+1, as); err != nil {
+			return err
+		}
 	}
-	return d.insert(parent, slices.Index(*siblings, op.ID)+1, op.As)
+	return nil
 }
 
 func (op CreatePage) apply(d *draft) error {

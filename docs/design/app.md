@@ -73,6 +73,7 @@ sequenceDiagram
 | `usecase` は、通知を送る関数を `session.New` の引数で受け取る。`cmd/app` が `infrastructure` の関数を渡す | `usecase` が Wails に依存しない |
 | 画面側で Wails を import してよいのは `frontend/sync/documents.ts` だけである。`frontend/sync/wails-imports.test.ts` が調べる。Wails のプラグインを使う `frontend/vite.config.ts` は除く | Wails に触れる場所を 1 つにする |
 | 編集画面は `frontend/editor/` に置き、その下を役割で分ける。表示と拡大縮小は `canvas/`、ツールとキャンバスの上の操作は `tools/`、周りのパネルは `panels/` に置く | フォルダの名前から、直す場所がわかる |
+| 同じセレクターの見た目の指定は、`frontend` の CSS の全部で 1 か所だけに書く。`frontend/sync/repeated-styles.test.ts` が調べ、閉じかっこのない指定も止める。別の部品にはクラス名も別に付け、同じ見た目を使う部品は、1 か所の指定を使う | 別の部品が同じクラス名を付けると、互いの指定が効く。わざと使い回すクラスは、指定が 1 か所なので止まらず、一覧を手で直さなくてよい |
 
 ### Wails とウィンドウ
 
@@ -83,7 +84,7 @@ sequenceDiagram
 | ウィンドウの標準のボタンは、文字も操作も置かない高さ 28 の帯に置く。画面の見出しは、その下のヘッダーに置く。`MacTitleBarHidden` を使う | 標準のボタンと見出しを混ぜない。28 は macOS の標準の高さで、ボタンが帯の中央にそろう。`MacTitleBarHiddenInset` は、上に透明なツールバーを重ねるので、下の戻るボタンを押せない |
 | ディスプレイを選ぶ処理を作るときは、一覧がそろうまで待つ | Wails の `ApplicationStarted` の直後は、`app.Screen.GetAll()` が空のことがある |
 | アセットの処理を自分で書くときは、中身のない成功でも `WriteHeader(200)` を呼ぶ | 何も書かないと、Wails が 501 を返す |
-| メニューは Wails の標準のものを使い、保存、別名で保存、取り消す、やり直す、拡大、縮小、等倍だけを差し替える。差し替える項目には Wails のロールを付けない | ロールを付けた項目は、押しても自分の処理が呼ばれない |
+| メニューは Wails の標準のものを使い、取り消す、やり直す、拡大、縮小、等倍を差し替え、保存、別名で保存、複製を足す。差し替える項目には Wails のロールを付けない | ロールを付けた項目は、押しても自分の処理が呼ばれない |
 
 ウィンドウを閉じると、アプリも終了する。どちらも、保存が終わるまで待つ（[autosave.md](files/autosave.md)）。
 

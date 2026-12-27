@@ -88,6 +88,32 @@ func TestEveryValueIsCheckedDirectlyAndThroughVariables(t *testing.T) {
 	}
 }
 
+func TestShapesAcceptOnlyValuesInRange(t *testing.T) {
+	try := func(item string, value any, content document.Content, reason error) {
+		contents := sample()
+		contents.Elements["title"] = document.Element{Attributes: document.Attributes{Content: content}}
+		if _, err := document.New(contents); !errors.Is(err, reason) {
+			t.Errorf("%T の%s %v = %v, want %v", content, item, value, err, reason)
+		}
+	}
+	for opacity, reason := range map[float64]error{0: nil, 0.5: nil, 100: nil, -0.5: document.ErrValue, 100.5: document.ErrValue, math.NaN(): document.ErrValue, math.Inf(1): document.ErrValue} {
+		try("不透明度", opacity, document.Rectangle{Opacity: opacity}, reason)
+		try("不透明度", opacity, document.Ellipse{Opacity: opacity}, reason)
+		try("不透明度", opacity, document.Line{Opacity: opacity}, reason)
+		try("不透明度", opacity, document.Polygon{Opacity: opacity, Sides: 3}, reason)
+	}
+	for width, reason := range map[float64]error{0: nil, 0.5: nil, 1e6: nil, -0.5: document.ErrValue, math.NaN(): document.ErrValue, math.Inf(1): document.ErrValue} {
+		stroke := document.Stroke{Width: width}
+		try("線の太さ", width, document.Rectangle{Stroke: &stroke}, reason)
+		try("線の太さ", width, document.Ellipse{Stroke: &stroke}, reason)
+		try("線の太さ", width, document.Line{Stroke: stroke}, reason)
+		try("線の太さ", width, document.Polygon{Stroke: &stroke, Sides: 3}, reason)
+	}
+	for sides, reason := range map[int]error{3: nil, 60: nil, -3: document.ErrValue, 0: document.ErrValue, 2: document.ErrValue, 61: document.ErrValue} {
+		try("角の数", sides, document.Polygon{Sides: sides}, reason)
+	}
+}
+
 func try(t *testing.T, path string, with func(any) document.Contents, probes []probe, fix string) {
 	t.Helper()
 	var wrong []string

@@ -6,6 +6,27 @@ export function undoTarget(command: string, focused: Pick<Element, "matches"> | 
   return covered ? undefined : "file";
 }
 
+export const elementCommand = (command: string | undefined, focused: Pick<Element, "matches"> | null): "duplicate" | "delete" | undefined =>
+  (command === "duplicate" || command === "delete") && !isTyping(focused) ? command : undefined;
+
+type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
+
+const KEYS = new Map([
+  ["backspace", "delete"],
+  ["delete", "delete"],
+  ["r", "rectangle"],
+  ["o", "ellipse"],
+  ["l", "line"],
+] as const);
+
+export type KeyCommand = typeof KEYS extends Map<unknown, infer Command> ? Command : never;
+
+export const commandOfKey = ({ key, metaKey, ctrlKey, altKey, shiftKey }: Key): KeyCommand | undefined =>
+  metaKey || ctrlKey || altKey || shiftKey ? undefined : (KEYS as Map<string, KeyCommand>).get(key.toLowerCase());
+
+export const toolCommand = (command: KeyCommand | undefined, focused: Pick<Element, "matches"> | null, ready: boolean): Exclude<KeyCommand, "delete"> | undefined =>
+  !ready || command === "delete" || isTyping(focused) ? undefined : command;
+
 type Page = EventTarget & Pick<Document, "activeElement" | "execCommand">;
 
 export function undoInField(command: string, page: Page) {

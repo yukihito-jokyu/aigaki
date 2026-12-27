@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Color, Contents, Element, Value } from "./document.ts";
-import { type Node, resolve } from "./scene.ts";
+import { cornersOf, type Node, resolve } from "./scene.ts";
 
 const red = { r: 255, g: 0, b: 0, a: 255 };
 const blue = { r: 0, g: 0, b: 255, a: 255 };
@@ -12,6 +12,7 @@ const element = (kind: Partial<Element>): Element => ({
   width: 10,
   height: 10,
   hidden: false,
+  locked: false,
   children: null,
   ...kind,
 });
@@ -41,7 +42,12 @@ test("一覧は背面から前面へ並び、親の位置を足した座標に�
     file(["frame", "front"], {
       frame: element({ x: 100, y: 50, frame: { mode: "" }, children: ["group", "photo"] }),
       group: element({ x: 10, y: 20, children: ["back"] }),
-      back: rectangle({ direct: red }, { x: 1, y: 2 }),
+      back: rectangle({ direct: red }, { x: 1, y: 2, children: ["label", "badge"] }),
+      label: text("", { x: -7, y: 8 }),
+      badge: rectangle({ direct: blue }, { x: 9, y: 9, children: ["circle"] }),
+      circle: element({ x: 1, y: 1, ellipse: { opacity: 50 }, children: ["star"] }),
+      star: element({ x: 2, y: 3, polygon: { opacity: 100, sides: 3 }, children: ["mark"] }),
+      mark: element({ x: 4, y: 5, image: {} }),
       photo: element({ x: 3, y: 4, image: {} }),
       front: rectangle({ direct: blue }, { x: 5, y: 6 }),
     }),
@@ -52,15 +58,23 @@ test("一覧は背面から前面へ並び、親の位置を足した座標に�
     [
       ["frame", 100, 50],
       ["rectangle", 111, 72],
+      ["text", 104, 80],
+      ["rectangle", 120, 81],
+      ["ellipse", 121, 82],
+      ["polygon", 123, 85],
+      ["image", 127, 90],
       ["image", 103, 54],
       ["rectangle", 5, 6],
     ],
   );
+  assert.deepEqual(flat(nodes).flatMap((node) => (node.type === "ellipse" || node.type === "polygon" ? [node.opacity] : [])), [50, 100], "図形の不透明度は、中の要素に掛けない");
 });
 
 test("非表示の要素は、子も一覧に入らない", () => {
   const nodes = listed(
-    file(["group", "shown"], {
+    file(["group", "card", "shown"], {
+      card: rectangle({ direct: red }, { hidden: true, children: ["onCard"] }),
+      onCard: rectangle({ direct: red }),
       group: element({ hidden: true, children: ["inside"] }),
       inside: rectangle({ direct: red }),
       shown: rectangle({ direct: blue }),
@@ -101,6 +115,37 @@ test("数値の変数も、モードの値になる", () => {
   assert.equal(node.type === "rectangle" && node.radius, 8);
 });
 
+test("図形の塗りと線の色の変数も、モードの値になり、形、太さ、不透明度をそのまま持つ", () => {
+  const accent = { variable: "accent" };
+  const look = { fill: accent, stroke: { color: accent, width: 2.5 }, opacity: 40 };
+  const at = { x: 1, y: 2, width: 30, height: 20 };
+  const place = { ...at, x: 101, y: 52, locked: false };
+  const shown = { fill: blue, stroke: { color: blue, width: 2.5 }, opacity: 40 };
+  const nodes = listed(
+    file(
+      ["frame"],
+      {
+        frame: element({ x: 100, y: 50, frame: { mode: "" }, children: ["box", "circle", "falling", "rising", "star"] }),
+        box: element({ ...at, rectangle: { ...look, cornerRadius: { direct: 4 } } }),
+        circle: element({ ...at, ellipse: look }),
+        falling: element({ ...at, line: { stroke: look.stroke, opacity: 40, rising: false } }),
+        rising: element({ ...at, line: { stroke: look.stroke, opacity: 40, rising: true } }),
+        star: element({ ...at, polygon: { ...look, sides: 6 } }),
+      },
+      { mode: "dark" },
+    ),
+  );
+
+  const stroked = { fill: undefined, stroke: shown.stroke, opacity: 40 };
+  assert.deepEqual(nodes[0]!.type === "frame" && nodes[0]!.children, [
+    { ...place, ...shown, id: "box", type: "rectangle", radius: 4 },
+    { ...place, ...shown, id: "circle", type: "ellipse" },
+    { ...place, ...stroked, id: "falling", type: "line", ends: [{ x: 101, y: 52 }, { x: 131, y: 72 }] },
+    { ...place, ...stroked, id: "rising", type: "line", ends: [{ x: 101, y: 72 }, { x: 131, y: 52 }] },
+    { ...place, ...shown, id: "star", type: "polygon", corners: cornersOf(place, 6) },
+  ]);
+});
+
 test("共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える", () => {
   const nodes = listed(
     file(
@@ -131,4 +176,42 @@ test("共通部品は、選んだ組み合わせの原本を配置先の位置�
       [200, 100, "原本の文字"],
     ],
   );
+});
+
+test("描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる", () => {
+  const nodes = flat(
+    listed(
+      file(["screen", "sealed", "fixed"], {
+        fixed: rectangle({ direct: red }, { locked: true, children: ["onFixed"] }),
+        onFixed: text("", {}),
+        screen: element({ frame: { mode: "" }, children: ["group", "locked", "button"] }),
+        group: element({ locked: true, children: ["inGroup"] }),
+        inGroup: rectangle({ direct: red }),
+        locked: element({ locked: true, image: {} }),
+        button: element({ instance: { component: "button", choice: null, texts: null } }),
+        root: element({ locked: true, frame: { mode: "" }, children: ["label"] }),
+        label: text("label", { locked: true }),
+        sealed: element({ locked: true, frame: { mode: "" }, children: ["inSealed", "sealedButton", "card"] }),
+        inSealed: text("", {}),
+        card: rectangle({ direct: red }, { children: ["onCard"] }),
+        onCard: text("", {}),
+        sealedButton: element({ instance: { component: "button", choice: null, texts: null } }),
+      }, { components: { button: [{ choice: null, root: "root" }] } }),
+    ),
+  );
+  assert.deepEqual(nodes.map(({ id, type, locked }) => [id, type, locked]), [
+    ["screen", "frame", false],
+    ["inGroup", "rectangle", true],
+    ["locked", "image", true],
+    ["button", "frame", false],
+    ["button", "text", false],
+    ["sealed", "frame", true],
+    ["inSealed", "text", true],
+    ["sealedButton", "frame", true],
+    ["sealedButton", "text", true],
+    ["card", "rectangle", true],
+    ["onCard", "text", true],
+    ["fixed", "rectangle", true],
+    ["onFixed", "text", true],
+  ]);
 });

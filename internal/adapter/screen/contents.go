@@ -27,9 +27,13 @@ type Element struct {
 	Width     float64              `json:"width"`
 	Height    float64              `json:"height"`
 	Hidden    bool                 `json:"hidden"`
+	Locked    bool                 `json:"locked"`
 	Children  []document.ElementID `json:"children"`
 	Frame     *Frame               `json:"frame,omitempty"`
 	Rectangle *Rectangle           `json:"rectangle,omitempty"`
+	Ellipse   *Ellipse             `json:"ellipse,omitempty"`
+	Line      *Line                `json:"line,omitempty"`
+	Polygon   *Polygon             `json:"polygon,omitempty"`
 	Text      *Text                `json:"text,omitempty"`
 	Image     *Image               `json:"image,omitempty"`
 	Instance  *Instance            `json:"instance,omitempty"`
@@ -40,9 +44,35 @@ type Frame struct {
 	Fill *Value[Color] `json:"fill,omitempty"`
 }
 
+type Stroke struct {
+	Color Value[Color] `json:"color"`
+	Width float64      `json:"width"`
+}
+
 type Rectangle struct {
 	Fill         *Value[Color]  `json:"fill,omitempty"`
+	Stroke       *Stroke        `json:"stroke,omitempty"`
+	Opacity      float64        `json:"opacity"`
 	CornerRadius Value[float64] `json:"cornerRadius"`
+}
+
+type Ellipse struct {
+	Fill    *Value[Color] `json:"fill,omitempty"`
+	Stroke  *Stroke       `json:"stroke,omitempty"`
+	Opacity float64       `json:"opacity"`
+}
+
+type Line struct {
+	Stroke  Stroke  `json:"stroke"`
+	Opacity float64 `json:"opacity"`
+	Rising  bool    `json:"rising"`
+}
+
+type Polygon struct {
+	Fill    *Value[Color] `json:"fill,omitempty"`
+	Stroke  *Stroke       `json:"stroke,omitempty"`
+	Opacity float64       `json:"opacity"`
+	Sides   int           `json:"sides"`
 }
 
 type Text struct {
@@ -115,12 +145,18 @@ func contents(doc document.Document) Contents {
 }
 
 func element(row document.Element) Element {
-	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, Hidden: row.Hidden, Children: row.Children}
+	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, Hidden: row.Hidden, Locked: row.Locked, Children: row.Children}
 	switch content := row.Content.(type) {
 	case document.Frame:
 		to.Frame = &Frame{string(content.Mode), fill(content.Fill)}
 	case document.Rectangle:
-		to.Rectangle = &Rectangle{fill(content.Fill), number(content.CornerRadius)}
+		to.Rectangle = &Rectangle{fill(content.Fill), stroke(content.Stroke), content.Opacity, number(content.CornerRadius)}
+	case document.Ellipse:
+		to.Ellipse = &Ellipse{fill(content.Fill), stroke(content.Stroke), content.Opacity}
+	case document.Line:
+		to.Line = &Line{*stroke(&content.Stroke), content.Opacity, content.Rising}
+	case document.Polygon:
+		to.Polygon = &Polygon{fill(content.Fill), stroke(content.Stroke), content.Opacity, content.Sides}
 	case document.Text:
 		to.Text = &Text{content.Text, content.Role, color(content.Color), number(content.FontSize)}
 	case document.Image:
@@ -137,6 +173,13 @@ func fill(from *document.Value[document.Color]) *Value[Color] {
 	}
 	to := color(*from)
 	return &to
+}
+
+func stroke(from *document.Stroke) *Stroke {
+	if from == nil {
+		return nil
+	}
+	return &Stroke{color(from.Color), from.Width}
 }
 
 func color(from document.Value[document.Color]) Value[Color] {
