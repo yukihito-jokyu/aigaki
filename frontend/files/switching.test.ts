@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { unconfirmed } from "./library.ts";
 import { leaving, returnTo, switching } from "./switching.ts";
 
 const setUp = (failing: "closeOthers" | "openFile" | "recover" | "" = "", cause = "unknown") => {
@@ -183,7 +184,7 @@ test("一覧へ戻るのを待つ間に、表示中のファイルの「編集�
   assert.deepEqual(shown, []);
 });
 
-test("別名で保存は、確定が済んでからコピーを作る。断られるか、2 秒待っても済まなければ、作らずに理由を返す", async (t) => {
+test("別名で保存は、確定が済んでからコピーを作る。断られるか、2 秒待っても済まなければ、作らない。待ち切れなかったときだけ、まだ入れている途中だと返す", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const copied: string[] = [];
   const { whenLeaving, whenConfirmed } = leaving(() => {});
@@ -193,7 +194,7 @@ test("別名で保存は、確定が済んでからコピーを作る。断ら�
   });
   assert.equal(await saveAs("一覧から", "コピー"), "copy");
 
-  let settle = { accept: () => {}, refuse: () => {} };
+  let settle = { accept: () => {}, refuse: (_: Error) => {} };
   whenLeaving(() => new Promise<void>((accept, refuse) => (settle = { accept, refuse })));
   const accepted = saveAs("届く", "コピー");
   await new Promise(setImmediate);
@@ -202,11 +203,11 @@ test("別名で保存は、確定が済んでからコピーを作る。断ら�
   await accepted;
 
   const refused = saveAs("断られる", "コピー");
-  settle.refuse();
-  await assert.rejects(refused, { cause: "draft" });
+  settle.refuse(new Error("ロック中"));
+  await assert.rejects(refused, (error: Error) => unconfirmed(error) === "");
   const late = saveAs("届かない", "コピー");
   t.mock.timers.tick(2000);
-  await assert.rejects(late, { cause: "draft" });
+  await assert.rejects(late, (error: Error) => unconfirmed(error) !== "");
   assert.deepEqual(copied, ["一覧から コピー", "届く コピー"]);
 });
 

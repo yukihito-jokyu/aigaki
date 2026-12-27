@@ -15,7 +15,7 @@ const nothingHeld = async () => {};
 
 const PATIENCE = 2000;
 
-const tooLate = () => new Promise<never>((_, refuse) => setTimeout(refuse, PATIENCE));
+const tooLate = () => new Promise<never>((_, refuse) => setTimeout(() => refuse(new Error("確定が済んでいません", { cause: "draft" })), PATIENCE));
 
 export function leaving<Screen>(show: (screen: Screen) => void) {
   let confirm = nothingHeld;
@@ -44,9 +44,7 @@ export function leaving<Screen>(show: (screen: Screen) => void) {
     whenConfirmed:
       <Args extends unknown[], Made>(make: (...args: Args) => Promise<Made>) =>
       async (...args: Args) => {
-        await Promise.race([confirm(), tooLate()]).catch(() => {
-          throw new Error("確定が済んでいません", { cause: "draft" });
-        });
+        await Promise.race([confirm(), tooLate()]);
         return make(...args);
       },
     stay: async () => void choose(),
