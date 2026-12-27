@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BUNDLED, type Face, faceOf, familiesOf, familyOptions, nearest, styleOptions, stylesOf } from "./faces.ts";
+import { BUNDLED, type Face, faceOf, familiesOf, familyOptions, nearest, styleOptions, stylesOf, weightOptions } from "./faces.ts";
 
 const face = (family: string, style: string, weight: number, italic = false): Face => ({ name: `${family}-${style}`, family, style, weight, italic });
 const faces = [
@@ -23,6 +23,12 @@ test("太さは、そのファミリーにある書体だけを選べる", () =>
   assert.deepEqual(stylesOf(faces, "ヒラギノ角ゴ").map(({ style }) => style), ["W3", "W6"]);
   assert.deepEqual(stylesOf(faces, "Zapfino").map(({ style }) => style), ["Regular"]);
   assert.deepEqual(stylesOf(faces, BUNDLED.family), [BUNDLED]);
+});
+
+test("書体がそろっているときだけ、太さを選べる", () => {
+  const names = (...families: string[]) => weightOptions(faces, families)?.map(({ name }) => name);
+  assert.deepEqual(names("ヒラギノ角ゴ", "ヒラギノ角ゴ"), ["W3", "W6"]);
+  assert.equal(names("ヒラギノ角ゴ", "Helvetica"), undefined);
 });
 
 test("ファミリーを変えると、傾きが同じで、太さが最も近い書体になる", () => {
