@@ -31,6 +31,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   const waiting = new Set<() => void>();
   const sending = new Set<Promise<void>>();
   const unanswered = new Set<Promise<void>>();
+  let refusalNoticed = false;
 
   const learn = (known: number) => {
     revision = Math.max(revision, known);
@@ -76,6 +77,10 @@ export function editing(report: (state: DraftState) => Promise<void>) {
     await Promise.all(unanswered);
     if (waiting.size > 0 || before !== last) await finish();
   };
+  const unlessNoticed = (settle: () => Promise<void>) => async () => {
+    if (refusalNoticed) throw new Error("断られた知らせを、まだ閉じていません");
+    await settle();
+  };
 
   return {
     edit,
@@ -97,7 +102,11 @@ export function editing(report: (state: DraftState) => Promise<void>) {
         return send(revision);
       });
     },
-    finish,
+    turnPage: unlessNoticed(confirm),
+    finish: unlessNoticed(finish),
+    noticing(refusal: boolean) {
+      refusalNoticed = refusal;
+    },
     async save(write: () => Promise<void>) {
       await confirm().catch(() => {});
       await write();

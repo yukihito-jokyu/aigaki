@@ -202,6 +202,16 @@ test("編集画面の「<」は、先に確定を待たずに、画面を替え�
   );
 });
 
+test("断られた知らせが出ている間は、ページの切り替えにも、別名で保存と保存失敗の画面にも、知らせがあることを伝える。⌘S は受け付ける", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
+  const found = [/const open = .*?edits\.(\w+)\(\)/, /edits\.noticing\((.*?)\)[,;]/, /const asking = (.*);/, /command === "save" && (.*)\) \{/].map((line) => editor.match(line)?.[1]);
+  assert.deepEqual(
+    found,
+    ["turnPage", "!!refused", "!!deleting || !!refused", "(!covered || refused)"],
+    "断られた文字は知らせの中にしか残っていないので、離れると消える。直し方: ページは edits.turnPage を通して替え、refused を edits.noticing と onAsking の両方に伝える。⌘S は離れないので、知らせの間も保存する",
+  );
+});
+
 test("復元したら、新しいファイルの編集画面に移る", async () => {
   const { calls, recover } = setUp();
   await recover("copy");

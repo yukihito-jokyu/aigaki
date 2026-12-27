@@ -125,7 +125,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
       throw error;
     });
   };
-  const open = (id: string) => void edits.confirm().then(() => setOpened((opened) => openPage(opened, id)), ignore);
+  const open = (id: string) => void edits.turnPage().then(() => setOpened((opened) => openPage(opened, id)), ignore);
   const changePages = (send: (revision: number) => Promise<number>) => change(send).catch(ignore);
   const addPage = (create: (revision: number, id: string) => Promise<number>) => {
     const id = crypto.randomUUID();
@@ -245,7 +245,9 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     if (loaded) edits.shown(loaded.revision);
   }, [edits, loaded]);
 
-  const asking = !!deleting;
+  useEffect(() => edits.noticing(!!refused), [edits, refused]);
+
+  const asking = !!deleting || !!refused;
   useEffect(() => {
     onAsking(asking);
     return () => onAsking(false);
@@ -257,7 +259,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
         leave();
         edits.confirm().catch(ignore);
       }
-      if (command === "save" && !covered) {
+      if (command === "save" && (!covered || refused)) {
         leave();
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
