@@ -117,6 +117,7 @@ const load = (path: string) => vite.ssrLoadModule(path);
 const { ConfirmDialog, FailureDialog, NameDialog } = await load("/files/Dialogs.tsx");
 const { SaveFailed } = await load("/files/SaveDialogs.tsx");
 const { RecoverDialog } = await load("/files/RecoverDialog.tsx");
+const { MissingFonts } = await load("/editor/panels/MissingFonts.tsx");
 const { Choice } = await load("/editor/panels/Field.tsx");
 
 const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))![1] as { onClick: () => void; onCancel: (event: Event) => void };
@@ -147,12 +148,14 @@ function open(t: { mock: { timers: { enable: (options: object) => void; tick: (m
 
 const failure = { document: { id: "a", name: "注文画面" }, reason: "space", savedAt: 0, copiedAt: 0, copyFailed: false };
 const naming = { title: "名前を変える", action: "変える", name: "注文画面", failed: "", save: async () => {}, onClose() {} };
+const missing = [{ font: "Gone", places: 1, locked: 0 }];
 const unsaved = { id: "a", name: "注文画面", restoredName: "注文画面 復旧", savedAt: 0, copiedAt: 0 };
 const saveFailed = (props: object) => createElement(SaveFailed, { failure, lost: ["注文画面"], chosen: false, onRetry() {}, onSaveAs() {}, onQuit() {}, ...props });
 
 const arrived: Record<string, (close: () => void) => ReactNode> = {
   保存失敗: (close) => saveFailed({ onReturn: close }),
   復旧の提案: (close) => createElement(RecoverDialog, { unsaved, recover: async () => {}, onClose: close }),
+  使えない書体: (close) => createElement(MissingFonts, { missing, waiting: false, onContinue: close, onReplace: async () => {} }),
   操作の失敗: (close) => createElement(FailureDialog, { title: "変更できませんでした", reason: "もう一度試してください。", onClose: close }, createElement("button", { type: "button", onClick: close }, "ほかのファイルを選ぶ")),
 };
 
@@ -226,6 +229,27 @@ test("人が「保存失敗」を押して開いた画面、名前の入力、�
     assert.deepEqual([buttons().includes(false), page.activeElement.nodeName], [false, "button"]);
     t.mock.timers.reset();
   }
+});
+
+test("書体の選び直しに進んでも、打っている途中のキーで戻らない。戻って閉じたら、カーソルを元の欄に戻す", (t) => {
+  const { dialog, buttons, isBack, wait, press } = open(t, (close) => createElement(MissingFonts, { missing, waiting: false, onContinue: close, onReplace: async () => {} }));
+  const title = () => dialog()!.all("h2")[0]!.textContent;
+  wait(500);
+  flushSync(() => dialog()!.all("button").at(-1)!.click());
+  assert.equal(title(), "書体を選び直す");
+  const back = () => buttons().at(-2);
+  for (const key of ["Escape", "a", "Escape"]) {
+    press(key);
+    wait(499);
+    assert.deepEqual([title(), back()], ["書体を選び直す", false], key);
+  }
+  wait(1);
+  assert.equal(back(), true);
+  press("Escape");
+  assert.notEqual(title(), "書体を選び直す");
+  wait(500);
+  press("Escape");
+  assert.deepEqual([dialog(), isBack()], [undefined, true]);
 });
 
 test("復旧している間は、ボタンと Escape を受けない", (t) => {

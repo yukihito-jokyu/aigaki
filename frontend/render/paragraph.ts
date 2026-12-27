@@ -5,7 +5,7 @@ export type Align = "" | "center" | "right";
 
 export type Letters = Lettering & { fontSize: number; lineHeight?: number; align: Align; autoWidth: boolean };
 
-export type Engine = { CK: CanvasKit; fonts: Fonts };
+export type Engine = { CK: CanvasKit; fonts: Fonts; loaded?: number };
 
 export type Point = { x: number; y: number };
 
