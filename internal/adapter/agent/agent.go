@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/access"
 )
 
 type Code string
@@ -19,12 +20,16 @@ const (
 	ConnectBlocked   Code = "CONNECT_BLOCKED"
 	InvalidOperation Code = "INVALID_OPERATION"
 	ResultUnknown    Code = "RESULT_UNKNOWN"
+	SourceRejected   Code = "SOURCE_REJECTED"
+	AccessDenied     Code = "ACCESS_DENIED"
 	TargetUnresolved Code = "TARGET_UNRESOLVED"
 )
 
 const (
 	howToPoint = `ファイルは、{"fileId": "識別子"}、{"path": ["プロジェクト", "フォルダ", "ファイル"]}、{"current": true} のどれか 1 つで指定してください。path には、上の階層から順に、すべての名前を並べます。`
 	askToOpen  = "識別子も階層の名前も分からなければ、人がアプリでファイルを開いてから、current で指定してください。"
+	askToAllow = "アプリの画面の右上に、確認を出しています。人が許可した後に、同じ依頼をもう一度送ってください。"
+	howToAllow = "依頼を中止してください。許可を変えられるのは、アプリの「AI接続」の画面で操作する人だけです。"
 )
 
 type Request struct {
@@ -42,9 +47,15 @@ type Response struct {
 	Error    Code            `json:"error,omitempty"`
 	Executed *bool           `json:"executed,omitempty"`
 	Reason   string          `json:"reason,omitempty"`
+	State    State           `json:"state,omitempty"`
+	Done     *bool           `json:"done,omitempty"`
 	FileID   document.FileID `json:"fileId,omitempty"`
 	*Status
 }
+
+type State string
+
+const AwaitingPermission State = "awaiting_permission"
 
 type Status struct {
 	PID   int   `json:"pid"`
@@ -57,17 +68,17 @@ func NotExecuted(code Code, reason string) Response {
 
 type Operation struct {
 	Name, Description string
-	onFile            bool
+	needs             access.Level
 	run               func(*App, document.FileID) Response
 }
 
 var Operations = []Operation{
-	{"app.status", "aigaki が動いているかを確かめる。動いていなければ起動する。アプリのプロセスの番号（pid）と、アプリが起動してから何回目の確認か（count）を返す。", false, (*App).status},
-	{"document.inspect", "指定したファイルを 1 つに特定し、識別子（fileId）を返す。ファイルは、fileId、path、current のどれか 1 つで指定する。1 つに決まらなければ、何もせずに理由を返す。", true, (*App).inspect},
+	{"app.status", "aigaki が動いているかを確かめる。動いていなければ起動する。アプリのプロセスの番号（pid）と、アプリが起動してから何回目の確認か（count）を返す。", "", (*App).status},
+	{"document.inspect", "指定したファイルを 1 つに特定し、識別子（fileId）を返す。ファイルは、fileId、path、current のどれか 1 つで指定する。1 つに決まらなければ、何もせずに理由を返す。はじめて使うファイルと、人が許可を解除したファイルでは、人がアプリの画面で許可するまで 30 秒待つ。", access.ReadOnly, (*App).inspect},
 }
 
 func (o Operation) InputSchema() jsontext.Value {
-	if !o.onFile {
+	if o.needs == "" {
 		return jsontext.Value(`{"type":"object","additionalProperties":false}`)
 	}
 	return jsontext.Value(`{"type":"object","additionalProperties":false,"minProperties":1,"maxProperties":1,"properties":{
@@ -92,7 +103,7 @@ func (o Operation) target(input jsontext.Value) (target Target, err error) {
 	if len(input) == 0 {
 		input = jsontext.Value(`{}`)
 	}
-	if !o.onFile {
+	if o.needs == "" {
 		if err := read(input, &struct{}{}); err != nil {
 			return target, fmt.Errorf("操作「%s」は、入力なしで依頼してください: %w", o.Name, err)
 		}
@@ -125,20 +136,33 @@ type Files interface {
 	CurrentFile() (document.FileID, error)
 }
 
-type App struct {
-	Files  Files
-	checks atomic.Int64
+type Permissions interface {
+	Check(access.Source, document.FileID, access.Level) error
 }
 
-func (a *App) Do(request Request) Response {
+type App struct {
+	Files       Files
+	Permissions Permissions
+	checks      atomic.Int64
+}
+
+func (a *App) Do(source access.Source, request Request) Response {
 	operation, target, err := Find(request)
 	if err != nil {
 		return NotExecuted(InvalidOperation, err.Error())
 	}
 	var id document.FileID
-	if operation.onFile {
+	if operation.needs != "" {
 		if id, err = a.resolve(target); err != nil {
 			return NotExecuted(TargetUnresolved, err.Error()+"\n"+howToPoint+askToOpen)
+		}
+		if err := a.Permissions.Check(source, id, operation.needs); errors.Is(err, access.ErrUnanswered) {
+			if _, err := a.Files.FindFile(id); err != nil {
+				return NotExecuted(TargetUnresolved, err.Error())
+			}
+			return Response{State: AwaitingPermission, Done: new(false), Reason: err.Error() + "。" + askToAllow}
+		} else if err != nil {
+			return NotExecuted(AccessDenied, err.Error()+"。"+howToAllow)
 		}
 	}
 	return operation.run(a, id)

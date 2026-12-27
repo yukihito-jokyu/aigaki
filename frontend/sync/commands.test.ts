@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { commandOfKey, elementCommand, toolCommand, undoInField, undoTarget } from "./commands.ts";
 
-const focused = (type: "button" | "text") => ({ matches: (selector: string) => selector === "input" && type === "text" });
+const focused = (type: "button" | "text" | "radio") => ({
+  matches: (selector: string) => selector.startsWith("input") && type !== "button" && !selector.includes(`:not([type=${type}])`),
+});
 
 test("取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う", () => {
   for (const command of ["undo", "redo"]) {
     assert.equal(undoTarget(command, focused("text")), "text", command);
+    assert.equal(undoTarget(command, focused("radio")), "file", command);
     assert.equal(undoTarget(command, focused("button")), "file", command);
     assert.equal(undoTarget(command, null), "file", command);
   }
@@ -19,7 +22,7 @@ test("保存は、取り消しとして扱わない", () => {
 test("複製と削除は、文字の入力欄に入力中なら要素に行わない", () => {
   for (const command of ["duplicate", "delete"]) {
     assert.equal(elementCommand(command, focused("text")), undefined, command);
-    assert.equal(elementCommand(command, focused("color")), command);
+    assert.equal(elementCommand(command, focused("radio")), command);
     assert.equal(elementCommand(command, focused("button")), command);
     assert.equal(elementCommand(command, null), command);
   }
@@ -39,7 +42,7 @@ test("R、O、L で図形のツールを選ぶ。大文字でも選び、修飾�
   assert.equal(toolCommand("rectangle", null, false), undefined, "確認の画面が出ているとき");
   for (const name of ["r", "o", "l"]) {
     assert.equal(key(name, focused("text")), undefined, name);
-    assert.ok(key(name, focused("color")) && key(name, focused("button")), name);
+    assert.ok(key(name, focused("radio")) && key(name, focused("button")), name);
     for (const held of ["metaKey", "ctrlKey", "altKey", "shiftKey"]) assert.equal(key(name, null, { [held]: true }), undefined, `${held} と ${name}`);
   }
 });

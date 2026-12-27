@@ -10,6 +10,7 @@ import (
 	"aigaki/internal/infrastructure/agentsocket"
 	"aigaki/internal/infrastructure/appfolder"
 	"aigaki/internal/infrastructure/wails"
+	"aigaki/internal/usecase/access"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -34,10 +35,16 @@ func main() {
 		log.Fatal(err)
 	}
 	go designs.KeepCopies(time.Tick(workspace.CopyInterval))
+	permissions := access.New(storage, 30*time.Second, app.NotifyAccess)
+	helper, err := agentsocket.Helper()
+	if err != nil {
+		log.Fatal(err)
+	}
 	go func() {
-		log.Print("AI の依頼を受け付けられません: ", agentsocket.Serve(path, (&agent.App{Files: designs}).Do))
+		requests := &agent.App{Files: designs, Permissions: permissions}
+		log.Print("AI の依頼を受け付けられません: ", agentsocket.Serve(path, agentsocket.Identify(helper), requests.Do))
 	}()
-	if err := app.Run(screen.NewDocuments(files, designs, app), designs, storage.Path); err != nil {
+	if err := app.Run(screen.NewDocuments(files, designs, app), screen.NewAccess(permissions, designs), designs, storage.Path); err != nil {
 		log.Fatal(err)
 	}
 }
