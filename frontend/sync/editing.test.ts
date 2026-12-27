@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { type DraftState, editing as start, whenUnchanged } from "./editing.ts";
+import { type DraftState, editing as start, onLatest, whenUnchanged } from "./editing.ts";
 
 const editing = (report: (state: DraftState) => void = () => {}) => start(async (state) => report(state));
 
@@ -186,6 +186,25 @@ test("画面を離れる前に、確定前の値も、送っているほかの�
   await assert.rejects(finish());
 });
 
+test("画面を離れるのを待つ間に始めた入力と変更も、届くまで待ち、断られたら知らせる", async () => {
+  const { accepted, change } = file(5);
+  const { shown, finish, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+  const lock = () => Promise.reject(new Error("ロック中"));
+  const leaveWhile = (start: () => void) => {
+    void edit(change("複製"));
+    const left = finish();
+    start();
+    return left;
+  };
+
+  await leaveWhile(() => hold(() => edit(change("文字")), () => {}));
+  assert.deepEqual(accepted.splice(0), ["複製", "文字"]);
+  await assert.rejects(leaveWhile(() => hold(() => edit(lock), () => {})), "入力");
+  await assert.rejects(leaveWhile(() => void edit(lock).catch(() => {})), "変更");
+});
+
 test("保存は、確定前の値が届いてから行い、断られても行う", async () => {
   const { accepted, change } = file(5);
   const { shown, save, draft, edit } = editing();
@@ -238,6 +257,21 @@ test("確定前の値があるか、断られたかを、変わるたびに順�
   assert.deepEqual(reports, ["held", "none"]);
 });
 
+test("欄を通らない変更も、送っている間は確定前の値があると知らせ、断られたらそう知らせる", async () => {
+  const { change } = file(5);
+  const reports: DraftState[] = [];
+  const { shown, edit } = editing((state) => reports.push(state));
+  shown(5);
+
+  await Promise.all([edit(change("書体")), edit(change("揃え"))]);
+  await settled();
+  assert.deepEqual(reports.splice(0), ["held", "none"]);
+
+  await assert.rejects(edit(() => Promise.reject(new Error("ロック中"))));
+  await settled();
+  assert.deepEqual(reports, ["held", "refused"]);
+});
+
 test("確定した値は、その変更より後の文書が表示されるまで欄に残し、断られたらすぐに捨てる", async () => {
   const { change } = file(5);
   const { shown, step, draft, edit } = editing();
@@ -280,4 +314,17 @@ test("要素への操作は、確定前の値を先に確定してから送る�
   await confirmThenEdit(change("削除"));
 
   assert.deepEqual(accepted, ["色", "複製", "削除"]);
+});
+
+test("最新の文書から作る変更は、前の変更が届いてから文書を読み、読んだ文書の番号で送る", async () => {
+  const { accepted, change } = file(5);
+  const { shown, draft, edit, confirmThenEdit } = editing();
+  shown(5);
+  const load = async () => ({ document: [...accepted], revision: 5 + accepted.length });
+  const align = onLatest(load, ({ document, revision }) => change(`${document} の後に揃える`)(revision));
+
+  draft().hold(() => edit(change("幅")), () => {});
+  await Promise.allSettled([confirmThenEdit(align), confirmThenEdit(align)]);
+
+  assert.deepEqual(accepted, ["幅", "幅 の後に揃える", "幅,幅 の後に揃える の後に揃える"]);
 });

@@ -7,19 +7,22 @@ import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
-import { switching } from "./files/switching.ts";
+import { leaving, returnTo, switching } from "./files/switching.ts";
 import { fileAccess, type Permission } from "./sync/access.ts";
-import { undoInField, undoTarget } from "./sync/commands.ts";
+import { followConversion, undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, indexWrites, lostByQuitting, modalToShow, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 type Screen = { name: "files" } | { name: "access" } | { name: "editor"; fileId: string };
 
+const converting = followConversion(document);
+
 const ignore = () => {};
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
+  const [{ whenLeaving, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
   const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
@@ -41,13 +44,15 @@ export function App() {
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const badge = permissions && screen.name === "editor" && fileAccess(permissions, screen.fileId);
-  const showFiles = () => setScreen({ name: "files" });
-  const showAccess = () => {
-    setAllowed(undefined);
-    setScreen({ name: "access" });
-  };
-  const edit = (fileId: string) => setScreen({ name: "editor", fileId });
-  const [{ open, create, saveAs, recover }] = useState(() => switching(documents, edit));
+  const showFiles = () => void leaveFor({ name: "files" }).catch(ignore);
+  const showAccess = () => void leaveFor({ name: "access" }).then(() => setAllowed(undefined), ignore);
+  const edit = (fileId: string) => leaveFor({ name: "editor", fileId });
+  const [{ open, create, saveAs, recover }] = useState(() =>
+    switching(documents, () => {
+      const { chosen, show } = choose();
+      return { chosen, show: (fileId) => show({ name: "editor", fileId }) };
+    }),
+  );
   const answered = ({ alert }: Pick<Save, "alert">) => {
     setSeen((seen) => [...seen, alert]);
     setChosen(undefined);
@@ -55,7 +60,7 @@ export function App() {
 
   useEffect(() =>
     documents.onCommand((command) => {
-      if (undoTarget(command, document.activeElement) === "text") undoInField(command, document);
+      if (undoTarget(command, document.activeElement) === "text" && !converting()) undoInField(command, document);
       if (covered || !editing) return;
       if (command === "saveAs") setCopying(editing);
     }),
@@ -104,7 +109,8 @@ export function App() {
           onNaming={setNaming}
           onAsking={setAsking}
           onFailure={() => setChosen(screen.fileId)}
-          onBack={() => setScreen((now) => (now === screen ? { name: "files" } : now))}
+          whenLeaving={whenLeaving}
+          onBack={showFiles}
         />
       )}
       <AccessNotices permissions={permissions} allowed={allowed} onAllowed={setAllowed} onShow={showAccess} />
@@ -132,9 +138,8 @@ export function App() {
             }}
             onSaveAs={() => setCopying(failure)}
             onReturn={() => {
-              answered(failure);
-              documents.keepEditing(failure.document.id).catch(ignore);
-              edit(failure.document.id);
+              const shown = editing?.document.id === failure.document.id;
+              returnTo(failure.document.id, documents, shown ? stay : edit).then(() => answered(failure), ignore);
             }}
             onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
           />
