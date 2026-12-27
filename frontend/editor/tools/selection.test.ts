@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { valueOf } from "../panels/sections.ts";
-import { color, corner, drop, element, everyKind, file, rectangle, stroke } from "./sample.ts";
+import { color, corner, drop, element, everyKind, file, picture, rectangle, stroke } from "./sample.ts";
 import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, pathAt, piecesOf, targetsOf, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
@@ -50,7 +50,7 @@ test("長方形の中の要素は、はみ出した所でも選べる。長方�
   const holding = (state: Partial<Element> = {}) =>
     file(
       {
-        back: element(0, 0, 300, 100, { image: {} }),
+        back: element(0, 0, 300, 100, { image: picture(300, 100) }),
         card: element(0, 0, 100, 100, { ...rectangle(), children: ["spilled"], ...state }),
         spilled: element(80, 10, 60, 20, rectangle()),
       },
@@ -151,7 +151,7 @@ test("置いた共通部品は、部品 1 つとして選び、枠は描かれ�
   assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 80, height: 30, handles: [] }]);
 
   document.elements!.root = element(0, 0, 1, 1, { children: ["caption", "icon"] });
-  document.elements!.icon = element(0, 0, 10, 10, { image: {} });
+  document.elements!.icon = element(0, 0, 10, 10, { image: picture(10, 10) });
   assert.deepEqual([at(document, 180, 210), at(document, 112, 202), at(document, 150, 210)], ["button", "button", "screen"]);
   assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 100, height: 25, handles: [] }]);
   assert.deepEqual(inside(document, 105, 195, 90, 40), [], "一部だけ入った");

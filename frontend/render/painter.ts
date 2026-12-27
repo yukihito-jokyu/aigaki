@@ -1,13 +1,14 @@
-import type { Canvas, CanvasKit, InputColor, Paragraph, Path } from "canvaskit-wasm";
+import type { Canvas, CanvasKit, Image, InputColor, Paragraph, Path } from "canvaskit-wasm";
 import type { Color } from "./document.ts";
 import { createFonts, type Read } from "./fonts.ts";
+import { decodeWith, type Pictures } from "./images.ts";
 import { type Engine, layOut } from "./paragraph.ts";
 import { sidesOf } from "./path.ts";
 import { around, grown, type Look, MITER_LIMIT, type Node, type Rect } from "./scene.ts";
 
 export type Mark = { reach: Rect; draw: (canvas: Canvas, visible: Rect) => void };
 
-export const createEngine = (CK: CanvasKit, font: ArrayBuffer, read: Read): Engine => ({ CK, fonts: createFonts(CK, font, read) });
+export const createEngine = (CK: CanvasKit, font: ArrayBuffer, read: Read, decode = decodeWith(CK)): Engine => ({ CK, fonts: createFonts(CK, font, read), decode });
 
 const overlaps = (a: Rect, b: Rect) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -34,7 +35,7 @@ export function frameMark(CK: CanvasKit, frame: Rect, fill: Color | undefined, c
 
 const colorOf = (CK: CanvasKit, { r, g, b, a }: Color) => CK.Color(r, g, b, a / 255);
 
-export function createPainter(engine: Engine) {
+export function createPainter(engine: Engine, pictures: Pictures) {
   const { CK, fonts } = engine;
   const paint = new CK.Paint();
   paint.setAntiAlias(true);
@@ -42,6 +43,7 @@ export function createPainter(engine: Engine) {
   let paragraphs = new Map<string, Paragraph>();
   let paths: Path[] = [];
   let marks: Mark[] = [];
+  let shown = 1;
 
   const shape = ({ fill, stroke, opacity }: Look, reach: Rect, trace: (canvas: Canvas) => void): Mark => ({
     reach,
@@ -79,6 +81,11 @@ export function createPainter(engine: Engine) {
     paths.push(path);
     const stroked = node.stroke && node.stroke.width > 0 ? strokedReach(path, node.stroke.width) : undefined;
     return shape(node, stroked ?? node, (canvas) => canvas.drawPath(path, paint));
+  };
+
+  const drawPicture = (canvas: Canvas, image: Image, rect: Float32Array) => {
+    const whole = CK.XYWHRect(0, 0, image.width(), image.height());
+    canvas.drawImageRectOptions(image, whole, rect, CK.FilterMode.Linear, CK.MipmapMode.Linear);
   };
 
   return {
@@ -133,6 +140,9 @@ export function createPainter(engine: Engine) {
             return {
               reach: node,
               draw: (canvas) => {
+                const { picture } = node;
+                const image = pictures.use(picture, shown * Math.max(width / picture.width, height / picture.height));
+                if (image) return drawPicture(canvas, image, rect);
                 paint.setStyle(CK.PaintStyle.Fill);
                 paint.setColor(CK.Color(226, 230, 235));
                 canvas.drawRect(rect, paint);
@@ -156,6 +166,8 @@ export function createPainter(engine: Engine) {
     },
 
     draw(canvas: Canvas, paper: InputColor, view: { x: number; y: number }, scale: number, pixels: { width: number; height: number }) {
+      shown = scale;
+      pictures.begin();
       canvas.save();
       canvas.clear(paper);
       canvas.scale(scale, scale);
