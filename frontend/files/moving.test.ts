@@ -32,7 +32,7 @@ const setUp = ({ row = true, card = true, closed = false, still = false }: Shown
       getBoundingClientRect: () => box(300, 100, 400, 300),
       cloneNode: copy,
       querySelector: () => ({ width: 270 }),
-      closest: () => ({ append: () => calls.push("写しを置く") }),
+      closest: () => ({ append: ({ inert }: { inert?: boolean }) => calls.push(inert ? "押せない写しを置く" : "押せる写しを置く") }),
     },
     season: row && folder("season", 500),
     member: row && folder("member", 700),
@@ -45,9 +45,9 @@ const setUp = ({ row = true, card = true, closed = false, still = false }: Shown
   return { calls, arrive, move };
 };
 
-const START = ["絵を写す", "写しを置く"];
+const START = ["絵を写す", "押せない写しを置く"];
 
-test("ファイルを移すと、カードの写しを、移した先の行の真ん中へ縮めて動かし、着いてから行を光らせる", async () => {
+test("ファイルを移すと、カードの押せない写しを、移した先の行の真ん中へ縮めて動かし、着いてから行を光らせる", async () => {
   const { calls, arrive, move } = setUp();
   await move(Promise.resolve());
   assert.deepEqual(calls.splice(0), [...START, "写しを translate(-390px, 265px) scale(0.1) へ"]);
