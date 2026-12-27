@@ -97,11 +97,11 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 	}{
 		"ない要素の変更":       {document.UpdateElement{ID: "missing", Attributes: rectangle("")}, document.ErrNotFound},
 		"ない要素の移動":       {document.MoveElement{ID: "missing", Parent: page}, document.ErrNotFound},
-		"ない要素の複製":       {document.DuplicateElement{ID: "missing", As: "new"}, document.ErrNotFound},
+		"ない要素の複製":       {document.DuplicateElements{As: map[document.ElementID]document.ElementID{"missing": "new"}}, document.ErrNotFound},
 		"ないページへの作成":     {create(document.InPage("missing"), 0, rectangle("")), document.ErrNotFound},
 		"ない要素の中への作成":    {create(document.InElement("missing"), 0, rectangle("")), document.ErrNotFound},
 		"使用中の識別子での作成":   {document.CreateElement{ID: "title", Parent: page, Attributes: rectangle("")}, document.ErrDuplicateID},
-		"使用中の識別子での複製":   {document.DuplicateElement{ID: "card", As: "title"}, document.ErrDuplicateID},
+		"使用中の識別子での複製":   {document.DuplicateElements{As: map[document.ElementID]document.ElementID{"card": "title"}}, document.ErrDuplicateID},
 		"自分の中への移動":      {document.MoveElement{ID: "list", Parent: document.InElement("list")}, document.ErrStructure},
 		"子孫の中への移動":      {document.MoveElement{ID: "list", Parent: document.InElement("card")}, document.ErrStructure},
 		"負の順番":          {create(page, -1, rectangle("")), document.ErrStructure},
@@ -120,7 +120,9 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 		"フレームでない行き先":    {update("open", func(a *document.Attributes) { a.Click = goTo("title") }), document.ErrType},
 		"色への数値の変数":      {update("open", fill("radius")), document.ErrType},
 		"種類の変更":         {update("title", func(a *document.Attributes) { a.Content = document.Group{} }), document.ErrType},
-		"図形の中への作成":      {create(document.InElement("open"), 0, rectangle("")), document.ErrType},
+		"文字の中への作成":      {create(document.InElement("title"), 0, rectangle("")), document.ErrType},
+		"画像の中への作成":      {create(document.InElement("photo"), 0, rectangle("")), document.ErrType},
+		"置いた部品の中への作成":   {create(document.InElement("button"), 0, rectangle("")), document.ErrType},
 		"種類のない要素":       {create(page, 0, document.Attributes{}), document.ErrType},
 		"ポインタで渡した種類":    {create(page, 0, document.Attributes{Content: &document.Group{}}), document.ErrType},
 		"空の操作":          {nil, document.ErrType},
@@ -167,7 +169,7 @@ func TestLockedElementsCannotBeEdited(t *testing.T) {
 		"親がロック中の移動":    {"list", document.MoveElement{ID: "photo", Parent: document.InPage("page2")}},
 		"ロック中の親の中への作成": {"list", document.CreateElement{ID: "new", Parent: document.InElement("card"), Attributes: rectangle("")}},
 		"ロック中の親の中への移動": {"list", document.MoveElement{ID: "button", Parent: document.InElement("list")}},
-		"ロック中の親の中での複製": {"list", document.DuplicateElement{ID: "photo", As: "new"}},
+		"ロック中の親の中での複製": {"list", document.DuplicateElements{As: map[document.ElementID]document.ElementID{"photo": "new"}}},
 		"ロック中の子孫がある削除": {"photo", document.DeleteElement{ID: "list"}},
 	}
 	for name, test := range tests {
@@ -191,7 +193,7 @@ func TestLockedElementsCannotBeEdited(t *testing.T) {
 	})
 	t.Run("ロック中の要素の複製もロック中になる", func(t *testing.T) {
 		contents := locked(sample(), "title")
-		got := apply(t, contents, document.DuplicateElement{ID: "title", As: "copy"})
+		got := apply(t, contents, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"title": "copy"}})
 		if !got.Elements["title"].Locked || !reflect.DeepEqual(got.Elements["copy"], contents.Elements["title"]) {
 			t.Errorf("Elements = %+v", got.Elements)
 		}
@@ -214,7 +216,7 @@ func TestMoveReordersFromBackToFront(t *testing.T) {
 }
 
 func TestDuplicateRenewsIDsAndRetargetsInnerLinks(t *testing.T) {
-	got := apply(t, sample(), document.DuplicateElement{ID: "list", As: "copy"}, document.UpdateElement{ID: "copy", Attributes: frame("一覧の控え")})
+	got := apply(t, sample(), document.DuplicateElements{As: map[document.ElementID]document.ElementID{"list": "copy"}}, document.UpdateElement{ID: "copy", Attributes: frame("一覧の控え")})
 
 	if want := []document.ElementID{"list", "copy", "detail"}; !slices.Equal(got.Pages["page1"].Children, want) {
 		t.Fatalf("ページの並び = %v, want %v", got.Pages["page1"].Children, want)
@@ -239,6 +241,46 @@ func TestDuplicateRenewsIDsAndRetargetsInnerLinks(t *testing.T) {
 	}
 	if link := got.Elements[inner[1]].Click; link != goTo("copy") {
 		t.Errorf("範囲内の遷移 = %+v, want copy", link)
+	}
+}
+
+func TestElementsDuplicatedTogetherPointToEachOther(t *testing.T) {
+	got := apply(t, sample(), document.DuplicateElements{As: map[document.ElementID]document.ElementID{"list": "list2", "detail": "detail2"}, DX: 16, DY: -4})
+
+	if want := []document.ElementID{"list", "list2", "detail", "detail2"}; !slices.Equal(got.Pages["page1"].Children, want) {
+		t.Fatalf("ページの並び = %v, want %v", got.Pages["page1"].Children, want)
+	}
+	for id, original := range map[document.ElementID]document.ElementID{"list2": "list", "detail2": "detail"} {
+		want := attributes(sample(), original, func(a *document.Attributes) { a.X += 16; a.Y -= 4 })
+		if !reflect.DeepEqual(got.Elements[id].Attributes, want) {
+			t.Errorf("%s = %+v, want %+v", id, got.Elements[id].Attributes, want)
+		}
+	}
+	button := got.Elements[got.Elements["list2"].Children[2]]
+	if want := attributes(sample(), "open", func(a *document.Attributes) { a.Click = goTo("detail2") }); !reflect.DeepEqual(button.Attributes, want) {
+		t.Errorf("行き先と一緒に複製した要素 = %+v, want %+v", button.Attributes, want)
+	}
+	if link := got.Elements["open"].Click; link != goTo("detail") {
+		t.Errorf("元の要素の遷移 = %+v, want detail", link)
+	}
+}
+
+func TestRectanglesAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
+	before := sample()
+	before.Elements["open"] = document.Element{Attributes: before.Elements["open"].Attributes, Children: []document.ElementID{"mark"}}
+	before.Elements["mark"] = document.Element{Attributes: rectangle("印")}
+
+	got := apply(t, before, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"open": "copy"}})
+	inside := got.Elements["copy"].Children
+	if len(inside) != 1 || inside[0] == "mark" || !reflect.DeepEqual(got.Elements[inside[0]], before.Elements["mark"]) {
+		t.Errorf("複製した長方形の子 = %v, want 印の複製 1 つ", inside)
+	}
+
+	got = apply(t, before, document.DeleteElement{ID: "open"})
+	for _, id := range []document.ElementID{"open", "mark"} {
+		if element, left := got.Elements[id]; left {
+			t.Errorf("長方形を削除しても、%s が残った: %+v", id, element)
+		}
 	}
 }
 

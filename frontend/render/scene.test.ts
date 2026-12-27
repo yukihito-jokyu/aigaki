@@ -12,6 +12,7 @@ const element = (kind: Partial<Element>): Element => ({
   width: 10,
   height: 10,
   hidden: false,
+  locked: false,
   children: null,
   ...kind,
 });
@@ -41,7 +42,10 @@ test("一覧は背面から前面へ並び、親の位置を足した座標に�
     file(["frame", "front"], {
       frame: element({ x: 100, y: 50, frame: { mode: "" }, children: ["group", "photo"] }),
       group: element({ x: 10, y: 20, children: ["back"] }),
-      back: rectangle({ direct: red }, { x: 1, y: 2 }),
+      back: rectangle({ direct: red }, { x: 1, y: 2, children: ["label", "badge"] }),
+      label: text("", { x: -7, y: 8 }),
+      badge: rectangle({ direct: blue }, { x: 9, y: 9, children: ["mark"] }),
+      mark: element({ x: 1, y: 1, image: {} }),
       photo: element({ x: 3, y: 4, image: {} }),
       front: rectangle({ direct: blue }, { x: 5, y: 6 }),
     }),
@@ -52,6 +56,9 @@ test("一覧は背面から前面へ並び、親の位置を足した座標に�
     [
       ["frame", 100, 50],
       ["rectangle", 111, 72],
+      ["text", 104, 80],
+      ["rectangle", 120, 81],
+      ["image", 121, 82],
       ["image", 103, 54],
       ["rectangle", 5, 6],
     ],
@@ -60,7 +67,9 @@ test("一覧は背面から前面へ並び、親の位置を足した座標に�
 
 test("非表示の要素は、子も一覧に入らない", () => {
   const nodes = listed(
-    file(["group", "shown"], {
+    file(["group", "card", "shown"], {
+      card: rectangle({ direct: red }, { hidden: true, children: ["onCard"] }),
+      onCard: rectangle({ direct: red }),
       group: element({ hidden: true, children: ["inside"] }),
       inside: rectangle({ direct: red }),
       shown: rectangle({ direct: blue }),
@@ -131,4 +140,42 @@ test("共通部品は、選んだ組み合わせの原本を配置先の位置�
       [200, 100, "原本の文字"],
     ],
   );
+});
+
+test("描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる", () => {
+  const nodes = flat(
+    listed(
+      file(["screen", "sealed", "fixed"], {
+        fixed: rectangle({ direct: red }, { locked: true, children: ["onFixed"] }),
+        onFixed: text("", {}),
+        screen: element({ frame: { mode: "" }, children: ["group", "locked", "button"] }),
+        group: element({ locked: true, children: ["inGroup"] }),
+        inGroup: rectangle({ direct: red }),
+        locked: element({ locked: true, image: {} }),
+        button: element({ instance: { component: "button", choice: null, texts: null } }),
+        root: element({ locked: true, frame: { mode: "" }, children: ["label"] }),
+        label: text("label", { locked: true }),
+        sealed: element({ locked: true, frame: { mode: "" }, children: ["inSealed", "sealedButton", "card"] }),
+        inSealed: text("", {}),
+        card: rectangle({ direct: red }, { children: ["onCard"] }),
+        onCard: text("", {}),
+        sealedButton: element({ instance: { component: "button", choice: null, texts: null } }),
+      }, { components: { button: [{ choice: null, root: "root" }] } }),
+    ),
+  );
+  assert.deepEqual(nodes.map(({ id, type, locked }) => [id, type, locked]), [
+    ["screen", "frame", false],
+    ["inGroup", "rectangle", true],
+    ["locked", "image", true],
+    ["button", "frame", false],
+    ["button", "text", false],
+    ["sealed", "frame", true],
+    ["inSealed", "text", true],
+    ["sealedButton", "frame", true],
+    ["sealedButton", "text", true],
+    ["card", "rectangle", true],
+    ["onCard", "text", true],
+    ["fixed", "rectangle", true],
+    ["onFixed", "text", true],
+  ]);
 });

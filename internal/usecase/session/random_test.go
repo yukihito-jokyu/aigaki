@@ -86,7 +86,7 @@ func (e *editor) operations(c document.Contents) (string, []document.Operation) 
 		if len(c.Elements) > 60 {
 			return "複製", nil
 		}
-		return "複製", []document.Operation{document.DuplicateElement{ID: id, As: e.id()}}
+		return "複製", []document.Operation{document.DuplicateElements{As: map[document.ElementID]document.ElementID{id: e.id()}}}
 	default:
 		var operations []document.Operation
 		for _, other := range inOrder(c) {

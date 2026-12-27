@@ -26,6 +26,7 @@ type Element struct {
 	Width     float64              `json:"width"`
 	Height    float64              `json:"height"`
 	Hidden    bool                 `json:"hidden"`
+	Locked    bool                 `json:"locked"`
 	Children  []document.ElementID `json:"children"`
 	Frame     *Frame               `json:"frame,omitempty"`
 	Rectangle *Rectangle           `json:"rectangle,omitempty"`
@@ -114,7 +115,7 @@ func contents(doc document.Document) Contents {
 }
 
 func element(row document.Element) Element {
-	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, Hidden: row.Hidden, Children: row.Children}
+	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, Hidden: row.Hidden, Locked: row.Locked, Children: row.Children}
 	switch content := row.Content.(type) {
 	case document.Frame:
 		to.Frame = &Frame{string(content.Mode), fill(content.Fill)}
