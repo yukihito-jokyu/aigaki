@@ -183,12 +183,44 @@ test("一覧へ戻るのを待つ間に、表示中のファイルの「編集�
   assert.deepEqual(shown, []);
 });
 
+test("別名で保存は、確定が済んでからコピーを作る。断られるか、2 秒待っても済まなければ、作らずに理由を返す", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const copied: string[] = [];
+  const { whenLeaving, whenConfirmed } = leaving(() => {});
+  const saveAs = whenConfirmed(async (id: string, name: string) => {
+    copied.push(`${id} ${name}`);
+    return "copy";
+  });
+  assert.equal(await saveAs("一覧から", "コピー"), "copy");
+
+  let settle = { accept: () => {}, refuse: () => {} };
+  whenLeaving(() => new Promise<void>((accept, refuse) => (settle = { accept, refuse })));
+  const accepted = saveAs("届く", "コピー");
+  await new Promise(setImmediate);
+  assert.deepEqual(copied, ["一覧から コピー"], "まだ届いていない");
+  settle.accept();
+  await accepted;
+
+  const refused = saveAs("断られる", "コピー");
+  settle.refuse();
+  await assert.rejects(refused, { cause: "draft" });
+  const late = saveAs("届かない", "コピー");
+  t.mock.timers.tick(2000);
+  await assert.rejects(late, { cause: "draft" });
+  assert.deepEqual(copied, ["一覧から コピー", "届く コピー"]);
+});
+
 test("画面を替える操作は、どれも確定を待つ", () => {
   const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
   assert.deepEqual(app.match(/.*setScreen.*/g)?.map((line) => line.trim()), [
     'const [screen, setScreen] = useState<Screen>({ name: "files" });',
-    "const [{ whenLeaving, choose, leaveFor, stay }] = useState(() => leaving(setScreen));",
+    "const [{ whenLeaving, whenConfirmed, choose, leaveFor, stay }] = useState(() => leaving(setScreen));",
   ]);
+  assert.deepEqual(
+    app.match(/\w+\(documents\.saveAs\b|documents\.saveAs\b/g),
+    ["whenConfirmed(documents.saveAs"],
+    "コピーを作ると元のファイルは閉じるので、後から断られた文字が消える。直し方: documents.saveAs は whenConfirmed を通して switching に渡す",
+  );
 });
 
 test("編集画面の「<」は、先に確定を待たずに、画面を替える操作へつなぐ", () => {

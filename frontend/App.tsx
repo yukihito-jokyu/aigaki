@@ -22,7 +22,7 @@ const ignore = () => {};
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
-  const [{ whenLeaving, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
+  const [{ whenLeaving, whenConfirmed, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
   const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
@@ -50,7 +50,7 @@ export function App() {
   const showAccess = () => void leaveFor({ name: "access" }).then(() => setAllowed(undefined), ignore);
   const edit = (fileId: string) => leaveFor({ name: "editor", fileId });
   const [{ open, create, saveAs, recover }] = useState(() =>
-    switching(documents, () => {
+    switching({ ...documents, saveAs: whenConfirmed(documents.saveAs) }, () => {
       const { chosen, show } = choose();
       return { chosen, show: (fileId) => show({ name: "editor", fileId }) };
     }),
