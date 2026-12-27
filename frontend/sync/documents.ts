@@ -35,7 +35,7 @@ export const {
   SetDraft: setDraft,
   Undo: undo,
   Redo: redo,
-  CreateFrame: createFrame,
+  CreateElement: createElement,
   ChangeElements: changeElements,
   MoveElements: moveElements,
   DuplicateElements: duplicateElements,
