@@ -19,7 +19,7 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
   const field = useRef<Field>(undefined);
   const goal = useRef<number>(undefined);
   const dragging = useRef(false);
-  const interrupted = useRef<{ id: string; at: number }>(undefined);
+  const interrupted = useRef<{ from: Writing; typed: Typed }>(undefined);
   const writing = open?.writing;
 
   const shown = useMemo(
@@ -66,8 +66,12 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
     select(event.shiftKey ? typed.anchor : move.at, move.at, move.upstream);
   };
 
-  const start = (from: Writing, at = from.text.length) => {
+  const start = (from: Writing, typed: Typed = { text: from.text, anchor: from.text.length, focus: from.text.length }) => {
     confirm();
+    if (now.current.covered) {
+      interrupted.current = { from, typed };
+      return;
+    }
     const opened = openField(host.current!, from.text, {
       onType: (typed) =>
         setOpen((open) => {
@@ -78,7 +82,7 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
         }),
       onKey: press,
       onLeave: () => {
-        if (now.current.covered) interrupted.current = { id: from.id, at: opened.typed().focus };
+        if (now.current.covered) interrupted.current = { from, typed: opened.typed() };
         confirm();
       },
     });
@@ -86,19 +90,20 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
     setOpen({ writing: from, upstream: false });
     hold(finishing(from, close, (writing) => now.current.onWrite(writing)), () => {});
     opened.focus();
-    opened.select(at, at);
+    opened.select(typed.anchor, typed.focus);
   };
 
   useEffect(() => confirm, [confirm, pageId]);
 
   useEffect(() => {
-    if (covered) return;
-    const { id: left, at } = interrupted.current ?? {};
+    if (covered || !interrupted.current) return;
+    const { from, typed } = interrupted.current;
     interrupted.current = undefined;
     const page = shown.pages?.find(({ id }) => id === pageId);
-    const text = page && textsOf(shown, page).find(({ id }) => id === left);
-    const writing = text && rewrite(shown, page, text);
-    if (writing) start(writing, at);
+    const text = page && textsOf(shown, page).find(({ id }) => id === from.id);
+    const untouched = page?.id === from.page && !from.text && !typed.text;
+    const writing = text ? rewrite(shown, page, text) : untouched ? from : undefined;
+    if (writing) start(writing, typed);
   }, [covered]);
 
   const placeAt = (at: Point) => {
