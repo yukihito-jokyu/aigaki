@@ -7,7 +7,7 @@ import { ConfirmDialog, type Confirming, type Failure, FailureDialog, NameDialog
 import { FileCard } from "./FileCard.tsx";
 import { FolderList } from "./FolderList.tsx";
 import { PlusIcon } from "./icons.tsx";
-import { deleteFailure, deletion, destinations, type File, type Folder, importFailure, opened, type Project, selectedAfterDeleting, toggled } from "./library.ts";
+import { deleteFailure, deletion, destinations, type File, type Folder, importFailure, opened, type Project, selectedAfterDeleting, toggled, unconfirmed } from "./library.ts";
 import { showMove } from "./moving.ts";
 
 type FilesScreenProps = {
@@ -54,7 +54,7 @@ export function FilesScreen({
     await run;
     onChange();
   };
-  const failAs = (title: string) => () => setFailure({ title, reason: "もう一度試してください。" });
+  const failAs = (title: string) => (error: Error) => setFailure({ title, reason: unconfirmed(error) || "もう一度試してください。" });
 
   const addProject = () =>
     setNaming({
@@ -143,7 +143,7 @@ export function FilesScreen({
                   >
                     Macから取り込む
                   </button>
-                  <button type="button" className="button large create" onClick={() => onCreate(folder.id, "無題").catch(failAs("新しいファイルを作れません"))}>
+                  <button type="button" className="button large create" onClick={() => change(onCreate(folder.id, "無題")).catch(failAs("新しいファイルを作れません"))}>
                     <PlusIcon size={19} stroke={2.4} />
                     新規ファイル
                   </button>

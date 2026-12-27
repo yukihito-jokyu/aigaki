@@ -4,7 +4,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import { element, everyKind, file, kinds, rectangle, stroke } from "../tools/sample.ts";
 import { withRects } from "../tools/gestures.ts";
 import { chosenOf, menuTargets, outlinesOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
+import { type Action, actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -235,6 +235,8 @@ test("寄せる先でほかの要素を隠すか、ほかの要素に隠れる�
   assert.deepEqual(landed(squares, ["c"], "phone", "veiled"), [["c", 272, 372]], "見えない行の裏は、入れ物の一番手前とみなす");
   change(squares, "glass", { rectangle: { ...squares.elements!.glass!.rectangle!, fill: undefined } } as Partial<Element>);
   assert.deepEqual(landed(squares, ["c"], "phone", "glass"), [["c", 224, 324]], "塗りのない要素の裏");
+  squares.elements!.glass = element(240, 340, 60, 60, { text: { text: "字", role: "", color: { direct: { r: 0, g: 0, b: 0, a: 255 } }, fontSize: { direct: 16 }, font: "", align: "", autoWidth: false } });
+  assert.deepEqual(landed(squares, ["c"], "phone", "glass"), [["c", 224, 324]], "文字の裏。字のない所も、枠の全体を数える");
   change(squares, "glass", { hidden: true });
   assert.deepEqual(landed(squares, ["c"], "phone", "glass"), [["c", 272, 372]], "非表示の要素は、ほかの要素に数えない");
   change(squares, "glass", { hidden: false });
@@ -585,6 +587,25 @@ test("ドラッグの途中で行の並びが変わるか、モーダルが出�
   const press = { id: "photo", ids: ["photo"], from: 200, at: 3, moved: true, rows: shown };
   assert.equal(dragOn(press, rows(change(nested(), "label", { name: "後" }), ...ALL), false), press);
   assert.deepEqual([dragOn(press, rows(nested(), "screen"), false), dragOn(press, shown, true), dragOn(undefined, shown, false)], [undefined, undefined, undefined]);
+});
+
+test("行を押しただけなら、並びが変わっても、押した行をつかんだままにする", () => {
+  const press = { id: "photo", ids: ["photo"], from: 200, at: 3, moved: false, rows: rows(nested(), "screen") };
+  const shown = rows(nested(), ...ALL);
+  const held = dragOn(press, shown, false);
+  assert.deepEqual(held, { ...press, rows: shown });
+  assert.equal(dragOn(held, shown, false), held);
+  assert.deepEqual([dragOn(press, rows(nested()), false), dragOn(press, shown, true)], [undefined, undefined], "押した行がなくなった、モーダルが出た");
+  assert.equal(dragOn(press, rows(change(nested(), "photo", { locked: true }), ...ALL), false), undefined, "押した行を選べなくなった");
+  assert.equal(dragOn({ ...press, ids: ["photo", "button"] }, rows(change(nested(), "button", { hidden: true }), ...ALL), false), undefined, "一緒に選んだ行を選べなくなった");
+});
+
+test("押してから行の並びが変わっても、選ぶのも、右クリックのメニューも、押した行にする", () => {
+  assert.equal(clickedRow({ pressed: "photo" }), "photo", "離した所が、押した行ではない");
+  assert.equal(menuRow({ pressed: "photo", under: "button" }), "photo", "メニューが出るときには、隣の行がカーソルの下にある");
+  assert.deepEqual([clickedRow({ under: "button" }), menuRow({ under: "button" })], ["button", "button"], "キーボードや読み上げで押した");
+  assert.equal(clickedRow({ pressed: "photo", under: "button" }), "button", "押したボタンが分かる");
+  assert.deepEqual([clickedRow({}), menuRow({})], [undefined, undefined], "行のない所");
 });
 
 test("カーソルに付ける行は、つかんだ 1 行にし、複数なら個数を名前の前に出す", () => {

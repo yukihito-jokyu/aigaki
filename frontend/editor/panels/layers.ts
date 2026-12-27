@@ -82,8 +82,19 @@ export type RowPress = { id: string; ids: string[]; from: number; at: number; mo
 export const pulled = (press: RowPress, { buttons, clientY }: { buttons: number; clientY: number }, at: number): RowPress | undefined =>
   buttons & 1 ? { ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG } : undefined;
 
-export const dragOn = (press: RowPress | undefined, rows: Layer[], covered: boolean): RowPress | undefined =>
-  !covered && press && sameRows(press.rows, rows) ? press : undefined;
+export function dragOn(press: RowPress | undefined, rows: Layer[], covered: boolean): RowPress | undefined {
+  if (covered || !press) return undefined;
+  if (sameRows(press.rows, rows)) return press;
+  const choosable = new Set(rows.filter(({ fixed }) => !fixed).map(({ id }) => id));
+  return !press.moved && press.ids.every((id) => choosable.has(id)) ? { ...press, rows } : undefined;
+}
+
+// 押してから離すまでに行の並びが変わると、押した行と、カーソルの下の行が違う。
+type Pointed = { pressed?: string; under?: string };
+
+export const clickedRow = ({ pressed, under }: Pointed): string | undefined => under ?? pressed;
+
+export const menuRow = ({ pressed, under }: Pointed): string | undefined => pressed ?? under;
 
 export const endsDrag = (dragged: boolean, { detail }: { detail: number }): boolean => dragged && detail > 0;
 
