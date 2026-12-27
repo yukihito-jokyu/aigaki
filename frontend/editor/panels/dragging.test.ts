@@ -105,9 +105,10 @@ test("どのドラッグも、Escape を押したときだけやめる。ほか�
   }
 });
 
-test("キャンバスは、描いている要素を右の欄に渡し、押している間は Escape でやめる。右の欄は、渡された要素の値を出す", () => {
+test("キャンバスは、描いている要素を右の欄に渡し、Escape を押すか、モーダルが出たら、ドラッグをやめる。右の欄は、渡された要素の値を出す", () => {
   const lines = (path: string, about: RegExp) => readFileSync(join(import.meta.dirname, path), "utf8").match(about)?.map((line) => line.trim());
-  assert.deepEqual(lines("../canvas/Canvas.tsx", /.*(?:panelDocument|chosenOf|onFollow|onEscape)\(.*/g), [
+  assert.deepEqual(lines("../canvas/Canvas.tsx", /.*(?:pressOn|panelDocument|chosenOf|onFollow|onEscape)\(.*/g), [
+    "const held = pressOn(started, covered ? undefined : pageId);",
     "const seen = panelDocument(press, written, document);",
     "const chosen = useMemo(() => chosenOf(seen, pageOf(seen, pageId), seen === written ? pieces : shown, selected), [seen, pageId, pieces, shown, selected]);",
     "useLayoutEffect(() => onFollow(chosen), [chosen]);",

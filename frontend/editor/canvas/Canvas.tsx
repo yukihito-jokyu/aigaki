@@ -87,7 +87,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
   const written = typing.shown;
   const page = pageOf(written, pageId);
   const pieces = useMemo(() => piecesOf(written, page), [written, page]);
-  const held = pressOn(started, pageId);
+  const held = pressOn(started, covered ? undefined : pageId);
   if (held !== started) setHeld(held);
   const press = useMemo(() => (held && view ? dragInView(held, view) : undefined), [held, view]);
   const pressedUnit = useRef<string>(undefined);
