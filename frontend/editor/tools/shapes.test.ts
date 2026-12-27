@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { commandOfKey } from "../../sync/commands.ts";
 import type { Tool } from "./frames.ts";
-import { dragTo, pressAt, release } from "./gestures.ts";
+import { draggedRects, dragTo, pressAt, release } from "./gestures.ts";
 import { element, everyKind, file, kinds, picture, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
 import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, shapeShown, withDrawn } from "./shapes.ts";
@@ -101,8 +101,8 @@ function checkPlaced(name: string, document: Contents, from: [number, number], t
     const { x, y, width, height } = outlinesOf(placed, pieces(placed), ["new"], false)[0]!;
     const middle = { x: x + width / 2, y: y + height / 2 };
     assert.equal(elementAt(pieces(placed), middle, 1), "new", `${name}: ${shape}`);
-    const moved = release(dragTo(pressAt("select", middle, pieces(placed), [], false, undefined, 1), { x: middle.x + 4, y: middle.y }, 1), 1, placed, pieces(placed));
-    assert.deepEqual("move" in moved && moved.rects, { new: { x: drawn.x + 4, y: drawn.y } }, `${name}: ${shape} を、描いてすぐに少し動かす`);
+    const dragged = dragTo(pressAt("select", middle, pieces(placed), [], false, undefined, 1), { x: middle.x + 4, y: middle.y }, 1);
+    assert.deepEqual(draggedRects(dragged, placed, pieces(placed)), { new: { x: drawn.x + 4, y: drawn.y } }, `${name}: ${shape} を、描いてすぐに少し動かす`);
   }
 }
 
