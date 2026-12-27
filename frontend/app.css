@@ -1102,9 +1102,12 @@ button {
   padding: 16px;
   padding-right: var(--scrollbar);
   overflow-y: auto;
-  scroll-padding: 16px;
   border-left: 1px solid var(--line);
   background: var(--surface);
+}
+
+.panel :is(button, input, textarea) {
+  scroll-margin: 16px;
 }
 
 .panel p {
