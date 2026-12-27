@@ -1,8 +1,12 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Editing, Sent } from "../../sync/editing.ts";
+import { ChoiceList } from "./ChoiceList.tsx";
+import { canOpen, opening, type Option, shownOf } from "./choosing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { readHex, shownHex } from "./color.ts";
-import { MIXED, type Mixed } from "./values.ts";
+import { MIXED, type Mixed, readName } from "./values.ts";
+
+const UNKNOWN = "\u0000";
 
 function useDraft(edits: Editing) {
   const [text, setText] = useState<string>();
@@ -47,7 +51,7 @@ function DraftField<T extends string | number>({ label, value, unit = "", draft,
       <Labeled label={label}>
         <input
           value={text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`)}
-          placeholder={value === MIXED ? "混在" : undefined}
+          placeholder={value === MIXED ? "混在" : value === undefined ? "自動" : undefined}
           onChange={(event) => type(event.target.value)}
           onBlur={confirm}
         />
@@ -55,6 +59,83 @@ function DraftField<T extends string | number>({ label, value, unit = "", draft,
     </form>
   );
 }
+
+type LongFieldProps = { label: string; value: string; edits: Editing; onSave: (value: string) => void };
+
+export function LongField({ label, value, edits, onSave }: LongFieldProps) {
+  const { text, change, confirm } = useDraft(edits);
+  const shown = text ?? value;
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const { style } = field.current!;
+    style.height = "";
+    style.height = `${field.current!.scrollHeight}px`;
+  }, [shown]);
+  return (
+    <textarea
+      ref={field}
+      className="long-field"
+      aria-label={label}
+      rows={1}
+      value={shown}
+      onChange={({ target }) =>
+        change(target.value, () => {
+          if (readName(target.value)) onSave(target.value);
+          return undefined;
+        })
+      }
+      onBlur={confirm}
+    />
+  );
+}
+
+type ChoiceProps = {
+  label: string;
+  value: string | Mixed;
+  options: Option[];
+  loading?: string;
+  onChoose: (value: string) => void;
+};
+
+export function Choice({ label, value, options, loading, onChoose }: ChoiceProps) {
+  const [open, setOpen] = useState(false);
+  const field = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button
+        ref={field}
+        type="button"
+        className="field"
+        tabIndex={0}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={!canOpen(options)}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(event) => opening(event, () => setOpen(true))}
+      >
+        <span>{label}</span>
+        <span className="chosen">{shownOf(options, value)}</span>
+        <Chevron />
+      </button>
+      {open && (
+        <ChoiceList
+          label={label}
+          value={value}
+          options={loading ? [...options, { value: UNKNOWN, name: loading, disabled: true }] : options}
+          field={field}
+          onChoose={onChoose}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+const Chevron = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);
 
 type ColorFieldProps = { label: string; value: string | Mixed | undefined; edits: Editing; onSave: (hex: string) => Sent };
 
@@ -76,9 +157,7 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
         <span className="color">
           {!mixed && <span className="swatch" style={{ background: shown }} />}
           {mixed ? "混在" : (shown?.toUpperCase() ?? "なし")}
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M6 9l6 6 6-6" />
-          </svg>
+          <Chevron />
         </span>
       </button>
       {open && (

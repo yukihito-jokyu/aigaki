@@ -43,6 +43,10 @@ export function pressing() {
   };
 }
 
+export function roomBeside({ top, height }: Box, screen: { height: number }) {
+  return Math.min(Math.max(top, screen.height - top - height), screen.height) - 2 * GAP;
+}
+
 export function placeBeside(field: Box, picker: { width: number; height: number }, screen: { width: number; height: number }) {
   const inScreen = (at: number, size: number, limit: number) => Math.max(GAP, Math.min(at, limit - size - GAP));
   const below = field.top + field.height + GAP;

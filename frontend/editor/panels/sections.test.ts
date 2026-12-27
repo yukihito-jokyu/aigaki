@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { everyKind } from "../tools/sample.ts";
 import { chosenOf, piecesOf } from "../tools/selection.ts";
-import { addPaint, fillAll, lengthAll, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import type { Face } from "./faces.ts";
+import { addPaint, familyAll, fillAll, lengthAll, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -25,10 +26,10 @@ test("1 個を選ぶと、種類に合う設定だけを出す。ページの直
   assert.deepEqual(shown("circle"), [`${PLACE} opacity`, "塗り −", "線 ＋"]);
   assert.deepEqual(shown("falling"), [`${PLACE} opacity`, "線"]);
   assert.deepEqual(shown("star"), [`${PLACE} sides opacity`, "塗り −", "線 −"]);
-  assert.deepEqual(shown("label"), [PLACE]);
+  assert.deepEqual(shown("label"), ["色", "位置 x y"]);
   assert.deepEqual(shown("photo"), [PLACE]);
   assert.deepEqual(shown("button"), ["位置 x y"]);
-  assert.deepEqual(shown("group"), ["位置 x y"]);
+  assert.deepEqual(shown("group"), [PLACE]);
 });
 
 test("複数を選ぶと、すべてに当てはまる設定だけを出す", () => {
@@ -40,18 +41,14 @@ test("複数を選ぶと、すべてに当てはまる設定だけを出す", ()
   assert.deepEqual(shown("shape", "photo"), [PLACE]);
   assert.deepEqual(shown("shape", "label"), [PLACE]);
   assert.deepEqual(shown("shape", "button"), ["位置 x y"]);
+  assert.deepEqual(shown("label", "label"), ["色", "位置 x y"]);
 });
 
-test("グループの位置は、枠の左上を親の座標で出す。変えると、枠の左上がその値になる", () => {
+test("グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする", () => {
   const [group, shape] = choose("group", "shape");
-  group!.x = 100.1;
-  group!.offset = { x: 0.2, y: -7 };
-  assert.deepEqual([valueOf(group!, "x"), valueOf(group!, "y"), valueOf(shape!, "x"), valueOf(shape!, "width")], [100.3, -7, 10, 50]);
-  assert.deepEqual(lengthAll([group!, shape!], "x", 0.3), { group: { x: 0.1 }, shape: { x: 0.3 } });
-  assert.deepEqual(lengthAll([shape!], "width", 20), { shape: { width: 20 } });
-
-  const [placed] = choose("group");
-  assert.deepEqual([valueOf(placed!, "x"), valueOf(placed!, "y")], [110, 10]);
+  assert.deepEqual([group!.x, group!.y, group!.width, group!.height], [110, 10, 60, 20]);
+  assert.deepEqual([shape!.x, shape!.width], [10, 50]);
+  assert.deepEqual(lengthAll([group!, shape!], "width", 20), { group: { width: 20 }, shape: { width: 20 } });
 });
 
 test("塗りと線は、付けるまで閉じておき、付けると開く", () => {
@@ -98,4 +95,13 @@ test("まとめて色を変えても、それぞれの透明度を残す", () =>
     screen: { fill: { r: 10, g: 108, b: 150, a: 4 } },
     front: { fill: { r: 10, g: 108, b: 150, a: 255 } },
   });
+});
+
+test("まとめて書体を変えても、それぞれの太さを残す", () => {
+  const face = (name: string, family: string, weight: number): Face => ({ name, family, style: "", weight, italic: false });
+  const faces = [face("Arial-Bold", "Arial", 0.4), face("Arial", "Arial", 0), face("Helvetica", "Helvetica", 0), face("Helvetica-Bold", "Helvetica", 0.4)];
+  const [label] = choose("label");
+  const chosen = ["Arial-Bold", "Arial", "Gone"].map((font) => ({ ...label!, id: font, letters: { ...label!.letters!, font } }));
+  assert.deepEqual(familyAll(chosen, faces, "Helvetica"), { "Arial-Bold": { font: "Helvetica-Bold" }, Arial: { font: "Helvetica" }, Gone: { font: "Helvetica" } });
+  assert.deepEqual(familyAll(chosen.slice(0, 1), [], "HiraginoSans-W6"), { "Arial-Bold": { font: "HiraginoSans-W6" } }, "一覧が届く前");
 });
