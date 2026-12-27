@@ -274,7 +274,7 @@ test("書いている途中に何が起きても、打った文字が文書に�
       sent: ["ほか", "作る"],
     },
     "ページが替わる": {
-      does: ({ opened }) => opened.elsewhere((document) => ({ ...document, pages: [{ id: "other", mode: "", children: null }, ...document.pages!] })),
+      does: ({ opened }) => opened.elsewhere((document) => ({ ...document, pages: [{ id: "other", name: "", mode: "", children: null }, ...document.pages!] })),
       sent: ["ほか", "変える"],
     },
     "外から文字が変わる": {

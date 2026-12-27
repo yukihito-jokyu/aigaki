@@ -368,7 +368,7 @@ var breakages = []breakage{
 	{"書いている途中に消えた文字を、作り直す", texts, "      if (document.elements?.[id]) {\n", "      if (true) {\n", "書いている途中に何が起きても、打った文字が文書に残る"},
 	{"届く前の文字を、文書の代わりに見せる", texts, "writing.id, { text: writing.text });", "writing.id, {});", "届く前の文字を書き直すと、先に打った文字の続きになる。届いて表示されるまで、打った文字を見せる"},
 	{"届いた文字だけを、文書の代わりに見せるのをやめる", texts, "kept.arriving.filter((one) => one !== writing)", "[]", "届く前の文字を書き直すと、先に打った文字の続きになる。届いて表示されるまで、打った文字を見せる"},
-	{"断られた文字を持ち続ける", texts, "set({ refused: [...kept.refused.filter(({ id }) => id !== writing.id), writing] });", "", "断られた文字は、人が捨てるまで持ち続ける。同じ文字は、最後に打った内容だけを持つ"},
+	{"断られた文字を持ち続ける", texts, "set({ refused: [...kept.refused.filter(({ id }) => id !== writing.id), writing] });", ";", "断られた文字は、人が捨てるまで持ち続ける。同じ文字は、最後に打った内容だけを持つ"},
 	{"断られた削除で、空の文字を出さない", texts, "if (writing.text.trim()) set(", "set(", "断られた文字は、人が捨てるまで持ち続ける。同じ文字は、最後に打った内容だけを持つ"},
 	{"同じ文字が 2 回断られたら、最後の内容だけを持つ", texts, "kept.refused.filter(({ id }) => id !== writing.id)", "kept.refused", "断られた文字は、人が捨てるまで持ち続ける。同じ文字は、最後に打った内容だけを持つ"},
 	{"断られた文字を、人が捨てられる", texts, "discard: () => set({ refused: [] })", "discard: () => {}", "断られた文字は、人が捨てるまで持ち続ける。同じ文字は、最後に打った内容だけを持つ"},
