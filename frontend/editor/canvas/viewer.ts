@@ -1,4 +1,5 @@
-import type { Page, Snapshot } from "../../render/document.ts";
+import type { Page } from "../../render/document.ts";
+import type { LaidOut } from "../../render/layout.ts";
 import { type Node, type Rect, resolve } from "../../render/scene.ts";
 import { recall, remember } from "./remembered.ts";
 import { center, fit, nextZoom, type Point, pan, type Size, type View, zoomTo } from "./view.ts";
@@ -23,7 +24,7 @@ export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | 
   };
 
   return {
-    show({ document }: Snapshot, page: Page | undefined) {
+    show({ document }: { document: LaidOut }, page: Page | undefined) {
       if (document.id !== shown?.fileId || page?.id !== shown?.page.id) view = undefined;
       const content = paint(page ? resolve(document, page) : []);
       shown = page && { fileId: document.id, page, content };
