@@ -36,6 +36,7 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
+import { following } from "./panels/following.ts";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
 import { type Action, actionsOf, type Drop, editable, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
@@ -78,6 +79,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   const latest = useLatest(source);
   const loaded = latest.status === "loading" ? undefined : latest.value;
   const [edits] = useState(() => editing(setDraft));
+  const [follower] = useState(following);
   const [kept, setKept] = useState(NONE_KEPT);
   const [{ keep, discard }] = useState(() => keeping(edits, setKept));
   const file = useMemo(() => loaded && { ...loaded, document: kept.arriving.reduce(withText, loaded.document) }, [loaded, kept.arriving]);
@@ -346,6 +348,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
               onPlace={place}
               onSelect={setSelected}
               onMove={move}
+              onFollow={follower.show}
               onChange={changeEach}
               onWriting={(id) => {
                 setChosen(undefined);
@@ -359,6 +362,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
         </main>
         <DesignPanel
           chosen={chosenElements}
+          follower={follower}
           movable={outermost(pieces, selected).length}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}

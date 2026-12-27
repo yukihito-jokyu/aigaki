@@ -7,12 +7,13 @@ import { textsOf } from "../../render/scene.ts";
 import { onCommand } from "../../sync/documents.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
+import { type Place, placeOf } from "../panels/following.ts";
 import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
-import { areaOf, cursorTo, draggedRects, dragInView, handleAt, type Held, holdersAfter, layered, newParents, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
-import { type Corner, elementAt, outlinesOf, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
+import { areaOf, cursorTo, draggedRects, dragInView, handleAt, type Held, holdersAfter, layered, newParents, panelFollows, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { chosenOf, type Corner, elementAt, outlinesOf, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
 import { Marks } from "./Marks.tsx";
@@ -36,6 +37,7 @@ type CanvasProps = {
   onPlace: (placed: Drawn & { id: string }) => Promise<void>;
   onSelect: (ids: string[]) => void;
   onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Sent;
+  onFollow: (place?: Place) => void;
   onChange: (changes: Rects) => Sent;
   onMenu: (ids: string[], x: number, y: number) => void;
   onWriting: (id: string) => void;
@@ -43,7 +45,7 @@ type CanvasProps = {
   onWrite: (writing: Writing) => void;
 };
 
-export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange, onMenu, onWriting, arriving, onWrite }: CanvasProps) {
+export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, onPlace, onSelect, onMove, onFollow, onChange, onMenu, onWriting, arriving, onWrite }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [engine, setEngine] = useState<Engine>();
@@ -108,7 +110,11 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
   const shownPage = pageOf(document, pageId);
   const shown = useMemo(() => (document === written ? pieces : piecesOf(document, shownPage)), [document, written, pieces, shownPage]);
 
+  const follows = panelFollows(press, settling);
+  const moved = useMemo(() => (follows ? placeOf(chosenOf(document, shownPage, shown, selected)) : undefined), [follows, document, shownPage, shown, selected]);
+
   useLayoutEffect(() => stage?.show({ ...snapshot, document }, shownPage), [stage, document, shownPage, engine]);
+  useLayoutEffect(() => onFollow(moved), [moved]);
 
   useEffect(() => {
     if (!engine || !page) return;

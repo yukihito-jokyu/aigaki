@@ -1,14 +1,17 @@
+import { useSyncExternalStore } from "react";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import type { Arrangement } from "../tools/alignment.ts";
 import { Arrange } from "./Arrange.tsx";
 import { ColorField, Field } from "./Field.tsx";
-import { addPaint, changeAll, fillAll, type Item, lengthAll, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import type { Following } from "./following.ts";
+import { addPaint, changeAll, fillAll, type Item, lengthAll, nameOf, removePaint, sectionsOf, strokeAll, widenAll } from "./sections.ts";
 import { TextFields } from "./TextFields.tsx";
 import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides } from "./values.ts";
 
 type DesignPanelProps = {
   chosen: Chosen[];
+  follower: Following;
   movable: number;
   edits: Editing;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
@@ -42,7 +45,14 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, movable, edits, onChange, onArrange, onText }: DesignPanelProps) {
+type ItemFieldProps = Pick<DesignPanelProps, "chosen" | "follower" | "edits" | "onChange"> & { item: Item };
+
+function ItemField({ item, chosen, follower, edits, onChange }: ItemFieldProps) {
+  const value = useSyncExternalStore(follower.subscribe, () => follower.valueOf(chosen, item));
+  return <Field {...FIELDS[item]} value={value} edits={edits} onSave={(value) => onChange(lengthAll(chosen, item, value))} />;
+}
+
+function Settings({ chosen, follower, movable, edits, onChange, onArrange, onText }: DesignPanelProps) {
   const name = nameOf(chosen);
   return (
     <div className="settings">
@@ -71,13 +81,7 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText }: Desig
           {items.length > 0 && (
             <div className="two">
               {items.map((item) => (
-                <Field
-                  key={item}
-                  {...FIELDS[item]}
-                  value={common(chosen.map((element) => valueOf(element, item)))}
-                  edits={edits}
-                  onSave={(value) => onChange(lengthAll(chosen, item, value))}
-                />
+                <ItemField key={item} item={item} chosen={chosen} follower={follower} edits={edits} onChange={onChange} />
               ))}
             </div>
           )}
