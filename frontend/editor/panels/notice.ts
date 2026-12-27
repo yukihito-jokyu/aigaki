@@ -9,6 +9,8 @@ export const UNANSWERED: Answer = { step: "telling", fonts: {} };
 
 export const dialogOf = ({ step }: Answer, waiting: boolean) => (waiting ? undefined : step === "telling" ? "telling" : "choosing");
 
+export const headingOf = (missing: Missing[]) => `使えない書体が ${missing.length} 種類あります`;
+
 export const rowsOf = ({ font, places }: Missing): [label: string, value: string][] => [
   ["使えない書体", font],
   ["代わりの書体", BUNDLED.family],

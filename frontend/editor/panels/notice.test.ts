@@ -5,6 +5,8 @@ import { after, test } from "node:test";
 import { type ComponentType, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import { placesOf } from "../tools/missing.ts";
+import { color, element, file } from "../tools/sample.ts";
 import { Unfit } from "../tools/texts.ts";
 import type { Face } from "./faces.ts";
 import { type Answer, answering, dialogOf, inFamily, replaceable, rowsOf, UNANSWERED } from "./notice.ts";
@@ -145,6 +147,18 @@ test("編集画面に、使えない書体と、ほかのダイアログが出�
 const vite = await createServer({ root: join(import.meta.dirname, "../.."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
 const { MissingFonts, ReplaceFonts } = await vite.ssrLoadModule("/editor/panels/MissingFonts.tsx");
+
+test("見出しに、使えない書体の種類の数を出す。何か所で使っていても 1 種類、太さか傾きが違えば別の種類と数え、下に並べる行の数と同じにする", () => {
+  const letters = (font: string) => element(0, 0, 40, 24, { text: { text: "文字", role: "", color: { direct: color(1) }, fontSize: { direct: 16 }, font, align: "", autoWidth: true } });
+  const told = (...used: string[]) => {
+    const document = file(Object.fromEntries(used.map((font, at) => [`text${at}`, letters(font)])), used.map((_, at) => `text${at}`));
+    const missing = placesOf(document, ["Gone-Regular", "Gone-Bold", "Gone-Italic"]);
+    const shown = renderToStaticMarkup(createElement(MissingFonts, { missing, waiting: false }));
+    return [shown.match(/<h2>(.*?)<\/h2>/)?.[1], shown.match(/使えない書体<\/dt>/g)?.length];
+  };
+  assert.deepEqual(told("Gone-Bold", "Gone-Bold"), ["使えない書体が 1 種類あります", 1]);
+  assert.deepEqual(told("Gone-Regular", "Gone-Bold", "Gone-Regular", "Gone-Italic"), ["使えない書体が 3 種類あります", 3]);
+});
 
 test("選び直しでは、すべてロック中の書体に選ぶ欄を出さない。ロック中の数、元の書体の名前、変えられない理由を出し、変えている間は操作を受けない", () => {
   const missing = [{ font: "Gone", places: 2, locked: 1 }, { font: "Held", places: 1, locked: 1 }];

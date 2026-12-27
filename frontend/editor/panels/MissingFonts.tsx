@@ -4,7 +4,7 @@ import { whenAnswerable } from "../../sync/access.ts";
 import { choosable, type Missing, type Replacing } from "../tools/missing.ts";
 import { Choice } from "./Field.tsx";
 import { faceOf, familiesOf, styleOptions, stylesOf } from "./faces.ts";
-import { type Answer, answering, dialogOf, inFamily, replaceable, rowsOf, UNANSWERED } from "./notice.ts";
+import { type Answer, answering, dialogOf, headingOf, inFamily, replaceable, rowsOf, UNANSWERED } from "./notice.ts";
 import { useFaces } from "./TextFields.tsx";
 
 type MissingFontsProps = { missing: Missing[]; waiting: boolean; onContinue: () => void; onReplace: (fonts: Replacing) => Promise<void> };
@@ -18,7 +18,7 @@ export function MissingFonts({ missing, waiting, onContinue, onReplace }: Missin
   if (dialog === "choosing") return <ReplaceFonts missing={missing} answer={answer} onLeave={onLeave} onChoose={choose} onReplace={() => replace(onReplace)} />;
   return (
     <Asking closing="このまま続ける" onLeave={onLeave} action={{ name: "書体を選び直す", run: begin }}>
-      <h2>使えない書体があります</h2>
+      <h2>{headingOf(missing)}</h2>
       <p>
         このMacにないか、aigakiで使えない書体を、<span>別の書体で表示しています。</span><span>元の書体の指定は残ります。</span>
         <span>書体をMacに入れたら、aigakiを開き直してください。</span>
