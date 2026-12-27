@@ -1,6 +1,6 @@
 import { failureReason } from "../sync/saves.ts";
 
-export type Folder = { id: string; name: string; depth: number };
+export type Folder = { id: string; name: string };
 export type Project = { id: string; name: string; folders: Folder[] | null };
 export type File = { id: string; name: string; folder: string; revision: number; savedAt: number };
 export type Library = { projects: Project[] | null; files: File[] | null };
@@ -32,7 +32,11 @@ export function savedLabel(savedAt: number, now: Date): string {
 
 const BROKEN = "ファイルが壊れているか、対応していない形式です。";
 
-export const openFailure = ({ cause }: Error): string => (cause === "permission" ? "ファイルを読む権限がありません。" : BROKEN);
+export const unconfirmed = ({ cause }: Error): string =>
+  cause === "draft" ? "いまの変更を、まだファイルに入れています。少し待ってから、もう一度試してください。" : "";
+
+export const openFailure = (error: Error): string =>
+  unconfirmed(error) || (error.cause === "permission" ? "ファイルを読む権限がありません。" : BROKEN);
 
 export function importFailure({ cause }: Error): string {
   if (cause === "permission") return "ファイルを読む権限か、保存先を使う権限がありません。";
@@ -43,6 +47,7 @@ const DELETIONS = {
   ファイル: "Macのゴミ箱に移します。",
   フォルダ: "空のフォルダだけを削除できます。削除すると元に戻せません。",
   プロジェクト: "フォルダのないプロジェクトだけを削除できます。削除すると元に戻せません。",
+  ページ: "中の要素も消えます。⌘Zで元に戻せます。",
 };
 
 export const deletion = (kind: keyof typeof DELETIONS, name: string) => ({
@@ -51,8 +56,12 @@ export const deletion = (kind: keyof typeof DELETIONS, name: string) => ({
   action: `${kind}を削除`,
 });
 
-export function deleteFailure({ cause }: Error): string | undefined {
+export function deleteFailure(kind: keyof typeof DELETIONS, { cause }: Error): string | undefined {
   if (cause === "unsaved") return undefined;
-  if (cause === "notEmpty") return "中にファイルかフォルダがあります。空にしてから、もう一度試してください。";
+  if (cause === "notEmpty") {
+    return kind === "フォルダ"
+      ? "中にファイルがあります。ファイルを移すか削除してから、もう一度試してください。"
+      : "中にフォルダがあります。フォルダを削除してから、もう一度試してください。";
+  }
   return failureReason({ reason: String(cause) });
 }

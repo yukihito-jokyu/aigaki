@@ -15,6 +15,7 @@ type Contents struct {
 
 type Page struct {
 	ID       document.PageID      `json:"id"`
+	Name     string               `json:"name"`
 	Mode     string               `json:"mode"`
 	Children []document.ElementID `json:"children"`
 }
@@ -30,9 +31,13 @@ type Element struct {
 	Children  []document.ElementID `json:"children"`
 	Frame     *Frame               `json:"frame,omitempty"`
 	Rectangle *Rectangle           `json:"rectangle,omitempty"`
+	Ellipse   *Ellipse             `json:"ellipse,omitempty"`
+	Line      *Line                `json:"line,omitempty"`
+	Polygon   *Polygon             `json:"polygon,omitempty"`
 	Text      *Text                `json:"text,omitempty"`
 	Image     *Image               `json:"image,omitempty"`
 	Instance  *Instance            `json:"instance,omitempty"`
+	Group     *Group               `json:"group,omitempty"`
 }
 
 type Frame struct {
@@ -40,16 +45,46 @@ type Frame struct {
 	Fill *Value[Color] `json:"fill,omitempty"`
 }
 
+type Stroke struct {
+	Color Value[Color] `json:"color"`
+	Width float64      `json:"width"`
+}
+
 type Rectangle struct {
 	Fill         *Value[Color]  `json:"fill,omitempty"`
+	Stroke       *Stroke        `json:"stroke,omitempty"`
+	Opacity      float64        `json:"opacity"`
 	CornerRadius Value[float64] `json:"cornerRadius"`
 }
 
+type Ellipse struct {
+	Fill    *Value[Color] `json:"fill,omitempty"`
+	Stroke  *Stroke       `json:"stroke,omitempty"`
+	Opacity float64       `json:"opacity"`
+}
+
+type Line struct {
+	Stroke  Stroke  `json:"stroke"`
+	Opacity float64 `json:"opacity"`
+	Rising  bool    `json:"rising"`
+}
+
+type Polygon struct {
+	Fill    *Value[Color] `json:"fill,omitempty"`
+	Stroke  *Stroke       `json:"stroke,omitempty"`
+	Opacity float64       `json:"opacity"`
+	Sides   int           `json:"sides"`
+}
+
 type Text struct {
-	Text     string            `json:"text"`
-	Role     document.TextRole `json:"role"`
-	Color    Value[Color]      `json:"color"`
-	FontSize Value[float64]    `json:"fontSize"`
+	Text       string            `json:"text"`
+	Role       document.TextRole `json:"role"`
+	Color      Value[Color]      `json:"color"`
+	FontSize   Value[float64]    `json:"fontSize"`
+	Font       string            `json:"font"`
+	LineHeight *Value[float64]   `json:"lineHeight,omitempty"`
+	Align      string            `json:"align"`
+	AutoWidth  bool              `json:"autoWidth"`
 }
 
 type Image struct{}
@@ -59,6 +94,8 @@ type Instance struct {
 	Choice    []string                     `json:"choice"`
 	Texts     map[document.TextRole]string `json:"texts"`
 }
+
+type Group struct{}
 
 type Variant struct {
 	Choice []string           `json:"choice"`
@@ -95,7 +132,7 @@ func contents(doc document.Document) Contents {
 	}
 	for _, id := range from.Settings.PageOrder {
 		page := from.Pages[id]
-		to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})
+		to.Pages = append(to.Pages, Page{id, page.Name, string(page.Mode), page.Children})
 	}
 	for id, row := range from.Elements {
 		to.Elements[id] = element(row)
@@ -120,13 +157,24 @@ func element(row document.Element) Element {
 	case document.Frame:
 		to.Frame = &Frame{string(content.Mode), fill(content.Fill)}
 	case document.Rectangle:
-		to.Rectangle = &Rectangle{fill(content.Fill), number(content.CornerRadius)}
+		to.Rectangle = &Rectangle{fill(content.Fill), stroke(content.Stroke), content.Opacity, number(content.CornerRadius)}
+	case document.Ellipse:
+		to.Ellipse = &Ellipse{fill(content.Fill), stroke(content.Stroke), content.Opacity}
+	case document.Line:
+		to.Line = &Line{*stroke(&content.Stroke), content.Opacity, content.Rising}
+	case document.Polygon:
+		to.Polygon = &Polygon{fill(content.Fill), stroke(content.Stroke), content.Opacity, content.Sides}
 	case document.Text:
-		to.Text = &Text{content.Text, content.Role, color(content.Color), number(content.FontSize)}
+		to.Text = &Text{
+			content.Text, content.Role, color(content.Color), number(content.FontSize),
+			content.Font, length(content.LineHeight), string(content.Align), content.AutoWidth,
+		}
 	case document.Image:
 		to.Image = &Image{}
 	case document.Instance:
 		to.Instance = &Instance{content.Component, content.Choice, content.Texts}
+	case document.Group:
+		to.Group = &Group{}
 	}
 	return to
 }
@@ -137,6 +185,21 @@ func fill(from *document.Value[document.Color]) *Value[Color] {
 	}
 	to := color(*from)
 	return &to
+}
+
+func length(from *document.Value[float64]) *Value[float64] {
+	if from == nil {
+		return nil
+	}
+	to := number(*from)
+	return &to
+}
+
+func stroke(from *document.Stroke) *Stroke {
+	if from == nil {
+		return nil
+	}
+	return &Stroke{color(from.Color), from.Width}
 }
 
 func color(from document.Value[document.Color]) Value[Color] {

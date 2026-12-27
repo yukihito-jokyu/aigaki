@@ -2,6 +2,7 @@ package wails
 
 import (
 	"io/fs"
+	"net/http"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -16,6 +17,7 @@ import (
 func init() {
 	application.RegisterEvent[screen.Change](screen.DocumentChanged)
 	application.RegisterEvent[string](screen.CommandChosen)
+	application.RegisterEvent[int](screen.AccessChanged)
 }
 
 type App struct {
@@ -25,11 +27,15 @@ type App struct {
 	path      func(document.FileID) string
 }
 
-func New(assets fs.FS) *App {
+func New(assets fs.FS, fonts http.Handler) *App {
 	a := &App{}
+	files := http.NewServeMux()
+	files.Handle("/", application.AssetFileServerFS(assets))
+	files.Handle("/system-fonts", fonts)
+	files.Handle("/system-fonts/", fonts)
 	a.app = application.New(application.Options{
 		Name:       "aigaki",
-		Assets:     application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets:     application.AssetOptions{Handler: files},
 		ShouldQuit: a.shouldQuit,
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "dev.aigaki.app",
@@ -68,7 +74,10 @@ func (a *App) menu() *application.Menu {
 	file.Add("別名で保存…").SetAccelerator("CmdOrCtrl+Shift+s").OnClick(choose("saveAs"))
 	menu.FindByRole(application.Undo).SetRole(application.NoRole).SetLabel("取り消す").OnClick(choose("undo"))
 	menu.FindByRole(application.Redo).SetRole(application.NoRole).SetLabel("やり直す").OnClick(choose("redo"))
-	menu.FindByRole(application.EditMenu).GetSubmenu().Add("複製").SetAccelerator("CmdOrCtrl+d").OnClick(choose("duplicate"))
+	edit := menu.FindByRole(application.EditMenu).GetSubmenu()
+	edit.Add("複製").SetAccelerator("CmdOrCtrl+d").OnClick(choose("duplicate"))
+	edit.Add("グループにする").SetAccelerator("CmdOrCtrl+g").OnClick(choose("group"))
+	edit.Add("グループを解除").SetAccelerator("CmdOrCtrl+Shift+g").OnClick(choose("ungroup"))
 	menu.FindByRole(application.ZoomIn).SetRole(application.NoRole).SetLabel("拡大").OnClick(choose("zoomIn"))
 	menu.FindByRole(application.ResetZoom).SetRole(application.NoRole).SetLabel("等倍").OnClick(choose("actualSize"))
 	menu.FindByRole(application.ZoomOut).SetRole(application.NoRole).SetLabel("縮小").OnClick(choose("zoomOut"))
@@ -93,6 +102,10 @@ func (a *App) NotifyChange(change session.Change) {
 	a.app.Event.Emit(screen.DocumentChanged, screen.Change(change))
 }
 
+func (a *App) NotifyAccess(sequence int) {
+	a.app.Event.Emit(screen.AccessChanged, sequence)
+}
+
 func (a *App) ChooseFile() (string, error) {
 	return a.app.Dialog.OpenFile().AddFilter("デザインファイル", "*.aigaki").AttachToWindow(a.window).PromptForSingleSelection()
 }
@@ -105,8 +118,9 @@ func (a *App) Trash(id document.FileID) error {
 	return designfile.Trash(a.path(id))
 }
 
-func (a *App) Run(documents *screen.Documents, workspace *workspace.Workspace, path func(document.FileID) string) error {
+func (a *App) Run(documents *screen.Documents, access *screen.Access, workspace *workspace.Workspace, path func(document.FileID) string) error {
 	a.workspace, a.path = workspace, path
 	a.app.RegisterService(application.NewServiceWithOptions(documents, application.ServiceOptions{MarshalError: screen.MarshalError}))
+	a.app.RegisterService(application.NewService(access))
 	return a.app.Run()
 }

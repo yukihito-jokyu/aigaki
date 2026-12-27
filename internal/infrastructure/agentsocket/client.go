@@ -20,6 +20,7 @@ type Client struct {
 	Folder  string
 	Launch  func() error
 	Timeout time.Duration
+	Reply   time.Duration
 }
 
 func (c Client) Call(request agent.Request) agent.Response {
@@ -31,13 +32,22 @@ func (c Client) Call(request agent.Request) agent.Response {
 		return agent.NotExecuted(code, err.Error()+"\n"+howToStart)
 	}
 	defer connection.Close()
+	connection.SetDeadline(time.Now().Add(c.Reply))
+	in := json.NewDecoder(connection)
+	var app greeting
+	if err := in.Decode(&app); err != nil {
+		return agent.NotExecuted(agent.ConnectBlocked, fmt.Sprintf("依頼を送る前に、アプリの応答を受け取れませんでした: %v\n%s", err, howToStart))
+	}
+	if app.Value == "" {
+		return app.Response
+	}
 	var response agent.Response
-	err = json.NewEncoder(connection).Encode(request)
+	err = json.NewEncoder(connection).Encode(valued{app.Value, request})
 	if err == nil {
-		err = json.NewDecoder(connection).Decode(&response)
+		err = in.Decode(&response)
 	}
 	if err != nil {
-		return agent.Response{Error: agent.ResultUnknown, Reason: fmt.Sprintf("依頼を送った後に、アプリとのつながりが切れました。実行されたかは分かりません: %v", err)}
+		return agent.Response{Error: agent.ResultUnknown, Reason: fmt.Sprintf("依頼を送った後に、アプリの応答を受け取れませんでした。実行されたかは分かりません: %v", err)}
 	}
 	return response
 }

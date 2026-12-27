@@ -73,6 +73,9 @@ type elementJSON struct {
 	Text      *textJSON          `json:"text,omitzero"`
 	Image     *imageJSON         `json:"image,omitzero"`
 	Instance  *instanceJSON      `json:"instance,omitzero"`
+	Ellipse   *ellipseJSON       `json:"ellipse,omitzero"`
+	Line      *lineJSON          `json:"line,omitzero"`
+	Polygon   *polygonJSON       `json:"polygon,omitzero"`
 	Children  []elementJSON      `json:"children,omitzero"`
 }
 
@@ -97,16 +100,46 @@ type frameJSON struct {
 	Fill *valueJSON[document.Color] `json:"fill,omitzero"`
 }
 
+type strokeJSON struct {
+	Color *valueJSON[document.Color] `json:"color"`
+	Width float64                    `json:"width"`
+}
+
 type rectangleJSON struct {
 	Fill         *valueJSON[document.Color] `json:"fill,omitzero"`
+	Stroke       *strokeJSON                `json:"stroke,omitzero"`
+	Opacity      *float64                   `json:"opacity,omitzero"`
 	CornerRadius *valueJSON[float64]        `json:"cornerRadius"`
 }
 
+type ellipseJSON struct {
+	Fill    *valueJSON[document.Color] `json:"fill,omitzero"`
+	Stroke  *strokeJSON                `json:"stroke,omitzero"`
+	Opacity *float64                   `json:"opacity,omitzero"`
+}
+
+type lineJSON struct {
+	Stroke  *strokeJSON `json:"stroke"`
+	Opacity *float64    `json:"opacity,omitzero"`
+	Rising  bool        `json:"rising"`
+}
+
+type polygonJSON struct {
+	Fill    *valueJSON[document.Color] `json:"fill,omitzero"`
+	Stroke  *strokeJSON                `json:"stroke,omitzero"`
+	Opacity *float64                   `json:"opacity,omitzero"`
+	Sides   int                        `json:"sides"`
+}
+
 type textJSON struct {
-	Text     string                     `json:"text"`
-	Role     document.TextRole          `json:"role,omitzero"`
-	Color    *valueJSON[document.Color] `json:"color"`
-	FontSize *valueJSON[float64]        `json:"fontSize"`
+	Text       string                     `json:"text"`
+	Role       document.TextRole          `json:"role,omitzero"`
+	Color      *valueJSON[document.Color] `json:"color"`
+	FontSize   *valueJSON[float64]        `json:"fontSize"`
+	Font       string                     `json:"font,omitzero"`
+	LineHeight *valueJSON[float64]        `json:"lineHeight,omitzero"`
+	Align      document.Align             `json:"align,omitzero"`
+	AutoWidth  bool                       `json:"autoWidth,omitzero"`
 }
 
 type imageJSON struct {
@@ -256,9 +289,18 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 		case document.Group:
 			to.Group = &struct{}{}
 		case document.Rectangle:
-			to.Rectangle = &rectangleJSON{encodeFill(content.Fill), encodeValue(content.CornerRadius)}
+			to.Rectangle = &rectangleJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), encodeValue(content.CornerRadius)}
+		case document.Ellipse:
+			to.Ellipse = &ellipseJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity)}
+		case document.Line:
+			to.Line = &lineJSON{encodeStroke(&content.Stroke), encodeOpacity(content.Opacity), content.Rising}
+		case document.Polygon:
+			to.Polygon = &polygonJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), content.Sides}
 		case document.Text:
-			to.Text = &textJSON{content.Text, content.Role, encodeValue(content.Color), encodeValue(content.FontSize)}
+			to.Text = &textJSON{
+				content.Text, content.Role, encodeValue(content.Color), encodeValue(content.FontSize),
+				content.Font, encodeLength(content.LineHeight), content.Align, content.AutoWidth,
+			}
 		case document.Image:
 			image := imageJSON(content)
 			to.Image = &image
@@ -280,6 +322,27 @@ func encodeFill(fill *document.Value[document.Color]) *valueJSON[document.Color]
 		return nil
 	}
 	return encodeValue(*fill)
+}
+
+func encodeStroke(stroke *document.Stroke) *strokeJSON {
+	if stroke == nil {
+		return nil
+	}
+	return &strokeJSON{encodeValue(stroke.Color), stroke.Width}
+}
+
+func encodeOpacity(opacity float64) *float64 {
+	if opacity == 100 {
+		return nil
+	}
+	return &opacity
+}
+
+func encodeLength(length *document.Value[float64]) *valueJSON[float64] {
+	if length == nil {
+		return nil
+	}
+	return encodeValue(*length)
 }
 
 func encodeValue[T document.Color | float64](v document.Value[T]) *valueJSON[T] {
@@ -341,9 +404,25 @@ func decodeContent(e elementJSON) document.Content {
 	case e.Group != nil:
 		return document.Group{}
 	case e.Rectangle != nil:
-		return document.Rectangle{Fill: decodeFill(e.Rectangle.Fill), CornerRadius: decodeValue(e.Rectangle.CornerRadius)}
+		return document.Rectangle{
+			Fill: decodeFill(e.Rectangle.Fill), Stroke: decodeStroke(e.Rectangle.Stroke), Opacity: decodeOpacity(e.Rectangle.Opacity),
+			CornerRadius: decodeValue(e.Rectangle.CornerRadius),
+		}
+	case e.Ellipse != nil:
+		return document.Ellipse{Fill: decodeFill(e.Ellipse.Fill), Stroke: decodeStroke(e.Ellipse.Stroke), Opacity: decodeOpacity(e.Ellipse.Opacity)}
+	case e.Line != nil:
+		line := document.Line{Opacity: decodeOpacity(e.Line.Opacity), Rising: e.Line.Rising}
+		if stroke := decodeStroke(e.Line.Stroke); stroke != nil {
+			line.Stroke = *stroke
+		}
+		return line
+	case e.Polygon != nil:
+		return document.Polygon{Fill: decodeFill(e.Polygon.Fill), Stroke: decodeStroke(e.Polygon.Stroke), Opacity: decodeOpacity(e.Polygon.Opacity), Sides: e.Polygon.Sides}
 	case e.Text != nil:
-		return document.Text{Text: e.Text.Text, Role: e.Text.Role, Color: decodeValue(e.Text.Color), FontSize: decodeValue(e.Text.FontSize)}
+		return document.Text{
+			Text: e.Text.Text, Role: e.Text.Role, Color: decodeValue(e.Text.Color), FontSize: decodeValue(e.Text.FontSize),
+			Font: e.Text.Font, LineHeight: decodeLength(e.Text.LineHeight), Align: e.Text.Align, AutoWidth: e.Text.AutoWidth,
+		}
 	case e.Image != nil:
 		return document.Image(*e.Image)
 	case e.Instance != nil:
@@ -358,6 +437,28 @@ func decodeFill(fill *valueJSON[document.Color]) *document.Value[document.Color]
 		return nil
 	}
 	value := decodeValue(fill)
+	return &value
+}
+
+func decodeStroke(stroke *strokeJSON) *document.Stroke {
+	if stroke == nil {
+		return nil
+	}
+	return &document.Stroke{Color: decodeValue(stroke.Color), Width: stroke.Width}
+}
+
+func decodeOpacity(opacity *float64) float64 {
+	if opacity == nil {
+		return 100
+	}
+	return *opacity
+}
+
+func decodeLength(length *valueJSON[float64]) *document.Value[float64] {
+	if length == nil {
+		return nil
+	}
+	value := decodeValue(length)
 	return &value
 }
 
