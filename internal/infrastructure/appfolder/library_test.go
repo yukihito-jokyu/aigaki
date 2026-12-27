@@ -142,7 +142,11 @@ func TestCurrentFileIsTheOneOnScreen(t *testing.T) {
 	choose := func(id document.FileID) error {
 		t.Helper()
 		check(t, documents.OpenFile(id))
-		return documents.CloseOthers(id)
+		if err := documents.CloseOthers(id); err != nil {
+			return err
+		}
+		documents.Show(id)
+		return nil
 	}
 
 	isNone("起動した直後")
@@ -157,6 +161,12 @@ func TestCurrentFileIsTheOneOnScreen(t *testing.T) {
 	}
 	is("選んだファイルを開けず、一覧に留まった後", outsideID)
 
+	check(t, documents.OpenFile(quitOtherID))
+	is("ファイルを開く途中で、別の画面を選んだ後", outsideID)
+	check(t, documents.CloseOthers(quitOtherID))
+	isNone("前のファイルを閉じる途中で、別の画面を選んだ後")
+	check(t, choose(outsideID))
+
 	unsaved(outsideID)
 	a.edit(t, outsideID, "保存できない編集")
 	refuses(t, "保存できないファイルを閉じる処理", choose(quitOtherID), syscall.ENOSPC)
@@ -165,7 +175,9 @@ func TestCurrentFileIsTheOneOnScreen(t *testing.T) {
 	is("別名で保存した後", copied)
 	refuses(t, "写しに移るときに、保存できないファイルを閉じる処理", documents.CloseOthers(copied), syscall.ENOSPC)
 	is("前のファイルを保存できないまま、写しに移った後", copied)
-	documents.KeepEditing(outsideID)
+	documents.KeepEditing()
+	is("「編集に戻る」を選び、まだ画面が替わらないとき", copied)
+	documents.Show(outsideID)
 	is("保存できないファイルの編集に戻った後", outsideID)
 	check(t, choose(outsideID))
 	is("開いているファイルを選び直した後", outsideID)
@@ -173,7 +185,7 @@ func TestCurrentFileIsTheOneOnScreen(t *testing.T) {
 	unsaved()
 	check(t, choose(quitOtherID))
 	is("前のファイルを保存できた後", quitOtherID)
-	documents.KeepEditing(outsideID)
+	documents.Show(outsideID)
 	is("もう閉じたファイルの編集に戻ろうとした後", quitOtherID)
 	is("開いていないファイルを別名で保存した後", must[document.FileID](t)(documents.SaveAs(outsideID, "閉じたファイルの写し")))
 	check(t, choose(quitOtherID))

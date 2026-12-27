@@ -2,6 +2,7 @@ package screen
 
 import (
 	"maps"
+	"math"
 	"slices"
 
 	"aigaki/internal/domain/document"
@@ -24,21 +25,40 @@ type NewElement struct {
 }
 
 type ElementChange struct {
-	Name         *string  `json:"name,omitempty"`
-	X            *float64 `json:"x,omitempty"`
-	Y            *float64 `json:"y,omitempty"`
-	Width        *float64 `json:"width,omitempty"`
-	Height       *float64 `json:"height,omitempty"`
-	Fill         *Color   `json:"fill,omitempty"`
-	NoFill       bool     `json:"noFill,omitempty"`
-	AddStroke    *Stroke  `json:"addStroke,omitempty"`
-	StrokeColor  *Color   `json:"strokeColor,omitempty"`
-	StrokeWidth  *float64 `json:"strokeWidth,omitempty"`
-	NoStroke     bool     `json:"noStroke,omitempty"`
-	Opacity      *float64 `json:"opacity,omitempty"`
-	CornerRadius *float64 `json:"cornerRadius,omitempty"`
-	Sides        *int     `json:"sides,omitempty"`
-	Rising       *bool    `json:"rising,omitempty"`
+	Name         *string             `json:"name,omitempty"`
+	X            *float64            `json:"x,omitempty"`
+	Y            *float64            `json:"y,omitempty"`
+	Width        *float64            `json:"width,omitempty"`
+	Height       *float64            `json:"height,omitempty"`
+	Fill         *Color              `json:"fill,omitempty"`
+	NoFill       bool                `json:"noFill,omitempty"`
+	AddStroke    *Stroke             `json:"addStroke,omitempty"`
+	StrokeColor  *Color              `json:"strokeColor,omitempty"`
+	StrokeWidth  *float64            `json:"strokeWidth,omitempty"`
+	NoStroke     bool                `json:"noStroke,omitempty"`
+	Opacity      *float64            `json:"opacity,omitempty"`
+	CornerRadius *float64            `json:"cornerRadius,omitempty"`
+	Sides        *int                `json:"sides,omitempty"`
+	Rising       *bool               `json:"rising,omitempty"`
+	Text         *string             `json:"text,omitempty"`
+	Font         *string             `json:"font,omitempty"`
+	FontSize     *float64            `json:"fontSize,omitempty"`
+	LineHeight   *float64            `json:"lineHeight,omitempty"`
+	Align        *string             `json:"align,omitempty"`
+	AutoWidth    *bool               `json:"autoWidth,omitempty"`
+	Into         *document.ElementID `json:"into,omitempty"`
+}
+
+type NewText struct {
+	ID     document.ElementID  `json:"id"`
+	Page   document.PageID     `json:"page"`
+	Parent *document.ElementID `json:"parent,omitempty"`
+	Name   string              `json:"name"`
+	X      float64             `json:"x"`
+	Y      float64             `json:"y"`
+	Width  float64             `json:"width"`
+	Height float64             `json:"height"`
+	Text   Text                `json:"text"`
 }
 
 func (d *Documents) CreateElement(id document.FileID, revision int, element NewElement) (int, error) {
@@ -114,34 +134,79 @@ func variableOf[T document.Color | float64](id *document.VariableID) document.Va
 	return document.FromVariable[T](*id)
 }
 
+func (d *Documents) CreateText(id document.FileID, revision int, text NewText) (int, error) {
+	return d.edit(id, revision, func(now document.Contents) []document.Operation {
+		parent, siblings := document.InPage(text.Page), now.Pages[text.Page].Children
+		if text.Parent != nil {
+			parent, siblings = document.InElement(*text.Parent), now.Elements[*text.Parent].Children
+		}
+		return []document.Operation{document.CreateElement{
+			ID:     text.ID,
+			Parent: parent,
+			Index:  len(siblings),
+			Attributes: document.Attributes{
+				Name: text.Name, X: text.X, Y: text.Y, Width: text.Width, Height: text.Height,
+				Content: document.Text{
+					Text: text.Text.Text, Role: text.Text.Role, Color: colorOf(text.Text.Color), FontSize: numberOf(text.Text.FontSize),
+					Font: text.Text.Font, LineHeight: lengthOf(text.Text.LineHeight), Align: document.Align(text.Text.Align), AutoWidth: text.Text.AutoWidth,
+				},
+			},
+		}}
+	})
+}
+
+func lengthOf(from *Value[float64]) *document.Value[float64] {
+	if from == nil {
+		return nil
+	}
+	to := numberOf(*from)
+	return &to
+}
+
 func (d *Documents) ChangeElements(id document.FileID, revision int, changes map[document.ElementID]ElementChange) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
 		var updates document.UpdateElements
+		into := map[document.ElementID]document.ElementID{}
 		for element, change := range changes {
 			updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(now.Elements[element].Attributes)})
+			if change.Into != nil {
+				into[element] = *change.Into
+			}
 		}
-		return []document.Operation{updates}
+		return append(reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into), updates)
 	})
 }
 
 func (d *Documents) MoveElements(id document.FileID, revision int, elements []document.ElementID, dx, dy float64, into map[document.ElementID]document.ElementID) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
 		moved := outermost(now, elements)
-		operations := []document.Operation{updated(now, moved, func(to *document.Attributes) {
-			to.X += dx
-			to.Y += dy
-		})}
-		added := map[document.Parent]int{}
-		for _, element := range moved {
-			if holder, changing := into[element]; changing {
-				to := destinationOf(now, element, holder)
-				added[placeOf(now, element).parent]--
-				operations = append(operations, document.MoveElements{IDs: []document.ElementID{element}, Parent: to.parent, Index: to.children + added[to.parent]})
-				added[to.parent]++
-			}
-		}
-		return operations
+		update := updated(now, moved, func(to *document.Attributes) {
+			to.X = shifted(to.X, dx)
+			to.Y = shifted(to.Y, dy)
+		})
+		return append([]document.Operation{update}, reparent(now, moved, into)...)
 	})
+}
+
+func reparent(now document.Contents, elements []document.ElementID, into map[document.ElementID]document.ElementID) []document.Operation {
+	var operations []document.Operation
+	added := map[document.Parent]int{}
+	for _, element := range elements {
+		if holder, changing := into[element]; changing {
+			to := destinationOf(now, element, holder)
+			added[placeOf(now, element).parent]--
+			operations = append(operations, document.MoveElements{IDs: []document.ElementID{element}, Parent: to.parent, Index: to.children + added[to.parent]})
+			added[to.parent]++
+		}
+	}
+	return operations
+}
+
+func shifted(at, by float64) float64 {
+	if math.Abs(by) < 2e-6 {
+		return at
+	}
+	return math.Round((at+by)*1e6) / 1e6
 }
 
 func (d *Documents) DuplicateElements(id document.FileID, revision int, as map[document.ElementID]document.ElementID, dx, dy float64) (int, error) {
@@ -239,6 +304,9 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	if c.Rising != nil {
 		to.Content = with(to.Content, func(line *document.Line) { line.Rising = *c.Rising })
 	}
+	if c.Text != nil || c.Font != nil || c.FontSize != nil || c.LineHeight != nil || c.Align != nil || c.AutoWidth != nil {
+		to.Content = c.written(to.Content)
+	}
 	return to
 }
 
@@ -306,6 +374,33 @@ func faded(content document.Content, opacity float64) document.Content {
 	return nil
 }
 
+func (c ElementChange) written(content document.Content) document.Content {
+	text, ok := content.(document.Text)
+	if !ok {
+		return nil
+	}
+	if c.Text != nil {
+		text.Text = *c.Text
+	}
+	if c.Font != nil {
+		text.Font = *c.Font
+	}
+	if c.FontSize != nil {
+		text.FontSize = document.Direct(*c.FontSize)
+	}
+	if c.LineHeight != nil {
+		height := document.Direct(*c.LineHeight)
+		text.LineHeight = &height
+	}
+	if c.Align != nil {
+		text.Align = document.Align(*c.Align)
+	}
+	if c.AutoWidth != nil {
+		text.AutoWidth = *c.AutoWidth
+	}
+	return text
+}
+
 func filled(content document.Content, fill *document.Value[document.Color]) document.Content {
 	switch content := content.(type) {
 	case document.Frame:
@@ -319,6 +414,12 @@ func filled(content document.Content, fill *document.Value[document.Color]) docu
 		return content
 	case document.Polygon:
 		content.Fill = fill
+		return content
+	case document.Text:
+		if fill == nil {
+			return nil
+		}
+		content.Color = *fill
 		return content
 	}
 	return nil

@@ -18,7 +18,7 @@ type FileCardProps = FileActions & { file: File; destinations: Folder[] };
 export function FileCard({ file, destinations, onOpen, ...actions }: FileCardProps) {
   const [menu, setMenu] = useState(false);
   return (
-    <li className="card">
+    <li id={file.id} className="card">
       <button type="button" className="art" aria-label={`${file.name}を開く`} onClick={onOpen}>
         <Thumbnail fileId={file.id} revision={file.revision} />
       </button>
