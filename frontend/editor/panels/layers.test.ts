@@ -259,6 +259,44 @@ test("寄せる先でほかの要素を隠すか、ほかの要素に隠れる�
   assert.deepEqual(landed(shelf, ["moved"], "shelf"), [["moved", -6, -6]], "ページの直下の長方形では、長方形からはみ出す所までずらす");
 });
 
+test("寄せる先で隠すか隠れるかを決めるとき、非表示かロック中の要素は数えない。落とした行のすぐ手前がその要素なら、一番手前に落としたとみなす", () => {
+  const moved = (states: { [id: string]: Partial<Element> }, before?: string) => {
+    const document = file(
+      {
+        screen: element(0, 0, 300, 300, { frame: { mode: "" }, children: ["seal", "bar"] }),
+        bar: element(150, 200, 150, 100, rectangle()),
+        seal: element(0, 0, 10, 10, rectangle()),
+        card: element(400, 210, 100, 40, { ...rectangle(), children: ["badge"] }),
+        badge: element(40, 0, 100, 40, rectangle()),
+      },
+      ["screen", "card"],
+    );
+    for (const [id, state] of Object.entries(states)) change(document, id, state);
+    return inside(document, ["card"], "screen", before).card;
+  };
+  assert.deepEqual([moved({}, "seal"), moved({})], [{ x: -304, y: 0 }, { x: -240, y: 0 }], "帯の奥と、手前");
+  for (const state of [{ hidden: true }, { locked: true }]) {
+    assert.deepEqual(moved({ bar: state }, "seal"), { x: -240, y: 0 }, "数えない帯には、隠れてもよい");
+    assert.deepEqual(moved({ seal: state }, "seal"), { x: -240, y: 0 }, "すぐ手前の行を数えない");
+    assert.deepEqual(moved({ badge: state }), { x: -200, y: 0 }, "数えない子は、枠に入れない");
+  }
+});
+
+test("寄せる向きへずらすのは、移した先と枠の、幅の合計と高さの合計の大きいほうに届く手前までにする", () => {
+  const document = file(
+    {
+      screen: element(0, 0, 300, 300, { frame: { mode: "" }, children: ["card", "bar"] }),
+      card: element(30, 0, 60, 50, rectangle()),
+      bar: element(80, 110, 170, 90, rectangle()),
+      group: element(0, 0, 0, 0, { group: {}, children: ["back", "front"] }),
+      back: element(50, -150, 30, 30, rectangle()),
+      front: element(80, -380, 30, 30, rectangle()),
+    },
+    ["screen", "group"],
+  );
+  assert.deepEqual(inside(document, ["group"], "card"), { group: { x: 0, y: 380 } });
+});
+
 test("まとめて移した要素の並びは、崩さないと見えない要素だけを、別に寄せる", () => {
   const sheet = [element(0, 440, 300, 400, rectangle()), element(20, 460, 80, 24, rectangle()), element(40, 780, 220, 40, rectangle())];
   const set = Object.fromEntries(["back", "title", "button"].map((id, index) => [id, sheet[index]!]));
