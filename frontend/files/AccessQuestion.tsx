@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type Ref, useEffect, useId, useState } from "react";
 import { granted, type Permission, placeNames, whenAnswerable } from "../sync/access.ts";
 import { setAccess } from "../sync/documents.ts";
 import { RightIcon } from "./icons.tsx";
@@ -19,20 +19,36 @@ export const Place = ({ permission }: { permission: Permission }) => (
   </ol>
 );
 
-type AccessQuestionProps = { question: Permission; onAnswered: (allowed: boolean) => void };
+type AccessQuestionProps = {
+  ref: Ref<HTMLElement>;
+  question: Permission;
+  chosen: string;
+  onChoose: (level: string) => void;
+  onOpen: (open: boolean) => void;
+  onAnswered: (allowed: boolean) => void;
+};
 
-export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
+export function AccessQuestion({ ref, question, chosen, onChoose, onOpen, onAnswered }: AccessQuestionProps) {
   const { source, product, file } = question;
-  const [level, setLevel] = useState("editable");
+  const group = useId();
+  const [level, setLevel] = useState(chosen);
   const [state, setState] = useState<"appeared" | "ready" | "saving" | "failed">("appeared");
   const closed = state === "appeared" || state === "saving";
   useEffect(() => whenAnswerable(() => setState("ready")), []);
+  useEffect(() => {
+    onOpen(!closed);
+    return () => onOpen(false);
+  }, [onOpen, closed]);
+  const choose = (level: string) => {
+    setLevel(level);
+    onChoose(level);
+  };
   const answer = (level: string) => {
     setState("saving");
     setAccess(source, file.id, level).then(() => onAnswered(level in granted), () => setState("failed"));
   };
   return (
-    <section className="notice" aria-label="AIからの確認">
+    <section ref={ref} className="notice" aria-label="AIからの確認">
       <div role="alert">
         <h2>
           {product}に「<bdi>{file.name}</bdi>」を<span>許可しますか？</span>
@@ -43,7 +59,7 @@ export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
       <div className="levels">
         {Object.keys(abilities).map((choice) => (
           <label key={choice}>
-            <input type="radio" name="level" checked={level === choice} onChange={() => setLevel(choice)} />
+            <input type="radio" name={group} checked={level === choice} onChange={() => choose(choice)} />
             <span>
               <b>{granted[choice]}</b>
               <br />

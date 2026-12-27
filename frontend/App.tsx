@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
+import { AccessNotices } from "./files/AccessNotices.tsx";
 import { AccessPage } from "./files/AccessPage.tsx";
-import { AccessAllowed, AccessQuestion } from "./files/AccessQuestion.tsx";
 import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { switching } from "./files/switching.ts";
-import { allowedNow, fileAccess, type Permission } from "./sync/access.ts";
+import { fileAccess, type Permission } from "./sync/access.ts";
 import { undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, indexWrites, lostByQuitting, type Save } from "./sync/saves.ts";
@@ -34,8 +34,6 @@ export function App() {
   const files = (latest.status === "ready" && latest.value.files) || [];
   const access = useLatest(documents.access, screen, indexWrites(changes, files));
   const permissions = access.status === "loading" ? undefined : access.value;
-  const question = permissions?.questions?.[0];
-  const stillAllowed = permissions && allowedNow(permissions, allowed);
   const failure = failureToShow(files, seen, chosen);
   const covered = !!(copying || naming || failure || unsaved[0]);
   const lost = lostByQuitting(files);
@@ -106,11 +104,7 @@ export function App() {
           onBack={showFiles}
         />
       )}
-      {question ? (
-        <AccessQuestion key={`${question.source} ${question.file.id}`} question={question} onAnswered={(yes) => setAllowed(yes ? question : undefined)} />
-      ) : (
-        stillAllowed && <AccessAllowed permission={stillAllowed} onShow={showAccess} onClose={() => setAllowed(undefined)} />
-      )}
+      <AccessNotices permissions={permissions} allowed={allowed} onAllowed={setAllowed} onShow={showAccess} />
       {copying ? (
         <NameDialog
           title="別名で保存"

@@ -88,6 +88,7 @@ button {
 }
 
 .header .access {
+  margin-right: 44px;
   margin-left: auto;
 }
 
@@ -283,6 +284,31 @@ button {
   background: var(--bg-soft);
 }
 
+.bell {
+  position: fixed;
+  top: 40px;
+  right: 16px;
+}
+
+.bell:disabled {
+  background: transparent;
+  opacity: 0.5;
+  cursor: default;
+}
+
+.bell b {
+  position: absolute;
+  top: 1px;
+  right: -2px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+  line-height: 16px;
+}
+
 .page {
   flex: 1;
   min-width: 0;
@@ -403,7 +429,7 @@ button {
 .notice {
   position: fixed;
   z-index: 4;
-  top: 48px;
+  top: 89px;
   right: 16px;
   width: 384px;
   max-width: calc(100% - 32px);
@@ -416,10 +442,6 @@ button {
   border-radius: 28px;
   background: var(--surface);
   box-shadow: var(--shadow-stage);
-}
-
-.header ~ .notice {
-  top: 89px;
 }
 
 .notice h2 {

@@ -13,3 +13,4 @@ export const FolderIcon = () => (
 export const DownIcon = () => <Icon size={14} path="M6 9l6 6 6-6" />;
 export const RightIcon = () => <Icon size={14} path="M9 6l6 6-6 6" />;
 export const MoreIcon = () => <Icon size={18} stroke={3} path="M6 12h.01M12 12h.01M18 12h.01" />;
+export const BellIcon = () => <Icon size={18} path="M6 16.500V11a6 6 0 0112 0v5.500l1.500 1.500h-15zM10 21h4" />;
