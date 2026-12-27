@@ -2,13 +2,20 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import CanvasKitInit from "canvaskit-wasm";
+import { createEngine } from "../../render/painter.ts";
 import type { Node } from "../../render/scene.ts";
-import { actionsOf, ancestorsOf, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
+import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
+import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, workingOn } from "./frames.ts";
-import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
-import { element, file, kinds, rectangle, stroke } from "./sample.ts";
-import { boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, shifted, showsIn, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
+import { areaOf, arranged, draggedRects, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
+import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
+import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
+
+const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
+const engine = createEngine(await CanvasKitInit(), new Uint8Array(font).buffer, async () => undefined);
 
 const READERS = [
   "includes", "indexOf", "lastIndexOf", "find", "findIndex", "findLast", "findLastIndex", "some", "every",
@@ -36,7 +43,7 @@ function readsIn(run: () => unknown): number {
 
 function everythingSelected(screens: number) {
   const numbers = Array.from({ length: screens }, (_, number) => number);
-  const looks = [...Object.values(kinds), { line: { stroke, opacity: 100, rising: false } }];
+  const looks = [...Object.values(kinds), { line: { stroke, opacity: 100, rising: false } }, { text: everyKind().elements!.label!.text }];
   const elements = numbers.flatMap((number) => [
     [`screen${number}`, element(number * 200, 0, 100, 100, { frame: { mode: "" }, children: [`shape${number}`] })],
     [`shape${number}`, element(30, 30, 40, 40, looks[number % looks.length])],
@@ -62,12 +69,17 @@ function everythingSelected(screens: number) {
   const rects = Object.fromEntries(selected.map((id) => [id, { x: 1, y: 1, into: "" }]));
   const outlines = outlinesOf(document, pieces, selected, true);
   const drawns: Drawn[] = [newFrame(outlines[0]!), { ...newFrame(outlines[0]!), parent: "list" }];
+  const widths = Object.fromEntries(selected.map((id) => [id, { width: 50 }]));
+  const written = { ...writeAt(document, page, pieces, { x: 0, y: 200 }), text: "注文" };
+  const stops = stopsOf(pieces, ["screen0"], [""])!;
   const layers = layersOf(document, page);
   const opened = new Set(layers.keys());
   const rows = rowsOf(layers, opened);
   const row: RowPress = { id: "list", ids: selected, from: 0, at: rows.length, moved: true, rows };
-  return { document, page, pieces, selected, at, presses, rects, outlines, drawns, layers, opened, rows, row };
+  return { document, page, pieces, selected, at, presses, rects, outlines, drawns, widths, written, stops, layers, opened, rows, row };
 }
+
+const ARRANGEMENTS: Arrangement[] = [{ axis: "x", to: "end" }, { axis: "x", to: "even" }];
 
 type Sample = ReturnType<typeof everythingSelected>;
 
@@ -91,10 +103,11 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   paintedAbove: ({ pieces }) => paintedAbove(pieces, pieces[0]!),
   meets: ({ pieces }) => pieces.map((piece) => piece.node.type !== "group" && meets(piece, piece.node)),
   drawnIn: ({ pieces }) => drawnIn(pieces, true),
-  shifted: ({ pieces }) => pieces.map(({ node }) => node.type !== "group" && shifted(node, 1, 1)),
+  movedBy: ({ pieces }) => pieces.map(({ node }) => node.type !== "group" && movedBy(node, { dx: 1, dy: 1 })),
   overlap: ({ outlines }) => outlines.map((rect) => overlap(rect, rect)),
   encloses: ({ outlines }) => outlines.map((rect) => encloses(rect, rect)),
   sizeOf: ({ outlines }) => outlines.map(sizeOf),
+  boxesOf: ({ pieces }) => boxesOf(pieces),
   boxOf: ({ document, pieces }) => pieces.map(({ node }) => boxOf(document.elements![node.id]!, node)),
   tidy: ({ pieces }) => pieces.map(({ node }) => tidy(node.x)),
   toggled: ({ selected }) => toggled(selected, selected.at(-1)!),
@@ -104,6 +117,15 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   chosenOf: ({ document, page, pieces, selected }) => chosenOf(document, page, pieces, selected),
   targetsOf: ({ document, pieces, selected }) => targetsOf(document, pieces, selected),
   menuTargets: ({ document, pieces, selected }) => menuTargets(document, pieces, selected),
+  stopsOf: ({ pieces, presses }) => presses.map((press) => press.kind === "move" && stopsOf(pieces, press.ids, ["", "list"])),
+  snap: ({ stops }) => snap(stops, 0, 0, 1),
+  snapped: ({ presses, stops }) => presses.map((press) => snapped(press, stops, 1)),
+  shifted: ({ pieces }) => pieces.map(({ node }) => shifted(node.x, 1)),
+  labelOf: ({ outlines, stops }) => labelOf(outlines[0]!, snap(stops, 0, 0, 1).guides),
+  distancesOf: ({ pieces, selected }) => ARRANGEMENTS.map((arrangement) => distancesOf(pieces, selected, arrangement)),
+  arranged: ({ document, pieces, selected, presses }) =>
+    [selected, presses.flatMap((press) => (press.kind === "move" && press.grabbed === "item0" ? press.ids : []))].map((ids) => ARRANGEMENTS.map((arrangement) => arranged(document, pieces, ids, arrangement))),
+  holdersAfter: ({ document, pieces, presses }) => presses.map((press) => holdersAfter(press, document, pieces)),
   handleAt: ({ pieces, outlines, at }) => handleAt(pieces, outlines, at, 1),
   pressAt: ({ pieces, selected, at }) => pressAt("select", at, pieces, selected, true, undefined, 1),
   pressedAgain: ({ pieces, presses }) => presses.map((press) => pressedAgain(press, pieces, { detail: 2, shiftKey: false }, 1)),
@@ -120,6 +142,18 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   newFrame: ({ outlines }) => outlines.map(newFrame),
   nameOfNew: ({ document, page, drawns }) => drawns.map((drawn) => nameOfNew(document, page, drawn)),
   withDrawn: ({ document, page, drawns }) => drawns.map((drawn) => withDrawn(document, page, { ...drawn, id: "new" })),
+  frameAt: ({ pieces, at }) => frameAt(pieces, at),
+  writeAt: ({ document, page, pieces, at }) => writeAt(document, page, pieces, at),
+  rewrite: ({ document, page, pieces }) => rewrite(document, page, pieces.findLast(({ node }) => node.type === "text")!.node),
+  rewritePressed: ({ document, page, pieces }) => {
+    const { node } = pieces.findLast(({ node }) => node.type === "text")!;
+    return rewritePressed(document, page, pieces, { x: node.x + 1, y: node.y + 1 }, 1, node.id);
+  },
+  touchesText: ({ document, widths }) => touchesText(document, widths),
+  fitted: ({ document, widths }) => fitted(engine, document, widths),
+  applied: ({ document }) => Object.values(document.elements!).map((element) => applied(element!, { x: 1 })),
+  withText: ({ document, written }) => withText(document, written),
+  withWriting: ({ document, written }) => withWriting(engine, document, written),
   shapeShown: () => shapeShown("line"),
   isEmpty: ({ page }) => isEmpty(page),
   framesOf: ({ document, page }) => framesOf(document, page),
@@ -145,6 +179,8 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   dropAt: ({ layers, rows, opened, row }) => [0, 1.5, rows.length].map((at) => dropAt(layers, rows, opened, row.ids, at)),
   actionsOf: ({ layers, selected }) => actionsOf(layers, selected),
   editable: ({ layers, selected }) => editable(layers, selected),
+  clickedRow: () => clickedRow({ pressed: "list", under: "list" }),
+  menuRow: () => menuRow({ pressed: "list", under: "list" }),
   regrouped: ({ layers, selected }) => regrouped(new Map(), layers, selected),
   ungrouped: ({ layers, selected }) => ungrouped(layers, selected),
 };
@@ -165,16 +201,16 @@ test("すべてを選んだまま要素を 2 倍にしても、カーソルの�
   );
 });
 
-const ONLY_ON_RELEASE = ["shiftsInto"];
+const NOT_WHILE_MOVING = ["shiftsInto", "Unfit", "fit", "saveChanges", "save", "keeping", "finishing"];
 
 test("frontend/editor/tools と、レイヤーの一覧の関数は、すべて読む回数の見本に入れる", async () => {
   const sources = [...globSync("*.ts", { cwd: import.meta.dirname, exclude: ["*.test.ts", "sample.ts"] }), "../panels/layers.ts"];
   const modules = await Promise.all(sources.map((source) => import(join(import.meta.dirname, source))));
   const functions = modules.flatMap((module) => Object.keys(module).filter((name) => typeof module[name] === "function"));
   assert.deepEqual(
-    functions.filter((name) => !calls[name] && !ONLY_ON_RELEASE.includes(name)),
+    functions.filter((name) => !calls[name] && !NOT_WHILE_MOVING.includes(name)),
     [],
-    "読む回数を確かめていない関数がある。直し方: frontend/editor/tools/reads.test.ts の calls に、everythingSelected の要素をすべて渡して呼ぶ行を足す。カーソルを離したときだけ動く関数なら、ONLY_ON_RELEASE に足す",
+    "読む回数を確かめていない関数がある。直し方: frontend/editor/tools/reads.test.ts の calls に、everythingSelected の要素をすべて渡して呼ぶ行を足す。カーソルを動かしている間は動かない関数（例: 離したときと、保存するときだけ動く関数）なら、NOT_WHILE_MOVING に足す",
   );
 });
 

@@ -115,6 +115,9 @@ func (d *Documents) OpenFile(id document.FileID) error {
 }
 
 func (d *Documents) CloseOthers(kept document.FileID) error {
+	if err := d.workspace.AwaitDraft(); err != nil {
+		return err
+	}
 	for _, file := range d.session.List() {
 		if id := file.Document.ID(); id != kept {
 			if err := d.workspace.CloseFile(id); err != nil {
@@ -122,7 +125,6 @@ func (d *Documents) CloseOthers(kept document.FileID) error {
 			}
 		}
 	}
-	d.session.Show(kept)
 	return nil
 }
 

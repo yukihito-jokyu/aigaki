@@ -64,11 +64,11 @@ var bundles = []bundle{
 				{"Chrome 156 以降で直った 18 件（番号は #68 のコメント）", "直したのは Graphite、Vulkan、Rust の ICC の処理だけで、標準ビルドに入らない", harmless},
 			}},
 			{"FreeType", "2.14.2 の後の 264b5fb", "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/include/freetype/freetype.h", []vulnerability{
-				{"CVE-2026-50811", "可変書体の軸の値を読むと、範囲外を読む。いま渡すのは可変でない同梱の書体だけで、利用者の Mac の書体を渡すと通る（#26、#27）", accepted},
+				{"CVE-2026-50811", "可変書体の軸の値を読むと、範囲外を読む。利用者の Mac の書体も渡すが、可変書体は一覧から除いている（internal/infrastructure/fonts の excluded）", accepted},
 				{"CVE-2026-95512", "CID 書体の読み込みだけで起きる。標準ビルドの ftmodule.h は、この処理を外している", harmless},
 			}},
 			{"Brotli", "1.0.9 の後の 6d03dfb", "https://skia.googlesource.com/external/github.com/google/brotli.git/+/6d03dfbedda1615c4cba1211f8d81735575209c8/c/common/version.h", []vulnerability{
-				{"CVE-2026-111497", "悪用が確認されている（CISA の一覧に 2026-10-27 に載った）。1.0.10 で直った。細工した WOFF2 の書体で、範囲外に書き込む。いま渡すのは同梱の OTF だけである", accepted},
+				{"CVE-2026-111497", "悪用が確認されている（CISA の一覧に 2026-10-27 に載った）。1.0.10 で直った。細工した WOFF2 の書体で、範囲外に書き込む。利用者の Mac の書体も渡すが、OpenType と TrueType だけを通し、WOFF と WOFF2 は断る（frontend/render/fonts.ts の FONT_FILES）", accepted},
 			}},
 			{"libpng", "1.6.56", "https://skia.googlesource.com/third_party/libpng.git/+/d5515b5b8be3901aac04e5bd8bd5c89f287bcd33/png.h", []vulnerability{
 				{"CVE-2026-34757", "png_get_PLTE などの結果を設定の関数に渡すと起きる。Skia は渡さない", harmless},
