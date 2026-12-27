@@ -495,6 +495,7 @@ var breakages = []breakage{
 	{"名前の中の空白を打てる", choosing, "(key === \" \" && !typed)", "key === \" \"", "Enter と、文字の途中でない空白は、いまの行を選ぶ"},
 	{"空白で、いまの行を選ぶ", choosing, " || (key === \" \" && !typed)", "", "Enter と、文字の途中でない空白は、いまの行を選ぶ"},
 	{"文字でないキーを、打った文字に数えない", choosing, "    if (key.length > 1) return at;\n", "", "ほかのキーでは移らず、打っている途中の文字も変えない"},
+	{"書体がそろわないときは、太さの欄を出さない", faces, "family === MIXED ? undefined : styleOptions(stylesOf(faces, family))", "styleOptions(stylesOf(faces, String(family)))", "書体がそろっているときだけ、太さを選べる"},
 	{"Mac にない書体を、選べる行にしない", faces, "disabled: !!faces && !offered.includes(family)", "disabled: false", "一覧が届いたら、Mac にない書体の行を選べなくする"},
 	{"一覧が届く前に、使っている書体を選べなくしない", faces, "!!faces && ", "", "一覧が届いたら、Mac にない書体の行を選べなくする"},
 	{"同じ名前の太さを、見分けられるようにする", faces, "> 1 ? `${style}（${name}）` : style", "> 1 ? style : style", "同じ太さの名前が 2 つあれば、書体の名前を添える"},
