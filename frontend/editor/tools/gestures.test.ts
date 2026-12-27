@@ -1237,6 +1237,42 @@ test("外へ移した仮の状態は、確定した文書に当てても変わ�
   assert.deepEqual(childrenOf(withRects({ ...both, elements: rest }, { shape: { into: "nested" } }), "page"), ["screen", "front", "shape", "photo"], "移す先が、もうない");
 });
 
+const layers = () =>
+  file(
+    {
+      screen: element(0, 0, 600, 600, { frame: { mode: "" }, children: ["photo", "card", "title", "badge", "apart", "note"] }),
+      photo: element(200, 120, 60, 40, { image: {} }),
+      card: element(20, 20, 200, 200, { ...rectangle(), children: ["button", "caption"] }),
+      button: element(20, 20, 100, 40, rectangle()),
+      caption: element(150, 110, 40, 20, { text: { ...everyKind().elements!.label!.text!, text: "注文" } }),
+      title: element(50, 60, 40, 40, { text: { ...everyKind().elements!.label!.text!, text: "注文" } }),
+      badge: element(80, 85, 10, 30, rectangle()),
+      apart: element(180, 50, 20, 20, rectangle()),
+      note: element(400, 400, 100, 100, rectangle()),
+    },
+    ["screen"],
+  );
+
+test("一緒に動かした要素どうしの重なり順を、片方だけが別の入れ物へ移っても保つ", () => {
+  const cases: [string, [number, number], [number, number], string[], { [id: string]: string }, string, string[], [number, number]][] = [
+    ["カードの中の四角と、上に重ねた字を、カードの外へ出す", [120, 70], [120, 370], ["button", "title"], { button: "screen", title: "screen" }, "screen", ["photo", "card", "badge", "apart", "note", "button", "title"], [60, 370]],
+    ["四角に重なる字と、字だけに重なる印", [120, 70], [120, 370], ["button", "title", "badge"], { button: "screen", title: "screen", badge: "screen" }, "screen", ["photo", "card", "apart", "note", "button", "title", "badge"], [85, 390]],
+    ["四角に重ならない要素は、置き直さない", [120, 70], [120, 370], ["button", "title", "apart"], { button: "screen", title: "screen" }, "screen", ["photo", "card", "badge", "apart", "note", "button", "title"], [60, 370]],
+    ["カードに残る字と、カードの後ろからカードに入る画像", [240, 140], [180, 140], ["photo", "caption"], { photo: "card", caption: "card" }, "card", ["button", "photo", "caption"], [145, 140]],
+  ];
+  for (const [name, from, to, selected, into, parent, children, at] of cases) {
+    const document = layers();
+    const released = drag(document, from, [to], { selected });
+    assert.ok("move" in released, name);
+    const after = withRects(document, released.rects);
+    assert.deepEqual([newParents(released.rects), childrenOf(after, parent)], [into, children], name);
+    assert.equal(paintedAt(after, point(at)), children.at(-1), name);
+    assert.deepEqual(withRects(after, released.rects), after, `${name}: 確定した文書に当て直す`);
+    const later = { ...after, elements: { ...after.elements, [parent]: { ...after.elements![parent]!, children: [...children, "added"] }, added: element(0, 0, 10, 10, rectangle()) } };
+    assert.deepEqual(childrenOf(withRects(later, released.rects), parent), [...children, "added"], `${name}: 確定した後に、手前に足された要素`);
+  }
+});
+
 test("応答を待つ間に続けて外へ出しても、最後に出したほうが手前になる", () => {
   const first = { icon: { x: 0, y: 0, into: "outer" }, item: { x: 0, y: 0, into: "outer" } };
   const both = layered(first, { icon: { x: 5, y: 5, into: "" } });
@@ -1606,6 +1642,23 @@ const settledRects = (document: Contents, ...ids: string[]) =>
     const { x, y, width, height } = document.elements![id]!;
     return [id, x, y, width, height];
   });
+
+test("一緒に動かした要素が、重なりながら自動配置に入っても、初めから並んでいた要素の順番を変えない", () => {
+  const document = laidOut(
+    file(
+      {
+        photo: element(60, 90, 80, 60, rectangle()),
+        list: element(100, 100, 200, 200, { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) }, children: ["title", "note"] }),
+        title: element(0, 0, 50, 40, rectangle()),
+        note: element(0, 0, 50, 40, rectangle()),
+      },
+      ["photo", "list"],
+    ),
+  );
+  const released = drag(document, [70, 100], [[130, 105]], { selected: ["photo", "title"] });
+  assert.ok("move" in released);
+  assert.deepEqual(withRects(document, released.rects).elements!.list!.children, ["title", "note", "photo"]);
+});
 
 test("自動配置の中に留まる要素は、ドラッグしても動かさず、何も送らない", () => {
   const document = flowing();

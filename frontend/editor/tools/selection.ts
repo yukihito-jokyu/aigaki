@@ -250,7 +250,7 @@ export const isCovered = ({ lockedAbove }: Piece, at: Point, carried = new Set<s
 
 export const painted = (node: Piece["node"], box: Rect = node): Rect => ("stroke" in node && node.stroke ? grown(box, node.stroke) : box);
 
-export const meets = ({ node, seen }: Piece, other: Node): boolean =>
+export const meets = ({ node, seen }: Pick<Piece, "node" | "seen">, other: Node): boolean =>
   node.type !== "group" && showsIn(seen, other) && reaches(painted(node, painted(other)), node);
 
 export function paintedAbove(pieces: Piece[], shape: Piece): Piece[] {

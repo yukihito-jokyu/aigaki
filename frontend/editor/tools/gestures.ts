@@ -5,7 +5,7 @@ import type { Node, Rect } from "../../render/scene.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { boxesOf, boxOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
+import { boxesOf, boxOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, overlap, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 import { applied } from "./texts.ts";
 
@@ -329,7 +329,11 @@ function destinationsInSight(pieces: Piece[]) {
   };
 }
 
-function movedRects(document: Contents, moves: (Distance & Destination & { id: string })[]): Rects {
+type Shown = { node: Node; seen: Rect };
+const shownOf = (node: Node, clip = painted(node)): Shown => ({ node, seen: overlap(painted(node), clip) });
+const overlaps = (a: Shown, b: Shown) => meets({ ...a, seen: overlap(a.seen, b.seen) }, b.node);
+
+function movedRects(document: Contents, pieces: Piece[], moves: (Distance & Destination & { id: string })[]): Rects {
   const element = (id: string) => document.elements![id]!;
   const parents = parentsIn(document);
   const flowing = laidIn(document);
@@ -341,10 +345,20 @@ function movedRects(document: Contents, moves: (Distance & Destination & { id: s
     }
     return at;
   };
-  const carried = moves.flatMap(({ id, dx, dy, into, changes }): [string, Rects[string]][] => {
+  const drawn = drawnIn(pieces, true);
+  const clips = new Map<Piece["node"], Rect | undefined>(pieces.map(({ node, clip }) => [node, clip]));
+  const brought = new Map<string, { was: Shown; now: Shown }[]>();
+  const carried = moves.flatMap(({ id, dx, dy, ...destination }): [string, Rects[string]][] => {
     const at = { x: shifted(element(id).x, dx), y: shifted(element(id).y, dy) };
-    if (!changes) return flowing.has(id) ? [] : [[id, at]];
-    const [was, now] = [originOf(parents.get(id)), originOf(into)];
+    const parent = parents.get(id) ?? "";
+    if (!destination.changes && flowing.has(id)) return [];
+    const into = destination.changes ? destination.into : parent;
+    const behind = brought.get(into) ?? [];
+    const own = (drawn.get(id) ?? []).map((node) => ({ was: shownOf(node, clips.get(node)), now: shownOf(movedBy(node, { dx, dy })) }));
+    const isOver = () => own.some(({ was, now }) => behind.some((piece) => overlaps(piece.was, was) && overlaps(piece.now, now)));
+    if (!destination.changes && !isOver()) return dx || dy ? [[id, at]] : [];
+    brought.set(into, [...behind, ...own]);
+    const [was, now] = [originOf(parent), originOf(into)];
     return [[id, { x: shifted(at.x, was.x - now.x), y: shifted(at.y, was.y - now.y), into, ...unstretched(element(id)) }]];
   });
   return Object.fromEntries(carried);
@@ -354,7 +368,9 @@ const unstretched = ({ widthBy, heightBy }: Element) => ({ ...(widthBy === "fill
 
 export function arranged(document: LaidOut, pieces: Piece[], selected: string[], arrangement: Arrangement): Rects {
   const destination = destinationsInSight(pieces);
-  return movedRects(document, distancesOf(pieces, movable(document, pieces, selected), arrangement).map((move) => ({ ...move, ...destination(move.id, move) })));
+  const ids = movable(document, pieces, selected);
+  const moves = new Map(distancesOf(pieces, ids, arrangement).map((move) => [move.id, { ...move, ...destination(move.id, move) }]));
+  return movedRects(document, pieces, ids.map((id) => moves.get(id) ?? { id, dx: 0, dy: 0, into: "", changes: false }));
 }
 
 export function draggedRects(
@@ -369,7 +385,7 @@ export function draggedRects(
   if (press.kind === "move") {
     if (dx === 0 && dy === 0) return {};
     const destination = destinationsAfter(press, { dx, dy }, document, pieces);
-    return movedRects(document, outermost(pieces, press.ids).map((id) => ({ id, dx, dy, ...destination(id) })));
+    return movedRects(document, pieces, outermost(pieces, press.ids).map((id) => ({ id, dx, dy, ...destination(id) })));
   }
   const node = press.kind === "resize" && pieces.find(({ node }) => node.id === press.id)?.node;
   if (!node) return {};
@@ -388,7 +404,7 @@ function leavingFrames(document: LaidOut, pieces: Piece[], id: string): Rects {
   const shown = piecesOf(document, { ...page, children: [root] });
   const drawn = drawnIn(shown).get(id);
   const destination = keptIn(shown)(id, (holder) => !isFrame(holder) || !drawn || drawn.some((node) => meets(holder, node)));
-  return destination.changes ? movedRects(document, [{ id, dx: 0, dy: 0, ...destination }]) : {};
+  return destination.changes ? movedRects(document, pieces, [{ id, dx: 0, dy: 0, ...destination }]) : {};
 }
 
 export const areaOf = ({ from, to }: Press): Rect => ({
@@ -451,10 +467,14 @@ function broughtToFront(document: Contents, parents: Map<string, string>): Conte
     ids.push(id);
     arrived.set(into, ids);
   }
-  const reordered = <T extends { children: string[] | null }>(row: T, own: string): T => ({
-    ...row,
-    children: [...new Set([...(row.children ?? []).filter((id) => (parents.get(id) ?? own) === own), ...(arrived.get(own) ?? [])])],
-  });
+  const reordered = <T extends { children: string[] | null }>(row: T, own: string): T => {
+    const kept = (row.children ?? []).filter((id) => (parents.get(id) ?? own) === own);
+    const ids = arrived.get(own) ?? [];
+    let settled = 0;
+    for (const id of kept) if (id === ids[settled]) settled++;
+    const arriving = new Set(ids.slice(settled));
+    return { ...row, children: [...kept.filter((id) => !arriving.has(id)), ...arriving] };
+  };
   const elements = Object.entries(document.elements!).map(([id, element]) => [id, reordered(element!, id)]);
   return { ...document, pages: document.pages!.map((page) => reordered(page, page.id)), elements: Object.fromEntries(elements) };
 }
