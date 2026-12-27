@@ -917,11 +917,12 @@ test("画面の上で幅か高さが 12 以下の要素は、選んだ要素と�
 test("フレームの中や手前にある小さい要素も、まん中の近くを押すと動く", () => {
   const frame = (children: string[]) => ({ frame: { mode: "" }, children });
   const card = element(0, 0, 100, 100, rectangle());
-  const scenes: [string, Contents, string][] = [
+  const scenes: [string, Contents, string | string[]][] = [
     ["中の要素に覆われたフレーム", file({ icon: element(94, 94, 12, 12, frame(["card"])), card }, ["icon"]), "icon"],
     ["選んだフレームの角にある子", file({ card: element(0, 0, 100, 100, frame(["icon"])), icon: element(90, 90, 12, 12, rectangle()) }, ["card"]), "card"],
     ["選んだ要素の角に重なる空のフレーム", file({ card, icon: element(90, 90, 12, 12, frame([])) }, ["card", "icon"]), "card"],
     ["選んだ要素の角に重なる円", file({ card, icon: element(90, 90, 12, 12, rectangle(6)) }, ["card", "icon"]), "card"],
+    ["選んだグループの中で、選んだ要素の角に重なる子", file({ card, group: element(0, 0, 0, 0, { group: {}, children: ["icon"] }), icon: element(90, 90, 12, 12, rectangle()) }, ["card", "group"]), ["card", "group"]],
     ["選んだ要素の角に重なる直線", file({ card, icon: element(90, 90, 12, 12, { line: { stroke, opacity: 100, rising: false } }) }, ["card", "icon"]), "card"],
     ...Object.entries(kinds).flatMap(([name, kind]): typeof scenes => [
       [`中の要素に覆われた${name}`, file({ icon: element(94, 94, 12, 12, { ...kind, children: ["inside"] }), inside: element(-50, -50, 100, 100, rectangle()) }, ["icon"]), "icon"],
@@ -930,7 +931,7 @@ test("フレームの中や手前にある小さい要素も、まん中の近�
   ];
   for (const [name, document, selected] of scenes) {
     const { x, y } = document.elements!.icon!;
-    assert.equal(handle(document, [selected], { x: x + 5, y: y + 5 }), undefined, name);
+    assert.equal(handle(document, [selected].flat(), { x: x + 5, y: y + 5 }), undefined, name);
   }
 });
 
