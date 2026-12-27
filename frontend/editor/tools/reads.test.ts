@@ -3,11 +3,11 @@ import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Node } from "../../render/scene.ts";
-import { actionsOf, ancestorsOf, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, opening, picked, pulled, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
+import { actionsOf, ancestorsOf, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, workingOn } from "./frames.ts";
-import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
+import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
 import { element, file, kinds, rectangle, stroke } from "./sample.ts";
-import { chosenOf, contains, drawnIn, elementAt, enclosed, encloses, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, resizable, shifted, showsIn, sizeOf, targetsOf, tidy, toggled } from "./selection.ts";
+import { boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, shifted, showsIn, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
 
 const READERS = [
@@ -57,6 +57,7 @@ function everythingSelected(screens: number) {
     { ...drag, kind: "move", ids: selected, grabbed: "list", clicked: selected },
     { from: { x: 0, y: 200 }, to: { x: 50, y: 50 }, moved: true, kind: "move", ids: numbers.map((number) => `item${number}`), grabbed: "item0", clicked: [] },
     { ...drag, kind: "resize", id: "list", corner: "se" },
+    { ...drag, kind: "resize", id: "group", corner: "se" },
   ];
   const rects = Object.fromEntries(selected.map((id) => [id, { x: 1, y: 1, into: "" }]));
   const outlines = outlinesOf(document, pieces, selected, true);
@@ -78,6 +79,8 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   isAt: ({ pieces, at }) => pieces.map((piece) => isAt(piece, at)),
   piecesAt: ({ pieces, at }) => piecesAt(pieces, at, 1),
   elementAt: ({ pieces, at }) => elementAt(pieces, at, 1),
+  groupAround: ({ pieces, selected }) => groupAround(pieces, { x: 0, y: 400 }, selected, 1),
+  unitsIn: ({ pieces, selected }) => pieces.map(unitsIn(pieces, selected, true)),
   holds: ({ document }) => Object.values(document.elements!).map((element) => holds(element!)),
   holdersAt: ({ pieces, at }) => holdersAt(pieces, at),
   holderAt: ({ pieces, at }) => holderAt(pieces, at, { ...pieces.find(({ node }) => node.type === "rectangle")!.node, ...at } as Node),
@@ -92,17 +95,19 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   overlap: ({ outlines }) => outlines.map((rect) => overlap(rect, rect)),
   encloses: ({ outlines }) => outlines.map((rect) => encloses(rect, rect)),
   sizeOf: ({ outlines }) => outlines.map(sizeOf),
+  boxOf: ({ document, pieces }) => pieces.map(({ node }) => boxOf(document.elements![node.id]!, node)),
   tidy: ({ pieces }) => pieces.map(({ node }) => tidy(node.x)),
   toggled: ({ selected }) => toggled(selected, selected.at(-1)!),
-  enclosed: ({ pieces, presses }) => enclosed(pieces, areaOf(presses[1]!)),
+  enclosed: ({ pieces, selected, presses }) => enclosed(pieces, areaOf(presses[1]!), unitsIn(pieces, selected)),
   outermost: ({ pieces, selected }) => outermost(pieces, selected),
   outlinesOf: ({ document, pieces, selected }) => outlinesOf(document, pieces, selected, true),
   chosenOf: ({ document, page, pieces, selected }) => chosenOf(document, page, pieces, selected),
   targetsOf: ({ document, pieces, selected }) => targetsOf(document, pieces, selected),
   menuTargets: ({ document, pieces, selected }) => menuTargets(document, pieces, selected),
-  resizable: ({ document, selected }) => resizable(document.elements![selected[0]!]!),
   handleAt: ({ pieces, outlines, at }) => handleAt(pieces, outlines, at, 1),
   pressAt: ({ pieces, selected, at }) => pressAt("select", at, pieces, selected, true, undefined, 1),
+  pressedAgain: ({ pieces, presses }) => presses.map((press) => pressedAgain(press, pieces, { detail: 2, shiftKey: false }, 1)),
+  reshaped: ({ document, pieces }) => reshaped(document, pieces, { group: { x: 1, width: 1000 }, list: { x: 1 } }),
   dragTo: ({ presses, at }) => presses.map((press) => dragTo(press, at, 1)),
   draggedRects: ({ document, pieces, presses }) => presses.map((press) => draggedRects(press, document, pieces)),
   areaOf: ({ presses }) => presses.map(areaOf),
@@ -140,6 +145,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   dropAt: ({ layers, rows, opened, row }) => [0, 1.5, rows.length].map((at) => dropAt(layers, rows, opened, row.ids, at)),
   actionsOf: ({ layers, selected }) => actionsOf(layers, selected),
   editable: ({ layers, selected }) => editable(layers, selected),
+  regrouped: ({ layers, selected }) => regrouped(new Map(), layers, selected),
   ungrouped: ({ layers, selected }) => ungrouped(layers, selected),
 };
 
