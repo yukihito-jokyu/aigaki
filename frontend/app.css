@@ -619,7 +619,7 @@ button {
 
 .menu {
   position: absolute;
-  z-index: 3;
+  z-index: 5;
   top: 44px;
   right: 0;
   width: 208px;
@@ -1327,7 +1327,7 @@ button {
 
 .picker {
   position: fixed;
-  z-index: 3;
+  z-index: 5;
   width: 256px;
   display: flex;
   flex-direction: column;

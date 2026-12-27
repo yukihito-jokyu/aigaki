@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { type ComponentProps, createElement } from "react";
@@ -33,6 +34,12 @@ test("出たばかりの確認は、「許可しない」も「許可する」�
 
 test("答えられない間にマウスで押し始めても、答えのボタンを押したことにしない", () => {
   assert.equal(show(question("codex")).answersStyle, ' style="pointer-events:none"');
+});
+
+test("開いたメニューと、色を選ぶ画面は、確認より手前に出す", () => {
+  const css = readFileSync(join(import.meta.dirname, "../app.css"), "utf8");
+  const height = (name: string) => Number(css.match(new RegExp(`^\\.${name} {[^}]*z-index: (\\d+);`, "m"))?.[1]);
+  assert.deepEqual([height("menu") > height("notice"), height("picker") > height("notice")], [true, true]);
 });
 
 test("通知のボタンは、答えていない確認の数を出し、確認がなければ押せない", () => {
