@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
+import { valueOf } from "../panels/sections.ts";
 import { color, element, everyKind, file, rectangle, stroke } from "./sample.ts";
 import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf } from "./selection.ts";
 
@@ -129,7 +130,7 @@ test("置いた共通部品は、部品 1 つとして選び、枠は描かれ�
 });
 
 test("枠の大きさは、位置に小数があっても、文書の値と同じになる", () => {
-  const sized = ["screen", "shape", "label", "photo", "front"];
+  const sized = Object.keys(everyKind().elements!).filter((id) => !["group", "button", "root", "caption"].includes(id));
   const lengths = [0, 0.1, 100 / 3, 45.3, 100.1, 390];
   for (const place of [-20.7, 0.1, 10.5, 120, 1234.56]) {
     for (const [i, width] of lengths.entries()) {
@@ -138,14 +139,15 @@ test("枠の大きさは、位置に小数があっても、文書の値と同�
       for (const id of sized) Object.assign(document.elements![id]!, { x: place, y: place, width, height });
       const texts = (rects: { id: string; width: number; height: number }[]) => rects.map((rect) => `${rect.id} ${rect.width} × ${rect.height}`);
       const label = texts(outlines(document, ...sized, "none"));
-      const fields = texts(chosenOf(document, document.pages![0], pieces(document), sized));
+      const chosen = chosenOf(document, document.pages![0], pieces(document), sized);
+      const fields = texts(chosen.map((element) => ({ id: element.id, width: valueOf(element, "width"), height: valueOf(element, "height") })));
       const typed = sized.map((id) => `${id} ${width} × ${height}`);
       assert.deepEqual(
         { label, fields },
         { label: typed, fields: typed },
         `X と Y が ${place} のとき、枠の下は「${label.join("、")}」、右の欄は「${fields.join("、")}」で、文書の値「${width} × ${height}」とそろわない。` +
           "直し方: 枠の下が違うなら、frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す（rect.x - x + rect.width）。位置に大きさを足してから引くと、計算の誤差が残る。around が正しければ、scene.ts の resolve か selection.ts の outlinesOf が、文書の値を変えている。" +
-          "右の欄が違うなら、frontend/editor/tools/selection.ts の chosenOf で、文書の値を計算せずに渡す",
+          "右の欄が違うなら、frontend/editor/tools/selection.ts の chosenOf と frontend/editor/panels/sections.ts の valueOf で、文書の値を計算せずに渡す",
       );
     }
   }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { common, hexOf, MIXED, readLength, readName, readOpacity, readPosition, readSides, withHex } from "./values.ts";
 
 const unread = (text: string) =>
-  `「${text}」を、書いたとおりの数として読まない。直し方: frontend/editor/panels/values.ts の readPosition か readLength を直す。日本語入力で入る数字と記号は、半角の数字と「-」に直してから読む`;
+  `「${text}」を、書いたとおりの数として読まない。直し方: frontend/editor/panels/values.ts の readPosition か、それを使う readLength、readOpacity、readSides を直す。日本語入力で入る数字と記号は、半角の数字と「-」に直してから読む`;
 
 test("大きさは、0 以上の数だけを受け付け、全角の数字も読む", () => {
   const accepted = { "390": 390, "0": 0, " 12.5 ": 12.5, "８４４": 844, "１２．５": 12.5 };
@@ -22,9 +22,9 @@ test("位置は、負の数も受け付け、全角の数字とマイナス記�
 });
 
 test("不透明度は 0 から 100 まで、角の数は 3 から 60 までの整数だけを受け付ける", () => {
-  for (const [text, opacity] of Object.entries({ "50": 50, "50%": 50, "５０％": 50, " 12.5 % ": 12.5, "0": 0, "100%": 100 })) assert.equal(readOpacity(text), opacity, text);
+  for (const [text, opacity] of Object.entries({ "50": 50, "50%": 50, "５０％": 50, " 12.5 % ": 12.5, "0": 0, "100%": 100 })) assert.equal(readOpacity(text), opacity, unread(text));
   for (const text of ["", "%", "-1", "100.1", "101%", "50%%", "abc"]) assert.equal(readOpacity(text), undefined, text);
-  for (const [text, sides] of Object.entries({ "3": 3, "６": 6, "60": 60 })) assert.equal(readSides(text), sides, text);
+  for (const [text, sides] of Object.entries({ "3": 3, "６": 6, "60": 60 })) assert.equal(readSides(text), sides, unread(text));
   for (const text of ["", "2", "61", "5.5", "-5", "abc"]) assert.equal(readSides(text), undefined, text);
 });
 
