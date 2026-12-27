@@ -71,6 +71,7 @@ const (
 	webgl      = "frontend/render/webgl.ts"
 	canvas     = "frontend/editor/canvas/Canvas.tsx"
 	stage      = "frontend/editor/canvas/stage.ts"
+	pointer    = "frontend/editor/canvas/pointer.ts"
 	view       = "frontend/editor/canvas/view.ts"
 	viewer     = "frontend/editor/canvas/viewer.ts"
 	remembered = "frontend/editor/canvas/remembered.ts"
@@ -1191,6 +1192,9 @@ func syncFolder(path string) error {
 	{"キャンバスを描くたびに、選んだ要素ごとに枠を探さない", canvas, "outlinesOf(document, shown, drawn ? [drawn.id] : selected, tool === \"select\" && !drawn)", "Array.from(selected, (id) => outlinesOf(document, shown, [id], tool === \"select\")).flat()", "Canvas.tsx と Frames.tsx は、要素の一覧の中を自分で探さない"},
 	{"カーソルを動かしたとき、選んだ要素ごとに枠を探さない", canvas, "    if (press) setPress(", "    if (selected.some((id) => outlines.some((outline) => outline.id === id && outline.width < 0))) return;\n    if (press) setPress(", "Canvas.tsx と Frames.tsx は、要素の一覧の中を自分で探さない"},
 	{"フレームの名前を描くとき、フレームごとに枠を探さない", labels, "className=\"frame\" style", "className={outlines.some(({ id }) => id === frame.id) ? \"frame\" : \"frame \"} style", "Canvas.tsx と Frames.tsx は、要素の一覧の中を自分で探さない"},
+	{"新しい WebKit で、カーソルを捕まえた外側の要素に届いたダブルクリックも受け付ける", pointer, "target === currentTarget || ", "", "ダブルクリックは、canvas に届いても、カーソルを捕まえた外側の要素に届いても受け付け、上に重ねたボタンの分は受け付けない"},
+	{"いまの WKWebView で、canvas に届いたダブルクリックを受け付ける", pointer, " || (target as Element).matches(\"canvas\")", "", "ダブルクリックは、canvas に届いても、カーソルを捕まえた外側の要素に届いても受け付け、上に重ねたボタンの分は受け付けない"},
+	{"キャンバスに重ねたボタンのダブルクリックで、後ろの文字を書き始めない", pointer, ".matches(\"canvas\")", ".matches(\"canvas\") || true", "ダブルクリックは、canvas に届いても、カーソルを捕まえた外側の要素に届いても受け付け、上に重ねたボタンの分は受け付けない"},
 	{"フレームの外で離した要素を、外へ移す", gestures, "if (!changes) return [id, at];", "if (changes || !changes) return [id, at];", "フレームの外で離した要素は、離した所に見え、もう一度動かせる"},
 	{"どの種類の要素も、外へ移す", gestures, "...destination(id) })", "...(element(id).instance ? { into: \"\", changes: false } : destination(id)) })", "どの種類の要素も、フレームの外で離すと、離した所に見えて押せる"},
 	{"一番外側ではなく、一番近いフレームへ移す", gestures, "!cursorLeft && stays ? parent : outer", "!cursorLeft && stays ? parent : undefined", "フレームの外で離すと、カーソルの位置を含む一番近いフレームかページの、いちばん手前に移す。画面の上の位置は変えない"},

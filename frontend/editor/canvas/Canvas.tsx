@@ -16,6 +16,7 @@ import { type Corner, elementAt, outlinesOf, piecesOf, unitsIn } from "../tools/
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
 import { Marks } from "./Marks.tsx";
+import { reachesCanvas } from "./pointer.ts";
 import { openStage, type Stage } from "./stage.ts";
 import { useTyping } from "./useTyping.ts";
 import { toDocument, type View } from "./view.ts";
@@ -178,7 +179,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
   };
 
   const rewriteAt = (event: MouseEvent) => {
-    if (!view || !page || tool !== "select" || typing.typing || !(event.target instanceof HTMLCanvasElement)) return;
+    if (!view || !page || tool !== "select" || typing.typing || !reachesCanvas(event)) return;
     const at = pointed(event, view);
     const writing = rewritePressed(written, page, pieces, at, view.zoom, pressedUnit.current);
     if (!writing) return;
