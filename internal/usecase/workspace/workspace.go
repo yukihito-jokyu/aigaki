@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -95,7 +96,8 @@ type Storage interface {
 	LoadImage(path string) (document.Asset, []byte, error)
 
 	Copies() ([]Copy, error)
-	SaveCopy(CopyName, session.Snapshot, time.Time) error
+	SaveCopy(CopyName, session.Snapshot, map[document.AssetID][]byte, time.Time) error
+	CopyImage(CopyName, document.AssetID, document.AssetType) (io.ReadCloser, error)
 	KeepCopy(CopyName) error
 	RemoveCopy(CopyName) error
 }
@@ -373,7 +375,9 @@ func (w *Workspace) OpenFile(id document.FileID) (session.Snapshot, error) {
 		return session.Snapshot{}, err
 	}
 	contents := version.Document.Contents()
+	held := maps.Clone(contents.Assets)
 	contents.DropUnusedAssets()
+	w.keepForCopies(id, contents.Assets, held)
 	return w.session.Open(contents, version.Revision)
 }
 
@@ -493,11 +497,14 @@ func (w *Workspace) Discard(ids []document.FileID) {
 }
 
 func (w *Workspace) save(files *session.Session, id document.FileID, asked bool) error {
-	version, due, err := files.StartSave(id, asked)
+	version, due, err := w.startSave(files, id, asked)
 	if err != nil || !due {
 		return err
 	}
 	saved, err := w.storage.Save(version, w.images(version.Document))
+	if err == nil {
+		w.originals.saved(id, version.Document)
+	}
 	files.FinishSave(id, asked, err)
 	if err != nil {
 		err = fmt.Errorf("%w: %w", session.ErrUnsaved, err)
@@ -568,7 +575,7 @@ func (w *Workspace) SaveAs(id document.FileID, name string) (session.Snapshot, e
 		return session.Snapshot{}, err
 	}
 	defer w.dropClosedOriginals()
-	w.originals.share(id, contents.ID)
+	w.originals.share(id, contents.ID, contents.Assets)
 	return w.session.Switch(id, current.Revision, contents)
 }
 

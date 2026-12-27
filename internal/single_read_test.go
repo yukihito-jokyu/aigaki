@@ -42,6 +42,7 @@ var (
 		"(*" + appfolder + ".Folder).summarize",
 		"(*" + appfolder + ".Folder).LoadOutside",
 		"(*" + appfolder + ".Folder).readCopy",
+		"(*" + appfolder + ".Folder).CopyImage",
 		"(*" + appfolder + ".Folder).LoadImage",
 		appfolder + ".transact",
 		appfolder + ".prepareCatalog",

@@ -57,12 +57,18 @@ func (o *Opened) Close() error {
 }
 
 func Read(from *Opened) (session.Snapshot, error) {
-	return from.archive.read(true)
+	return from.archive.read(everyImage)
 }
 
 func ReadCopy(from *Opened) (version session.Snapshot, at time.Time, err error) {
-	version, err = from.archive.read(false)
+	version, err = from.archive.read(func(document.AssetID) bool { return false })
 	return version, from.archive.manifest.SavedAt.UTC(), err
+}
+
+func everyImage(document.AssetID) bool { return true }
+
+func Holds(from *Opened, id document.AssetID, kind document.AssetType) bool {
+	return from.archive.files[imageName(id, kind)] != nil
 }
 
 func ReadImage(from *Opened, id document.AssetID, kind document.AssetType) ([]byte, error) {
@@ -200,20 +206,20 @@ func (a archive) decode(name string, to any) error {
 	return nil
 }
 
-func read(f *os.File, images bool) (session.Snapshot, error) {
+func read(f *os.File, needed func(document.AssetID) bool) (session.Snapshot, error) {
 	a, err := open(f)
 	if err != nil {
 		return session.Snapshot{}, err
 	}
-	return a.read(images)
+	return a.read(needed)
 }
 
-func (a archive) read(images bool) (session.Snapshot, error) {
+func (a archive) read(needed func(document.AssetID) bool) (session.Snapshot, error) {
 	version, err := a.version()
 	if err != nil {
 		return session.Snapshot{}, err
 	}
-	return version, a.matches(version, images)
+	return version, a.matches(version, needed)
 }
 
 func (a archive) version() (session.Snapshot, error) {
@@ -299,7 +305,7 @@ func (a archive) contents() (document.Contents, error) {
 	return c, nil
 }
 
-func (a archive) matches(version session.Snapshot, images bool) error {
+func (a archive) matches(version session.Snapshot, needed func(document.AssetID) bool) error {
 	items, err := encode(a.manifest.FormatVersion, version, a.manifest.SavedAt)
 	if err != nil {
 		return err
@@ -308,7 +314,7 @@ func (a archive) matches(version session.Snapshot, images bool) error {
 	for _, item := range items {
 		expected[item.name] = true
 		if item.json == nil {
-			if !images {
+			if a.files[item.name] == nil && !needed(item.image) {
 				continue
 			}
 			if err := a.copy(io.Discard, item.name); err != nil {

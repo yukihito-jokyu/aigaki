@@ -61,7 +61,7 @@ func (w *writing) Save(version session.Snapshot, images workspace.Images) (works
 	return w.Folder.Save(version, images)
 }
 
-func (w *writing) SaveCopy(name workspace.CopyName, version session.Snapshot, at time.Time) error {
+func (w *writing) SaveCopy(name workspace.CopyName, version session.Snapshot, images map[document.AssetID][]byte, at time.Time) error {
 	w.copies.RLock()
 	defer w.copies.RUnlock()
 	if w.stopped {
@@ -76,7 +76,7 @@ func (w *writing) SaveCopy(name workspace.CopyName, version session.Snapshot, at
 			return err
 		}
 	}
-	return w.Folder.SaveCopy(name, version, at)
+	return w.Folder.SaveCopy(name, version, images, at)
 }
 
 func (w *writing) RemoveCopy(name workspace.CopyName) error {
