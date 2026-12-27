@@ -1,4 +1,4 @@
-import type { Color, Stroke } from "../../render/document.ts";
+import type { Color, Layout, Stroke } from "../../render/document.ts";
 import type { Letters } from "../../render/paragraph.ts";
 import type { PathShape } from "../../render/path.ts";
 import type { Rect } from "../../render/scene.ts";
@@ -16,6 +16,16 @@ export type ElementChange = Partial<Rect & Letters> & {
   sides?: number;
   rising?: boolean;
   path?: PathShape;
+  widthBy?: string;
+  heightBy?: string;
+  addLayout?: Layout;
+  noLayout?: boolean;
+  direction?: string;
+  gap?: number;
+  padTop?: number;
+  padRight?: number;
+  padBottom?: number;
+  padLeft?: number;
 };
 
 export const MIXED: unique symbol = Symbol("混在");

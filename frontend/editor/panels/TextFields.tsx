@@ -7,6 +7,7 @@ import type { Changes } from "../tools/texts.ts";
 import { Choice, Field, LongField } from "./Field.tsx";
 import { type Face, faceOf, familyOptions, styleOptions, stylesOf } from "./faces.ts";
 import { changeAll, familyAll } from "./sections.ts";
+import { sizingsOf, textWidthOf, widenText } from "./sizing.ts";
 import { common, type ElementChange, MIXED, readSize } from "./values.ts";
 
 const ALIGNS: { align: Align; name: string }[] = [
@@ -19,6 +20,7 @@ const WIDTHS = [
   { value: "auto", name: "自動" },
   { value: "fixed", name: "固定" },
 ];
+const FILL = { value: "fill", name: "親に合わせる" };
 
 function useFaces(): Face[] | undefined {
   const [faces, setFaces] = useState<Face[]>();
@@ -73,9 +75,9 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
           <Field label="行間" value={common(letters.map(({ lineHeight }) => lineHeight))} edits={edits} read={readSize} onSave={(lineHeight) => save({ lineHeight })} />
           <Choice
             label="幅"
-            value={common(letters.map(({ autoWidth }) => (autoWidth ? "auto" : "fixed")))}
-            options={WIDTHS}
-            onChoose={(width) => choose({ autoWidth: width === "auto" })}
+            value={common(chosen.map(textWidthOf))}
+            options={sizingsOf(chosen, "width").length > 1 ? [...WIDTHS, FILL] : WIDTHS}
+            onChoose={(width) => onChange(widenText(chosen, width)).catch(() => {})}
           />
         </div>
         <div className="text-aligns" role="group" aria-label="揃え">

@@ -3,9 +3,11 @@ import type { Pen, Step, Target } from "../tools/pen.ts";
 import type { Chosen } from "../tools/selection.ts";
 import type { Arrangement } from "../tools/alignment.ts";
 import { Arrange } from "./Arrange.tsx";
-import { ColorField, Field } from "./Field.tsx";
-import { addPaint, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { ColorField, Field, SizeField } from "./Field.tsx";
+import { LayoutFields } from "./LayoutFields.tsx";
+import { addPart, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 import { PathFields } from "./PathFields.tsx";
+import { resizeAll, sizeBy, sizingOf, sizingsOf } from "./sizing.ts";
 import { TextFields } from "./TextFields.tsx";
 import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides } from "./values.ts";
 
@@ -57,16 +59,16 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText, path, o
       {movable > 1 && <Arrange movable={movable} onArrange={onArrange} />}
       {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
       {path && <PathFields {...path} edits={edits} onStep={onStep} />}
-      {(path ? paintsOf(chosen) : sectionsOf(chosen)).map(({ title, items, paint, open, removable }) => (
+      {(path ? paintsOf(chosen) : sectionsOf(chosen)).map(({ title, items, part, open, removable }) => (
         <section key={title}>
           <div className="section-head">
-            <h2 className={paint && !open ? "closed" : undefined}>{title}</h2>
-            {paint && removable && (
+            <h2 className={part && !open ? "closed" : undefined}>{title}</h2>
+            {part && removable && (
               <button
                 type="button"
                 className="icon"
                 aria-label={open ? `${title}を外す` : `${title}を付ける`}
-                onClick={() => onChange((open ? removePaint : addPaint)(chosen, paint)).catch(() => {})}
+                onClick={() => onChange((open ? removePart : addPart)(chosen, part)).catch(() => {})}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d={open ? "M5 12h14" : "M12 5v14M5 12h14"} />
@@ -76,18 +78,28 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText, path, o
           </div>
           {items.length > 0 && (
             <div className="two">
-              {items.map((item) => (
-                <Field
-                  key={item}
-                  {...FIELDS[item]}
-                  value={common(chosen.map((element) => valueOf(element, item)))}
-                  edits={edits}
-                  onSave={(value) => onChange(lengthAll(chosen, item, value))}
-                />
-              ))}
+              {items.map((item) => {
+                const value = common(chosen.map((element) => valueOf(element, item)));
+                const field = { ...FIELDS[item], edits };
+                if (item !== "width" && item !== "height") return <Field key={item} {...field} value={value} onSave={(value) => onChange(lengthAll(chosen, item, value))} />;
+                const save = (length: number) => onChange(resizeAll(chosen, item, length));
+                const options = sizingsOf(chosen, item);
+                if (options.length === 1) return <Field key={item} {...field} value={value} onSave={save} />;
+                return (
+                  <SizeField
+                    key={item}
+                    {...field}
+                    value={value}
+                    sizing={sizingOf(chosen, item)}
+                    options={options}
+                    onSave={save}
+                    onSizing={(sizing) => onChange(sizeBy(chosen, item, sizing)).catch(() => {})}
+                  />
+                );
+              })}
             </div>
           )}
-          {paint === "fill" && open && (
+          {part === "fill" && open && (
             <ColorField
               label="色"
               value={common(chosen.map(({ fill }) => fill && hexOf(fill)))}
@@ -95,7 +107,7 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText, path, o
               onSave={(hex) => onChange(fillAll(chosen, hex))}
             />
           )}
-          {paint === "stroke" && open && (
+          {part === "stroke" && open && (
             <div className="two stroke">
               <ColorField
                 label="色"
@@ -112,7 +124,8 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText, path, o
               />
             </div>
           )}
-          {title === "画面の大きさ" && (
+          {part === "layout" && open && <LayoutFields chosen={chosen} edits={edits} onChange={onChange} />}
+          {title === "画面の大きさ" && !chosen[0]!.spacing && (
             <p>
               変えても、中の要素の大きさは
               <wbr />

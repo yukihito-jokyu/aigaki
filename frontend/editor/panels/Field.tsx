@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { ChoiceList } from "./ChoiceList.tsx";
 import { canOpen, opening, type Option, shownOf } from "./choosing.ts";
@@ -34,7 +34,24 @@ export function Field<T extends string | number>({ edits, ...rest }: FieldProps<
 
 type DraftFieldProps<T> = Omit<FieldProps<T>, "edits"> & { draft: ReturnType<typeof useDraft> };
 
-function DraftField<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftFieldProps<T>) {
+function DraftField<T extends string | number>({ label, value, unit, draft, read, onSave }: DraftFieldProps<T>) {
+  return (
+    <form onSubmit={leave}>
+      <Labeled label={label}>
+        <DraftInput value={value} unit={unit} draft={draft} read={read} onSave={onSave} />
+      </Labeled>
+    </form>
+  );
+}
+
+const leave = (event: FormEvent<HTMLFormElement>) => {
+  event.preventDefault();
+  event.currentTarget.querySelector("input")?.blur();
+};
+
+type DraftInputProps<T> = Omit<DraftFieldProps<T>, "label"> & { label?: string };
+
+function DraftInput<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftInputProps<T>) {
   const { text, change, confirm } = draft;
   const type = (text: string) =>
     change(text, () => {
@@ -42,20 +59,24 @@ function DraftField<T extends string | number>({ label, value, unit = "", draft,
       return next === undefined ? undefined : onSave(next);
     });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.currentTarget.querySelector("input")!.blur();
-      }}
-    >
-      <Labeled label={label}>
-        <input
-          value={text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`)}
-          placeholder={value === MIXED ? "混在" : value === undefined ? "自動" : undefined}
-          onChange={(event) => type(event.target.value)}
-          onBlur={confirm}
-        />
-      </Labeled>
+    <input
+      aria-label={label}
+      value={text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`)}
+      placeholder={value === MIXED ? "混在" : value === undefined ? "自動" : undefined}
+      onChange={(event) => type(event.target.value)}
+      onBlur={confirm}
+    />
+  );
+}
+
+type SizeFieldProps = Omit<FieldProps<number>, "unit"> & { sizing: string | Mixed; options: Option[]; onSizing: (sizing: string) => void };
+
+export function SizeField({ label, value, sizing, options, edits, read, onSave, onSizing }: SizeFieldProps) {
+  const draft = useDraft(edits);
+  return (
+    <form className="sizing" onSubmit={leave}>
+      <Choice label={label} value={sizing} options={options} onChoose={onSizing} />
+      {sizing === "" && <DraftInput label={label} value={value} draft={draft} read={read} onSave={onSave} />}
     </form>
   );
 }
