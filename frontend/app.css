@@ -3,6 +3,7 @@
 }
 
 body {
+  --scrollbar: 16px;
   margin: 0;
   background: var(--bg);
   color: var(--ink);
@@ -162,7 +163,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 24px 12px 16px;
+  padding: 24px var(--scrollbar) 16px 12px;
   overflow-y: auto;
   scrollbar-gutter: stable;
   border-right: 1px solid var(--line);
@@ -649,9 +650,30 @@ button {
   display: flex;
 }
 
-.sidebar.pages {
-  padding-top: 0;
+.left-column {
+  flex: none;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
   contain: size;
+  border-right: 1px solid var(--line);
+}
+
+.left-column .sidebar {
+  width: auto;
+  border-right: 0;
+}
+
+.left-column > hr {
+  flex: none;
+  margin: 0 var(--scrollbar) 0 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.sidebar.pages {
+  max-height: 40%;
+  padding-top: 0;
   overflow-y: auto;
   scroll-padding-top: 48px;
 }
@@ -673,6 +695,88 @@ button {
   -webkit-user-select: none;
 }
 
+.sidebar.layers {
+  flex: 1;
+  contain: size;
+  overflow-y: visible;
+  gap: 12px;
+  padding-top: 16px;
+}
+
+.layer-rows {
+  flex: 1;
+  min-height: 0;
+  margin-right: calc(-1 * var(--scrollbar));
+  padding-right: var(--scrollbar);
+  position: relative;
+  overflow-y: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.layer {
+  position: relative;
+  height: 34px;
+}
+
+.layer .row {
+  height: 32px;
+}
+
+.layer .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer.covered .name {
+  color: var(--ink-soft);
+}
+
+.layer.target .row {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.layer .toggle,
+.marks button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.layer .toggle {
+  position: absolute;
+  top: 0;
+  width: 30px;
+  height: 32px;
+}
+
+.marks {
+  position: absolute;
+  top: 0;
+  right: 9px;
+  display: flex;
+}
+
+.marks button {
+  width: 20px;
+  height: 32px;
+}
+
+.marks [data-fix="show"]:enabled:hover {
+  color: #34c759;
+}
+
+.marks button:disabled {
+  cursor: default;
+}
+
 .drop-line {
   position: absolute;
   right: 0;
@@ -681,6 +785,10 @@ button {
   border-radius: 1px;
   background: var(--accent);
   pointer-events: none;
+}
+
+.layer-rows .drop-line {
+  right: var(--scrollbar);
 }
 
 .ghost {
@@ -692,6 +800,11 @@ button {
   box-shadow: var(--shadow-stage);
   opacity: 0.7;
   pointer-events: none;
+}
+
+.menu .row span {
+  margin-left: auto;
+  color: var(--ink-soft);
 }
 
 .editor {

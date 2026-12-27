@@ -1,6 +1,6 @@
 import type { Contents, Element, Page, Snapshot, Text } from "../../render/document.ts";
 import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
-import { type Node, type Rect, textsOf } from "../../render/scene.ts";
+import { type Rect, textsOf } from "../../render/scene.ts";
 import { type Editing, onRefused, type Sent } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
 import { nextName } from "./frames.ts";
@@ -97,7 +97,7 @@ export function writeAt(document: Contents, page: Page, pieces: Piece[], at: Poi
   return { id: crypto.randomUUID(), page: page.id, parent: frame?.id, origin, element, text: "" };
 }
 
-export function rewrite(document: Contents, page: Page, node: Node): Writing | undefined {
+export function rewrite(document: Contents, page: Page, node: Piece["node"]): Writing | undefined {
   const element = document.elements![node.id];
   if (!element?.text) return undefined;
   const [parent] = Object.entries(document.elements!).find(([, element]) => element!.children?.includes(node.id)) ?? [];

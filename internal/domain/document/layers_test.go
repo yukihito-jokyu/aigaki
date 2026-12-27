@@ -109,3 +109,156 @@ func TestMovingToAnotherParentKeepsThePosition(t *testing.T) {
 		t.Errorf("同じ親の中で動かした要素 = %+v, want %+v", got.Elements["first"], row)
 	}
 }
+
+func TestGroupingKeepsPositionsAndUngroupingRestoresTheDocument(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		grouped ids
+		want    map[document.ElementID]ids
+	}{
+		{"並んだ要素", ids{"first", "outer"}, map[document.ElementID]ids{"screen": {"group", "last", "detail"}, "group": {"first", "outer"}}},
+		{"1 つの要素", ids{"deep"}, map[document.ElementID]ids{"inner": {"group"}, "group": {"deep"}}},
+		{"フレーム", ids{"back", "screen"}, map[document.ElementID]ids{"page": {"group", "front"}, "group": {"back", "screen"}}},
+	} {
+		grouped := apply(t, layers(), document.GroupElements{IDs: c.grouped, As: "group", Name: "グループ1"})
+		samePositions(t, c.name, grouped, layers())
+		checkChildren(t, c.name, grouped, c.want)
+		if row := grouped.Elements["group"]; row.Name != "グループ1" || row.Content != (document.Group{}) {
+			t.Errorf("%s: できたグループ = %+v", c.name, row)
+		}
+		if got := apply(t, grouped, document.UngroupElements{IDs: ids{"group"}}); !reflect.DeepEqual(got, apply(t, layers())) {
+			t.Errorf("%s: 解除した後 = %+v, want %+v", c.name, got.Elements, layers().Elements)
+		}
+	}
+}
+
+func TestGroupIsPlacedInTheNearestParentOfAllElements(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		grouped ids
+		want    map[document.ElementID]ids
+		x, y    float64
+	}{
+		{"同じフレームの中", ids{"first", "inside", "deep"}, map[document.ElementID]ids{
+			"screen": {"outer", "group", "last", "detail"}, "outer": {"inner"}, "inner": nil, "group": {"first", "inside", "deep"},
+		}, -20.4, -73},
+		{"フレームの外と中", ids{"back", "last"}, map[document.ElementID]ids{
+			"page": {"screen", "group", "front"}, "screen": {"first", "outer", "detail"}, "group": {"back", "last"},
+		}, 0.1, 0.2},
+		{"足し引きで端数が出る位置", ids{"first", "inside"}, map[document.ElementID]ids{
+			"screen": {"outer", "group", "last", "detail"}, "outer": {"inner"}, "group": {"first", "inside"},
+		}, 6.2, 2.2},
+		{"親と子", ids{"screen", "last"}, map[document.ElementID]ids{
+			"page": {"back", "group", "front"}, "screen": {"first", "outer", "detail"}, "group": {"screen", "last"},
+		}, 10.3, 20.7},
+	} {
+		got := apply(t, layers(), document.GroupElements{IDs: c.grouped, As: "group"})
+		samePositions(t, c.name, got, layers())
+		checkChildren(t, c.name, got, c.want)
+		if row := got.Elements["group"]; row.X != c.x || row.Y != c.y {
+			t.Errorf("%s: グループの位置 = %v, %v, want 中の要素の左上 %v, %v", c.name, row.X, row.Y, c.x, c.y)
+		}
+	}
+}
+
+func TestUngroupingPutsTheContentsInItsPlace(t *testing.T) {
+	got := apply(t, layers(), document.UngroupElements{IDs: ids{"outer"}})
+	samePositions(t, "入れ子のグループ", got, layers())
+	checkChildren(t, "入れ子のグループ", got, map[document.ElementID]ids{"screen": {"first", "inside", "inner", "last", "detail"}})
+	if _, found := got.Elements["outer"]; found {
+		t.Error("解除したグループが残った")
+	}
+
+	hidden := layers()
+	outer := hidden.Elements["outer"]
+	outer.Hidden = true
+	hidden.Elements["outer"] = outer
+	got = apply(t, hidden, document.UngroupElements{IDs: ids{"outer"}})
+	if !got.Elements["inside"].Hidden || !got.Elements["inner"].Hidden || got.Elements["last"].Hidden {
+		t.Errorf("非表示のグループを解除した後の要素 = %+v", got.Elements)
+	}
+}
+
+func TestUngroupingNestedGroupsAtOnce(t *testing.T) {
+	for name, groups := range map[string]ids{"外側から": {"outer", "inner"}, "内側から": {"inner", "outer"}} {
+		before := open(t, layers())
+		after, _, err := before.Apply(document.UngroupElements{IDs: groups})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := after.Contents()
+		samePositions(t, name, got, layers())
+		checkChildren(t, name, got, map[document.ElementID]ids{"screen": {"first", "inside", "deep", "last", "detail"}})
+		for _, id := range groups {
+			if _, found := got.Elements[id]; found {
+				t.Errorf("%s: 解除したグループ %s が残った", name, id)
+			}
+		}
+		if _, _, err := before.Apply(document.GroupElements{IDs: ids{"deep"}, As: "group"}); err != nil {
+			t.Errorf("%s: 解除した後の、元の文書への操作 = %v", name, err)
+		}
+	}
+}
+
+func TestStepMovesOnePlaceInEachParent(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		moved   ids
+		forward bool
+		want    map[document.ElementID]ids
+	}{
+		{"手前へ", ids{"first"}, true, map[document.ElementID]ids{"screen": {"outer", "first", "last", "detail"}}},
+		{"背面へ", ids{"last"}, false, map[document.ElementID]ids{"screen": {"first", "last", "outer", "detail"}}},
+		{"並んだ要素を手前へ", ids{"first", "outer"}, true, map[document.ElementID]ids{"screen": {"last", "first", "outer", "detail"}}},
+		{"離れた要素を背面へ", ids{"outer", "detail"}, false, map[document.ElementID]ids{"screen": {"outer", "first", "detail", "last"}}},
+		{"端の要素は動かず、隣の要素も追い越さない", ids{"last", "detail"}, true, map[document.ElementID]ids{"screen": {"first", "outer", "last", "detail"}}},
+		{"親が違う要素", ids{"back", "inside"}, true, map[document.ElementID]ids{"page": {"screen", "back", "front"}, "outer": {"inner", "inside"}}},
+	} {
+		got := apply(t, layers(), document.StepElements{IDs: c.moved, Forward: c.forward})
+		checkChildren(t, c.name, got, c.want)
+		if !reflect.DeepEqual(positions(got), positions(layers())) {
+			t.Errorf("%s: 位置が変わった", c.name)
+		}
+	}
+}
+
+func TestLayerOperationsRefuseInvalidTargets(t *testing.T) {
+	for name, c := range map[string]struct {
+		operation document.Operation
+		reason    error
+	}{
+		"ない要素のグループ化":     {document.GroupElements{IDs: ids{"back", "missing"}, As: "group"}, document.ErrNotFound},
+		"ない要素の順番":        {document.StepElements{IDs: ids{"missing"}}, document.ErrNotFound},
+		"ないグループの解除":      {document.UngroupElements{IDs: ids{"missing"}}, document.ErrNotFound},
+		"ない親の中への移動":      {document.MoveElements{IDs: ids{"back"}, Parent: document.InElement("missing")}, document.ErrNotFound},
+		"使用中の識別子でのグループ化": {document.GroupElements{IDs: ids{"back"}, As: "front"}, document.ErrDuplicateID},
+		"空のグループ化":        {document.GroupElements{As: "group"}, document.ErrStructure},
+		"原本の最上位のグループ化":   {document.GroupElements{IDs: ids{"root"}, As: "group"}, document.ErrStructure},
+		"原本の最上位の解除":      {document.UngroupElements{IDs: ids{"root"}}, document.ErrStructure},
+		"原本の最上位の順番":      {document.StepElements{IDs: ids{"root"}}, document.ErrStructure},
+		"配置を原本の中でまとめる":   {document.GroupElements{IDs: ids{"last", "part"}, As: "group"}, document.ErrStructure},
+		"グループでない要素の解除":   {document.UngroupElements{IDs: ids{"screen"}}, document.ErrType},
+	} {
+		t.Run(name, func(t *testing.T) { refuse(t, layers(), c.reason, 0, c.operation) })
+	}
+}
+
+func TestLayerOperationsRefuseLockedElements(t *testing.T) {
+	for name, c := range map[string]struct {
+		locked    document.ElementID
+		operation document.Operation
+	}{
+		"グループ化":        {"back", document.GroupElements{IDs: ids{"back", "front"}, As: "group"}},
+		"親がロック中のグループ化": {"screen", document.GroupElements{IDs: ids{"deep", "front"}, As: "group"}},
+		"解除":           {"outer", document.UngroupElements{IDs: ids{"outer"}}},
+		"中にロック中の要素がある解除":   {"inside", document.UngroupElements{IDs: ids{"outer"}}},
+		"親がロック中の解除":        {"screen", document.UngroupElements{IDs: ids{"inner"}}},
+		"順番":               {"back", document.StepElements{IDs: ids{"back"}, Forward: true}},
+		"親がロック中の順番":        {"screen", document.StepElements{IDs: ids{"first"}, Forward: true}},
+		"まとめた移動":           {"last", document.MoveElements{IDs: ids{"back", "last"}, Parent: document.InPage("other")}},
+		"移動先の祖先がロック中の移動":   {"screen", document.MoveElements{IDs: ids{"back"}, Parent: document.InElement("inner")}},
+		"まとめた要素の親がロック中の移動": {"outer", document.MoveElements{IDs: ids{"back", "deep"}, Parent: document.InPage("other")}},
+	} {
+		t.Run(name, func(t *testing.T) { refuse(t, locked(layers(), c.locked), document.ErrLocked, 0, c.operation) })
+	}
+}

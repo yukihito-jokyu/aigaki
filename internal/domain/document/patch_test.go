@@ -70,8 +70,8 @@ func TestUnchangedRowsKeepTheirPointers(t *testing.T) {
 	last, patch, err := first.Apply(
 		UpdateElement{ID: "x", Attributes: renamed},
 		UpdateElement{ID: "z", Attributes: group.Attributes},
-		MoveElement{ID: "y", Parent: InPage("a"), Index: 0},
-		MoveElement{ID: "y", Parent: InPage("a"), Index: 1},
+		MoveElements{IDs: []ElementID{"y"}, Parent: InPage("a"), Index: 0},
+		MoveElements{IDs: []ElementID{"y"}, Parent: InPage("a"), Index: 1},
 	)
 	if err != nil {
 		t.Fatal(err)

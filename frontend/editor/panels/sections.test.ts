@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { everyKind } from "../tools/sample.ts";
 import { chosenOf, piecesOf } from "../tools/selection.ts";
 import type { Face } from "./faces.ts";
-import { addPaint, familyAll, fillAll, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPaint, familyAll, fillAll, lengthAll, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -29,6 +29,7 @@ test("1 個を選ぶと、種類に合う設定だけを出す。ページの直
   assert.deepEqual(shown("label"), ["色", "位置 x y"]);
   assert.deepEqual(shown("photo"), [PLACE]);
   assert.deepEqual(shown("button"), ["位置 x y"]);
+  assert.deepEqual(shown("group"), ["位置 x y"]);
 });
 
 test("複数を選ぶと、すべてに当てはまる設定だけを出す", () => {
@@ -41,6 +42,18 @@ test("複数を選ぶと、すべてに当てはまる設定だけを出す", ()
   assert.deepEqual(shown("shape", "label"), [PLACE]);
   assert.deepEqual(shown("shape", "button"), ["位置 x y"]);
   assert.deepEqual(shown("label", "label"), ["色", "位置 x y"]);
+});
+
+test("グループの位置は、枠の左上を親の座標で出す。変えると、枠の左上がその値になる", () => {
+  const [group, shape] = choose("group", "shape");
+  group!.x = 100.1;
+  group!.offset = { x: 0.2, y: -7 };
+  assert.deepEqual([valueOf(group!, "x"), valueOf(group!, "y"), valueOf(shape!, "x"), valueOf(shape!, "width")], [100.3, -7, 10, 50]);
+  assert.deepEqual(lengthAll([group!, shape!], "x", 0.3), { group: { x: 0.1 }, shape: { x: 0.3 } });
+  assert.deepEqual(lengthAll([shape!], "width", 20), { shape: { width: 20 } });
+
+  const [placed] = choose("group");
+  assert.deepEqual([valueOf(placed!, "x"), valueOf(placed!, "y")], [110, 10]);
 });
 
 test("塗りと線は、付けるまで閉じておき、付けると開く", () => {

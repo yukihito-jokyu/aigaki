@@ -36,12 +36,13 @@ type CanvasProps = {
   onSelect: (ids: string[]) => void;
   onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Sent;
   onChange: (changes: Rects) => Sent;
+  onMenu: (ids: string[], x: number, y: number) => void;
   onWriting: (id: string) => void;
   arriving: Writing[];
   onWrite: (writing: Writing) => void;
 };
 
-export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange, onWriting, arriving, onWrite }: CanvasProps) {
+export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange, onMenu, onWriting, arriving, onWrite }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [engine, setEngine] = useState<Engine>();
@@ -134,7 +135,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
     typing.start(writing);
   };
   const start = (event: PointerEvent) => {
-    if (!page || !view || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
+    if (!page || !view || event.button !== 0 || event.ctrlKey || !(event.target instanceof HTMLCanvasElement)) return;
     host.current!.setPointerCapture(event.pointerId);
     const at = pointed(event, view);
     if (typing.press(at, event.shiftKey)) return;
@@ -142,6 +143,12 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
     const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom), view.zoom);
     setPress({ ...next, page: page.id });
     if (next.kind === "move") onSelect(next.ids);
+  };
+  const openMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    if (!view || press || !(event.target instanceof HTMLCanvasElement)) return;
+    const pressed = pressAt("select", pointed(event, view), pieces, selected, false, undefined, view.zoom);
+    if (pressed.kind === "move") onMenu(pressed.ids, event.clientX, event.clientY);
   };
   const move = (event: PointerEvent) => {
     if (!view) return;
@@ -197,6 +204,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
       onMouseDown={(event) => {
         if (typing.typing && event.target instanceof HTMLCanvasElement) event.preventDefault();
       }}
+      onContextMenu={openMenu}
       onDoubleClick={rewriteAt}
     >
       {failed && (
