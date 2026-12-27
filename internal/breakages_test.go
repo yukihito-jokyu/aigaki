@@ -55,6 +55,7 @@ const (
 	pixels     = "frontend/render/pixels.ts"
 	fileList   = "frontend/files/library.ts"
 	switching  = "frontend/files/switching.ts"
+	moving     = "frontend/files/moving.ts"
 	webgl      = "frontend/render/webgl.ts"
 	stage      = "frontend/editor/canvas/stage.ts"
 	view       = "frontend/editor/canvas/view.ts"
@@ -252,6 +253,17 @@ var breakages = []breakage{
 `, "メモリに描く面を作るのは render/pixels.ts だけ"},
 	{"小さいデザインを、一覧の見た目で引き伸ばさない", thumbnail, "Math.min(1, ", "Math.min(", "小さいデザインは、一覧の見た目で引き伸ばさない"},
 	{"何も置いていないファイルの見た目を空にする", thumbnail, "return undefined;", "return { width: 1, height: 1, pixels: new Uint8ClampedArray(4) };", "何も置いていないファイルの見た目は、空にする"},
+	{"移したファイルのカードを、移した先の行へ動かす", moving, "${x}px, ${y}px", "0px, 0px", "ファイルを移すと、カードの写しを、移した先の行の真ん中へ縮めて動かし、着いてから行を光らせる"},
+	{"カードを、行の高さまで縮める", moving, "scale(${to.height / from.height})", "scale(1)", "ファイルを移すと、カードの写しを、移した先の行の真ん中へ縮めて動かし、着いてから行を光らせる"},
+	{"カードの絵も、写しに写す", moving, "if (art.width > 0) flying", "if (art.width < 0) flying", "ファイルを移すと、カードの写しを、移した先の行の真ん中へ縮めて動かし、着いてから行を光らせる"},
+	{"着いてから、行を光らせる", moving, "    flying.remove();\n    light();\n", "    flying.remove();\n", "ファイルを移すと、カードの写しを、移した先の行の真ん中へ縮めて動かし、着いてから行を光らせる"},
+	{"着いたら、写しを消す", moving, "    flying.remove();\n    light();\n", "    light();\n", "続けて移したら、それぞれの行へ別々に動かし、着いた行を光らせる"},
+	{"スクロールの外の行は、見える所に出してから測る", moving, "  row.scrollIntoView({ block: \"nearest\" });\n", "", "ファイルを移すと、カードの写しを、移した先の行の真ん中へ縮めて動かし、着いてから行を光らせる"},
+	{"移し終えるまで、動かさない", moving, "  await moved;\n", "  moved.catch(() => {});\n", "ファイルを移せなければ、動かさず、光らせず、失敗を返す"},
+	{"閉じたプロジェクトは、開いてから行を探す", moving, "  openProject();\n  const row = document.getElementById(folderId);\n", "  const row = document.getElementById(folderId);\n  openProject();\n", "移した先のプロジェクトが閉じていれば、開いてから、行へ動かす"},
+	{"「視差効果を減らす」が入なら、カードを動かさない", moving, "!card || matchMedia(\"(prefers-reduced-motion: reduce)\").matches", "!card", "「視差効果を減らす」が入のときと、カードがもう出ていないときは、行だけを光らせる"},
+	{"カードがもう出ていなくても、行を光らせる", moving, "!card || matchMedia(\"(prefers-reduced-motion: reduce)\").matches) return light();", "!card) return;\n  if (matchMedia(\"(prefers-reduced-motion: reduce)\").matches) return light();", "「視差効果を減らす」が入のときと、カードがもう出ていないときは、行だけを光らせる"},
+	{"行が出ていなければ、何もしない", moving, "  if (!row) return;\n", "  if (!row) throw new Error(\"行がない\");\n", "左の列が出ていなければ、何も動かさない"},
 	{"移動先の候補に、ほかのプロジェクトのフォルダを出さない", fileList, "projects?.find(({ folders }) => folders?.some(({ id }) => id === current))?.folders ?? []", "projects?.flatMap(({ folders }) => folders ?? []) ?? []", "移動先の候補は、同じプロジェクトの、いま入っていないフォルダだけにする"},
 	{"移動先の候補に、いま入っているフォルダを出さない", fileList, "id !== current", "id !== \"\"", "移動先の候補は、同じプロジェクトの、いま入っていないフォルダだけにする"},
 	{"プロジェクトの名前を押すと、中のフォルダを閉じる", fileList, "[...closed, projectId]", "closed", "プロジェクトの名前を押すと、そのプロジェクトだけを閉じ、もう一度押すと開く"},
