@@ -514,7 +514,7 @@ func TestParentAndChildLeaveTheirFramesInOneChange(t *testing.T) {
 				row.Children = children
 				elements[id] = row
 			}
-			pages["page"] = document.Page{Children: ids{"screen", "detail", "front", "nested", "star", "photo"}}
+			pages["page"] = document.Page{Children: ids{"screen", "detail", "front", "nested", "photo", "star"}}
 		})
 }
 
