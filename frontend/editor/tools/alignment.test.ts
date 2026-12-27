@@ -5,7 +5,7 @@ import { laidOut } from "../../render/layout.ts";
 import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
 import { type Arrangement, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
 import { arranged, draggedRects, dragInView, dragTo, landingOf, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
-import { element, everyKind, file, kinds, layout, rectangle, stroke } from "./sample.ts";
+import { element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
 import { boxesOf, elementAt, piecesOf, type Point, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
@@ -261,9 +261,9 @@ test("長方形に入っても出ても、同じフレームの中の要素に�
       screen: frame(0, 0, 390, 700, ["card", "icon", "title", "note", "button"]),
       card: shape(20, 40, 350, 260),
       icon: shape(40, 60, 24, 24),
-      title: element(80, 60, 160, 24, { image: {} }),
-      note: element(80, 130, 240, 20, { image: {} }),
-      button: element(80, 230, 200, 44, { image: {} }),
+      title: element(80, 60, 160, 24, { image: picture(160, 24) }),
+      note: element(80, 130, 240, 20, { image: picture(240, 20) }),
+      button: element(80, 230, 200, 44, { image: picture(200, 44) }),
     },
     ["screen"],
   );
@@ -484,6 +484,34 @@ test("揃えるか等間隔にした結果、フレームの中に見える部�
     ["等間隔の端が、初めから見えない", ["lost", "icon", "front"], { axis: "x", to: "even" }, { lost: 10, icon: 455 }, { icon: "outer" }],
     ["初めから見えない要素が、もう揃っている", ["base", "lost", "icon"], { axis: "x", to: "start" }, { lost: 10, icon: 10 }, { icon: "" }],
   ]);
+});
+
+test("揃えるか等間隔にした結果、角丸の縁が、フレームの角に細く残るか、1 点で接するだけの要素も、外へ移す", () => {
+  const document = file(
+    {
+      screen: frame(0, 0, 200, 200, ["thin", "thick", "touching"]),
+      thin: shape(100, 189.54, 70, 70, rectangle(35)),
+      thick: shape(100, 189.32, 70, 70, rectangle(35)),
+      touching: shape(100, 196, 20, 30, rectangle(10)),
+      base: shape(0, 400, 20, 20),
+      ...Object.fromEntries([239.54, 239.32, 198, 429.08, 428.64].map((at) => [`at${at}`, shape(at, 400, 20, 20)])),
+    },
+    ["screen", "base", "at239.54", "at239.32", "at198", "at429.08", "at428.64"],
+  );
+  const cases: [string, string[], Arrangement["to"], number, boolean][] = [
+    ["thin", ["base", "at239.54"], "end", 189.54, true],
+    ["thick", ["base", "at239.32"], "end", 189.32, false],
+    ["thin", ["base", "at429.08"], "even", 189.54, true],
+    ["thick", ["base", "at428.64"], "even", 189.32, false],
+    ["touching", ["base", "at198"], "end", 198, true],
+  ];
+  for (const [id, others, to, x, out] of cases) {
+    const changes = arranged(document, pieces(document), [id, ...others], { axis: "x", to });
+    const after = withRects(document, changes);
+    const box = boxOf(after, id);
+    assert.deepEqual([newParents(changes)[id], box.x], [out ? "" : undefined, x], `${id} ${to}`);
+    if (out) assert.equal(elementAt(pieces(after), { x: box.x + box.width / 2, y: box.y + box.height / 2 }, 1), id, `${id} ${to}`);
+  }
 });
 
 test("揃えるか等間隔にした結果、中心が、入っているフレームか図形の外へ出る要素も、外へ移す。中心がちょうど端にあるか、初めから外にあれば、見える部分がある限り残す", () => {

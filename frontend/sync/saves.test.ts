@@ -43,19 +43,18 @@ test("知らせる失敗は、まだ見ていないものを古い順に 1 つ�
   assert.equal(failureToShow(files, [5, 9]), undefined);
 });
 
-test("保存失敗を押すと、見た後の失敗でも、そのファイルを知らせる", () => {
-  const named = (id: string, alert: number) => save({ document: { id, name: id }, alert });
-  const files = [named("保存済み", 0), named("古い", 5), named("新しい", 9)];
-  assert.equal(failureToShow(files, [5, 9], "古い")?.alert, 5);
-  assert.equal(failureToShow(files, [], "新しい")?.alert, 9);
-  assert.equal(failureToShow(files, [5], "保存済み")?.alert, 9);
-  assert.equal(failureToShow(files, [5, 9], "保存済み"), undefined);
+test("保存失敗を押すと、見た後の失敗でも、押したものを知らせる。押した後に保存できたら、知らせない", () => {
+  const files = [save({}), save({ alert: 5 }), save({ alert: 9 })];
+  assert.equal(failureToShow(files, [5, 9], 5)?.alert, 5);
+  assert.equal(failureToShow(files, [], 9)?.alert, 9);
+  assert.equal(failureToShow(files, [5], 0)?.alert, 9);
+  assert.equal(failureToShow(files, [5, 9], 0), undefined);
+  assert.equal(failureToShow(files, [5, 9], 4), undefined);
 });
 
 test("保存失敗を押して開いた画面に答えても、まだ見ていない失敗は、番号が小さくても知らせる", () => {
-  const named = (id: string, alert: number) => save({ document: { id, name: id }, alert });
-  assert.equal(failureToShow([named("残り", 20), named("開いている", 22)], [15], "開いている")?.alert, 22);
-  assert.equal(failureToShow([named("残り", 20), named("開いている", 0)], [15, 22])?.alert, 20);
+  assert.equal(failureToShow([save({ alert: 20 }), save({ alert: 22 })], [15], 22)?.alert, 22);
+  assert.equal(failureToShow([save({ alert: 20 }), save({})], [15, 22])?.alert, 20);
 });
 
 test("別名で保存、名前の入力、削除の確認の間は、保存失敗を重ねず、復旧の提案は最後に出す", () => {

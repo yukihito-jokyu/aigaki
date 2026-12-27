@@ -176,6 +176,7 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
         type="button"
         className="field"
         aria-label={mixed ? spokenOf(label, value) : undefined}
+        tabIndex={0}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={open ? close : () => setOpen(true)}

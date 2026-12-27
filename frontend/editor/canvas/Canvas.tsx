@@ -4,7 +4,7 @@ import { type LaidOut, laidOut, withFonts } from "../../render/layout.ts";
 import { loadEngine } from "../../render/load.ts";
 import type { Engine } from "../../render/paragraph.ts";
 import { textsOf } from "../../render/scene.ts";
-import { onCommand } from "../../sync/documents.ts";
+import { onCommand, onFilesDropped } from "../../sync/documents.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { stopsOf } from "../tools/alignment.ts";
@@ -12,8 +12,9 @@ import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
 import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, landingOf, layered, newParents, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
-import { PenMarks } from "../tools/PenMarks.tsx";
 import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "../tools/pen.ts";
+import { PenMarks } from "../tools/PenMarks.tsx";
+import { type Spot, spotAt } from "../tools/pictures.ts";
 import { type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
@@ -42,12 +43,14 @@ type CanvasProps = {
   pen?: Pen;
   edits: Editing;
   drawnPath: Ref<() => Target | undefined>;
+  middle: Ref<() => Point | undefined>;
   onPlace: (placed: Drawn & { id: string }) => Sent;
   onStep: (step: Step) => Sent | undefined;
   onEdit: (id: string) => void;
   onSelect: (ids: string[]) => void;
   onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Sent;
   onChange: (changes: Rects) => Sent;
+  onImages: (received: string, spot: Spot) => void;
   onMenu: (ids: string[], x: number, y: number) => void;
   onWriting: (id: string) => void;
   arriving: Writing[];
@@ -57,7 +60,7 @@ type CanvasProps = {
   onFree: (frame: string) => void;
 };
 
-export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, onPlace, onStep, onEdit, onSelect, onMove, onChange, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
+export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, onPlace, onStep, onEdit, onSelect, onMove, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -97,7 +100,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     const holder = placing && pageOf(snapshot.document, placing.page);
     return laidOut(withRects(holder ? withDrawn(snapshot.document, holder, placing.drawn) : snapshot.document, settling), engine);
   }, [snapshot, placing, settling, engine]);
-  const typing = useTyping(host, engine, settled, pageId, view, edits, arriving, onWrite);
+  const typing = useTyping(host, engine, settled, pageId, view, edits, arriving, onWrite, covered);
   const written = typing.shown;
   const page = pageOf(written, pageId);
   const pieces = useMemo(() => piecesOf(written, page), [written, page]);
@@ -165,6 +168,17 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   };
 
   useImperativeHandle(drawnPath, () => () => penning.target);
+  useImperativeHandle(middle, () => () => {
+    const { clientWidth, clientHeight } = host.current!;
+    return view && toDocument(view, { x: clientWidth / 2, y: clientHeight / 2 });
+  });
+  useEffect(() =>
+    onFilesDropped(({ received, x, y }) => {
+      if (!page || !view) return;
+      const { left, top } = host.current!.getBoundingClientRect();
+      onImages(received, spotAt(page, pieces, toDocument(view, { x: x - left, y: y - top })));
+    }),
+  );
 
   const onCanvas = (event: MouseEvent): Point => {
     const { left, top } = host.current!.getBoundingClientRect();
@@ -219,7 +233,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   };
 
   const editAt = (event: MouseEvent) => {
-    if (!view || !page || tool !== "select" || typing.typing || !(event.target instanceof HTMLCanvasElement)) return;
+    if (!view || !page || tool !== "select" || typing.typing || !(window.document.elementFromPoint(event.clientX, event.clientY) instanceof HTMLCanvasElement)) return;
     const at = pointed(event, view);
     const path = pathAt(written, pieces, at, view.zoom, pressedUnit.current);
     if (path) return onEdit(path);
@@ -241,6 +255,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     <div
       className="canvas"
       data-tool={tool}
+      data-file-drop-target
       data-corner={cornerShown(tool, press, hovered)}
       ref={host}
       onPointerDown={start}

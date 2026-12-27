@@ -170,11 +170,11 @@ func checkEdit(t *testing.T, name string, run func(*screen.Documents) (int, erro
 	if got := contentsOf(t, files); revision != 1 || !reflect.DeepEqual(got, want) {
 		t.Errorf("%s: 番号 %d の %+v, want 番号 1 の %+v", name, revision, got, want)
 	}
-	undone := must[int](t)(documents.Undo("file", revision))
+	undone := must[screen.Step](t)(documents.Undo("file", revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, everyKind()) {
 		t.Errorf("%s: 1 回取り消した後が %+v, want %+v", name, got, everyKind())
 	}
-	must[int](t)(documents.Redo("file", undone))
+	must[screen.Step](t)(documents.Redo("file", undone.Revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, want) {
 		t.Errorf("%s: やり直した後が %+v, want %+v", name, got, want)
 	}
@@ -209,6 +209,10 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 			"screen": func(a *document.Attributes) { a.X = -1.5 },
 			"linked": func(a *document.Attributes) { a.X = -1.5 },
 			"far":    func(a *document.Attributes) { a.X = -1.5 },
+		}},
+		{"ページの中の要素と、共通部品の原本", changes{"far": {Width: &height}, "original": {Width: &height}}, map[document.ElementID]func(*document.Attributes){
+			"far":      func(a *document.Attributes) { a.Width = 12.5 },
+			"original": func(a *document.Attributes) { a.Width = 12.5 },
 		}},
 		{"フレームと長方形の塗り", changes{"detail": {Fill: color}, "linked": {Fill: color}, "front": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
 			"detail": func(a *document.Attributes) { a.Content = document.Frame{Mode: document.Dark, Fill: &fill} },
@@ -535,7 +539,7 @@ func TestElementLeavesAFrameAtTheGuideInOneChange(t *testing.T) {
 	if row := got.Elements["mover"]; row.X != 800.4 || row.Y != 65.5 || !slices.Equal(got.Pages["page"].Children, ids{"screen", "mover"}) {
 		t.Errorf("位置 = %v, %v、ページの子 = %v, want 800.4, 65.5, [screen mover]", row.X, row.Y, got.Pages["page"].Children)
 	}
-	must[int](t)(documents.Undo("file", revision))
+	must[screen.Step](t)(documents.Undo("file", revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
 		t.Errorf("1 回取り消した後が %+v, want %+v", got, before)
 	}
@@ -591,7 +595,7 @@ func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 	if row := contentsOf(t, files).Elements["far3"]; row.X != 39 || row.Y != 39 {
 		t.Errorf("続けて複製した位置 = %v, %v, want 39, 39", row.X, row.Y)
 	}
-	must[int](t)(documents.Undo("file", must[int](t)(documents.Undo("file", again))))
+	must[screen.Step](t)(documents.Undo("file", must[screen.Step](t)(documents.Undo("file", again)).Revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, original) {
 		t.Errorf("2 回取り消した後 = %+v, want %+v", got, original)
 	}
