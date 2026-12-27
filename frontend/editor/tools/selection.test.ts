@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../../render/document.ts";
-import { createEngine, createPainter } from "../../render/painter.ts";
-import { resolve } from "../../render/scene.ts";
 import { color, element, everyKind, file, rectangle, stroke } from "./sample.ts";
 import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf } from "./selection.ts";
 
@@ -61,87 +56,6 @@ test("長方形の中の要素は、はみ出した所でも選べる。長方�
   assert.deepEqual(inside(holding(), 0, 0, 150, 100), ["card"], "長方形が入ったら、中の要素は選ばない");
   assert.deepEqual(inside(holding(), 70, 0, 80, 100), ["spilled"]);
   for (const state of [{ hidden: true }, { locked: true }]) assert.deepEqual([at(holding(state), 90, 20), at(holding(state), 130, 20)], ["back", "back"], JSON.stringify(state));
-});
-
-test("角丸の外側は選べない。塗りのない要素は、輪郭の内側で選べる", () => {
-  const document = file(
-    {
-      round: element(0, 0, 100, 40, rectangle(999)),
-      empty: element(200, 0, 100, 40, { rectangle: { cornerRadius: { direct: 0 } } }),
-    },
-    ["round", "empty"],
-  );
-  assert.deepEqual([at(document, 2, 2), at(document, 98, 38), at(document, 20, 1), at(document, 1, 20)], [undefined, undefined, "round", "round"]);
-  assert.equal(at(document, 250, 20), "empty");
-});
-
-test("楕円と多角形は、輪郭の外側では選べない。線があれば、はみ出した半分でも選べる", () => {
-  const shaped = (width: number) => {
-    const look = { stroke: { ...stroke, width }, opacity: 100 };
-    return file(
-      {
-        circle: element(0, 0, 100, 60, { ellipse: look }),
-        star: element(200, 0, 100, 100, { polygon: { ...look, sides: 4 } }),
-        box: element(400, 0, 100, 60, { rectangle: { ...look, cornerRadius: { direct: 0 } } }),
-        round: element(600, 0, 100, 60, { rectangle: { ...look, cornerRadius: { direct: 30 } } }),
-      },
-      ["circle", "star", "box", "round"],
-    );
-  };
-  const points: [number, number][] = [[50, 30], [0, 0], [50, -5], [250, 50], [210, 10], [221, 21], [401, 1], [395, -5], [389, 30], [600, 0], [650, -5]];
-  const found = (width: number) => points.map(([x, y]) => at(shaped(width), x, y));
-  assert.deepEqual(found(0), ["circle", undefined, undefined, "star", undefined, undefined, "box", undefined, undefined, undefined, undefined]);
-  assert.deepEqual(found(20), ["circle", undefined, "circle", "star", undefined, "star", "box", "box", undefined, undefined, "round"]);
-});
-
-test("図形は、描いた所だけを押せる。鋭い角も、平たい楕円も、描いた形に合わせる", async () => {
-  const CK = await CanvasKitInit();
-  const engine = createEngine(CK, new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer);
-  const size = 250;
-  const info = { width: size, height: size, colorType: CK.ColorType.RGBA_8888, alphaType: CK.AlphaType.Unpremul, colorSpace: CK.ColorSpace.SRGB };
-  const differences = (document: Contents) => {
-    const [painter, surface] = [createPainter(engine), CK.MakeSurface(size, size)!];
-    painter.show(resolve(document, document.pages![0]!));
-    painter.draw(surface.getCanvas(), CK.WHITE, { x: 0, y: 0 }, 1, info);
-    const pixels = surface.makeImageSnapshot().readPixels(0, 0, info) as Uint8Array;
-    painter.delete();
-    surface.delete();
-    const shown = pieces(document);
-    const count = { missed: 0, extra: 0 };
-    for (let i = 0; i < size * size; i++) {
-      const hit = elementAt(shown, { x: (i % size) + 0.5, y: Math.floor(i / size) + 0.5 }, 1);
-      if (pixels[i * 4 + 1] === 0 && !hit) count.missed++;
-      if (pixels[i * 4 + 1] === 255 && hit) count.extra++;
-    }
-    return count;
-  };
-  for (const [width, height] of [[120, 120], [200, 40], [30, 160]] as const) {
-    for (const thick of [0, 20, 40]) {
-      const look = { fill: { direct: color(1) }, stroke: { ...stroke, width: thick }, opacity: 100 };
-      const kinds: { [kind: string]: Partial<Element> } = {
-        ellipse: { ellipse: look },
-        sharp: { rectangle: { ...look, cornerRadius: { direct: 0 } } },
-        round: { rectangle: { ...look, cornerRadius: { direct: 30 } } },
-        ...Object.fromEntries([3, 5].map((sides) => [sides, { polygon: { ...look, sides } }])),
-      };
-      for (const [kind, more] of Object.entries(kinds)) {
-        const document = file({ a: element((size - width) / 2, (size - height) / 2, width, height, more) }, ["a"]);
-        assert.deepEqual(differences(document), { missed: 0, extra: 0 }, `${kind} ${width}×${height} 線 ${thick}`);
-      }
-    }
-  }
-});
-
-test("幅か高さが 0 の図形は、線の太さの半分より離れた所では選べない", () => {
-  const look = { stroke: { ...stroke, width: 20 }, opacity: 100 };
-  const kinds: Partial<Element>[] = [{ ellipse: look }, { rectangle: { ...look, cornerRadius: { direct: 0 } } }, ...[3, 4, 5, 60].map((sides) => ({ polygon: { ...look, sides } }))];
-  for (const more of kinds) {
-    for (const [width, height] of [[0, 0], [1e-7, 1e-7], [40, 0], [0, 40]] as const) {
-      const document = file({ a: element(100, 100, width, height, more) }, ["a"]);
-      const found = [[105, 105], [89, 100], [100, 89], [width + 111, 100], [100, height + 111], [1000, 1000], [-1000, 100]].map(([x, y]) => at(document, x!, y!));
-      assert.deepEqual(found, ["a", ...Array(6).fill(undefined)], `${JSON.stringify(more)} ${width}×${height}`);
-    }
-  }
 });
 
 test("直線は、画面の上で線から 4 ポイント以内か、線の太さの中で選べる", () => {

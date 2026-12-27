@@ -144,8 +144,11 @@ export function createPainter({ CK, fonts }: Engine) {
                 paint.setStyle(CK.PaintStyle.Stroke);
                 paint.setStrokeWidth(1);
                 paint.setColor(CK.Color(150, 160, 170));
+                canvas.save();
+                canvas.clipRect(rect, CK.ClipOp.Intersect, true);
                 canvas.drawLine(x, y, x + width, y + height, paint);
                 canvas.drawLine(x, y + height, x + width, y, paint);
+                canvas.restore();
               },
             };
         }

@@ -237,6 +237,7 @@ test("カーソルがフレームの中にあっても、フレームの中に�
     ["角丸で切り取られた角だけが重なる", element(65, 85, 40, 40, rectangle(20)), true],
     ["円の一部が見える", element(50, 70, 40, 40, rectangle(20)), false],
     ["幅が 0 の要素が中にある", element(10, 10, 0, 30, rectangle()), false],
+    ["幅がほぼ 0 の要素が中にある", element(10, 10, 1e-7, 30, rectangle()), false],
     ["幅が 0 の要素が、フレームの右の端にある", element(70, 10, 0, 30, rectangle()), false],
     ["水平の直線が、フレームの下の端にある", element(10, 90, 50, 0, line(false)), false],
     ["斜めの直線の途中までが見える", element(40, 60, 60, 60, line(false)), false],

@@ -1,4 +1,5 @@
 import type { Contents, Element } from "../../render/document.ts";
+import type { Node } from "../../render/scene.ts";
 
 export const color = (r: number) => ({ r, g: 0, b: 0, a: 255 });
 
@@ -23,6 +24,28 @@ export const kinds = {
 };
 
 export const stroke = { color: { direct: color(4) }, width: 2 };
+
+type EveryValue<T> = { [Item in keyof T]-?: T[Item][] };
+
+const strokes = [
+  { color: { direct: color(4) }, width: 1 },
+  { color: { direct: color(4) }, width: 30 },
+  { color: { direct: { ...color(4), a: 0 } }, width: 30 },
+];
+const look = { fill: [undefined, { direct: color(1) }], stroke: [undefined, ...strokes], opacity: [100, 50, 0] };
+
+export const SIZES = [0, 1e-7, 0.5, 15, 40];
+
+// 種類か、種類ごとの項目を足すと、ここが tsc で失敗する。直し方: 描いた所と押せる所を比べる値を並べる。
+export const everyValue: { [Kind in Node["type"]]: EveryValue<NonNullable<Element[Kind]>> } = {
+  frame: { mode: [""], fill: look.fill },
+  rectangle: { ...look, cornerRadius: [{ direct: 0 }, { direct: 10 }] },
+  ellipse: look,
+  line: { stroke: strokes, opacity: look.opacity, rising: [false, true] },
+  polygon: { ...look, sides: [3, 5, 60] },
+  text: { text: ["注文"], role: [""], color: [{ direct: color(1) }], fontSize: [{ direct: 16 }] },
+  image: {},
+};
 
 export const file = (elements: { [id: string]: Element }, children: string[], rest: Partial<Contents> = {}): Contents => ({
   id: "file",
