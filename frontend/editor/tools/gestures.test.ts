@@ -812,25 +812,31 @@ test("画面の上で幅か高さが 12 以下の要素は、選んだ要素と�
   const orders = [["other", "small"], ["small", "other"]];
 
   const zoom = 0.125;
-  for (const [[width, height], side] of pairs([[12, 12], [12, 100], [100, 4]] as const, [12, 100])) {
+  for (const [[kind, [width, height]], side] of pairs(pairs(Object.keys(kinds) as (keyof typeof kinds)[], [[12, 12], [12, 100], [100, 4]] as const), [12, 100])) {
     for (const [[x, y], order] of pairs(pairs(starts(width, side), starts(height, side)), orders)) {
       const document = file(
         {
-          small: element(0, 0, width / zoom, height / zoom, rectangle()),
+          small: element(0, 0, width / zoom, height / zoom, kinds[kind]),
           other: element(x / zoom, y / zoom, side / zoom, side / zoom, rectangle()),
         },
         order,
       );
-      for (const [[right, down], selected] of pairs(pairs([0, width / 2, width - 1], [0, height / 2, height - 1]), [["small"], ["other"], ...orders])) {
+      const shown = pieces(document);
+      const choices = [["small"], ["other"], ...orders].map((selected) => ({ selected, outlines: outlinesOf(document, shown, selected, true) }));
+      for (const [[right, down], { selected, outlines }] of pairs(pairs([0, width / 2, width - 1], [0, height / 2, height - 1]), choices)) {
+        const isInSmall = kind === "長方形" || (right === width / 2 && down > 0) || (down === height / 2 && right > 0);
+        if (!isInSmall) continue;
         const covered = order[1] === "other" && right >= x && right < x + side && down >= y && down < y + side;
         if (covered && !selected.includes("small")) continue;
         const pressed = covered ? "other" : "small";
         const ids = selected.length > 1 ? order : [pressed];
-        const released = drag(document, [right / zoom, down / zoom], [[(right + 16) / zoom, (down + 16) / zoom]], { selected, resizable: selected, zoom });
+        const [from, to] = [0, 16].map((by) => ({ x: (right + by) / zoom, y: (down + by) / zoom })) as [Point, Point];
+        const started = pressAt("select", from, shown, selected, false, handleAt(shown, outlines, from, zoom), zoom);
+        const released = release(dragTo(started, to, zoom), zoom, document, shown);
         if ("move" in released && isDeepStrictEqual(released.move, { ids, dx: 16 / zoom, dy: 16 / zoom })) continue;
         assert.fail(
           `(${right}, ${down}) を押して動かすと、${ids} が動かずに ${JSON.stringify(released)} になった。${fix}\n` +
-            `場面（画面の上の長さ）: 倍率 ${zoom}、small は (0, 0) に ${width}×${height}、other は (${x}, ${y}) に ${side}×${side}、手前は ${order[1]}、選択は ${selected}`,
+            `場面（画面の上の長さ）: 倍率 ${zoom}、small は (0, 0) に ${width}×${height} の${kind}、other は (${x}, ${y}) に ${side}×${side}、手前は ${order[1]}、選択は ${selected}`,
         );
       }
     }
@@ -845,6 +851,11 @@ test("フレームの中や手前にある小さい要素も、まん中の近�
     ["選んだフレームの角にある子", file({ card: element(0, 0, 100, 100, frame(["icon"])), icon: element(90, 90, 12, 12, rectangle()) }, ["card"]), "card"],
     ["選んだ要素の角に重なる空のフレーム", file({ card, icon: element(90, 90, 12, 12, frame([])) }, ["card", "icon"]), "card"],
     ["選んだ要素の角に重なる円", file({ card, icon: element(90, 90, 12, 12, rectangle(6)) }, ["card", "icon"]), "card"],
+    ["選んだ要素の角に重なる直線", file({ card, icon: element(90, 90, 12, 12, { line: { stroke, opacity: 100, rising: false } }) }, ["card", "icon"]), "card"],
+    ...Object.entries(kinds).flatMap(([name, kind]): typeof scenes => [
+      [`中の要素に覆われた${name}`, file({ icon: element(94, 94, 12, 12, { ...kind, children: ["inside"] }), inside: element(-50, -50, 100, 100, rectangle()) }, ["icon"]), "icon"],
+      [`選んだ${name}の角にある子`, file({ card: element(0, 0, 100, 100, { ...kind, children: ["icon"] }), icon: element(90, 90, 12, 12, rectangle()) }, ["card"]), "card"],
+    ]),
   ];
   for (const [name, document, selected] of scenes) {
     const { x, y } = document.elements!.icon!;
