@@ -1,6 +1,6 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
 import { cornersOf, endsOf, type Node, type Rect } from "../../render/scene.ts";
-import { drawnFrame, nextName, type Tool } from "./frames.ts";
+import { drawnFrame, nextName, numbered, type Tool } from "./frames.ts";
 import { holderAt, type Piece, type Point } from "./selection.ts";
 
 export type Shape = "rectangle" | "ellipse" | "line" | "polygon";
@@ -56,7 +56,7 @@ export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Po
 
 export function nameOfNew(document: Contents, page: Page, drawn: Drawn): string {
   const name = SHAPES.find(({ shape }) => drawn[shape])?.name;
-  return nextName(document, name ? { children: Object.keys(document.elements ?? {}) } : page, name);
+  return name ? numbered(name, Object.values(document.elements ?? {}).map((element) => element!.name)) : nextName(document, page);
 }
 
 export function withDrawn(document: Contents, page: Page, { id, parent, ...drawn }: Drawn & { id: string }): Contents {

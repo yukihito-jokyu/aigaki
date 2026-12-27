@@ -47,8 +47,8 @@ export function fallbacks() {
   };
 }
 
-export function nextName(document: Contents, page: Pick<Page, "children">, base = "画面"): string {
-  return numbered(base, (page.children ?? []).map((id) => document.elements![id]!.name));
+export function nextName(document: Contents, page: Pick<Page, "children">): string {
+  return numbered("画面", (page.children ?? []).map((id) => document.elements![id]!.name));
 }
 
 export function numbered(base: string, names: string[]): string {
