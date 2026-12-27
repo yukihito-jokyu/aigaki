@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { FailureDialog } from "../files/Dialogs.tsx";
 import { commandOfKey, elementCommand, isTyping, toolCommand, undoTarget } from "../sync/commands.ts";
@@ -15,7 +15,7 @@ import {
   setDraft,
   undo,
 } from "../sync/documents.ts";
-import { editing, onLatest, whenUnchanged } from "../sync/editing.ts";
+import { editing, onLatest, onRefused, whenUnchanged } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
@@ -43,12 +43,13 @@ type EditorScreenProps = {
   fileId: string;
   save?: Save;
   covered: boolean;
+  access: ReactNode;
   onRename: (name: string) => void;
   onFailure: () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, access, onRename, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
@@ -64,10 +65,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
-    edits.confirmThenEdit(send).catch((error) => {
-      setRefused(failure);
-      throw error;
-    });
+    onRefused(edits.confirmThenEdit(send), () => setRefused(failure));
   const place = (drawn: Drawn & { id: string }) => {
     const placed = [drawn.id];
     setChosen(undefined);
@@ -171,7 +169,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, onBac
           )}
         </div>
         <ToolBar tool={tool} onChoose={setChosen} />
-        <div className="side" />
+        <div className="side">{access}</div>
       </header>
       <div className="workspace">
         <main className="editor" aria-label="キャンバス">

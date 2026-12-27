@@ -1,7 +1,8 @@
 import { Application, Events } from "@wailsio/runtime";
-import { Documents, type Library, type Saves } from "../bindings/aigaki/internal/adapter/screen";
-import { CommandChosen, DocumentChanged } from "../bindings/events";
+import { Access, Documents, type Library, type Saves } from "../bindings/aigaki/internal/adapter/screen";
+import { AccessChanged, CommandChosen, DocumentChanged } from "../bindings/events";
 import type * as render from "../render/document.ts";
+import type { Permissions } from "./access.ts";
 import type { Source } from "./follow.ts";
 
 const subscribe: Source<unknown>["subscribe"] = (onChange) =>
@@ -25,6 +26,14 @@ export const allSaves: Source<Saves> = {
   load: Documents.Saves,
   revisionOf: (saves) => saves.sequence,
 };
+
+export const access: Source<Permissions> = {
+  subscribe: (onChange) => Events.On(AccessChanged, ({ data }) => onChange({ fileId: "", revision: data })),
+  load: Access.Permissions,
+  revisionOf: ({ sequence }) => sequence,
+};
+
+export const { Set: setAccess, Revoke: revokeAccess } = Access;
 
 export const onCommand = (run: (command: string) => void) => Events.On(CommandChosen, ({ data }) => run(data));
 

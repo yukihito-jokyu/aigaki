@@ -17,32 +17,41 @@ func (w *Workspace) FindFile(id document.FileID) (document.FileID, error) {
 	return file.ID, err
 }
 
-func (w *Workspace) FileAt(path []string) (document.FileID, error) {
-	index, err := w.List()
-	if err != nil {
-		return "", err
-	}
+func (i Index) Places() map[document.FileID][]string {
 	projects, folders := map[ProjectID]string{}, map[FolderID]Folder{}
-	for _, project := range index.Projects {
+	for _, project := range i.Projects {
 		projects[project.ID] = project.Name
 	}
-	for _, folder := range index.Folders {
+	for _, folder := range i.Folders {
 		folders[folder.ID] = folder
 	}
-	var found []document.FileID
-	for _, file := range index.Files {
+	places := map[document.FileID][]string{}
+	for _, file := range i.Files {
 		folder, placed := folders[file.Folder]
 		if !placed {
 			continue
 		}
 		project := projects[folder.Project]
-		names := []string{file.Name}
+		var names []string
 		for ; folder.ID != ""; folder = folders[folder.Parent] {
 			names = append(names, folder.Name)
 		}
 		names = append(names, project)
 		slices.Reverse(names)
-		if slices.Equal(names, path) {
+		places[file.ID] = names
+	}
+	return places
+}
+
+func (w *Workspace) FileAt(path []string) (document.FileID, error) {
+	index, err := w.List()
+	if err != nil {
+		return "", err
+	}
+	places := index.Places()
+	var found []document.FileID
+	for _, file := range index.Files {
+		if place, placed := places[file.ID]; placed && slices.Equal(append(place, file.Name), path) {
 			found = append(found, file.ID)
 		}
 	}

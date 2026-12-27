@@ -1,4 +1,4 @@
-import type { Editing } from "../../sync/editing.ts";
+import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import type { Arrangement } from "../tools/alignment.ts";
 import { Arrange } from "./Arrange.tsx";
@@ -10,7 +10,7 @@ type DesignPanelProps = {
   chosen: Chosen[];
   movable: number;
   edits: Editing;
-  onChange: (changes: { [id: string]: ElementChange }) => Promise<void>;
+  onChange: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
 };
 

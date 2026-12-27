@@ -14,6 +14,7 @@ import (
 
 	"aigaki/internal/domain/document"
 	"aigaki/internal/infrastructure/appfolder"
+	"aigaki/internal/usecase/access"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -39,6 +40,7 @@ const (
 	saveState  = "保存の状態の変化"
 	wrongState = "本体を書けたかどうかに合わない保存の状態"
 	others     = "ほかの開いているファイルの変化"
+	permitted  = "変わった許可"
 )
 
 const bodyWins = "名前と番号は本体が正しく、索引は写しである。次の起動で、索引が本体に合う（workspace.md）"
@@ -174,6 +176,19 @@ func (f *faulty) LoadOutside(path string) (version session.Snapshot, images work
 	return version, images, source, err
 }
 
+func (f *faulty) Permissions() (all []access.Permission, err error) {
+	err = f.try("Permissions", func() error { all, err = f.Folder.Permissions(); return err })
+	return all, err
+}
+
+func (f *faulty) SetPermission(p access.Permission) error {
+	return f.try("SetPermission", func() error { return f.Folder.SetPermission(p) })
+}
+
+func (f *faulty) RemovePermission(q access.Question) error {
+	return f.try("RemovePermission", func() error { return f.Folder.RemovePermission(q) })
+}
+
 func TestFailuresLeaveNothingBehind(t *testing.T) {
 	prepared := start(t, t.TempDir())
 	signup, checkout := prepared.folders(t)
@@ -184,11 +199,18 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	check(t, prepared.storage.SaveCopy(workspace.CopyName{File: outsideID, ID: "COPY"}, prepared.edit(t, outsideID, "コピーにだけある編集"), time.Now()))
 	first := must[document.FileID](t)(prepared.CreateFile(signup, "先に開くファイル"))
 	last := must[document.FileID](t)(prepared.CreateFile(signup, "後に開くファイル"))
+	question := access.Question{Source: "2DC432GLL2/codex", File: outsideID}
+	check(t, prepared.storage.SetPermission(access.Permission{Question: question, Level: access.ReadOnly}))
 	check(t, prepared.storage.Close())
 	source := outside(t, "IMPORTEDAAAAAAAAAAAAAAAAAA")
 
 	var faults *faulty
+	var permissions *access.Access
 	operations := map[string]func(a app) error{
+		"Set":           func(app) error { return permissions.Set(access.Permission{Question: question, Level: access.Editable}) },
+		"Revoke":        func(app) error { return permissions.Revoke(question) },
+		"Check":         func(app) error { return permissions.Check(question.Source, outsideID, access.ReadOnly) },
+		"State":         func(app) error { _, err := permissions.State(); return err },
 		"List":          func(a app) error { _, err := a.List(); return err },
 		"CreateProject": func(a app) error { _, err := a.CreateProject("個人サイト"); return err },
 		"CreateFolder":  func(a app) error { _, err := a.CreateFolder(shop, signup, "中"); return err },
@@ -251,7 +273,8 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		during := situations[situation](a)
 		a.open(t, last)
 		documents := filepath.Join(folder, "documents")
-		index, bodies := a.list(t), tree(t, documents)
+		permissions = access.New(faults, 0, func(int) {})
+		index, bodies, allowed := a.list(t), tree(t, documents), must[[]access.Permission](t)(a.storage.Permissions())
 		files, _ := a.session.Saves()
 		if during != nil {
 			faults.during = func() {
@@ -277,13 +300,16 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		now, _ := a.session.Saves()
 		unwritten := reached && slices.Contains([]string{"Save", "Images"}, calls[failing-1])
 		left = append(left, disturbed(files, now, unwritten)...)
+		if !slices.Equal(must[[]access.Permission](t)(a.storage.Permissions()), allowed) {
+			left = append(left, permitted)
+		}
 		for _, d := range decided {
 			if d.operation == operation && (d.call == "" || reached && d.call == calls[failing-1]) {
 				left = slices.DeleteFunc(left, func(kind string) bool { return slices.Contains(d.left, kind) })
 			}
 		}
 		if len(left) > 0 {
-			t.Errorf("Workspace.%s（%s）が失敗を返したのに、%sが残った: %v\n保存先の呼び出し: %s",
+			t.Errorf("%s（%s）が失敗を返したのに、%sが残った: %v\n保存先の呼び出し: %s",
 				operation, situation, strings.Join(slices.Compact(left), "と"), err, strings.Join(calls, "、"))
 		}
 		return reached
@@ -298,15 +324,19 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		t.Error(leftoverFix)
 	}
 
-	for method := range reflect.TypeFor[*workspace.Workspace]().Methods() {
-		results := method.Type.NumOut()
-		if results > 0 && method.Type.Out(results-1) == reflect.TypeFor[error]() && !succeeded[method.Name] {
-			t.Errorf("Workspace.%s が途中で失敗したときに、変更が残らないかを調べていない。%s", method.Name, operationFix)
+	for _, usecase := range []reflect.Type{reflect.TypeFor[*workspace.Workspace](), reflect.TypeFor[*access.Access]()} {
+		for method := range usecase.Methods() {
+			results := method.Type.NumOut()
+			if results > 0 && method.Type.Out(results-1) == reflect.TypeFor[error]() && !succeeded[method.Name] {
+				t.Errorf("%s の %s が途中で失敗したときに、変更が残らないかを調べていない。%s", usecase, method.Name, operationFix)
+			}
 		}
 	}
-	for method := range reflect.TypeFor[workspace.Storage]().Methods() {
-		if !called[method.Name] {
-			t.Errorf("Storage.%s が失敗したときに、変更が残らないかを調べていない。%s", method.Name, callFix)
+	for _, storage := range []reflect.Type{reflect.TypeFor[workspace.Storage](), reflect.TypeFor[access.Storage]()} {
+		for method := range storage.Methods() {
+			if !called[method.Name] {
+				t.Errorf("%s の %s が失敗したときに、変更が残らないかを調べていない。%s", storage, method.Name, callFix)
+			}
 		}
 	}
 }
