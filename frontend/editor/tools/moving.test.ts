@@ -45,7 +45,7 @@ const KINDS: { [kind: string]: Element } = {
   shape: element(0, 0, 0, 0, rectangle(40)),
   split: element(0, 0, 0, 0, { instance: { component: "split", choice: null, texts: null } }),
 };
-const HOLDERS = ["screen", "group", "shape"];
+const HOLDERS = ["screen", "group", "shape", "circle", "star"];
 
 const kindOf = (id: string) => id.replace(/\d+$/, "");
 
@@ -92,7 +92,10 @@ function pressableIfUncovered(document: Contents): Map<string, Point> {
       const seen = clip ? overlap(node, clip) : node;
       const nearest = (start: number, length: number, center: number) => Math.min(Math.max(center, start), start + length - 0.001);
       const at = { x: nearest(seen.x, seen.width, node.x + node.width / 2), y: nearest(seen.y, seen.height, node.y + node.height / 2) };
-      if (seen.width >= 0.5 && seen.height >= 0.5 && piecesAt(shown, at).some((piece) => piece.node.id === node.id)) found.set(node.id, at);
+      const spots = [at, ...Array.from({ length: 144 }, (_, i) => ({ x: seen.x + (seen.width * ((i % 12) + 0.5)) / 12, y: seen.y + (seen.height * (Math.floor(i / 12) + 0.5)) / 12 }))];
+      const own = shown.filter((piece) => piece.node.id === node.id);
+      const pressed = seen.width >= 0.5 && seen.height >= 0.5 && spots.find((spot) => piecesAt(own, spot, Infinity).length > 0);
+      if (pressed) found.set(node.id, pressed);
       if (node.type === "frame") visit(node.children, seen);
     }
   };
@@ -116,7 +119,7 @@ function drag({ document, before, chosen }: Start, { between, pick }: Random): M
   const at = before.get(chosen[0]!)!;
   const zoom = pick([0.5, 1, 2]);
   const to = pick([{ x: at.x + between(-250, 250), y: at.y + between(-250, 250) }, pick([...before.values()])]);
-  const press = dragTo(pressAt("select", at, pieces(document), chosen, false), to, zoom);
+  const press = dragTo(pressAt("select", at, pieces(document), chosen, false, undefined, zoom), to, zoom);
   const released = release(press, zoom, document, pieces(document));
   return { how: `x ${at.x}、y ${at.y} を押し、x ${to.x}、y ${to.y} で離す。倍率 ${zoom}`, after: withRects(document, "move" in released ? released.rects : {}) };
 }
@@ -139,7 +142,9 @@ function compare(document: Contents, before: Iterable<string>, after: Contents):
   const [from, to] = [pathsIn(document), pathsIn(after)];
   const placeIn = ({ elements }: Contents, paths: Map<string, string[]>, id: string) => `${paths.get(id)?.at(-1)} ${elements![id]?.x} ${elements![id]?.y}`;
   const moved = [...from.keys()].filter((id) => placeIn(document, from, id) !== placeIn(after, to, id));
-  const comesBackWithParent = (id: string) => !moved.includes(id) && to.get(id)?.some((parent) => moved.includes(parent) && now.has(parent));
+  const comesBackWithParent = (id: string) =>
+    !moved.includes(id) &&
+    to.get(id)?.some((parent) => moved.includes(parent) && [...now.keys()].some((other) => other === parent || to.get(other)!.includes(parent)));
   return { moved, lost: [...before].filter((id) => !now.has(id) && !comesBackWithParent(id)) };
 }
 
@@ -166,7 +171,7 @@ test("動かす前に見えて押せた要素は、動かした後にも、見�
         assert.fail(
           `「${name}」の後、${lost.join("、")} が、フレームに切り取られるか、文書からなくなり、キャンバスで押せなくなった。` +
             "直し方: 位置だけでなく、入れ物も決める。フレームの中に見える部分がなくなる要素は、フレームの外へ移す。" +
-            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationInSight（揃える、等間隔）で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
+            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationsInSight（揃える、等間隔）で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
             [`選んでおいた要素: ${chosen.join("、")}`, `操作: ${how}`, `動いた要素: ${moved.join("、")}`, "前:", ...listed(document), "後:", ...listed(after)].join("\n"),
         );
       }

@@ -1,5 +1,5 @@
 import { around, type Rect } from "../../render/scene.ts";
-import { boxesOf, outermost, type Piece } from "./selection.ts";
+import { boxesOf, isInSight, outermost, type Piece, tidy, unitsIn } from "./selection.ts";
 
 const LENGTHS = { x: "width", y: "height" } as const;
 export type Axis = keyof typeof LENGTHS;
@@ -13,8 +13,6 @@ export type Snapped = Distance & { guides: Guide[] };
 export type Arrangement = { axis: Axis; to: "start" | "center" | "end" | "even" };
 
 const SNAP_REACH = 4;
-
-export const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
 
 const lasting = (by: number) => (Math.abs(by) < 2e-6 ? 0 : tidy(by));
 
@@ -36,11 +34,12 @@ export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops |
   const frames = new Set(pieces.filter(({ node }) => node.type === "frame").map(({ node }) => node.id));
   const frameOf = (path: string[]) => path.filter((id) => frames.has(id)).at(-1) ?? "";
   const shared = new Set(into.map((id) => frameOf(paths.get(id) ?? [])));
-  const beside = pieces.filter(
-    ({ node, seen, within }) =>
-      !paths.get(node.id)!.some((id) => moved.has(id)) && seen.width > 0 && seen.height > 0 && (shared.has(node.id) || shared.has(frameOf(within))),
-  );
-  const others = [...new Set(beside.map(({ node }) => node.id))].map((id) => boxes.get(id)!);
+  const beside = pieces
+    .filter(isInSight)
+    .filter(({ node, within }) => !paths.get(node.id)!.some((id) => moved.has(id)) && (shared.has(node.id) || shared.has(frameOf(within))));
+  const unitOf = unitsIn(pieces, ids);
+  const unitInFrame = (piece: Piece) => unitOf({ ...piece, within: piece.within.slice(piece.within.lastIndexOf(frameOf(piece.within)) + 1) });
+  const others = [...new Set(beside.map((piece) => (shared.has(piece.node.id) ? piece.node.id : unitInFrame(piece))))].map((id) => boxes.get(id)!);
   const moving = around([...moved].map((id) => boxes.get(id)!));
   if (!moving) return undefined;
   const along = (axis: Axis) => {

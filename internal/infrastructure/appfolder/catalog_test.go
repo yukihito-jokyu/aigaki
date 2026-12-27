@@ -34,7 +34,7 @@ func TestIndexIsReadAtOneMoment(t *testing.T) {
 		go func() {
 			written <- transact(f.catalog, func(tx *sql.Tx) error {
 				_, err := tx.Exec(fmt.Sprintf(`INSERT INTO projects VALUES ('p%[1]d', '');
-					INSERT INTO folders VALUES ('d%[1]d', 'p%[1]d', NULL, '');
+					INSERT INTO folders VALUES ('d%[1]d', 'p%[1]d', '');
 					INSERT INTO files VALUES ('f%[1]d', 'd%[1]d', 'present', '', 0, '2026-12-23T00:00:00Z')`, i))
 				return err
 			})

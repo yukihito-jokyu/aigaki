@@ -1,7 +1,20 @@
-import type { Color } from "../../render/document.ts";
+import type { Color, Stroke } from "../../render/document.ts";
+import type { Letters } from "../../render/paragraph.ts";
 import type { Rect } from "../../render/scene.ts";
 
-export type ElementChange = Partial<Rect> & { name?: string; fill?: Color };
+export type ElementChange = Partial<Rect & Letters> & {
+  name?: string;
+  fill?: Color;
+  noFill?: boolean;
+  addStroke?: Stroke;
+  strokeColor?: Color;
+  strokeWidth?: number;
+  noStroke?: boolean;
+  opacity?: number;
+  cornerRadius?: number;
+  sides?: number;
+  rising?: boolean;
+};
 
 export const MIXED: unique symbol = Symbol("混在");
 
@@ -20,6 +33,21 @@ export function readPosition(text: string): number | undefined {
 export function readLength(text: string): number | undefined {
   const length = readPosition(text);
   return length !== undefined && length >= 0 ? length : undefined;
+}
+
+export function readOpacity(text: string): number | undefined {
+  const opacity = readLength(text.trim().replace(/[%％]$/, ""));
+  return opacity !== undefined && opacity <= 100 ? opacity : undefined;
+}
+
+export function readSides(text: string): number | undefined {
+  const sides = readLength(text);
+  return Number.isInteger(sides) && sides! >= 3 && sides! <= 60 ? sides : undefined;
+}
+
+export function readSize(text: string): number | undefined {
+  const size = readPosition(text);
+  return size !== undefined && size > 0 ? size : undefined;
 }
 
 export const hexOf = ({ r, g, b }: Color) => `#${[r, g, b].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
