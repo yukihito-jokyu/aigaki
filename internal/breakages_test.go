@@ -1003,6 +1003,7 @@ func syncFolder(path string) error {
 	{"寄せる先の重なり順は、落とした行の順で決める", layerList, "others.findIndex((piece) => isIn(piece, before))", "-1", "寄せる先でほかの要素を隠すか、ほかの要素に隠れるなら、寄せる向きへ 16 ずつずらす"},
 	{"移した先の手前に重なる要素にも、隠れない", layerList, ".lastIndexOf(true) + 1 || others.length", ".lastIndexOf(true) + 99", "寄せる先でほかの要素を隠すか、ほかの要素に隠れるなら、寄せる向きへ 16 ずつずらす"},
 	{"塗りのない要素も、ほかの要素に数える", layerList, "some.filter(isInSight).map(", "some.filter(isInSight).filter(({ node }) => node.type !== \"rectangle\" || node.fill).map(", "寄せる先でほかの要素を隠すか、ほかの要素に隠れるなら、寄せる向きへ 16 ずつずらす"},
+	{"文字も、ほかの要素に数える", layerList, "some.filter(isInSight).map(", "some.filter(isInSight).filter(({ node }) => node.type !== \"text\").map(", "寄せる先でほかの要素を隠すか、ほかの要素に隠れるなら、寄せる向きへ 16 ずつずらす"},
 	{"空のグループへ移した要素も、外の長方形の手前に置く", layerList, "+ 1 || others.length", "+ 1", "一覧で長方形へ移した要素は、長方形と少しも重ならなければ、重なる所まで寄せる。見えない長方形なら、外のフレームの中へ寄せる"},
 	{"ロック中の要素を、寄せる先で隠すか隠れる相手に数えない", selecting, "if (!node.locked) found.push(", "if (true) found.push(", "寄せる先で隠すか隠れるかを決めるとき、非表示かロック中の要素は数えない。落とした行のすぐ手前がその要素なら、一番手前に落としたとみなす"},
 	{"すぐ手前の行を数えないなら、移した先の一番手前に落としたとみなす", layerList, "const at = next < 0 ?", "const at = before === undefined ?", "寄せる先で隠すか隠れるかを決めるとき、非表示かロック中の要素は数えない。落とした行のすぐ手前がその要素なら、一番手前に落としたとみなす"},

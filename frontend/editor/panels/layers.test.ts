@@ -235,6 +235,8 @@ test("寄せる先でほかの要素を隠すか、ほかの要素に隠れる�
   assert.deepEqual(landed(squares, ["c"], "phone", "veiled"), [["c", 272, 372]], "見えない行の裏は、入れ物の一番手前とみなす");
   change(squares, "glass", { rectangle: { ...squares.elements!.glass!.rectangle!, fill: undefined } } as Partial<Element>);
   assert.deepEqual(landed(squares, ["c"], "phone", "glass"), [["c", 224, 324]], "塗りのない要素の裏");
+  squares.elements!.glass = element(240, 340, 60, 60, { text: { text: "字", role: "", color: { direct: { r: 0, g: 0, b: 0, a: 255 } }, fontSize: { direct: 16 }, font: "", align: "", autoWidth: false } });
+  assert.deepEqual(landed(squares, ["c"], "phone", "glass"), [["c", 224, 324]], "文字の裏。字のない所も、枠の全体を数える");
   change(squares, "glass", { hidden: true });
   assert.deepEqual(landed(squares, ["c"], "phone", "glass"), [["c", 272, 372]], "非表示の要素は、ほかの要素に数えない");
   change(squares, "glass", { hidden: false });
