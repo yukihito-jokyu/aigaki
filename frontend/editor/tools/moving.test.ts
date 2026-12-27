@@ -12,7 +12,7 @@ type Start = { document: Contents; before: Map<string, Point>; chosen: string[] 
 type Moved = { how: string; after: Contents };
 
 const SEED = 137;
-const TIMES = 4000;
+const TIMES = 5000;
 
 function randomFrom(seed: number) {
   let state = seed;
@@ -92,9 +92,17 @@ function pressableIfUncovered(document: Contents): Map<string, Point> {
       const seen = clip ? overlap(node, clip) : node;
       const nearest = (start: number, length: number, center: number) => Math.min(Math.max(center, start), start + length - 0.001);
       const at = { x: nearest(seen.x, seen.width, node.x + node.width / 2), y: nearest(seen.y, seen.height, node.y + node.height / 2) };
-      const spots = [at, ...Array.from({ length: 144 }, (_, i) => ({ x: seen.x + (seen.width * ((i % 12) + 0.5)) / 12, y: seen.y + (seen.height * (Math.floor(i / 12) + 0.5)) / 12 }))];
       const own = shown.filter((piece) => piece.node.id === node.id);
-      const pressed = seen.width >= 0.5 && seen.height >= 0.5 && spots.find((spot) => piecesAt(own, spot, Infinity).length > 0);
+      const isPressed = (spot: Point) => piecesAt(own, spot, Infinity).length > 0;
+      const pressedBy = (columns: number, rows: number) => {
+        for (let i = 0; i < columns * rows; i++) {
+          const spot = { x: seen.x + (seen.width * ((i % columns) + 0.5)) / columns, y: seen.y + (seen.height * (Math.floor(i / columns) + 0.5)) / rows };
+          if (isPressed(spot)) return spot;
+        }
+        return undefined;
+      };
+      const pressed =
+        own.length > 0 && seen.width >= 0.5 && seen.height >= 0.5 && (isPressed(at) ? at : (pressedBy(12, 12) ?? pressedBy(Math.ceil(seen.width * 2), Math.ceil(seen.height * 2))));
       if (pressed) found.set(node.id, pressed);
       if (node.type === "frame") visit(node.children, seen);
     }
@@ -171,7 +179,7 @@ test("動かす前に見えて押せた要素は、動かした後にも、見�
         assert.fail(
           `「${name}」の後、${lost.join("、")} が、フレームに切り取られるか、文書からなくなり、キャンバスで押せなくなった。` +
             "直し方: 位置だけでなく、入れ物も決める。フレームの中に見える部分がなくなる要素は、フレームの外へ移す。" +
-            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationsInSight（揃える、等間隔）で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
+            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationsInSight（揃える、等間隔）で、見えるかは、selection.ts の showsIn で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
             [`選んでおいた要素: ${chosen.join("、")}`, `操作: ${how}`, `動いた要素: ${moved.join("、")}`, "前:", ...listed(document), "後:", ...listed(after)].join("\n"),
         );
       }

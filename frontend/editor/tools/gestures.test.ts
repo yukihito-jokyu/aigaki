@@ -529,6 +529,9 @@ test("カーソルがフレームの中にあっても、フレームの中に�
   const grabbed = element(40, 0, 20, 20, rectangle());
   const line = (rising: boolean) => ({ line: { stroke, opacity: 100, rising } });
   const triangle = { polygon: { opacity: 100, sides: 3 } };
+  const ellipse = { ellipse: { opacity: 100 } };
+  const lined = (kind: typeof triangle | typeof ellipse, width: number, a = 255): Partial<Element> =>
+    Object.fromEntries(Object.entries(kind).map(([type, look]) => [type, { ...look, stroke: { color: { direct: { ...color(4), a } }, width } }]));
   const cases: [string, ReturnType<typeof element>, boolean][] = [
     ["一部が見える", element(60, 40, 30, 30, rectangle()), false],
     ["端に接する", element(70, 40, 30, 30, rectangle()), true],
@@ -547,12 +550,37 @@ test("カーソルがフレームの中にあっても、フレームの中に�
     ["三角形の枠だけが重なる", element(50, 80, 60, 60, triangle), true],
     ["楕円の枠だけが重なる", element(65, 85, 40, 40, { ellipse: { opacity: 100 } }), true],
     ["1 より小さい要素が中にある", element(10.1, 10.2, 0.3, 0.3, rectangle()), false],
+    ["角丸の縁が、フレームの角に 1 点で接する", element(68, 86, 20, 30, rectangle(10)), true],
+    ["角丸が、フレームの角に 0.3 だけ残る", element(59.54, 79.54, 70, 70, rectangle(35)), true],
+    ["角丸が、フレームの角に 0.6 残る", element(59.32, 79.32, 70, 70, rectangle(35)), false],
+    ["楕円が、フレームの角に 0.3 だけ残る", element(59.54, 79.54, 70, 70, ellipse), true],
+    ["楕円が、フレームの角に 0.6 残る", element(59.32, 79.32, 70, 70, ellipse), false],
+    ["三角形の先が、幅も高さも 1 だけ残る", element(20, 89, 40, 40, triangle), true],
+    ["三角形の先が、幅も高さも 1.4 残る", element(20, 88.6, 40, 40, triangle), false],
+    ["細長い三角形の先が、高さ 5、幅 0.2 残る", element(20, 85, 4, 100, triangle), true],
+    ["楕円の塗りは角に 0.3 だけ残り、線は見える", element(59.54, 79.54, 70, 70, lined(ellipse, 2)), false],
+    ["楕円の塗りが角に 0.3 だけ残り、線は透明", element(59.54, 79.54, 70, 70, lined(ellipse, 2, 0)), true],
+    ["三角形の塗りの先は幅 0.2 だけ残り、線は見える", element(20, 85, 4, 100, lined(triangle, 2)), false],
+    ["三角形の塗りの先が幅 0.2 だけ残り、線は透明", element(20, 85, 4, 100, lined(triangle, 2, 0)), true],
+    ["三角形の塗りは残らず、太い線だけが見える", element(50, 80, 60, 60, lined(triangle, 40)), true],
+    ["角丸の小さい長方形が中にある", element(10, 10, 30, 30, rectangle(0.3)), false],
+    ["幅が 1.2 の楕円が中にある", element(10, 10, 1.2, 30, ellipse), false],
+    ["幅と高さが 1.2 の三角形が中にある", element(10, 10, 1.2, 1.2, triangle), false],
   ];
   for (const [name, other, out] of cases) {
     const document = twoFrames({ grabbed, other });
     assert.deepEqual(changedParents(document, [50, 10], [80, 20], ["grabbed", "other"]), out ? { other: "" } : {}, name);
   }
   assert.deepEqual(changedParents(nested(), [160, 130], [460, 130], ["icon", "item"]), { item: "" }, "外側のフレームに切り取られた所へ出る");
+
+  const round = file(
+    { screen: element(0, 0, 200, 200, { frame: { mode: "" }, children: ["circle"] }), circle: element(30, 30, 140, 140, rectangle(70)), note: element(-260, 230, 90, 60, rectangle()) },
+    ["screen", "note"],
+  );
+  const released = drag(round, [-215, 260], [[-60, 117]], { selected: ["circle", "note"] });
+  assert.ok("move" in released);
+  const after = withRects(round, released.rects);
+  assert.deepEqual([newParents(released.rects), elementAt(pieces(after), { x: 255, y: -43 }, 1)], [{ circle: "" }, "circle"], "フレームの角に 0.19 だけ残る丸");
 });
 
 const stacked = (over: Partial<Element> = {}, more: { [id: string]: Element } = {}) =>
