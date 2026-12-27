@@ -222,7 +222,7 @@ func TestRefusedStartChangesNothing(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			content[63] = 2
+			content[63] = 3
 			return os.WriteFile(catalog, content, 0o600)
 		}, appfolder.ErrCatalogVersion},
 		{"索引を読む権限がない", func(_, catalog string) error { return os.Chmod(catalog, 0) }, nil},

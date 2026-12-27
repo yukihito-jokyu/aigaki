@@ -1,4 +1,4 @@
-import type { Editing } from "../../sync/editing.ts";
+import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { ColorField, Field } from "./Field.tsx";
 import { addPaint, changeAll, fillAll, type Item, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
@@ -7,7 +7,7 @@ import { common, type ElementChange, hexOf, readLength, readName, readOpacity, r
 type DesignPanelProps = {
   chosen: Chosen[];
   edits: Editing;
-  onChange: (changes: { [id: string]: ElementChange }) => Promise<void>;
+  onChange: (changes: { [id: string]: ElementChange }) => Sent;
 };
 
 export function DesignPanel({ chosen, edits, onChange }: DesignPanelProps) {

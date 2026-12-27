@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import type { Snapshot } from "../../render/document.ts";
 import { loadEngine } from "../../render/load.ts";
 import { onCommand } from "../../sync/documents.ts";
-import type { Editing } from "../../sync/editing.ts";
+import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
@@ -29,8 +29,8 @@ type CanvasProps = {
   edits: Editing;
   onPlace: (placed: Drawn & { id: string }) => Promise<void>;
   onSelect: (ids: string[]) => void;
-  onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Promise<void>;
-  onChange: (changes: Rects) => Promise<void>;
+  onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Sent;
+  onChange: (changes: Rects) => Sent;
 };
 
 export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange }: CanvasProps) {
@@ -93,7 +93,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
     () => outlinesOf(document, shown, drawn ? [drawn.id] : selected, tool === "select" && !drawn),
     [document, shown, drawn, selected, tool],
   );
-  const settle = (rects: Rects, send: () => Promise<void>) => {
+  const settle = (rects: Rects, send: () => Sent) => {
     const mine = layered(settling, rects);
     setSettling(mine);
     hold(send, () => setSettling((now) => (now === mine ? UNMOVED : now)));

@@ -15,9 +15,11 @@ type FolderListProps = {
   onDeleteProject: (project: Project) => void;
   onRenameFolder: (folder: Folder) => void;
   onDeleteFolder: (project: Project, folder: Folder) => void;
+  access: boolean;
+  onAccess: () => void;
 };
 
-export function FolderList({ projects, closed, selected, onToggle, onSelect, onAddProject, onAddFolder, ...actions }: FolderListProps) {
+export function FolderList({ projects, closed, selected, onToggle, onSelect, onAddProject, onAddFolder, access, onAccess, ...actions }: FolderListProps) {
   return (
     <nav className="sidebar" aria-label="プロジェクト">
       {projects.map((project) => (
@@ -57,6 +59,9 @@ export function FolderList({ projects, closed, selected, onToggle, onSelect, onA
       <button type="button" className="row add-project" onClick={onAddProject}>
         <PlusIcon size={14} />
         プロジェクトを追加
+      </button>
+      <button type="button" className="row access" aria-current={access} onClick={onAccess}>
+        AI接続
       </button>
     </nav>
   );
