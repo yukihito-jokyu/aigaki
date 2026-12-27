@@ -21,6 +21,21 @@ export const firstPress = ({ detail }: { detail: number }): boolean => detail < 
 export const allowedNow = ({ decided }: Permissions, answered?: Permission): Permission | undefined =>
   decided?.find((permission) => permission.source === answered?.source && permission.file.id === answered.file.id && permission.level in granted);
 
+export const questionKey = ({ source, file }: Permission): string => `${source} ${file.id}`;
+
+export const questionToShow = (questions: Permission[], stowed: string[]): Permission | undefined =>
+  questions.find((question) => !stowed.includes(questionKey(question)));
+
+export const stowAll = (questions: Permission[]): string[] => questions.map(questionKey);
+
+export type Levels = { [question: string]: string | undefined };
+
+export const chosenLevel = (levels: Levels, question: Permission): string => levels[questionKey(question)] ?? "editable";
+
+export const withLevel = (levels: Levels, question: Permission, level?: string): Levels => ({ ...levels, [questionKey(question)]: level });
+
+export const stowsQuestion = (pressed: Pick<Element, "closest">): boolean => !pressed.closest(".notice, .bell, .titlebar, dialog");
+
 export function whenAnswerable(ready: () => void): () => void {
   const timer = setTimeout(ready, 500);
   return () => clearTimeout(timer);
