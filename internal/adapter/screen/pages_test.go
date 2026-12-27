@@ -121,39 +121,39 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		undone, redone pages
 	}{
 		{"直下の要素の移動", edit(func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 0, ids{"far"}, 1, 1, nil)
+			return d.MoveElements("file", 0, ids{"far"}, 1, 1, nil, nil)
 		}), pages{"other"}, pages{"other"}},
 		{"深い要素の設定", edit(func(d *screen.Documents) (int, error) {
-			return d.ChangeElements("file", 0, changes{"photo": {X: &x}})
+			return d.ChangeElements("file", 0, changes{"photo": {X: &x}}, nil)
 		}), pages{"page"}, pages{"page"}},
 		{"複数のページの要素", edit(func(d *screen.Documents) (int, error) {
-			return d.ChangeElements("file", 0, changes{"far": {X: &x}, "text": {X: &x}})
+			return d.ChangeElements("file", 0, changes{"far": {X: &x}, "text": {X: &x}}, nil)
 		}), pages{"page", "other"}, pages{"page", "other"}},
 		{"要素の追加", edit(func(d *screen.Documents) (int, error) {
 			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "other", Frame: &screen.Frame{}})
 		}), pages{"other"}, pages{"other"}},
 		{"直下の要素の削除", edit(func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 0, ids{"far"})
+			return d.DeleteElements("file", 0, ids{"far"}, nil)
 		}), pages{"other"}, pages{"other"}},
 		{"深い要素の削除", edit(func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 0, ids{"text"})
+			return d.DeleteElements("file", 0, ids{"text"}, nil)
 		}), pages{"page"}, pages{"page"}},
 		{"重なり順", apply(document.MoveElements{IDs: ids{"front"}, Parent: document.InPage("page"), Index: 0}), pages{"page"}, pages{"page"}},
 		{"一覧で移すこと", edit(func(d *screen.Documents) (int, error) {
 			nested := document.ElementID("nested")
-			return d.PlaceElements("file", 0, ids{"circle"}, screen.Place{Page: "page", Parent: &nested}, nil)
+			return d.PlaceElements("file", 0, ids{"circle"}, screen.Place{Page: "page", Parent: &nested}, nil, nil)
 		}), pages{"page"}, pages{"page"}},
 		{"一覧での重なり順", edit(func(d *screen.Documents) (int, error) {
 			return d.StepElements("file", 0, ids{"rule"}, true)
 		}), pages{"page"}, pages{"page"}},
 		{"グループ", edit(func(d *screen.Documents) (int, error) {
-			return d.GroupElements("file", 0, ids{"far"}, "new", "グループ1")
+			return d.GroupElements("file", 0, ids{"far"}, "new", "グループ1", nil)
 		}), pages{"other"}, pages{"other"}},
 		{"グループの解除", edit(func(d *screen.Documents) (int, error) {
-			return d.UngroupElements("file", 0, ids{"group"})
+			return d.UngroupElements("file", 0, ids{"group"}, nil)
 		}), pages{"page"}, pages{"page"}},
 		{"非表示", edit(func(d *screen.Documents) (int, error) {
-			return d.HideElements("file", 0, ids{"far"}, true)
+			return d.HideElements("file", 0, ids{"far"}, true, nil)
 		}), pages{"other"}, pages{"other"}},
 		{"ロック", edit(func(d *screen.Documents) (int, error) {
 			return d.LockElements("file", 0, ids{"far"}, true)
@@ -166,7 +166,7 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"ページの名前", edit(func(d *screen.Documents) (int, error) { return d.RenamePage("file", 0, "other", "変えた名前") }), pages{}, pages{}},
 		{"ファイルの名前", apply(document.RenameFile{Name: "変えた名前"}), pages{}, pages{}},
 		{"共通部品の元", edit(func(d *screen.Documents) (int, error) {
-			return d.ChangeElements("file", 0, changes{"original": {X: &x}})
+			return d.ChangeElements("file", 0, changes{"original": {X: &x}}, nil)
 		}), pages{}, pages{}},
 	} {
 		files, documents := openContents(t, everyKind())

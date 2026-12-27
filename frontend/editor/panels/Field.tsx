@@ -1,10 +1,10 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { ChoiceList } from "./ChoiceList.tsx";
 import { canOpen, opening, type Option, shownOf } from "./choosing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { readHex, shownHex } from "./color.ts";
-import { MIXED, type Mixed, readName } from "./values.ts";
+import { hintOf, MIXED, type Mixed, readName, spokenOf } from "./values.ts";
 
 const UNKNOWN = "\u0000";
 
@@ -25,7 +25,7 @@ type FieldProps<T> = {
   unit?: string;
   edits: Editing;
   read: (text: string) => T | undefined;
-  onSave: (value: T) => Sent;
+  onSave: (value: T) => Sent | undefined;
 };
 
 export function Field<T extends string | number>({ edits, ...rest }: FieldProps<T>) {
@@ -34,7 +34,22 @@ export function Field<T extends string | number>({ edits, ...rest }: FieldProps<
 
 type DraftFieldProps<T> = Omit<FieldProps<T>, "edits"> & { draft: ReturnType<typeof useDraft> };
 
-function DraftField<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftFieldProps<T>) {
+function DraftField<T extends string | number>({ label, value, unit, draft, read, onSave }: DraftFieldProps<T>) {
+  return (
+    <form onSubmit={leave}>
+      <Labeled label={label}>
+        <DraftInput label={label} value={value} unit={unit} draft={draft} read={read} onSave={onSave} />
+      </Labeled>
+    </form>
+  );
+}
+
+const leave = (event: FormEvent<HTMLFormElement>) => {
+  event.preventDefault();
+  event.currentTarget.querySelector("input")?.blur();
+};
+
+function DraftInput<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftFieldProps<T>) {
   const { text, change, confirm } = draft;
   const type = (text: string) =>
     change(text, () => {
@@ -42,20 +57,24 @@ function DraftField<T extends string | number>({ label, value, unit = "", draft,
       return next === undefined ? undefined : onSave(next);
     });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.currentTarget.querySelector("input")!.blur();
-      }}
-    >
-      <Labeled label={label}>
-        <input
-          value={text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`)}
-          placeholder={value === MIXED ? "混在" : value === undefined ? "自動" : undefined}
-          onChange={(event) => type(event.target.value)}
-          onBlur={confirm}
-        />
-      </Labeled>
+    <input
+      aria-label={spokenOf(label, value)}
+      value={text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`)}
+      placeholder={hintOf(value)}
+      onChange={(event) => type(event.target.value)}
+      onBlur={confirm}
+    />
+  );
+}
+
+type SizeFieldProps = Omit<FieldProps<number>, "unit"> & { sizing: string | Mixed; options: Option[]; onSizing: (sizing: string) => void };
+
+export function SizeField({ label, value, sizing, options, edits, read, onSave, onSizing }: SizeFieldProps) {
+  const draft = useDraft(edits);
+  return (
+    <form className="sizing" onSubmit={leave}>
+      <Choice label={label} value={sizing} options={options} onChoose={onSizing} />
+      {sizing === "" && <DraftInput label={label} value={value} draft={draft} read={read} onSave={onSave} />}
     </form>
   );
 }
@@ -107,6 +126,7 @@ export function Choice({ label, value, options, loading, onChoose }: ChoiceProps
         type="button"
         className="field"
         tabIndex={0}
+        aria-label={value === MIXED ? spokenOf(label, value) : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         disabled={!canOpen(options)}
@@ -152,11 +172,18 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
   };
   return (
     <div className="color-field" ref={field}>
-      <button type="button" className="field" aria-haspopup="dialog" aria-expanded={open} onClick={open ? close : () => setOpen(true)}>
+      <button
+        type="button"
+        className="field"
+        aria-label={mixed ? spokenOf(label, value) : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={open ? close : () => setOpen(true)}
+      >
         <span>{label}</span>
         <span className="color">
           {!mixed && <span className="swatch" style={{ background: shown }} />}
-          {mixed ? "混在" : (shown?.toUpperCase() ?? "なし")}
+          {mixed ? hintOf(value) : (shown?.toUpperCase() ?? "なし")}
           <Chevron />
         </span>
       </button>
@@ -174,7 +201,7 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
           onConfirm={confirm}
           onClose={close}
         >
-          <DraftField label="色" value={shown?.toUpperCase() ?? ""} draft={draft} read={readHex} onSave={onSave} />
+          <DraftField label="色" value={mixed ? value : (shown?.toUpperCase() ?? "")} draft={draft} read={readHex} onSave={onSave} />
         </ColorPicker>
       )}
     </div>
