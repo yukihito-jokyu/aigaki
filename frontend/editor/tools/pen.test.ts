@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element, Vertex } from "../../render/document.ts";
 import { extentOf, nearestOn, type PathShape } from "../../render/path.ts";
-import { dragTo, withRects } from "./gestures.ts";
-import { canClose, closing, commanded, edited, isStarting, leaving, type PathEdit, type Pen, penPressAt, pointKept, pointOf, pressedWith, pulledTo, savePath, startOrder, type Step, stepOf, stepped, targetOf } from "./pen.ts";
+import { dragInView, dragTo, withRects } from "./gestures.ts";
+import { canClose, closing, commanded, edited, isStarting, leaving, type PathEdit, type Pen, type PenPress, penPressAt, pointKept, pointOf, pressedWith, pulledTo, savePath, startOrder, type Step, stepOf, stepped, targetOf } from "./pen.ts";
 import { corner, drop, element, everyKind, file, rectangle, stroke } from "./sample.ts";
 import { piecesOf } from "./selection.ts";
 import { withDrawn } from "./shapes.ts";
@@ -323,15 +323,30 @@ test("取り消しで点の数が変わったら、選んだ点を外す。も�
 test("点を引いている途中で、ボタンを離した通知が届かないか、Escape で戻るか、ページが替わったら、やめる", () => {
   const { document, selected, pen } = drawing(pathed(cup), ["path"]).press([160, 160]).now();
   const target = targeted({ document, selected, pen });
-  const press = { ...penPressAt(target, [], { x: 160, y: 160 }, 1, "new"), page: "a", pen };
-  assert.deepEqual(pulledTo(press, { x: 170, y: 160 }, 1, true), { ...press, to: { x: 170, y: 160 }, moved: true });
-  assert.equal(pulledTo(press, { x: 170, y: 160 }, 1, false), undefined, "ボタンを押していない動き");
-  assert.equal(pressedWith(press, pen, "a"), press);
-  assert.equal(pressedWith(press, pen, "b"), undefined, "別のページ");
-  assert.equal(pressedWith(press, undefined, "a"), undefined, "選択のツールに戻った");
+  const held = { press: penPressAt(target, [], { x: 160, y: 160 }, 1, "new"), cursor: { x: 0, y: 0 }, page: "a", pen };
+  assert.deepEqual(pulledTo(held, { x: 10, y: 0 }, true), { ...held, press: { ...held.press, moved: true }, cursor: { x: 10, y: 0 } });
+  assert.equal(pulledTo(held, { x: 10, y: 0 }, false), undefined, "ボタンを押していない動き");
+  assert.equal(pressedWith(held, pen, "a"), held);
+  assert.equal(pressedWith(held, pen, "b"), undefined, "別のページ");
+  assert.equal(pressedWith(held, undefined, "a"), undefined, "選択のツールに戻った");
   const live = drawing(empty()).press([10, 10]).press([60, 10]);
-  const pulling = { ...press, pen: live.now().pen };
+  const pulling = { ...held, pen: live.now().pen };
   assert.deepEqual([pressedWith(pulling, live.now().pen, "a"), pressedWith(pulling, leaving(live.target())!.pen, "a")], [pulling, undefined], "描き終えた");
+});
+
+test("点と制御点を引いている途中で表示を動かすと、カーソルが止まっていても、カーソルの下まで引く。押しただけなら、押しただけのままにする", () => {
+  const { document, selected, pen } = drawing(pathed(cup), ["path"]).press([160, 160]).now();
+  const target = targeted({ document, selected, pen });
+  const [pressed, cursor] = [{ x: 30, y: 30 }, { x: 60, y: 20 }];
+  for (const [kind, at] of [["点", { x: 160, y: 160 }], ["制御点", { x: 190, y: 160 }], ["次のパスの始めの点", { x: 400, y: 400 }]] as const) {
+    const press = penPressAt(target, [], at, 1, "new");
+    for (const view of [{ x: 130, y: 130, zoom: 1 }, { x: 170, y: 110, zoom: 1 }, { x: 150, y: 150, zoom: 2 }]) {
+      const under = { x: view.x + cursor.x / view.zoom, y: view.y + cursor.y / view.zoom };
+      const step = (now: PenPress) => stepOf(target, pen, now, view.zoom);
+      assert.deepEqual(step(dragInView(pulledTo({ press, cursor: pressed, page: "a", pen }, cursor, true)!, view)), step({ ...press, to: under, moved: true }), `${kind} ${JSON.stringify(view)}`);
+      assert.deepEqual(step(dragInView(pulledTo({ press, cursor: pressed, page: "a", pen }, { x: 32, y: 30 }, true)!, view)), step(press), `押しただけ ${kind} ${JSON.stringify(view)}`);
+    }
+  }
 });
 
 test("点の追加、移動、削除、制御点、種類、開閉は、どれも 1 回の取り消しで戻る", () => {

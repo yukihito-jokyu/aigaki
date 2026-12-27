@@ -2,7 +2,7 @@ import type { Contents, Element, Page, Point, Snapshot, Vertex } from "../../ren
 import { boxed, fitted, nearestOn, type PathShape, sidesOf, split } from "../../render/path.ts";
 import type { Rect } from "../../render/scene.ts";
 import { pressOn, SMALLEST_DRAG } from "./frames.ts";
-import { dragTo, withRects } from "./gestures.ts";
+import { cursorTo, type Held, withRects } from "./gestures.ts";
 import { frameAt, LINE_REACH, type Piece } from "./selection.ts";
 import { type Drawn, NEW_STROKE, withDrawn } from "./shapes.ts";
 
@@ -180,12 +180,12 @@ export function penPressAt(target: Target | undefined, pieces: Piece[], at: Poin
   return { ...start, grab: { on: "start", id, ...(parent && { parent: { id: parent.id, x: parent.x, y: parent.y } }) } };
 }
 
-type Pressed = PenPress & { page: string; pen?: Pen };
+export type PenHeld = Held<PenPress> & { page: string; pen?: Pen };
 
-export const pressedWith = (pressed: Pressed | undefined, pen: Pen | undefined, page: string | undefined) =>
+export const pressedWith = (pressed: PenHeld | undefined, pen: Pen | undefined, page: string | undefined) =>
   pen && pressed?.pen === pen ? pressOn(pressed, page) : undefined;
 
-export const pulledTo = <P extends PenPress>(press: P, to: Point, zoom: number, held: boolean): P | undefined => (held ? dragTo(press, to, zoom) : undefined);
+export const pulledTo = (held: PenHeld, to: Point, pressing: boolean): PenHeld | undefined => (pressing ? { ...held, ...cursorTo(held, to) } : undefined);
 
 function vertexFrom(origin: Point, { from, to, moved }: PenPress, zoom: number): Vertex {
   const at = { x: Math.round(from.x - origin.x), y: Math.round(from.y - origin.y) };

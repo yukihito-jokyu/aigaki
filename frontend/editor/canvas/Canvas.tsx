@@ -100,7 +100,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, pen, e
   const press = useMemo(() => (held && view ? dragInView(held, view) : undefined), [held, view]);
   const pressedUnit = useRef<string>(undefined);
   const zoom = view?.zoom;
-  const penning = usePen(pen, { document: written, page, pieces, selected, zoom });
+  const penning = usePen(pen, { document: written, page, pieces, selected, view });
   const drawn = useMemo(() => {
     const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom, pieces) : undefined;
     return drawing && { ...drawing, id: DRAWING };
@@ -175,7 +175,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, pen, e
     const at = pointed(event, view);
     if (typing.press(at, event.shiftKey)) return;
     typing.finish();
-    if (tool === "pen") return penning.start(at);
+    if (tool === "pen") return penning.start(onCanvas(event));
     pressedUnit.current = elementAt(pieces, at, view.zoom, unitsIn(pieces, selected));
     const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom), view.zoom);
     setHeld({ press: next, cursor: onCanvas(event), page: page.id });
@@ -191,13 +191,13 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, pen, e
     if (!view) return;
     const at = pointed(event, view);
     if (typing.drag(at, (event.buttons & 1) === 1)) return;
-    if (tool === "pen") return penning.drag(at, (event.buttons & 1) === 1);
+    if (tool === "pen") return penning.drag(onCanvas(event), (event.buttons & 1) === 1);
     if (held) setHeld({ ...held, ...cursorTo(held, onCanvas(event)) });
     else setHovered(handleAt(pieces, outlines, at, view.zoom)?.corner);
   };
   const finish = (event: PointerEvent) => {
     if (typing.release() || !view) return;
-    const step = penning.finish(pointed(event, view));
+    const step = penning.finish(onCanvas(event));
     if (step) return take(step);
     if (!held) return;
     setHeld(undefined);

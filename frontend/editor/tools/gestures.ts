@@ -18,7 +18,9 @@ export type Press = { from: Point; to: Point; moved: boolean } & (
   | ({ kind: "resize" } & Handle)
 );
 
-export type Held = { press: Press; cursor: Point };
+type Drag = Pick<Press, "from" | "to" | "moved">;
+
+export type Held<P extends Drag = Press> = { press: P; cursor: Point };
 
 type Moving = Extract<Press, { kind: "move" }>;
 type Destination = { into: string; changes: boolean };
@@ -93,17 +95,17 @@ export function pressedAgain<P extends Press>(
   return { ...press, clicked: [groupAround(pieces, from, clicked, zoom) ?? elementAt(pieces, from, zoom, unitsIn(pieces, clicked, true))!] };
 }
 
-export function dragTo<P extends Pick<Press, "from" | "to" | "moved">>(press: P, to: Point, zoom: number): P {
+export function dragTo<P extends Drag>(press: P, to: Point, zoom: number): P {
   const distance = Math.max(Math.abs(to.x - press.from.x), Math.abs(to.y - press.from.y));
   return { ...press, to, moved: press.moved || distance * zoom >= SMALLEST_DRAG };
 }
 
-export function cursorTo({ press, cursor }: Held, to: Point): Held {
+export function cursorTo<P extends Drag>({ press, cursor }: Held<P>, to: Point): Held<P> {
   const { moved } = dragTo({ ...press, from: cursor }, to, 1);
   return moved ? { press: { ...press, moved }, cursor: to } : { press, cursor };
 }
 
-export const dragInView = ({ press, cursor }: Held, view: View): Press => (press.moved ? dragTo(press, toDocument(view, cursor), view.zoom) : press);
+export const dragInView = <P extends Drag>({ press, cursor }: Held<P>, view: View): P => (press.moved ? dragTo(press, toDocument(view, cursor), view.zoom) : press);
 
 const distanceOf = ({ from, to }: Press): Distance => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
 
