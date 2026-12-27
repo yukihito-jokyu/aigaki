@@ -104,7 +104,7 @@ export function App() {
           onNaming={setNaming}
           onAsking={setAsking}
           onFailure={() => setChosen(screen.fileId)}
-          onBack={showFiles}
+          onBack={() => setScreen((now) => (now === screen ? { name: "files" } : now))}
         />
       )}
       <AccessNotices permissions={permissions} allowed={allowed} onAllowed={setAllowed} onShow={showAccess} />
