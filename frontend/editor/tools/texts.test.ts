@@ -4,12 +4,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Page } from "../../render/document.ts";
+import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { resolve, textsIn } from "../../render/scene.ts";
 import { undoTarget } from "../../sync/commands.ts";
 import { editing } from "../../sync/editing.ts";
 import { pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
-import { element, everyKind, file, rectangle } from "./sample.ts";
+import { element, everyKind, file, layout, rectangle } from "./sample.ts";
 import { elementAt, piecesOf, unitsIn } from "./selection.ts";
 import {
   type Changes,
@@ -87,7 +88,7 @@ function openFile(document: Contents, using = engine) {
     sent,
     now: () => now.document,
     revision: () => now.revision,
-    change: (changes: Changes) => saveChanges(using, load, changes, change),
+    change: (changes: Changes) => saveChanges(using, load, () => changes, change),
     elsewhere: (change: (document: Contents) => Contents) => set("ほか", change(now.document)),
     without,
     write: (writing: Writing) =>
@@ -141,6 +142,34 @@ test("書いている途中の文字は、置く場所に、打った文字の�
   assert.equal(document.elements![writing.id], undefined, "文書は変えない");
   const again = withWriting(engine, document, { ...open(document, "label"), text: "あいうえおかきく" });
   assert.deepEqual([nodeOf(again, "label").width, nodeOf(again, "label").height > 40], [60, true], "固定幅は、幅を変えずに高さだけを変える");
+});
+
+test("自動配置の中の文字を書くと、打った文字に合わせて、下の要素とフレームの高さが変わる", async () => {
+  const document = everyKind();
+  const { screen, label } = document.elements!;
+  document.elements!.screen = { ...screen!, heightBy: "hug", frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 8) }, children: ["label", "shape"] };
+  document.elements!.label = { ...label!, widthBy: "fill" };
+  document.elements!.group!.children = [];
+  const laid = laidOut(document, engine);
+  const placed = (document: Contents, id: string) => {
+    const { x, y, width, height } = document.elements![id]!;
+    return [x, y, width, height];
+  };
+  const line = placed(laid, "label")[3]!;
+  assert.deepEqual([placed(laid, "label"), placed(laid, "shape"), placed(laid, "screen")], [[10, 10, 180, line], [10, 18 + line, 50, 50], [100, 100, 200, 78 + line]]);
+
+  const typed = withWriting(engine, laid, { ...open(laid, "label"), text: "1\n2\n3" });
+  assert.deepEqual([placed(typed, "label"), placed(typed, "shape"), placed(typed, "screen")], [[10, 10, 180, line * 3], [10, 18 + line * 3, 50, 50], [100, 100, 200, 78 + line * 3]]);
+
+  const fixed = laidOut({ ...document, elements: { ...document.elements, label: { ...label!, height: line } } }, engine);
+  const taller = withWriting(engine, fixed, { ...open(fixed, "label"), text: "1\n2\n3" });
+  assert.deepEqual([placed(taller, "shape"), placed(taller, "screen")], [[10, 18 + line * 3, 50, 50], [100, 100, 200, 78 + line * 3]], "固定の幅の文字");
+
+  const added = withWriting(engine, laid, { ...place(laid, 120, 110), id: "new", text: "あ" });
+  assert.deepEqual([added.elements!.screen!.children, placed(added, "new")], [["label", "shape", "new"], [10, 76 + line, 16, 24]], "書いている新しい文字は、最後に並べる");
+
+  const { label: sent } = await fit(engine, laid, { label: { fontSize: 32 } });
+  assert.deepEqual([sent!.width, sent!.autoWidth, sent!.widthBy], [180, false, undefined], "親に合わせたまま、いまの幅で測る");
 });
 
 test("描く一覧を作れない文書でも、止まらずに文字を書ける", () => {
@@ -248,12 +277,22 @@ test("書体を読む間にほかから変わっても、いまの文書を読�
   assert.deepEqual(styled.sent, ["ほか", "変える"]);
 });
 
+test("非表示の文字と、共通部品の原本の文字も、書体を変えたら大きさを計算する", async () => {
+  const document = everyKind();
+  document.elements!.group!.hidden = true;
+  const { label, caption } = await fit(engine, document, { label: { font: "" }, caption: { font: "" } });
+  assert.deepEqual([label!.width, caption!.width], [60, 40]);
+  assert.equal(label!.height, caption!.height);
+  assert.notEqual(label!.height, 20, "書体の高さになる");
+});
+
 test("読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる", async () => {
   const opened = openFile(everyKind());
-  await assert.rejects(opened.change({ label: { font: "Missing" } }), /書体を読み込めませんでした/);
+  await assert.rejects(opened.change({ label: { font: "Missing" } }), /「Missing」の書体を読み込めませんでした/);
   for (const change of [{ fontSize: 9999999999 }, { fontSize: 1e39 }, { lineHeight: 1e39 }]) await assert.rejects(opened.change({ label: { lineHeight: 24, ...change } }), /表示できません/, JSON.stringify(change));
   assert.deepEqual(opened.sent, []);
   opened.elsewhere((document) => ({ ...document, elements: { ...document.elements, label: { ...document.elements!.label!, text: { ...document.elements!.label!.text!, font: "Missing" } } } }));
+  assert.equal((await fit(engine, opened.now(), { label: { text: "打った文字" } })).label!.font, undefined, "書体の指定には触れない");
   await opened.write({ ...open(opened.now(), "label"), text: "打った文字" });
   assert.equal(opened.now().elements!.label!.text!.text, "打った文字");
 });

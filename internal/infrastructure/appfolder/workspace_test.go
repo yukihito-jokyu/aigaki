@@ -350,7 +350,7 @@ func TestImportReadsLinksAndRefusesWhatCannotBeRead(t *testing.T) {
 
 func nextVersion(t *testing.T, path string) []byte {
 	t.Helper()
-	return must[[]byte](t)(repack(bytesOf(t, path), `"formatVersion":2`, `"formatVersion":3`))
+	return must[[]byte](t)(repack(bytesOf(t, path), `"formatVersion":3`, `"formatVersion":4`))
 }
 
 func repack(packed []byte, from, to string) ([]byte, error) {
