@@ -86,6 +86,7 @@ const (
 	hues       = "frontend/editor/panels/color.ts"
 	picker     = "frontend/editor/panels/picker.ts"
 	designing  = "frontend/editor/panels/DesignPanel.tsx"
+	fields     = "frontend/editor/panels/Field.tsx"
 	sections   = "frontend/editor/panels/sections.ts"
 	layerList  = "frontend/editor/panels/layers.ts"
 	grabbing   = "frontend/editor/panels/grab.ts"
@@ -976,6 +977,8 @@ func syncFolder(path string) error {
 	{"右の欄で一緒に変えた中の要素が外へ出るかは、入れ物を動かした後の位置で決める", gestures, "positioned(withRects(document, rects), pageId", "positioned(document, pageId", "入れ物と、その中の要素を一緒に選んで右の欄の X を変えると、選んだ順によらず、外側から順に決める"},
 	{"届く前にロックされた要素への値を、黙って捨てない", gestures, "if (outer.size === 0) return changes;", "if (outer.size === 0) return {};", "右の欄に値を入れた要素が、届く前にロックされるか、隠されるか、消えていたら、親を変えず、入れた値をそのまま送る"},
 	{"右の欄の X と Y を、画面の古い文書で計算しない", editor, "positioned(document,", "positioned(file!.document,", "右の欄の X と Y は、送る順番が来てから読んだ文書で計算して送る"},
+	{"Tab で移った欄の値が替わっても、全体を選んだままにする", fields, " input.current!.select();", "", "欄に入っていて、まだ何も打っていない間に値が替わったら、新しい値の全体を選ぶ。打ち始めた値は、そのまま残す"},
+	{"欄に打ち始めた値を、続けて打った字で消さない", fields, "if (text === undefined && document", "if (document", "欄に入っていて、まだ何も打っていない間に値が替わったら、新しい値の全体を選ぶ。打ち始めた値は、そのまま残す"},
 	{"右の欄の Y も、外へ移すかを決める処理へつなぐ", designing, " || item === \"y\"", "", "右の欄の X と Y は、送る順番が来てから読んだ文書で計算して送る"},
 	{"グループの角にある小さい要素の内側からも、グループの大きさを変えられる", gestures, "pieces.find(({ node }) => node.type === \"group\" && node.id === unitOf(piece)) ?? piece", "piece", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},
 	{"選んだ小さいグループの内側を押したら、大きさを変えない", gestures, "[...touched.map(unitOf), ", "[...touched.map(({ node }) => node.id), ", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},

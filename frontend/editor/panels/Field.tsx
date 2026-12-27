@@ -36,6 +36,11 @@ type DraftFieldProps<T> = Omit<FieldProps<T>, "edits"> & { draft: ReturnType<typ
 
 function DraftField<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftFieldProps<T>) {
   const { text, change, confirm } = draft;
+  const shown = text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`);
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (text === undefined && document.activeElement === input.current) input.current!.select();
+  }, [shown]);
   const type = (text: string) =>
     change(text, () => {
       const next = read(text);
@@ -50,7 +55,8 @@ function DraftField<T extends string | number>({ label, value, unit = "", draft,
     >
       <Labeled label={label}>
         <input
-          value={text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`)}
+          ref={input}
+          value={shown}
           placeholder={value === MIXED ? "混在" : value === undefined ? "自動" : undefined}
           onChange={(event) => type(event.target.value)}
           onBlur={confirm}
