@@ -59,9 +59,9 @@ type Rect struct {
 
 func (r Rect) span(side Side) (start, end float64) {
 	if side == Width {
-		return r.X, tidy(r.X + r.Width)
+		return r.X, r.X + r.Width
 	}
-	return r.Y, tidy(r.Y + r.Height)
+	return r.Y, r.Y + r.Height
 }
 
 func (r Rect) with(other Rect) Rect {
@@ -200,7 +200,7 @@ func split(sorted []seen, by Side) (parts [][]seen) {
 	from, reached := 0, math.Inf(-1)
 	for i, one := range sorted {
 		start, end := one.box.span(by)
-		if i > from && start >= reached {
+		if i > from && start >= tidy(reached-1) {
 			parts = append(parts, sorted[from:i])
 			from = i
 		}

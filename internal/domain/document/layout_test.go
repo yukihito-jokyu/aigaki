@@ -227,9 +227,11 @@ func TestAddingTheLayoutKeepsTheOrderOnScreen(t *testing.T) {
 		"斜めに重ねた要素は、上から下":             {elements{"a": placed(shape, 10, 0, 100, 100), "b": placed(shape, 0, 10, 100, 100)}, ids{"b", "a"}, ids{"a", "b"}},
 		"少し重なる縦の列":                   {elements{"a": placed(shape, 0, 0, 40, 40), "b": placed(shape, 20, 35, 40, 40), "c": placed(shape, 0, 70, 40, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
 		"少し重なる横一列":                   {elements{"a": placed(shape, 0, 10, 40, 40), "b": placed(shape, 39, 10, 40, 40), "c": placed(shape, 78, 10, 40, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
-		"少し重なり、上下にもずれた横一列は、一番上の要素から": {elements{"a": placed(shape, 39, 10, 40, 40), "b": placed(shape, 0, 12, 40, 40), "c": placed(shape, 78, 11, 40, 40)}, ids{"c", "a", "b"}, ids{"a", "b", "c"}},
+		"1 px 重なり、上下にもずれた横一列":        {elements{"a": placed(shape, 0, 12, 40, 40), "b": placed(shape, 39, 10, 40, 40), "c": placed(shape, 78, 11, 40, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"すき間のない格子の 1 つが、1 px 下がっている": {elements{"a": placed(shape, 10, 11, 50, 40), "b": placed(shape, 60, 10, 50, 40), "c": placed(shape, 10, 50, 50, 40), "d": placed(shape, 60, 50, 50, 40)}, ids{"d", "c", "b", "a"}, ids{"a", "b", "c", "d"}},
+		"2 px 重なる印は、題と説明の間に入れない":     {elements{"a": placed(shape, 10, 22, 24, 24), "b": placed(shape, 50, 0, 90, 24), "c": placed(shape, 50, 28, 90, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
 		"共通部品は、原本の大きさで比べる":           {elements{"a": placed(shape, 0, 100, 40, 40), "b": placed(sample().Elements["button"].Content, 60, 0, 0, 0)}, ids{"b", "a"}, ids{"a", "b"}},
-		"小数で接する要素は、重ならない":            {elements{"a": placed(shape, 60, 0.1, 40, 0.2), "b": placed(shape, 0, 0.3, 40, 0.4)}, ids{"b", "a"}, ids{"a", "b"}},
+		"小数の位置で、ちょうど 1 px 重なる要素":     {elements{"a": placed(shape, 60, 0.1, 40, 2.2), "b": placed(shape, 0, 1.3, 40, 40)}, ids{"b", "a"}, ids{"a", "b"}},
 		"非表示とロック中の要素":                {elements{"a": placed(shape, 0, 0, 40, 40), "b": away(placed(shape, 0, 60, 40, 40)), "c": fixed(placed(shape, 0, 120, 40, 40)), "d": placed(shape, 0, 180, 40, 40)}, ids{"c", "d", "b", "a"}, ids{"a", "b", "c", "d"}},
 		"グループは、中身を囲む枠で比べる": {elements{
 			"a": placed(shape, 0, 50, 40, 40), "b": placed(group, 0, 0, 0, 0, "part", "gone"), "part": placed(shape, 0, 100, 40, 40), "gone": away(placed(shape, 0, 0, 40, 40)),
