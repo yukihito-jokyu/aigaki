@@ -40,7 +40,7 @@ func (p Patch) write(d Document, forward bool) (Document, error) {
 	put(t.colors, p.colors, forward)
 	put(t.numbers, p.numbers, forward)
 	put(t.assets, p.assets, forward)
-	places, err := check(t)
+	places, err := checkAll(t)
 	if err != nil {
 		return Document{}, err
 	}

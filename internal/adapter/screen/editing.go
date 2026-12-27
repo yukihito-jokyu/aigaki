@@ -49,6 +49,16 @@ type ElementChange struct {
 	Align        *string             `json:"align,omitempty"`
 	AutoWidth    *bool               `json:"autoWidth,omitempty"`
 	Into         *document.ElementID `json:"into,omitempty"`
+	WidthBy      *string             `json:"widthBy,omitempty"`
+	HeightBy     *string             `json:"heightBy,omitempty"`
+	AddLayout    *Layout             `json:"addLayout,omitempty"`
+	NoLayout     bool                `json:"noLayout,omitempty"`
+	Direction    *string             `json:"direction,omitempty"`
+	Gap          *float64            `json:"gap,omitempty"`
+	PadTop       *float64            `json:"padTop,omitempty"`
+	PadRight     *float64            `json:"padRight,omitempty"`
+	PadBottom    *float64            `json:"padBottom,omitempty"`
+	PadLeft      *float64            `json:"padLeft,omitempty"`
 }
 
 type NewText struct {
@@ -84,7 +94,7 @@ func (d *Documents) CreateElement(id document.FileID, revision int, element NewE
 func (e NewElement) content() document.Content {
 	switch {
 	case e.Frame != nil:
-		return document.Frame{Mode: document.Mode(e.Frame.Mode), Fill: fillOf(e.Frame.Fill)}
+		return document.Frame{Mode: document.Mode(e.Frame.Mode), Fill: fillOf(e.Frame.Fill), Layout: layoutOf(e.Frame.Layout)}
 	case e.Rectangle != nil:
 		return document.Rectangle{
 			Fill: fillOf(e.Rectangle.Fill), Stroke: strokeOf(e.Rectangle.Stroke), Opacity: e.Rectangle.Opacity,
@@ -175,12 +185,16 @@ func lengthOf(from *Value[float64]) *document.Value[float64] {
 	return &to
 }
 
-func (d *Documents) ChangeElements(id document.FileID, revision int, changes map[document.ElementID]ElementChange) (int, error) {
-	return d.edit(id, revision, func(now document.Contents) []document.Operation {
+func (d *Documents) ChangeElements(id document.FileID, revision int, changes map[document.ElementID]ElementChange, laid map[document.ElementID]Rect) (int, error) {
+	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		var updates document.UpdateElements
 		into := map[document.ElementID]document.ElementID{}
 		for element, change := range changes {
-			updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(now.Elements[element].Attributes)})
+			to := now.Elements[element].Attributes
+			if change.WidthBy != nil || change.HeightBy != nil {
+				to = laidAt(to, laid, element)
+			}
+			updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(to)})
 			if change.Into != nil {
 				into[element] = *change.Into
 			}
@@ -189,15 +203,38 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 	})
 }
 
-func (d *Documents) MoveElements(id document.FileID, revision int, elements []document.ElementID, dx, dy float64, into map[document.ElementID]document.ElementID) (int, error) {
-	return d.edit(id, revision, func(now document.Contents) []document.Operation {
-		moved := outermost(now, elements)
+func (d *Documents) MoveElements(id document.FileID, revision int, elements []document.ElementID, dx, dy float64, into map[document.ElementID]document.ElementID, laid map[document.ElementID]Rect) (int, error) {
+	unmoved := maps.Clone(laid)
+	return d.editLaid(id, revision, unmoved, func(now document.Contents) []document.Operation {
+		arranged := inLayouts(now)
+		moved := slices.DeleteFunc(outermost(now, elements), func(element document.ElementID) bool {
+			_, leaving := into[element]
+			return arranged[element] && !leaving
+		})
+		for _, element := range moved {
+			row := now.Elements[element]
+			row.Attributes = laidAt(row.Attributes, laid, element)
+			now.Elements[element] = row
+			delete(unmoved, element)
+		}
 		update := updated(now, moved, func(to *document.Attributes) {
 			to.X = shifted(to.X, dx)
 			to.Y = shifted(to.Y, dy)
 		})
 		return append([]document.Operation{update}, reparent(now, moved, into)...)
 	})
+}
+
+func inLayouts(now document.Contents) map[document.ElementID]bool {
+	found := map[document.ElementID]bool{}
+	for _, row := range now.Elements {
+		if frame, ok := row.Content.(document.Frame); ok && frame.Layout != nil {
+			for _, child := range row.Children {
+				found[child] = true
+			}
+		}
+	}
+	return found
 }
 
 func reparent(now document.Contents, elements []document.ElementID, into map[document.ElementID]document.ElementID) []document.Operation {
@@ -231,8 +268,8 @@ func (d *Documents) DuplicateElements(id document.FileID, revision int, as map[d
 	})
 }
 
-func (d *Documents) DeleteElements(id document.FileID, revision int, elements []document.ElementID) (int, error) {
-	return d.edit(id, revision, func(now document.Contents) []document.Operation {
+func (d *Documents) DeleteElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect) (int, error) {
+	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		roots := outermost(now, elements)
 		deleted := slices.Clone(roots)
 		for i := 0; i < len(deleted); i++ {
@@ -318,6 +355,15 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	}
 	if c.Path != nil {
 		to.Content = with(to.Content, func(path *document.Path) { path.Points, path.Closed = pointsOf(c.Path.Points), c.Path.Closed })
+	}
+	if c.WidthBy != nil {
+		to.WidthBy = document.Sizing(*c.WidthBy)
+	}
+	if c.HeightBy != nil {
+		to.HeightBy = document.Sizing(*c.HeightBy)
+	}
+	if c.AddLayout != nil || c.NoLayout || c.Direction != nil || c.Gap != nil || c.PadTop != nil || c.PadRight != nil || c.PadBottom != nil || c.PadLeft != nil {
+		to.Content = with(to.Content, func(frame *document.Frame) { frame.Layout = c.layout(frame.Layout) })
 	}
 	if c.Text != nil || c.Font != nil || c.FontSize != nil || c.LineHeight != nil || c.Align != nil || c.AutoWidth != nil {
 		to.Content = c.written(to.Content)

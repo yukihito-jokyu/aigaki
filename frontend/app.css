@@ -1239,6 +1239,32 @@ button {
   white-space: nowrap;
 }
 
+.sizing {
+  position: relative;
+  grid-column: 1 / -1;
+}
+
+.sizing .field {
+  width: 100%;
+}
+
+.sizing input {
+  position: absolute;
+  inset: 0 34px 0 auto;
+  width: 52px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+
+.sizing:has(input) .chosen {
+  margin-right: 60px;
+}
+
 .field svg {
   flex: none;
 }
@@ -1350,9 +1376,17 @@ button {
   font-weight: 700;
 }
 
-.field input::placeholder {
+label.field {
+  cursor: text;
+}
+
+:is(.field, .sizing) input::placeholder {
   color: inherit;
   opacity: 1;
+}
+
+:is(.field, .sizing) input:focus::placeholder {
+  opacity: 0;
 }
 
 .color-field > .field {

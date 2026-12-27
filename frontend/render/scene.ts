@@ -1,4 +1,5 @@
-import type { Color, Contents, Modes, Page, Point, Stroke, Value } from "./document.ts";
+import type { Color, Contents, Layout, Modes, Page, Point, Stroke, Text, Value } from "./document.ts";
+import type { LaidOut } from "./layout.ts";
 import type { Align, Letters } from "./paragraph.ts";
 import { fitted, type PathShape } from "./path.ts";
 
@@ -6,11 +7,13 @@ export type Rect = { x: number; y: number; width: number; height: number };
 
 export type { Point };
 
+export type Spacing = { direction: string; gap: number; top: number; right: number; bottom: number; left: number };
+
 export type Look = { fill?: Color; stroke?: { color: Color; width: number }; opacity: number };
 
 export type Node = Rect & { id: string; locked: boolean } &
   (
-    | { type: "frame"; fill?: Color; children: Node[] }
+    | { type: "frame"; fill?: Color; spacing?: Spacing; children: Node[] }
     | ({ type: "rectangle"; radius: number } & Look)
     | ({ type: "ellipse" } & Look)
     | ({ type: "line"; ends: [Point, Point] } & Look)
@@ -22,13 +25,27 @@ export type Node = Rect & { id: string; locked: boolean } &
 
 type Place = { x: number; y: number; mode: string; texts: { [role: string]: string | undefined }; locked: boolean; instance?: string };
 
-export function resolve(document: Contents, page: Page, hiddenToo = false): Node[] {
-  const pick = <T>(value: Value<T>, table: { [id: string]: Modes<T> | undefined } | null, mode: string): T => {
-    const variable = value.variable == null ? undefined : table![value.variable]!;
-    if (!variable) return value.direct!;
-    return mode === "dark" ? variable.dark : variable.light;
-  };
+export function pick<T>(value: Value<T>, table: { [id: string]: Modes<T> | undefined } | null, mode: string): T {
+  const variable = value.variable == null ? undefined : table![value.variable]!;
+  if (!variable) return value.direct!;
+  return mode === "dark" ? variable.dark : variable.light;
+}
 
+export const lettersOf = ({ numbers }: Contents, { text, font, fontSize, lineHeight, align, autoWidth }: Text, mode: string): Letters => ({
+  text,
+  fontSize: pick(fontSize, numbers, mode),
+  font,
+  lineHeight: lineHeight ? pick(lineHeight, numbers, mode) : undefined,
+  align: align as Align,
+  autoWidth,
+});
+
+export function spacingOf({ numbers }: Contents, { direction, gap, padding }: Layout, mode: string): Spacing {
+  const lengthOf = (value: Value<number>) => pick(value, numbers, mode);
+  return { direction, gap: lengthOf(gap), top: lengthOf(padding.top), right: lengthOf(padding.right), bottom: lengthOf(padding.bottom), left: lengthOf(padding.left) };
+}
+
+export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[] {
   const lookOf = (of: { fill?: Value<Color> | null; stroke?: Stroke | null; opacity: number }, mode: string): Look => ({
     fill: of.fill ? pick(of.fill, document.colors, mode) : undefined,
     stroke: of.stroke ? { color: pick(of.stroke.color, document.colors, mode), width: of.stroke.width } : undefined,
@@ -50,7 +67,8 @@ export function resolve(document: Contents, page: Page, hiddenToo = false): Node
     if (frame) {
       const mode = frame.mode || place.mode;
       const fill = frame.fill ? pick(frame.fill, document.colors, mode) : undefined;
-      return [{ ...box, type: "frame", fill, children: nodes(element.children, { ...place, mode, locked }) }];
+      const spacing = frame.layout && { spacing: spacingOf(document, frame.layout, mode) };
+      return [{ ...box, type: "frame", fill, ...spacing, children: nodes(element.children, { ...place, mode, locked }) }];
     }
     const inside = () => nodes(element.children, { ...place, locked });
     if (rectangle) {
@@ -66,13 +84,9 @@ export function resolve(document: Contents, page: Page, hiddenToo = false): Node
         {
           ...box,
           type: "text",
+          ...lettersOf(document, text, place.mode),
           text: Object.hasOwn(place.texts, text.role) ? place.texts[text.role]! : text.text,
           color: pick(text.color, document.colors, place.mode),
-          fontSize: pick(text.fontSize, document.numbers, place.mode),
-          font: text.font,
-          lineHeight: text.lineHeight ? pick(text.lineHeight, document.numbers, place.mode) : undefined,
-          align: text.align as Align,
-          autoWidth: text.autoWidth,
         },
       ];
     }
@@ -115,7 +129,7 @@ export const grown = ({ x, y, width, height }: Rect, stroke: Look["stroke"]): Re
 export const textsIn = (nodes: Node[]): (Node & { type: "text" })[] =>
   nodes.flatMap((node) => (node.type === "text" ? [node] : node.type === "frame" ? textsIn(node.children) : []));
 
-export function textsOf(document: Contents, page: Page, hiddenToo = false): (Node & { type: "text" })[] {
+export function textsOf(document: LaidOut, page: Page, hiddenToo = false): (Node & { type: "text" })[] {
   try {
     return textsIn(resolve(document, page, hiddenToo));
   } catch {

@@ -1,4 +1,4 @@
-import type { Color, Stroke } from "../../render/document.ts";
+import type { Color, Layout, Stroke } from "../../render/document.ts";
 import type { Letters } from "../../render/paragraph.ts";
 import type { PathShape } from "../../render/path.ts";
 import type { Rect } from "../../render/scene.ts";
@@ -16,13 +16,27 @@ export type ElementChange = Partial<Rect & Letters> & {
   sides?: number;
   rising?: boolean;
   path?: PathShape;
+  widthBy?: string;
+  heightBy?: string;
+  addLayout?: Layout;
+  noLayout?: boolean;
+  direction?: string;
+  gap?: number;
+  padTop?: number;
+  padRight?: number;
+  padBottom?: number;
+  padLeft?: number;
 };
 
-export const MIXED: unique symbol = Symbol("混在");
+export const MIXED: unique symbol = Symbol("-");
 
 export type Mixed = typeof MIXED;
 
 export const common = <T>(values: T[]): T | Mixed => (values.every((value) => value === values[0]) ? values[0]! : MIXED);
+
+export const hintOf = (value: unknown): string | undefined => (value === MIXED ? "-" : value === undefined ? "自動" : undefined);
+
+export const spokenOf = (label: string, value: unknown): string => (value === MIXED ? `${label}、値がそろっていません` : label);
 
 export const readName = (text: string): string | undefined => (text.trim() ? text : undefined);
 

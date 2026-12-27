@@ -31,7 +31,7 @@ sequenceDiagram
 | 1 | `frontend/render/load.ts` |
 | 2 | `frontend/sync/documents.ts` |
 | 3 | `internal/adapter/screen/contents.go`。画面で受け取る型は `frontend/render/document.ts` |
-| 4 | `frontend/render/scene.ts` |
+| 4 | `frontend/render/scene.ts`。先に行う自動配置の計算は [layout.md](layout.md) に書く |
 | 5、7 | `frontend/render/painter.ts`。文字の並べ方と、Mac の書体の読み込みは [text.md](text.md) に書く。WebGL の描画先は `frontend/render/webgl.ts` |
 | 6、9 | `frontend/editor/canvas/viewer.ts`。計算は `frontend/editor/canvas/view.ts`、記録は `frontend/editor/canvas/remembered.ts` |
 | 8、10 | `frontend/editor/canvas/stage.ts`。ボタンと、メニューから届く拡大と縮小は `frontend/editor/canvas/Canvas.tsx`、カーソルの位置は `frontend/editor/canvas/zooming.ts` |

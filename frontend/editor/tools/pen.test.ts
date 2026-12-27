@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element, Vertex } from "../../render/document.ts";
+import { laidOut } from "../../render/layout.ts";
 import { extentOf, nearestOn, type PathShape } from "../../render/path.ts";
 import { dragInView, dragTo, withRects } from "./gestures.ts";
-import { canClose, closing, commanded, edited, isStarting, leaving, type PathEdit, type Pen, type PenPress, penPressAt, pointKept, pointOf, pressedWith, pulledTo, savePath, startOrder, type Step, stepOf, stepped, targetOf } from "./pen.ts";
-import { corner, drop, element, everyKind, file, rectangle, stroke } from "./sample.ts";
+import { canClose, closing, commanded, edited, isStarting, leaving, type PathEdit, type Pen, type PenPress, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, startOrder, type Step, stepOf, stepped, targetOf } from "./pen.ts";
+import { corner, drop, element, everyKind, file, layout, rectangle, stroke } from "./sample.ts";
 import { piecesOf } from "./selection.ts";
 import { withDrawn } from "./shapes.ts";
 
@@ -414,7 +415,37 @@ test("点の変更は、最新の文書の点に当てる。パスがなくな�
   const { stroke: _, opacity: __, ...path } = pathed({ ...cup, points: [cup.points[0]!, cup.points[1]!, corner(230, 100)] }).elements!.path!.path as any;
   const box = extentOf({ ...cup, points: [cup.points[0]!, cup.points[1]!, corner(230, 100)] });
   const inside = path.points.map((at: Vertex) => plain({ ...at, x: at.x - box.x, y: at.y - box.y, ...(at.before && { before: { x: at.before.x - box.x, y: at.before.y - box.y } }), ...(at.after && { after: { x: at.after.x - box.x, y: at.after.y - box.y } }) }));
-  assert.deepEqual(sent, [["change", 7, { path: { ...box, path: { closed: false, points: inside } } }], ["remove", 7, ["path"]]]);
+  assert.deepEqual(sent, [["change", 7, { path: { ...box, widthBy: "", path: { closed: false, points: inside } } }], ["remove", 7, ["path"]]]);
+});
+
+const listed = (width: number) => {
+  const path = element(900, 900, 100, 50, { widthBy: "fill", path: { stroke, opacity: 100, points: [corner(0, 0), corner(100, 50)], closed: false } });
+  return laidOut(file({ list: element(100, 100, width, 300, { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) }, children: ["path"] }), path }, ["list"]));
+};
+
+test("自動配置に並んだパスの点は、見えている形を基準に変え、幅か高さが変わった向きと、まっすぐになった向きだけを、固定にする", async () => {
+  const moved = async (width: number, move: { x?: number; y?: number }) => {
+    const document = listed(width);
+    const edit: PathEdit = { at: "last", move };
+    const rects = rectsOf(targeted({ document, selected: ["path"], pen: {} })!, edit);
+    const sent: unknown[] = [];
+    await savePath("path", edit, { change: async (_, changes) => sent.push(changes), remove: async () => 0 })({ document, revision: 0 });
+    assert.deepEqual(sent, [rects], "見せる形と、送る形は同じ");
+    const after = laidOut(withRects(document, rects)).elements!.path!;
+    return { by: [rects.path!.widthBy, rects.path!.heightBy], after: [after.x, after.y, after.width, after.height], last: rects.path!.path!.points!.at(-1) };
+  };
+  const { origin, shape } = targeted({ document: listed(220), selected: ["path"], pen: {} })!;
+  assert.deepEqual([origin, plain(shape.points)], [{ x: 100, y: 100 }, [corner(10, 10), corner(210, 60)]]);
+  assert.deepEqual(await moved(220, { y: 110 }), { by: [undefined, ""], after: [10, 10, 200, 100], last: corner(200, 100) }, "高さだけ");
+  assert.deepEqual(await moved(220, { x: 130 }), { by: ["", undefined], after: [10, 10, 120, 50], last: corner(120, 50) }, "幅だけ");
+  assert.deepEqual(await moved(20, { y: 110 }), { by: ["", ""], after: [10, 10, 0, 100], last: corner(0, 100) }, "幅が残らないフレームの中");
+});
+
+test("自動配置のフレームの中に描くと、2 点目を置いたときから、最後に並ぶ", () => {
+  const document = laidOut(drawing(listed(220)).press([150, 250]).press([180, 270]).now().document);
+  assert.deepEqual(document.elements!.list!.children, ["path", "new"]);
+  const { x, y, width, height } = document.elements!.new!;
+  assert.deepEqual([x, y, width, height], [10, 70, 30, 20]);
 });
 
 test("点を編集できるのは、パスを 1 つだけ選んでいて、非表示でもロック中でもないときにする", () => {

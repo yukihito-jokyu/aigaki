@@ -1,7 +1,8 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
+import type { LaidOut } from "../../render/layout.ts";
 import type { Letters } from "../../render/paragraph.ts";
 import { besides, crosses, encircles, inkedAt, nearestOn, placed } from "../../render/path.ts";
-import { around, endsOf, grown, type Look, MITER_LIMIT, type Node, type Point, type Rect, resolve } from "../../render/scene.ts";
+import { around, endsOf, grown, type Look, MITER_LIMIT, type Node, type Point, type Rect, resolve, type Spacing } from "../../render/scene.ts";
 
 export type { Point };
 
@@ -10,11 +11,11 @@ type Group = Rect & { id: string; type: "group"; origin: Point };
 export const CORNERS = ["nw", "ne", "sw", "se"] as const;
 export type Corner = (typeof CORNERS)[number];
 
-export type Piece = { node: Node | Group; clip?: Rect; seen: Rect; within: string[]; holds: boolean; lockedAbove: () => Piece[] };
+export type Piece = { node: Node | Group; clip?: Rect; seen: Rect; within: string[]; holds: boolean; flows: boolean; lockedAbove: () => Piece[] };
 
 export type Outline = Rect & { id: string; handles: readonly Corner[]; ends?: [Point, Point] };
 
-export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; letters?: Letters; screen: boolean; resizable: boolean };
+export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; letters?: Letters; spacing?: Spacing; screen: boolean; laid: boolean; resizable: boolean };
 
 export const LINE_REACH = 4;
 // 描画は 32 ビットの小数で行うので、これより薄い図形は、幅のない線として描かれる。
@@ -35,14 +36,17 @@ export function movedBy(node: Node, { dx, dy }: { dx: number; dy: number }): Nod
 
 export const holds = ({ frame, rectangle, ellipse, polygon }: Element): boolean => !!(frame || rectangle || ellipse || polygon);
 
+export const flows = (element: Element | undefined): boolean => !!element?.frame?.layout;
+
 export const isScreen = ({ frame }: Element, within: string[]): boolean => !!frame && within.length === 0;
 
 function split(document: Contents, nodes: Node[], ancestors: Map<string, string[]>, clip?: Rect): (Piece & { node: Node })[] {
   return nodes.flatMap((node) => {
     const seen = clip ? overlap(node, clip) : node;
     const inside = node.type === "frame" ? node.children.filter(({ id }) => node.locked || id !== node.id) : [];
+    const element = document.elements![node.id]!;
     return [
-      { node, clip, seen, within: ancestors.get(node.id)!, holds: holds(document.elements![node.id]!), lockedAbove: () => [] },
+      { node, clip, seen, within: ancestors.get(node.id)!, holds: holds(element), flows: flows(element), lockedAbove: () => [] },
       ...split(document, inside, ancestors, seen),
     ];
   });
@@ -84,7 +88,7 @@ function groupPieces(document: Contents, page: Page, nodes: Node[]) {
       enclosing.set(id, inside);
       if (element.group && !fixed) {
         const node = { ...at, width: 0, height: 0, id, type: "group" as const, origin: at };
-        groups.push({ node, seen: { ...at, width: 0, height: 0 }, within, holds: false, lockedAbove: () => [] });
+        groups.push({ node, seen: { ...at, width: 0, height: 0 }, within, holds: false, flows: false, lockedAbove: () => [] });
       }
       visit(element.children, at, [...within, id], element.group ? [...inside, id] : element.frame ? [] : inside, fixed);
     }
@@ -100,7 +104,7 @@ function groupPieces(document: Contents, page: Page, nodes: Node[]) {
   return { ancestors, groups: groups.map((piece) => ({ ...piece, node: { ...piece.node, ...boxes.get(piece.node.id) } })) };
 }
 
-export function piecesOf(document: Contents, page?: Page): Piece[] {
+export function piecesOf(document: LaidOut, page?: Page): Piece[] {
   try {
     if (!page) return [];
     const nodes = resolve(document, page);
@@ -327,14 +331,15 @@ function neat({ x, y, width, height }: Rect): Rect {
 export function chosenOf(document: Contents, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
   const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
   const placed = new Set(page?.children);
+  const flowing = laidIn(document);
   return selected.flatMap((id) => {
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
     const letters = element.text && node.type === "text" ? node : undefined;
-    const { fill = letters?.color, stroke, radius } = node as Look & { radius?: number };
+    const { fill = letters?.color, stroke, radius, spacing } = node as Look & { radius?: number; spacing?: Spacing };
     const screen = !!element.frame && placed.has(id);
-    return [{ ...element, ...neat(boxOf(element, node)), id, fill, stroke, radius, letters, screen, resizable: resizable(document, id, node) }];
+    return [{ ...element, ...neat(boxOf(element, node)), id, fill, stroke, radius, letters, spacing, screen, laid: flowing.has(id), resizable: resizable(document, id, node) }];
   });
 }
 
@@ -342,6 +347,14 @@ export function boxOf({ x, y, width, height }: Element, node: Piece["node"]): Re
   if (node.type !== "group") return { x, y, width, height };
   return { x: x + node.x - node.origin.x, y: y + node.y - node.origin.y, width: node.width, height: node.height };
 }
+
+export const laidIn = ({ elements }: Contents): Set<string> =>
+  new Set(Object.values(elements ?? {}).flatMap((element) => (flows(element) && element!.children) || []));
+
+export const movable = (document: Contents, pieces: Piece[], selected: string[]): string[] => {
+  const flowing = laidIn(document);
+  return outermost(pieces, selected).filter((id) => !flowing.has(id));
+};
 
 export const targetsOf = (document: Contents, pieces: Piece[], selected: string[]): string[] => [
   ...outermost(pieces, selected),
