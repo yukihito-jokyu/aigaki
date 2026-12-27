@@ -2,22 +2,24 @@ import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { ColorField, Field } from "./Field.tsx";
 import { addPaint, changeAll, fillAll, type Item, lengthAll, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { TextFields } from "./TextFields.tsx";
 import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides } from "./values.ts";
 
 type DesignPanelProps = {
   chosen: Chosen[];
   edits: Editing;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
+  onText: (id: string, text: string) => void;
 };
 
-export function DesignPanel({ chosen, edits, onChange }: DesignPanelProps) {
+export function DesignPanel({ chosen, edits, onChange, onText }: DesignPanelProps) {
   return (
     <aside className="panel" aria-label="選択した要素の設定">
       <div className="tabs">
         <span>デザイン</span>
       </div>
       {chosen.length > 0 ? (
-        <Settings key={chosen.map(({ id }) => id).join()} chosen={chosen} edits={edits} onChange={onChange} />
+        <Settings key={chosen.map(({ id }) => id).join()} chosen={chosen} edits={edits} onChange={onChange} onText={onText} />
       ) : (
         <p>画面や要素を選ぶと、ここに設定が出ます。</p>
       )}
@@ -35,13 +37,14 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, edits, onChange }: DesignPanelProps) {
+function Settings({ chosen, edits, onChange, onText }: DesignPanelProps) {
   const name = nameOf(chosen);
   return (
     <div className="settings">
       {name !== undefined && (
         <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange(changeAll(chosen, () => ({ name })))} />
       )}
+      {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
       {sectionsOf(chosen).map(({ title, items, paint, open, removable }) => (
         <section key={title}>
           <div className="section-head">

@@ -1,18 +1,12 @@
-import type { Canvas, CanvasKit, InputColor, Paragraph, Path, TypefaceFontProvider } from "canvaskit-wasm";
+import type { Canvas, CanvasKit, InputColor, Paragraph, Path } from "canvaskit-wasm";
 import type { Color } from "./document.ts";
+import { createFonts, type Read } from "./fonts.ts";
+import { type Engine, layOut } from "./paragraph.ts";
 import { around, grown, type Look, MITER_LIMIT, type Node, type Rect } from "./scene.ts";
-
-export type Engine = { CK: CanvasKit; fonts: TypefaceFontProvider };
 
 export type Mark = { reach: Rect; draw: (canvas: Canvas, visible: Rect) => void };
 
-const FONT = "Noto Sans JP";
-
-export function createEngine(CK: CanvasKit, font: ArrayBuffer): Engine {
-  const fonts = CK.TypefaceFontProvider.Make();
-  fonts.registerFont(font, FONT);
-  return { CK, fonts };
-}
+export const createEngine = (CK: CanvasKit, font: ArrayBuffer, read: Read): Engine => ({ CK, fonts: createFonts(CK, font, read) });
 
 const overlaps = (a: Rect, b: Rect) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -39,26 +33,14 @@ export function frameMark(CK: CanvasKit, frame: Rect, fill: Color | undefined, c
 
 const colorOf = (CK: CanvasKit, { r, g, b, a }: Color) => CK.Color(r, g, b, a / 255);
 
-export function createPainter({ CK, fonts }: Engine) {
+export function createPainter(engine: Engine) {
+  const { CK, fonts } = engine;
   const paint = new CK.Paint();
   paint.setAntiAlias(true);
   paint.setStrokeMiter(MITER_LIMIT);
   let paragraphs = new Map<string, Paragraph>();
   let paths: Path[] = [];
   let marks: Mark[] = [];
-
-  const layOut = (text: string, color: Color, fontSize: number, width: number) => {
-    const style = new CK.ParagraphStyle({
-      textStyle: { color: colorOf(CK, color), fontFamilies: [FONT], fontSize },
-      replaceTabCharacters: true,
-    });
-    const builder = CK.ParagraphBuilder.MakeFromFontProvider(style, fonts);
-    builder.addText(text);
-    const paragraph = builder.build();
-    builder.delete();
-    paragraph.layout(width);
-    return paragraph;
-  };
 
   const shape = ({ fill, stroke, opacity }: Look, reach: Rect, trace: (canvas: Canvas) => void): Mark => ({
     reach,
@@ -120,9 +102,9 @@ export function createPainter({ CK, fonts }: Engine) {
             return shape(node, stroked ?? node, (canvas) => canvas.drawPath(path, paint));
           }
           case "text": {
-            const { text, color, fontSize } = node;
-            const key = JSON.stringify([text, color, fontSize, width]);
-            const paragraph = kept.get(key) ?? paragraphs.get(key) ?? layOut(text, color, fontSize, width);
+            const { color, fontSize, lineHeight, align, autoWidth } = node;
+            const key = JSON.stringify([fonts.runsOf(node), color, fontSize, lineHeight, align, autoWidth || width]);
+            const paragraph = kept.get(key) ?? paragraphs.get(key) ?? layOut(engine, node, width, colorOf(CK, color));
             kept.set(key, paragraph);
             return {
               reach: {

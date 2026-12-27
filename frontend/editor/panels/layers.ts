@@ -82,8 +82,19 @@ export type RowPress = { id: string; ids: string[]; from: number; at: number; mo
 export const pulled = (press: RowPress, { buttons, clientY }: { buttons: number; clientY: number }, at: number): RowPress | undefined =>
   buttons & 1 ? { ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG } : undefined;
 
-export const dragOn = (press: RowPress | undefined, rows: Layer[], covered: boolean): RowPress | undefined =>
-  !covered && press && sameRows(press.rows, rows) ? press : undefined;
+export function dragOn(press: RowPress | undefined, rows: Layer[], covered: boolean): RowPress | undefined {
+  if (covered || !press) return undefined;
+  if (sameRows(press.rows, rows)) return press;
+  const choosable = new Set(rows.filter(({ fixed }) => !fixed).map(({ id }) => id));
+  return !press.moved && press.ids.every((id) => choosable.has(id)) ? { ...press, rows } : undefined;
+}
+
+// 押してから離すまでに行の並びが変わると、押した行と、カーソルの下の行が違う。
+type Pointed = { pressed?: string; under?: string };
+
+export const clickedRow = ({ pressed, under }: Pointed): string | undefined => under ?? pressed;
+
+export const menuRow = ({ pressed, under }: Pointed): string | undefined => pressed ?? under;
 
 export const endsDrag = (dragged: boolean, { detail }: { detail: number }): boolean => dragged && detail > 0;
 
@@ -146,6 +157,12 @@ function spotsIn(room: Rect, clip: Rect | undefined, box: Rect): Point[] {
   return spots.filter((by, index) => index === 0 || !clip || encloses(clip, { ...box, x: box.x + by.x, y: box.y + by.y }));
 }
 
+function mostOf<T>(some: T[], count: (one: T) => number): T[] {
+  const counts = some.map(count);
+  const most = Math.max(...counts);
+  return some.filter((_, index) => counts[index] === most);
+}
+
 export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { parent, before }: Pick<Drop, "parent" | "before">): { [id: string]: Point } {
   const path = parent === undefined ? [] : [...layers.get(parent)!.within, parent];
   const { room, clip } = roomIn(layers, path);
@@ -157,10 +174,14 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
   const next = others.findIndex((piece) => isIn(piece, before));
   const at = next < 0 ? others.map((piece) => isIn(piece, parent)).lastIndexOf(true) + 1 || others.length : next;
   const seenIn = (some: Piece[]): Rect[] => some.filter(isInSight).map(({ seen }) => seen);
-  const [behind, front] = [seenIn(others.slice(0, at)), seenIn(others.slice(at))];
+  const [back, fore] = [seenIn(others.slice(0, at)), seenIn(others.slice(at))];
+  const placed = new Map<string, Rect[]>();
   const still = { x: 0, y: 0 };
 
-  const place = (ids: string[], first = still): { by: Point; kept: string[] } => {
+  const place = (ids: string[], beside?: Point): { by: Point; kept: string[] } => {
+    const order = entering.indexOf(ids[0]!);
+    const settled = (some: string[]) => some.flatMap((id) => placed.get(id) ?? []);
+    const [behind, front] = [[...back, ...settled(entering.slice(0, order))], [...fore, ...settled(entering.slice(order))]];
     const own = ids.flatMap((id) => drawn.get(id)!);
     const box = around(ids.flatMap((id) => whole.get(id)!))!;
     const fits = box.width <= room.width && box.height <= room.height;
@@ -168,20 +189,23 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
     const isSeen = (nodes: Node[], range: Rect, by: Point) => moved(nodes, by).some((node) => showsIn(range, node));
     const enters = (by: Point) => isSeen(own, room, by);
     const shows = (id: string, by: Point) => !clip || isSeen(drawn.get(id)!, clip, by);
-    const isCovered = (node: Node) => front.some((other) => encloses(other, node));
-    const hides = (id: string, by: Point) => moved(whole.get(id)!, by).some((node) => behind.some((other) => encloses(node, other)) || isCovered(node));
+    const parts = (nodes: Node[], by: Point): Rect[] => moved(nodes, by).flatMap((node) => (!clip ? node : showsIn(clip, node) ? overlap(node, clip) : []));
+    const isCovered = (part: Rect) => front.some((other) => encloses(other, part));
+    const hides = (id: string, by: Point) => parts(whole.get(id)!, by).some((part) => behind.some((other) => encloses(part, other)) || isCovered(part));
     const settle = (by: Point, kept = ids) => {
-      behind.push(...kept.flatMap((id) => moved(whole.get(id)!, by)));
+      for (const id of kept) placed.set(id, parts(whole.get(id)!, by));
       return { by, kept };
     };
     if (enters(still) && ids.every((id) => shows(id, still))) return settle(still);
 
     const spots = [fits ? box : around(own)!, own[0]!].flatMap((box) => spotsIn(room, clip, box)).concat(clip ? spotsIn(clip, clip, box) : []);
-    const tries = [still, ...spots].filter(enters).map((by) => ({ by, kept: ids.filter((id) => shows(id, by) && !moved(drawn.get(id)!, by).every(isCovered)) }));
-    const most = Math.max(...tries.map(({ kept }) => kept.length));
-    const best = tries.filter(({ kept }) => kept.length === most);
+    const far = (by: Point) => (beside ? Math.hypot(by.x - beside.x, by.y - beside.y) : 0);
+    const unique = [...new Map([beside ?? still, ...spots].map((by) => [`${by.x},${by.y}`, by])).values()].sort((a, b) => far(a) - far(b));
+    const tries = unique.filter(enters).map((by) => ({ by, kept: ids.filter((id) => !parts(drawn.get(id)!, by).every(isCovered)) }));
+    const uncut = (by: Point) => ids.filter((id) => !clip || moved(whole.get(id)!, by).every((node) => encloses(clip, node)));
+    const best = mostOf(mostOf(tries, ({ kept }) => kept.length), ({ by }) => uncut(by).length);
     const free = best.find(({ by, kept }) => kept.length > 0 && !kept.some((id) => hides(id, by)));
-    if (ids.length === 1) return settle(free?.by ?? [first, ...spots].find((by) => shows(ids[0]!, by)) ?? still);
+    if (ids.length === 1) return settle(free?.by ?? unique.find((by) => shows(ids[0]!, by)) ?? still);
     const { by, kept } = free ?? best[0] ?? { by: still, kept: [] };
     return settle(by, kept);
   };
@@ -213,6 +237,11 @@ export function actionsOf(layers: Layers, ids: string[]): Action[] {
 }
 
 export const editable = (layers: Layers, ids: string[]): string[] => ids.filter((id) => layers.get(id)?.fixed === false);
+
+export function regrouped(before: Layers, layers: Layers, selected: string[]): string[] {
+  const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.has(above) && layers.get(above)!.element.group);
+  return selected.some(groupOf) ? [...new Set(selected.map((id) => groupOf(id) ?? id))] : selected;
+}
 
 export const ungrouped = (layers: Layers, ids: string[]): string[] =>
   ids.flatMap((id) => {

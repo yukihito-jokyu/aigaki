@@ -186,6 +186,25 @@ test("画面を離れる前に、確定前の値も、送っているほかの�
   await assert.rejects(finish());
 });
 
+test("画面を離れるのを待つ間に始めた入力と変更も、届くまで待ち、断られたら知らせる", async () => {
+  const { accepted, change } = file(5);
+  const { shown, finish, draft, edit } = editing();
+  shown(5);
+  const { hold } = draft();
+  const lock = () => Promise.reject(new Error("ロック中"));
+  const leaveWhile = (start: () => void) => {
+    void edit(change("複製"));
+    const left = finish();
+    start();
+    return left;
+  };
+
+  await leaveWhile(() => hold(() => edit(change("文字")), () => {}));
+  assert.deepEqual(accepted.splice(0), ["複製", "文字"]);
+  await assert.rejects(leaveWhile(() => hold(() => edit(lock), () => {})), "入力");
+  await assert.rejects(leaveWhile(() => void edit(lock).catch(() => {})), "変更");
+});
+
 test("保存は、確定前の値が届いてから行い、断られても行う", async () => {
   const { accepted, change } = file(5);
   const { shown, save, draft, edit } = editing();
@@ -236,6 +255,21 @@ test("確定前の値があるか、断られたかを、変わるたびに順�
   await confirm();
   await settled();
   assert.deepEqual(reports, ["held", "none"]);
+});
+
+test("欄を通らない変更も、送っている間は確定前の値があると知らせ、断られたらそう知らせる", async () => {
+  const { change } = file(5);
+  const reports: DraftState[] = [];
+  const { shown, edit } = editing((state) => reports.push(state));
+  shown(5);
+
+  await Promise.all([edit(change("書体")), edit(change("揃え"))]);
+  await settled();
+  assert.deepEqual(reports.splice(0), ["held", "none"]);
+
+  await assert.rejects(edit(() => Promise.reject(new Error("ロック中"))));
+  await settled();
+  assert.deepEqual(reports, ["held", "refused"]);
 });
 
 test("確定した値は、その変更より後の文書が表示されるまで欄に残し、断られたらすぐに捨てる", async () => {

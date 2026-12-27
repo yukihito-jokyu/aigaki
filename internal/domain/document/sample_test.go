@@ -33,7 +33,8 @@ func sample() document.Contents {
 	rule.Content = document.Line{Stroke: stroke, Opacity: 100, Rising: true}
 	star.Content = document.Polygon{Fill: &brand, Stroke: &stroke, Opacity: 100, Sides: 5}
 	home.Click = goTo("list")
-	title := document.Attributes{Name: "見出し", Content: document.Text{Text: "注文", FontSize: document.Direct(16.0)}}
+	lineHeight := document.Direct(24.0)
+	title := document.Attributes{Name: "見出し", Content: document.Text{Text: "注文", FontSize: document.Direct(16.0), LineHeight: &lineHeight}}
 	label := document.Attributes{Name: "文言", Content: document.Text{Text: "ボタン", Role: "label", Color: brand}}
 	button := document.Attributes{Name: "ボタン", Content: document.Instance{
 		Component: "button",
