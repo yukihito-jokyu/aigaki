@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
-import type { Contents, Element } from "./document.ts";
+import type { Contents, Element, Snapshot } from "./document.ts";
 import { createEngine } from "./painter.ts";
 import { drawThumbnail } from "./thumbnail.ts";
 
@@ -11,7 +11,7 @@ const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular
 const CK = await CanvasKitInit();
 let decoding = 0;
 const decoded: string[] = [];
-const engine = createEngine(CK, new Uint8Array(font).buffer, async (source, size) => {
+const engine = createEngine(CK, new Uint8Array(font).buffer, async () => undefined, async (source, size) => {
   assert.equal(++decoding, 1, "2 枚を同時に復号した");
   await new Promise((done) => setTimeout(done, 5));
   decoding--;
@@ -38,7 +38,7 @@ const photo = (asset: string, x: number): Element => ({
   image: { asset, type: "png", file: "", width: 8000, height: 8000 },
 });
 
-const draw = (elements: { [id: string]: Element }, box = BOX, wanted = () => true) => {
+const snapshotOf = (elements: { [id: string]: Element }): Snapshot => {
   const document: Contents = {
     id: "file",
     name: "見本",
@@ -52,8 +52,10 @@ const draw = (elements: { [id: string]: Element }, box = BOX, wanted = () => tru
     colors: null,
     numbers: null,
   };
-  return drawThumbnail(engine, { document, revision: 0 }, box, wanted);
+  return { document, revision: 0 };
 };
+
+const draw = (elements: { [id: string]: Element }, box = BOX, wanted = () => true) => drawThumbnail(engine, snapshotOf(elements), box, wanted);
 
 test("一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く", async () => {
   const { width, height, pixels } = (await draw({ left: square(1000, 255), right: square(1600, 0) }))!;
@@ -77,6 +79,24 @@ test("小さいデザインは、一覧の見た目で引き伸ばさない", as
 
 test("何も置いていないファイルの見た目は、空にする", async () => {
   assert.equal(await draw({}), undefined);
+});
+
+test("一覧の見た目は、文字の書体を読み込んでから描く。一覧を離れたら、書体の読み込みも描画も始めない", async () => {
+  const read: string[] = [];
+  let closed = false;
+  const engine = createEngine(CK, new Uint8Array(font).buffer, async (name) => {
+    read.push(name);
+    closed = name === "Closing";
+    return undefined;
+  });
+  const text = { text: "文字", role: "", font: "Sample", color: { direct: { r: 0, g: 0, b: 0, a: 255 } }, fontSize: { direct: 16 }, align: "", autoWidth: false };
+  const { rectangle: _, ...label } = square(0, 0);
+  const drawIn = (font: string) => drawThumbnail(engine, snapshotOf({ label: { ...label, text: { ...text, font } } }), BOX, () => !closed);
+  assert.ok(await drawIn("Sample"));
+  assert.deepEqual(read, ["Sample"]);
+  assert.equal(await drawIn("Closing"), undefined, "読み込む間に一覧を離れた");
+  assert.equal(await drawIn("Unread"), undefined);
+  assert.deepEqual(read, ["Sample", "Closing"], "一覧を離れた後は、書体を読み込まない");
 });
 
 test("一覧の見た目を何枚描いても、使うメモリが増えない", async () => {

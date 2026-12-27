@@ -247,8 +247,9 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 			_, err := a.CurrentFile()
 			return err
 		},
-		"TakeImage": func(a app) error { _, _, err := a.TakeImage(outsideID, photo); return err },
-		"Image":     func(a app) error { _, err := a.Image(outsideID, "photo", document.PNG); return err },
+		"AwaitDraft": func(a app) error { return a.AwaitDraft() },
+		"TakeImage":  func(a app) error { _, _, err := a.TakeImage(outsideID, photo); return err },
+		"Image":      func(a app) error { _, err := a.Image(outsideID, "photo", document.PNG); return err },
 	}
 	situations := map[string]func(a app) (during func()){
 		"開いていない": func(app) func() { return nil },

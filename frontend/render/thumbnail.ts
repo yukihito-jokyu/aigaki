@@ -1,8 +1,9 @@
 import type { Snapshot } from "./document.ts";
 import { createPictures } from "./images.ts";
-import { createPainter, type Engine } from "./painter.ts";
+import { createPainter } from "./painter.ts";
+import type { Engine } from "./paragraph.ts";
 import { drawPixels } from "./pixels.ts";
-import { resolve } from "./scene.ts";
+import { resolve, textsIn } from "./scene.ts";
 
 export type Thumbnail = { width: number; height: number; pixels: Uint8ClampedArray<ArrayBuffer> };
 
@@ -11,18 +12,21 @@ type Box = { width: number; height: number };
 let before: Promise<unknown> = Promise.resolve();
 
 export function drawThumbnail(engine: Engine, snapshot: Snapshot, box: Box, wanted: () => boolean): Promise<Thumbnail | undefined> {
-  const drawn = before.then(() => (wanted() ? draw(engine, snapshot, box) : undefined));
+  const drawn = before.then(() => (wanted() ? draw(engine, snapshot, box, wanted) : undefined));
   before = drawn.catch(() => {});
   return drawn;
 }
 
-async function draw(engine: Engine, { document }: Snapshot, box: Box): Promise<Thumbnail | undefined> {
+async function draw(engine: Engine, { document }: Snapshot, box: Box, wanted: () => boolean): Promise<Thumbnail | undefined> {
   const { CK } = engine;
   const page = document.pages?.[0];
+  const nodes = page ? resolve(document, page) : [];
+  await engine.fonts.prepare(textsIn(nodes));
+  if (!wanted()) return undefined;
   const pictures = createPictures(engine.decode);
   const painter = createPainter(engine, pictures);
   try {
-    const content = page && painter.show(resolve(document, page));
+    const content = painter.show(nodes);
     if (!content) return undefined;
     const scale = Math.min(1, box.width / content.width, box.height / content.height);
     const size = {

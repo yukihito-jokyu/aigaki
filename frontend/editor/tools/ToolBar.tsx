@@ -9,6 +9,7 @@ const ICONS: { [tool in Tool]: ReactNode } = {
   ellipse: <circle cx="12" cy="12" r="7.5" />,
   line: <path d="M5 19L19 5" />,
   polygon: <path d="M12 4l8 5.800-3 9.200H7L4 9.800z" />,
+  text: <path d="M6 8V5h12v3M12 5v14M9.500 19h5" />,
 };
 
 export function ToolBar({ tool: current, onChoose, onImage }: { tool: Tool; onChoose: (tool: Tool) => void; onImage: () => void }) {
@@ -22,6 +23,7 @@ export function ToolBar({ tool: current, onChoose, onImage }: { tool: Tool; onCh
         <ToolButton name="図形" tool={shape} pressed={shape === current} open={menu} onClick={() => setMenu(!menu)} />
         {menu && <ShapeMenu current={current} onChoose={onChoose} onClose={() => setMenu(false)} />}
       </div>
+      <ToolButton name="文字" tool="text" pressed={current === "text"} onClick={() => onChoose("text")} />
       <button type="button" className="tool" aria-label="画像" title="画像" onClick={onImage}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <rect x="4" y="5" width="16" height="14" rx="2.500" />

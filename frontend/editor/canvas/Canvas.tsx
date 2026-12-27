@@ -1,7 +1,9 @@
 import { type MouseEvent, type PointerEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Snapshot } from "../../render/document.ts";
+import type { Engine } from "../../render/paragraph.ts";
 import { loadEngine } from "../../render/load.ts";
+import { textsOf } from "../../render/scene.ts";
 import { onCommand, onFilesDropped } from "../../sync/documents.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
@@ -10,9 +12,12 @@ import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
 import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, type Rects, release, withRects } from "../tools/gestures.ts";
 import { type Spot, spotAt } from "../tools/pictures.ts";
-import { type Corner, outlinesOf, piecesOf, type Point } from "../tools/selection.ts";
+import { type Corner, elementAt, outlinesOf, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
+import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
+import { Marks } from "./Marks.tsx";
 import { openStage, type Stage } from "./stage.ts";
+import { useTyping } from "./useTyping.ts";
 import { toDocument, type View } from "./view.ts";
 import { followCursor, zoomToRun } from "./zooming.ts";
 
@@ -35,11 +40,15 @@ type CanvasProps = {
   onChange: (changes: Rects) => Sent;
   onImages: (received: string, spot: Spot) => void;
   onMenu: (ids: string[], x: number, y: number) => void;
+  onWriting: (id: string) => void;
+  arriving: Writing[];
+  onWrite: (writing: Writing) => void;
 };
 
-export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, middle, onPlace, onSelect, onMove, onChange, onImages, onMenu }: CanvasProps) {
+export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, middle, onPlace, onSelect, onMove, onChange, onImages, onMenu, onWriting, arriving, onWrite }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
+  const [engine, setEngine] = useState<Engine>();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>();
@@ -60,6 +69,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
           onFailure: setFailed,
         });
         setStage(opened);
+        setEngine(engine);
       },
       () => {
         if (!closed) setFailed(true);
@@ -73,25 +83,36 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
   }, [attempt]);
 
   const settled = useMemo(() => withRects(snapshot.document, settling), [snapshot, settling]);
-  const page = pageOf(settled, pageId);
-  const pieces = useMemo(() => piecesOf(settled, page), [settled, page]);
+  const typing = useTyping(host, engine, settled, pageId, view, edits, arriving, onWrite);
+  const written = typing.shown;
+  const page = pageOf(written, pageId);
+  const pieces = useMemo(() => piecesOf(written, page), [written, page]);
   const press = pressOn(pressed, pageId);
   if (press !== pressed) setPress(press);
+  const pressedUnit = useRef<string>(undefined);
   const zoom = view?.zoom;
   const drawn = useMemo(() => {
     const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom, pieces) : undefined;
     return drawing ? { ...drawing, id: DRAWING } : placing;
   }, [press, zoom, placing, pieces]);
+  const fit = (rects: Rects) => (engine ? (fitted(engine, written, rects) as Rects) : rects);
   const document = useMemo(() => {
-    if (page && drawn) return withDrawn(settled, page, drawn);
-    return press ? withRects(settled, draggedRects(press, settled, pieces)) : settled;
-  }, [press, drawn, settled, page, pieces]);
+    if (page && drawn) return withDrawn(written, page, drawn);
+    if (!press) return written;
+    const rects = draggedRects(press, written, pieces);
+    return withRects(written, press.kind === "resize" ? fit(rects) : rects);
+  }, [press, drawn, written, page, pieces]);
   const shownPage = pageOf(document, pageId);
-  const shown = useMemo(() => (document === settled ? pieces : piecesOf(document, shownPage)), [document, settled, pieces, shownPage]);
+  const shown = useMemo(() => (document === written ? pieces : piecesOf(document, shownPage)), [document, written, pieces, shownPage]);
 
-  useLayoutEffect(() => stage?.show({ ...snapshot, document }, shownPage), [stage, document, shownPage]);
+  useLayoutEffect(() => stage?.show({ ...snapshot, document }, shownPage), [stage, document, shownPage, engine]);
 
-  useEffect(() => setPlacing(undefined), [snapshot, pageId]);
+  useEffect(() => {
+    if (!engine || !page) return;
+    engine.fonts.prepare(textsOf(written, page)).then((arrived) => arrived && setEngine({ ...engine }), () => {});
+  }, [engine, written, page]);
+
+  useEffect(() => setPlacing(undefined), [snapshot.revision, pageId]);
 
   const outlines = useMemo(
     () => outlinesOf(document, shown, drawn ? [drawn.id] : selected, tool === "select" && !drawn),
@@ -125,10 +146,17 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
     const { left, top } = host.current!.getBoundingClientRect();
     return toDocument(view, { x: event.clientX - left, y: event.clientY - top });
   };
+  const write = (writing: Writing) => {
+    onWriting(writing.id);
+    typing.start(writing);
+  };
   const start = (event: PointerEvent) => {
     if (!page || !view || event.button !== 0 || event.ctrlKey || !(event.target instanceof HTMLCanvasElement)) return;
     host.current!.setPointerCapture(event.pointerId);
     const at = pointed(event, view);
+    if (typing.press(at, event.shiftKey)) return;
+    typing.finish();
+    pressedUnit.current = elementAt(pieces, at, view.zoom, unitsIn(pieces, selected));
     const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom), view.zoom);
     setPress({ ...next, page: page.id });
     if (next.kind === "move") onSelect(next.ids);
@@ -142,19 +170,30 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
   const move = (event: PointerEvent) => {
     if (!view) return;
     const at = pointed(event, view);
+    if (typing.drag(at, (event.buttons & 1) === 1)) return;
     if (press) setPress(dragTo(press, at, view.zoom));
     else setHovered(handleAt(pieces, outlines, at, view.zoom)?.corner);
   };
   const finish = (event: PointerEvent) => {
-    if (!press || !view) return;
+    if (typing.release() || !press || !view) return;
     setPress(undefined);
-    const released = release(dragTo(press, pointed(event, view), view.zoom), view.zoom, settled, pieces);
+    const released = release(dragTo(press, pointed(event, view), view.zoom), view.zoom, written, pieces);
     if ("select" in released) onSelect(released.select);
     else if ("move" in released) {
       const { ids, dx, dy } = released.move;
       settle(released.rects, () => onMove(ids, dx, dy, newParents(released.rects)));
-    } else if ("resize" in released) settle(released.resize, () => onChange(released.resize));
+    } else if ("resize" in released) settle(fit(released.resize), () => onChange(released.resize));
+    else if ("write" in released) write(writeAt(written, page!, pieces, released.write));
     else if (released.place) place(released.place);
+  };
+
+  const rewriteAt = (event: MouseEvent) => {
+    if (!view || !page || tool !== "select" || typing.typing || !(event.target instanceof HTMLCanvasElement)) return;
+    const at = pointed(event, view);
+    const writing = rewritePressed(written, page, pieces, at, view.zoom, pressedUnit.current);
+    if (!writing) return;
+    flushSync(() => write(writing));
+    typing.pointAt(at);
   };
 
   useEffect(() =>
@@ -173,11 +212,18 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
       data-corner={press?.kind === "resize" ? press.corner : hovered}
       ref={host}
       onPointerDown={start}
-      onMouseDown={(event) => view && setPress(pressedAgain(press, pieces, event, view.zoom))}
       onPointerMove={move}
       onPointerUp={finish}
-      onPointerCancel={() => setPress(undefined)}
+      onPointerCancel={() => {
+        typing.release();
+        setPress(undefined);
+      }}
+      onMouseDown={(event) => {
+        if (typing.typing && event.target instanceof HTMLCanvasElement) event.preventDefault();
+        if (view) setPress(pressedAgain(press, pieces, event, view.zoom));
+      }}
       onContextMenu={openMenu}
+      onDoubleClick={rewriteAt}
     >
       {failed && (
         <RefreshFailed message="キャンバスを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />
@@ -185,6 +231,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
       {shownPage && view && (
         <Frames document={document} page={shownPage} view={view} outlines={outlines} area={press?.kind === "area" ? areaOf(press) : undefined} />
       )}
+      {view && typing.marks && <Marks marks={typing.marks} view={view} />}
       {page && isEmpty(page) && !drawn && (
         <FirstScreen
           tool={tool}

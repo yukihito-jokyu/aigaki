@@ -126,7 +126,7 @@ test("記録がなければ全体を表示し、動かした後も全体に戻�
 test("最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない", async () => {
   const CK = await CanvasKitInit();
   const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
-  const engine = createEngine(CK, new Uint8Array(font).buffer);
+  const engine = createEngine(CK, new Uint8Array(font).buffer, async () => undefined);
   const painter = createPainter(engine, createPictures(engine.decode));
   const lines = (count: number) => ({
     text: Array(count).fill("国").join("\n"),

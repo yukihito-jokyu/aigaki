@@ -1,6 +1,7 @@
 import { sized } from "../tools/pictures.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { NEW_FILL, NEW_STROKE } from "../tools/shapes.ts";
+import { type Face, faceOf, nearest } from "./faces.ts";
 import { type ElementChange, withHex } from "./values.ts";
 
 export type Item = "x" | "y" | "width" | "height" | "cornerRadius" | "sides" | "opacity";
@@ -12,6 +13,7 @@ export type Section = { title: string; items: Item[]; paint?: Paint; open?: bool
 const shapeOf = ({ rectangle, ellipse, line, polygon }: Chosen) => rectangle ?? ellipse ?? line ?? polygon;
 
 export function sectionsOf(chosen: Chosen[]): Section[] {
+  if (chosen.length > 0 && chosen.every(({ text }) => text)) return [{ title: "色", items: [], paint: "fill", open: true }, { title: "位置", items: ["x", "y"] }];
   const [first, ...others] = chosen;
   const screen = others.length === 0 && !!first?.screen;
   const looks: Item[] = [
@@ -59,3 +61,6 @@ export const addPaint = (chosen: Chosen[], paint: Paint) =>
   changeAll(chosen, () => (paint === "fill" ? { fill: NEW_FILL.direct } : { addStroke: NEW_STROKE }));
 
 export const removePaint = (chosen: Chosen[], paint: Paint) => changeAll(chosen, () => (paint === "fill" ? { noFill: true } : { noStroke: true }));
+
+export const familyAll = (chosen: Chosen[], faces: Face[], family: string) =>
+  changeAll(chosen, ({ letters }) => ({ font: nearest(faces, family, faceOf(faces, letters!.font))?.name ?? family }));

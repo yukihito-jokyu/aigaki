@@ -20,7 +20,7 @@ const LONGEST = 200;
 const MARGIN = 3;
 
 const CK = await CanvasKitInit();
-const engine = createEngine(CK, new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer);
+const engine = createEngine(CK, new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
 const painter = createPainter(engine, createPictures(engine.decode));
 
 const show = (document: Contents) => painter.show(resolve(document, document.pages![0]!))!;

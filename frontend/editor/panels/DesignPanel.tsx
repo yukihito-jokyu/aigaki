@@ -2,6 +2,7 @@ import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { ColorField, Field } from "./Field.tsx";
 import { addPaint, changeAll, fillAll, type Item, lengthAll, nameOf, pictureOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { TextFields } from "./TextFields.tsx";
 import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides } from "./values.ts";
 
 type DesignPanelProps = {
@@ -9,16 +10,17 @@ type DesignPanelProps = {
   edits: Editing;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
   onReplace: (image: string) => void;
+  onText: (id: string, text: string) => void;
 };
 
-export function DesignPanel({ chosen, edits, onChange, onReplace }: DesignPanelProps) {
+export function DesignPanel({ chosen, edits, onChange, onReplace, onText }: DesignPanelProps) {
   return (
     <aside className="panel" aria-label="選択した要素の設定">
       <div className="tabs">
         <span>デザイン</span>
       </div>
       {chosen.length > 0 ? (
-        <Settings key={chosen.map(({ id }) => id).join()} chosen={chosen} edits={edits} onChange={onChange} onReplace={onReplace} />
+        <Settings key={chosen.map(({ id }) => id).join()} chosen={chosen} edits={edits} onChange={onChange} onReplace={onReplace} onText={onText} />
       ) : (
         <p>画面や要素を選ぶと、ここに設定が出ます。</p>
       )}
@@ -36,7 +38,7 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, edits, onChange, onReplace }: DesignPanelProps) {
+function Settings({ chosen, edits, onChange, onReplace, onText }: DesignPanelProps) {
   const name = nameOf(chosen);
   const picture = pictureOf(chosen);
   return (
@@ -44,6 +46,7 @@ function Settings({ chosen, edits, onChange, onReplace }: DesignPanelProps) {
       {name !== undefined && (
         <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange(changeAll(chosen, () => ({ name })))} />
       )}
+      {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
       {picture && (
         <section>
           <h2>画像</h2>
