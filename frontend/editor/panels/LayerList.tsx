@@ -1,6 +1,7 @@
 import { memo, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LayerIcon } from "../../files/icons.tsx";
 import type { Element } from "../../render/document.ts";
+import { dragHandlers } from "../tools/drag.ts";
 import { toggled } from "../tools/selection.ts";
 import { Ghost } from "./Ghost.tsx";
 import { type Box, grab } from "./grab.ts";
@@ -138,14 +139,14 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
   const move = (event: PointerEvent) => {
     if (!press) return;
     cursor.current = event.clientY;
-    const next = pulled(press, event, heightOf(event.clientY));
-    if (next?.moved && !press.moved) {
+    const next = pulled(press, event.clientY, heightOf(event.clientY));
+    if (next.moved && !press.moved) {
       dragged.current = true;
       list.current!.setPointerCapture(event.pointerId);
       onSelect(press.ids);
     }
     setPressed(next);
-    setGhost(next && carry.current!(event));
+    setGhost(carry.current!(event));
   };
   const finish = (event: PointerEvent) => {
     setPressed(undefined);
@@ -177,10 +178,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
       <div
         className="layer-rows"
         ref={list}
-        onPointerDown={start}
-        onPointerMove={move}
-        onPointerUp={finish}
-        onPointerCancel={() => setPressed(undefined)}
+        {...dragHandlers({ start, move, finish, cancel: () => setPressed(undefined) })}
         onScroll={() => setPressed((now) => now && { ...now, at: heightOf(cursor.current) })}
         onClick={click}
         onContextMenu={(event) => {

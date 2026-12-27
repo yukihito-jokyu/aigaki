@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowed, clickOpens, dragHeld, dragOn, dragTo, openPage, pressPage, shownPage, withShownPage } from "./pages.ts";
+import { allowed, clickOpens, dragOn, dragTo, openPage, pressPage, shownPage, withShownPage } from "./pages.ts";
 
 const inOrder = (ids: string[]) => ids.map((id) => ({ id, name: "", mode: "", children: null }));
 
@@ -92,11 +92,6 @@ test("押したまま一覧だけが動いても、ドラッグにしない。�
   const scrolled = dragTo(pressed, ROWS, 17, -100);
   assert.deepEqual([scrolled.moved, scrolled.drop], [false, undefined]);
   assert.deepEqual(dragTo(scrolled, ROWS, 20, -100).drop, { by: 2, line: 132 });
-});
-
-test("左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける", () => {
-  const drag = pressPage(inOrder(["a", "b"]), "a", 0);
-  assert.deepEqual([0, 1, 2, 3].map((buttons) => dragHeld(drag, buttons)), [undefined, drag, undefined, drag]);
 });
 
 test("ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える", () => {

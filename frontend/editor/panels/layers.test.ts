@@ -600,14 +600,12 @@ test("ドラッグの途中は、選んだ要素の親を開かない", () => {
   assert.deepEqual(opening(opened, ["group"], false), new Set(["screen", "group"]));
 });
 
-test("行のドラッグは、画面の上で 4 ポイント動いたら始め、ボタンを押していなければやめる", () => {
+test("行のドラッグは、画面の上で 4 ポイント動いたら始める", () => {
   const press = { id: "photo", ids: ["photo"], from: 200, at: 3, moved: false, rows: [] };
-  const held = (clientY: number, buttons = 1) => ({ clientY, buttons });
-  assert.deepEqual(pulled(press, held(203), 3.1), { ...press, at: 3.1 });
-  assert.deepEqual(pulled(press, held(201), 5), { ...press, at: 5 }, "押したまま一覧がスクロールした");
-  assert.deepEqual([pulled(press, held(204), 3.2)?.moved, pulled(press, held(196), 2.8)?.moved], [true, true]);
-  assert.equal(pulled({ ...press, moved: true }, held(200), 3)?.moved, true, "動き始めた後に戻した");
-  assert.deepEqual([pulled({ ...press, moved: true }, held(260, 0), 4), pulled(press, held(260, 2), 4)], [undefined, undefined]);
+  assert.deepEqual(pulled(press, 203, 3.1), { ...press, at: 3.1 });
+  assert.deepEqual(pulled(press, 201, 5), { ...press, at: 5 }, "押したまま一覧がスクロールした");
+  assert.deepEqual([pulled(press, 204, 3.2).moved, pulled(press, 196, 2.8).moved], [true, true]);
+  assert.equal(pulled({ ...press, moved: true }, 200, 3).moved, true, "動き始めた後に戻した");
 });
 
 test("ドラッグの途中で行の並びが変わるか、モーダルが出ると、ドラッグをやめる", () => {

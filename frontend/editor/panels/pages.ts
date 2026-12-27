@@ -24,8 +24,6 @@ export const pressPage = (pages: Page[], id: string, y: number): PageDrag => ({ 
 export const dragOn = (drag: PageDrag | undefined, pages: Page[], covered: boolean) =>
   !covered && drag?.order.length === pages.length && drag.order.every((id, at) => id === pages[at]!.id) ? drag : undefined;
 
-export const dragHeld = (drag: PageDrag | undefined, buttons: number) => (buttons & 1 ? drag : undefined);
-
 export const clickOpens = (detail: number, dragged: boolean) => detail === 0 || !dragged;
 
 function dropAt(rows: Span[], from: number, y: number): Drop | undefined {

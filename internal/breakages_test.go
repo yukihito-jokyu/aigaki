@@ -81,10 +81,13 @@ const (
 	selecting  = "frontend/editor/tools/selection.ts"
 	gestures   = "frontend/editor/tools/gestures.ts"
 	penning    = "frontend/editor/tools/pen.ts"
+	dragging   = "frontend/editor/tools/drag.ts"
 	aligning   = "frontend/editor/tools/alignment.ts"
 	shapes     = "frontend/editor/tools/shapes.ts"
 	values     = "frontend/editor/panels/values.ts"
 	pages      = "frontend/editor/panels/pages.ts"
+	pageRows   = "frontend/editor/panels/PageList.tsx"
+	colorRows  = "frontend/editor/panels/ColorPicker.tsx"
 	hues       = "frontend/editor/panels/color.ts"
 	picker     = "frontend/editor/panels/picker.ts"
 	sections   = "frontend/editor/panels/sections.ts"
@@ -1001,10 +1004,9 @@ func syncFolder(path string) error {
 	{"点を選んでいないときの delete で、パスを消さない", penning, "return without(target, pen) ?? { pen };", "return without(target, pen);", "delete は、選んだ点だけを消し、選んでいなければ何もしない。始めの点だけがあるときは、複製なども何もしない"},
 	{"delete で、パスではなく選んだ点を消す", penning, "if (command === \"delete\") return", "if (command === \"remove\") return", "delete は、選んだ点だけを消し、選んでいなければ何もしない。始めの点だけがあるときは、複製なども何もしない"},
 	{"始めの点だけのときの複製は、何もしない", penning, "  return isStarting(target) ? { pen } : undefined;\n}\n\nexport function leaving", "  return undefined;\n}\n\nexport function leaving", "delete は、選んだ点だけを消し、選んでいなければ何もしない。始めの点だけがあるときは、複製なども何もしない"},
-	{"離した通知が届かなければ、引くのをやめる", penning, "(pressing ? { ...held, ...cursorTo(held, to) } : undefined);", "({ ...held, ...cursorTo(held, to) });", "点を引いている途中で、ボタンを離した通知が届かないか、Escape で戻るか、ページが替わったら、やめる"},
 	{"点を引いている途中で表示を動かしたら、カーソルの下まで引く", penning, "{ ...held, ...cursorTo(held, to) }", "{ ...held, ...cursorTo(held, to), cursor: held.cursor }", "点と制御点を引いている途中で表示を動かすと、カーソルが止まっていても、カーソルの下まで引く。押しただけなら、押しただけのままにする"},
-	{"引いている途中で描き終えたら、点を足さない", penning, "pen && pressed?.pen === pen ? pressOn", "pen ? pressOn", "点を引いている途中で、ボタンを離した通知が届かないか、Escape で戻るか、ページが替わったら、やめる"},
-	{"引いている途中でページが替わったら、やめる", penning, "pen && pressed?.pen === pen ? pressOn(pressed, page) : undefined", "pen && pressed?.pen === pen ? pressed : undefined", "点を引いている途中で、ボタンを離した通知が届かないか、Escape で戻るか、ページが替わったら、やめる"},
+	{"引いている途中で描き終えたら、点を足さない", penning, "pen && pressed?.pen === pen ? pressOn", "pen ? pressOn", "点を引いている途中で、Escape で戻るか、ページが替わったら、やめる"},
+	{"引いている途中でページが替わったら、やめる", penning, "pen && pressed?.pen === pen ? pressOn(pressed, page) : undefined", "pen && pressed?.pen === pen ? pressed : undefined", "点を引いている途中で、Escape で戻るか、ページが替わったら、やめる"},
 	{"点の数が戻っても、別の点を選ばない", penning, "? pen : { ...pen, point: undefined };", "? pen : pen;", "取り消しで点の数が変わったら、選んだ点を外す。もう一度取り消して数が戻っても、別の点を選ばない"},
 	{"点を動かしたことを取り消しても、選んだままにする", penning, "  pen.point?.of === document.elements?.[id ?? \"\"]?.path?.points?.length ? pen :", "  false && document && id ? pen :", "取り消しで点の数が変わったら、選んだ点を外す。もう一度取り消して数が戻っても、別の点を選ばない"},
 	{"押している間に、線に足す点を見せる", penning, "return target && edit ? withRects(document, rectsOf(target, edit)) : document;", "return target && edit && !(\"split\" in edit) ? withRects(document, rectsOf(target, edit)) : document;", "押している間に見せる形は、離した後の形と同じにする"},
@@ -1243,10 +1245,8 @@ func syncFolder(path string) error {
 	{"選択が変わったら、親を開く", layerList, "dragging ? opened : new Set([...opened, ...above])", "dragging ? opened : opened.union(new Set(above.slice(above.length)))", "ドラッグの途中は、選んだ要素の親を開かない"},
 	{"祖先と子孫を一緒に選んだメニューで、効かない項目を出さない", selecting, "return targets.length > 0 ? targets : ids;", "return ids;", "祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする"},
 	{"ロック中の要素だけのメニューでも、対象を失わない", selecting, "return targets.length > 0 ? targets : ids;", "return targets;", "祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする"},
-	{"離した通知が来なくても、行のドラッグを残さない", layerList, "buttons & 1 ?", "buttons >= 0 ?", "行のドラッグは、画面の上で 4 ポイント動いたら始め、ボタンを押していなければやめる"},
-	{"ほかのボタンだけを押しているときも、行のドラッグをやめる", layerList, "buttons & 1 ?", "buttons ?", "行のドラッグは、画面の上で 4 ポイント動いたら始め、ボタンを押していなければやめる"},
-	{"一覧がスクロールしただけでは、行を動かさない", layerList, "Math.abs(clientY - press.from) >= SMALLEST_DRAG", "at !== press.at", "行のドラッグは、画面の上で 4 ポイント動いたら始め、ボタンを押していなければやめる"},
-	{"動き始めた行は、近くに戻しても動かす", layerList, "press.moved || Math", "Math", "行のドラッグは、画面の上で 4 ポイント動いたら始め、ボタンを押していなければやめる"},
+	{"一覧がスクロールしただけでは、行を動かさない", layerList, "Math.abs(clientY - press.from) >= SMALLEST_DRAG", "at !== press.at", "行のドラッグは、画面の上で 4 ポイント動いたら始める"},
+	{"動き始めた行は、近くに戻しても動かす", layerList, "press.moved || Math", "Math", "行のドラッグは、画面の上で 4 ポイント動いたら始める"},
 	{"ドラッグの直後も、キーボードで行を選べる", layerList, "dragged && detail > 0", "dragged", "ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける"},
 	{"ドラッグの終わりのクリックで、行を選び直さない", layerList, "dragged && detail > 0", "false", "ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける"},
 	{"入れ子が深すぎる文書でも、一覧の処理で止まらない", layerList, "  } catch {\n    return new Map();\n  }", "  } catch (error) {\n    throw error;\n  }", "一覧を作れない文書でも、画面を止めない"},
@@ -1716,9 +1716,18 @@ func syncFolder(path string) error {
 	{"ドラッグの途中で名前だけが変わったときは、ドラッグを続ける", pages, "=== pages[at]!.id) ? drag", "=== pages[at]!.id) && pages.every(({ name }) => name === \"\") ? drag", "ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける"},
 	{"押したまま一覧だけが動いても、ページのドラッグにしない", pages, "Math.abs(y - drag.from)", "Math.abs(y - listTop - drag.from)", "押したまま一覧だけが動いても、ドラッグにしない。ドラッグの後は、動いた一覧の中で入る場所を決める"},
 	{"一覧が動いた後も、カーソルの下の行に合わせて入れる", pages, "y - listTop", "y", "押したまま一覧だけが動いても、ドラッグにしない。ドラッグの後は、動いた一覧の中で入る場所を決める"},
-	{"離した通知が来なければ、次の移動でドラッグをやめる", pages, "(buttons & 1 ? drag : undefined)", "drag", "左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
-	{"右のボタンだけでは、ドラッグを続けない", pages, "buttons & 1 ?", "buttons ?", "左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
-	{"右のボタンを一緒に押しても、ドラッグを続ける", pages, "buttons & 1 ?", "buttons === 1 ?", "左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"離した通知が来なければ、次の移動でドラッグをやめる", dragging, "if (event.buttons & 1) return", "return", "左のボタンを押していない動きが届いたら、カーソルを放して、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"右のボタンだけでは、ドラッグを続けない", dragging, "if (event.buttons & 1) return", "if (event.buttons) return", "左のボタンを押していない動きが届いたら、カーソルを放して、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"右のボタンを一緒に押しても、ドラッグを続ける", dragging, "if (event.buttons & 1) return", "if (event.buttons === 1) return", "左のボタンを押していない動きが届いたら、カーソルを放して、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"離した通知が来なければ、カーソルの下の要素に、次の操作を渡す", dragging, "    currentTarget.releasePointerCapture(pointerId);\n", "", "左のボタンを押していない動きが届いたら、カーソルを放して、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"離した通知が抜けた後の、押した通知が動きとして届いても、前のドラッグを続けない", dragging, "    if (event.buttons === ALONE[event.button]) return press(event);\n", "", "離した通知が届かなかった後に押すと、前のドラッグをやめ、新しく押したことにする"},
+	{"右のボタンを押したまま左を押しても、新しく押したことにしない", dragging, "event.buttons === ALONE[event.button]", "event.button >= 0 && event.buttons & ALONE[event.button]!", "離した通知が届かなかった後に押すと、前のドラッグをやめ、新しく押したことにする"},
+	{"離した通知が抜けた後に別の所を押しても、前に押した要素を押したことにしない", dragging, "(event.currentTarget.hasPointerCapture(event.pointerId) ? drop(event) : start(event))", "start(event)", "離した通知が届かなかった後に押すと、前のドラッグをやめ、新しく押したことにする"},
+	{"離したら、ドラッグを終える", dragging, "onPointerUp: finish", "onPointerUp: cancel", "ボタンを離したらドラッグを終え、macOS が操作を取り上げたらやめる"},
+	{"ページの一覧で、離した通知を頼りにドラッグを続けない", pageRows, "{...dragHandlers({ start: (event) => start(event, page.id), move, finish, cancel: () => setPressed(undefined) })}", "onPointerDown={(event) => start(event, page.id)}\n              onPointerMove={move}\n              onPointerUp={finish}\n              onPointerCancel={() => setPressed(undefined)}", "カーソルの動きを受け取るのは、どのドラッグも通る drag.ts と、拡大の中心を決める zooming.ts だけ"},
+	{"色を選ぶ画面で、離した通知を頼りに色を変え続けない", colorRows, "{...dragHandlers({ start, move: follow, finish: follow, cancel: () => {} })}", "onPointerDown={start}\n      onPointerMove={follow}\n      onPointerUp={follow}", "カーソルの動きを受け取るのは、どのドラッグも通る drag.ts と、拡大の中心を決める zooming.ts だけ"},
+	{"キャンバスで、離した通知を頼りにドラッグを続けない", canvas, "{...dragHandlers({ start, move, finish, cancel, hover })}", "onPointerDown={start}\n      onPointerMove={move}\n      onPointerUp={finish}\n      onPointerCancel={cancel}", "カーソルの動きを受け取るのは、どのドラッグも通る drag.ts と、拡大の中心を決める zooming.ts だけ"},
+	{"新しく作るドラッグも、drag.ts を通す", "frontend/editor/panels/Slider.ts", "", "export const slide = (move: (event: PointerEvent) => void) => window.addEventListener(\"pointermove\", move);\n", "カーソルの動きを受け取るのは、どのドラッグも通る drag.ts と、拡大の中心を決める zooming.ts だけ"},
 	{"ドラッグの後のクリックでは、ページを切り替えない", pages, "detail === 0 || !dragged", "detail >= 0", "ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える"},
 	{"押しただけなら、ページを切り替える", pages, "detail === 0 || !dragged", "detail === 0", "ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える"},
 	{"ドラッグの直後でも、キーボードで切り替える", pages, "detail === 0 || !dragged", "!dragged", "ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える"},
@@ -2621,6 +2630,10 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 		"入力欄の取り消しで、execCommand を直接呼ばない":      "直し方: 入力欄の取り消しとやり直しは、frontend/sync/commands.ts の undoInField(command, document) を呼ぶ",
 		"ドラッグして見えなくなる要素を、フレームの子のまま残さない":      "直し方: 位置だけでなく、入れ物も決める。",
 		"揃えて見えなくなる要素を、フレームの子のまま残さない":         "直し方: 位置だけでなく、入れ物も決める。",
+		"ページの一覧で、離した通知を頼りにドラッグを続けない":         "直し方: ドラッグは、押す、動く、離す、やめるの処理を frontend/editor/tools/drag.ts の dragHandlers に渡し、返った処理を要素に付ける。",
+		"色を選ぶ画面で、離した通知を頼りに色を変え続けない":          "直し方: ドラッグは、押す、動く、離す、やめるの処理を frontend/editor/tools/drag.ts の dragHandlers に渡し、返った処理を要素に付ける。",
+		"キャンバスで、離した通知を頼りにドラッグを続けない":          "直し方: ドラッグは、押す、動く、離す、やめるの処理を frontend/editor/tools/drag.ts の dragHandlers に渡し、返った処理を要素に付ける。",
+		"離した通知が来なければ、カーソルの下の要素に、次の操作を渡す":     "直し方: frontend/editor/tools/drag.ts の dragHandlers で、左のボタンを押していない動きが届いたら、releasePointerCapture でカーソルを放し、cancel を呼ぶ",
 		"別の部品の見た目の指定が、同じクラス名で効かない":           "直し方: 別の部品の指定なら、片方のクラス名を、CSS と className の両方で、部品がわかる名前に変える",
 	} {
 		t.Run(behavior, func(t *testing.T) {

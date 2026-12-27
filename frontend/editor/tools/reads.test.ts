@@ -8,6 +8,7 @@ import { createEngine } from "../../render/painter.ts";
 import type { Node } from "../../render/scene.ts";
 import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
+import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, landingOf, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
 import { canClose, closing, commanded, edited, isStarting, leaving, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
@@ -191,8 +192,9 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   isStarting: ({ target }) => isStarting(target),
   commanded: ({ target }) => commanded("delete", { ...target, point: 0 }, {}),
   pressedWith: ({ page, pieces, at, target }) => pressedWith({ press: penPressAt(target, pieces, at, 1, "new"), cursor: at, page: page.id }, {}, page.id),
-  pulledTo: ({ page, pieces, at, target }) => pulledTo({ press: penPressAt(target, pieces, at, 1, "new"), cursor: at, page: page.id }, at, true),
+  pulledTo: ({ page, pieces, at, target }) => pulledTo({ press: penPressAt(target, pieces, at, 1, "new"), cursor: at, page: page.id }, at),
   startOrder: () => startOrder(),
+  dragHandlers: () => dragHandlers({ start() {}, move() {}, finish() {}, cancel() {} }),
   leaving: ({ target }) => leaving(target),
   savePath: ({ document }) => savePath("curve", EDIT, { change: async () => 1, remove: async () => 1 })({ document, revision: 0 }),
   withTool: ({ selected }) => withTool({ selected }, "pen"),
@@ -209,7 +211,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   heightIn: ({ rows }) => heightIn({ top: 0, height: rows.length }, 0, 1),
   lineIn: ({ rows }) => lineIn(rows.length, 0, 1),
   heldRow: ({ layers, row }) => heldRow(layers, row),
-  pulled: ({ row }) => pulled(row, { buttons: 1, clientY: 1 }, 1),
+  pulled: ({ row }) => pulled(row, 1, 1),
   dragOn: ({ row, rows }) => dragOn(row, [...rows], false),
   endsDrag: () => endsDrag(true, { detail: 1 }),
   dropAt: ({ layers, rows, opened, row }) => [0, 1.5, rows.length].map((at) => dropAt(layers, rows, opened, row.ids, at)),

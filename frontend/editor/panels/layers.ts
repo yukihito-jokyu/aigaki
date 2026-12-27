@@ -79,8 +79,7 @@ export function heldRow(layers: Layers, { id, ids }: RowPress): Layer {
 
 export type RowPress = { id: string; ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] };
 
-export const pulled = (press: RowPress, { buttons, clientY }: { buttons: number; clientY: number }, at: number): RowPress | undefined =>
-  buttons & 1 ? { ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG } : undefined;
+export const pulled = (press: RowPress, clientY: number, at: number): RowPress => ({ ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG });
 
 export function dragOn(press: RowPress | undefined, rows: Layer[], covered: boolean): RowPress | undefined {
   if (covered || !press) return undefined;

@@ -8,6 +8,7 @@ import { onCommand } from "../../sync/documents.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { stopsOf } from "../tools/alignment.ts";
+import { dragHandlers } from "../tools/drag.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
@@ -189,11 +190,18 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   };
   const move = (event: PointerEvent) => {
     if (!view) return;
-    const at = pointed(event, view);
-    if (typing.drag(at, (event.buttons & 1) === 1)) return;
-    if (tool === "pen") return penning.drag(onCanvas(event), (event.buttons & 1) === 1);
+    if (typing.drag(pointed(event, view))) return;
+    if (tool === "pen") return penning.drag(onCanvas(event));
     if (held) setHeld({ ...held, ...cursorTo(held, onCanvas(event)) });
-    else setHovered(handleAt(pieces, outlines, at, view.zoom)?.corner);
+    else hover(event);
+  };
+  const hover = (event: PointerEvent) => {
+    if (view) setHovered(handleAt(pieces, outlines, pointed(event, view), view.zoom)?.corner);
+  };
+  const cancel = () => {
+    typing.release();
+    penning.cancel();
+    setHeld(undefined);
   };
   const finish = (event: PointerEvent) => {
     if (typing.release() || !view) return;
@@ -236,17 +244,10 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
       data-tool={tool}
       data-corner={cornerShown(tool, press, hovered)}
       ref={host}
-      onPointerDown={start}
-      onPointerMove={move}
-      onPointerUp={finish}
-      onPointerCancel={() => {
-        typing.release();
-        penning.cancel();
-        setHeld(undefined);
-      }}
+      {...dragHandlers({ start, move, finish, cancel, hover })}
       onMouseDown={(event) => {
         if (typing.typing && event.target instanceof HTMLCanvasElement) event.preventDefault();
-        if (held && view) setHeld({ ...held, press: pressedAgain(held.press, pieces, event, view.zoom)! });
+        if (view) setHeld((now) => now && { ...now, press: pressedAgain(now.press, pieces, event, view.zoom)! });
       }}
       onContextMenu={openMenu}
       onDoubleClick={editAt}
