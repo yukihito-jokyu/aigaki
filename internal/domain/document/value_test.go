@@ -101,6 +101,7 @@ func TestShapesAcceptOnlyValuesInRange(t *testing.T) {
 		try("不透明度", opacity, document.Ellipse{Opacity: opacity}, reason)
 		try("不透明度", opacity, document.Line{Opacity: opacity}, reason)
 		try("不透明度", opacity, document.Polygon{Opacity: opacity, Sides: 3}, reason)
+		try("不透明度", opacity, document.Path{Opacity: opacity, Points: make([]document.Vertex, 2)}, reason)
 	}
 	for width, reason := range map[float64]error{0: nil, 0.5: nil, 1e6: nil, -0.5: document.ErrValue, math.NaN(): document.ErrValue, math.Inf(1): document.ErrValue} {
 		stroke := document.Stroke{Width: width}
@@ -108,9 +109,20 @@ func TestShapesAcceptOnlyValuesInRange(t *testing.T) {
 		try("線の太さ", width, document.Ellipse{Stroke: &stroke}, reason)
 		try("線の太さ", width, document.Line{Stroke: stroke}, reason)
 		try("線の太さ", width, document.Polygon{Stroke: &stroke, Sides: 3}, reason)
+		try("線の太さ", width, document.Path{Stroke: &stroke, Points: make([]document.Vertex, 2)}, reason)
 	}
 	for sides, reason := range map[int]error{3: nil, 60: nil, -3: document.ErrValue, 0: document.ErrValue, 2: document.ErrValue, 61: document.ErrValue} {
 		try("角の数", sides, document.Polygon{Sides: sides}, reason)
+	}
+	for count, reason := range map[int]error{2: nil, 1000: nil, 0: document.ErrValue, 1: document.ErrValue} {
+		try("点の数", count, document.Path{Points: make([]document.Vertex, count), Closed: true}, reason)
+	}
+	for at, reason := range map[float64]error{0: nil, -1e6: nil, 0.5: nil, math.NaN(): document.ErrValue, math.Inf(-1): document.ErrValue} {
+		for i, last := range []document.Vertex{
+			{X: at}, {Y: at}, {Before: &document.Point{X: at}}, {Before: &document.Point{Y: at}}, {After: &document.Point{X: at}}, {After: &document.Point{Y: at}},
+		} {
+			try(fmt.Sprintf("点の座標 %d", i), at, document.Path{Points: []document.Vertex{{}, last}}, reason)
+		}
 	}
 }
 
