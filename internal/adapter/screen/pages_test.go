@@ -138,8 +138,27 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"深い要素の削除", edit(func(d *screen.Documents) (int, error) {
 			return d.DeleteElements("file", 0, ids{"text"})
 		}), pages{"page"}, pages{"page"}},
-		{"重なり順", apply(document.MoveElement{ID: "front", Parent: document.InPage("page"), Index: 0}), pages{"page"}, pages{"page"}},
-		{"ほかのページへの移動", apply(document.MoveElement{ID: "far", Parent: document.InPage("page"), Index: 0}), pages{"page", "other"}, pages{"page", "other"}},
+		{"重なり順", apply(document.MoveElements{IDs: ids{"front"}, Parent: document.InPage("page"), Index: 0}), pages{"page"}, pages{"page"}},
+		{"一覧で移すこと", edit(func(d *screen.Documents) (int, error) {
+			nested := document.ElementID("nested")
+			return d.PlaceElements("file", 0, ids{"circle"}, screen.Place{Page: "page", Parent: &nested}, nil)
+		}), pages{"page"}, pages{"page"}},
+		{"一覧での重なり順", edit(func(d *screen.Documents) (int, error) {
+			return d.StepElements("file", 0, ids{"rule"}, true)
+		}), pages{"page"}, pages{"page"}},
+		{"グループ", edit(func(d *screen.Documents) (int, error) {
+			return d.GroupElements("file", 0, ids{"far"}, "new", "グループ1")
+		}), pages{"other"}, pages{"other"}},
+		{"グループの解除", edit(func(d *screen.Documents) (int, error) {
+			return d.UngroupElements("file", 0, ids{"group"})
+		}), pages{"page"}, pages{"page"}},
+		{"非表示", edit(func(d *screen.Documents) (int, error) {
+			return d.HideElements("file", 0, ids{"far"}, true)
+		}), pages{"other"}, pages{"other"}},
+		{"ロック", edit(func(d *screen.Documents) (int, error) {
+			return d.LockElements("file", 0, ids{"far"}, true)
+		}), pages{"other"}, pages{"other"}},
+		{"ほかのページへの移動", apply(document.MoveElements{IDs: ids{"far"}, Parent: document.InPage("page"), Index: 0}), pages{"page", "other"}, pages{"page", "other"}},
 		{"ページの追加", edit(func(d *screen.Documents) (int, error) { return d.CreatePage("file", 0, "new") }), pages{}, pages{"new"}},
 		{"ページの複製", edit(func(d *screen.Documents) (int, error) { return d.DuplicatePage("file", 0, "page", "copy") }), pages{}, pages{"copy"}},
 		{"ページの削除", edit(func(d *screen.Documents) (int, error) { return d.DeletePage("file", 0, "other") }), pages{"other"}, pages{}},

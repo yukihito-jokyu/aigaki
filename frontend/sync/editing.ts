@@ -28,6 +28,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   let unseen: { at: number; act: () => void }[] = [];
   const waiting = new Set<() => void>();
   const sending = new Set<Promise<void>>();
+  const unanswered = new Set<Promise<void>>();
 
   const learn = (known: number) => {
     revision = Math.max(revision, known);
@@ -52,11 +53,15 @@ export function editing(report: (state: DraftState) => Promise<void>) {
 
   const edit = (send: (revision: number) => Promise<number>): Sent => {
     const sent = before.then(() => send(revision)).then(learn);
-    before = sent.catch(() => {});
+    unanswered.add(sent);
+    before = sent.catch(() => {}).then(() => void unanswered.delete(sent));
     return sent as Sent;
   };
-  const confirm = async () => {
+  const confirmAll = () => {
     for (const confirmOne of [...waiting]) confirmOne();
+  };
+  const confirm = async () => {
+    confirmAll();
     await Promise.all(sending);
   };
 
@@ -80,6 +85,10 @@ export function editing(report: (state: DraftState) => Promise<void>) {
         await confirmed;
         return send(revision);
       });
+    },
+    async finish() {
+      confirmAll();
+      await Promise.all(unanswered);
     },
     async save(write: () => Promise<void>) {
       await confirm().catch(() => {});
