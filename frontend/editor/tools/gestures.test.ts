@@ -1148,8 +1148,10 @@ test("大きさが 0 の要素は、どの側から押しても、引いた向�
   }
 });
 
+const REACH_FIX =
+  "直し方: frontend/editor/tools/gestures.ts の handleAt で、押した所で一番手前の要素と、押した所にある選んだ要素の、幅と高さのまん中の 12 ポイントを、ハンドルの範囲から除く。";
+
 test("画面の上で幅か高さが 12 以下の要素は、選んだ要素とどう重なっても、内側のどこを押しても動く", () => {
-  const fix = "直し方: frontend/editor/tools/gestures.ts の handleAt で、押した所で一番手前の要素と、押した所にある選んだ要素の、幅と高さのまん中の 12 ポイントを、ハンドルの範囲から除く。";
   const pairs = <A, B>(first: readonly A[], second: readonly B[]) => first.flatMap((a) => second.map((b) => [a, b] as const));
   const starts = (length: number, side: number) => [-side - 3, length / 2 - side, 0, length / 2, length + 3];
   const orders = [["other", "small"], ["small", "other"]];
@@ -1178,7 +1180,7 @@ test("画面の上で幅か高さが 12 以下の要素は、選んだ要素と�
         const released = release(dragTo(started, to, zoom), zoom, document, shown);
         if ("move" in released && isDeepStrictEqual(released.move, { ids, dx: 16 / zoom, dy: 16 / zoom })) continue;
         assert.fail(
-          `(${right}, ${down}) を押して動かすと、${ids} が動かずに ${JSON.stringify(released)} になった。${fix}\n` +
+          `(${right}, ${down}) を押して動かすと、${ids} が動かずに ${JSON.stringify(released)} になった。${REACH_FIX}\n` +
             `場面（画面の上の長さ）: 倍率 ${zoom}、small は (0, 0) に ${width}×${height} の${kind}、other は (${x}, ${y}) に ${side}×${side}、手前は ${order[1]}、選択は ${selected}`,
         );
       }
@@ -1196,6 +1198,7 @@ test("フレームの中や手前にある小さい要素も、まん中の近�
     ["選んだ要素の角に重なる円", file({ card, icon: element(90, 90, 12, 12, rectangle(6)) }, ["card", "icon"]), "card"],
     ["選んだグループの中で、選んだ要素の角に重なる子", file({ card, group: element(0, 0, 0, 0, { group: {}, children: ["icon"] }), icon: element(90, 90, 12, 12, rectangle()) }, ["card", "group"]), ["card", "group"]],
     ["選んだグループの角に重なる要素", file({ group: element(0, 0, 0, 0, { group: {}, children: ["card"] }), card, icon: element(90, 90, 12, 12, rectangle()) }, ["group", "icon"]), "group"],
+    ["選んだ要素の角に重なる文字", file({ card, icon: element(90, 90, 12, 12, { text: everyKind().elements!.label!.text }) }, ["card", "icon"]), "card"],
     ["選んだ要素の角に重なる直線", file({ card, icon: element(90, 90, 12, 12, { line: { stroke, opacity: 100, rising: false } }) }, ["card", "icon"]), "card"],
     ...Object.entries(kinds).flatMap(([name, kind]): typeof scenes => [
       [`中の要素に覆われた${name}`, file({ icon: element(94, 94, 12, 12, { ...kind, children: ["inside"] }), inside: element(-50, -50, 100, 100, rectangle()) }, ["icon"]), "icon"],
@@ -1204,7 +1207,7 @@ test("フレームの中や手前にある小さい要素も、まん中の近�
   ];
   for (const [name, document, selected] of scenes) {
     const { x, y } = document.elements!.icon!;
-    assert.equal(handle(document, [selected].flat(), { x: x + 5, y: y + 5 }), undefined, name);
+    assert.equal(handle(document, [selected].flat(), { x: x + 5, y: y + 5 }), undefined, `${name}: まん中の近くを押すと、動かずに大きさが変わる。${REACH_FIX}`);
   }
 });
 
