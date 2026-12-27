@@ -73,6 +73,7 @@ sequenceDiagram
 | `usecase` は、通知を送る関数を `session.New` の引数で受け取る。`cmd/app` が `infrastructure` の関数を渡す | `usecase` が Wails に依存しない |
 | 画面側で Wails を import してよいのは `frontend/sync/documents.ts` だけである。`frontend/sync/wails-imports.test.ts` が調べる。Wails のプラグインを使う `frontend/vite.config.ts` は除く | Wails に触れる場所を 1 つにする |
 | 編集画面は `frontend/editor/` に置き、その下を役割で分ける。表示と拡大縮小は `canvas/`、ツールとキャンバスの上の操作は `tools/`、周りのパネルは `panels/` に置く | フォルダの名前から、直す場所がわかる |
+| 同じセレクターの見た目の指定は、`frontend` の CSS の全部で 1 か所だけに書く。`frontend/sync/repeated-styles.test.ts` が調べ、閉じかっこのない指定も止める。別の部品にはクラス名も別に付け、同じ見た目を使う部品は、1 か所の指定を使う | 別の部品が同じクラス名を付けると、互いの指定が効く。わざと使い回すクラスは、指定が 1 か所なので止まらず、一覧を手で直さなくてよい |
 
 ### Wails とウィンドウ
 

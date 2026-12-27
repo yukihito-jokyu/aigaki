@@ -1,0 +1,70 @@
+import type { Color, Contents, Element, Page } from "../../render/document.ts";
+import { cornersOf, endsOf, type Node, type Rect } from "../../render/scene.ts";
+import { drawnFrame, nextName, type Tool } from "./frames.ts";
+import { holderAt, type Piece, type Point } from "./selection.ts";
+
+export type Shape = "rectangle" | "ellipse" | "line" | "polygon";
+
+export type Placing = { tool: Exclude<Tool, "select"> };
+
+export type Drawn = Rect & { parent?: string } & Pick<Element, "frame" | Shape>;
+
+export const SHAPES: { shape: Shape; name: string; key?: string }[] = [
+  { shape: "rectangle", name: "長方形", key: "R" },
+  { shape: "ellipse", name: "楕円", key: "O" },
+  { shape: "line", name: "直線", key: "L" },
+  { shape: "polygon", name: "多角形" },
+];
+
+export const shapeShown = (tool: Tool): Shape => SHAPES.find(({ shape }) => shape === tool)?.shape ?? "rectangle";
+
+const solid = (r: number, g: number, b: number): { direct: Color } => ({ direct: { r, g, b, a: 255 } });
+
+export const NEW_FILL = solid(217, 217, 217);
+export const NEW_STROKE = { color: solid(29, 36, 51), width: 1 };
+
+const LOOKS: { [tool in Placing["tool"]]: Pick<Element, "frame" | Shape> } = {
+  frame: { frame: { mode: "", fill: solid(255, 255, 255) } },
+  rectangle: { rectangle: { fill: NEW_FILL, opacity: 100, cornerRadius: { direct: 0 } } },
+  ellipse: { ellipse: { fill: NEW_FILL, opacity: 100 } },
+  line: { line: { stroke: NEW_STROKE, opacity: 100, rising: false } },
+  polygon: { polygon: { fill: NEW_FILL, opacity: 100, sides: 5 } },
+};
+
+export const newFrame = (rect: Rect): Drawn => ({ ...rect, ...LOOKS.frame });
+
+function nodeOf(rect: Rect, { ellipse, line, polygon }: Pick<Element, Shape>): Node {
+  const box = { ...rect, id: "", locked: false, opacity: 100 };
+  if (line) return { ...box, type: "line", stroke: { color: NEW_STROKE.color.direct, width: NEW_STROKE.width }, ends: endsOf(rect, line.rising) };
+  if (polygon) return { ...box, type: "polygon", corners: cornersOf(rect, polygon.sides) };
+  return ellipse ? { ...box, type: "ellipse" } : { ...box, type: "rectangle", radius: 0 };
+}
+
+export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Point }, zoom: number, pieces: Piece[]): Drawn | undefined {
+  const rectIn = (origin: Point) => {
+    const inside = ({ x, y }: Point) => ({ x: x - origin.x, y: y - origin.y });
+    return drawnFrame({ from: inside(from), to: inside(to) }, zoom, tool === "line" ? Math.max : Math.min);
+  };
+  const rising = (to.x - from.x) * (to.y - from.y) < 0;
+  const look = tool === "line" ? { line: { ...LOOKS.line.line!, rising } } : LOOKS[tool];
+  const onPage = rectIn({ x: 0, y: 0 });
+  const parent = onPage && tool !== "frame" ? holderAt(pieces, from, nodeOf(onPage, look)) : undefined;
+  const rect = parent ? rectIn(parent) : onPage;
+  if (!rect) return undefined;
+  return { ...rect, ...(parent && { parent: parent.id }), ...look };
+}
+
+export function nameOfNew(document: Contents, page: Page, { parent, ...drawn }: Drawn): string {
+  const holder = parent === undefined ? page : document.elements?.[parent];
+  return nextName(document, holder ?? { children: null }, SHAPES.find(({ shape }) => drawn[shape])?.name);
+}
+
+export function withDrawn(document: Contents, page: Page, { id, parent, ...drawn }: Drawn & { id: string }): Contents {
+  const { elements, pages } = document;
+  const holder = parent === undefined ? undefined : elements?.[parent];
+  if (elements?.[id] || (parent !== undefined && !holder)) return document;
+  const element: Element = { name: "", hidden: false, locked: false, children: null, ...drawn };
+  const added = <T extends { children: string[] | null }>(to: T): T => ({ ...to, children: [...(to.children ?? []), id] });
+  if (holder) return { ...document, elements: { ...elements, [id]: element, [parent!]: added(holder) } };
+  return { ...document, elements: { ...elements, [id]: element }, pages: pages!.map((shown) => (shown.id === page.id ? added(shown) : shown)) };
+}
