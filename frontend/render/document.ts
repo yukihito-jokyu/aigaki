@@ -7,6 +7,17 @@ export type Value<T> = { variable?: string | null; direct?: T | null };
 export type Stroke = { color: Value<Color>; width: number };
 type Look = { fill?: Value<Color> | null; stroke?: Stroke | null; opacity: number };
 
+export type Text = {
+  text: string;
+  role: string;
+  color: Value<Color>;
+  fontSize: Value<number>;
+  font: string;
+  lineHeight?: Value<number> | null;
+  align: string;
+  autoWidth: boolean;
+};
+
 export type Element = {
   name: string;
   x: number;
@@ -21,7 +32,7 @@ export type Element = {
   ellipse?: Look | null;
   line?: { stroke: Stroke; opacity: number; rising: boolean } | null;
   polygon?: (Look & { sides: number }) | null;
-  text?: { text: string; role: string; color: Value<Color>; fontSize: Value<number> } | null;
+  text?: Text | null;
   image?: object | null;
   instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;
   group?: object | null;

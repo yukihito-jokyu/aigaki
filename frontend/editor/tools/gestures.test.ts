@@ -224,7 +224,7 @@ const everyMember = () =>
       shape: element(-20, -10, 60, 40, rectangle(4)),
       card: element(60, -10, 80, 60, { ...rectangle(), children: ["spilling"] }),
       spilling: element(70, 10, 30, 20, rectangle()),
-      label: element(-20, 40, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "" } }),
+      label: element(-20, 40, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "", font: "", align: "", autoWidth: true } }),
       photo: element(0, 70, 40, 40, { image: {} }),
       frame: element(60, 70, 60, 60, { frame: { mode: "" }, children: ["clipped"] }),
       clipped: element(20, 20, 90, 90, rectangle()),
@@ -240,7 +240,7 @@ const everyMember = () =>
     ["pack"],
   );
 
-test("グループの角を引くと、中の要素の位置と大きさが、どの種類でも、同じ割合で変わる。向かい側の角は動かない", () => {
+test("グループの角を引くと、中の要素の位置と大きさが、どの種類でも、同じ割合で変わる。文字の高さは、中身に合わせるので変えない。向かい側の角は動かない", () => {
   const document = everyMember();
   const size = { x: 80, y: 100, width: 180, height: 140 };
   assert.deepEqual(boxOf(document, "pack"), size);
@@ -265,7 +265,7 @@ test("グループの角を引くと、中の要素の位置と大きさが、�
     const [across, down] = [want.width / size.width, want.height / size.height];
     for (const id of ids) {
       const [was, now] = [before.get(id)!, nodesOf(after).get(id)!];
-      const expected = [want.x + (was.x - size.x) * across, want.y + (was.y - size.y) * down, was.width * across, was.height * down];
+      const expected = [want.x + (was.x - size.x) * across, want.y + (was.y - size.y) * down, was.width * across, was.height * (id === "label" ? 1 : down)];
       const off = [now.x, now.y, now.width, now.height].map((value, index) => Math.abs(value - expected[index]!));
       assert.ok(Math.max(...off) < 1e-5, `${corner} ${id}: ${JSON.stringify(now)}, want ${expected}`);
     }
@@ -303,7 +303,7 @@ test("右の欄の値は、グループでは、枠の位置と大きさとし�
   assert.deepEqual(boxOf(change({ pack: { x: 30 } }), "pack"), { ...size, x: 30 });
   assert.deepEqual(boxOf(change({ pack: { y: -5 } }), "pack"), { ...size, y: -5 });
   assert.deepEqual(boxOf(change({ pack: { width: 360 } }), "pack"), { ...size, width: 360 });
-  assert.deepEqual(boxOf(change({ pack: { height: 0 } }), "pack"), { ...size, height: 1 });
+  assert.deepEqual(boxOf(change({ pack: { height: 0 } }), "pack"), { ...size, height: 20.357 }, "高さ 20 の文字が残る");
   const both = change({ pack: { width: 90 }, shape: { width: 200 } });
   assert.deepEqual([both.elements!.shape!.x, both.elements!.shape!.width], [-20, 200], "グループと、中の要素を一緒に変える");
   assert.deepEqual(change({ shape: { width: 200 }, pack: { width: 90 } }), both, "選んだ順が逆");
