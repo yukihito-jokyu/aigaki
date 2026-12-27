@@ -1376,9 +1376,17 @@ button {
   font-weight: 700;
 }
 
-.field input::placeholder {
+label.field {
+  cursor: text;
+}
+
+:is(.field, .sizing) input::placeholder {
   color: inherit;
   opacity: 1;
+}
+
+:is(.field, .sizing) input:focus::placeholder {
+  opacity: 0;
 }
 
 .color-field > .field {

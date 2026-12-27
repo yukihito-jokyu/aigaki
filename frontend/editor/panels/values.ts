@@ -28,11 +28,15 @@ export type ElementChange = Partial<Rect & Letters> & {
   padLeft?: number;
 };
 
-export const MIXED: unique symbol = Symbol("混在");
+export const MIXED: unique symbol = Symbol("-");
 
 export type Mixed = typeof MIXED;
 
 export const common = <T>(values: T[]): T | Mixed => (values.every((value) => value === values[0]) ? values[0]! : MIXED);
+
+export const hintOf = (value: unknown): string | undefined => (value === MIXED ? "-" : value === undefined ? "自動" : undefined);
+
+export const spokenOf = (label: string, value: unknown): string => (value === MIXED ? `${label}、値がそろっていません` : label);
 
 export const readName = (text: string): string | undefined => (text.trim() ? text : undefined);
 

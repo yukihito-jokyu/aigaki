@@ -53,7 +53,7 @@ sequenceDiagram
 | 選択の枠、角のハンドル、名前、ガイドの表示 | `frontend/editor/tools/Frames.tsx` |
 | 選んだ要素とツールの状態、7 と 14 の受け取り | `frontend/editor/EditorScreen.tsx`。キーとメニューを、文字の欄と要素のどちらに効かせるかは `frontend/sync/commands.ts` |
 | 7 の揃えるボタン | `frontend/editor/panels/Arrange.tsx` |
-| 7 の欄 | `frontend/editor/panels/DesignPanel.tsx`、`frontend/editor/panels/Field.tsx`。出す項目は `frontend/editor/panels/sections.ts`、値の読み取りと「混在」は `frontend/editor/panels/values.ts` |
+| 7 の欄 | `frontend/editor/panels/DesignPanel.tsx`、`frontend/editor/panels/Field.tsx`。出す項目は `frontend/editor/panels/sections.ts`、値の読み取りと、値がそろわないときの「-」は `frontend/editor/panels/values.ts` |
 | 7 の色を選ぶ画面 | `frontend/editor/panels/ColorPicker.tsx`。色の計算は `color.ts`、つかんだ位置、確定の回数、開く場所は `picker.ts`。欄のそばに置き続ける処理は `useBeside.ts` |
 | 7 の確定、8、9、15 から 17 | `frontend/sync/editing.ts` |
 | 7 の一覧と右クリックのメニュー | `frontend/editor/panels/LayerList.tsx`、`frontend/editor/panels/LayerMenu.tsx`。行、落とす先、寄せる量、出す項目は `frontend/editor/panels/layers.ts`、カーソルに付ける複製は `Ghost.tsx` と `grab.ts`、一覧を自動で動かす速さは `scroll.ts` |
@@ -373,8 +373,8 @@ stateDiagram-v2
 | 決定 | 理由 |
 |---|---|
 | X と Y は、親の座標の値で、負の数も受け付ける。幅と高さは 0 以上だけを受け付ける。全角の数字と、マイナス記号の「−」は読む。長音記号の「ー」は読まない | 文書が受け付ける範囲に合わせる。日本語入力のままでも数を打てる |
-| 複数を選ぶと、すべてに当てはまる項目だけを出す。値が違う項目は「混在」と出し、値を入れると、すべてがその値になる。名前は 1 個のときだけ出す | 基本設計書 第3章と、画面案 2-6 に合わせる |
-| フレームの背景と図形の塗りは、同じ項目として扱う。塗りのあるものとないものを一緒に選ぶと「混在」になる | 文書では、どちらも同じ塗りである。直線、画像、共通部品には塗りがない。文字の色は、長方形などと一緒に選ぶと出さない。文字の設定は [text.md](text.md) に書く |
+| 複数を選ぶと、すべてに当てはまる項目だけを出す。値が違う項目は「-」と出し、値を入れると、すべてがその値になる。数を打つ欄の「-」は、欄を押すと消える。読み上げでは「値がそろっていません」と伝える。名前は 1 個のときだけ出す | 基本設計書 第3章と、画面案 2-6 に合わせる。画面案の「混在」という言葉は、意味がわからず、変えられない欄に見えた（人の指摘） |
+| フレームの背景と図形の塗りは、同じ項目として扱う。塗りのあるものとないものを一緒に選ぶと「-」になる | 文書では、どちらも同じ塗りである。直線、画像、共通部品には塗りがない。文字の色は、長方形などと一緒に選ぶと出さない。文字の設定は [text.md](text.md) に書く |
 | 不透明度と線は、パスを含む図形だけに、角丸は長方形だけに、角の数は多角形だけに出す | F04。適用できない項目を出さない |
 | 塗りと線の欄は、付けるまで閉じておく。「＋」で付け、「−」で外す。画面の背景と、直線の線は、外せない | 決定 2。線を外した直線には、何も残らない |
 | 「＋」で付ける塗りと線は、図形を置くときと同じ灰色と、濃い灰色の太さ 1 にする。線のない図形に色か太さだけを入れたときも、残りはこの値にする | 見える値で始めないと、付いたことがわからない |
