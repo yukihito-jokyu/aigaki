@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { editing } from "../../sync/editing.ts";
-import { nudged, placeBeside, pressing, spotAt } from "./picker.ts";
+import { nudged, placeBeside, pressing, roomBeside, spotAt } from "./picker.ts";
 
 const box = { left: 100, top: 200, width: 224, height: 128 };
 
@@ -100,4 +100,18 @@ test("選ぶ画面は、欄のすぐ下に開き、ウィンドウの端では�
   assert.deepEqual(placeBeside({ ...field, top: 200 }, picker, { width: 1440, height: 400 }), { left: 1168, top: 8 }, "上にも入らない");
   assert.deepEqual(placeBeside({ ...field, top: 330 }, picker, { width: 1440, height: 300 }), { left: 1168, top: 56 }, "欄がウィンドウの下に隠れている");
   assert.deepEqual(placeBeside({ ...field, top: -90 }, picker, screen), { left: 1168, top: 8 }, "欄がウィンドウの上に隠れている");
+});
+
+test("一覧の高さは、欄の上と下の、広いほうの空きに収める", () => {
+  const field = { left: 1168, top: 195, width: 256, height: 32 };
+  const fitted = (top: number, height: number) => {
+    const screen = { width: 1440, height };
+    const list = { width: 256, height: Math.min(332, roomBeside({ ...field, top }, screen)) };
+    return { ...placeBeside({ ...field, top }, list, screen), height: list.height };
+  };
+  assert.deepEqual(fitted(195, 600), { left: 1168, top: 235, height: 332 });
+  assert.deepEqual(fitted(195, 560), { left: 1168, top: 235, height: 317 }, "下が広い");
+  assert.deepEqual(fitted(195, 400), { left: 1168, top: 8, height: 179 }, "上が広い");
+  assert.deepEqual(fitted(-90, 300), { left: 1168, top: 8, height: 284 }, "欄がウィンドウの上に隠れている");
+  assert.deepEqual(fitted(400, 300), { left: 1168, top: 8, height: 284 }, "欄がウィンドウの下に隠れている");
 });

@@ -36,7 +36,7 @@ export function FolderList({ projects, closed, selected, onToggle, onSelect, onA
           </div>
           {!closed.includes(project.id) && project.folders?.map((folder) => (
             <div key={folder.id} className="folder">
-              <button type="button" className="row" aria-current={folder.id === selected?.id} onClick={() => onSelect(folder)}>
+              <button id={folder.id} type="button" className="row" aria-current={folder.id === selected?.id} onClick={() => onSelect(folder)}>
                 <FolderIcon />
                 {folder.name}
               </button>
