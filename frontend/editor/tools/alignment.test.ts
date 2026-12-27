@@ -419,7 +419,7 @@ test("揃えるか等間隔にした結果、中心が、入っているフレ�
           chip: box(10, 20, 0),
           item: box(50, 40, 95),
           wide: box(-150, 500, 95),
-          line: box(50, 0, 95),
+          line: box(50, 0, 95, { rectangle: undefined, line: { stroke, opacity: 100, rising: false } }),
           peek: box(185, 40, 95),
           ...Object.fromEntries([80, 79, 281, 280, 260, 430, -600].map((at) => [`at${at}`, box(at, 40, 400)])),
         },
@@ -435,7 +435,7 @@ test("揃えるか等間隔にした結果、中心が、入っているフレ�
         ["中の長方形ごと", ["card", "at281"], end!, { card: 281, chip: 291 }, { card: "" }],
         ["入れ物より大きく、中心は中にある", ["wide", "at430"], end!, { wide: -30 }, {}],
         ["入れ物より大きく、中心が外へ出る", ["wide", "at-600"], center!, { wide: -325 }, { wide: "" }],
-        ["太さのない線が、終わりの端に揃う", ["line", "at260"], end!, { line: 300 }, {}],
+        ["直線が、終わりの端に揃う", ["line", "at260"], end!, { line: 300 }, {}],
         ["初めから中心が外にある", ["peek", "at281"], start!, { peek: 281 }, {}],
         ["初めから中心が外にあり、離れる", ["peek", "at430"], end!, { peek: 430 }, { peek: "" }],
       ];
@@ -460,14 +460,15 @@ test("重なった入れ物の中の要素を揃えると、中心が中に残�
           inner: element(200, 100, 200, 100, { ...inner, children: ["wide", "group"] }),
           wide: shape(-60, 40, 100, 20),
           group: element(10, 40, 0, 0, { children: ["dot"] }),
-          dot: shape(0, 0, 20, 20),
+          dot: shape(30, 0, 20, 20),
           mark: shape(250, 200, 20, 20),
-          ...Object.fromEntries([100, 350, 370, 500].map((at) => [`at${at}`, shape(at, 400, 20, 20)])),
+          ...Object.fromEntries([100, 230, 350, 370, 500].map((at) => [`at${at}`, shape(at, 400, 20, 20)])),
         },
-        ["outer", "at100", "at350", "at370", "at500"],
+        ["outer", "at100", "at230", "at350", "at370", "at500"],
       );
       const [start, end] = (["start", "end"] as const).map((to) => ({ axis: "x" as const, to }));
       const cases: Parameters<typeof checkInSight>[1] = [
+        ["どちらの中にも残る", ["dot", "at230"], start!, { dot: 230 }, {}],
         ["内側だけから出る", ["dot", "at100"], start!, { dot: 100 }, { dot: "outer" }],
         ["外側だけから出る", ["dot", "at370"], end!, { dot: 370 }, outer === HOLDERS[0]![1] ? { dot: "" } : {}],
         ["内側には初めから端だけが掛かり、外側から出る", ["wide", "at350"], end!, { wide: 270 }, outer === HOLDERS[0]![1] ? { wide: "" } : {}],
@@ -476,7 +477,7 @@ test("重なった入れ物の中の要素を揃えると、中心が中に残�
       ];
       checkInSight(document, cases.map(([name, ...rest]) => [`${outerKind}の中の${innerKind} ${name}`, ...rest]));
       const both = withRects(document, arranged(document, pieces(document), ["mark", "dot", "at500"], end!));
-      assert.deepEqual(both.pages![0]!.children, ["outer", "at100", "at350", "at370", "at500", "dot", "mark"], "重なり順");
+      assert.deepEqual(both.pages![0]!.children, ["outer", "at100", "at230", "at350", "at370", "at500", "dot", "mark"], "重なり順");
     }
   }
 });
@@ -513,27 +514,29 @@ test("どの種類の要素も、揃えて見えなくなるなら外へ移す",
 });
 
 test("部品がいくつかの形に分かれる共通部品は、揃えて、どの形も見えなくなるときだけ外へ移す", () => {
-  const document = file(
-    {
-      screen: frame(100, 0, 200, 200, ["pair"]),
-      pair: element(100, 50, 1, 1, { instance: { component: "pair", choice: null, texts: null } }),
-      slot: frame(400, 0, 20, 200, ["twin"]),
-      twin: element(-10, 50, 1, 1, { instance: { component: "pair", choice: null, texts: null } }),
-      side: shape(365, 300, 20, 20),
-      root: element(0, 0, 0, 0, { children: ["left", "right"] }),
-      left: shape(0, 0, 30, 20),
-      right: shape(60, 0, 30, 20),
-      near: shape(60, 300, 20, 20),
-      far: shape(0, 300, 20, 20),
-    },
-    ["screen", "slot", "side", "near", "far"],
-    { components: { pair: [{ choice: null, root: "root" }] } },
-  );
-  checkInSight(document, [
-    ["右の形だけが見える", ["pair", "near"], { axis: "x", to: "start" }, { pair: 60 }, {}],
-    ["どちらの形も見えない", ["pair", "far"], { axis: "x", to: "start" }, { pair: 0 }, { pair: "" }],
-    ["すき間だけがフレームに重なる", ["twin", "side"], { axis: "x", to: "start" }, { twin: 365 }, { twin: "" }],
-  ]);
+  for (const [kind, look] of HOLDERS) {
+    const document = file(
+      {
+        screen: frame(100, 0, 200, 200, ["pair"]),
+        pair: element(100, 50, 1, 1, { instance: { component: "pair", choice: null, texts: null } }),
+        slot: element(400, 0, 20, 200, { ...look, children: ["twin"] }),
+        twin: element(-10, 50, 1, 1, { instance: { component: "pair", choice: null, texts: null } }),
+        side: shape(365, 300, 20, 20),
+        root: element(0, 0, 0, 0, { children: ["left", "right"] }),
+        left: shape(0, 0, 30, 20),
+        right: shape(60, 0, 30, 20),
+        near: shape(60, 300, 20, 20),
+        far: shape(0, 300, 20, 20),
+      },
+      ["screen", "slot", "side", "near", "far"],
+      { components: { pair: [{ choice: null, root: "root" }] } },
+    );
+    checkInSight(document, [
+      ["右の形だけが見える", ["pair", "near"], { axis: "x", to: "start" }, { pair: 60 }, {}],
+      ["どちらの形も見えない", ["pair", "far"], { axis: "x", to: "start" }, { pair: 0 }, { pair: "" }],
+      [`すき間だけが${kind}に重なる`, ["twin", "side"], { axis: "x", to: "start" }, { twin: 365 }, { twin: "" }],
+    ]);
+  }
 });
 
 test("2 個では等間隔にせず、1 個では揃えない。祖先も選んでいる要素、非表示とロック中の要素は、数に入れない", () => {

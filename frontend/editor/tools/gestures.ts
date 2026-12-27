@@ -229,7 +229,7 @@ function destinationInSight(pieces: Piece[], id: string, by: Distance): Destinat
   const isFrame = (holder: Piece) => holder.node.type === "frame";
   const shows = (holder: Piece) => own.some(({ node }) => meets(holder, movedBy(node, by)));
   const stays = (holder: Piece) =>
-    isCentered(holder, { x: from.x + by.dx, y: from.y + by.dy }) ? !isFrame(holder) || shows(holder) : !isCentered(holder, from) && shows(holder);
+    (isCentered(holder, { x: from.x + by.dx, y: from.y + by.dy }) || !isCentered(holder, from)) && shows(holder);
   const cut = holders.findIndex((holder) => isFrame(holder) && !stays(holder));
   const kept = (cut < 0 ? holders : holders.slice(0, cut)).filter(stays).at(-1);
   return { into: kept?.node.id ?? "", changes: kept !== holders.at(-1) };
