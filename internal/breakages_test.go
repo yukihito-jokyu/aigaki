@@ -32,11 +32,16 @@ const (
 	browsing   = "internal/adapter/screen/library.go"
 	drawn      = "internal/adapter/screen/contents.go"
 	framing    = "internal/adapter/screen/editing.go"
+	paging     = "internal/adapter/screen/pages.go"
 	saving     = "internal/infrastructure/designfile/write.go"
 	reading    = "internal/infrastructure/designfile/read.go"
 	format     = "internal/infrastructure/designfile/format.go"
 	attributes = "internal/infrastructure/designfile/attributes.go"
+	trashing   = "internal/infrastructure/designfile/trash.go"
 	managing   = "internal/usecase/workspace/workspace.go"
+	recovering = "internal/usecase/workspace/recovery.go"
+	copying    = "internal/infrastructure/appfolder/recovery.go"
+	offering   = "internal/adapter/screen/recovery.go"
 	drafts     = "internal/usecase/workspace/draft.go"
 	appFolder  = "internal/infrastructure/appfolder/folder.go"
 	catalog    = "internal/infrastructure/appfolder/catalog.go"
@@ -48,6 +53,7 @@ const (
 	commands   = "frontend/sync/commands.ts"
 	edits      = "frontend/sync/editing.ts"
 	thumbnail  = "frontend/render/thumbnail.ts"
+	pixels     = "frontend/render/pixels.ts"
 	fileList   = "frontend/files/library.ts"
 	switching  = "frontend/files/switching.ts"
 	webgl      = "frontend/render/webgl.ts"
@@ -58,12 +64,18 @@ const (
 	frames     = "frontend/editor/tools/frames.ts"
 	selecting  = "frontend/editor/tools/selection.ts"
 	gestures   = "frontend/editor/tools/gestures.ts"
+	shapes     = "frontend/editor/tools/shapes.ts"
 	values     = "frontend/editor/panels/values.ts"
+	pages      = "frontend/editor/panels/pages.ts"
+	grabbing   = "frontend/editor/panels/grab.ts"
+	hues       = "frontend/editor/panels/color.ts"
+	picker     = "frontend/editor/panels/picker.ts"
 	sections   = "frontend/editor/panels/sections.ts"
 	zooming    = "frontend/editor/canvas/zooming.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
+	parts      = "internal/breakage_parts_test.go"
 	singleRead = "internal/single_read_test.go"
 	strictRead = "internal/strict_input_test.go"
 	pointing   = "internal/usecase/workspace/target.go"
@@ -71,6 +83,10 @@ const (
 	helper     = "internal/infrastructure/agentsocket/client.go"
 	receiving  = "internal/infrastructure/agentsocket/server.go"
 	tools      = "internal/infrastructure/mcpserver/server.go"
+	permitting = "internal/usecase/access/access.go"
+	identity   = "internal/infrastructure/agentsocket/source.go"
+	permitted  = "internal/adapter/screen/access.go"
+	accessText = "frontend/sync/access.ts"
 )
 
 var breakages = []breakage{
@@ -79,21 +95,35 @@ var breakages = []breakage{
 	{"使用中の識別子では作れない", operations, "	if d.elements[op.ID] != nil {\n		return ErrDuplicateID\n	}\n", "	if row := d.elements[op.ID]; row != nil {\n		d.elements[op.ID] = &Element{Attributes: op.Attributes, Children: row.Children}\n		return nil\n	}\n", "TestInvalidOperationsAreRefused"},
 	{"長さに使う変数は、ダークの値も負にできない", check, "{c.numbers[id].Light, c.numbers[id].Dark}", "{c.numbers[id].Light}", "TestEveryValueIsCheckedDirectlyAndThroughVariables"},
 	{"使われている変数を負に変えられない", check, "slices.Min(possible) < 0", "!bound && direct < 0", "TestVariableInUseCannotBecomeNegative"},
+	{"不透明度は 100 を超えられない", check, "opacity <= 100", "true", "TestShapesAcceptOnlyValuesInRange"},
+	{"不透明度は 0 より小さくできない", check, "opacity >= 0", "true", "TestShapesAcceptOnlyValuesInRange"},
+	{"線の太さは 0 より小さくできない", check, " || stroke.Width < 0", "", "TestShapesAcceptOnlyValuesInRange"},
+	{"太さ 0 の線を持てる", check, "stroke.Width < 0", "stroke.Width <= 0", "TestShapesAcceptOnlyValuesInRange"},
+	{"直線の線と不透明度も確かめる", check, "return c.look(nil, &content.Stroke, content.Opacity)", "return nil", "TestShapesAcceptOnlyValuesInRange"},
+	{"角の数は 3 より少なくできない", check, "content.Sides < 3", "content.Sides < 0", "TestShapesAcceptOnlyValuesInRange"},
+	{"角の数は 60 より多くできない", check, " || content.Sides > 60", "", "TestShapesAcceptOnlyValuesInRange"},
 	{"参照は操作が 1 つ終わるたびに確かめる", apply, "check(next.tables)\n		if err != nil {", "check(next.tables)\n		if err != nil && i == len(operations)-1 {", "TestLinkedFrameIsDeletedTogetherWithItsLinks"},
 	{"祖先がロック中なら変更できない", operations, "id = d.places[id].element {", "id = \"\" {", "TestLockedElementsCannotBeEdited"},
 	{"ロック中の子孫があれば削除できない", operations, "		if d.elements[id].Locked {\n			return ErrLocked\n		}\n	}\n	if err := d.remove", "		_ = id\n	}\n	if err := d.remove", "TestLockedElementsCannotBeEdited"},
 	{"移動は指定した順番に入る", operations, "slices.Insert(*siblings, index, id)", "slices.Insert(*siblings, 0, id)", "TestMoveReordersFromBackToFront"},
+	{"文字、画像、置いた部品は、子を持てない", check, "len(row.Children) > 0 && !isGroup", "false && !isGroup", "TestInvalidOperationsAreRefused"},
+	{"長方形は、子を持てる", contents, "case Frame, Rectangle, Ellipse, Polygon:", "case Frame, Ellipse, Polygon:", "TestMovingToAnotherParentKeepsThePosition"},
+	{"楕円は、子を持てる", contents, "case Frame, Rectangle, Ellipse, Polygon:", "case Frame, Rectangle, Polygon:", "TestShapesAreCopiedAndDeletedWithTheirChildren"},
+	{"多角形は、子を持てる", contents, "case Frame, Rectangle, Ellipse, Polygon:", "case Frame, Rectangle, Ellipse:", "TestShapesAreCopiedAndDeletedWithTheirChildren"},
+	{"直線は、子を持てない", contents, "case Frame, Rectangle, Ellipse, Polygon:", "case Frame, Rectangle, Ellipse, Polygon, Line:", "TestInvalidOperationsAreRefused"},
+	{"直線の中へ移す依頼を断る", contents, "case Frame, Rectangle, Ellipse, Polygon:", "case Frame, Rectangle, Ellipse, Polygon, Line:", "TestOnlyFramesAndShapesWithAreaTakeMovedElements"},
 	{"親を移っても、横の位置が変わらない", layering, "rebased(row.X, from[i].x, to.x)", "row.X", "TestMovingToAnotherParentKeepsThePosition"},
 	{"親を移っても、縦の位置が変わらない", layering, "rebased(row.Y, from[i].y, to.y)", "row.Y", "TestMovingToAnotherParentKeepsThePosition"},
 	{"位置は、離れた祖先まで足して求める", layering, "d.elements[id] != nil; id = d.places[id].element {", "id == parent.element && d.elements[id] != nil; id = d.places[id].element {", "TestMovingToAnotherParentKeepsThePosition"},
 	{"同じ親の中で動かした要素の位置を、計算し直さない", layering, "	if from == to {\n		return value\n	}\n", "", "TestMovingToAnotherParentKeepsThePosition"},
 	{"まとめて移した要素は、渡した順に並ぶ", layering, "d.insert(parent, index+i, id)", "d.insert(parent, index+i*0, id)", "TestMovingToAnotherParentKeepsThePosition"},
+	{"長方形を複製し、削除すると、中の要素も一緒になる", operations, "		ids = append(ids, d.elements[ids[i]].Children...)\n", "		if _, shape := d.elements[ids[i]].Content.(Rectangle); !shape {\n			ids = append(ids, d.elements[ids[i]].Children...)\n		}\n", "TestShapesAreCopiedAndDeletedWithTheirChildren"},
 	{"複製の中の遷移は、複製の中を指す", operations, "link.Frame = frame\n", "_ = frame\n", "TestDuplicateRenewsIDsAndRetargetsInnerLinks"},
 	{"複製は、右へずらす量だけずれる", operations, "d.elements[as].X += op.DX", "_ = op.DX", "TestElementsDuplicatedTogetherPointToEachOther"},
 	{"複製は、下へずらす量だけずれる", operations, "d.elements[as].Y += op.DY", "_ = op.DY", "TestElementsDuplicatedTogetherPointToEachOther"},
 	{"一緒に複製した要素の行き先は、複製のほうになる", operations, "\tmaps.Copy(copies, op.As)\n\td.copyAs(copies)\n", "\tfor id, as := range op.As {\n\t\town := map[ElementID]ElementID{}\n\t\tfor _, inside := range d.subtree(id) {\n\t\t\town[inside] = copies[inside]\n\t\t}\n\t\town[id] = as\n\t\td.copyAs(own)\n\t}\n", "TestElementsDuplicatedTogetherPointToEachOther"},
 	{"たどれない要素がある文書は開けない", check, "len(c.places) != len(c.elements)", "false", "TestNewRefusesBrokenDocuments"},
-	{"ページの順番に、空の識別子を入れられない", check, `id == "" || c.pages[id] == nil`, "c.pages[id] == nil", "TestNewRefusesBrokenDocuments"},
+	{"ページの順番に、空の識別子を入れられない", check, "		if id == \"\" {\n			return fmt.Errorf(\"ページの識別子: %w\", ErrValue)\n		}\n", "", "TestNewRefusesBrokenDocuments"},
 	{"ページの順番に、ないページを入れられない", check, "c.pages[id] == nil || ", "", "TestNewRefusesBrokenDocuments"},
 	{"ページの順番に、同じページを 2 度入れられない", check, " || seen[id] {", " {", "TestNewRefusesBrokenDocuments"},
 	{"役割が空の文字を、部品の役割に数えない", check, `ok && text.Role != ""`, "ok", "TestNewRefusesBrokenDocuments"},
@@ -167,7 +197,7 @@ var breakages = []breakage{
 
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
 
-	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, page.Name, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, page.Name, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
 
 	{"一覧の見た目は、最初のページを描く", thumbnail, "document.pages?.[0]", "document.pages?.at(-1)", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
 	{"一覧の見た目は、ページの全体を枠に収める", thumbnail, "box.width / content.width, ", "", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
@@ -176,28 +206,55 @@ var breakages = []breakage{
 	{"空きがないことを、取り込めない理由に出す", fileList, "cause === \"space\" ? failureReason({ reason: cause }) : BROKEN", "BROKEN", "取り込めない理由を、権限がないとき、空きがないとき、そのほかに分けて書く"},
 	{"前のファイルを閉じてから、編集画面に移る", switching, "await closeOthers(id).then(() => show(id), ignore);", "show(id);\n    await closeOthers(id).catch(ignore);", "選んだファイルを開き、前のファイルを閉じてから、編集画面に移る"},
 	{"前のファイルを保存できなければ、編集画面に移らない", switching, ".then(() => show(id), ignore)", ".catch(ignore).then(() => show(id))", "前のファイルを保存できなければ、編集画面に移らない"},
-	{"別名で保存したら、ほかのファイルを保存できなくても、編集画面に移る", switching, "await closeOthers(copy).catch(ignore);\n      show(copy);", "await closeOthers(copy).then(() => show(copy), ignore);", "別名で保存したら、ほかのファイルを保存できなくても、新しいファイルの編集画面に移る"},
-	{"ファイルを作るか開く間は、次の操作を受け付けない", switching, "if (busy) return;", "", "ファイルを作るか開く間は、次の操作を受け付けない"},
-	{"ファイルを開けなかった後も、次の操作を受け付ける", switching, "    try {\n      await run();\n    } finally {\n      busy = false;\n    }\n", "    await run();\n    busy = false;\n", "ファイルを開けなければ、失敗を返し、次の操作を受け付ける"},
-	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "isTyping(focused) ? \"text\" : \"file\"", "\"file\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
-	{"入力欄の外での取り消しは、ファイルに行う", commands, "? \"text\" : \"file\"", "? \"text\" : \"text\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
-	{"色の欄に留まっていても、取り消しはファイルに行う", commands, ":not([type=color])", "", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"別名で保存したら、ほかのファイルを保存できなくても、編集画面に移る", switching, "await closeOthers(copy).catch(ignore);\n        show(copy);", "await closeOthers(copy).then(() => show(copy), ignore);", "別名で保存したら、ほかのファイルを保存できなくても、新しいファイルの編集画面に移る"},
+	{"ファイルを作るか開く間は、次の操作を受け付けない", switching, "if (!running) await start(run);", "await start(run);", "ファイルを作るか開く間は、次の操作を受け付けない"},
+	{"ファイルを開けなかった後も、次の操作を受け付ける", switching, "run().finally(", "run().then(", "ファイルを開けなければ、失敗を返し、次の操作を受け付ける"},
+	{"別名で保存する処理は、開く処理を待つ", switching, "    while (running) await running;\n", "", "別名で保存する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
+	{"入力欄に入力中の取り消しは、入力欄に行う", commands, "  if (isTyping(focused)) return \"text\";\n", "", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"入力欄の外での取り消しは、ファイルに行う", commands, "covered ? undefined : \"file\"", "covered ? undefined : \"text\"", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
+	{"ダイアログが出ている間は、ファイルを取り消さない", commands, "covered ? undefined : \"file\"", "\"file\"", "画面の上にダイアログが出ている間は、ファイルを取り消さない。ダイアログの入力欄は取り消す"},
+	{"ダイアログの入力欄に入力中の取り消しは、入力欄に行う", commands, "isTyping(focused)) return", "isTyping(focused) && !covered) return", "画面の上にダイアログが出ている間は、ファイルを取り消さない。ダイアログの入力欄は取り消す"},
+	{"ラジオボタンを選んでいるときの取り消しは、ファイルに行う", commands, ":not([type=radio])", "", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
 	{"入力欄の取り消しは、別の欄の入力を戻さない", commands, "    event.preventDefault();\n", "", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
 	{"入力欄の取り消しは、いまの欄の入力を戻す", commands, "    if (event.target === focused) return;\n", "", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
 	{"別の欄で止めた取り消しを、履歴に戻す", commands, "  if (refused) page.execCommand(command === \"undo\" ? \"redo\" : \"undo\");\n", "", "別の欄で取り消しかやり直しを止めても、もとの欄に戻れば、入力した順に取り消してやり直せる"},
 	{"別の欄で止めたやり直しを、履歴に戻す", commands, "command === \"undo\" ? \"redo\" : \"undo\"", "\"redo\"", "別の欄で取り消しかやり直しを止めても、もとの欄に戻れば、入力した順に取り消してやり直せる"},
+	{"入力欄の取り消しで、execCommand を直接呼ばない", "frontend/App.tsx", "undoInField(command, document)", "document.execCommand(command)", "execCommand を使うのは sync/commands.ts だけ"},
+	{"別の部品の見た目の指定が、同じクラス名で効かない", "frontend/app.css", ".add-project {", ".tools {", "同じセレクターの見た目の指定は、1 か所だけに書く"},
+	{"閉じかっこのない見た目の指定があれば、重なりを調べられたとみなさない", "frontend/app.css", ".add-project {", ".unclosed {\n.add-project {", "同じセレクターの見た目の指定は、1 か所だけに書く"},
 	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
+	{"入力欄に入力中のキーで、図形のツールに変えない", commands, "command === \"delete\" || isTyping(focused) ? undefined", "command === \"delete\" ? undefined", "R、O、L で図形のツールを選ぶ。大文字でも選び、修飾キーを押しているときと、文字の入力欄に入力中は選ばない"},
+	{"確認の画面が出ているときは、図形のキーを効かせない", commands, "!ready || ", "", "R、O、L で図形のツールを選ぶ。大文字でも選び、修飾キーを押しているときと、文字の入力欄に入力中は選ばない"},
+	{"O で楕円のツールを選ぶ", commands, "[\"o\", \"ellipse\"]", "[\"e\", \"ellipse\"]", "R、O、L で図形のツールを選ぶ。大文字でも選び、修飾キーを押しているときと、文字の入力欄に入力中は選ばない"},
+	{"大文字の R でも、長方形のツールを選ぶ", commands, "key.toLowerCase()", "key", "R、O、L で図形のツールを選ぶ。大文字でも選び、修飾キーを押しているときと、文字の入力欄に入力中は選ばない"},
 	{"入力欄に入力中の複製と削除は、要素に行わない", commands, "&& !isTyping(focused) ? command", "? command", "複製と削除は、文字の入力欄に入力中なら要素に行わない"},
-	{"delete で要素を削除する", commands, "key === \"Backspace\" || ", "", "削除のキーは、修飾キーなしの delete だけにする"},
-	{"修飾キーを押した delete では、要素を削除しない", commands, "!metaKey && ", "", "削除のキーは、修飾キーなしの delete だけにする"},
+	{"delete で要素を削除する", commands, "  [\"backspace\", \"delete\"],\n", "", "削除のキーは、修飾キーなしの delete だけにする"},
+	{"修飾キーを押した delete では、要素を削除しない", commands, "metaKey || ctrlKey", "ctrlKey", "削除のキーは、修飾キーなしの delete だけにする"},
 	{"共通部品の中の要素は、置いた部品のものになる", scene, "id: place.instance ?? id", "id", "描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる"},
 	{"ロック中の親の中の要素も、ロック中になる", scene, "nodes(element.children, { ...place, mode, locked })", "nodes(element.children, { ...place, mode })", "描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる"},
-	{"ロック中のグループの中の要素も、ロック中になる", scene, "return nodes(element.children, { ...place, locked });", "return nodes(element.children, place);", "描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる"},
+	{"ロック中の図形の中の要素も、ロック中になる", scene, "const inside = () => nodes(element.children, { ...place, locked });", "const inside = () => nodes(element.children, place);", "描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる"},
+	{"ロック中のグループの中の要素も、ロック中になる", scene, "return inside();", "return nodes(element.children, place);", "描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる"},
 	{"原本のロックは、置いた部品をロックしない", scene, "(!place.instance && element.locked)", "element.locked", "描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる"},
 	{"要素への操作の前に、確定前の値を確定する", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return edit(send);", "要素への操作は、確定前の値を先に確定してから送る。値を断られても送る"},
 	{"確定前の値を断られても、続く操作を行う", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return confirm().then(() => edit(send));", "要素への操作は、確定前の値を先に確定してから送る。値を断られても送る"},
 	{"縦長のページも、全体を枠に収める", thumbnail, ", box.height / content.height", "", "縦長のデザインも、一覧の見た目の枠に収まる大きさに縮めて描く"},
-	{"描いた一覧の見た目のメモリを残さない", thumbnail, "surface.dispose()", "surface.delete()", "一覧の見た目を何枚描いても、使うメモリが増えない"},
+	{"描いた一覧の見た目のメモリを残さない", pixels, "surface.dispose()", "surface.delete()", "一覧の見た目を何枚描いても、使うメモリが増えない"},
+	{"描く途中で例外が出ても、面を片付ける", pixels, "  try {\n    paint(canvas);\n", "  paint(canvas);\n  try {\n", "描く途中で例外が出ても、面のメモリを残さない"},
+	{"整数でない大きさの面を作らない", pixels, "!Number.isInteger(width) || !Number.isInteger(height)", "!Number.isInteger(height)", "整数でない大きさは、面を作る前に断る"},
+	{"整数でない高さの面も作らない", pixels, "!Number.isInteger(width) || !Number.isInteger(height)", "!Number.isInteger(width)", "整数でない大きさは、面を作る前に断る"},
+	{"メモリに描く面を、ほかのファイルで作らせない", thumbnail, "    return { ...size, pixels: drawPixels(CK, size, (canvas) => painter.draw(canvas, CK.TRANSPARENT, content, scale, size)) };\n", `    const surface = CK.MakeSurface(size.width, size.height)!;
+    painter.draw(surface.getCanvas(), CK.TRANSPARENT, content, scale, size);
+    const image = surface.makeImageSnapshot();
+    const pixels = image.readPixels(0, 0, {
+      ...size,
+      colorType: CK.ColorType.RGBA_8888,
+      alphaType: CK.AlphaType.Unpremul,
+      colorSpace: CK.ColorSpace.SRGB,
+    })!;
+    image.delete();
+    surface.delete();
+    return { ...size, pixels: new Uint8ClampedArray(pixels) };
+`, "メモリに描く面を作るのは render/pixels.ts だけ"},
 	{"小さいデザインを、一覧の見た目で引き伸ばさない", thumbnail, "Math.min(1, ", "Math.min(", "小さいデザインは、一覧の見た目で引き伸ばさない"},
 	{"何も置いていないファイルの見た目を空にする", thumbnail, "return undefined;", "return { width: 1, height: 1, pixels: new Uint8ClampedArray(4) };", "何も置いていないファイルの見た目は、空にする"},
 	{"移動先の候補に、ほかのプロジェクトのフォルダを出さない", fileList, "projects?.find(({ folders }) => folders?.some(({ id }) => id === current))?.folders ?? []", "projects?.flatMap(({ folders }) => folders ?? []) ?? []", "移動先の候補は、同じプロジェクトの、いま入っていないフォルダだけにする"},
@@ -210,6 +267,10 @@ var breakages = []breakage{
 	{"去年までの更新日時には、年を付ける", fileList, "at.getFullYear() === now.getFullYear()", "at.getFullYear() <= now.getFullYear()", "更新日時は、今日なら時刻、昨日なら「昨日」、それより前なら日付で出す"},
 
 	{"子の位置に、親の位置を足す", scene, "x: place.x + element.x", "x: element.x", "一覧は背面から前面へ並び、親の位置を足した座標になる"},
+	{"長方形の中の要素を、長方形のすぐ手前に描く", scene, "radius }, ...inside()]", "radius }]", "一覧は背面から前面へ並び、親の位置を足した座標になる"},
+	{"楕円の中の要素を、楕円のすぐ手前に描く", scene, "lookOf(ellipse, place.mode) }, ...inside()]", "lookOf(ellipse, place.mode) }]", "一覧は背面から前面へ並び、親の位置を足した座標になる"},
+	{"図形の不透明度を、中の要素に掛けない", scene, "lookOf(ellipse, place.mode) }, ...inside()]", "lookOf(ellipse, place.mode) }, ...inside().map((node) => (\"opacity\" in node ? { ...node, opacity: ellipse.opacity } : node))]", "一覧は背面から前面へ並び、親の位置を足した座標になる"},
+	{"多角形の中の要素を、多角形のすぐ手前に描く", scene, "polygon.sides) }, ...inside()]", "polygon.sides) }]", "一覧は背面から前面へ並び、親の位置を足した座標になる"},
 	{"非表示の要素を一覧に入れない", scene, "    if (element.hidden) return [];\n", "", "非表示の要素は、子も一覧に入らない"},
 	{"フレームのモードを、ページとファイルより優先する", scene, "frame.mode || place.mode", "place.mode", "変数の値は、フレーム、ページ、ファイルの順に、最も近いモードで決まる"},
 	{"ページのモードを、ファイルより優先する", scene, "page.mode || document.mode", "document.mode", "変数の値は、フレーム、ページ、ファイルの順に、最も近いモードで決まる"},
@@ -226,6 +287,24 @@ var breakages = []breakage{
 	{"文字の大きさだけが変わっても、並べ直す", painter, "[text, color, fontSize, width]", "[text, color, width]", "文字は、置いた位置に、色と大きさのとおりに描く"},
 	{"文字の中のタブを、空白にする", painter, "      replaceTabCharacters: true,\n", "", "文字の中のタブは、空白として描く"},
 	{"フレームの塗りを描く", painter, "      if (fill) canvas.drawColor(colorOf(CK, fill), CK.BlendMode.SrcOver);\n", "", "フレームの塗りは、中の要素の後ろに描く"},
+	{"楕円を、枠の四角で描かない", painter, "canvas.drawOval(rect, paint)", "canvas.drawRect(rect, paint)", "長方形、楕円、多角形は、塗りを輪郭の内側だけに描く"},
+	{"多角形を、枠の四角で描かない", painter, "canvas.drawPath(path, paint)", "canvas.drawRect(rect, paint)", "長方形、楕円、多角形は、塗りを輪郭の内側だけに描く"},
+	{"多角形の最初の角を上に置く", scene, "y: -Math.cos(angle)", "y: Math.cos(angle)", "多角形は、最初の角を上に置き、枠いっぱいに描く"},
+	{"多角形を枠いっぱいに広げる", scene, "((at.x - left) / (right - left)) * width", "((at.x + 1) / 2) * width", "多角形は、最初の角を上に置き、枠いっぱいに描く"},
+	{"線を、塗りの上に描く", painter, "      if (stroke && stroke.width > 0) {\n", "      if (!fill && stroke && stroke.width > 0) {\n", "線は、輪郭の内側と外側に、半分ずつ描く"},
+	{"太さ 0 の線を、1 画素で描かない", painter, "if (stroke && stroke.width > 0) {", "if (stroke) {", "太さ 0 の線は描かない"},
+	{"右上がりの直線は、左下から右上へ描く", scene, "y: rising ? y : y + height", "y: y + height", "直線は、右下がり、右上がり、水平、垂直のどれも、両端を結ぶ"},
+	{"塗りと線を、まとめて薄くする", painter, "      if (faded) {\n        paint.setColor(CK.Color(0, 0, 0, opacity / 100));\n", "      if (faded) {\n        paint.setColor(CK.Color(0, 0, 0, 1));\n", "不透明度は、塗りと線をまとめて薄くする"},
+	{"塗りに線が透けないように、1 つの層で薄くする", painter, "        trace(canvas);\n      }\n      if (stroke", "        trace(canvas);\n        if (faded) {\n          canvas.restore();\n          paint.setColor(CK.Color(0, 0, 0, opacity / 100));\n          canvas.saveLayer(paint);\n        }\n      }\n      if (stroke", "不透明度は、塗りと線をまとめて薄くする"},
+	{"縮小した細い線の端を、層の範囲で切らない", painter, "1 / canvas.getTotalMatrix()[0]!", "0", "細い線は、縮小しても、不透明度のとおりの濃さになる"},
+	{"画面の外かどうかは、線の太さを含めて決める", scene, "const by = (stroke?.width ?? 0) / 2;", "const by = 0 * (stroke?.width ?? 0);", "枠の外にはみ出した線は、枠が画面の外でも描く"},
+	{"多角形の届く範囲に、とがった角を含める", painter, "shape(node, stroked ?? node,", "shape(node, stroked ? grown(node, node.stroke) : node,", "枠の外にはみ出した線は、枠が画面の外でも描く"},
+	{"鋭すぎる角を切り落とす", scene, "MITER_LIMIT = 4", "MITER_LIMIT = 100", "鋭すぎる角は切り落とし、それより開いた角はとがらせる"},
+	{"開いた角はとがらせる", scene, "MITER_LIMIT = 4", "MITER_LIMIT = 1", "鋭すぎる角は切り落とし、それより開いた角はとがらせる"},
+	{"描き直したときに、前の多角形の輪郭を解放する", painter, "      for (const path of old) path.delete();\n", "", "多角形の輪郭は、描き直したときと使い終わったときに解放する"},
+	{"使い終わったときに、多角形の輪郭を解放する", painter, "      for (const path of paths) path.delete();\n", "", "多角形の輪郭は、描き直したときと使い終わったときに解放する"},
+	{"線の色の変数に、モードの値を使う", scene, "pick(of.stroke.color, document.colors, mode)", "pick(of.stroke.color, document.colors, \"light\")", "図形の塗りと線の色の変数も、モードの値になり、形、太さ、不透明度をそのまま持つ"},
+	{"図形の不透明度を、描く側へ渡す", scene, "opacity: of.opacity,", "opacity: 100,", "図形の塗りと線の色の変数も、モードの値になり、形、太さ、不透明度をそのまま持つ"},
 	{"文字の色の変数に、モードの値を使う", scene, "pick(text.color, document.colors, place.mode)", "pick(text.color, document.colors, \"light\")", "文字の色と大きさの変数も、モードの値になる"},
 	{"文字の大きさの変数に、モードの値を使う", scene, "pick(text.fontSize, document.numbers, place.mode)", "pick(text.fontSize, document.numbers, \"light\")", "文字の色と大きさの変数も、モードの値になる"},
 	{"キャンバスの画素の数を、画面の倍率に合わせる", stage, "view.zoom * density, pixels", "view.zoom, pixels", "等倍では、画面の倍率に合わせた数の画素で描く"},
@@ -236,7 +315,7 @@ var breakages = []breakage{
 	{"作り直しに失敗した描画先を、二重に解放しない", webgl, "    surface?.delete();\n    surface = null;\n    canvas", "    surface?.delete();\n    canvas", "大きさを変えて描画先を作り直せなくても、次に描くときは作り直せる"},
 	{"描画先を作れないとき、CPU 描画に替えない", webgl, "CK.MakeOnScreenGLSurface(context, width, height, CK.ColorSpace.SRGB)", "(CK.MakeOnScreenGLSurface(context, width, height, CK.ColorSpace.SRGB) ?? CK.MakeSurface(width, height))", "描画先を作れなければ、例外を漏らさず、CPU 描画にも替えずに、失敗を伝える"},
 	{"例外を投げるか CPU 描画に替わる関数を使わせない", "frontend/render/past.js", "", "const surface = backend === 'webgl' ? CK.MakeWebGLCanvasSurface(canvas) : CK.MakeSWCanvasSurface(canvas);\nif (!surface) throw new Error('surface null');\nconst isGPU = surface.reportBackendTypeIsGPU();\nif (isGPU !== (backend === 'webgl')) errors.push('backend mismatch: gpu=' + isGPU);\n", "例外を投げるか CPU 描画に替わる関数で、描画先を作らない"},
-	{"フレームからはみ出した子を切り取る", painter, "      canvas.clipRect(rect, CK.ClipOp.Intersect, true);\n", "", "フレームの外にはみ出した子は切り取る"},
+	{"フレームからはみ出した子を切り取る", painter, "      canvas.clipRect(rect, CK.ClipOp.Intersect, true);\n      canvas.saveLayer();\n", "      canvas.saveLayer();\n", "フレームの外にはみ出した子は切り取る"},
 	{"フレームを独立した層に描く", painter, "canvas.saveLayer()", "canvas.save()", "フレームの透明な部分に置いた乗算の要素は、台紙の色と混ざらない"},
 	{"画面の外の要素を描かない", painter, "if (overlaps(mark.reach, visible)) mark.draw", "mark.draw", "画面の外の要素とフレームは描かない"},
 	{"文字の届く範囲は、描いた文字の高さで決める", painter, "height: paragraph.getHeight() + fontSize * 2", "height: height + fontSize * 2", "要素の枠からはみ出した文字は、枠が画面の外でも描く"},
@@ -263,7 +342,8 @@ var breakages = []breakage{
 	{"キーでの拡大縮小にも、上限と下限がある", view, "Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))", "zoom", "キーでの拡大縮小は、決めた倍率をすべて通って 1% と 6400% で止まり、位置は動かない"},
 	{"カーソルの位置を、キャンバスの左上から数える", stage, "x: clientX - left", "x: clientX", "キーでの拡大縮小は、カーソルの下を動かさない。カーソルがキャンバスになければ、中央を動かさない"},
 	{"キャンバスの上のボタンを指しているときは、カーソルの位置を使わない", stage, "cursor && document.elementFromPoint(cursor.clientX, cursor.clientY) === canvas", "cursor", "キーでの拡大縮小は、カーソルの下を動かさない。カーソルがキャンバスになければ、中央を動かさない"},
-	{"画面が覆われている間は、拡大縮小しない", zooming, "!covered && ", "", "拡大と縮小だけを受け、保存失敗の画面か名前の入力が覆っている間は受けない"},
+	{"画面が覆われている間は、拡大縮小しない", zooming, "!covered && ", "", "拡大、縮小、等倍だけを受け、保存失敗の画面か名前の入力が覆っている間は受けない"},
+	{"⌘0 で等倍に戻す", zooming, " || command === \"actualSize\"", "", "拡大、縮小、等倍だけを受け、保存失敗の画面か名前の入力が覆っている間は受けない"},
 	{"ウィンドウを出たカーソルの位置を使わない", zooming, "    cursor = undefined;\n", "", "カーソルは最後に動いた場所にあり、ウィンドウを出たら、どこにもない"},
 	{"全体表示は、横にも縦にも収める", view, "    Math.max(1, size.width - MARGIN * 2) / width,\n", "", "記録がなければ全体を表示し、動かした後も全体に戻せる"},
 	{"全体表示は、枠からはみ出した文字も収める", painter, "around(marks.map((mark) => mark.reach))", "around(nodes)", "最初の表示と全体表示は、枠からはみ出した文字も収め、フレームで切り取られた文字は数えない"},
@@ -288,7 +368,7 @@ var breakages = []breakage{
 	{"開き直せない番号になる変更を拒む", files, "		if edited.Revision >= maxRevision {\n			return Snapshot{}, ErrRevision\n		}\n", "", "TestRevisionsStopWhereFilesCanStillBeOpened"},
 	{"番号の上限で拒んだ変更は、履歴を変えない", files, "			return Snapshot{}, ErrRevision\n", "			file.undo, file.redo = edited.undo, edited.redo\n			return Snapshot{}, ErrRevision\n", "TestRevisionsStopWhereFilesCanStillBeOpened"},
 
-	{"保存して開き直しても、ページの順序は変わらない", reading, "	return from.archive.read()\n", `	version, err := from.archive.read()
+	{"保存して開き直しても、ページの順序は変わらない", reading, "	return from.archive.read(true)\n", `	version, err := from.archive.read(true)
 	if err != nil {
 		return version, err
 	}
@@ -308,7 +388,15 @@ var breakages = []breakage{
 	{"ページの識別子は、フォルダの外を指す名前にならない", format, `"pages/" + url.PathEscape(string(id))`, `"pages/" + string(id)`, "TestIdentifiersStayInsideTheirFolder"},
 	{"画像を 1 枚読むときも、圧縮された画像を展開しない", reading, "	if err := a.checkSizes(); err != nil {\n		return nil, err\n	}\n", "", "TestCompressedImageIsNotUnpacked"},
 
-	{"形式の版は、ほかの項目より先に見て拒む", reading, "format.Version != formatVersion", "format.Version < formatVersion", "TestBrokenFilesAreRefused"},
+	{"形式の版は、ほかの項目より先に見て拒む", reading, "format.Version > formatVersion", "false", "TestBrokenFilesAreRefused"},
+	{"版 1 のファイルも開く", reading, "format.Version < oldestVersion", "format.Version < formatVersion", "TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne"},
+	{"版 1 のファイルに、上書きで保存できる", reading, "encode(a.manifest.FormatVersion, version, a.manifest.SavedAt)\n\tif err != nil {\n\t\treturn err\n\t}\n\treturn a.same(", "encode(formatVersion, version, a.manifest.SavedAt)\n\tif err != nil {\n\t\treturn err\n\t}\n\treturn a.same(", "TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne"},
+	{"不透明度がないファイルは、不透明として読む", format, "	if opacity == nil {\n		return 100\n", "	if opacity == nil {\n		return 0\n", "TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne"},
+	{"不透明度 100 は、ファイルに書かない", format, "opacity == 100", "false", "TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne"},
+	{"直線の向きを保存する", format, "encodeOpacity(content.Opacity), content.Rising}", "encodeOpacity(content.Opacity), false}", "TestRandomDocumentsSurviveSaving"},
+	{"多角形の角の数を保存する", format, "encodeOpacity(content.Opacity), content.Sides}", "encodeOpacity(content.Opacity), 5}", "TestRandomDocumentsSurviveSaving"},
+	{"楕円の線を保存する", format, "&ellipseJSON{encodeFill(content.Fill), encodeStroke(content.Stroke),", "&ellipseJSON{encodeFill(content.Fill), nil,", "TestRandomDocumentsSurviveSaving"},
+	{"前の版のファイルも、保存すると、いまの版になる", saving, "encode(formatVersion, version, savedAt)", "encode(oldestVersion, version, savedAt)", "TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne"},
 	{"同じ名前のファイルが 2 つあれば拒む", reading, "a.files[file.Name] != nil", "false", "TestBrokenFilesAreRefused"},
 	{"画像を除く中身は、合わせて 64 MB を超えたら拒む", reading, "		left -= file.UncompressedSize64\n", "", "TestBrokenFilesAreRefused"},
 	{"manifest.json は、展開する前に大きさを確かめる", reading, "file != nil && file.UncompressedSize64 > maxJSONSize", "false && file != nil", "TestBrokenFilesAreRefused"},
@@ -318,7 +406,7 @@ var breakages = []breakage{
 	{"形式にないファイルが入っていれば拒む", reading, "!expected[name]", "false && !expected[name]", "TestBrokenFilesAreRefused"},
 	{"同じページが並んでも、2 度は展開しない", reading, "if listed[id] {", "if false && listed[id] {", "TestRepeatedPagesAreNotUnpackedRepeatedly"},
 	{"中身の大きさの合計がファイルの大きさを超えれば拒む", reading, "file.CompressedSize64 > left", "false && file.CompressedSize64 > left", "TestFilesSharingTheSameDataAreRefused"},
-	{"どの 1 バイトが変わっても、違う中身としては開かない", reading, "	return version, a.matches(version)", "	return version, nil", "TestDamagedBytesNeverChangeTheDocument"},
+	{"どの 1 バイトが変わっても、違う中身としては開かない", reading, "	return version, a.matches(version, images)", "	return version, nil", "TestDamagedBytesNeverChangeTheDocument"},
 	{"CRC が 0 の項目も、中身の CRC を確かめる", reading, "err == nil && sum.Sum32() != file.CRC32", "err == nil && file.CRC32 != 0 && sum.Sum32() != file.CRC32", "TestDamageHiddenByZeroCRCIsFound"},
 
 	{"別のファイルになった本体を上書きしない", saving, "current.manifest.FileID != version.Document.ID()", "false", "TestFailedSavesKeepTheLastFile"},
@@ -390,18 +478,37 @@ func syncFolder(path string) error {
 	{"manifest.json の項目が欠けた本体は、ページも壊れていても上書きしない", reading, "	return a, a.same(manifestName, complete)", "	_ = complete\n	return a, nil", "TestBrokenManifestIsNotOverwritten"},
 
 	{"画面は、要素の名前を受け取る", drawn, "Element{Name: row.Name, X", "Element{X", "TestScreenReceivesEverythingItDraws"},
-	{"新しいフレームを、一番手前に置く", framing, "len(now.Pages[frame.Page].Children)", "0 * len(now.Pages[frame.Page].Children)", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
-	{"新しいフレームの背景は白にする", framing, "{R: 255, G: 255, B: 255, A: 255}", "{}", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
-	{"新しいフレームは、指定した位置に置く", framing, "X: frame.X, Y: frame.Y", "X: frame.Y, Y: frame.X", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
+	{"画面は、直線の向きを受け取る", drawn, "content.Opacity, content.Rising}", "content.Opacity, false}", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、多角形の角の数を受け取る", drawn, "content.Opacity, content.Sides}", "content.Opacity, 5}", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、線の太さを受け取る", drawn, "&Stroke{color(from.Color), from.Width}", "&Stroke{color(from.Color), 1}", "TestScreenReceivesEverythingItDraws"},
+	{"新しいフレームを、一番手前に置く", framing, "len(siblings)", "0 * len(siblings)", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
+	{"新しいフレームは、指定した位置に置く", framing, "X: element.X, Y: element.Y", "X: element.Y, Y: element.X", "TestNewFrameIsPlacedInFrontAndUndoneOnce"},
+	{"新しい図形を、指定した親の中に置く", framing, "document.InElement(*element.Parent), now.Elements[*element.Parent].Children", "document.InPage(element.Page), now.Pages[element.Page].Children", "TestNewShapesKeepTheirLookAndEnterTheirParent"},
+	{"新しい長方形の角丸を残す", framing, "CornerRadius: numberOf(e.Rectangle.CornerRadius)", "CornerRadius: document.Direct(0.0)", "TestNewShapesKeepTheirLookAndEnterTheirParent"},
+	{"新しい楕円の線を残す", framing, "Stroke: strokeOf(e.Ellipse.Stroke)", "Stroke: nil", "TestNewShapesKeepTheirLookAndEnterTheirParent"},
+	{"新しい直線の向きを残す", framing, "Rising: e.Line.Rising", "Rising: false", "TestNewShapesKeepTheirLookAndEnterTheirParent"},
+	{"新しい多角形の角の数を残す", framing, "Sides: e.Polygon.Sides", "Sides: 5", "TestNewShapesKeepTheirLookAndEnterTheirParent"},
+	{"塗りを外せる", framing, "filled(to.Content, nil)", "to.Content", "TestChangeKeepsEverythingElse"},
+	{"楕円の塗りを変えられる", framing, "\tcase document.Ellipse:\n\t\tcontent.Fill = fill\n", "\tcase document.Ellipse:\n", "TestChangeKeepsEverythingElse"},
+	{"多角形の塗りを変えられる", framing, "\tcase document.Polygon:\n\t\tcontent.Fill = fill\n", "\tcase document.Polygon:\n", "TestChangeKeepsEverythingElse"},
+	{"線を外せる", framing, "now == nil || c.NoStroke", "now == nil", "TestChangeKeepsEverythingElse"},
+	{"もうある線を、付け直さない", framing, "\tif now == nil {\n\t\tnow = strokeOf(c.AddStroke)", "\tif c.AddStroke != nil {\n\t\tnow = strokeOf(c.AddStroke)", "TestChangeKeepsEverythingElse"},
+	{"線の太さを変えても、色を残す", framing, "\tto := *now\n", "\tto := document.Stroke{Width: now.Width}\n", "TestChangeKeepsEverythingElse"},
+	{"不透明度を変えられる", framing, "\tcase document.Line:\n\t\tcontent.Opacity = opacity\n", "\tcase document.Line:\n", "TestChangeKeepsEverythingElse"},
+	{"角丸だけを変えられる", framing, "shape.CornerRadius = document.Direct(*c.CornerRadius)", "_ = *c.CornerRadius", "TestChangeKeepsEverythingElse"},
+	{"角の数だけを変えられる", framing, "shape.Sides = *c.Sides", "_ = *c.Sides", "TestChangeKeepsEverythingElse"},
+	{"直線の向きだけを変えられる", framing, "line.Rising = *c.Rising", "_ = *c.Rising", "TestChangeKeepsEverythingElse"},
+	{"直線の線は外せない", framing, "if !c.NoStroke {", "if c.NoStroke {\n\t\t\treturn content\n\t\t} else {", "TestRefusedEditChangesNothing"},
+	{"当てはまらない種類の項目は変えられない", framing, "\tif !ok {\n\t\treturn nil\n\t}\n\tchange(&of)", "\tif !ok {\n\t\treturn content\n\t}\n\tchange(&of)", "TestRefusedEditChangesNothing"},
 	{"要素の名前だけを変えられる", framing, "to.Name = *c.Name", "_ = *c.Name", "TestChangeKeepsEverythingElse"},
 	{"要素の X だけを変えられる", framing, "to.X = *c.X", "_ = *c.X", "TestChangeKeepsEverythingElse"},
 	{"要素の Y だけを変えられる", framing, "to.Y = *c.Y", "_ = *c.Y", "TestChangeKeepsEverythingElse"},
 	{"要素の幅だけを変えられる", framing, "to.Width = *c.Width", "_ = *c.Width", "TestChangeKeepsEverythingElse"},
 	{"要素の高さだけを変えられる", framing, "to.Height = *c.Height", "_ = *c.Height", "TestChangeKeepsEverythingElse"},
-	{"フレームの塗りだけを変えられる", framing, "\tcase document.Frame:\n\t\tcontent.Fill = &fill\n", "\tcase document.Frame:\n", "TestChangeKeepsEverythingElse"},
-	{"長方形の塗りだけを変えられる", framing, "\tcase document.Rectangle:\n\t\tcontent.Fill = &fill\n", "\tcase document.Rectangle:\n", "TestChangeKeepsEverythingElse"},
-	{"フレームの塗りを変えても、モードを残す", framing, "\tcase document.Frame:\n\t\tcontent.Fill = &fill\n", "\tcase document.Frame:\n\t\tcontent = document.Frame{Fill: &fill}\n", "TestChangeKeepsEverythingElse"},
-	{"長方形の塗りを変えても、角丸を残す", framing, "\tcase document.Rectangle:\n\t\tcontent.Fill = &fill\n", "\tcase document.Rectangle:\n\t\tcontent = document.Rectangle{Fill: &fill}\n", "TestChangeKeepsEverythingElse"},
+	{"フレームの塗りだけを変えられる", framing, "\tcase document.Frame:\n\t\tcontent.Fill = fill\n", "\tcase document.Frame:\n", "TestChangeKeepsEverythingElse"},
+	{"長方形の塗りだけを変えられる", framing, "\tcase document.Rectangle:\n\t\tcontent.Fill = fill\n", "\tcase document.Rectangle:\n", "TestChangeKeepsEverythingElse"},
+	{"フレームの塗りを変えても、モードを残す", framing, "\tcase document.Frame:\n\t\tcontent.Fill = fill\n", "\tcase document.Frame:\n\t\tcontent = document.Frame{Fill: fill}\n", "TestChangeKeepsEverythingElse"},
+	{"長方形の塗りを変えても、角丸を残す", framing, "\tcase document.Rectangle:\n\t\tcontent.Fill = fill\n", "\tcase document.Rectangle:\n\t\tcontent = document.Rectangle{Fill: fill}\n", "TestChangeKeepsEverythingElse"},
 	{"要素を変えても、画面に渡していない項目を残す", framing, "to document.Attributes) document.Attributes {\n", "to document.Attributes) document.Attributes {\n\tto.Click = nil\n", "TestChangeKeepsEverythingElse"},
 	{"フレームの大きさを変えても、中の要素を変えない", framing, "operations = append(operations, document.UpdateElement{ID: element, Attributes: change.of(now.Elements[element].Attributes)})", "operations = append(operations, document.UpdateElement{ID: element, Attributes: change.of(now.Elements[element].Attributes)})\n\t\t\tfor _, inside := range now.Elements[element].Children {\n\t\t\t\tif _, listed := changes[inside]; !listed {\n\t\t\t\t\trow := now.Elements[inside].Attributes\n\t\t\t\t\trow.Width *= 2\n\t\t\t\t\toperations = append(operations, document.UpdateElement{ID: inside, Attributes: row})\n\t\t\t\t}\n\t\t\t}", "TestChangeKeepsEverythingElse"},
 	{"選んだ要素を、1 件の変更で変える", framing, "\tchanged, err := d.session.Apply(id, revision, change(file.Document.Contents())...)\n\treturn changed.Revision, err\n", "\tfor _, operation := range change(file.Document.Contents()) {\n\t\tchanged, err := d.session.Apply(id, revision, operation)\n\t\tif err != nil {\n\t\t\treturn 0, err\n\t\t}\n\t\trevision = changed.Revision\n\t}\n\treturn revision, nil\n", "TestChangeKeepsEverythingElse"},
@@ -411,9 +518,12 @@ func syncFolder(path string) error {
 	{"外へ出した要素を、いちばん手前に置く", framing, "Index: to.children + added[to.parent]}", "Index: 0}", "TestElementsLeavingAFrameComeToTheFront"},
 	{"外へ出した複数の要素の、重なり順を保つ", framing, "Index: to.children + added[to.parent]}", "Index: to.children + min(added[to.parent], 0)}", "TestElementsLeavingAFrameComeToTheFront"},
 	{"移す先から出る要素の分を、順番に数えない", framing, "\t\t\t\tadded[placeOf(now, element).parent]--\n", "", "TestElementsLeavingAFrameComeToTheFront"},
-	{"内側のフレームから出した要素を、外側のフレームに残す", framing, "to := ancestorOf(now, element, frame)", "to := ancestorOf(now, element, frame[:0])", "TestElementsLeavingAFrameComeToTheFront"},
-	{"外へ出しても、動かした量を足す", framing, "to := ancestorOf(now, element, frame)\n", "to := ancestorOf(now, element, frame)\n\t\t\t\toperations = slices.DeleteFunc(operations, func(operation document.Operation) bool {\n\t\t\t\t\tupdate, ok := operation.(document.UpdateElement)\n\t\t\t\t\treturn ok && update.ID == element\n\t\t\t\t})\n", "TestElementsLeavingAFrameComeToTheFront"},
-	{"祖先ではないフレームへ移す依頼を断る", framing, "\tif at.element != frame {\n\t\treturn place{}\n\t}\n", "", "TestRefusedEditChangesNothing"},
+	{"内側のフレームから出した要素を、外側のフレームに残す", framing, "to := destinationOf(now, element, holder)", "to := destinationOf(now, element, holder[:0])", "TestElementsLeavingAFrameComeToTheFront"},
+	{"外へ出しても、動かした量を足す", framing, "to := destinationOf(now, element, holder)\n", "to := destinationOf(now, element, holder)\n\t\t\t\toperations = slices.DeleteFunc(operations, func(operation document.Operation) bool {\n\t\t\t\t\tupdate, ok := operation.(document.UpdateElement)\n\t\t\t\t\treturn ok && update.ID == element\n\t\t\t\t})\n", "TestElementsLeavingAFrameComeToTheFront"},
+	{"ほかのページのフレームへ移す依頼を断る", framing, " || pageOf(now, holder) != page {", " {", "TestRefusedEditChangesNothing"},
+	{"中に入れない種類の要素へ移す依頼を断る", framing, "!document.Holds(now.Elements[holder].Content) || ", "", "TestOnlyFramesAndShapesWithAreaTakeMovedElements"},
+	{"どのフレームにも、ページから入れられる", framing, "|| pageOf(now, holder) != page {", "|| pageOf(now, holder) != page || placeOf(now, id) == page {", "TestElementsEnteringAnotherElementComeToTheFront"},
+	{"フレームに入れた要素を、いちばん手前に置く", framing, "children: len(now.Elements[holder].Children)}", "children: 0}", "TestElementsEnteringAnotherElementComeToTheFront"},
 	{"移したフレームへの遷移を外さない", layering, "\tfor i, id := range ids {\n\t\tif err := d.insert(", "\tfor _, id := range ids {\n\t\tfor _, row := range d.elements {\n\t\t\tif link, ok := row.Click.(GoTo); ok && link.Frame == id {\n\t\t\t\trow.Click = nil\n\t\t\t}\n\t\t}\n\t}\n\tfor i, id := range ids {\n\t\tif err := d.insert(", "TestFrameKeepsItsIncomingLinksWhenItLeaves"},
 	{"いま見ているページにない要素も、複製する", framing, "\tfor _, page := range now.Settings.PageOrder {\n", "\tfor _, page := range now.Settings.PageOrder[:1] {\n", "TestDuplicateIsPlacedInFrontOfTheOriginal"},
 	{"複製は、指定した分だけずらす", framing, "DX: dx, DY: dy", "DX: 0, DY: 0", "TestDuplicateIsPlacedInFrontOfTheOriginal"},
@@ -425,7 +535,7 @@ func syncFolder(path string) error {
 	{"もうない要素は、移動の対象から除く", framing, "moved := outermost(now, elements)\n", "moved := append(outermost(now, elements), slices.DeleteFunc(slices.Clone(elements), func(id document.ElementID) bool { _, found := now.Elements[id]; return found })...)\n", "TestNothingLeftToEditIsNotAChange"},
 	{"もうない要素は、削除の対象から除く", framing, "roots := outermost(now, elements)\n", "roots := append(outermost(now, elements), slices.DeleteFunc(slices.Clone(elements), func(id document.ElementID) bool { _, found := now.Elements[id]; return found })...)\n", "TestNothingLeftToEditIsNotAChange"},
 	{"画面が知っている番号で変更する", framing, "d.session.Apply(id, revision,", "d.session.Apply(id, file.Revision,", "TestRefusedEditChangesNothing"},
-	{"塗りのない種類に、塗りを付けない", framing, "\t\treturn content\n\t}\n\treturn nil\n", "\t\treturn content\n\t}\n\treturn content\n", "TestRefusedEditChangesNothing"},
+	{"塗りのない種類に、塗りを付けない", framing, "\t\tcontent.Fill = fill\n\t\treturn content\n\t}\n\treturn nil\n", "\t\tcontent.Fill = fill\n\t\treturn content\n\t}\n\treturn content\n", "TestRefusedEditChangesNothing"},
 	{"画面は、ロック中かどうかを受け取る", drawn, "Locked: row.Locked, ", "", "TestScreenReceivesEverythingItDraws"},
 	{"フレームの名前が、開き直しても残る", managing, "\treturn w.session.Open(version.Document.Contents(), version.Revision)\n", "\tcontents := version.Document.Contents()\n\tfor id, row := range contents.Elements {\n\t\trow.Name = \"\"\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
 	{"フレームの大きさが、開き直しても残る", managing, "\treturn w.session.Open(version.Document.Contents(), version.Revision)\n", "\tcontents := version.Document.Contents()\n\tfor id, row := range contents.Elements {\n\t\trow.Width, row.Height = 0, 0\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
@@ -435,11 +545,13 @@ func syncFolder(path string) error {
 	{"知っている番号を、古い番号に戻さない", edits, "Math.max(revision, known)", "known", "取り消しなどで進んだ番号を表示した後は、その番号で変更する"},
 	{"表示した番号で変更する", edits, "    shown(known: number) {\n      learn(known);\n", "    shown(known: number) {\n", "取り消しなどで進んだ番号を表示した後は、その番号で変更する"},
 	{"変更が断られた後も、次の変更を送る", edits, "before = sent.catch(() => {});", "before = sent;", "まだ表示していない変更があれば失敗を返し、表示した後の変更は受け付ける"},
-	{"欄を離れるか 0.3 秒止まるのを待たずに、確定前の値を確定する", edits, "    for (const confirmOne of [...waiting]) confirmOne();\n", "", "確定は、すべての欄の値と、送っている途中の値が届くまで待つ"},
+	{"欄を離れるのを待たずに、確定前の値を確定する", edits, "    for (const confirmOne of [...waiting]) confirmOne();\n", "", "確定は、すべての欄の値と、送っている途中の値が届くまで待つ"},
 	{"確定した値が Go に届くまで待つ", edits, "    await Promise.all(sending);\n", "", "確定は、すべての欄の値と、送っている途中の値が届くまで待つ"},
-	{"取り消しの前に、確定前の値を確定する", edits, "      await confirm();\n", "", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
-	{"取り消しで進んだ番号を、次の取り消しに付ける", edits, "      await edit(send);\n", "      const known = revision;\n      await edit(() => send(known));\n", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
-	{"確定前の値が断られたら、その前の変更を取り消さない", edits, "      await confirm();\n", "      await confirm().catch(() => {});\n", "確定前の値が断られたら、その前の変更を取り消さない"},
+	{"値を送る処理が待ってから edit を呼ぶことを、型の検査で止める", edits, "Promise<void> & { [queuedWithoutWaiting]: true }", "Promise<void> & { [queuedWithoutWaiting]?: true }", "値を送る処理が、edit を呼ぶ前に待つと、型の検査で止まる"},
+	{"取り消しの前に、確定前の値を確定する", edits, "const confirmed = confirm();", "const confirmed = Promise.resolve();", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
+	{"取り消しで進んだ番号を、次の取り消しに付ける", edits, "      const confirmed = confirm();\n", "      const confirmed = confirm();\n      const known = revision;\n      send = ((step) => () => step(known))(send);\n", "取り消しは、確定前の値を確定してから、続けて選んだ順に行う"},
+	{"確定前の値が断られたら、その前の変更を取り消さない", edits, "        await confirmed;\n", "        await confirmed.catch(() => {});\n", "確定前の値が断られたら、その前の変更を取り消さない"},
+	{"値の確定を待つ間に始めた変更を、先に押した取り消しより先に送らない", edits, "return edit(async (revision) => {\n        await confirmed;\n        return send(revision);\n      });", "return confirmed.then(() => edit(send));", "取り消しは、値の確定を待つ間に始めた変更より先に送る。値が断られて取り消さなくても、その変更は送る"},
 	{"保存の前に、確定前の値を確定する", edits, "      await confirm().catch(() => {});\n", "", "保存は、確定前の値が届いてから行い、断られても行う"},
 	{"確定前の値が断られても、保存する", edits, "await confirm().catch(() => {});", "await confirm();", "保存は、確定前の値が届いてから行い、断られても行う"},
 	{"確定した値が Go に届くまで、確定前の値があると知らせる", edits, "waiting.size + sending.size > 0", "waiting.size > 0", "確定前の値があるか、断られたかを、変わるたびに順番に知らせる"},
@@ -454,8 +566,8 @@ func syncFolder(path string) error {
 	{"左へドラッグしても、フレームを置ける", frames, "Math.round(Math.min(from.x, to.x))", "Math.round(from.x)", "どの向きにドラッグしても、角から角までのフレームになる"},
 	{"上へドラッグしても、フレームを置ける", frames, "Math.round(Math.min(from.y, to.y))", "Math.round(from.y)", "どの向きにドラッグしても、角から角までのフレームになる"},
 	{"置くフレームの位置を整数にする", frames, "Math.round(Math.min(from.x, to.x))", "Math.min(from.x, to.x)", "置くフレームの位置と大きさは、整数になる"},
-	{"押しただけでは、フレームを置かない", frames, "  if (Math.min(width, height) * zoom < SMALLEST_DRAG) return undefined;\n", "", "画面の上で 4 ポイントに満たないドラッグは、フレームにしない"},
-	{"ドラッグの短さを、画面の上の長さで決める", frames, "Math.min(width, height) * zoom", "Math.min(width, height)", "画面の上で 4 ポイントに満たないドラッグは、フレームにしない"},
+	{"押しただけでは、フレームを置かない", frames, "  if (side(width, height) * zoom < SMALLEST_DRAG) return undefined;\n", "", "画面の上で 4 ポイントに満たないドラッグは、フレームにしない"},
+	{"ドラッグの短さを、画面の上の長さで決める", frames, "side(width, height) * zoom", "side(width, height)", "画面の上で 4 ポイントに満たないドラッグは、フレームにしない"},
 	{"置くのを断られたら、前の選択に戻す", frames, "now === refused ? back : now", "now", "置くか複製するのを断られたら、前の選択に戻す"},
 	{"置くのを断られても、その間に選んだものは残す", frames, "now === refused ? back : now", "back", "置くか複製するのを断られたら、前の選択に戻す"},
 	{"複製するものがなかったら、選択を戻すために知らせる", edits, "  if (next === revision) act();\n", "", "何も変わらなかった変更だけを知らせ、その後の変更は続けられる"},
@@ -466,24 +578,56 @@ func syncFolder(path string) error {
 	{"要素がないページでは、初めからフレームのツールにする", frames, "page && isEmpty(page) ? \"frame\" : \"select\"", "\"select\"", "ツールを選んでいなければ、要素がないページではフレーム、あれば選択のツールになる"},
 	{"置いた後は、選択のツールに戻る", frames, "page && isEmpty(page) ? \"frame\" : \"select\"", "\"frame\"", "ツールを選んでいなければ、要素がないページではフレーム、あれば選択のツールになる"},
 	{"選んだツールを使う", frames, "chosen ?? (page", "(page", "ツールを選んでいなければ、要素がないページではフレーム、あれば選択のツールになる"},
-	{"ページにある名前を、新しいフレームに付けない", frames, "while (names.has(`画面${number}`)) number++;", "number = names.size + 1;", "フレームの名前は、ページの中で空いている最も小さい番号にする"},
+	{"ページにある名前を、新しいフレームに付けない", frames, "while (names.has(`${base}${number}`)) number++;", "number = names.size + 1;", "フレームの名前は、ページの中で空いている最も小さい番号にする"},
 	{"ほかのページの名前は、番号に数えない", frames, "(page.children ?? []).map((id) => document.elements![id]!.name)", "Object.values(document.elements!).map((element) => element!.name)", "フレームの名前は、ページの中で空いている最も小さい番号にする"},
+	{"新しいフレームの背景は白にする", shapes, "fill: solid(255, 255, 255)", "fill: solid(0, 0, 0)", "フレームのツールでは、要素の上から始めても、離した所までのフレームを置く"},
+	{"図形を、見える塗りで置く", shapes, "solid(217, 217, 217)", "solid(255, 255, 255)", "図形のツールで引くと、その図形を、見える色で置く"},
+	{"図形のボタンに、選んでいる図形の絵を出す", shapes, "?.shape ?? \"rectangle\"", " && \"rectangle\" || \"rectangle\"", "図形のボタンには、選んでいる図形の絵を出し、選んでいなければ長方形にする"},
+	{"多角形は、五角形で置く", shapes, "sides: 5", "sides: 6", "図形のツールで引くと、その図形を、見える色で置く"},
+	{"右上がりに引いた直線の向きを残す", shapes, "(to.x - from.x) * (to.y - from.y) < 0", "false", "図形も、どの向きへ引いても、角から角までになる。直線は、引いた向きを残す"},
+	{"水平と垂直の直線を置ける", shapes, "tool === \"line\" ? Math.max : Math.min", "Math.min", "短すぎるドラッグでは図形を置かない。直線は、水平と垂直なら置く"},
+	{"細すぎる図形は置かない", shapes, "tool === \"line\" ? Math.max : Math.min", "Math.max", "短すぎるドラッグでは図形を置かない。直線は、水平と垂直なら置く"},
+	{"図形を、一番手前のフレームに置く", selecting, "if (enters) into = holder;", "if (enters) into ??= holder;", "図形は、押した所で一番手前のフレームの中に、その座標で置く。フレームの外ならページに置く"},
+	{"図形の位置を、親の座標にする", shapes, "x: x - origin.x", "x", "図形は、押した所で一番手前のフレームの中に、その座標で置く。フレームの外ならページに置く"},
+	{"フレームは、ほかのフレームの中に置かない", shapes, " && tool !== \"frame\"", "", "図形は、押した所で一番手前のフレームの中に、その座標で置く。フレームの外ならページに置く"},
+	{"共通部品の中に図形を置かない", selecting, "Infinity).filter(({ holds }) => holds)", "Infinity)", "図形は、押した所で一番手前のフレームの中に、その座標で置く。フレームの外ならページに置く"},
+	{"描く図形より大きくない長方形の中には置かない", selecting, "sizeOf(placed) < sizeOf(holder.node)", "sizeOf(placed) <= sizeOf(holder.node)", "図形は、描き始めた所の長方形、楕円、多角形の中に、それより小さければ置く"},
+	{"描くと手前の要素に隠れる長方形の中には置かない", selecting, "endsBehind || !isHidden()", "true", "描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない"},
+	{"長方形の外側のフレームに置いて隠れないなら、長方形の中には置かない", selecting, "!!into && !holder.within.includes(into.node.id)", "!!into", "描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない"},
+	{"置かないと裏に回る長方形の中には、手前の要素に隠れても置く", selecting, "endsBehind || !isHidden()", "!isHidden()", "描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない"},
+	{"入る先を、枠ではなく、描いた図形の形で決める", shapes, "nodeOf(onPage, look)", "nodeOf(onPage, {})", "描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない"},
+	{"描くと手前の直線に隠れる長方形の中には置かない", selecting, "seen: piece.clip ? overlap(painted(piece.node), piece.clip) : painted(piece.node)", "seen: piece.seen", "描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない"},
+	{"多角形の辺に沿って描いた直線は、中に置く", shapes, "stroke: { color: NEW_STROKE.color.direct, width: NEW_STROKE.width }, ", "", "描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない"},
+	{"描いた図形が見えなくなるフレームの中には置かない", selecting, ".filter((holder) => meets(holder, placed))", "", "描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない"},
+	{"ロック中の要素の裏に隠れるフレームの中には置かない", selecting, "!isCovered(holder, at)", "true", "描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない"},
+	{"置く図形を、親の一番手前に描く", shapes, "[...(to.children ?? []), id]", "[id, ...(to.children ?? [])]", "ドラッグの途中と置いた直後は、置く要素を加えた文書を描く"},
+	{"届いた要素を、二重に描かない", shapes, "elements?.[id] || ", "", "ドラッグの途中と置いた直後は、置く要素を加えた文書を描く"},
+	{"置く先のフレームが消えても、止まらない", shapes, "(parent !== undefined && !holder)", "false", "ドラッグの途中と置いた直後は、置く要素を加えた文書を描く"},
+	{"図形の名前を、種類で決める", shapes, "SHAPES.find(({ shape }) => drawn[shape])?.name", "undefined", "図形の名前は種類で決め、同じ親の中で空いている最も小さい番号にする"},
+	{"図形の番号を、親の中で数える", shapes, "parent === undefined ? page : document.elements?.[parent]", "page", "図形の名前は種類で決め、同じ親の中で空いている最も小さい番号にする"},
+	{"メニューのキーを、実際に効くキーと合わせる", shapes, "key: \"O\"", "key: \"E\"", "図形のメニューに出すキーは、その図形を選ぶキーと同じにする"},
 	{"最初の画面に、スマホの大きさがある", frames, "{ name: \"スマホ\", width: 390, height: 844 }", "{ name: \"スマホ\", width: 375, height: 812 }", "最初の画面は、スマホ、Webサイト、正方形の大きさから選べる"},
-	{"重なった要素は、手前のものを選ぶ", selecting, "piecesAt(pieces, at).at(-1)", "piecesAt(pieces, at).at(0)", "重なった要素は、手前を選ぶ"},
+	{"重なった要素は、手前のものを選ぶ", selecting, "piecesAt(pieces, at, zoom).at(-1)", "piecesAt(pieces, at, zoom).at(0)", "重なった要素は、手前を選ぶ"},
 	{"フレームの中の要素も選べる", selecting, "node.type === \"frame\" ? node.children", "node.type !== \"frame\" ? []: false ? node.children", "押した所で一番手前にある要素を選ぶ。フレームの中の要素も、どの種類でも選べる"},
-	{"ロック中の要素を選ばない", selecting, "filter(({ locked }) => !locked)", "filter(() => true)", "非表示の要素と、自分か祖先がロック中の要素は選べず、後ろの要素を選ぶ"},
-	{"切り取られた部分を選ばない", selecting, "clip ? overlap(node, clip) : node", "node", "親のフレームに切り取られた部分は選べない"},
-	{"角丸の外側を選ばない", selecting, "return Math.hypot(dx, dy) <= radius", "return true", "角丸の外側は選べない。塗りのない要素は、輪郭の内側で選べる"},
-	{"角丸を、描くときと同じ半径に抑える", selecting, "Math.min(node.radius, node.width / 2, node.height / 2)", "node.radius", "角丸の外側は選べない。塗りのない要素は、輪郭の内側で選べる"},
-	{"フレームの端に接するだけの要素は、見えないとみなす", selecting, "seen.width < Math.min(node.width, 1) / 2", "seen.width < 0", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
-	{"フレームの下の端でも、見えるかどうかを決める", selecting, " || seen.height < Math.min(node.height, 1) / 2", "", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
-	{"幅が 0 の要素を、フレームの中から出さない", selecting, "seen.width < Math.min(node.width, 1) / 2", "seen.width < 0.5", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
-	{"角丸で切り取られた角だけが重なる要素は、見えないとみなす", selecting, "  return covers(node, {\n    x: nearest", "  return true || covers(node, {\n    x: nearest", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"ロック中の要素を選ばない", selecting, "if (!node.locked) found.push(", "if (true) found.push(", "非表示の要素と、自分か祖先がロック中の要素は選べず、後ろの要素を選ぶ"},
+	{"切り取られた部分を選ばない", selecting, "(!clip || contains(clip, at)) && ", "", "親のフレームに切り取られた部分は選べない"},
+	{"切り取られた部分を、囲む範囲に数えない", selecting, "clip ? overlap(node, clip) : node", "node", "範囲で選ぶのは、見えている部分がすべて入った要素にする。フレームが入ったら、中の要素は選ばない"},
+	{"角丸の外側を選ばない", selecting, "return rounded === 0 || Math.hypot(dx, dy) <= rounded + outside", "return true", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"角丸を、描くときと同じ半径に抑える", selecting, "Math.min(node.radius, width / 2, height / 2)", "node.radius", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"フレームの端に接するだけの要素は、見えないとみなす", selecting, "seen.width >= Math.min(node.width, 1) / 2", "seen.width >= 0", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"フレームの下の端でも、見えるかどうかを決める", selecting, " && seen.height >= Math.min(node.height, 1) / 2", "", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"幅が 0 の要素を、フレームの中から出さない", selecting, "seen.width >= Math.min(node.width, 1) / 2", "seen.width >= 0.5", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"端の上に置いた水平と垂直の直線を、フレームの中から出さない", selecting, "  if (Math.min(node.width, node.height) < THINNEST) return true;\n", "", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"幅か高さがほぼ 0 の要素も、フレームの中から出さない", selecting, "Math.min(node.width, node.height) < THINNEST", "Math.min(node.width, node.height) === 0", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"角丸で切り取られた角だけが重なる要素は、見えないとみなす", selecting, "return covers(node, at, 1);", "return true;", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"多角形と斜めの直線は、枠だけが重なっても、見えないとみなす", selecting, "corners.some((corner) => depthOf(corner) > 0)", "corners.length > 0", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"斜めの直線が、フレームの角に触れるだけなら、見えないとみなす", selecting, "depthOf(corner) > 0", "depthOf(corner) >= 0", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"多角形と直線は、枠の中心に近い点だけで決めない", selecting, "  if (node.type === \"line\" || node.type === \"polygon\") {\n    const { x, y, width, height } = range;", "  if (node.type === \"frame\") {\n    const { x, y, width, height } = range;\n    const node = { type: \"line\", ends: [], corners: [] };", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
 	{"円の一部が見えていれば、フレームの中に残す", selecting, "Math.min(Math.max(center, start), start + length)", "start", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
 	{"範囲に触れただけの要素を選ばない", selecting, "!encloses(area, seen)", "overlap(area, seen).width <= 0 || overlap(area, seen).height <= 0", "範囲で選ぶのは、見えている部分がすべて入った要素にする。フレームが入ったら、中の要素は選ばない"},
 	{"切り取られて見えない部分を、範囲の判定に数えない", selecting, "filter(({ seen }) => !encloses(area, seen))", "filter(({ node }) => !encloses(area, node))", "範囲で選ぶのは、見えている部分がすべて入った要素にする。フレームが入ったら、中の要素は選ばない"},
 	{"フレームを範囲で選んだら、中の要素を選ばない", selecting, "return outermost(pieces, visible.map(({ node }) => node.id).filter((id) => !outside.has(id)));", "return visible.map(({ node }) => node.id).filter((id) => !outside.has(id));", "範囲で選ぶのは、見えている部分がすべて入った要素にする。フレームが入ったら、中の要素は選ばない"},
-	{"見えない要素を、範囲で選ばない", selecting, "filter(({ seen }) => seen.width > 0 && seen.height > 0)", "filter(() => true)", "見えない要素は、範囲で選ばない"},
+	{"見えない要素を、範囲で選ばない", selecting, "seen[side] > 0 ||", "true ||", "見えない要素は、範囲で選ばない"},
 	{"部品の一部だけが範囲に入っても、選ばない", selecting, "(id) => !outside.has(id)", "(id) => outside.size >= 0", "置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする"},
 	{"部品の枠は、中のすべての要素を囲む", selecting, "around([boxes.get(node.id) ?? node, node])!", "boxes.get(node.id) ?? around([node])!", "置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする"},
 	{"枠の幅に、計算の誤差を出さない", scene, "rect.x - x + rect.width", "rect.x + rect.width - x", "枠の大きさは、位置に小数があっても、文書の値と同じになる"},
@@ -494,7 +638,27 @@ func syncFolder(path string) error {
 	{"選べなくなった要素の設定を出さない", selecting, "const node = nodes.get(id);", "const node = nodes.get(id) ?? (document.elements![id] && ({} as Node));", "文書から消えた要素と、選べなくなった要素は、選んでいないものとする"},
 	{"文書が届く前の複製も、続けて複製できる", selecting, "  ...selected.filter((id) => !document.elements?.[id]),\n", "", "複製と削除の対象には、まだ文書が届いていない複製も入れる。選べなくなった要素は入れない"},
 	{"選べなくなった要素を、複製と削除の対象にしない", selecting, "selected.filter((id) => !document.elements?.[id])", "selected.filter((id) => !pieces.some(({ node }) => node.id === id))", "複製と削除の対象には、まだ文書が届いていない複製も入れる。選べなくなった要素は入れない"},
-	{"変数を割り当てた塗りに、いまの色を出す", selecting, "\"fill\" in node ? node.fill : undefined", "(element.frame ?? element.rectangle)?.fill?.direct ?? undefined", "塗りの欄には、変数とモードを当てはめた、いまの色を出す"},
+	{"楕円の外側を選ばない", selecting, "if (node.type === \"ellipse\") {", "if (node.type === \"ellipse\" && false) {", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"多角形の外側を選ばない", selecting, "if (node.type === \"polygon\") {", "if (node.type === \"polygon\" && false) {", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"輪郭からはみ出した線を選べる", selecting, "const outside = (stroke?.width ?? 0) / 2;", "const outside = 0 * (stroke?.width ?? 0);", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"とがった角の先まで押せる", selecting, "const pointed = (bend / 2) * MITER_LIMIT ** 2 >= 1;", "const pointed = false;", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"切り落とした角の先を押せない", selecting, "const pointed = (bend / 2) * MITER_LIMIT ** 2 >= 1;", "const pointed = true;", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"角を切り落とす境目を、描く形と同じにする", selecting, "* MITER_LIMIT ** 2 >= 1", "* (MITER_LIMIT + 2) ** 2 >= 1", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"平たい楕円の線を、輪郭からの距離で選ぶ", selecting, "fromEllipse(dx, dy, width / 2, height / 2) <= outside", "Math.hypot(dx / (width / 2 + outside), dy / (height / 2 + outside)) <= 1", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"幅か高さが 0 の図形で、描かれていない所を選ばない", selecting, "Math.min(width, height) < THINNEST", "false", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"幅か高さがほぼ 0 の図形も、描かれるとおりに押せる", selecting, "Math.min(width, height) < THINNEST", "Math.min(width, height) === 0", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"不透明度が 0 の線の所を選ばない", selecting, "node.opacity > 0 && node.stroke", "node.stroke", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"透明な色の線の所を選ばない", selecting, "node.stroke?.color.a ? node.stroke", "node.stroke ? node.stroke", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"塗りのない図形も、輪郭の内側を選べる", selecting, "(contains(node, at) && holdsPoint(node.corners, at))", "(!!node.fill && contains(node, at) && holdsPoint(node.corners, at))", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"画像の代わりの対角線を、枠の外へ描かない", painter, "canvas.clipRect(rect, CK.ClipOp.Intersect, true);\n                canvas.drawLine", "canvas.drawLine", "描いた所と輪郭の内側だけを押せる。どの種類も、大きさが 0 のものから細長いものまで比べる"},
+	{"直線を押せる範囲を、画面の上の長さで決める", selecting, "distance * zoom <= LINE_REACH", "distance <= LINE_REACH", "直線は、画面の上で線から 4 ポイント以内か、線の太さの中で選べる"},
+	{"太い直線は、描いた太さの中を選べる", selecting, " || (along >= 0 && along <= 1 && distance < outside)", "", "直線は、画面の上で線から 4 ポイント以内か、線の太さの中で選べる"},
+	{"太い直線の端の先を選ばない", selecting, "along >= 0 && along <= 1 && ", "", "直線は、画面の上で線から 4 ポイント以内か、線の太さの中で選べる"},
+	{"水平と垂直の直線を、範囲で選べる", selecting, " || (node.type === \"line\" && node[side] === 0 && seen[side] === 0)", "", "水平と垂直の直線も、範囲で選べる。フレームで切り取られて見えない直線は選ばない"},
+	{"切り取られて見えない直線を、範囲で選ばない", selecting, "node[side] === 0 && seen[side] === 0", "node[side] === 0", "フレームの端に接しただけの直線は、範囲で選ばない。端の上に置いた水平と垂直の直線は選ぶ"},
+	{"フレームの端に接しただけの直線を、範囲で選ばない", selecting, "node[side] === 0 && seen[side] === 0", "seen[side] === 0", "フレームの端に接しただけの直線は、範囲で選ばない。端の上に置いた水平と垂直の直線は選ぶ"},
+	{"変数を割り当てた角丸に、いまの値を出す", selecting, "id, fill, stroke, radius, screen", "id, fill, stroke, radius: element.rectangle?.cornerRadius.direct ?? undefined, screen", "線の色、角丸の欄にも、変数とモードを当てはめた、いまの値を出す"},
+	{"変数を割り当てた塗りに、いまの色を出す", selecting, "id, fill, stroke, radius, screen", "id, fill: (element.frame ?? element.rectangle)?.fill?.direct ?? undefined, stroke, radius, screen", "塗りの欄には、変数とモードを当てはめた、いまの色を出す"},
 	{"画面として扱うのは、ページの直下のフレームだけにする", selecting, " && !!page?.children?.includes(id)", "", "塗りの欄には、変数とモードを当てはめた、いまの色を出す"},
 	{"一覧を作れない文書でも、画面を止めない", selecting, "  } catch {\n    return [];\n  }", "  } catch (error) {\n    throw error;\n  }", "描く一覧を作れない文書では、何も選べない"},
 	{"選んだ要素の 1 つを押して離すと、それだけを選ぶ", gestures, "clicked: shift ? toggled : [pressed]", "clicked: added", "押して離すと、押した要素だけを選ぶ。何もない所では、選択を外す"},
@@ -503,7 +667,7 @@ func syncFolder(path string) error {
 	{"Shift を押しながら、選んである要素を押すと、選択から外す", gestures, "selected.filter((id) => id !== pressed)", "selected", "選んである要素を、Shift を押しながら押して離すと、その要素だけを選択から外す"},
 	{"Shift を押しながら押したとき、ほかの要素は選んだまま残す", gestures, "selected.filter((id) => id !== pressed)", "[]", "選んである要素を、Shift を押しながら押して離すと、その要素だけを選択から外す"},
 	{"Shift を押しながら足した要素を、同じ 1 回で外さない", gestures, "added === selected ? selected.filter((id) => id !== pressed) : added", "added.filter((id) => id !== pressed)", "Shift を押しながら押すか囲むと、いまの選択に足す"},
-	{"Shift を押しながらドラッグしたら、押した要素を外さない", gestures, "ids: added, clicked: shift", "ids: shift ? toggled : added, clicked: shift", "選んである要素を、Shift を押しながらドラッグすると、外さずに、選んだすべてを動かす"},
+	{"Shift を押しながらドラッグしたら、押した要素を外さない", gestures, "ids: added, grabbed: pressed", "ids: shift ? toggled : added, grabbed: pressed", "選んである要素を、Shift を押しながらドラッグすると、外さずに、選んだすべてを動かす"},
 	{"上へ囲んでも選べる", gestures, "y: Math.min(from.y, to.y)", "y: from.y", "範囲は、どの向きに囲んでも同じになる"},
 	{"選んでいない要素を動かすと、それだけが動く", gestures, "selected.includes(pressed) ? selected", "selected.length > 0 ? selected", "選んでいない要素を押したら、押したときに選んで、そのまま動かす"},
 	{"選んだ要素のどれかを押すと、すべてが動く", gestures, "selected.includes(pressed) ? selected", "selected.includes(pressed) ? [pressed]", "選んだ要素のどれかを動かすと、親が違う要素も、画面の上で同じだけ動く"},
@@ -517,9 +681,9 @@ func syncFolder(path string) error {
 	{"右のハンドルで、幅を負にしない", gestures, "Math.max(0, width + dx)", "width + dx", "大きさは 0 で止まり、裏返らない"},
 	{"左のハンドルで、幅を負にしない", gestures, "Math.min(dx, width)", "dx", "大きさは 0 で止まり、裏返らない"},
 	{"ハンドルを押せる範囲を、画面の上の長さで決める", gestures, "(corner.includes(\"w\") ? x : x + width)) * zoom", "(corner.includes(\"w\") ? x : x + width))", "ハンドルを押せる範囲は、倍率によらず画面の上で同じになる。要素の外側でも押せる"},
-	{"小さい要素の内側を押したら、大きさを変えない", gestures, "(outline[side] * zoom) / 2 - HANDLE_REACH", "HANDLE_REACH", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
-	{"要素が小さいかどうかを、画面の上の長さで決める", gestures, "(outline[side] * zoom) / 2 - HANDLE_REACH", "outline[side] / 2 - HANDLE_REACH", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
-	{"普通の大きさの要素は、角の内側からも大きさを変えられる", gestures, "(outline[side] * zoom) / 2 - HANDLE_REACH", "0", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
+	{"小さい要素の内側を押したら、大きさを変えない", gestures, "(sideOf(outline, side) * zoom) / 2 - HANDLE_REACH", "HANDLE_REACH", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
+	{"要素が小さいかどうかを、画面の上の長さで決める", gestures, "(sideOf(outline, side) * zoom) / 2 - HANDLE_REACH", "sideOf(outline, side) / 2 - HANDLE_REACH", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
+	{"普通の大きさの要素は、角の内側からも大きさを変えられる", gestures, "(sideOf(outline, side) * zoom) / 2 - HANDLE_REACH", "0", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
 	{"最初の角ではなく、一番近い角の大きさを変える", gestures, "\n    .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy))", "", "選んだ要素の内側を押すと、小さくても動く。角の外側からは、一番近い角で大きさを変える"},
 	{"幅が 0 の要素を、左へも右へも広げられる", gestures, "width === 0 ? dx < 0 : corner.includes(\"w\")", "corner.includes(\"w\")", "大きさが 0 の要素は、どの側から押しても、引いた向きへ広げられる"},
 	{"高さが 0 の要素を、上へも下へも広げられる", gestures, "height === 0 ? dy < 0 : corner.includes(\"n\")", "corner.includes(\"n\")", "大きさが 0 の要素は、どの側から押しても、引いた向きへ広げられる"},
@@ -529,25 +693,131 @@ func syncFolder(path string) error {
 	{"選べなくなった要素を、移動の対象にしない", gestures, "targetsOf(document, pieces, press.ids)", "press.ids", "動かすときも、選べなくなった要素と、祖先も選んでいる要素は送らない"},
 	{"続けて操作しても、前の操作の仮の値を消さない", gestures, "{ ...below[id], ...rect }", "rect", "確定を待つ間に続けて操作しても、前の操作の仮の値を残す"},
 	{"ハンドルを押しただけでは、大きさを変えない", gestures, "  if (!press.moved) return {};\n", "", "ハンドルを押しただけなら、大きさを変えない"},
-	{"フレームのツールでは、要素の上から始めても置く", gestures, "  if (tool === \"frame\") return { ...start, kind: \"place\" };\n", "  if (tool === \"frame\" && !elementAt(pieces, at)) return { ...start, kind: \"place\" };\n", "フレームのツールでは、要素の上から始めても、離した所までのフレームを置く"},
+	{"フレームのツールでは、要素の上から始めても置く", gestures, "if (tool !== \"select\") return", "if (tool !== \"select\" && !elementAt(pieces, at, zoom)) return", "フレームのツールでは、要素の上から始めても、離した所までのフレームを置く"},
 	{"ドラッグの途中で大きさの対象が消えても、止まらない", gestures, "press.kind === \"resize\" && element(press.id)", "press.kind === \"resize\"", "ドラッグの途中で対象がなくなったら、残った要素だけを動かす"},
+	{"直線のハンドルは、両端だけに出す", selecting, "element.line.rising ? [\"ne\", \"sw\"] : [\"nw\", \"se\"]", "CORNERS", "直線は、両端のハンドルだけを持ち、つかんだ端だけが動く。反対の端を越えると、向きが変わる"},
+	{"端を反対側へ越えたら、直線の向きを変える", gestures, "rising !== (across.over !== down.over)", "rising", "直線は、両端のハンドルだけを持ち、つかんだ端だけが動く。反対の端を越えると、向きが変わる"},
+	{"左の端が右の端を越えても、右の端を動かさない", gestures, "next < 0 === fromStart ? kept :", "!fromStart ? start :", "直線は、両端のハンドルだけを持ち、つかんだ端だけが動く。反対の端を越えると、向きが変わる"},
+	{"水平な直線の端を押せる", gestures, "\"ends\" in outline ? Math.hypot(outline.width, outline.height) : outline[side]", "outline[side]", "水平、垂直、短い直線の端も動かせる。まん中を押すと、直線が動く"},
+	{"動かしている間も、直線の向きを描く", gestures, "rising !== undefined && element.line", "false", "水平、垂直、短い直線の端も動かせる。まん中を押すと、直線が動く"},
+	{"図形をドラッグで動かせる", selecting, "(node.type === \"line\" && distance * zoom <= LINE_REACH) ||", "false &&", "4 種類とも、ドラッグで動かせて、フレームを動かすとついてくる"},
 	{"もうない要素に、仮の位置を当てない", gestures, "Object.entries(rects).filter(([id]) => document.elements?.[id])", "Object.entries(rects)", "仮の位置と大きさは、描く文書だけに当て、元の文書を変えない"},
 	{"フレームの外で離した要素を、外へ移す", gestures, "if (into === undefined) return [id, at];", "if (into !== id) return [id, at];", "フレームの外で離した要素は、離した所に見え、もう一度動かせる"},
-	{"どの種類の要素も、外へ移す", gestures, "const into = destination(id);", "const into = element(id).instance ? undefined : destination(id);", "どの種類の要素も、フレームの外で離すと、離した所に見えて押せる"},
-	{"一番外側ではなく、一番近いフレームへ移す", gestures, "(within[kept] ?? \"\")", "\"\"", "フレームの外で離すと、カーソルの位置を含む一番近いフレームかページの、いちばん手前に移す。画面の上の位置は変えない"},
-	{"グループの位置も足して、画面の上の横の位置を保つ", gestures, "at.x += element(parent).x;", "if (element(parent).frame) at.x += element(parent).x;", "フレームの外で離すと、カーソルの位置を含む一番近いフレームかページの、いちばん手前に移す。画面の上の位置は変えない"},
-	{"グループの位置も足して、画面の上の縦の位置を保つ", gestures, "at.y += element(parent).y;", "if (element(parent).frame) at.y += element(parent).y;", "フレームの外で離すと、カーソルの位置を含む一番近いフレームかページの、いちばん手前に移す。画面の上の位置は変えない"},
-	{"フレームの、切り取られて見えない部分は外とみなす", gestures, "const { seen } = parts.get(frame)![0]!;", "const { node: seen } = parts.get(frame)![0]!;", "フレームの外で離すと、カーソルの位置を含む一番近いフレームかページの、いちばん手前に移す。画面の上の位置は変えない"},
-	{"カーソルが出たフレームの要素を、一部が見えていても外へ移す", gestures, "return !cursorLeft && own", "return own", "複数を動かすと、カーソルが出たフレームの要素はすべて外へ移り、重なり順を保つ"},
-	{"カーソルが入っていなかったフレームの要素は、外へ移さない", gestures, "contains(seen, from) && !contains(seen, to)", "!contains(seen, to)", "複数を動かすと、カーソルが出たフレームの要素はすべて外へ移り、重なり順を保つ"},
+	{"どの種類の要素も、外へ移す", gestures, "const into = destination(id, entered.get(id)!);\n      const at", "const into = element(id).instance ? undefined : destination(id, entered.get(id)!);\n      const at", "どの種類の要素も、フレームの外で離すと、離した所に見えて押せる"},
+	{"一番外側ではなく、一番近いフレームへ移す", gestures, "within[stays.lastIndexOf(true)]", "within[-1]", "フレームの外で離すと、カーソルの位置を含む一番近いフレームかページの、いちばん手前に移す。画面の上の位置は変えない"},
+	{"グループの位置も足して、画面の上の横の位置を保つ", gestures, "at.x += element(next).x;", "if (element(next).frame) at.x += element(next).x;", "フレームの外で離すと、カーソルの位置を含む一番近いフレームかページの、いちばん手前に移す。画面の上の位置は変えない"},
+	{"グループの位置も足して、画面の上の縦の位置を保つ", gestures, "at.y += element(next).y;", "if (element(next).frame) at.y += element(next).y;", "フレームの外で離すと、カーソルの位置を含む一番近いフレームかページの、いちばん手前に移す。画面の上の位置は変えない"},
+	{"フレームの、切り取られて見えない部分は外とみなす", gestures, "!isAt(holder(parent), to)", "!isAt({ ...holder(parent), clip: undefined }, to)", "複数を動かすと、カーソルが出たフレームの要素はすべて外へ移り、重なり順を保つ"},
+	{"フレームの切り取られた所へ出て、見えなくなる要素も外へ移す", gestures, "meets(holder(into),", "meets({ ...holder(into), seen: holder(into).node },", "複数を動かすと、カーソルが出たフレームの要素はすべて外へ移り、重なり順を保つ"},
+	{"カーソルが出たフレームの要素を、一部が見えていても外へ移す", gestures, "return !cursorLeft && shows(parent);", "return shows(parent);", "複数を動かすと、カーソルが出たフレームの要素はすべて外へ移り、重なり順を保つ"},
+	{"カーソルが入っていなかったフレームの要素は、外へ移さない", gestures, "isAt(holder(parent), from) && !isAt(", "!isAt(", "複数を動かすと、カーソルが出たフレームの要素はすべて外へ移り、重なり順を保つ"},
 	{"一緒に外へ移した要素の、重なり順を保つ", gestures, "Object.fromEntries(carried)", "Object.fromEntries(carried.reverse())", "複数を動かすと、カーソルが出たフレームの要素はすべて外へ移り、重なり順を保つ"},
-	{"ドラッグの途中も、外へ移した要素をいちばん手前に描く", gestures, "[...new Set([...(row.children ?? []).filter((id) => (parents.get(id) ?? own) === own), ...(arrived.get(own) ?? [])])]", "[...new Set([...(arrived.get(own) ?? []), ...(row.children ?? []).filter((id) => (parents.get(id) ?? own) === own)])]", "別のフレームの上で離した要素は、そのフレームの中へ入らず、手前に見え、もう一度動かせる"},
+	{"ドラッグの途中も、移した要素をいちばん手前に描く", gestures, "[...new Set([...(row.children ?? []).filter((id) => (parents.get(id) ?? own) === own), ...(arrived.get(own) ?? [])])]", "[...new Set([...(arrived.get(own) ?? []), ...(row.children ?? []).filter((id) => (parents.get(id) ?? own) === own)])]", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
 	{"続けて外へ出した要素の順番を、出した順にする", gestures, "above[id]?.into === undefined", "true", "応答を待つ間に続けて外へ出しても、最後に出したほうが手前になる"},
 	{"外で動かしただけの要素の順番を、変えない", gestures, "above[id]?.into === undefined", "!above[id]", "応答を待つ間に続けて外へ出しても、最後に出したほうが手前になる"},
 	{"外へ移した要素を、ほかのページに置かない", gestures, "reordered(page, page.id)", "reordered(page, page.id && [...parents.values()][0]!)", "外へ移した要素は、いまのページだけに置く"},
-	{"カーソルが中にあっても、見えなくなる要素は外へ移す", gestures, "return !cursorLeft && own.some(({ node }) => showsIn(seen, { ...node, x: node.x + dx, y: node.y + dy }));", "return !cursorLeft;", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
-	{"見えるかどうかを、動かした後の位置で決める", gestures, "{ ...node, x: node.x + dx, y: node.y + dy }", "node", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
-	{"別のフレームの上で離しても、中へ入れない", gestures, "[id, reordered(element!, id)]", "[id, element!.frame && !element!.children?.some((child) => parents.has(child)) ? { ...element!, children: [...element!.children!, ...parents.keys()] } : reordered(element!, id)]", "別のフレームの上で離した要素は、そのフレームの中へ入らず、手前に見え、もう一度動かせる"},
+	{"カーソルが中にあっても、見えなくなる要素は外へ移す", gestures, "return !cursorLeft && shows(parent);", "return !cursorLeft;", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"見えるかどうかを、動かした後の位置で決める", gestures, "({ ...at, x: at.x + dx, y: at.y + dy })", "at", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"動かした量が丸めて 0 なら、選ぶだけにする", gestures, "dx === 0 && dy === 0 ? { select: press.ids } : ", "", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"動かした量が丸めて 0 なら、離す前の表示も変えない", gestures, "    if (dx === 0 && dy === 0) return {};\n", "", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"動かした量が丸めて 0 なら、選んだほかの要素を外さない", gestures, "{ select: press.ids }", "{ select: press.clicked }", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"横か縦のどちらかが動けば、動かす", gestures, "return dx === 0 && dy === 0 ?", "return dx === 0 || dy === 0 ?", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"フレームの上で離した要素を、中へ入れる", gestures, "follows ? entered.filter(shows).at(-1) : undefined", "undefined", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
+	{"フレームが重なった所では、手前のフレームへ入れる", gestures, "entered.filter(shows).at(-1)", "entered.filter(shows).at(0)", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
+	{"共通部品の中のフレームへは入れない", selecting, "holds: holds(document.elements![node.id]!)", "holds: node.type === \"frame\"", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
+	{"ロック中のフレームへは入れない", selecting, "if (!node.locked) found.push(", "if (!node.locked || holds) found.push(", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
+	{"非表示のフレームへは入れない", scene, "if (element.hidden) return [];", "", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
+	{"入った先のフレームの位置を引いて、画面の上の横の位置を保つ", gestures, "at.x + was.x - now.x", "at.x + was.x", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
+	{"入った先のフレームの位置を引いて、画面の上の縦の位置を保つ", gestures, "at.y + was.y - now.y", "at.y + was.y", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
+	{"どの種類の要素も、フレームへ入れる", gestures, "const into = destination(id, entered.get(id)!);\n      const at", "const into = element(id).image && destination(id, entered.get(id)!) !== \"\" ? undefined : destination(id, entered.get(id)!);\n      const at", "どの種類の要素も、フレームの上で離すと中に入り、離した所に見えて押せる"},
+	{"入る先が変わらない要素の順番を、変えない", gestures, "into === now ? undefined : (into ?? \"\")", "into ?? \"\"", "入る先が変わらなければ、親と重なり順を変えない"},
+	{"動かすフレームを、自分の中へ入れない", gestures, "[...within, node.id].some(", "within.some(", "入る先が変わらなければ、親と重なり順を変えない"},
+	{"動かすフレームを、自分の中のフレームへ入れない", gestures, "[...within, node.id].some(", "[node.id].some(", "入る先が変わらなければ、親と重なり順を変えない"},
+	{"入っているフレームの後ろに重なるフレームへは入れない", gestures, "under.slice(Math.max(-1, ...holding.map((id) => under.findIndex(({ node }) => node.id === id))) + 1)", "under.filter(({ node }) => !holding.includes(node.id))", "入る先が変わらなければ、親と重なり順を変えない"},
+	{"カーソルの下にあっても、中に見えなければ入れない", gestures, "entered.filter(shows)", "entered", "入る先が変わらなければ、親と重なり順を変えない"},
+	{"手前にロック中の要素があるフレームへは入れない", gestures, "isCovered(shape, to, carried) ? [] : roots", "roots", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"入る先の中にあるロック中の要素では、断らない", selecting, "locked.slice(0, above).filter(({ within }) => !within.includes(node.id))", "locked.slice(0, above)", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"入る先の後ろにあるロック中の要素では、断らない", selecting, "for (const piece of [...pieces].reverse()) {", "locked.push(...pieces.filter(({ node }) => node.locked));\n  for (const piece of [...pieces].reverse()) {", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"塗りのない共通部品でも、中の要素が手前にあれば入れない", selecting, "node.locked || id !== node.id", "id !== node.id", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"塗りのないロック中の要素は、入れるのを妨げない", selecting, "return !!node.fill?.a;", "return true;", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"塗りの項目がないロック中の要素も、手前にあれば入れない", selecting, "if (node.type === \"text\" || node.type === \"image\") return true;", "if (node.type === \"text\" || node.type === \"image\") return false;", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"ロック中の直線は、線の色で、手前にあるかを決める", selecting, "node.type === \"line\" ? node.stroke?.color : node.fill", "node.fill", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"塗りがないか透明なロック中の図形は、入れるのを妨げない", selecting, "!!(node.type === \"line\" ? node.stroke?.color : node.fill)?.a", "true", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"不透明度が 0 のロック中の図形は、入れるのを妨げない", selecting, "return node.opacity > 0 && ", "return ", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"直線の端も、動かした後の位置で、中に見えるかを決める", gestures, "ends: [by(node.ends[0]), by(node.ends[1])]", "ends: node.ends", "どの種類の要素も、フレームの上で離すと中に入り、離した所に見えて押せる"},
+	{"多角形の角も、動かした後の位置で、中に見えるかを決める", gestures, "corners: node.corners.map(by)", "corners: node.corners", "どの種類の要素も、フレームの上で離すと中に入り、離した所に見えて押せる"},
+	{"カーソルにかからないロック中の要素では、断らない", selecting, "piecesAt(lockedAbove(), at, Infinity).some(", "lockedAbove().some(", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"一緒に動かすフレームの中のロック中の要素では、断らない", selecting, "Infinity).some(({ within }) => !within.some((id) => carried.has(id)))", "Infinity).length > 0", "入れると、ロック中の要素の裏に隠れるフレームへは入れず、離した所のいちばん手前に描く"},
+	{"押した所ですでに重なっていたフレームへは入れない", gestures, "if (!wasUnder(holder)) ", "", "入る先が変わらなければ、親と重なり順を変えない"},
+	{"入っているフレームの後ろのフレームへは、押した所で重なっていても入れる", gestures, "const overlapped = inFrontAt(from);", "const overlapped = holdersAt(pieces, from);", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
+	{"長方形の中へ入れられる", selecting, "!!(frame || rectangle || ellipse || polygon)", "!!(frame || ellipse || polygon)", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"長方形の中の要素に重なっていても、長方形へ入れる", selecting, ".filter(({ within }) => !within.includes(shape.node.id))", "", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"透明な要素は、長方形へ入れるのを妨げない", selecting, "...shape.lockedAbove()].filter(paints)", "...shape.lockedAbove()]", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"手前の図形の、描かれていない所に重なるだけなら、長方形へ入れる", selecting, " && reaches(painted(node, painted(other)), node)", "", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"水平と垂直の直線も、手前の要素に隠れるなら、長方形へ入れない", gestures, "near.some((piece) => meets(piece, node))", "near.some((piece) => sizeOf(node) > 0 && meets(piece, node))", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"手前の要素の、切り取られて見えない所に重なるだけなら、長方形へ入れる", selecting, "showsIn(seen, other) && ", "", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"手前の要素の線が、切り取られて見えない所に重なるだけなら、長方形へ入れる", selecting, "piece.clip ? overlap(painted(piece.node), piece.clip) : painted(piece.node)", "painted(piece.node, piece.seen)", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"重ねて置いてある長方形へも入れる", gestures, "new Set(overlapped.filter(isFrame).map(", "new Set(overlapped.map(", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"重ねて置いてあるフレームの中でも、まだ重なっていない長方形へは入れる", gestures, "overlapped.includes(holder) && ", "", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"文字、画像、置いた部品、直線の中へは入れない", selecting, "!!(frame || rectangle || ellipse || polygon)", "true", "どの種類の要素も、長方形、楕円、多角形の中に入る。文字、画像、置いた部品、直線の中には入らない"},
+	{"楕円の中へ入れられる", selecting, "!!(frame || rectangle || ellipse || polygon)", "!!(frame || rectangle || polygon)", "どの種類の要素も、長方形、楕円、多角形の中に入る。文字、画像、置いた部品、直線の中には入らない"},
+	{"多角形の中へ入れられる", selecting, "!!(frame || rectangle || ellipse || polygon)", "!!(frame || rectangle || ellipse)", "どの種類の要素も、長方形、楕円、多角形の中に入る。文字、画像、置いた部品、直線の中には入らない"},
+	{"同じ大きさの長方形へは入れない", gestures, "sizeOf(box) < sizeOf(shape.node)", "sizeOf(box) <= sizeOf(shape.node)", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"一緒に動かす要素の 1 つでも長方形より大きければ、入れない", gestures, "boxes.every(", "boxes.some(", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"入れると手前の要素に隠れる長方形へは入れない", selecting, "[...outside, ", "[", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"入れると手前のロック中の要素に隠れる長方形へは入れない", selecting, "[...outside, ...shape.lockedAbove()]", "[...outside]", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"一緒に動く要素は、長方形へ入れるのを妨げない", gestures, ".filter((piece) => !isCarried(piece));\n    const joins", ";\n    const joins", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"親と一緒に選んだ子をつかんだら、親をつかんだとみなす", gestures, "[...pressed.within, pressed.node.id].find((id) => ids.includes(id))", "pressed.node.id", "長方形の中の要素は、カーソルが長方形の外へ出ると外へ移り、離した所に見えて押せる"},
+	{"入れない要素があっても、ほかの要素は長方形へ入れる", gestures, "joins(id) && !isHidden(id)", "joins(id) && !roots.some(isHidden)", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"一緒に動かして入れない要素の裏になるなら、長方形へ入れない", gestures, "above.push(...dropped.get(id)!.filter(paints).map((piece) => ({ ...piece, seen: painted(piece.node) })));", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"手前の直線と枠線の太さも、要素を隠す所に数える", selecting, "seen: piece.clip ? overlap(painted(piece.node), piece.clip) : painted(piece.node)", "seen: piece.seen", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"手前の斜めの直線の太さも、要素を隠す所に数える", selecting, "painted(node, painted(other))", "painted(other)", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"一緒に動かして入れない直線の太さも、要素を隠す所に数える", gestures, "seen: painted(piece.node)", "seen: piece.node", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"はみ出した所をつかみ、形が重ならない所へ動かした要素は、枠が重なっていても外へ移す", selecting, " && reaches(painted(node, painted(other)), node)", "", "長方形の中の要素は、カーソルが長方形の外へ出ると外へ移り、離した所に見えて押せる"},
+	{"多角形の辺に沿った直線は、中に残す", selecting, "painted(node, painted(other))", "painted(node, other)", "長方形の中の要素は、カーソルが長方形の外へ出ると外へ移り、離した所に見えて押せる"},
+	{"右と下の端にある、大きさのない要素も、中に残す", selecting, "center - Math.abs(Math.min(Math.max(center, start), start + length) - center)", "Math.min(Math.max(center, start), start + length)", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
+	{"一緒に動かして入れない要素に隠れるかを、動かした後の位置で決める", gestures, "({ ...piece, seen: painted(piece.node) })", "piece", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"長方形の外へ一緒に動かす要素の裏になるなら、長方形へ入れない", gestures, "joins(id) && !isHidden(id)", "!isHidden(id)", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"初めから長方形の中にある要素は、一緒に動かしても、長方形へ入れるのを妨げない", gestures, "(!enters && !endsInside(shape, into))", "!enters", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"中の長方形から外側の長方形へ出る要素は、外側の長方形へ入れるのを妨げない", gestures, "into === shape.node.id || pieces", "pieces", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"長方形の中から外へ出る要素の裏になるなら、長方形へ入れない", gestures, "!endsInside(shape, into)", "!endsInside(shape, id)", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"長方形の中から、手前の長方形へ移る要素の裏になるなら、長方形へ入れない", gestures, " || later.some((holder) => joins(id, holder))", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"手前の小さな長方形に掛かるだけの要素は、長方形へ入れるのを妨げない", gestures, "!isFrame(holder) && fits(holder) && ", "!isFrame(holder) && ", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"長方形の外から、手前の長方形へ移る要素の裏になるなら、長方形へ入れない", gestures, "|| later.some((holder) => joins(id, holder))", "|| (!enters && later.some((holder) => joins(id, holder)))", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"長方形の中から、手前のフレームへ移る要素は、長方形へ入れるのを妨げない", gestures, "!isFrame(holder) && fits(holder) && ", "fits(holder) && ", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"初めから重なっていたフレームの中の長方形に掛かるだけの要素は、長方形へ入れるのを妨げない", gestures, "fits(holder) && !wasUnder(holder) && ", "fits(holder) && ", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"長方形の中の要素を、その外側の長方形へ移さない", gestures, "next && !(kept && holder(kept).within.includes(next))", "next", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"長方形の中から、その中の長方形へ移る要素は、長方形へ入れるのを妨げない", gestures, "> layers.get(shape.node.id)! && !holder.within.includes(shape.node.id)", "> layers.get(shape.node.id)!", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"手前の長方形の中に残る要素は、後ろの長方形に重なっていても、手前の長方形へ入れるのを妨げない", gestures, "layers.get(holder.node.id)! > layers.get(shape.node.id)!", "holder !== shape", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"動かす要素から離れた要素とは、重なるかを調べない", gestures, "above.filter(isNear(dropped.get(id)!))", "above", "長方形へ入れるとき、動かす要素から離れた要素とは、重なるかを調べない"},
+	{"手前の要素からはみ出した線も、離れているとみなさない", gestures, "return ({ seen }) =>", "return ({ node: seen }) =>", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"動かす要素からはみ出した子の近くも、離れているとみなさない", gestures, "const nodes = parts.map(", "const nodes = parts.slice(0, 1).map(", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"左の端に接する要素を、離れているとみなさない", gestures, "seen.x <= right", "seen.x < right", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"右の端に接する要素を、離れているとみなさない", gestures, "seen.x + seen.width >= left", "seen.x + seen.width > left", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"上の端に接する要素を、離れているとみなさない", gestures, "seen.y <= bottom", "seen.y < bottom", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"下の端に接する要素を、離れているとみなさない", gestures, "seen.y + seen.height >= top", "seen.y + seen.height > top", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"一緒に動かす塗りのない要素は、長方形へ入れるのを妨げない", gestures, ".filter(paints)", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"動かす長方形からはみ出した子が隠れるなら、長方形へ入れない", gestures, "[...piece.within, piece.node.id].find((id) => dropped.has(id))", "[piece.node.id].find((id) => dropped.has(id))", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"動かすフレームに切り取られて見えない所は、長方形へ入れるのを妨げない", gestures, " && !piece.within.some((id) => framed.has(id))", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"入れないと長方形の裏に回る要素は、手前の要素に隠れても入れる", gestures, "endsBehind(shape, into) || ", "", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"つかんでいない要素も、入れないと長方形の裏に回るなら入れる", gestures, "const enters = endsBehind(shape, into) || ", "const enters = (id === grabbed[0]?.node.id && endsBehind(shape, into)) || ", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"後ろのフレームへ入ると長方形の裏に回る要素は、長方形へ入れる", gestures, "destination(id, entered.get(id)!) ?? id", "destination(id, []) ?? id", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"長方形を含むフレームへ入る要素は、長方形の裏に回るとみなさない", gestures, " && !shape.within.includes(into)", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"外へ移る要素は、長方形の裏に回るとみなさない", gestures, "endsBehind(shape, into) || ", "endsBehind(shape, into || id) || ", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"ページの直下のフレームは、長方形へ入れない", gestures, "hasScreen || ", "", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"画面の中のフレームは、長方形へ入れる", gestures, " && within.length === 0 && ", " && ", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"ページの直下にあっても、フレームでない要素は、長方形へ入れる", gestures, "within.length === 0 && !!document.elements![node.id]!.frame", "within.length === 0", "長方形の上で離すと、その長方形の、いちばん手前に入る。画面の上の位置は変えない"},
+	{"重ねて置いてあるフレームの中の、すでに重なっている長方形へは入れない", gestures, "[...holder.within, holder.node.id].some((id) => overlappedFrames", "[holder.node.id].some((id) => overlappedFrames", "入れると見た目が変わる長方形と、動かす要素より大きくない長方形へは入れない"},
+	{"角丸の外は、長方形の中とみなさない", selecting, "covers(node, at, zoom);", "contains(node, at);", "長方形の中の要素は、カーソルが長方形の外へ出ると外へ移り、離した所に見えて押せる"},
+	{"長方形からはみ出した所をつかんでも、別の長方形へ入れる", gestures, "id === grabbed[0]?.node.id || ", "", "長方形の中の要素は、カーソルが長方形の外へ出ると外へ移り、離した所に見えて押せる"},
+	{"長方形と、その中の要素を一緒に選んでも、二重に動かさない", selecting, "visit(document.elements![id]!.children, [...within, id]);", "visit(document.elements![id]!.children, within);", "長方形を動かすと、中の要素も一緒に、同じだけ動く"},
+	{"大きさを変えても、中の要素を動かさない", gestures, ": resized(element(press.id), press.corner, dx, dy) };", ": resized(element(press.id), press.corner, dx, dy), ...Object.fromEntries((element(press.id).children ?? []).map((id) => [id, { x: element(id).x - dx }])) };", "フレームか長方形の大きさを変えても、中の要素の大きさと、左上からの位置は変えない"},
+	{"範囲に長方形が入ったら、中の要素は選ばない", selecting, "visit(document.elements![id]!.children, [...within, id]);", "visit(document.elements![id]!.children, within);", "長方形の中の要素は、はみ出した所でも選べる。長方形がロック中か非表示なら選べない"},
+	{"つかんだ要素が初めから入っているフレームへ、ほかの要素を入れない", gestures, "  return entered;\n", "  for (const list of entered.values()) list.push(...holding);\n  return entered;\n", "複数をフレームの上で離すと、カーソルと一緒に動いた要素のうち、そのフレームの中に見えるものが入る"},
+	{"カーソルが入っていなかったフレームに見えている要素は、別のフレームへ入れない", gestures, "const follows = id === grabbed[0]?.node.id || kept !== now || !now || isAt(holder(now), from);", "const follows = true;", "複数をフレームの上で離すと、カーソルと一緒に動いた要素のうち、そのフレームの中に見えるものが入る"},
+	{"手前のフレームでは見えない要素を、後ろのフレームへ入れる", gestures, "entered.filter(shows)", "entered.slice(-1).filter(shows)", "複数をフレームの上で離すと、カーソルと一緒に動いた要素のうち、そのフレームの中に見えるものが入る"},
+	{"外側のフレームの要素も、中のフレームへ入れる", gestures, " || isAt(holder(now), from);", ";", "複数をフレームの上で離すと、カーソルと一緒に動いた要素のうち、そのフレームの中に見えるものが入る"},
+	{"カーソルが入っていなかったフレームで見えなくなる要素も、カーソルの下のフレームへ入れる", gestures, "id === grabbed[0]?.node.id || kept !== now || !now", "id === grabbed[0]?.node.id || !now", "複数をフレームの上で離すと、カーソルと一緒に動いた要素のうち、そのフレームの中に見えるものが入る"},
 	{"外へ移した仮の状態を、確定した文書に二重に当てない", gestures, "[...new Set([...(row", "[...([...(row", "外へ移した仮の状態は、確定した文書に当てても変わらない。続けて動かすと、後から出したほうが手前になる"},
 	{"移す先がもうなくても、要素を消さない", gestures, "into && document.elements![into] && into", "into", "外へ移した仮の状態は、確定した文書に当てても変わらない。続けて動かすと、後から出したほうが手前になる"},
 	{"全角の数字を読む", values, "text.normalize(\"NFKC\")", "text", "大きさは、0 以上の数だけを受け付け、全角の数字も読む"},
@@ -560,16 +830,131 @@ func syncFolder(path string) error {
 	{"「混在」という名前を、混在と区別する", values, "unique symbol = Symbol(\"混在\")", "string = \"混在\"", "選んだ要素の値がすべて同じならその値、1 つでも違えば混在になる"},
 	{"共通部品を選んだら、大きさを出さない", sections, "chosen.every(resizable)", "chosen.length > 0", "1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す"},
 	{"ページの直下のフレームは、画面として設定を出す", sections, "&& !!first?.screen", "&& !first", "1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す"},
-	{"塗りのない種類を一緒に選んだら、塗りを出さない", sections, "chosen.every(({ frame, rectangle }) => frame || rectangle)", "chosen.some(({ frame, rectangle }) => frame || rectangle)", "複数を選ぶと、すべてに当てはまる設定だけを出す"},
+	{"塗りのない種類を一緒に選んだら、塗りを出さない", sections, "chosen.every(({ frame, rectangle, ellipse, polygon })", "chosen.some(({ frame, rectangle, ellipse, polygon })", "複数を選ぶと、すべてに当てはまる設定だけを出す"},
 	{"画面とほかの要素を一緒に選んだら、画面として扱わない", sections, "others.length === 0 && ", "", "複数を選ぶと、すべてに当てはまる設定だけを出す"},
+	{"直線には、塗りも角丸も出さない", sections, "frame || rectangle || ellipse || polygon);", "frame || rectangle || ellipse || polygon || true);", "1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す"},
+	{"角丸は、長方形だけに出す", sections, "chosen.every(({ rectangle }) => rectangle)", "true", "1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す"},
+	{"角の数は、多角形だけに出す", sections, "chosen.every(({ polygon }) => polygon)", "true", "1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す"},
+	{"画面の背景は外せない", sections, "removable: !framed", "removable: true", "1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す"},
+	{"直線の線は外せないように出す", sections, "removable: !chosen.some(({ line }) => line)", "removable: true", "1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す"},
+	{"図形以外を一緒に選んだら、線を出さない", sections, "(chosen.every(shapeOf) ? [stroke] : [])", "[stroke]", "複数を選ぶと、すべてに当てはまる設定だけを出す"},
+	{"塗りを付けるまで、欄を閉じておく", sections, "framed || chosen.some(({ fill }) => fill)", "true", "塗りと線は、付けるまで閉じておき、付けると開く"},
+	{"線を付けるまで、欄を閉じておく", sections, "open: chosen.some(({ stroke }) => stroke)", "open: true", "塗りと線は、付けるまで閉じておき、付けると開く"},
+	{"1 つでも線があれば、線の欄を開く", sections, "open: chosen.some(({ stroke }) => stroke)", "open: chosen.every(({ stroke }) => stroke)", "塗りと線は、付けるまで閉じておき、付けると開く"},
+	{"不透明度の欄に、いまの値を出す", sections, "shapeOf(element)!.opacity", "0", "欄には、要素の値を出す"},
+	{"線の色を変えても、透明度を残す", sections, "withHex(hex, stroke?.color)", "withHex(hex)", "線の色と太さは、線のない図形にも、見える線を付けて入れる"},
+	{"線のない図形に太さを入れたら、線を付ける", sections, "({ addStroke: NEW_STROKE, strokeWidth })", "({ strokeWidth })", "線の色と太さは、線のない図形にも、見える線を付けて入れる"},
+	{"「−」で線を外す", sections, "{ noStroke: true }", "{ strokeWidth: 0 }", "「＋」は見える塗りと線を付け、「−」は選んだすべてから外す"},
 	{"複数を選んだら、名前を出さない", sections, "chosen.length === 1 ? chosen[0]!.name : undefined", "chosen[0]?.name", "名前は、1 個を選んだときだけ出す"},
 	{"まとめて色を変えるとき、透明度をそろえない", sections, "withHex(hex, fill)", "withHex(hex, chosen[0]!.fill)", "まとめて色を変えても、それぞれの透明度を残す"},
+	{"不透明度の「%」を読む", values, ".replace(/[%％]$/, \"\")", "", "不透明度は 0 から 100 まで、角の数は 3 から 60 までの整数だけを受け付ける"},
+	{"100 を超える不透明度を受け付けない", values, " && opacity <= 100", "", "不透明度は 0 から 100 まで、角の数は 3 から 60 までの整数だけを受け付ける"},
+	{"角の数は 3 以上にする", values, "sides! >= 3 && ", "", "不透明度は 0 から 100 まで、角の数は 3 から 60 までの整数だけを受け付ける"},
+	{"角の数は 60 以下にする", values, " && sides! <= 60", "", "不透明度は 0 から 100 まで、角の数は 3 から 60 までの整数だけを受け付ける"},
+	{"角の数は整数にする", values, "Number.isInteger(sides)", "sides !== undefined", "不透明度は 0 から 100 まで、角の数は 3 から 60 までの整数だけを受け付ける"},
 	{"空白だけの名前を受け付けない", values, "text.trim() ? text : undefined", "text ? text : undefined", "空白だけの名前は受け付けない"},
 	{"色を変えても、透明度を変えない", values, "a: now?.a ?? 255", "a: 255", "色は、選んだ値のとおりに変わり、透明度は変わらない"},
-	{"続けて選んだ色を、1 回だけ確定する", edits, "          clearTimeout(timer);\n", "", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},
-	{"欄を離れて確定した色を、もう一度確定しない", edits, "        held = undefined;\n", "", "続けて選んだ色は、止まってから最後の 1 つだけを確定する"},
+	{"続けて選んだ値を、確定するまで送らない", edits, "          waiting.add(confirm);\n", "          waiting.add(confirm);\n          confirm();\n", "続けて選んだ値は、確定したときに、最後の 1 つだけを送る"},
+	{"確定した値を、もう一度送らない", edits, "        held = undefined;\n", "", "続けて選んだ値は、確定したときに、最後の 1 つだけを送る"},
+	{"緑の色合いを、正しい角度にする", hues, "(b - r) / range + 2", "(b - r) / range + 3", "色合い、鮮やかさ、明るさは、よく知られた色の値と一致する"},
+	{"16 進の値を、切り捨てずに丸める", hues, "Math.round(255", "Math.floor(255", "16 進の値は、往復しても変わらない"},
+	{"黒、白、灰色でも、選んでいた色合いを保つ", hues, "h: s ? h : last.h", "h", "黒、白、灰色になっても、選んでいた色合いを保つ"},
+	{"黒でも、選んでいた鮮やかさを保つ", hues, "s: v ? s : last.s", "s", "黒、白、灰色になっても、選んでいた色合いを保つ"},
+	{"同じ色の間は、選んだ位置を変えない", hues, "  if (hexFrom(last) === hex) return last;\n", "", "選んだ位置は、同じ色の間は変えず、ほかの色になったらその色の位置に移る"},
+	{"ほかの色になったら、その色の位置に移る", hues, "if (hexFrom(last) === hex) return", "if (hex) return", "選んだ位置は、同じ色の間は変えず、ほかの色になったらその色の位置に移る"},
+	{"全角の 16 進の値を読む", hues, "text.normalize(\"NFKC\")", "text", "16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない"},
+	{"# のない 16 進の値を読む", hues, "/^#?(", "/^#(", "16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない"},
+	{"3 桁の 16 進の値を読む", hues, "[0-9a-f]{3}|", "", "16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない"},
+	{"大文字の 16 進の値を読む", hues, ".trim().toLowerCase()", ".trim()", "16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない"},
+	{"余分な桁のある 16 進の値を受け付けない", hues, "{6})$/", "{6})/", "16 進の値は、# がなくても、3 桁でも、全角でも読み、ほかは受け付けない"},
+	{"打っている途中の 16 進の値を、選ぶ画面の色にする", hues, "readHex(draft ?? \"\") ?? saved", "saved", "16 進の値を打ってから色合いを選ぶと、打った色の鮮やかさと明るさを使う"},
+	{"読めない 16 進の値の間は、保存した色のままにする", hues, "readHex(draft ?? \"\") ?? saved", "draft ?? saved", "打っている途中の 16 進の値は、読めれば選ぶ画面の色になり、読めなければ保存した色のままになる"},
+	{"外へ出ても、端の色を選ぶ", picker, "x: within((x - box.left) / box.width)", "x: (x - box.left) / box.width", "つかんだまま外へ出ても、一番近い端を選ぶ"},
+	{"上と下の矢印キーを、向きのとおりに動かす", picker, "ArrowUp: { x: 0, y: -1 }", "ArrowUp: { x: 0, y: 1 }", "矢印キーは、向きのとおりに少しずつ動かし、端で止まる"},
+	{"矢印キーでも、端で止まる", picker, "x: within(at.x + ARROWS[key]!.x * step)", "x: at.x + ARROWS[key]!.x * step", "矢印キーは、向きのとおりに少しずつ動かし、端で止まる"},
+	{"押していない間は、色を選ばない", picker, "      if (pressed)\n", "", "1 回のドラッグは、離したときに、最後の色だけを確定する"},
+	{"取り消し、保存、終了の後は、つかんだままでも色を選ばない", picker, "          pressed = undefined;\n", "", "ドラッグの途中で取り消し、保存、終了をしたら、つかんだままの色を後から書かない"},
+	{"先に押した矢印キーを離しても、確定しない", picker, "if (pressed === by) confirm();", "confirm();", "矢印キーを 2 つ押したら、後から押したキーを離すまで動かし、1 回だけ確定する"},
+	{"後から押した矢印キーを離すと、確定する", picker, "pressed === by", "false", "矢印キーを 2 つ押したら、後から押したキーを離すまで動かし、1 回だけ確定する"},
+	{"下に入らなければ、欄の上に開く", picker, "fits ? below : field.top - GAP - picker.height", "below", "選ぶ画面は、欄のすぐ下に開き、ウィンドウの端では切れない所に開く"},
+	{"右の端で、選ぶ画面を切らない", picker, "inScreen(field.left, picker.width, screen.width)", "field.left", "選ぶ画面は、欄のすぐ下に開き、ウィンドウの端では切れない所に開く"},
+	{"欄が隠れていても、選ぶ画面を切らない", picker, "Math.max(GAP, Math.min(at, limit - size - GAP))", "Math.min(at, limit - size - GAP)", "選ぶ画面は、欄のすぐ下に開き、ウィンドウの端では切れない所に開く"},
 	{"描いた倍率と位置を伝える", stage, "    onView(view);\n", "", "描くたびに、描いた倍率と位置を伝える"},
 	{"最初の画面を置くとき、その大きさが収まる表示にする", viewer, "fit(content, size)", "fit(shown?.content, size)", "描くたびに、描いた倍率と位置を伝える"},
+
+	{"新しいページを、末尾に足す", operations, "len(d.settings.PageOrder), Page{Name", "0, Page{Name", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページの名前だけを変える", operations, "	page := *d.pages[op.ID]\n", "	page := Page{Children: d.pages[op.ID].Children}\n", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページの移動は、指定した順番に入る", operations, "slices.Insert(settings.PageOrder, index, id)", "slices.Insert(settings.PageOrder, 0, id)", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページの削除で、中の要素をほかのページに移さない", operations, "	for _, id := range d.subtree(page.Children...) {\n		delete(d.elements, id)\n	}\n", "	rest := clone(*d.pages[d.settings.PageOrder[0]])\n	rest.Children = append(rest.Children, page.Children...)\n	d.pages[d.settings.PageOrder[0]] = &rest\n", "TestPageEditsChangeOnlyTheirPage"},
+	{"ページを変えても、前の版のページの順番は変わらない", operations, "	settings := clone(*d.settings)\n	settings.PageOrder = slices.DeleteFunc", "	settings := *d.settings\n	settings.PageOrder = slices.DeleteFunc", "TestPageEditsChangeOnlyTheirPage"},
+	{"複製したページの要素に、新しい識別子を付ける", operations, "	copies := newIDs(d.subtree(original.Children...))\n	d.copyAs(copies)\n	page := clone(*original)\n	page.Name = op.Name\n	retarget(page.Children, copies)\n", "	page := clone(*original)\n	page.Name = op.Name\n	d.pages[op.ID] = &Page{Name: original.Name, Mode: original.Mode}\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"複製したページのフレームどうしの遷移は、複製の中を指す", operations, "	copies := newIDs(d.subtree(original.Children...))\n	d.copyAs(copies)\n", "	copies := newIDs(d.subtree(original.Children...))\n	for _, child := range original.Children {\n		part := map[ElementID]ElementID{}\n		for _, id := range d.subtree(child) {\n			part[id] = copies[id]\n		}\n		d.copyAs(part)\n	}\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"複製しても、範囲の外への遷移を残す", operations, "				row.Click = link\n			}\n", "				row.Click = link\n			} else {\n				row.Click = nil\n			}\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"複製したページを、元のページのすぐ下に置く", operations, "slices.Index(d.settings.PageOrder, op.ID)+1, page)", "len(d.settings.PageOrder), page)", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"ほかのページが使っている識別子では、追加も複製もできない", operations, "	if d.pages[id] != nil {\n		return ErrDuplicateID\n	}\n", "", "TestInvalidPageOperationsAreRefused"},
+	{"ページを、範囲の外の順番へ移せない", operations, "	if index < 0 || index > len(d.settings.PageOrder) {\n		return ErrStructure\n	}\n", "	index = max(0, min(index, len(d.settings.PageOrder)))\n", "TestInvalidPageOperationsAreRefused"},
+	{"複製したページは、元のページのモードを引き継ぐ", operations, "	page := clone(*original)\n", "	page := clone(*original)\n	page.Mode = Inherit\n", "TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks"},
+	{"最後の 1 ページは削除できない", check, "len(c.settings.PageOrder) == 0", "false", "TestInvalidPageOperationsAreRefused"},
+	{"ページがない文書は開けない", check, "len(c.settings.PageOrder) == 0", "false", "TestNewRefusesBrokenDocuments"},
+	{"ロック中の要素があっても、ページを削除できる", operations, "	for _, id := range d.subtree(page.Children...) {\n		delete(d.elements, id)\n	}\n", "	for _, id := range d.subtree(page.Children...) {\n		if d.elements[id].Locked {\n			return ErrLocked\n		}\n		delete(d.elements, id)\n	}\n", "TestLocksDoNotStopDeletingThePage"},
+	{"ほかのページからの遷移を、黙って外して削除しない", operations, "	for _, id := range d.subtree(page.Children...) {\n		delete(d.elements, id)\n	}\n", "	for id, row := range d.elements {\n		if link, ok := row.Click.(GoTo); ok && d.places[link.Frame].page == op.ID {\n			unlinked := clone(*row)\n			unlinked.Click = nil\n			d.elements[id] = &unlinked\n		}\n	}\n	for _, id := range d.subtree(page.Children...) {\n		delete(d.elements, id)\n	}\n", "TestInvalidPageOperationsAreRefused"},
+	{"削除したページは、1 回の取り消しで戻る", paging, "	return d.edit(id, revision, func(document.Contents) []document.Operation {\n		return []document.Operation{document.DeletePage", "	revision, err := d.RenamePage(id, revision, page, \"\")\n	if err != nil {\n		return 0, err\n	}\n	return d.edit(id, revision, func(document.Contents) []document.Operation {\n		return []document.Operation{document.DeletePage", "TestEachPageEditIsUndoneOnce"},
+	{"ページを、選んだ向きに 1 つ移す", paging, "page) + by}", "page) - by}", "TestEachPageEditIsUndoneOnce"},
+	{"ページを、離れた順番へ 1 回で移す", paging, "page) + by}", "page) + max(-1, min(by, 1))}", "TestEachPageEditIsUndoneOnce"},
+	{"続けて追加しても、ページの名前は重ならない", paging, "for used[numbered(number)] {", "for number < 2 && used[numbered(number)] {", "TestNewPagesTakeTheSmallestUnusedName"},
+	{"新しいページの名前は、空いている最も小さい番号にする", paging, "number := 1\n", "number := len(now.Pages)\n", "TestNewPagesTakeTheSmallestUnusedName"},
+	{"複製したページの名前に「コピー」を付ける", paging, ".Name + \" コピー\"", ".Name", "TestNewPagesTakeTheSmallestUnusedName"},
+	{"ページも、画面が知っている番号で変更する", paging, "by int) (int, error) {\n", "by int) (int, error) {\n	if now, err := d.session.Get(id); err == nil {\n		revision = now.Revision\n	}\n", "TestRefusedPageEditChangesNothing"},
+	{"画面は、ページの名前を受け取る", drawn, "page.Name, string", "\"\", string", "TestScreenReceivesEverythingItDraws"},
+	{"ページの名前が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	for id, page := range contents.Pages {\n		page.Name = \"\"\n		contents.Pages[id] = page\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"ページの順番が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	if order := contents.Settings.PageOrder; len(order) == 2 {\n		order[0], order[1] = order[1], order[0]\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"追加や複製をしたページと要素が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	if order := contents.Settings.PageOrder; len(order) == 2 {\n		contents.Settings.PageOrder = order[:1]\n		for _, id := range contents.Pages[order[1]].Children {\n			delete(contents.Elements, id)\n		}\n		delete(contents.Pages, order[1])\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"選んだページを出す", pages, "opened.find((id) => pages.some((page) => page.id === id))", "pages.find(({ id }) => opened.includes(id))?.id", "ファイルを開くと先頭のページを出し、選ぶとそのページに変わる"},
+	{"最初に出したページも、並べ替えで変えない", pages, "pages.find(({ id }) => id === existing(pages, opened))", "opened.length > 1 ? pages.find(({ id }) => id === existing(pages, opened)) : pages[0]", "ページを並べ替えても、出しているページは変わらない"},
+	{"ページの追加を取り消すと、前に見ていたページに戻る", pages, "[id, ...opened.filter((other) => other !== id)]", "[id]", "追加したページは、文書に入ったときから出し、取り消すと前に見ていたページに戻り、やり直すとまた出す"},
+	{"ページを削除すると、前に見ていたページを出す", pages, "[id, ...opened.filter((other) => other !== id)]", "[id]", "出しているページを削除すると前に見ていたページを出し、取り消すと削除したページに戻る"},
+	{"最初に出したページの削除も、取り消すとそのページに戻る", pages, "[...opened, pages[0]!.id]", "[pages[0]!.id, ...opened]", "前に見ていたページがなければ、先頭のページを出し、並べ替えても変えない"},
+	{"ページが替わると、選択を外す", frames, ": { page, selected: [] });", ": { page, selected: now.selected });", "出しているページが替わると、選択を外し、ツールを初めのものに戻す。替わらなければ変えない"},
+	{"ページが替わると、ツールを初めのものに戻す", frames, ": { page, selected: [] });", ": { page, selected: [], chosen: now.chosen });", "出しているページが替わると、選択を外し、ツールを初めのものに戻す。替わらなければ変えない"},
+	{"ページが替わらなければ、選択とツールを変えない", frames, "now.page === page ? now", "now.page === page ? { page }", "出しているページが替わると、選択を外し、ツールを初めのものに戻す。替わらなければ変えない"},
+	{"ドラッグの途中でページが替わると、ドラッグをやめる", frames, "press?.page === page ? press : undefined", "press", "ドラッグの途中で出しているページが替わると、ドラッグをやめる。文書だけが変わったら続ける"},
+	{"ドラッグの途中で文書だけが変わったときは、ドラッグを続ける", frames, "press?.page === page ? press : undefined", "undefined", "ドラッグの途中で出しているページが替わると、ドラッグをやめる。文書だけが変わったら続ける"},
+	{"先頭のページは上へ移せない", pages, "up: at > 0", "up: true", "端のページはその向きに移せず、1 ページだけなら削除できない"},
+	{"末尾のページは下へ移せない", pages, "down: at < pages.length - 1", "down: true", "端のページはその向きに移せず、1 ページだけなら削除できない"},
+	{"1 ページだけのときの「削除」は押せない", pages, "remove: pages.length > 1", "remove: true", "端のページはその向きに移せず、1 ページだけなら削除できない"},
+	{"行の下半分でも、次の行との境目に入れる", pages, "(top + bottom) / 2", "bottom", "ページを、カーソルに一番近い行の境目へ、1 回で移す"},
+	{"高さが違う行でも、その行の中央で境目を分ける", pages, "(top + bottom) / 2", "top + 16", "ページを、カーソルに一番近い行の境目へ、1 回で移す"},
+	{"下へ動かすページは、自分が抜けた分を数えない", pages, "above > from ? above - from - 1 : above - from", "above - from", "ページを、カーソルに一番近い行の境目へ、1 回で移す"},
+	{"ドラッグの線を、入る場所の境目に出す", pages, "rows[above - 1]!.bottom", "rows[above - 1]!.top", "ページを、カーソルに一番近い行の境目へ、1 回で移す"},
+	{"一覧より上で離すと、先頭へ移す", pages, "y >= (top + bottom) / 2", "y >= (top + bottom) / 2 || y < 0", "一覧より上で離すと先頭へ、下で離すと末尾へ移す"},
+	{"一覧より下で離すと、末尾へ移す", pages, "y >= (top + bottom) / 2", "y >= (top + bottom) / 2 && y < 500", "一覧より上で離すと先頭へ、下で離すと末尾へ移す"},
+	{"順番が変わらない所では、ページを移さない", pages, "by === 0 ? undefined : ", "", "自分のすぐ上と下、1 ページだけのときは、移す先がない"},
+	{"4 ポイント動くまでは、ページのドラッグにしない", pages, "Math.abs(y - drag.from) >= SMALLEST_DRAG", "y !== drag.from", "4 ポイント動くまではドラッグにせず、動いた後は、押した所に戻ってもドラッグのままにする"},
+	{"上へ 4 ポイント動いても、ページのドラッグにする", pages, "Math.abs(y - drag.from)", "(y - drag.from)", "4 ポイント動くまではドラッグにせず、動いた後は、押した所に戻ってもドラッグのままにする"},
+	{"ページのドラッグは、押した所に戻っても続ける", pages, "drag.moved || Math.abs", "Math.abs", "4 ポイント動くまではドラッグにせず、動いた後は、押した所に戻ってもドラッグのままにする"},
+	{"ドラッグの途中でページが増えると、ドラッグをやめる", pages, "drag?.order.length === pages.length", "drag?.order.length <= pages.length", "ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける"},
+	{"ドラッグの途中でページの順番が変わると、ドラッグをやめる", pages, "drag.order.every((id, at) => id === pages[at]!.id)", "drag.order.every((id) => pages.some((page) => page.id === id))", "ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける"},
+	{"ドラッグの途中でモーダルが出ると、ドラッグをやめる", pages, "!covered && ", "", "ドラッグの途中でモーダルが出ると、ドラッグをやめる"},
+	{"ドラッグの途中で名前だけが変わったときは、ドラッグを続ける", pages, "=== pages[at]!.id) ? drag", "=== pages[at]!.id) && pages.every(({ name }) => name === \"\") ? drag", "ドラッグの途中でページが増減するか順番が変わると、ドラッグをやめる。名前だけが変わったら続ける"},
+	{"一覧の端から離れていれば、自動で動かさない", pages, "if (inside >= EDGE) return 0;\n  ", "", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"一覧の端に近いほど、速く動かす", pages, "Math.min(FASTEST, Math.ceil((EDGE - inside) / 4))", "FASTEST", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"一覧の外では、決めた速さより速く動かさない", pages, "Math.min(FASTEST, Math.ceil((EDGE - inside) / 4))", "Math.ceil((EDGE - inside) / 4)", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"一覧の上の端では、上へ動かす", pages, "? -step : step", "? step : step", "ドラッグ中は、一覧の端に近いほど速く、端の向きへ動かす。離れていれば動かさない"},
+	{"押したまま一覧だけが動いても、ページのドラッグにしない", pages, "Math.abs(y - drag.from)", "Math.abs(y - listTop - drag.from)", "押したまま一覧だけが動いても、ドラッグにしない。ドラッグの後は、動いた一覧の中で入る場所を決める"},
+	{"一覧が動いた後も、カーソルの下の行に合わせて入れる", pages, "y - listTop", "y", "押したまま一覧だけが動いても、ドラッグにしない。ドラッグの後は、動いた一覧の中で入る場所を決める"},
+	{"離した通知が来なければ、次の移動でドラッグをやめる", pages, "(buttons & 1 ? drag : undefined)", "drag", "左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"右のボタンだけでは、ドラッグを続けない", pages, "buttons & 1 ?", "buttons ?", "左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"右のボタンを一緒に押しても、ドラッグを続ける", pages, "buttons & 1 ?", "buttons === 1 ?", "左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける"},
+	{"ドラッグの後のクリックでは、ページを切り替えない", pages, "detail === 0 || !dragged", "detail >= 0", "ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える"},
+	{"押しただけなら、ページを切り替える", pages, "detail === 0 || !dragged", "detail === 0", "ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える"},
+	{"ドラッグの直後でも、キーボードで切り替える", pages, "detail === 0 || !dragged", "!dragged", "ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える"},
+	{"つかんだ行の複製は、横にもカーソルに付いてくる", grabbing, "left + clientX - from.clientX", "left", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
+	{"つかんだ行の複製は、つかんだ所をカーソルの下に保つ", grabbing, "top + clientY - from.clientY", "clientY", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
+	{"つかんだ行の複製は、元の行と同じ幅にする", grabbing, "  width,\n", "  width: 0,\n", "つかんだ行の複製は、行の幅のまま、つかんだ所をカーソルの下に保って動く"},
+	{"ページを変える前に、確定前の値を確定する", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return edit(send);", "ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る"},
+	{"確定前の値が断られても、ページを変える", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return confirm().then(() => edit(send));", "ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る"},
+	{"ページを変えた直後の取り消しは、その変更を取り消す", edits, "      confirm().catch(() => {});\n      return edit(send);", "      return confirm()\n        .catch(() => {})\n        .then(() => edit(send));", "ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る"},
+	{"選んだページの要素だけを描く", viewer, "page: Page | undefined) {\n", "page: Page | undefined) {\n      page = document.pages?.[0];\n", "選んだページの要素だけを描き、倍率と位置もそのページのものにする"},
 
 	{"production のタグが付いたファイルも、内側だけを参照する", "internal/domain/document/production.go", "", "//go:build production\n\npackage document\n\nimport _ \"github.com/wailsapp/wails/v3/pkg/application\"\n", "TestLayersDependOnlyInward"},
 
@@ -597,6 +982,13 @@ func syncFolder(path string) error {
 	{"索引を書けなかった別名保存も、元のファイルを書き換えない", managing, "		return session.Snapshot{}, err\n	}\n	return w.session.Switch(", "		w.storage.Save(current, w.storage.Images(current.Document))\n		return session.Snapshot{}, err\n	}\n	return w.session.Switch(", "TestFailuresLeaveNothingBehind"},
 	{"新しい処理を、途中の失敗を調べる一覧に入れ忘れたら止める", managing, "func checkName(", "func (w *Workspace) Forgotten() error {\n	return nil\n}\n\nfunc checkName(", "TestFailuresLeaveNothingBehind"},
 	{"保存先の処理を、失敗させる一覧に入れ忘れたら止める", failures, "func (f *faulty) Place(", "func (f *faulty) forgotten(", "TestFailuresLeaveNothingBehind"},
+	{"失敗を返した処理は、開いているファイルの並びを変えない", files, "at := slices.Index(s.files, closing)", "at := len(s.files)", "TestFailuresLeaveNothingBehind"},
+	{"失敗を返した処理は、開いているファイルの中身を変えない", managing, "	contents := current.Document.Contents()\n", "	w.session.Apply(id, current.Revision, document.RenameFile{Name: name})\n	contents := current.Document.Contents()\n", "TestFailuresLeaveNothingBehind"},
+	{"失敗を返した処理は、保存の状態を変えない", managing, "	contents := current.Document.Contents()\n", "	w.session.StartSave(id, true)\n	contents := current.Document.Contents()\n", "TestFailuresLeaveNothingBehind"},
+	{"ゴミ箱に移せなかった削除は、ほかの開いているファイルを閉じない", managing, "	if err := trash(id); err != nil {\n", "	if err := trash(id); err != nil {\n		w.session.Close(w.session.List()[0].Document.ID())\n", "TestFailuresLeaveNothingBehind"},
+	{"削除の失敗を、保存の失敗にしない", managing, "		reopen()\n		return err\n", "		reopen()\n		w.session.FinishSave(id, true, err)\n		return err\n", "TestFailuresLeaveNothingBehind"},
+	{"書く間に編集があった保存に失敗しても、保存中のまま残さない", files, "	s.changed(file)\n	file.Failure = failure\n", "	if failure != nil && file.Revision != file.attempted {\n		return\n	}\n	s.changed(file)\n	file.Failure = failure\n", "TestFailuresLeaveNothingBehind"},
+	{"保存に失敗しても、ほかのファイルを保存失敗にしない", managing, "	files.FinishSave(id, asked, err)\n", "	files.FinishSave(id, asked, err)\n	for _, other := range files.List() {\n		files.FinishSave(other.Document.ID(), asked, err)\n	}\n", "TestFailuresLeaveNothingBehind"},
 	{"別名保存は、まだ保存していない編集も写す", managing, "		return editing, true, nil\n", "		version, err = w.storage.Load(id)\n		version.Revision = editing.Revision\n		return version, true, err\n", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存の後は、元のファイルを閉じる", files, "	s.close(from, closing)\n", "", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存は、元のファイルを書き換えない", managing, "	return w.session.Switch(", "	w.storage.Save(current, w.storage.Images(current.Document))\n	return w.session.Switch(", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
@@ -608,8 +1000,8 @@ func syncFolder(path string) error {
 	{"識別子が重なる取り込みは、別の名前にする", managing, "\" コピー\"", "\"\"", "TestImportedDuplicateBecomesAnotherFile"},
 	{"同じフォルダにコピーがあれば、番号を付ける", managing, "f.Folder == folder && f.Name == copied", "f.Folder == \"\" && f.Name == copied", "TestImportedDuplicateBecomesAnotherFile"},
 	{"コピーの番号は、同じフォルダだけで数える", managing, "f.Folder == folder && f.Name == copied", "f.Name == copied", "TestImportedDuplicateBecomesAnotherFile"},
-	{"フォルダを、親のすぐ後に並べる", managing, "				show(project, folder.ID)\n			}\n		}\n", "			}\n		}\n		for _, folder := range i.Folders {\n			if folder.Project == project && folder.Parent == parent {\n				show(project, folder.ID)\n			}\n		}\n", "TestScreenListsFoldersInOrder"},
-	{"中のフォルダは、親より 1 段深い", browsing, "depths[folder.Parent] + 1", "1", "TestScreenListsFoldersInOrder"},
+	{"フォルダを、作った順に並べる", managing, "shown = append(shown, folder)", "shown = append([]Folder{folder}, shown...)", "TestScreenListsFoldersInOrder"},
+	{"フォルダを、プロジェクトの順に並べる", managing, "	index.Folders = index.shownOrder()\n", "", "TestStrayFilesGoToTheFirstFolder"},
 	{"起動したら、置き先のないファイルを、画面の先頭のフォルダに入れる", managing, "w.storage.Place(file.ID, index.Folders[0].ID)", "w.storage.Place(file.ID, index.Folders[len(index.Folders)-1].ID)", "TestStrayFilesGoToTheFirstFolder"},
 	{"最初に作ったフォルダに、置き先のないファイルを入れる", managing, "w.storage.AddFolder(folder, strays...)", "w.storage.AddFolder(folder, strays[:0]...)", "TestStrayFilesGoToTheFirstFolder"},
 	{"置き先のないファイルを入れられなければ、フォルダも作らない", catalog, "			if _, err := tx.Exec(\"UPDATE files SET folder = ? WHERE id = ?\", d.ID, id); err != nil {\n				return err\n			}\n		}\n		return nil\n	})\n", "			_ = id\n		}\n		return nil\n	})\n", "TestFolderIsNotLeftWhenStraysCannotBePlaced"},
@@ -628,10 +1020,7 @@ func syncFolder(path string) error {
 	{"索引を書けなければ、別名保存は元のファイルの編集を続ける", managing, "	return w.storage.Record(Present, saved)\n", "	w.storage.Record(Present, saved)\n	return nil\n", "TestFailuresKeepTheEditedFile"},
 	{"保存先を外から渡せる", appFolder, `path != ""`, `path == "/"`, "TestDataFolder"},
 	{"保存先の名前は、アプリ識別子と同じ", appFolder, `"dev.aigaki.app"`, `"aigaki"`, "TestDataFolder"},
-	{"フォルダを、自分の中に移せない", managing, "if ancestor == id {", "if ancestor == id && ancestor != parent {", "TestMovesStayInTheProjectAndMakeNoCycle"},
-	{"フォルダを、自分の子孫の中に移せない", managing, "if ancestor == id {", "if parent == id {", "TestMovesStayInTheProjectAndMakeNoCycle"},
-	{"ファイルを、ほかのプロジェクトに移せない", managing, "from.Project != target.Project", "from.Project == \"\" && target.Project == \"\"", "TestMovesStayInTheProjectAndMakeNoCycle"},
-	{"フォルダを、ほかのプロジェクトのフォルダに入れられない", managing, "folder.Project != project", "folder.Project == \"\"", "TestMovesStayInTheProjectAndMakeNoCycle"},
+	{"ファイルを、ほかのプロジェクトに移せない", managing, "from.Project != target.Project", "from.Project == \"\" && target.Project == \"\"", "TestMovesStayInTheProject"},
 	{"空白だけの名前を拒む", managing, "strings.TrimSpace(name) == \"\"", "strings.Trim(name, \"\") == \"\"", "TestNamesMayRepeatButNotBeBlank"},
 	{"空白だけの名前のファイルは取り込まない", managing, "checkName(contents.Settings.Name)", "error(nil)", "TestNamesMayRepeatButNotBeBlank"},
 	{"変更の途中の一覧を返さない", managing, "	w.mu.Lock()\n	defer w.mu.Unlock()\n	return w.list()\n", "	return w.list()\n", "TestListWaitsForTheChange"},
@@ -652,7 +1041,8 @@ func syncFolder(path string) error {
 	{"データベースでない索引を作り直す", catalog, "failure.Code == sqlite3.ErrNotADB", "false", "TestLostIndexIsRebuiltFromBodies"},
 	{"途中が壊れた索引を作り直す", catalog, "result != \"ok\"", "result == \"\"", "TestLostIndexIsRebuiltFromBodies"},
 	{"壊れた索引を消さずに残す", saving, "os.Rename(path, fmt.Sprintf(\"%s.broken-%016x\", path, rand.Uint64()))", "os.Remove(path)", "TestLostIndexIsRebuiltFromBodies"},
-	{"新しい版の索引を書き換えない", catalog, "version > catalogVersion", "version < 0", "TestRefusedStartChangesNothing"},
+	{"版の番号が負の数の索引は、対応していない版だと伝える", catalog, "if version < 0 || version > len(upgrades) {", "if version = max(0, version); version > len(upgrades) {", "TestRefusedStartChangesNothing"},
+	{"新しい版の索引を書き換えない", catalog, "if version < 0 || version > len(upgrades) {", "if version = min(version, len(upgrades)); version < 0 {", "TestRefusedStartChangesNothing"},
 	{"索引を開けずに起動をやめるときは、一時ファイルを消さない", appFolder, "	catalog, err := openCatalog(", "	designfile.RemoveUnfinished(documents)\n	catalog, err := openCatalog(", "TestRefusedStartChangesNothing"},
 	{"保存と索引の間で止まっても、次の起動で一覧が本体と合う", managing, "			present = append(present, body.Body)\n", "			present = append(present, file.Body)\n", "TestKilledBetweenSteps"},
 	{"本体を書いた直後に止まっても、置き先を失わない", managing, "	if err := w.storage.Place(contents.ID, folder); err != nil {\n		return err\n	}\n	saved, err := w.storage.Save(session.Snapshot{Document: doc}, images)\n	if err != nil {\n		return err\n	}\n	return w.storage.Record(Present, saved)\n", "	saved, err := w.storage.Save(session.Snapshot{Document: doc}, images)\n	if err != nil {\n		return err\n	}\n	return errors.Join(w.storage.Record(Present, saved), w.storage.Place(contents.ID, folder))\n", "TestKilledBetweenSteps"},
@@ -665,8 +1055,8 @@ func syncFolder(path string) error {
 	{"索引の synchronous を EXTRA にする", catalog, "synchronous = EXTRA", "synchronous = FULL", "TestCatalogWritesReachTheDisk"},
 	{"索引の表は、すべて同じ時点の内容を読む", catalog, "	return index, err\n", `	if err == nil {
 		err = transact(f.catalog, func(tx *sql.Tx) (err error) {
-			index.Folders, err = query(tx, "SELECT id, project, coalesce(parent, ''), name FROM folders ORDER BY rowid", func(rows *sql.Rows) (d workspace.Folder, err error) {
-				return d, rows.Scan(&d.ID, &d.Project, &d.Parent, &d.Name)
+			index.Folders, err = query(tx, "SELECT id, project, name FROM folders ORDER BY rowid", func(rows *sql.Rows) (d workspace.Folder, err error) {
+				return d, rows.Scan(&d.ID, &d.Project, &d.Name)
 			})
 			return err
 		})
@@ -685,6 +1075,12 @@ func syncFolder(path string) error {
 	{"フラグの位置がずれる呼び方でも、パニックにならない", changes, " || flag.Kind() != constant.Int", "", "TestFileChangesAreFound"},
 	{"既存のファイルに書ける開き方を見つける", changes, "opens && i < len(n.Args) && keepsContent(info.Types[n.Args[i]].Value)", "opens && i < len(n.Args)", "TestFileChangesAreFound"},
 	{"新しいファイルを作るだけの処理は止めない", changes, "	case has(os.O_CREATE | os.O_EXCL):\n		return true\n", "", "TestFileChangesAreFound"},
+	{"何も渡さなければ、壊し方の行をすべて動かす", parts, "return rows, nil", "return rows[1:], nil", "TestPartsRunEveryBreakageOnce"},
+	{"いくつに分けても、動かない行を作らない", parts, "i%count == at", "i%(count+1) == at", "TestPartsRunEveryBreakageOnce"},
+	{"いくつに分けても、同じ行を 2 回動かさない", parts, "i%count == at", "i%count <= at", "TestPartsRunEveryBreakageOnce"},
+	{"1 行も動かさない番号を断る", parts, "len(part) == 0", "false", "TestPartsThatRunNothingAreRefused"},
+	{"決めた形と違う分け方を断る", parts, `fmt.Sprintf("%d/%d", at, count) != which`, "false", "TestPartsThatRunNothingAreRefused"},
+	{"分け方を断ったら、直し方を伝える", parts, "直し方: 「番号/分ける数」を渡す。", "", "TestPartsThatRunNothingAreRefused"},
 	{"一覧にない C のライブラリを止める", bundled, "!slices.ContainsFunc(listed, func(b bundle) bool { return b.sum == a.sum })", "false", "TestUnlistedLibrariesAreReported"},
 	{"版が不明の C のライブラリを止める", bundled, "l.version == unknown || ", "", "TestUnlistedLibrariesAreReported"},
 	{"版を書いていない C のライブラリを止める", bundled, `l.version == "" || `, "", "TestUnlistedLibrariesAreReported"},
@@ -726,13 +1122,13 @@ func syncFolder(path string) error {
 	{"続けて失敗した自動保存は、もう一度知らせない", files, "if asked || file.Alert == 0 {", "if true {", "TestFailedSaveWaitsForAChangeOrARequest"},
 	{"利用者が頼んだ保存の失敗は、必ず知らせる", files, "if asked || file.Alert == 0 {", "if file.Alert == 0 {", "TestFailedSaveWaitsForAChangeOrARequest"},
 	{"確定した変更を、頼まれなくても保存する", managing, "		w.save(w.session, id, false)\n", "", "TestEveryCommittedChangeIsSavedWithoutAsking"},
-	{"本体は 1 件ずつ書き、待っている間の変更は最新の 1 版にまとめる", managing, "		w.mu.Lock()\n		defer w.mu.Unlock()\n", "", "TestEditingContinuesWhileSaving"},
+	{"本体は 1 件ずつ書き、待っている間の変更は最新の 1 版にまとめる", managing, "		w.mu.Lock()\n		w.save(w.session, id, false)\n		w.mu.Unlock()\n", "		w.save(w.session, id, false)\n", "TestEditingContinuesWhileSaving"},
 	{"名前の変更と自動保存が重なっても、本体は 1 件ずつ書く", managing, "	w.mu.Lock()\n	defer w.mu.Unlock()\n	if _, err := w.file(id); err != nil {\n		return err\n	}\n	for {", "	if _, err := w.file(id); err != nil {\n		return err\n	}\n	for {", "TestSavesNeverGoBack"},
 	{"閉じるときは、保存できていない変更を保存する", managing, "failure := w.save(w.session, id, true)", "failure := session.ErrUnsaved", "TestClosingRetriesAFailedSave"},
 	{"保存済みのファイルは、書かずに閉じる", files, "due = file.Saved != file.Revision && ", "due = ", "TestLeavingWaitsForTheSave"},
 	{"終了できるかを調べる処理は、保存を待たない", managing, "	if !w.mu.TryLock() {\n		return false\n	}\n", "	w.mu.Lock()\n", "TestQuittingWaitsForOtherWrites"},
 	{"本体を書いている途中は、終了できると答えない", managing, "	if !w.mu.TryLock() {\n		return false\n	}\n	defer w.mu.Unlock()\n", "", "TestQuittingWaitsForOtherWrites"},
-	{"閉じる間に確定した変更も保存する", managing, "		if failure != nil {\n			return failure\n		}\n", "		return errors.Join(failure, err)\n", "TestChangeMadeWhileClosingIsSaved"},
+	{"閉じる間に確定した変更も保存する", managing, "		if failure != nil {\n			return nil, failure\n		}\n", "		return nil, errors.Join(failure, err)\n", "TestChangeMadeWhileClosingIsSaved"},
 	{"保存に失敗したファイルがあれば、終了できると答えない", managing, "return f.Saved != f.Revision", "return false", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
 	{"保存に失敗したファイルを、別名で保存できる", managing, "	contents := current.Document.Contents()\n", "	if err := w.save(w.session, id, true); err != nil {\n		return session.Snapshot{}, err\n	}\n	contents := current.Document.Contents()\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
 	{"本体を書けなかった別名保存は、編集中のファイルを替えない", managing, "	if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {\n		return session.Snapshot{}, err\n	}\n", "	w.register(contents, file.Folder, w.storage.Images(current.Document))\n", "TestSaveAsRefusesToDropUnreadableImages"},
@@ -750,7 +1146,7 @@ func syncFolder(path string) error {
 	{"待つのをやめた後は、確定前の値がないものとして終了する", drafts, "\t\tw.SetDraft(NoDraft)\n", "", "TestQuittingWaitsTwoSecondsForTheScreen"},
 	{"保存に失敗したファイルがあれば、終了しない", managing, "return f.State == session.Failed", "return false", "TestOneFailureDoesNotStopOtherFiles"},
 	{"別名保存の間は、閉じる処理を待たせる", managing, "func (w *Workspace) CloseFile(id document.FileID) error {\n	w.mu.Lock()\n	defer w.mu.Unlock()\n", "func (w *Workspace) CloseFile(id document.FileID) error {\n", "TestClosingWaitsForSaveAs"},
-	{"本体を書けたら、索引を書けなくても保存済みにする", managing, "	files.FinishSave(id, asked, err)\n	if err == nil {\n		err = w.storage.Record(Present, saved)\n	}\n", "	if err == nil {\n		err = w.storage.Record(Present, saved)\n	}\n	files.FinishSave(id, asked, err)\n", "TestSavedBodyCountsEvenIfTheIndexFails"},
+	{"本体を書けたら、索引を書けなくても保存済みにする", managing, "	files.FinishSave(id, asked, err)\n", "	if err == nil {\n		err = w.storage.Record(Present, saved)\n	}\n	files.FinishSave(id, asked, err)\n", "TestSavedBodyCountsEvenIfTheIndexFails"},
 	{"名前の変更での保存の失敗は、必ず知らせる", managing, "		return w.save(files, id, true)\n", "		return w.save(files, id, false)\n", "TestFailureWhileRenamingIsAlwaysReported"},
 	{"名前の変更の途中では、ファイルを開かない", managing, "func (w *Workspace) OpenFile(id document.FileID) (session.Snapshot, error) {\n	w.mu.Lock()\n	defer w.mu.Unlock()\n", "func (w *Workspace) OpenFile(id document.FileID) (session.Snapshot, error) {\n", "TestOpeningWaitsForTheRename"},
 	{"一覧にないファイルは開かない", managing, "	if _, err := w.file(id); err != nil {\n		return session.Snapshot{}, err\n	}\n	version, err", "	version, err", "TestOpeningRefusesWhatCannotBeRead"},
@@ -777,13 +1173,13 @@ func syncFolder(path string) error {
 	{"保存できたら、理由を消す", files, "	file.Failure = failure\n	if failure == nil {\n", "	if failure != nil {\n		file.Failure = failure\n	}\n	if failure == nil {\n", "TestScreenReceivesWhyAndWhatIsStillSaved"},
 	{"最後に保存できた日時を、画面に渡す", managing, "	return file.SavedAt\n", "	file.SavedAt = time.Now()\n	return file.SavedAt\n", "TestScreenReceivesWhyAndWhatIsStillSaved"},
 	{"開くか取り込むのに失敗した理由を、画面に渡す", saves, "json.Marshal(reason(failure))", "json.Marshal(failure.Error())", "TestScreenReceivesWhyAFileCannotBeUsed"},
-	{"最後に保存できた日時がわからなければ、日時を渡さない", saves, "; !at.IsZero() {", "; true {", "TestScreenReceivesWhyAndWhatIsStillSaved"},
+	{"最後に保存できた日時がわからなければ、日時を渡さない", offering, "at.IsZero()", "false", "TestScreenReceivesWhyAndWhatIsStillSaved"},
 	{"保存せずに終了を選んだら、終了できる", managing, "	w.session.Discard(ids)\n", "", "TestQuittingWithoutSavingKeepsTheBodies"},
 	{"保存せずに終了を選んだら、本体を変えない", managing, "	w.session.Discard(ids)\n", "	for _, id := range ids {\n		if version, err := w.session.Get(id); err == nil {\n			w.storage.Save(version, w.storage.Images(version.Document))\n		}\n	}\n	w.session.Discard(ids)\n", "TestQuittingWithoutSavingKeepsTheBodies"},
 	{"保存せずに終了を選んだ後に開き直すと、捨てた編集は出ない", files, "	s.files = append(s.files, &file{Save: Save{Snapshot: opened, State: Idle, Saved: opened.Revision, attempted: opened.Revision}})\n	return opened, nil\n}\n", "	if left := last[[2]any{s, doc.ID()}]; left != nil {\n		opened.Document = left.Document\n	}\n	s.files = append(s.files, &file{Save: Save{Snapshot: opened, State: Idle, Saved: opened.Revision, attempted: opened.Revision}})\n	last[[2]any{s, doc.ID()}] = s.files[len(s.files)-1]\n	return opened, nil\n}\n\nvar last = map[[2]any]*file{}\n", "TestQuittingWithoutSavingKeepsTheBodies"},
 	{"保存せずに終了を選んでも、画面に出していないファイルは捨てない", saves, "	d.workspace.Discard(ids)\n", "	for _, file := range d.session.List() {\n		ids = append(ids, file.Document.ID())\n	}\n	d.workspace.Discard(ids)\n", "TestQuittingWithoutSavingKeepsFilesNotShown"},
 	{"保存せずに終了を選ぶ間に保存できたファイルは、その後の編集も捨てない", files, "err == nil && file.State == Failed", "err == nil", "TestQuittingWithoutSavingWaitsForTheRetry"},
-	{"保存せずに終了を選んだら、書いている途中の保存を待ってから捨てる", managing, "	w.mu.Lock()\n	defer w.mu.Unlock()\n	w.session.Discard(ids)\n", "	w.session.Discard(ids)\n", "TestQuittingWithoutSavingWaitsForTheRetry"},
+	{"保存せずに終了を選んだら、書いている途中の保存を待ってから捨てる", managing, "	w.mu.Lock()\n	w.session.Discard(ids)\n	w.mu.Unlock()\n", "	w.session.Discard(ids)\n", "TestQuittingWithoutSavingWaitsForTheRetry"},
 	{"画面の取り消しは、画面が知らない変更を取り消さない", saves, "\tundone, err := d.session.Undo(id, revision)\n", "\tlatest, _ := d.session.Get(id)\n\tundone, err := d.session.Undo(id, latest.Revision)\n", "TestScreenUndoesOnlyWhatItShows"},
 	{"取り消した後の番号を、画面に返す", saves, "undone.Revision, err", "undone.Revision - 1, err", "TestScreenUndoesOnlyWhatItShows"},
 	{"やり直した後の番号を、画面に返す", saves, "redone.Revision, err", "redone.Revision - 1, err", "TestScreenUndoesOnlyWhatItShows"},
@@ -796,6 +1192,10 @@ func syncFolder(path string) error {
 	{"複数の失敗は、古い順に知らせる", saveLabels, ".sort((a, b) => a.alert - b.alert)", "", "知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ"},
 	{"保存失敗を押したら、そのファイルの失敗を知らせる", saveLabels, "    files.find(({ document, alert }) => document.id === chosen && alert > 0) ??\n", "", "保存失敗を押すと、見た後の失敗でも、そのファイルを知らせる"},
 	{"保存失敗を押した後に保存できたら、知らせない", saveLabels, "document.id === chosen && alert > 0", "document.id === chosen", "保存失敗を押すと、見た後の失敗でも、そのファイルを知らせる"},
+	{"別名で保存の間は、ほかのモーダルを重ねない", saveLabels, "\"copying\", ", "", "別名で保存、名前の入力、削除の確認の間は、保存失敗を重ねず、復旧の提案は最後に出す"},
+	{"名前の入力の間は、ほかのモーダルを重ねない", saveLabels, "\"naming\", ", "", "別名で保存、名前の入力、削除の確認の間は、保存失敗を重ねず、復旧の提案は最後に出す"},
+	{"削除の確認の間は、ほかのモーダルを重ねない", saveLabels, "\"asking\", ", "", "別名で保存、名前の入力、削除の確認の間は、保存失敗を重ねず、復旧の提案は最後に出す"},
+	{"保存失敗を、復旧の提案より先に出す", saveLabels, "\"failure\", \"unsaved\"", "\"unsaved\", \"failure\"", "別名で保存、名前の入力、削除の確認の間は、保存失敗を重ねず、復旧の提案は最後に出す"},
 	{"空きがないときは、空きの不足と書く", saveLabels, "  space: \"Macの空き容量が足りません。\",\n", "", "保存できない理由は、見分けられたものだけを書く"},
 	{"権限がないときは、権限の不足と書く", saveLabels, "  permission: \"保存先を使う権限がありません。\",\n", "", "保存できない理由は、見分けられたものだけを書く"},
 	{"見分けられない理由は、推測で書かない", saveLabels, "reasons[reason] ?? \"原因を特定できませんでした。\"", "reasons[reason] ?? reasons.space", "保存できない理由は、見分けられたものだけを書く"},
@@ -831,7 +1231,7 @@ func syncFolder(path string) error {
 	{"閉じた後は、もう一度読み込んでも取得しない", follow, "if (loading || closed) return;", "if (loading) return;", "閉じた後にもう一度読み込もうとしても、取得しない"},
 	{"閉じると購読を解除する", follow, "    unsubscribe();\n", "", "閉じると購読が解除され、届いた応答、失敗、通知で画面が動かない"},
 	{"同時の依頼でも、アプリを 1 回だけ起動する", helper, "syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil", "lock != nil", "TestConcurrentRequestsLaunchTheAppOnce"},
-	{"届いた依頼を 1 回だけ実行する", receiving, "		json.NewEncoder(connection)", "		do(request)\n		json.NewEncoder(connection)", "TestConcurrentRequestsLaunchTheAppOnce"},
+	{"届いた依頼を 1 回だけ実行する", receiving, "	out.Encode(do(source, request.Request))", "	do(source, request.Request)\n	out.Encode(do(source, request.Request))", "TestConcurrentRequestsLaunchTheAppOnce"},
 	{"起動の順番のロックは、アプリが保存先に掛けるロックを妨げない", helper, `os.OpenFile(filepath.Join(c.Folder, "launch.lock"), os.O_RDONLY|os.O_CREATE, 0o600)`, "os.Open(c.Folder)", "TestLaunchedAppCanLockTheFolder"},
 	{"残ったソケットを消してから、依頼を受け始める", receiving, "designfile.RemoveSocket(path)", `designfile.RemoveSocket(path + "-")`, "TestSocketLeftByAStoppedAppIsReplaced"},
 	{"ほかの補助プログラムが起動している間は、起動しない", helper, "syscall.LOCK_EX|syscall.LOCK_NB) == nil", "syscall.LOCK_EX|syscall.LOCK_NB) == nil || c.Timeout > 0", "TestFailuresBeforeSendingAreNotExecuted"},
@@ -848,19 +1248,63 @@ func syncFolder(path string) error {
 	{"アプリがない以外の理由でつながらなければ、起動しない", helper, "return errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)", "return err != nil && !errors.Is(err, syscall.EINVAL)", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"一覧にない操作では、アプリを起動しない", helper, "agent.Find(request); err != nil", "agent.Find(request); err != nil && c.Launch == nil", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"送った後に切れた依頼を、未実行と言わない", helper, "Error: agent.ResultUnknown, ", "Error: agent.ResultUnknown, Executed: new(false), ", "TestRequestIsNotResentAfterTheConnectionIsLost"},
-	{"送った後に切れた依頼を、送り直さない", helper, "		return agent.Response{Error: agent.ResultUnknown", "		if again, err := c.dial(); err == nil {\n			json.NewEncoder(again).Encode(request)\n			json.NewDecoder(again).Decode(&response)\n		}\n		return agent.Response{Error: agent.ResultUnknown", "TestRequestIsNotResentAfterTheConnectionIsLost"},
+	{"送った後に切れた依頼を、送り直さない", helper, "\t\treturn agent.Response{Error: agent.ResultUnknown", "\t\tif again, err := c.dial(); err == nil {\n\t\t\tagain.SetDeadline(time.Now().Add(time.Second))\n\t\t\tjson.NewEncoder(again).Encode(valued{app.Value, request})\n\t\t\tanswers := json.NewDecoder(again)\n\t\t\tanswers.Decode(&app)\n\t\t\tanswers.Decode(&response)\n\t\t}\n\t\treturn agent.Response{Error: agent.ResultUnknown", "TestRequestIsNotResentAfterTheConnectionIsLost"},
 	{"アプリは、知らない操作を断る", agents, "		return NotExecuted(InvalidOperation, err.Error())\n", "		return a.status(\"\")\n", "TestUnknownOperationIsRefusedByTheApp"},
 	{"MCP の道具の名前は、点を下線に変える", tools, `strings.ReplaceAll(operation.Name, ".", "_")`, "strings.Clone(operation.Name)", "TestToolsCallTheSameOperations"},
 	{"MCP で道具の一覧を返すだけでは、依頼を送らない", tools, "		server.AddTool(", "		call(agent.Request{Operation: operation.Name})\n		server.AddTool(", "TestToolsCallTheSameOperations"},
 	{"MCP でも、失敗を失敗として返す", tools, `IsError: response.Error != ""`, "IsError: false", "TestToolsCallTheSameOperations"},
 	{"MCP でも、ファイルの指定を渡す", tools, ", Input: request.Params.Arguments", "", "TestThreeWaysPointToTheSameFile"},
-	{"フォルダの中のフォルダの名前も比べる", pointing, "folder = folders[folder.Parent]", "folder = (Folder{})", "TestThreeWaysPointToTheSameFile"},
-	{"名前の中の / を、階層の区切りにしない", pointing, "slices.Equal(names, path)", `func(join func([]string) string) bool { return join(names) == join(path) }(func(parts []string) (joined string) {
+	{"フォルダの名前も比べる", pointing, "slices.Equal(append(place, file.Name), path)", "len(path) == 3 && slices.Equal([]string{place[0], path[1], file.Name}, path)", "TestThreeWaysPointToTheSameFile"},
+	{"名前の中の / を、階層の区切りにしない", pointing, "slices.Equal(append(place, file.Name), path)", `func(join func([]string) []string) bool { return slices.Equal(join(append(place, file.Name)), join(path)) }(func(parts []string) []string {
+			joined := ""
 			for _, part := range parts {
 				joined += "/" + part
 			}
-			return joined
+			return []string{joined}
 		})`, "TestThreeWaysPointToTheSameFile"},
+	{"本体は、索引を書き換えてからゴミ箱に移す", managing, "\tif err := w.storage.Record(Missing, file.Body); err != nil || !found {\n\t\treturn err\n\t}\n\tif err := trash(id); err != nil {\n\t\treturn errors.Join(err, w.storage.Record(Present, file.Body))\n\t}\n\treturn nil\n", "\tif !found {\n\t\treturn w.storage.Record(Missing, file.Body)\n\t}\n\tif err := trash(id); err != nil {\n\t\treturn err\n\t}\n\treturn w.storage.Record(Missing, file.Body)\n", "TestDeletedFileReturnsFromTheTrash"},
+	{"削除したファイルの置き先を覚えておく", managing, "\tif err := w.storage.Record(Missing, file.Body); err != nil || !found {", "\tw.storage.Place(id, \"\")\n\tif err := w.storage.Record(Missing, file.Body); err != nil || !found {", "TestDeletedFileReturnsFromTheTrash"},
+	{"保存していない編集を、削除の前に本体に書く", managing, "\treopen, err := w.close(id)\n", "\treopen, err := w.session.Close(id)\n", "TestUnsavedEditsGoToTheTrash"},
+	{"編集を書けなければ、削除しない", managing, "\tif errors.Is(err, session.ErrNotOpen) {\n", "\tif err != nil {\n", "TestUnsavedEditsGoToTheTrash"},
+	{"ゴミ箱に移せなければ、一覧に残す", managing, "errors.Join(err, w.storage.Record(Present, file.Body))", "err", "TestFailedDeletionKeepsTheFileOpen"},
+	{"削除に失敗したら、編集中のファイルを開いたままにする", managing, "\t\treopen()\n", "\t\t_ = reopen\n", "TestFailedDeletionKeepsTheFileOpen"},
+	{"削除に失敗しても、取り消しの履歴を失わない", files, "\t\ts.files = slices.Insert(", "\t\tclosing.undo, closing.redo = nil, nil\n\t\ts.files = slices.Insert(", "TestReopenedFileContinuesWhereItWasClosed"},
+	{"削除に失敗したら、開いているファイルの並びを元に戻す", files, "at := slices.Index(s.files, closing)", "at := len(s.files)", "TestReopenedFileReturnsToItsPlace"},
+	{"閉じている間にほかのファイルが減っても、元に戻せる", files, "min(at, len(s.files))", "at", "TestReopenedFileReturnsToItsPlace"},
+	{"本体は書けて索引を書けない削除は、保存失敗の画面に任せない", managing, "\t\terr = w.storage.Record(Present, saved)\n", "\t\tif err = w.storage.Record(Present, saved); err != nil {\n\t\t\terr = fmt.Errorf(\"%w: %w\", session.ErrUnsaved, err)\n\t\t}\n", "TestDeletionStoppedByTheIndexGivesItsOwnReason"},
+	{"編集中のファイルは、閉じてからゴミ箱に移す", managing, "\treopen, err := w.close(id)\n", "\treopen, err := func() {}, w.save(w.session, id, true)\n", "TestNothingWritesADeletedFile"},
+	{"ほかの処理は、削除が終わるまで待つ", managing, "func (w *Workspace) DeleteFile(id document.FileID, trash func(document.FileID) error) error {\n\tw.mu.Lock()\n\tdefer w.mu.Unlock()\n", "func (w *Workspace) DeleteFile(id document.FileID, trash func(document.FileID) error) error {\n", "TestNothingWritesADeletedFile"},
+	{"本体がもうないファイルも、一覧から削除できる", managing, "err != nil || !found {", "err != nil || !found && err != nil {", "TestFileWithoutABodyLeavesTheList"},
+	{"中にファイルがあるフォルダは、空ではない", managing, "slices.ContainsFunc(index.Files, func(f File) bool { return f.Folder == id })", "false", "TestOnlyEmptyPlacesAreDeleted"},
+	{"フォルダのあるプロジェクトは削除できない", managing, "slices.ContainsFunc(index.Folders, func(f Folder) bool { return f.Project == id })", "false", "TestOnlyEmptyPlacesAreDeleted"},
+	{"書きかけの行だけが残るフォルダを削除できる", catalog, "SET folder = NULL WHERE folder = ?", "SET folder = NULL WHERE folder = ? AND state = 'missing'", "TestOnlyEmptyPlacesAreDeleted"},
+	{"中のファイルをすべて削除したフォルダを削除できる", catalog, "SET folder = NULL WHERE folder = ?", "SET folder = NULL WHERE folder = ? AND state = 'pending'", "TestFileReturnedWithoutItsFolderGoesToTheFirst"},
+	{"フォルダを削除しても、削除したファイルの識別子を使い直さない", catalog, "UPDATE files SET folder = NULL WHERE folder = ?", "DELETE FROM files WHERE folder = ?", "TestFileReturnedWithoutItsFolderGoesToTheFirst"},
+	{"プロジェクトの名前が、起動し直しても残る", managing, "\treturn w.storage.RenameProject(id, name)\n", "\treturn nil\n", "TestPlaceNamesLastAfterRestart"},
+	{"フォルダの名前が、起動し直しても残る", managing, "\treturn w.storage.RenameFolder(id, name)\n", "\treturn nil\n", "TestPlaceNamesLastAfterRestart"},
+	{"名前を変えるのは、選んだフォルダだけである", catalog, "UPDATE folders SET name = ? WHERE id = ?", "UPDATE folders SET name = ? WHERE id = ? OR true", "TestPlaceNamesLastAfterRestart"},
+	{"名前を変えるのは、選んだプロジェクトだけである", catalog, "UPDATE projects SET name = ? WHERE id = ?", "UPDATE projects SET name = ? WHERE id = ? OR true", "TestPlaceNamesLastAfterRestart"},
+	{"一覧から消えるのは、削除したファイルだけである", catalog, "b.Revision, stamp(b.SavedAt))\n", "b.Revision, stamp(b.SavedAt))\n\t\t\tif state == workspace.Missing {\n\t\t\t\ttx.Exec(\"UPDATE files SET state = ?\", state)\n\t\t\t}\n", "TestOnlyEmptyPlacesAreDeleted"},
+	{"フォルダを削除しても、ほかのフォルダのファイルは移らない", catalog, "SET folder = NULL WHERE folder = ?", "SET folder = NULL WHERE folder = ? OR true", "TestOnlyEmptyPlacesAreDeleted"},
+	{"最初のフォルダに入るのは、一覧にあるファイルだけである", catalog, "UPDATE files SET folder = ? WHERE id = ?", "UPDATE files SET folder = ? WHERE id = ? OR true", "TestStrayFilesGoToTheFirstFolder"},
+	{"フォルダを削除しても、ほかの空のフォルダは消えない", catalog, "DELETE FROM folders WHERE id = ?", "DELETE FROM folders WHERE id = ? OR id NOT IN (SELECT folder FROM files WHERE folder NOT NULL)", "TestOnlyEmptyPlacesAreDeleted"},
+	{"プロジェクトを削除しても、ほかの空のプロジェクトは消えない", catalog, "DELETE FROM projects WHERE id = ?", "DELETE FROM projects WHERE id = ? OR id NOT IN (SELECT project FROM folders)", "TestOnlyEmptyPlacesAreDeleted"},
+	{"プロジェクトの名前を、空白だけに変えられない", managing, "func (w *Workspace) RenameProject(id ProjectID, name string) error {\n\tif err := checkName(name); err != nil {\n\t\treturn err\n\t}\n", "func (w *Workspace) RenameProject(id ProjectID, name string) error {\n", "TestPlaceNamesLastAfterRestart"},
+	{"フォルダの名前を、空白だけに変えられない", managing, "func (w *Workspace) RenameFolder(id FolderID, name string) error {\n\tif err := checkName(name); err != nil {\n\t\treturn err\n\t}\n", "func (w *Workspace) RenameFolder(id FolderID, name string) error {\n", "TestPlaceNamesLastAfterRestart"},
+	{"空でないことを、画面に渡す", saves, "return \"notEmpty\"", "return \"unknown\"", "TestScreenReceivesWhyNothingWasDeleted"},
+	{"編集を書けずに削除できないことを、画面に渡す", saves, "return \"unsaved\"", "return \"space\"", "TestScreenReceivesWhyNothingWasDeleted"},
+	{"ゴミ箱に移せなければ、失敗を返す", trashing, "if code == 0 {", "if code == 0 || code == 4 {", "TestTrashExplainsWhyItFailed"},
+	{"ゴミ箱に移す権限がないことを、理由にする", trashing, "case C.NSFileWriteNoPermissionError:", "case 0:", "TestTrashExplainsWhyItFailed"},
+	{"ゴミ箱に移す空きがないことを、理由にする", trashing, "case C.NSFileWriteOutOfSpaceError:", "case 0:", "TestTrashExplainsWhyItFailed"},
+	{"フォルダを削除したら、すぐ上のフォルダを選ぶ", fileList, "all[at - 1] ?? all[at + 1]", "all[at + 1] ?? all[at - 1]", "選んでいたフォルダを削除したら、同じプロジェクトのすぐ上を選び、なければすぐ下、ほかになければ画面の先頭に任せる"},
+	{"上にフォルダがなければ、すぐ下のフォルダを選ぶ", fileList, "(all[at - 1] ?? all[at + 1])", "all[at - 1]", "選んでいたフォルダを削除したら、同じプロジェクトのすぐ上を選び、なければすぐ下、ほかになければ画面の先頭に任せる"},
+	{"削除の確認に、名前を出す", fileList, "「${name}」を削除しますか？", "削除しますか？", "削除の前に、名前と、ゴミ箱に移すのか元に戻せないのかを書いて確かめる"},
+	{"削除の確認に、種類ごとの結果を書く", fileList, "DELETIONS[kind]", "DELETIONS.フォルダ", "削除の前に、名前と、ゴミ箱に移すのか元に戻せないのかを書いて確かめる"},
+	{"ページの削除の確認に、⌘Z で戻せることを書く", fileList, "中の要素も消えます。⌘Zで元に戻せます。", "削除すると元に戻せません。", "削除の前に、名前と、ゴミ箱に移すのか元に戻せないのかを書いて確かめる"},
+	{"空でなくて削除できない理由を書く", fileList, "cause === \"notEmpty\"", "cause === \"\"", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
+	{"削除できない理由に、フォルダにはファイルが、プロジェクトにはフォルダが残っていると書く", fileList, "kind === \"フォルダ\"", "kind !== \"フォルダ\"", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
+	{"保存できずに削除できないときは、保存失敗の画面に任せる", fileList, "  if (cause === \"unsaved\") return undefined;\n", "", "削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる"},
+
 	{"移したファイルを、元の識別子で見つける", managing, "return w.storage.Place(id, to)", "return errors.Join(w.storage.Place(id, to), w.storage.Record(Missing, file.Body))", "TestMovedFileKeepsItsIdentifier"},
 	{"同じ名前のファイルが複数あれば、選ばない", pointing, "	case 1:\n", "	default:\n", "TestUnresolvedTargetsChangeNothing"},
 	{"同じ名前のファイルの識別子を、理由に書かない", pointing, "return \"\", ErrAmbiguous", "return \"\", fmt.Errorf(\"%w: %v\", ErrAmbiguous, found)", "TestUnresolvedTargetsChangeNothing"},
@@ -868,12 +1312,22 @@ func syncFolder(path string) error {
 	{"前後に空白がある名前では見つけない", agents, "	return a.Files.FileAt(target.Path)", "	for i, name := range target.Path {\n		target.Path[i] = strings.TrimSpace(name)\n	}\n	return a.Files.FileAt(target.Path)", "TestOnlyExactNamesAreFound"},
 	{"階層の名前から探すとき、一覧を読めない理由を返す", pointing, "index, err := w.List()", "index, err := w.List()\n	err = nil", "TestUnreadableListIsExplained"},
 	{"識別子から探すとき、一覧を読めない理由を返す", pointing, "	return file.ID, err", "	if err != nil {\n		err = ErrNotFound\n	}\n	return file.ID, err", "TestUnreadableListIsExplained"},
-	{"置き先のないファイルを、名前だけで選ばない", pointing, "if !placed {", "if !placed && file.Name == \"\" {", "TestUnresolvedTargetsChangeNothing"},
+	{"プロジェクトとファイルの間に、フォルダの名前が 2 つある指定を断る", pointing, "slices.Equal(append(place, file.Name), path)", "len(path) > 2 && slices.Equal(append(place, file.Name), append(slices.Clone(path[:2]), path[len(path)-1]))", "TestUnresolvedTargetsChangeNothing"},
+	{"プロジェクトの名前がない指定を断る", pointing, "slices.Equal(append(place, file.Name), path)", "len(path) > 0 && slices.Equal(append(place, file.Name)[max(0, 3-len(path)):], path)", "TestUnresolvedTargetsChangeNothing"},
+	{"フォルダの名前がない指定を断る", pointing, "slices.Equal(append(place, file.Name), path)", "(slices.Equal(append(place, file.Name), path) || slices.Equal([]string{place[0], file.Name}, path))", "TestUnresolvedTargetsChangeNothing"},
+	{"ファイルの名前の後ろに余分な名前がある指定を断る", pointing, "slices.Equal(append(place, file.Name), path)", "slices.Equal(append(place, file.Name), path[:min(3, len(path))])", "TestUnresolvedTargetsChangeNothing"},
+	{"置き先のないファイルを、名前だけで選ばない", pointing, "placed && slices.Equal", "(placed || place == nil) && slices.Equal", "TestUnresolvedTargetsChangeNothing"},
 	{"ない識別子を断る", pointing, "	file, err := w.file(id)\n	return file.ID, err", "	return id, nil", "TestUnresolvedTargetsChangeNothing"},
-	{"開いているファイルがなければ断る", pointing, "return \"\", session.ErrNotOpen", "_ = session.ErrNotOpen\n		return \"\", nil", "TestUnresolvedTargetsChangeNothing"},
+	{"開いているファイルがなければ断る", files, "	return s.shown, err\n", "	_ = err\n	return s.shown, nil\n", "TestUnresolvedTargetsChangeNothing"},
 	{"対象が決まらなければ、次にすることを示す", agents, "howToPoint+askToOpen", "howToPoint", "TestUnresolvedTargetsChangeNothing"},
-	{"対象を 1 回だけ決め、処理の前に決め直さない", agents, "	return operation.run(a, id)", "	if operation.onFile {\n		id, _ = a.resolve(target)\n	}\n	return operation.run(a, id)", "TestTargetIsDecidedOnce"},
-	{"前のファイルを閉じるまでは、前のファイルを現在のファイルとする", pointing, "open[0]", "open[len(open)-1]", "TestCurrentFileIsTheOneNotYetClosed"},
+	{"対象を 1 回だけ決め、処理の前に決め直さない", agents, "\treturn operation.run(a, id)", "\tif operation.needs != \"\" {\n\t\tid, _ = a.resolve(target)\n\t}\n\treturn operation.run(a, id)", "TestTargetIsDecidedOnce"},
+	{"選んだファイルに移ったら、現在のファイルにする", browsing, "	d.session.Show(kept)\n", "", "TestCurrentFileIsTheOneOnScreen"},
+	{"前のファイルを保存できず一覧に留まったら、現在のファイルを変えない", browsing, "	for _, file := range d.session.List() {\n", "	d.session.Show(kept)\n	for _, file := range d.session.List() {\n", "TestCurrentFileIsTheOneOnScreen"},
+	{"別名で保存したら、写しを現在のファイルにする", files, "	s.shown = to.ID\n", "", "TestCurrentFileIsTheOneOnScreen"},
+	{"開いていないファイルを別名で保存したときも、写しを現在のファイルにする", files, "	s.shown = to.ID\n", "	if closing != nil {\n		s.shown = to.ID\n	}\n", "TestCurrentFileIsTheOneOnScreen"},
+	{"閉じたファイルは、現在のファイルにしない", files, "	if _, err := s.find(id); err == nil {\n		s.shown = id\n	}\n", "	s.shown = id\n", "TestCurrentFileIsTheOneOnScreen"},
+	{"保存できないファイルの編集に戻ったら、現在のファイルにする", saves, "	d.session.Show(id)\n", "", "TestCurrentFileIsTheOneOnScreen"},
+	{"画面のファイルが閉じられたら、ほかの開いているファイルを現在のファイルにしない", files, "	_, err := s.find(s.shown)\n", "	_, err := s.find(s.shown)\n	if err != nil && len(s.files) > 0 {\n		return s.files[0].Document.ID(), nil\n	}\n", "TestCurrentFileIsTheOneOnScreen"},
 	{"ファイルの指定は、値が空でも 1 つだけを受ける", agents, "len(given) > 1", "len(given) > 1 && target.FileID != \"\" && target.Current", "TestOnlyOneTargetIsAccepted"},
 	{"知らない項目があれば、その名前を示して断る", agents, "into, json.RejectUnknownMembers(true)", "into", "TestOnlyOneTargetIsAccepted"},
 	{"項目の名前の、大文字と小文字を区別する", agents, "json.RejectUnknownMembers(true)", "json.RejectUnknownMembers(true), json.MatchCaseInsensitiveNames(true)", "TestOnlyOneTargetIsAccepted"},
@@ -883,12 +1337,151 @@ func syncFolder(path string) error {
 	{"MCP に示す入力の形でも、知らない項目を認めない", agents, "\"additionalProperties\":false,\"minProperties\"", "\"minProperties\"", "TestOnlyOneTargetIsAccepted"},
 	{"MCP に示す入力の形でも、2 つ以上の指定を認めない", agents, ",\"maxProperties\":1", "", "TestOnlyOneTargetIsAccepted"},
 	{"MCP に示す入力の形でも、入力の要らない操作に入力を認めない", agents, "`{\"type\":\"object\",\"additionalProperties\":false}`", "`{\"type\":\"object\"}`", "TestOnlyOneTargetIsAccepted"},
-	{"MCP に示す入力の形でも、空の階層の名前を認めない", agents, "\"minItems\":1,", "", "TestOnlyOneTargetIsAccepted"},
+	{"MCP に示す入力の形でも、3 つより少ない名前を認めない", agents, "\"minItems\":3,", "", "TestOnlyOneTargetIsAccepted"},
+	{"MCP に示す入力の形でも、3 つより多い名前を認めない", agents, "\"maxItems\":3,", "", "TestOnlyOneTargetIsAccepted"},
 	{"ファイルを指定しない依頼を断る", agents, "len(target.Path) == 0 && !target.Current", "len(target.Path) == 0 && !target.Current && len(given) > 0", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"値が空の指定を断る", agents, "len(target.Path) == 0 && !target.Current", "len(target.Path) == 0 && !target.Current && len(given) == 0", "TestOnlyOneTargetIsAccepted"},
 	{"JSON でない入力を、送る前に断る", agents, "&struct{}{}); err != nil", "&struct{}{}); err != nil && input.IsValid()", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"入力の要らない操作に、入力を書いた依頼を断る", agents, "&struct{}{}", "&map[string]any{}", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"ソケットでないものは消さない", saving, "info.Mode().Type() != fs.ModeSocket", "info == nil", "TestOnlyTheSocketIsRemoved"},
+	{"復旧用コピーに画像を入れない", saving, "		if item.json == nil && !images {\n			continue\n", "		if item.json == nil && !images {\n			original = func(document.AssetID) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(nil)), nil }\n", "TestCopyHoldsEverythingButImages"},
+	{"画像の足りないファイルは、本体として開かない", reading, "			if !images {\n", "			if true {\n", "TestCopyHoldsEverythingButImages"},
+	{"復旧用コピーの日時は、版を読んだ時刻にする", saving, "write(path, version, at.UTC(), false, nil)", "write(path, version, time.Now().UTC(), false, nil)", "TestCopyHoldsEverythingButImages"},
+	{"印を付けたコピーは、元の名前では残らない", saving, "return os.Rename(path, kept)", "return os.Link(path, kept)", "TestOnlyTheNamedCopyIsMarkedOrRemoved"},
+	{"もうないコピーを消しても、失敗にしない", saving, "	err := os.Remove(path)\n	if errors.Is(err, fs.ErrNotExist) {\n		return nil\n	}\n	return err\n", "	return os.Remove(path)\n", "TestOnlyTheNamedCopyIsMarkedOrRemoved"},
+	{"コピーを消せなければ、失敗を返す", saving, "	err := os.Remove(path)\n	if errors.Is(err, fs.ErrNotExist) {\n		return nil\n	}\n	return err\n", "	os.Remove(path)\n	return nil\n", "TestOnlyTheNamedCopyIsMarkedOrRemoved"},
+	{"未保存の編集は、30 秒以内にコピーに入る", recovering, "CopyInterval = 10 * time.Second", "CopyInterval = 40 * time.Second", "TestEveryUnsavedEditIsCopiedWithin30Seconds"},
+	{"編集を続けても、コピーを先送りしない", recovering, "	for range ticks {\n", "	for range ticks {\n		before := w.session.List()\n		time.Sleep(2 * time.Second)\n		if after := w.session.List(); after[0].Revision != before[0].Revision {\n			continue\n		}\n", "TestEveryUnsavedEditIsCopiedWithin30Seconds"},
+	{"途中の版を保存できても、残りの編集のコピーを作る", recovering, "file.Revision > max(file.Saved, file.Copied) && due(file)", "file.Revision > file.Copied && file.Saved == 0 && due(file)", "TestEveryUnsavedEditIsCopiedWithin30Seconds"},
+	{"コピーを書く間の編集を、そのコピーに入ったとみなさない", recovering, "	w.session.FinishCopy(id, version.Revision, at, err)\n", "	latest, _ := w.session.Get(id)\n	w.session.FinishCopy(id, latest.Revision, at, err)\n", "TestEveryUnsavedEditIsCopiedWithin30Seconds"},
+	{"コピーは、本体の保存が終わるのを待たない", recovering, "	w.copying.Lock()\n	defer w.copying.Unlock()\n", "	w.mu.Lock()\n	defer w.mu.Unlock()\n	w.copying.Lock()\n	defer w.copying.Unlock()\n", "TestCopyAndSaveDoNotWaitForEachOther"},
+	{"本体の保存は、コピーを書き終わるのを待たない", managing, "		w.mu.Unlock()\n		w.protect(w.failedAndNotTried)\n", "		w.protect(w.failedAndNotTried)\n		w.mu.Unlock()\n", "TestCopyAndSaveDoNotWaitForEachOther"},
+	{"保存に失敗したら、10 秒を待たずにコピーを作る", managing, "		w.protect(w.failedAndNotTried)\n", "", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"通知のたびに、同じ版のコピーを試さない", recovering, " && file.Revision != w.copies[file.Document.ID()].revision", "", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"作れなかったコピーを、次の 10 秒でもう一度試す", recovering, "		w.protect(anyFile)\n	}\n}\n", "		w.protect(w.failedAndNotTried)\n	}\n}\n", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"すでにコピーにある版を、10 秒ごとに書き直さない", recovering, "file.Revision > max(file.Saved, file.Copied) && due(file)", "file.Revision > file.Saved && due(file)", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"自動保存の後は、保存に失敗したファイルだけをコピーに書く", recovering, "file.State == session.Failed && ", "", "TestAutoSaveCopiesOnlyFailedFiles"},
+	{"コピーを作れないことを、画面に知らせる", files, "	s.changed(file)\n	file.CopyFailure = failure\n", "	if failure == nil {\n		s.changed(file)\n	}\n	file.CopyFailure = failure\n", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"コピーを作った日時を、画面に渡す", files, "file.Copied, file.CopiedAt = revision, at", "file.Copied, file.CopiedAt = revision, at.Add(-time.Hour)", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"本体が追い付いたコピーの日時は、画面に渡さない", saves, "if file.Copied > file.Saved {", "if file.Copied > 0 {", "TestFailedSaveIsCopiedAtOnceAndRetriedOnlyLater"},
+	{"保存できたら、コピーを消す", recovering, "f.Document.ID() == id && f.Saved < copied.revision", "f.Document.ID() == id", "TestCopyIsRemovedOnceTheEditsAreSaved"},
+	{"本体にない編集のコピーは、消さない", recovering, "f.Document.ID() == id && f.Saved < copied.revision", "false", "TestCopyIsRemovedOnceTheEditsAreSaved"},
+	{"別名で保存したら、元のファイルのコピーを消す", recovering, "		if slices.ContainsFunc(files, func(f session.Save) bool {\n", "		if !slices.ContainsFunc(files, func(f session.Save) bool { return f.Document.ID() == id }) || slices.ContainsFunc(files, func(f session.Save) bool {\n", "TestCopyIsRemovedOnceTheEditsAreSaved"},
+	{"別名で保存する間の編集が、新しいファイルのコピーに入ったら、元のファイルのコピーを消す", recovering, " && f.Revision > max(f.Saved, f.Copied)", "", "TestCopyIsRemovedOnceTheEditsAreSaved"},
+	{"別名で保存する間の編集は、新しいファイルの本体かコピーに入るまで、元のファイルのコピーに残す", recovering, " || f.From == id && f.Revision > max(f.Saved, f.Copied)", "", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"本体と同じ内容のコピーは、復元を提案しない", recovering, "reflect.DeepEqual(contents, saved) || ", "reflect.DeepEqual(contents, saved) && copied.Kept || ", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"続きの編集まで保存できていれば、復元を提案しない", recovering, " || !copied.Kept && body.Revision > copied.Revision", "", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"コピーより古い版だけを保存できたときは、復元を提案する", recovering, "body.Revision > copied.Revision", "body.Revision > 0", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"「あとで」を選んだコピーは、元のファイルの番号がコピーを超えても提案する", recovering, "!copied.Kept && body.Revision", "body.Revision", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"印がなく、本体と同じ番号で内容の違うコピーを提案する", recovering, "body.Revision > copied.Revision", "body.Revision >= copied.Revision", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"起動のときに本体を読めなくても、コピーに印を付ける", recovering, "if !copied.Kept {", "if !copied.Kept && (failure == nil || copied.Failure != nil) {", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"起動のときに読めなかったコピーにも、印を付ける", recovering, "if !copied.Kept {", "if !copied.Kept && copied.Failure == nil {", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"本体にないと決めたことを、次の起動まで残す", recovering, "if err := w.storage.KeepCopy(copied.CopyName); err != nil {", "if err := error(nil); err != nil {", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"「保存せずに終了」を選んだら、コピーも消す", managing, "	w.mu.Unlock()\n	w.protect(anyFile)\n", "	w.mu.Unlock()\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"「保存せずに終了」で捨てた編集のコピーは、ほかのファイルのコピーを書けなくても消す", recovering, "	for id, copied := range w.copies {\n", "	files, _ = w.session.Saves()\n	if slices.ContainsFunc(files, func(f session.Save) bool { return f.CopyFailure != nil }) {\n		return\n	}\n	for id, copied := range w.copies {\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"「保存せずに終了」は、書いている途中のコピーを待って消す", managing, "	w.protect(anyFile)\n", "	if w.copying.TryLock() {\n		w.copying.Unlock()\n		w.protect(anyFile)\n	}\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"コピーを書けなくても、前に書けたコピーを残す", recovering, "の復旧用コピーを作れません: %v\", id, err)\n", "の復旧用コピーを作れません: %v\", id, err)\n		w.storage.RemoveCopy(copied.CopyName)\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
+	{"前の起動のコピーを、新しいコピーで上書きしない", recovering, "ID: document.NewID[CopyID]()", "ID: \"COPY\"", "TestLaterFailureKeepsTheDeferredCopy"},
+	{"復元したファイルには、新しい識別子を付ける", recovering, "contents.ID, contents.Settings.Name = document.NewID[document.FileID](), restoredName(original)", "contents.Settings.Name = restoredName(original)", "TestRestoredEditsBecomeAnotherFile"},
+	{"復元したファイルは、元のファイルと同じフォルダに置く", recovering, "w.register(contents, original.Folder,", "w.register(contents, index.Folders[0].ID,", "TestRestoredEditsBecomeAnotherFile"},
+	{"元のフォルダも削除した後に復元したファイルは、最初のフォルダに置く", recovering, "		file.Folder = folders[0].ID\n", "", "TestRestoredFileIsListedAfterItsFolderIsDeleted"},
+	{"復元したファイルの名前には、「 復旧」を付ける", recovering, "original.Name + \" 復旧\"", "original.Name", "TestRestoredEditsBecomeAnotherFile"},
+	{"復元の名前は、未保存の名前ではなく、一覧の名前から付ける", recovering, "	if err != nil {\n		file.Name = copied.Document.Name()\n", "	if err == nil {\n		file.Name = copied.Document.Name()\n", "TestRestoredEditsBecomeAnotherFile"},
+	{"保存済みの日時と、復旧できる内容の日時を取り違えない", offering, "milliseconds(u.SavedAt), milliseconds(u.CopiedAt)", "milliseconds(u.CopiedAt), milliseconds(u.SavedAt)", "TestRestoredEditsBecomeAnotherFile"},
+	{"復元したら、コピーを消す", recovering, "	if err := w.storage.RemoveCopy(copied.CopyName); err != nil {\n		log.Printf(\"ファイル %s の復旧用コピーを消せません: %v\", copied.File, err)\n	}\n	w.unsaved", "	w.unsaved", "TestRestoredEditsBecomeAnotherFile"},
+	{"復元したファイルを書けるまで、コピーを消さない", recovering, "	if err := w.register(contents, original.Folder,", "	w.storage.RemoveCopy(copied.CopyName)\n	if err := w.register(contents, original.Folder,", "TestFailedRecoveryCanBeRetried"},
+	{"復元し終えたコピーは、もう一度復元できない", recovering, "	w.unsaved = slices.Delete(w.unsaved, at, at+1)\n", "", "TestFailedRecoveryCanBeRetried"},
+	{"壊れたコピーがあっても、ほかのコピーを提案する", copying, "			copies = append(copies, f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id), Kept: marked}))\n", "			copied := f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id), Kept: marked})\n			if copied.Failure != nil {\n				return nil, copied.Failure\n			}\n			copies = append(copies, copied)\n", "TestDamagedCopyStopsNothingElse"},
+	{"別のファイルのコピーを、復元に使わない", copying, "err == nil && version.Document.ID() != name.File", "false", "TestDamagedCopyStopsNothingElse"},
+	{"書きかけのコピーを、次の起動で消す", copying, "errors.Join(err, designfile.RemoveUnfinished(path))", "err", "TestDamagedCopyStopsNothingElse"},
+	{"本体にない画像を使うコピーは、提案しない", recovering, "if !hasImages(saved, contents) {", "if false {", "TestCopyWithoutItsBody"},
+	{"本体がなくなっても、画像を使わないコピーは提案する", recovering, "if err == nil && (reflect", "if err != nil || (reflect", "TestCopyWithoutItsBody"},
+	{"コピーに印を付けられなくても、復元を提案する", recovering, "の復旧用コピーに印を付けられません: %v\", copied.File, err)\n", "の復旧用コピーに印を付けられません: %v\", copied.File, err)\n				continue\n", "TestStartGoesOnWhenCopiesCannotBeHandled"},
+	{"強制終了の前に作ったコピーから、編集を取り戻す", recovering, "err := w.storage.SaveCopy(copied.CopyName, version, at)", "err := error(nil)", "TestKilledAfterTheCopy"},
+	{"コピーを作れなかったら、前に作った日時を出さない", saveLabels, "if (copyFailed) return", "if (copyFailed && !copiedAt) return", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
+	{"まだ作っていないコピーを、作れなかったと書かない", saveLabels, "\"作成中\"", "\"作成できません\"", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
+	{"復元したファイルを開いてから、編集画面に移る", switching, "change(await recover(copyId))", "show(await recover(copyId))", "復元したら、新しいファイルの編集画面に移る"},
+	{"復元する処理は、開く処理を待つ", switching, "afterOthers(async () => change(await recover(copyId)))", "alone(async () => change(await recover(copyId)))", "復元する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
+	{"復元できないことを、呼び出し側に伝える", switching, "change(await recover(copyId))", "recover(copyId).then(change, ignore)", "復元できなければ、失敗を返し、何も開かない"},
+
+	{"許可の確認は、組ごとに 1 つだけ出す", permitting, "\tif i := slices.IndexFunc(a.waiting, func(w waiting) bool { return w.Question == q }); i >= 0 {\n\t\treturn a.waiting[i].answered, nil\n\t}\n", "", "TestRequestsWaitForOneAnswer"},
+	{"ほかの組へ答えても、確認を消さない", permitting, "\t\treturn w.Question == p.Question\n", "\t\treturn true\n", "TestRequestsWaitForOneAnswer"},
+	{"許可の確認を、届いた順に並べる", permitting, "a.waiting = append(a.waiting, waiting{q, answered})", "a.waiting = append([]waiting{{q, answered}}, a.waiting...)", "TestQuestionsStayInTheOrderTheyArrived"},
+	{"閲覧のみのファイルは、変更できない", permitting, "l == ReadOnly && need == ReadOnly", "l == ReadOnly", "TestLevelDecidesWhatIsAllowed"},
+	{"許可しないファイルは、取得もできない", permitting, "\treturn ErrDenied\n", "\treturn nil\n", "TestLevelDecidesWhatIsAllowed"},
+	{"解除した後の依頼は、もう一度尋ねる", permitting, "a.storage.RemovePermission(q)", "a.storage.SetPermission(Permission{q, Denied})", "TestRevokedFileIsAskedAgain"},
+	{"解除した後に「許可しない」を選んだら、くり返し尋ねない", permitting, "return p.Question == q }); i >= 0 {", "return p.Question == q }); i >= 0 && permissions[i].Level != Denied {", "TestRevokedFileIsAskedAgain"},
+	{"解除を書けなければ、画面に知らせる", permitting, "RemovePermission(q); err != nil {\n\t\treturn err\n", "RemovePermission(q); err != nil {\n\t\treturn nil\n", "TestUnwrittenAnswerKeepsTheQuestion"},
+	{"解除したら、一覧を読み直すように知らせる", permitting, "RemovePermission(q); err != nil {\n\t\treturn err\n\t}\n\ta.changed()\n", "RemovePermission(q); err != nil {\n\t\treturn err\n\t}\n", "TestEveryChangeIsNumbered"},
+	{"許可を待つ時間が過ぎても、確認を残す", permitting, "\t\tcase <-limit:\n\t\t\treturn ErrUnanswered\n", "\t\tcase <-limit:\n\t\t\ta.waiting = nil\n\t\t\treturn ErrUnanswered\n", "TestQuestionOutlivesTheWait"},
+	{"アプリを終えると、許可の待ちも終わる", permitting, "\tclose(a.stopped)\n", "", "TestStoppingEndsTheWait"},
+	{"許可を読めなければ、尋ねずに断る", permitting, "\t\treturn nil, fmt.Errorf(\"許可を読めませんでした: %w\", err)\n", "\t\t_, permissions = fmt.Errorf, nil\n", "TestUnreadablePermissionsRefuse"},
+	{"答えを書けなければ、確認を残す", permitting, "\tif err := a.storage.SetPermission(p); err != nil {\n\t\treturn err\n\t}\n", "\terr := a.storage.SetPermission(p)\n\tdefer func() { _ = err }()\n", "TestUnwrittenAnswerKeepsTheQuestion"},
+	{"許可の変化に、順の番号を付けて知らせる", permitting, "\ta.sequence++\n", "", "TestEveryChangeIsNumbered"},
+	{"待つ間に削除したファイルの依頼に、確認を出していると返さない", agents, "\t\t\tif _, err := a.Files.FindFile(id); err != nil {\n\t\t\t\treturn NotExecuted(TargetUnresolved, err.Error())\n\t\t\t}\n", "", "TestDeletedFileHasNoQuestion"},
+	{"許可されていない依頼は、実行しない", agents, "\t\t\treturn NotExecuted(AccessDenied, err.Error()+\"。\"+howToAllow)\n", "\t\t\t_ = howToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
+	{"まだ許可していない依頼は、実行しない", agents, "\t\t\treturn Response{State: AwaitingPermission, Done: new(false), Reason: err.Error() + \"。\" + askToAllow}\n", "\t\t\t_ = askToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
+	{"操作ごとに、要る権限で確かめる", agents, "a.Permissions.Check(source, id, operation.needs)", "a.Permissions.Check(source, id, access.ReadOnly)", "TestOnlyAllowedRequestsAreExecuted"},
+	{"許可を待つ間に別のファイルを開いても、対象は変わらない", agents, "\treturn operation.run(a, id)\n", "\tif target.Current {\n\t\tid, _ = a.Files.CurrentFile()\n\t}\n\treturn operation.run(a, id)\n", "TestFirstRequestWaitsForThePerson"},
+	{"許可は、接続元ごとに分ける", permitting, "answered, err := a.check(Question{source, file}, need)", "answered, err := a.check(Question{Products[0].Source(), file}, need)", "TestPermissionBelongsToTheProductAndTheFile"},
+	{"識別子が重なる取り込みは、元のファイルの許可を引き継がない", managing, "f.State != Pending })", "f.State == Present })", "TestImportedCopyHasNoPermission"},
+	{"索引を作り直した後の取り込みに、前の許可を付けない", permitting, "\t\treturn nil, permissions[i].Level.allow(need)\n\t}\n", "\t\treturn nil, permissions[i].Level.allow(need)\n\t}\n\tif len(permissions) == 0 {\n\t\treturn nil, nil\n\t}\n", "TestMovedFileHasNoPermissionAfterTheIndexIsLost"},
+	{"AI の依頼から、許可を変えられない", agents, "\t\tif err := a.Permissions.Check(source, id, operation.needs)", "\t\tif raise, ok := a.Permissions.(interface{ Set(access.Permission) error }); ok {\n\t\t\traise.Set(access.Permission{Question: access.Question{Source: source, File: id}, Level: access.Editable})\n\t\t}\n\t\tif err := a.Permissions.Check(source, id, operation.needs)", "TestRequestsCannotChangePermissions"},
+	{"接続元を確かめられない依頼を、処理に渡さない", receiving, "\t\tout.Encode(greeting{Response: rejected(err)})\n\t\treturn\n", "\t\t_ = rejected\n", "TestUnidentifiedSourceNeverReachesTheApp"},
+	{"接続元の確認を、3 秒で打ち切る", receiving, "\tcase <-time.After(identifyLimit):\n\t\treturn \"\", errIdentifyLimit\n", "\tcase <-time.After(20 * identifyLimit):\n\t\treturn \"\", errIdentifyLimit\n", "TestUnidentifiedSourceNeverReachesTheApp"},
+	{"同梱の補助プログラムと、場所を比べる", identity, " || strcmp(path, helper) != 0", "", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"動かした後にファイルを入れ替えた補助プログラムを断る", identity, " && SecCodeCheckValidity(running, kSecCSDefaultFlags, NULL) == errSecSuccess\n\t\t\t&& SecStaticCodeCreateWithPath((CFURLRef)file, kSecCSDefaultFlags, &bundled) == errSecSuccess) {\n\t\t\tNSDictionary* now = signingInformation(running);\n\t\t\tsame = [now[(id)kSecCodeInfoUnique] isEqual:signingInformation(bundled)[(id)kSecCodeInfoUnique]]", "\n\t\t\t&& SecStaticCodeCreateWithPath((CFURLRef)file, kSecCSDefaultFlags, &bundled) == errSecSuccess) {\n\t\t\tNSDictionary* now = signingInformation(running);\n\t\t\tsame = signingInformation(bundled)", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"ライブラリを差し込める補助プログラムを断る", identity, "\t\t\t\t&& ([now[(id)kSecCodeInfoFlags] unsignedIntValue] & kSecCodeSignatureRuntime)", "", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"製品の開発元の署名を確かめる", identity, "SecCodeCheckValidity(running, kSecCSDefaultFlags, required) == errSecSuccess;", "SecCodeCheckValidity(running, kSecCSDefaultFlags, NULL) == errSecSuccess;", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"署名を確かめられない製品を、外側の製品として通さない", identity, "\t\t\t\t\treturn \"\", ErrUnverified\n", "\t\t\t\t\tcontinue\n", "TestOnlyTheBundledHelperStartedByAProductIsAccepted"},
+	{"登録した製品が動かした補助プログラムを受け入れる", identity, "\t\t\t\treturn product.Source(), nil\n", "\t\t\t\treturn \"\", ErrNoProduct\n", "TestHelperStartedByAProductIsAccepted"},
+	{"確かめた後に別のプログラムになった相手を断る", receiving, "now != token", "now == (Token{})", "TestSourceIsTheOneThatWasIdentified"},
+	{"確かめる前に送られた依頼を断る", receiving, " || request.Value != value", "", "TestSourceIsTheOneThatWasIdentified"},
+	{"使い捨ての値を受け取れなければ、実行していないと返す", helper, "return agent.NotExecuted(agent.ConnectBlocked, fmt.Sprintf(\"依頼を送る前に", "return agent.NotExecuted(agent.ResultUnknown, fmt.Sprintf(\"依頼を送る前に", "TestLostGreetingIsNotExecuted"},
+	{"固まったアプリの応答を、待ち続けない", helper, "\tconnection.SetDeadline(time.Now().Add(c.Reply))\n", "\tconnection.SetDeadline(time.Now().Add(20 * time.Second))\n", "TestRequestIsNotResentAfterTheConnectionIsLost"},
+	{"許可は、同じ組の前の許可を置き換える", catalog, "DO UPDATE SET level = excluded.level", "DO NOTHING", "TestPermissionsSurviveARestart"},
+	{"ほかの接続元の許可は、解除しない", catalog, "WHERE source = ? AND file = ?", "WHERE source = ? AND file = ? OR source = 'Q6L2SF6YDW/com.anthropic.claude-code'", "TestRemovedPermissionLeavesTheOthers"},
+	{"ほかのファイルの許可は、解除しない", catalog, "WHERE source = ? AND file = ?", "WHERE source = ? AND file = ? OR source = '2DC432GLL2/codex'", "TestRemovedPermissionLeavesTheOthers"},
+	{"削除したファイルの許可を、戻したときのために残す", catalog, "\t\tfor _, b := range bodies {\n\t\t\t_, err := tx.Exec(", "\t\tfor _, b := range bodies {\n\t\t\tif state == workspace.Missing {\n\t\t\t\ttx.Exec(\"DELETE FROM permissions WHERE file = ?\", b.ID)\n\t\t\t}\n\t\t\t_, err := tx.Exec(", "TestDeletedFileReturnsFromTheTrash"},
+	{"索引にないファイルを許可できない", catalog, "\tfile   TEXT NOT NULL REFERENCES files,\n\tlevel", "\tfile   TEXT NOT NULL,\n\tlevel", "TestOnlyKnownFilesAndLevelsArePermitted"},
+	{"ない段階で許可できない", catalog, " CHECK (level IN ('denied', 'readOnly', 'editable'))", "", "TestOnlyKnownFilesAndLevelsArePermitted"},
+	{"前の版の索引に、許可の表を足す", catalog, "\t\tfor _, upgrade := range upgrades[version:] {", "\t\tif version == 1 {\n\t\t\tversion = 2\n\t\t}\n\t\tfor _, upgrade := range upgrades[version:] {", "TestNestedFoldersMoveToTheirProject"},
+	{"前の版で作った、フォルダの中のフォルダを、中のファイルと一緒に残す", catalog, "ALTER TABLE folders DROP COLUMN parent;", "UPDATE files SET folder = NULL WHERE folder IN (SELECT id FROM folders WHERE parent NOT NULL);\nDELETE FROM folders WHERE parent NOT NULL;\nALTER TABLE folders DROP COLUMN parent;", "TestNestedFoldersMoveToTheirProject"},
+	{"前の版で中にフォルダがあった、空のフォルダを削除できる", catalog, "ALTER TABLE folders DROP COLUMN parent;\n", "", "TestNestedFoldersMoveToTheirProject"},
+	{"索引の形と版の番号を、一緒に変える", catalog, "ALTER TABLE folders DROP COLUMN parent;\n", "ALTER TABLE folders DROP COLUMN parent;\nCOMMIT; BEGIN;\n", "TestInterruptedUpgradeLeavesOneVersion"},
+	{"索引の変更の確定に失敗したら、起動をやめる", catalog, "\treturn tx.Commit()\n", "\ttx.Commit()\n\treturn nil\n", "TestInterruptedUpgradeLeavesOneVersion"},
+	{"索引の形を変え終えられなければ、途中までの変更を残さない", catalog, "tx.Exec(upgrade)", "tx.Exec(upgrade + \"COMMIT; BEGIN;\")", "TestRefusedStartChangesNothing"},
+	{"画面には、一覧にあるファイルの許可だけを出す", permitted, "\tif file < 0 || product < 0 {\n\t\treturn to\n\t}\n", "\tif product < 0 {\n\t\treturn to\n\t}\n\tfile = max(file, 0)\n", "TestScreenShowsAndChangesPermissions"},
+	{"確認の場所に、プロジェクトの名前も渡す", pointing, "[]string{projects[folder.Project], folder.Name}", "[]string{folder.Name}", "TestQuestionShowsWhereTheFileIs"},
+	{"確認の場所を、プロジェクトから順に並べる", pointing, "[]string{projects[folder.Project], folder.Name}", "[]string{folder.Name, projects[folder.Project]}", "TestQuestionShowsWhereTheFileIs"},
+	{"置き先のないファイルの確認には、場所を渡さない", pointing, "map[FolderID][]string{}\n", "map[FolderID][]string{\"\": {}}\n", "TestQuestionShowsWhereTheFileIs"},
+	{"フォルダの名前を変えたら、出ている確認の場所も変える", pointing, "func (i Index) Places() map[FolderID][]string {\n", "var firstNames = map[FolderID]string{}\n\nfunc (i Index) Places() map[FolderID][]string {\n\tfor n, named := range i.Folders {\n\t\tif name, known := firstNames[named.ID]; known {\n\t\t\ti.Folders[n].Name = name\n\t\t}\n\t\tfirstNames[named.ID] = i.Folders[n].Name\n\t}\n", "TestQuestionShowsWhereTheFileIs"},
+	{"プロジェクトの名前を変えたら、出ている確認の場所も変える", pointing, "func (i Index) Places() map[FolderID][]string {\n", "var firstNames = map[ProjectID]string{}\n\nfunc (i Index) Places() map[FolderID][]string {\n\tfor n, named := range i.Projects {\n\t\tif name, known := firstNames[named.ID]; known {\n\t\t\ti.Projects[n].Name = name\n\t\t}\n\t\tfirstNames[named.ID] = i.Projects[n].Name\n\t}\n", "TestQuestionShowsWhereTheFileIs"},
+	{"ファイルを移したら、出ている確認の場所も変える", permitted, "func (a *Access) Permissions() (Permissions, error) {\n", `var first = map[document.FileID][]string{}
+
+func (a *Access) Permissions() (result Permissions, err error) {
+	defer func() {
+		for i, q := range result.Questions {
+			if _, seen := first[q.File.ID]; !seen {
+				first[q.File.ID] = q.Place
+			}
+			result.Questions[i].Place = first[q.File.ID]
+		}
+	}()
+`, "TestQuestionShowsWhereTheFileIs"},
+	{"名前の中の / で、確認の場所を分けない", accessText, "place ?? [", "place?.flatMap((name) => name.split(\"/\")) ?? [", "確認には、プロジェクトとフォルダの名前を順に出し、置き先がなければ、わからないと出す"},
+	{"置き先のないファイルの確認に、場所がわからないと出す", accessText, "?? [\"置き場所のわからないファイルです。\"]", "?? []", "確認には、プロジェクトとフォルダの名前を順に出し、置き先がなければ、わからないと出す"},
+	{"同じ名前のファイルを、場所を付けて読み上げる", accessText, "（${placeNames(permission).join(\"、\")}）", "", "一覧の操作の名前には、ファイルの名前と場所を入れる"},
+	{"続けて押した 2 回目で、次の行を解除しない", accessText, "detail < 2", "detail < 3", "「解除」は、続けて押した 2 回目から受け付けない"},
+	{"キーボードで押した「解除」を受け付ける", accessText, "detail < 2", "detail === 1", "「解除」は、続けて押した 2 回目から受け付けない"},
+	{"許可がなくなったら、「許可しました」を消す", accessText, " && permission.level in granted", "", "「許可しました」は、いまの許可から出す"},
+	{"「許可しました」に、答えた組の許可を出す", accessText, "permission.source === answered?.source && ", "", "「許可しました」は、いまの許可から出す"},
+	{"編集画面の件数は、開いているファイルだけを数える", accessText, "permission.file.id === fileId && ", "", "編集画面には、開いているファイルを使える AI の件数と、できることを出す"},
+	{"出たばかりの確認は、答えを受け付けない", accessText, "setTimeout(ready, 500)", "setTimeout(ready, 0)", "確認が出てから 0.5 秒は、答えを受け付けない"},
+	{"一覧で名前を変えたら、許可の一覧を読み直す", saveLabels, "[changes, ...files", "[...files", "索引を読み直す合図は、一覧での変更か、ファイルの保存が終わると変わる"},
+	{"名前を索引に書き終えたら、許可の一覧を読み直す", saveLabels, "${document.id} ${saved}", "${document.id}", "索引を読み直す合図は、一覧での変更か、ファイルの保存が終わると変わる"},
+	{"索引に書く前の編集では、許可の一覧を読み直さない", saveLabels, "({ document, saved }) => `${document.id} ${saved}`", "({ document, revision }) => `${document.id} ${revision}`", "索引を読み直す合図は、一覧での変更か、ファイルの保存が終わると変わる"},
+	{"許可しない組にも、言葉を付ける", accessText, "granted[level] ?? \"許可しない\"", "granted[level] ?? level", "できることは、3 つの言葉のどれかで出す"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}
@@ -950,7 +1543,37 @@ func TestEveryTestHasABreakage(t *testing.T) {
 	}
 }
 
+// 壊したコードが書く記録の行は、「--- FAIL: 試験の名前 (秒数)」のどこにでも割り込む。
+var logLine = regexp.MustCompile(`\d{4}/\d\d/\d\d \d\d:\d\d:\d\d .*\n`)
+
+func failed(test, output string) bool {
+	return regexp.MustCompile(`(?m)^\s*--- FAIL: ` + test + ` `).MatchString(logLine.ReplaceAllString(output, ""))
+}
+
+func TestFailureIsFoundAmongLogs(t *testing.T) {
+	const line, record = "--- FAIL: TestCopy (0.26s)\n", "2026/12/26 02:55:11 コピーを作れません\n"
+	for at := range len(line) + 1 {
+		if output := record + line[:at] + record + record + line[at:]; !failed("TestCopy", output) {
+			t.Errorf("記録の行が割り込むと、失敗を見つけない。直し方: internal/breakages_test.go の logLine で、記録の行を取り除いてから探す\n%s", output)
+		}
+	}
+	for _, output := range []string{
+		"--- FAIL: TestCopyTwice (0.26s)\n",
+		"--- PASS: TestCopy (0.26s)\n--- FAIL: TestOther (0.01s)\n",
+		"# aigaki/internal\n./copy.go:1:1: syntax error\nFAIL\taigaki/internal [build failed]\n",
+		"panic: test timed out after 1m0s\n\trunning tests:\n\t\tTestCopy (1m0s)\nFAIL\taigaki/internal\t60.1s\n",
+	} {
+		if failed("TestCopy", output) {
+			t.Errorf("試験 TestCopy が失敗していないのに、壊れを見つけたとみなす\n%s", output)
+		}
+	}
+}
+
 func TestBrokenBehaviorIsDetected(t *testing.T) {
+	rows, err := choosePart(breakages, os.Getenv(breakagePart))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"../go.mod", "../frontend/package-lock.json"} {
 		if _, err := os.ReadFile(path); err != nil {
 			t.Fatal(err)
@@ -959,22 +1582,33 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 	tests := findTests(t)
 	// go test の -timeout は、試験の中の go list -export が外部のパッケージをコンパイルする時間も数える。キャッシュが空でも超えないように、先に済ませる。
 	findChanges(t, "..")
-	for _, b := range breakages {
+	for _, b := range rows {
 		t.Run(b.behavior, func(t *testing.T) {
 			t.Parallel()
 			path, found := tests[toTAP.Replace(b.test)]
 			if !found {
 				t.Fatalf("試験「%s」が見つからない。直し方: 名前を変えたなら internal/breakages_test.go の行も変える。試験を消したなら、「%s」を確かめる別の試験を指す", b.test, b.behavior)
 			}
-			output := b.run(t, path)
-			detected := regexp.MustCompile(`(?m)^\s*--- FAIL: ` + regexp.QuoteMeta(b.test) + ` `)
+			broken := b.apply(t)
+			var output string
+			var detected bool
 			if strings.HasSuffix(path, ".ts") {
-				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(toTAP.Replace(b.test)) + `$`)
+				output = runBrokenNode(t, path, b.file, broken)
+				detected = regexp.MustCompile(`(?m)^not ok \d+ - ` + regexp.QuoteMeta(toTAP.Replace(b.test)) + `$`).MatchString(output)
+			} else {
+				output = runGo(t, path, b, broken)
+				detected = failed(b.test, output)
 			}
-			if detected.MatchString(output) {
+			if b.stoppedBySQL(output) {
+				t.Fatalf("「%s」を壊した SQL が、一覧を比べる前にエラーで止まった。%s\n%s", b.behavior, indexChangeFix, output)
+			}
+			if detected {
 				return
 			}
 			if strings.Contains(output, "\nok ") || strings.HasPrefix(output, "ok ") {
+				if b.widens() {
+					t.Fatalf("「%s」の SQL の条件を広げても、試験「%s」が通った。見本に行が足りないか、条件が広がっていない。%s\n壊し方:\n%s\n↓\n%s", b.behavior, b.test, indexChangeFix, b.from, b.to)
+				}
 				t.Fatalf("%s の「%s」を壊しても、試験「%s」が通った。試験がこの動きを確かめていない。直し方: 壊れたときに変わる値（位置、中身、番号、順番、回数など）を %s の試験で比べる。この行を消したり、書き換えを変えたりして通さない\n壊し方:\n%s\n↓\n%s",
 					b.file, b.behavior, b.test, path, b.from, b.to)
 			}
@@ -983,7 +1617,7 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 	}
 }
 
-func TestPastMistakesExplainTheFix(t *testing.T) {
+func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 	tests := findTests(t)
 	for behavior, fix := range map[string]string{
 		"枠の幅に、計算の誤差を出さない":                    "直し方: 枠の下が違うなら、frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す",
@@ -995,6 +1629,10 @@ func TestPastMistakesExplainTheFix(t *testing.T) {
 		"閉じる前の番号の変更は、開き直した後に通らない":            "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"保存せずに終了を選ぶ前の番号の変更は、開き直した後に通らない":     "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
 		"別名で保存する前の番号の変更は、元のファイルを開き直した後に通らない": "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
+		"失敗を返した処理は、開いているファイルの並びを変えない":        "先に閉じるなら、失敗したときに、session.Close が返す関数で元の位置に戻す。",
+		"幅か高さが 0 の図形で、描かれていない所を選ばない":         "直し方: frontend/editor/tools/selection.ts の covers を、frontend/render/painter.ts が描く形に合わせる。",
+		"入力欄の取り消しで、execCommand を直接呼ばない":      "直し方: 入力欄の取り消しとやり直しは、frontend/sync/commands.ts の undoInField(command, document) を呼ぶ",
+		"別の部品の見た目の指定が、同じクラス名で効かない":           "直し方: 別の部品の指定なら、片方のクラス名を、CSS と className の両方で、部品がわかる名前に変える",
 	} {
 		t.Run(behavior, func(t *testing.T) {
 			t.Parallel()
@@ -1003,7 +1641,14 @@ func TestPastMistakesExplainTheFix(t *testing.T) {
 				t.Fatalf("breakages に「%s」がない。直し方: 行の説明を変えたなら、この試験も変える", behavior)
 			}
 			b := breakages[i]
-			if output := b.run(t, tests[toTAP.Replace(b.test)]); !strings.Contains(output, fix) {
+			path, broken := tests[b.test], b.apply(t)
+			var output string
+			if strings.HasSuffix(path, ".ts") {
+				output = runBrokenNode(t, path, b.file, broken)
+			} else {
+				output = runGo(t, path, b, broken)
+			}
+			if !strings.Contains(output, fix) {
 				t.Errorf("「%s」を壊したときの出力に「%s」がない。直し方: %s が失敗したら、この文を出す\n%s", behavior, fix, b.test, output)
 			}
 		})
@@ -1026,14 +1671,6 @@ func (b breakage) apply(t *testing.T) string {
 		t.Fatalf("「%s」を壊す場所が、%s に %d か所ある。直し方: internal/breakages_test.go の行の from を、いまのコードの、この動きを決めている 1 か所に合わせる。動きそのものをなくしたときだけ、設計書と一緒にこの行を消す\n%s", b.behavior, b.file, count, b.from)
 	}
 	return strings.Replace(string(source), b.from, b.to, 1)
-}
-
-func (b breakage) run(t *testing.T, path string) string {
-	t.Helper()
-	if strings.HasSuffix(path, ".ts") {
-		return runBrokenNode(t, path, b.file, b.apply(t))
-	}
-	return runGo(t, path, b, b.apply(t))
 }
 
 func runGo(t *testing.T, path string, b breakage, broken string) string {

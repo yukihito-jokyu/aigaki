@@ -32,9 +32,15 @@ func (c *checker) pageOrder() error {
 	if c.settings.Mode != Light && c.settings.Mode != Dark {
 		return fmt.Errorf("基本モード: %w", ErrValue)
 	}
+	if len(c.settings.PageOrder) == 0 {
+		return fmt.Errorf("ページがない: %w", ErrStructure)
+	}
 	seen := map[PageID]bool{}
 	for _, id := range c.settings.PageOrder {
-		if id == "" || c.pages[id] == nil || seen[id] {
+		if id == "" {
+			return fmt.Errorf("ページの識別子: %w", ErrValue)
+		}
+		if c.pages[id] == nil || seen[id] {
 			return fmt.Errorf("ページの順番 %q: %w", id, ErrStructure)
 		}
 		seen[id] = true
@@ -154,6 +160,9 @@ func (c *checker) element(id ElementID, row *Element) error {
 	if err := c.click(row.Click); err != nil {
 		return err
 	}
+	if _, isGroup := row.Content.(Group); len(row.Children) > 0 && !isGroup && !Holds(row.Content) {
+		return ErrType
+	}
 	switch content := row.Content.(type) {
 	case Frame:
 		if err := mode(content.Mode); err != nil {
@@ -162,16 +171,20 @@ func (c *checker) element(id ElementID, row *Element) error {
 		return c.fill(content.Fill)
 	case Group:
 		return nil
-	}
-	if len(row.Children) > 0 {
-		return ErrType
-	}
-	switch content := row.Content.(type) {
 	case Rectangle:
-		if err := c.fill(content.Fill); err != nil {
+		if err := c.look(content.Fill, content.Stroke, content.Opacity); err != nil {
 			return err
 		}
 		return c.length(content.CornerRadius)
+	case Ellipse:
+		return c.look(content.Fill, content.Stroke, content.Opacity)
+	case Line:
+		return c.look(nil, &content.Stroke, content.Opacity)
+	case Polygon:
+		if content.Sides < 3 || content.Sides > 60 {
+			return ErrValue
+		}
+		return c.look(content.Fill, content.Stroke, content.Opacity)
 	case Text:
 		if err := c.color(content.Color); err != nil {
 			return err
@@ -238,6 +251,19 @@ func (c *checker) fill(value *Value[Color]) error {
 		return nil
 	}
 	return c.color(*value)
+}
+
+func (c *checker) look(fill *Value[Color], stroke *Stroke, opacity float64) error {
+	if !(opacity >= 0 && opacity <= 100) {
+		return ErrValue
+	}
+	if err := c.fill(fill); err != nil || stroke == nil {
+		return err
+	}
+	if !finite(stroke.Width) || stroke.Width < 0 {
+		return ErrValue
+	}
+	return c.color(stroke.Color)
 }
 
 func (c *checker) color(value Value[Color]) error {

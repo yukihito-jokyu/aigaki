@@ -5,6 +5,7 @@ import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Element, Snapshot } from "../../render/document.ts";
 import { createEngine, createPainter } from "../../render/painter.ts";
+import { drawPixels } from "../../render/pixels.ts";
 import { around } from "../../render/scene.ts";
 import { toDocument, type View } from "./view.ts";
 import { createViewer } from "./viewer.ts";
@@ -41,7 +42,7 @@ const file = (id: string, pages: string[]): Snapshot => ({
     id,
     name: "",
     mode: "light",
-    pages: pages.map((id) => ({ id, mode: "", children: ["left", "right"] })),
+    pages: pages.map((id) => ({ id, name: "", mode: "", children: ["left", "right"] })),
     elements: { left: rectangle(-1000, 0, 100, 100), right: rectangle(900, 700, 100, 100) },
     components: {},
     colors: {},
@@ -49,10 +50,12 @@ const file = (id: string, pages: string[]): Snapshot => ({
   },
 });
 
+const show = (viewer: ReturnType<typeof createViewer>, snapshot: Snapshot) => viewer.show(snapshot, snapshot.document.pages![0]);
+
 function open(storage: Storage, snapshot: Snapshot) {
   const viewer = createViewer(storage, around, () => {});
   viewer.resize(SIZE);
-  viewer.show(snapshot);
+  show(viewer, snapshot);
   return viewer;
 }
 
@@ -138,15 +141,11 @@ test("最初の表示と全体表示は、枠からはみ出した文字も収�
   };
   const viewer = createViewer(memory(), painter.show, () => {});
   viewer.resize(SIZE);
-  viewer.show(snapshot);
+  show(viewer, snapshot);
 
   const lowestInk = () => {
-    const surface = CK.MakeSurface(SIZE.width, SIZE.height)!;
     const view = viewer.view()!;
-    painter.draw(surface.getCanvas(), CK.WHITE, view, view.zoom, SIZE);
-    const info = { ...SIZE, colorType: CK.ColorType.RGBA_8888, alphaType: CK.AlphaType.Unpremul, colorSpace: CK.ColorSpace.SRGB };
-    const pixels = surface.makeImageSnapshot().readPixels(0, 0, info) as Uint8Array;
-    surface.delete();
+    const pixels = drawPixels(CK, SIZE, (canvas) => painter.draw(canvas, CK.WHITE, view, view.zoom, SIZE));
     return Math.floor(pixels.findLastIndex((value, i) => i % 4 === 0 && value < 128) / 4 / SIZE.width);
   };
   const first = lowestInk();
@@ -252,9 +251,9 @@ test("別名保存のようにページの識別子が同じファイルへ変�
   viewer.pan(100, 0);
   const moved = viewer.view();
 
-  viewer.show(file("別名", ["page"]));
+  show(viewer, file("別名", ["page"]));
   assert.deepEqual(viewer.view(), whole);
-  viewer.show(file("元", ["page"]));
+  show(viewer, file("元", ["page"]));
   assert.deepEqual(viewer.view(), moved);
 });
 
@@ -263,13 +262,34 @@ test("表示するページが変わると、そのページの倍率と位置�
   const viewer = open(storage, file("a", ["p1", "p2"]));
   viewer.pan(100, 0);
   const first = viewer.view();
-  viewer.show(file("a", ["p1", "p2"]));
+  show(viewer, file("a", ["p1", "p2"]));
   assert.equal(viewer.view(), first, "同じページの新しい版では動かない");
 
-  viewer.show(file("a", ["p2", "p1"]));
+  show(viewer, file("a", ["p2", "p1"]));
   assert.notDeepEqual(viewer.view(), first);
-  viewer.show(file("a", ["p1", "p2"]));
+  show(viewer, file("a", ["p1", "p2"]));
   assert.deepEqual(viewer.view(), first);
+});
+
+test("選んだページの要素だけを描き、倍率と位置もそのページのものにする", () => {
+  const drawn: number[][] = [];
+  const viewer = createViewer(memory(), (nodes) => (drawn.push(nodes.map(({ x }) => x)), around(nodes)), () => {});
+  const snapshot = file("a", ["p1", "p2"]);
+  const [first, second] = snapshot.document.pages!;
+  first!.children = ["left"];
+  second!.children = ["right"];
+  viewer.resize(SIZE);
+
+  viewer.show(snapshot, first);
+  viewer.pan(100, 0);
+  const moved = viewer.view();
+  viewer.show(snapshot, second);
+  const other = viewer.view();
+  viewer.show(snapshot, first);
+
+  assert.deepEqual(drawn, [[-1000], [900], [-1000]]);
+  near(other, { x: 450, y: 350, zoom: 1 });
+  assert.deepEqual(viewer.view(), moved);
 });
 
 test("倍率と位置を記録できなくても、動かした画面を描き直す", () => {
@@ -282,7 +302,7 @@ test("倍率と位置を記録できなくても、動かした画面を描き�
   const drawn: View[] = [];
   const viewer = createViewer(full, around, (view) => drawn.push(view));
   viewer.resize(SIZE);
-  viewer.show(file("a", ["page"]));
+  show(viewer, file("a", ["page"]));
   const before = viewer.view()!;
 
   viewer.pan(10, 0);

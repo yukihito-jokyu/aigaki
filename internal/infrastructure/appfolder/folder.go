@@ -27,6 +27,7 @@ var (
 
 type Folder struct {
 	documents string
+	recovery  string
 	lock      *os.File
 	catalog   *sql.DB
 }
@@ -65,7 +66,7 @@ func Open(path string) (_ *Folder, err error) {
 	if err := designfile.RemoveUnfinished(documents); err != nil {
 		return nil, errors.Join(err, catalog.Close())
 	}
-	return &Folder{documents, lock, catalog}, nil
+	return &Folder{documents, filepath.Join(path, "recovery"), lock, catalog}, nil
 }
 
 func (f *Folder) Close() error {
