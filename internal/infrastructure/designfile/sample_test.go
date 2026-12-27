@@ -100,7 +100,8 @@ func sample() (document.Contents, images) {
 	element := func(name string, content document.Content, children ...document.ElementID) document.Element {
 		return document.Element{Attributes: document.Attributes{Name: name, X: 1.5, Y: -2, Width: 390, Height: 844, Content: content}, Children: children}
 	}
-	open := element("開く", document.Rectangle{Fill: &brand, CornerRadius: document.FromVariable[float64]("radius")})
+	red := document.Stroke{Color: document.Direct(document.Color{R: 255, A: 128}), Width: 3}
+	open := element("開く", document.Rectangle{Fill: &brand, Stroke: &red, Opacity: 12.5, CornerRadius: document.FromVariable[float64]("radius")})
 	open.Click = link("settings")
 	open.Children = []document.ElementID{"badge"}
 	return document.Contents{
@@ -113,10 +114,13 @@ func sample() (document.Contents, images) {
 		Elements: map[document.ElementID]document.Element{
 			"login":    element("画面", document.Frame{Fill: &brand}, "title1", "group"),
 			"title1":   element("見出し", document.Text{Text: "ログイン", FontSize: document.Direct(16.0)}),
-			"group":    element("まとまり", document.Group{}, "photo1", "photo2", "open"),
+			"group":    element("まとまり", document.Group{}, "photo1", "photo2", "open", "circle", "rule", "star"),
 			"photo1":   element("写真", document.Image{Asset: "png"}),
 			"photo2":   element("写真", document.Image{Asset: "jpeg"}),
 			"open":     open,
+			"circle":   element("丸", document.Ellipse{Stroke: &red, Opacity: 0}),
+			"rule":     element("罫線", document.Line{Stroke: document.Stroke{Color: brand, Width: 1.5}, Opacity: 100, Rising: true}),
+			"star":     element("星", document.Polygon{Fill: &brand, Opacity: 100, Sides: 5}),
 			"badge":    element("印", document.Text{Text: "新着", FontSize: document.Direct(12.0)}),
 			"button":   element("ボタン", document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存"}}),
 			"settings": element("画面", document.Frame{Mode: document.Light}, "title2"),
@@ -188,6 +192,17 @@ func (m *maker) fill() *document.Value[document.Color] {
 	return &fill
 }
 
+func (m *maker) stroke() *document.Stroke {
+	if m.IntN(3) == 0 {
+		return nil
+	}
+	return &document.Stroke{Color: m.paint(), Width: m.size()}
+}
+
+func (m *maker) opacity() float64 {
+	return one(m, 0, 100, 0.1+0.2, 100*m.Float64())
+}
+
 func (m *maker) length() document.Value[float64] {
 	if len(m.number) > 0 && m.IntN(2) == 0 {
 		return document.FromVariable[float64](one(m, m.number...))
@@ -216,7 +231,10 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 	kinds := []document.Content{
 		document.Frame{Mode: m.mode(), Fill: m.fill()},
 		document.Group{},
-		document.Rectangle{Fill: m.fill(), CornerRadius: m.length()},
+		document.Rectangle{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), CornerRadius: m.length()},
+		document.Ellipse{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity()},
+		document.Line{Stroke: document.Stroke{Color: m.paint(), Width: m.size()}, Opacity: m.opacity(), Rising: m.IntN(2) == 0},
+		document.Polygon{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), Sides: 3 + m.IntN(58)},
 		document.Text{Text: m.text(), Role: document.TextRole(m.text()), Color: m.paint(), FontSize: m.length()},
 	}
 	if len(m.asset) > 0 {
@@ -235,7 +253,7 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 	case document.Frame:
 		m.frames = append(m.frames, id)
 		e.Children = m.children(m.IntN(4)*min(depth, 1), depth-1, component)
-	case document.Group, document.Rectangle:
+	case document.Group, document.Rectangle, document.Ellipse, document.Polygon:
 		e.Children = m.children(m.IntN(4)*min(depth, 1), depth-1, component)
 	}
 	m.Elements[id] = e
