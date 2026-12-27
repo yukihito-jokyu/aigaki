@@ -13,7 +13,7 @@ import { common, type ElementChange, hexOf, readLength, readName, readOpacity, r
 
 type DesignPanelProps = {
   chosen: Chosen[];
-  movable: number;
+  units: number;
   edits: Editing;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
@@ -49,14 +49,14 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, movable, edits, onChange, onArrange, onText, path, onStep, onDone }: DesignPanelProps) {
+function Settings({ chosen, units, edits, onChange, onArrange, onText, path, onStep, onDone }: DesignPanelProps) {
   const name = path ? undefined : nameOf(chosen);
   return (
     <div className="settings">
       {name !== undefined && (
         <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange(changeAll(chosen, () => ({ name })))} />
       )}
-      {movable > 1 && <Arrange movable={movable} onArrange={onArrange} />}
+      {units > 1 && <Arrange units={units} onArrange={onArrange} />}
       {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
       {path && <PathFields {...path} edits={edits} onStep={onStep} />}
       {(path ? paintsOf(chosen) : sectionsOf(chosen)).map(({ title, items, part, open, removable }) => (

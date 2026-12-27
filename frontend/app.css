@@ -1092,6 +1092,42 @@ button {
   background: var(--bg-soft);
 }
 
+.unmovable {
+  position: absolute;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 12px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-stage);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.unmovable p {
+  flex: 1 1 160px;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.unmovable bdi {
+  display: inline-block;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.unmovable .button {
+  flex: none;
+}
+
 .panel {
   flex: none;
   width: 288px;

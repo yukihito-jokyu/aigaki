@@ -49,10 +49,11 @@ import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, type Tool, toolOf, type Working, withTool, workingOn } from "./tools/frames.ts";
 import { arranged, reshaped } from "./tools/gestures.ts";
 import { commanded, isStarting, leaving, type Pen, pointKept, savePath, startOrder, type Step, type Target, targetOf } from "./tools/pen.ts";
-import { chosenOf, menuTargets, movable, piecesOf, targetsOf } from "./tools/selection.ts";
+import { chosenOf, menuTargets, outermost, piecesOf, targetsOf } from "./tools/selection.ts";
 import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
+import { arrangedInVain } from "./tools/unmovable.ts";
 
 const ignore = () => {};
 
@@ -104,10 +105,11 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   const page = shownPage(known, pages);
   const deleting = pages.find(({ id }) => id === deletingId);
   if (deletingId && !deleting) setDeleting(undefined);
-  const { selected, chosen } = workingOn(working, page?.id);
+  const { selected, chosen, stuck } = workingOn(working, page?.id);
   if (working.page !== page?.id) setWorking(workingOn(working, page?.id));
   const setSelected = (next: string[] | ((now: string[]) => string[])) =>
-    setWorking((now) => ({ ...now, selected: typeof next === "function" ? next(now.selected) : next, pen: undefined }));
+    setWorking((now) => ({ ...now, selected: typeof next === "function" ? next(now.selected) : next, pen: undefined, stuck: undefined }));
+  const setStuck = (stuck?: string[]) => setWorking((now) => ({ ...now, stuck }));
   const setChosen = (chosen?: Tool) => setWorking((now) => withTool(now, chosen));
   const tool = toolOf(chosen, page);
   const pen = tool === "pen" ? (working.pen ?? NO_PEN) : undefined;
@@ -123,11 +125,13 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   const path = file && pen && targetOf(file.document, pieces, selected, pen);
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
-  const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
-    onRefused(edits.confirmThenEdit(send), (error) => {
+  const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) => {
+    setStuck(undefined);
+    return onRefused(edits.confirmThenEdit(send), (error) => {
       const refusal = error instanceof Unfit ? { ...failure, reason: error.message } : failure;
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
+  };
   const lay = async (document: Contents) => (hasLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
   const laidAt = async (revision: number) => {
     const { document } = loaded!.revision === revision ? loaded! : await source.load();
@@ -210,6 +214,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
       return changeElements(fileId, revision, arranged(document, now, selected, arrangement), rects);
     });
     change(send).catch(ignore);
+    setStuck(arrangedInVain(file!.document, pieces, selected));
   };
   const remove = (ids: string[]) => {
     change((revision) => sendDeletion(revision, ids), NOT_DELETED).catch(ignore);
@@ -315,6 +320,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
       }
       editSelected(command);
       if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;
+      setStuck(undefined);
       const step = async (revision: number) => {
         if (command === "undo" && pen && starts.isLast(pen, revision)) {
           setSelected([]);
@@ -427,12 +433,15 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
               arriving={kept.arriving}
               onWrite={write}
               onMenu={openMenu}
+              stuck={stuck}
+              onStuck={setStuck}
+              onFree={(frame) => changeEach({ [frame]: { noLayout: true } }).catch(ignore)}
             />
           )}
         </main>
         <DesignPanel
           chosen={chosenElements}
-          movable={file ? movable(file.document, pieces, selected).length : 0}
+          units={outermost(pieces, selected).length}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
           onArrange={arrange}
