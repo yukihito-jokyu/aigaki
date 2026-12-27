@@ -103,7 +103,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   const press = useMemo(() => (held && view ? dragInView(held, view) : undefined), [held, view]);
   const pressedUnit = useRef<string>(undefined);
   const zoom = view?.zoom;
-  const penning = usePen(pen, { document: written, page, pieces, selected, view });
+  const penning = usePen(pen, { document: written, page: covered ? undefined : page, pieces, selected, view });
   const drawn = useMemo(() => {
     const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom, pieces) : undefined;
     return drawing && { ...drawing, id: DRAWING };

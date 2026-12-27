@@ -1356,6 +1356,7 @@ func syncFolder(path string) error {
 	{"並びへ入れる途中と、並びから出す途中の欄を、離した後と同じにする", designing, "sectionsOf(drawn)", "sectionsOf(chosen)", "キャンバスは、描いている要素を右の欄に渡し、Escape を押すか、モーダルが出たら、ドラッグをやめる。右の欄は、渡された要素の値を出す"},
 	{"キャンバスは、どのドラッグでも Escape を受け取る", canvas, "onEscape(held, window", "onEscape(press?.kind === \"move\" ? held : undefined, window", "キャンバスは、描いている要素を右の欄に渡し、Escape を押すか、モーダルが出たら、ドラッグをやめる。右の欄は、渡された要素の値を出す"},
 	{"モーダルが出たら、キャンバスのドラッグをやめる", canvas, "pressOn(started, covered ? undefined : pageId)", "pressOn(started, pageId)", "キャンバスは、描いている要素を右の欄に渡し、Escape を押すか、モーダルが出たら、ドラッグをやめる。右の欄は、渡された要素の値を出す"},
+	{"モーダルが出たら、ペンで引いている点もやめる", canvas, "page: covered ? undefined : page", "page", "キャンバスは、描いている要素を右の欄に渡し、Escape を押すか、モーダルが出たら、ドラッグをやめる。右の欄は、渡された要素の値を出す"},
 	{"動かす以外のドラッグも、Escape でやめる", escaping, "if (!held) return;", "if (held?.press.kind !== \"move\") return;", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
 	{"Escape でドラッグをやめる", escaping, "    cancel();\n", "", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
 	{"Escape のほかのキーでは、ドラッグをやめない", escaping, "    if ((event as KeyboardEvent).key !== \"Escape\") return;\n", "", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
