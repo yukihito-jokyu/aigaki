@@ -40,7 +40,8 @@ export function spotAt(page: Page, pieces: Piece[], at: Point): Spot {
 }
 
 export function spotOfTool(document: Contents, page: Page, pieces: Piece[], selected: string[], middle: Point): Spot {
-  const [id, ...others] = selected.filter((id) => pieces.some(({ node }) => node.id === id));
+  const known = new Set(pieces.map(({ node }) => node.id));
+  const [id, ...others] = selected.filter((id) => known.has(id));
   const chosen = id !== undefined && others.length === 0 ? document.elements![id]! : undefined;
   if (chosen?.frame) return { page: page.id, parent: id, x: chosen.width / 2, y: chosen.height / 2 };
   return spotAt(page, pieces, middle);

@@ -315,13 +315,14 @@ function neat({ x, y, width, height }: Rect): Rect {
 
 export function chosenOf(document: Contents, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
   const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
+  const placed = new Set(page?.children);
   return selected.flatMap((id) => {
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
     const letters = element.text && node.type === "text" ? node : undefined;
     const { fill = letters?.color, stroke, radius } = node as Look & { radius?: number };
-    const screen = !!element.frame && !!page?.children?.includes(id);
+    const screen = !!element.frame && placed.has(id);
     return [{ ...element, ...neat(boxOf(element, node)), id, fill, stroke, radius, letters, screen, resizable: resizable(document, id, node) }];
   });
 }
