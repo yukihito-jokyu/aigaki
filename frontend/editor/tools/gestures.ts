@@ -60,8 +60,11 @@ export function handleAt(pieces: Piece[], outlines: Outline[], at: Point, zoom: 
   return nearest && { id: nearest.id, corner: nearest.corner };
 }
 
+export const cornerShown = (tool: Tool, press: Press | undefined, hovered: Corner | undefined): Corner | undefined =>
+  press?.kind === "resize" ? press.corner : tool === "select" ? hovered : undefined;
+
 export function pressAt(
-  tool: Tool,
+  tool: Exclude<Tool, "pen">,
   at: Point,
   pieces: Piece[],
   selected: string[],

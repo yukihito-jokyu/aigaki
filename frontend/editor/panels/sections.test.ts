@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { corner, everyKind } from "../tools/sample.ts";
 import { chosenOf, piecesOf } from "../tools/selection.ts";
 import type { Face } from "./faces.ts";
-import { addPaint, familyAll, fillAll, lengthAll, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPaint, familyAll, fillAll, lengthAll, nameOf, paintsOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -68,6 +68,10 @@ test("塗りと線は、付けるまで閉じておき、付けると開く", ()
   const page = document.pages![0]!;
   const open = (...ids: string[]) => sectionsOf(chosenOf(document, page, piecesOf(document, page), ids)).flatMap(({ paint, open }) => (paint ? [open] : []));
   assert.deepEqual([open("shape"), open("circle"), open("shape", "circle")], [[false, false], [true, true], [true, true]]);
+});
+
+test("ペンで点を編集している間は、塗りと線だけを出す", () => {
+  assert.deepEqual(paintsOf(choose("drop")).map(({ title }) => title), ["塗り", "線"]);
 });
 
 test("欄には、要素の値を出す", () => {

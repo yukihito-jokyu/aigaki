@@ -7,10 +7,11 @@ import { createEngine } from "../../render/painter.ts";
 import type { Node } from "../../render/scene.ts";
 import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
-import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, workingOn } from "./frames.ts";
-import { areaOf, arranged, cursorTo, draggedRects, dragInView, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
+import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { canClose, closing, commanded, edited, isStarting, leaving, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
 import { drop, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
-import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
+import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
 import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
 
@@ -77,10 +78,11 @@ function everythingSelected(screens: number) {
   const opened = new Set(layers.keys());
   const rows = rowsOf(layers, opened);
   const row: RowPress = { id: "list", ids: selected, from: 0, at: rows.length, moved: true, rows };
-  return { document, page, pieces, selected, at, presses, rects, outlines, drawns, widths, written, stops, layers, opened, rows, row };
+  return { document, page, pieces, selected, at, presses, rects, outlines, drawns, widths, written, stops, layers, opened, rows, row, target: targetOf(document, pieces, ["curve"], {})! };
 }
 
 const ARRANGEMENTS: Arrangement[] = [{ axis: "x", to: "end" }, { axis: "x", to: "even" }];
+const EDIT: PathEdit = { at: "last", move: { x: 1 } };
 
 type Sample = ReturnType<typeof everythingSelected>;
 
@@ -92,6 +94,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   isAt: ({ pieces, at }) => pieces.map((piece) => isAt(piece, at)),
   piecesAt: ({ pieces, at }) => piecesAt(pieces, at, 1),
   elementAt: ({ pieces, at }) => elementAt(pieces, at, 1),
+  pathAt: ({ document, pieces }) => pathAt(document, pieces, { x: 15, y: 420 }, 1, "curve"),
   groupAround: ({ pieces, selected }) => groupAround(pieces, { x: 0, y: 400 }, selected, 1),
   unitsIn: ({ pieces, selected }) => pieces.map(unitsIn(pieces, selected, true)),
   holds: ({ document }) => Object.values(document.elements!).map((element) => holds(element!)),
@@ -127,6 +130,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
     [selected, presses.flatMap((press) => (press.kind === "move" && press.grabbed === "item0" ? press.ids : []))].map((ids) => ARRANGEMENTS.map((arrangement) => arranged(document, pieces, ids, arrangement))),
   holdersAfter: ({ document, pieces, presses }) => presses.map((press) => holdersAfter(press, document, pieces)),
   handleAt: ({ pieces, outlines, at }) => handleAt(pieces, outlines, at, 1),
+  cornerShown: () => cornerShown("select", undefined, "se"),
   pressAt: ({ pieces, selected, at }) => pressAt("select", at, pieces, selected, true, undefined, 1),
   pressedAgain: ({ pieces, presses }) => presses.map((press) => pressedAgain(press, pieces, { detail: 2, shiftKey: false }, 1)),
   reshaped: ({ document, pieces }) => reshaped(document, pieces, { group: { x: 1, width: 1000 }, list: { x: 1 } }),
@@ -162,6 +166,24 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   toolOf: ({ page }) => toolOf(undefined, page),
   fallbacks: ({ selected }) => fallbacks()(selected, selected)(selected),
   nextName: ({ document, page }) => nextName(document, page),
+  targetOf: ({ document, pieces, selected }) => [selected, ["curve"]].map((ids) => targetOf(document, pieces, ids, {})),
+  penPressAt: ({ pieces, at, target }) => [undefined, target].map((target) => penPressAt(target, pieces, at, 1, "new")),
+  stepOf: ({ pieces, at, target }) => stepOf(target, {}, penPressAt(target, pieces, at, 1, "new"), 1),
+  stepped: ({ document, page, target }) => stepped(document, page, target, { edit: EDIT }),
+  edited: ({ target }) => edited(target.shape, EDIT),
+  rectsOf: ({ target }) => rectsOf(target, EDIT),
+  closing: ({ target }) => closing(target, {}, false),
+  pointKept: ({ document, selected }) => pointKept(document, selected, { point: { index: 0, of: 1 } }),
+  pointOf: ({ target }) => pointOf(target),
+  canClose: ({ target }) => canClose(target.shape),
+  isStarting: ({ target }) => isStarting(target),
+  commanded: ({ target }) => commanded("delete", { ...target, point: 0 }, {}),
+  pressedWith: ({ page, pieces, at, target }) => pressedWith({ ...penPressAt(target, pieces, at, 1, "new"), page: page.id }, {}, page.id),
+  pulledTo: ({ pieces, at, target }) => pulledTo(penPressAt(target, pieces, at, 1, "new"), at, 1, true),
+  startOrder: () => startOrder(),
+  leaving: ({ target }) => leaving(target),
+  savePath: ({ document }) => savePath("curve", EDIT, { change: async () => 1, remove: async () => 1 })({ document, revision: 0 }),
+  withTool: ({ selected }) => withTool({ selected }, "pen"),
   numbered: ({ selected }) => numbered("画面", selected),
   workingOn: ({ page, selected }) => workingOn({ page: "other", selected }, page.id),
   pressOn: ({ page, presses }) => presses.map((press) => pressOn({ ...press, page: "other" }, page.id)),

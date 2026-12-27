@@ -4,7 +4,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import { commandOfKey } from "../../sync/commands.ts";
 import type { Tool } from "./frames.ts";
 import { draggedRects, dragTo, pressAt, release } from "./gestures.ts";
-import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
+import { drop, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
 import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, shapeShown, withDrawn } from "./shapes.ts";
 
@@ -182,6 +182,8 @@ test("図形の名前は種類で決め、同じ親の中で空いている最�
   assert.deepEqual(names([150, 150]), ["長方形2", "楕円1", "直線1", "多角形1", "画面2"]);
   document.elements!.page!.name = "長方形2";
   assert.deepEqual([names([10, 50])[0], names([150, 150])[0]], ["長方形1", "長方形2"]);
+  const path = { x: 0, y: 0, width: 9, height: 9, path: { opacity: 100, ...drop } };
+  assert.equal(nameOfNew(document, document.pages![0]!, path), "パス1");
 });
 
 test("図形のメニューに出すキーは、その図形を選ぶキーと同じにする", () => {

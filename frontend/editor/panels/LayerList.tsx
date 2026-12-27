@@ -15,8 +15,9 @@ const HIDDEN = "M4 4l16 16M10 6.200A9 9 0 0121 12a14 14 0 01-2.500 3.200M6 8a14 
 const LOCKED = "M7.500 11h9a2.500 2.500 0 012.500 2.500v4a2.500 2.500 0 01-2.500 2.500h-9A2.500 2.500 0 015 17.500v-4A2.500 2.500 0 017.500 11zM8.500 11V8a3.500 3.500 0 017 0v3";
 const RECTANGLE = "M7 5h10a2 2 0 012 2v10a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2z";
 
-function pathOf({ frame, text, image, instance, group }: Element): string {
+function pathOf({ frame, path, text, image, instance, group }: Element): string {
   if (frame) return "M8 4v16M16 4v16M4 8h16M4 16h16";
+  if (path) return "M5 19l2-8 7-5 4 4-5 7zM5 19l6-6";
   if (text) return "M6 8V5h12v3M12 5v14M9.500 19h5";
   if (image) return "M6 5h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2zM5 17l5-4 3 2 3-3 4 4";
   if (instance) return "M12 4l8 8-8 8-8-8z";

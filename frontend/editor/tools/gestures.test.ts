@@ -5,7 +5,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
 import { type Node, resolve } from "../../render/scene.ts";
 import { drawnFrame } from "./frames.ts";
-import { areaOf, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, release, type Released, reshaped, withRects } from "./gestures.ts";
+import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, release, type Released, reshaped, withRects } from "./gestures.ts";
 import { color, corner, drop, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
 import { contains, type Corner, elementAt, outlinesOf, piecesOf, type Point } from "./selection.ts";
 
@@ -1280,6 +1280,13 @@ test("確定を待つ間に続けて操作しても、前の操作の仮の値�
 
 test("ハンドルを押しただけなら、大きさを変えない", () => {
   assert.deepEqual(drag(everyKind(), [160, 160], [[162, 160]], { selected: ["shape"], resizable: ["shape"] }), { resize: {} });
+});
+
+test("大きさを変えるカーソルは、選択のツールで角の上にあるときと、角を引いている間だけ出す", () => {
+  assert.deepEqual([cornerShown("select", undefined, "se"), cornerShown("select", undefined, undefined)], ["se", undefined]);
+  assert.deepEqual([cornerShown("pen", undefined, "se"), cornerShown("rectangle", undefined, "se")], [undefined, undefined], "角の上で、ツールを替えた");
+  const press: Press = { kind: "resize", id: "path", corner: "nw", from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, moved: false };
+  assert.equal(cornerShown("select", press, "se"), "nw", "引いている間に、ほかの角を通った");
 });
 
 test("フレームのツールでは、要素の上から始めても、離した所までのフレームを置く", () => {

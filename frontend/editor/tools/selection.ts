@@ -268,6 +268,11 @@ export function elementAt(pieces: Piece[], at: Point, zoom: number, unitOf = its
   return pressed && unitOf(pressed);
 }
 
+export function pathAt(document: Contents, pieces: Piece[], at: Point, zoom: number, pressed: string | undefined): string | undefined {
+  const id = elementAt(pieces, at, zoom);
+  return id !== undefined && id === pressed && document.elements![id]!.path ? id : undefined;
+}
+
 export function groupAround(pieces: Piece[], at: Point, selected: string[], zoom: number): string | undefined {
   const wanted = new Set(selected);
   const front = piecesAt(pieces, at, zoom).at(-1);

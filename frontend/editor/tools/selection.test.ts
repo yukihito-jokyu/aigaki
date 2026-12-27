@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { valueOf } from "../panels/sections.ts";
 import { color, corner, drop, element, everyKind, file, rectangle, stroke } from "./sample.ts";
-import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, piecesOf, targetsOf, unitsIn } from "./selection.ts";
+import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, pathAt, piecesOf, targetsOf, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const at = (document: Contents, x: number, y: number) => elementAt(pieces(document), { x, y }, 1);
@@ -358,4 +358,27 @@ test("線の色、角丸の欄にも、変数とモードを当てはめた、�
 test("描く一覧を作れない文書では、何も選べない", () => {
   const document = file({ screen: element(0, 0, 10, 10, { frame: { mode: "" }, children: ["screen"] }) }, ["screen"]);
   assert.deepEqual(pieces(document), []);
+});
+
+test("ダブルクリックで点の編集に入るのは、押した所で一番手前がパスのときだけにする", () => {
+  const document = everyKind();
+  document.elements!.button!.instance!.component = "bowl";
+  document.components = { bowl: [{ choice: null, root: "bowl" }] };
+  document.elements!.bowl = element(0, 0, 30, 40, { path: { fill: { direct: color(1) }, opacity: 100, ...drop } });
+  const found = (x: number, y: number) => pathAt(document, pieces(document), { x, y }, 1, elementAt(pieces(document), { x, y }, 1));
+  assert.deepEqual([found(225, 255), found(120, 120), found(500, 500)], ["drop", undefined, undefined]);
+  assert.equal(found(125, 210), undefined, "共通部品の中のパス");
+});
+
+test("閉じたグループの中のパスは、選んでからダブルクリックすると、点の編集に入る", () => {
+  const document = everyKind();
+  document.elements!.screen!.children = ["group"];
+  document.elements!.group!.children = ["drop"];
+  document.elements!.drop!.x = 10;
+  const found = (selected: string[]) => {
+    const shown = pieces(document);
+    const at = { x: 225, y: 255 };
+    return pathAt(document, shown, at, 1, elementAt(shown, at, 1, unitsIn(shown, selected)));
+  };
+  assert.deepEqual([found([]), found(["group"]), found(["drop"])], [undefined, undefined, "drop"]);
 });

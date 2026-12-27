@@ -33,6 +33,8 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
   return [...place, ...(filled ? [fill] : []), ...(chosen.every(shapeOf) ? [stroke] : [])];
 }
 
+export const paintsOf = (chosen: Chosen[]) => sectionsOf(chosen).filter(({ paint }) => paint);
+
 export function valueOf(element: Chosen, item: Item): number {
   if (item === "cornerRadius") return element.radius!;
   if (item === "sides") return element.polygon!.sides;
