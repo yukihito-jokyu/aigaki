@@ -35,7 +35,8 @@ test("左のボタンを押していない動きが届いたら、カーソル�
     ["右だけを押して動く", -1, 2, "カーソルを放す、やめる、重ねる"],
     ["右を押したまま、左を離す", 0, 2, "カーソルを放す、やめる、重ねる"],
   ];
-  for (const [name, button, buttons, want] of cases) assert.equal(dragging()("onPointerMove", button, buttons), want, `${name}。${LOST}frontend/editor/tools/drag.ts の dragHandlers で、左のボタンを押していない動きが届いたら、releasePointerCapture でカーソルを放し、cancel を呼ぶ`);
+  const fix = `${LOST}frontend/editor/tools/drag.ts の dragHandlers で、左のボタンを押していない動きが届いたら、releasePointerCapture でカーソルを放し、cancel を呼ぶ`;
+  for (const [name, button, buttons, want] of cases) assert.equal(dragging()("onPointerMove", button, buttons), want, `${name}。${fix}`);
 });
 
 test("離した通知が届かなかった後に押すと、前のドラッグをやめ、新しく押したことにする", () => {
