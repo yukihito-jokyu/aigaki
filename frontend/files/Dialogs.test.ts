@@ -203,6 +203,13 @@ test("ダイアログの名前は、見出しと同じにする", (t) => {
   assert.equal(dialog()!.attributes.get("aria-labelledby"), heading!.attributes.get("id"));
 });
 
+test("焦点を受けるダイアログ自体は、線で囲まない。ボタンの線は消さない", () => {
+  const styles = readFileSync(join(import.meta.dirname, "../app.css"), "utf8");
+  const bare = [...styles.matchAll(/^(.+) \{[^}]*outline: none;/gm)].map(([, selector]) => selector!);
+  assert.ok(bare.includes(".modal"));
+  assert.deepEqual(bare.filter((selector) => selector.includes("button")), []);
+});
+
 test("保存失敗から別名で保存に進み、やめて戻っても、カーソルを元の欄に戻す", (t) => {
   const { show, isBack } = open(t, () => saveFailed({}));
   show(createElement(NameDialog, { ...naming, returnsFocus: true }));

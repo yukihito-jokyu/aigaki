@@ -638,6 +638,8 @@ var breakages = []breakage{
 	{"カーソルを戻すために、ダイアログを、画面から外す前に閉じる", arriving, "useLayoutEffect(() => {\n    const opened", "useEffect(() => {\n    const opened", "復旧の提案のダイアログは、打っている途中の Enter、空白、Escape で閉じない。打つのをやめて 0.5 秒たったら答えられ、閉じたら、カーソルを元の欄に戻す"},
 	{"一覧を開いている間に出たら、答えた後に、一覧を開いた欄に戻す", arriving, "  field?.focus();\n", "", "右の欄の一覧を開いている間に出たら、一覧を閉じ、答えた後は、一覧を開いた欄に戻す"},
 	{"一覧を開いている間に出たら、一覧を閉じる", arriving, "  field?.click();\n", "", "右の欄の一覧を開いている間に出たら、一覧を閉じ、答えた後は、一覧を開いた欄に戻す"},
+	{"ダイアログ全体を、線で囲まない", "frontend/app.css", "  border-radius: 30.4px;\n  outline: none;\n", "  border-radius: 30.4px;\n", "焦点を受けるダイアログ自体は、線で囲まない。ボタンの線は消さない"},
+	{"ダイアログのボタンを囲む線を、消さない", "frontend/app.css", ".button {\n  height: 32px;\n", ".button {\n  outline: none;\n  height: 32px;\n", "焦点を受けるダイアログ自体は、線で囲まない。ボタンの線は消さない"},
 	{"ダイアログに、見出しの名前を付ける", arriving, "      aria-labelledby={heading}\n", "", "ダイアログの名前は、見出しと同じにする"},
 	{"復旧の提案は、打っている途中のキーで閉じない", "frontend/files/RecoverDialog.tsx", "      busy={recovering}\n", "      chosen\n      busy={recovering}\n", "復旧の提案のダイアログは、打っている途中の Enter、空白、Escape で閉じない。打つのをやめて 0.5 秒たったら答えられ、閉じたら、カーソルを元の欄に戻す"},
 	{"復旧している間は、復旧の提案に答えない", "frontend/files/RecoverDialog.tsx", "      busy={recovering}\n", "", "復旧している間は、ボタンと Escape を受けない"},
