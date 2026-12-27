@@ -152,7 +152,7 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
   };
   return (
     <div className="color-field" ref={field}>
-      <button type="button" className="field" aria-haspopup="dialog" aria-expanded={open} onClick={open ? close : () => setOpen(true)}>
+      <button type="button" className="field" tabIndex={0} aria-haspopup="dialog" aria-expanded={open} onClick={open ? close : () => setOpen(true)}>
         <span>{label}</span>
         <span className="color">
           {!mixed && <span className="swatch" style={{ background: shown }} />}

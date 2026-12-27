@@ -56,10 +56,10 @@ export function NameDialog({ title, action, name: initial, failed, save, onClose
         <input aria-label="名前" value={name} onChange={(event) => setName(event.target.value)} />
         {typeof state === "object" && <p role="alert">{state.failed}</p>}
         <div className="actions">
-          <button type="button" className="button quiet" disabled={state === "saving"} onClick={onClose}>
+          <button type="button" className="button quiet" tabIndex={0} disabled={state === "saving"} onClick={onClose}>
             キャンセル
           </button>
-          <button type="submit" className="button" disabled={state === "saving" || !name.trim()}>
+          <button type="submit" className="button" tabIndex={0} disabled={state === "saving" || !name.trim()}>
             {action}
           </button>
         </div>
@@ -81,10 +81,10 @@ export function ConfirmDialog({ title, text, action, run, onClose }: Confirming 
       <h2>{title}</h2>
       <p>{text}</p>
       <div className="actions">
-        <button type="button" className="button quiet" disabled={running} onClick={onClose}>
+        <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={onClose}>
           やめる
         </button>
-        <button type="button" className="button" disabled={running} onClick={confirm}>
+        <button type="button" className="button" tabIndex={0} disabled={running} onClick={confirm}>
           {action}
         </button>
       </div>
@@ -104,7 +104,7 @@ export function FailureDialog({ title, reason, typed = [], onClose, children }: 
       ))}
       <div className="actions">
         {children}
-        <button type="button" className="button" onClick={onClose}>
+        <button type="button" className="button" tabIndex={0} onClick={onClose}>
           閉じる
         </button>
       </div>

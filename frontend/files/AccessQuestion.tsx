@@ -43,7 +43,7 @@ export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
       <div className="levels">
         {Object.keys(abilities).map((choice) => (
           <label key={choice}>
-            <input type="radio" name="level" checked={level === choice} onChange={() => setLevel(choice)} />
+            <input type="radio" tabIndex={0} name="level" checked={level === choice} onChange={() => setLevel(choice)} />
             <span>
               <b>{granted[choice]}</b>
               <br />
@@ -55,10 +55,10 @@ export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
       <p>読み取った文字や画像は、AIの設定により外部へ<span>送られることがあります。</span></p>
       {state === "failed" && <p role="alert">許可を変えられませんでした。もう一度試してください。</p>}
       <div className="answers">
-        <button type="button" className="button quiet" disabled={closed} onClick={() => answer("denied")}>
+        <button type="button" className="button quiet" tabIndex={0} disabled={closed} onClick={() => answer("denied")}>
           許可しない
         </button>
-        <button type="button" className="button" disabled={closed} onClick={() => answer(level)}>
+        <button type="button" className="button" tabIndex={0} disabled={closed} onClick={() => answer(level)}>
           許可する
         </button>
       </div>
@@ -78,10 +78,10 @@ export function AccessAllowed({ permission: { product, file }, onShow, onClose }
         <p>あとから、AI接続の画面で変更や解除ができます。</p>
       </div>
       <div className="answers">
-        <button type="button" className="button quiet" onClick={onShow}>
+        <button type="button" className="button quiet" tabIndex={0} onClick={onShow}>
           AI接続を見る
         </button>
-        <button type="button" className="button" onClick={onClose}>
+        <button type="button" className="button" tabIndex={0} onClick={onClose}>
           閉じる
         </button>
       </div>
