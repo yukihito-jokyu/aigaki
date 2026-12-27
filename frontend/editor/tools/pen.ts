@@ -1,8 +1,8 @@
-import type { Contents, Element, Page, Point, Snapshot, Vertex } from "../../render/document.ts";
-import { boxed, fitted, nearestOn, type PathShape, sidesOf, split } from "../../render/path.ts";
-import type { Rect } from "../../render/scene.ts";
+import type { Contents, Element, Page, Point, Vertex } from "../../render/document.ts";
+import type { LaidOut } from "../../render/layout.ts";
+import { boxed, fitted, isFlat, nearestOn, type PathShape, sidesOf, split } from "../../render/path.ts";
 import { pressOn, SMALLEST_DRAG } from "./frames.ts";
-import { cursorTo, type Held, withRects } from "./gestures.ts";
+import { cursorTo, fixed, type Held, type Rects, withRects } from "./gestures.ts";
 import { frameAt, LINE_REACH, type Piece } from "./selection.ts";
 import { type Drawn, NEW_STROKE, withDrawn } from "./shapes.ts";
 
@@ -264,7 +264,13 @@ export function closing({ shape, point }: Target, pen: Pen, closed: boolean): St
   return { pen: closed ? { ...pen, ...chosen } : chosen, edit: { closed } };
 }
 
-export const rectsOf = ({ id, shape }: Target, edit: PathEdit): { [id: string]: Rect & { path: PathShape } } => ({ [id]: boxed(edited(shape, edit)) });
+const reboxed = (before: PathShape, after: PathShape): Rects[string] => ({
+  ...fixed(boxed(before), boxed(after)),
+  ...(isFlat(after, "width") && { widthBy: "" }),
+  ...(isFlat(after, "height") && { heightBy: "" }),
+});
+
+export const rectsOf = ({ id, shape }: Target, edit: PathEdit): Rects => ({ [id]: reboxed(shape, edited(shape, edit)) });
 
 export function stepped(document: Contents, page: Page, target: Target | undefined, { create, edit }: Step): Contents {
   if (create) return withDrawn(document, page, create);
@@ -272,16 +278,16 @@ export function stepped(document: Contents, page: Page, target: Target | undefin
 }
 
 type Send = {
-  change: (revision: number, changes: { [id: string]: Rect & { path: PathShape } }) => Promise<number>;
+  change: (revision: number, changes: Rects) => Promise<number>;
   remove: (revision: number, ids: string[]) => Promise<number>;
 };
 
 export function savePath(id: string, edit: PathEdit, { change, remove }: Send) {
-  return async ({ document, revision }: Snapshot): Promise<number> => {
+  return async ({ document, revision }: { document: LaidOut; revision: number }): Promise<number> => {
     const element = document.elements?.[id];
     const shape = element && shapeOf(element);
     const next = shape && edited(shape, edit);
     if (!next || next === shape) return revision;
-    return next.points.length > 1 ? change(revision, { [id]: boxed(next) }) : remove(revision, [id]);
+    return next.points.length > 1 ? change(revision, { [id]: reboxed(shape, next) }) : remove(revision, [id]);
   };
 }

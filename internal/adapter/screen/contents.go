@@ -26,6 +26,8 @@ type Element struct {
 	Y         float64              `json:"y"`
 	Width     float64              `json:"width"`
 	Height    float64              `json:"height"`
+	WidthBy   string               `json:"widthBy,omitempty"`
+	HeightBy  string               `json:"heightBy,omitempty"`
 	Hidden    bool                 `json:"hidden"`
 	Locked    bool                 `json:"locked"`
 	Children  []document.ElementID `json:"children"`
@@ -42,8 +44,22 @@ type Element struct {
 }
 
 type Frame struct {
-	Mode string        `json:"mode"`
-	Fill *Value[Color] `json:"fill,omitempty"`
+	Mode   string        `json:"mode"`
+	Fill   *Value[Color] `json:"fill,omitempty"`
+	Layout *Layout       `json:"layout,omitempty"`
+}
+
+type Layout struct {
+	Direction string         `json:"direction"`
+	Padding   Padding        `json:"padding"`
+	Gap       Value[float64] `json:"gap"`
+}
+
+type Padding struct {
+	Top    Value[float64] `json:"top"`
+	Right  Value[float64] `json:"right"`
+	Bottom Value[float64] `json:"bottom"`
+	Left   Value[float64] `json:"left"`
 }
 
 type Stroke struct {
@@ -178,10 +194,10 @@ func contents(doc document.Document) Contents {
 }
 
 func element(row document.Element) Element {
-	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, Hidden: row.Hidden, Locked: row.Locked, Children: row.Children}
+	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, WidthBy: string(row.WidthBy), HeightBy: string(row.HeightBy), Hidden: row.Hidden, Locked: row.Locked, Children: row.Children}
 	switch content := row.Content.(type) {
 	case document.Frame:
-		to.Frame = &Frame{string(content.Mode), fill(content.Fill)}
+		to.Frame = &Frame{string(content.Mode), fill(content.Fill), layout(content.Layout)}
 	case document.Rectangle:
 		to.Rectangle = &Rectangle{fill(content.Fill), stroke(content.Stroke), content.Opacity, number(content.CornerRadius)}
 	case document.Ellipse:

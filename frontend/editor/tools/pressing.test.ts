@@ -4,10 +4,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element, Vertex } from "../../render/document.ts";
+import { laidOut } from "../../render/layout.ts";
 import { createEngine, createPainter } from "../../render/painter.ts";
 import { drawPixels } from "../../render/pixels.ts";
 import { around, grown, type Point, type Rect, resolve } from "../../render/scene.ts";
-import { color, element, everyValue, file, SIZES } from "./sample.ts";
+import { color, element, everyValue, file, layout, SIZES } from "./sample.ts";
 import { elementAt, piecesOf } from "./selection.ts";
 
 type View = Rect & { scale: number };
@@ -60,15 +61,23 @@ const isBetween = (painted: Uint8Array, i: number, width: number) => {
 const bendsSharply = (kind: string, shape: { [item: string]: any }, width: number) =>
   kind === "path" && !shape.closed && shape.points.some((at: Vertex) => at.before || at.after) && shape.stroke?.width > width;
 
-function compare(kind: string, shape: { [item: string]: any }, box: Rect) {
-  const alone = (more: Partial<Element>) => file({ a: element(box.x, box.y, box.width, box.height, more) }, ["a"]);
-  const document = alone({ [kind]: shape });
+const alone = (box: Rect, more: Partial<Element>) => file({ a: element(box.x, box.y, box.width, box.height, more) }, ["a"]);
+
+function listed({ x, y, width, height }: Rect, more: Partial<Element>) {
+  const set = { mode: "", layout: layout("vertical", [y, 0, 0, x], 0) };
+  const [oldAt, oldSize] = [900, 1];
+  const a = more.text ? element(oldAt, oldAt, width, height, more) : element(oldAt, oldAt, oldSize, oldSize, { ...more, widthBy: "fill", heightBy: "fill" });
+  return laidOut(file({ list: element(0, 0, x + width, y + height, { frame: set, children: ["a"] }), a }, ["list"]));
+}
+
+function compare(kind: string, shape: { [item: string]: any }, box: Rect, placed: typeof alone) {
+  const document = placed(box, { [kind]: shape });
   const view = viewOf(around([grown(box, shape.stroke), show(document)])!);
   const inside = insideOf(kind, shape);
   const painted = new Uint8Array(view.width * view.height);
   // 枠からはみ出した文字は数えない（#26）。文字の値は、比べる所を変えない。
   if (kind !== "text") draw(painted, document, view);
-  if (inside) draw(painted, alone(inside), view);
+  if (inside) draw(painted, placed(box, inside), view);
   // 線が図形の幅か高さより太いと、CanvasKit は、楕円と角丸の真ん中に穴をあけて描く。この穴だけは、間違いとして数えない。
   const isHole = (i: number) => shape.stroke?.width > Math.min(box.width, box.height) && isBetween(painted, i, view.width);
   const pieces = piecesOf(document, document.pages![0]);
@@ -78,7 +87,7 @@ function compare(kind: string, shape: { [item: string]: any }, box: Rect) {
     if (!isLikeNeighbors(painted, i, view.width)) return;
     const at = { x: view.x + (column + 0.5) / view.scale, y: view.y + (row + 0.5) / view.scale };
     // 直線は、画面の上で 4 ポイント離れていても押せる。倍率を無限大にすると、この余裕だけがなくなる。
-    const pressed = elementAt(pieces, at, Infinity) !== undefined;
+    const pressed = elementAt(pieces, at, Infinity) === "a";
     painted[i] ? found.painted++ : found.empty++;
     if (painted[i] && !pressed) found.missed.push(at);
     if (!painted[i] && pressed && !isHole(i)) found.extra.push(at);
@@ -98,11 +107,14 @@ test("描いた所と輪郭の内側だけを押せる。どの種類も、大�
       for (const height of SIZES) {
         for (const shape of combined(values)) {
           if (bendsSharply(kind, shape, width)) continue;
-          const { painted, empty, missed, extra } = compare(kind, shape, { x: 10, y: 20, width, height });
-          checked.painted += painted;
-          checked.empty += empty;
-          const differences = [say("描いたのに押せない", missed), say("描いていないのに押せる", extra)].flat();
-          if (differences.length > 0) wrong.push(`${kind}、x 10、y 20、幅 ${width}、高さ ${height}、${JSON.stringify(shape, (_, value) => value?.a ?? value)}: ${differences.join("、")}`);
+          const inList = width === 40 && height === 15;
+          for (const [where, placed] of [["", alone], ...(inList ? [["自動配置の中の", listed] as const] : [])] as const) {
+            const { painted, empty, missed, extra } = compare(kind, shape, { x: 10, y: 20, width, height }, placed);
+            checked.painted += painted;
+            checked.empty += empty;
+            const differences = [say("描いたのに押せない", missed), say("描いていないのに押せる", extra)].flat();
+            if (differences.length > 0) wrong.push(`${where}${kind}、x 10、y 20、幅 ${width}、高さ ${height}、${JSON.stringify(shape, (_, value) => value?.a ?? value)}: ${differences.join("、")}`);
+          }
         }
       }
     }

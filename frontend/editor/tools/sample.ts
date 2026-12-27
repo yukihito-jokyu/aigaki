@@ -1,4 +1,4 @@
-import type { Contents, Element, Vertex } from "../../render/document.ts";
+import type { Contents, Element, Layout, Vertex } from "../../render/document.ts";
 import type { Node } from "../../render/scene.ts";
 
 export const color = (r: number) => ({ r, g: 0, b: 0, a: 255 });
@@ -32,6 +32,11 @@ export const drop = {
   closed: true,
 };
 
+export const layout = (direction: string, [top, right, bottom, left]: number[], gap: number): Layout => {
+  const px = (direct: number | undefined) => ({ direct: direct! });
+  return { direction, padding: { top: px(top), right: px(right), bottom: px(bottom), left: px(left) }, gap: px(gap) };
+};
+
 type EveryValue<T> = { [Item in keyof T]-?: T[Item][] };
 
 const strokes = [
@@ -45,7 +50,7 @@ export const SIZES = [0, 1e-7, 0.5, 15, 40];
 
 // 種類か、種類ごとの項目を足すと、ここが tsc で失敗する。直し方: 描いた所と押せる所を比べる値を並べる。
 export const everyValue: { [Kind in Node["type"]]: EveryValue<NonNullable<Element[Kind]>> } = {
-  frame: { mode: [""], fill: look.fill },
+  frame: { mode: [""], fill: look.fill, layout: [undefined, layout("vertical", [5, 5, 5, 5], 5)] },
   rectangle: { ...look, cornerRadius: [{ direct: 0 }, { direct: 10 }] },
   ellipse: look,
   line: { stroke: strokes, opacity: look.opacity, rising: [false, true] },

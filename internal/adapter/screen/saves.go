@@ -73,6 +73,11 @@ func reason(failure error) string {
 }
 
 func MarshalError(failure error) []byte {
+	var unsized *document.UnsizedError
+	if errors.As(failure, &unsized) {
+		code, _ := json.Marshal(Unsized{unsized.Parent, unsized.Child, string(unsized.Side)})
+		return code
+	}
 	code, _ := json.Marshal(reason(failure))
 	return code
 }

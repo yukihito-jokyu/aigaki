@@ -21,16 +21,24 @@ export type Text = {
   autoWidth: boolean;
 };
 
+export type Layout = {
+  direction: string;
+  padding: { top: Value<number>; right: Value<number>; bottom: Value<number>; left: Value<number> };
+  gap: Value<number>;
+};
+
 export type Element = {
   name: string;
   x: number;
   y: number;
   width: number;
   height: number;
+  widthBy?: string;
+  heightBy?: string;
   hidden: boolean;
   locked: boolean;
   children: string[] | null;
-  frame?: { mode: string; fill?: Value<Color> | null } | null;
+  frame?: { mode: string; fill?: Value<Color> | null; layout?: Layout | null } | null;
   rectangle?: (Look & { cornerRadius: Value<number> }) | null;
   ellipse?: Look | null;
   line?: { stroke: Stroke; opacity: number; rising: boolean } | null;

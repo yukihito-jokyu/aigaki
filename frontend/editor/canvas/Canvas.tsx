@@ -1,8 +1,8 @@
 import { type MouseEvent, type PointerEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Snapshot } from "../../render/document.ts";
-import type { Engine } from "../../render/paragraph.ts";
+import { type LaidOut, laidOut, withFonts } from "../../render/layout.ts";
 import { loadEngine } from "../../render/load.ts";
+import type { Engine } from "../../render/paragraph.ts";
 import { textsOf } from "../../render/scene.ts";
 import { onCommand } from "../../sync/documents.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
@@ -11,7 +11,7 @@ import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
-import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, holdersAfter, layered, newParents, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, landingOf, layered, newParents, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { PenMarks } from "../tools/PenMarks.tsx";
 import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "../tools/pen.ts";
 import { type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
@@ -30,7 +30,9 @@ const UNMOVED: Rects = {};
 const DRAWING = "drawing";
 
 type CanvasProps = {
-  snapshot: Snapshot;
+  snapshot: { document: LaidOut; revision: number };
+  engine: Engine | undefined;
+  onEngine: (engine: Engine) => void;
   page?: string;
   covered: boolean;
   tool: Tool;
@@ -50,10 +52,9 @@ type CanvasProps = {
   onWrite: (writing: Writing) => void;
 };
 
-export function Canvas({ snapshot, page: pageId, covered, tool, selected, pen, edits, drawnPath, onPlace, onStep, onEdit, onSelect, onMove, onChange, onMenu, onWriting, arriving, onWrite }: CanvasProps) {
+export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, onPlace, onStep, onEdit, onSelect, onMove, onChange, onMenu, onWriting, arriving, onWrite }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
-  const [engine, setEngine] = useState<Engine>();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>();
@@ -74,7 +75,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, pen, e
           onFailure: setFailed,
         });
         setStage(opened);
-        setEngine(engine);
+        onEngine(engine);
       },
       () => {
         if (!closed) setFailed(true);
@@ -89,8 +90,8 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, pen, e
 
   const settled = useMemo(() => {
     const holder = placing && pageOf(snapshot.document, placing.page);
-    return withRects(holder ? withDrawn(snapshot.document, holder, placing.drawn) : snapshot.document, settling);
-  }, [snapshot, placing, settling]);
+    return laidOut(withRects(holder ? withDrawn(snapshot.document, holder, placing.drawn) : snapshot.document, settling), engine);
+  }, [snapshot, placing, settling, engine]);
   const typing = useTyping(host, engine, settled, pageId, view, edits, arriving, onWrite);
   const written = typing.shown;
   const page = pageOf(written, pageId);
@@ -106,17 +107,16 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, pen, e
     return drawing && { ...drawing, id: DRAWING };
   }, [press, zoom, pieces]);
   const fit = (rects: Rects) => (engine ? (fitted(engine, written, rects) as Rects) : rects);
-  const carried = press?.kind === "move" ? press.ids : undefined;
-  const into = carried ? holdersAfter(press!, written, pieces) : [];
-  const stops = useMemo(() => carried && stopsOf(pieces, carried, into), [pieces, carried, into.join()]);
+  const landing = press && landingOf(press, written, pieces);
+  const stops = useMemo(() => landing && stopsOf(pieces, landing.ids, landing.into), [pieces, JSON.stringify(landing)]);
   const travel = useMemo(() => (press && zoom ? snapped(press, stops, zoom) : undefined), [press, stops, zoom]);
   const document = useMemo(() => {
-    if (page && drawn) return withDrawn(written, page, drawn);
-    if (page && penning.step) return stepped(written, page, penning.target, penning.step);
+    if (page && drawn) return laidOut(withDrawn(written, page, drawn), engine);
+    if (page && penning.step) return laidOut(stepped(written, page, penning.target, penning.step), engine);
     if (!press) return written;
     const rects = draggedRects(press, written, pieces, travel);
-    return withRects(written, press.kind === "resize" ? fit(rects) : rects);
-  }, [press, drawn, penning.step, penning.target, written, page, pieces, travel]);
+    return laidOut(withRects(written, press.kind === "resize" ? fit(rects) : rects), engine);
+  }, [press, drawn, penning.step, penning.target, written, page, pieces, travel, engine]);
   const shownPage = pageOf(document, pageId);
   const shown = useMemo(() => (document === written ? pieces : piecesOf(document, shownPage)), [document, written, pieces, shownPage]);
   const path = useMemo(
@@ -124,11 +124,11 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, pen, e
     [document, shown, selected, pen, penning.step],
   );
 
-  useLayoutEffect(() => stage?.show({ ...snapshot, document }, shownPage), [stage, document, shownPage, engine]);
+  useLayoutEffect(() => stage?.show({ document }, shownPage), [stage, document, shownPage, engine]);
 
   useEffect(() => {
     if (!engine || !page) return;
-    engine.fonts.prepare(textsOf(written, page)).then((arrived) => arrived && setEngine({ ...engine }), () => {});
+    withFonts(engine, textsOf(written, page)).then((arrived) => arrived && onEngine(arrived), () => {});
   }, [engine, written, page]);
 
   const outlines = useMemo(
