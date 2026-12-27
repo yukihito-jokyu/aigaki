@@ -161,6 +161,7 @@ type mac map[string][]string
 func (mac) ChooseFile() (string, error)                 { return "", nil }
 func (mac) ChooseImage() (string, error)                { return "", nil }
 func (mac) Reveal(document.FileID) error                { return nil }
+func (mac) Trash(document.FileID) error                 { return nil }
 func (m mac) Received(received string) (paths []string) { return m[received] }
 
 type placing struct {

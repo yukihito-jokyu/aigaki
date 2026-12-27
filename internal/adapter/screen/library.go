@@ -10,6 +10,7 @@ type Mac interface {
 	ChooseImage() (received string, err error)
 	Received(received string) (paths []string)
 	Reveal(document.FileID) error
+	Trash(document.FileID) error
 }
 
 type Library struct {
@@ -68,8 +69,24 @@ func (d *Documents) CreateProject(name string) error {
 	return err
 }
 
+func (d *Documents) RenameProject(id workspace.ProjectID, name string) error {
+	return d.workspace.RenameProject(id, name)
+}
+
+func (d *Documents) DeleteProject(id workspace.ProjectID) error {
+	return d.workspace.DeleteProject(id)
+}
+
 func (d *Documents) CreateFolder(project workspace.ProjectID, parent workspace.FolderID, name string) (workspace.FolderID, error) {
 	return d.workspace.CreateFolder(project, parent, name)
+}
+
+func (d *Documents) RenameFolder(id workspace.FolderID, name string) error {
+	return d.workspace.RenameFolder(id, name)
+}
+
+func (d *Documents) DeleteFolder(id workspace.FolderID) error {
+	return d.workspace.DeleteFolder(id)
 }
 
 func (d *Documents) CreateFile(folder workspace.FolderID, name string) (document.FileID, error) {
@@ -86,6 +103,10 @@ func (d *Documents) RenameFile(id document.FileID, name string) error {
 
 func (d *Documents) MoveFile(id document.FileID, to workspace.FolderID) error {
 	return d.workspace.MoveFile(id, to)
+}
+
+func (d *Documents) DeleteFile(id document.FileID) error {
+	return d.workspace.DeleteFile(id, d.mac.Trash)
 }
 
 func (d *Documents) ReadFile(id document.FileID) (ContentsSnapshot, error) {
@@ -109,6 +130,7 @@ func (d *Documents) CloseOthers(kept document.FileID) error {
 			}
 		}
 	}
+	d.session.Show(kept)
 	return nil
 }
 

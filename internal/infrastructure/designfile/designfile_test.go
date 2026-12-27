@@ -110,14 +110,20 @@ func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	photo.Content = document.Image{Asset: "png"}
 	contents.Elements["photo1"] = photo
 	path := filepath.Join(t.TempDir(), "file.aigaki")
-	write(t, path, snapshot(t, contents, 3), originals)
-	entries := unpack(t, path)
-	for _, e := range entries {
+	write(t, path, snapshot(t, contents, 2), originals)
+	for _, e := range unpack(t, path) {
 		if strings.Contains(string(e.content), `"file":`) {
-			t.Errorf("%s に、版 1 にない項目がある", e.header.Name)
+			t.Errorf("%s に、画像の名前がないときも項目が残る", e.header.Name)
 		}
 	}
-	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(entries))
+	holds(t, path, snapshot(t, contents, 2), originals)
+
+	open := contents.Elements["open"]
+	open.Children = nil
+	contents.Elements["open"] = open
+	delete(contents.Elements, "badge")
+	write(t, path, snapshot(t, contents, 3), originals)
+	pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":1`)(unpack(t, path)))
 	holds(t, path, snapshot(t, contents, 3), originals)
 
 	edited, _ := sample()

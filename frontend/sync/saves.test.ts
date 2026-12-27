@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failureReason, failureToShow, lastSaved, lostByQuitting, type Save, saveLabel } from "./saves.ts";
+import { failureReason, failureToShow, lastCopied, lastSaved, lostByQuitting, type Save, saveLabel } from "./saves.ts";
 
 const save = (changed: Partial<Save>): Save => ({
   document: { id: "a", name: "注文画面" },
@@ -11,6 +11,8 @@ const save = (changed: Partial<Save>): Save => ({
   reason: "",
   savedAt: 0,
   stoppedQuit: false,
+  copiedAt: 0,
+  copyFailed: false,
   ...changed,
 });
 
@@ -70,4 +72,13 @@ test("保存せずに終了は、終了を止めた失敗があるときだけ�
   const lost = (...more: Save[]) => lostByQuitting([...files, ...more]).map(({ alert }) => alert);
   assert.deepEqual(lost(), []);
   assert.deepEqual(lost(save({ state: "failed", alert: 4, stoppedQuit: true })), [9, 3, 4]);
+});
+
+test("復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く", () => {
+  const now = new Date(2026, 11, 24, 15, 0);
+  const copiedAt = new Date(2026, 11, 24, 14, 41).getTime();
+  assert.equal(lastCopied(save({ copiedAt }), now), "今日 14:41");
+  assert.equal(lastCopied(save({ copiedAt, copyFailed: true }), now), "作成できません");
+  assert.equal(lastCopied(save({ copyFailed: true }), now), "作成できません");
+  assert.equal(lastCopied(save({}), now), "作成中");
 });

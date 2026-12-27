@@ -2,26 +2,28 @@ import { type ReactNode, useState } from "react";
 import * as documents from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { useLatest } from "../sync/useLatest.ts";
-import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./Dialogs.tsx";
+import { ConfirmDialog, type Confirming, type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./Dialogs.tsx";
 import { FileCard } from "./FileCard.tsx";
 import { FolderList } from "./FolderList.tsx";
 import { PlusIcon } from "./icons.tsx";
-import { destinations, type File, type Folder, importFailure, opened, type Project, toggled } from "./library.ts";
+import { deleteFailure, deletion, destinations, type File, type Folder, importFailure, opened, type Project, selectedAfterDeleting, toggled } from "./library.ts";
 
 type FilesScreenProps = {
   folderId?: string;
   closed: string[];
-  onFolder: (folderId: string) => void;
+  onFolder: (folderId?: string) => void;
   onClosed: (closed: string[]) => void;
   onOpen: (file: File) => void;
   onCreate: (folderId: string, name: string) => Promise<void>;
   onSaveAs: (file: File) => void;
+  onDeleted: () => void;
 };
 
-export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCreate, onSaveAs }: FilesScreenProps) {
+export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCreate, onSaveAs, onDeleted }: FilesScreenProps) {
   const [changes, setChanges] = useState(0);
   const latest = useLatest(documents.library, changes);
   const [naming, setNaming] = useState<Naming>();
+  const [confirming, setConfirming] = useState<Confirming>();
   const [failure, setFailure] = useState<Failure>();
 
   const library = latest.status === "loading" ? undefined : latest.value;
@@ -55,7 +57,26 @@ export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCr
         onClosed(opened(closed, project.id));
       },
     });
-  const rename = (file: File) => setNaming(renaming(file.name, (name) => change(documents.renameFile(file.id, name))));
+  const rename = (named: { id: string; name: string }, save: (id: string, name: string) => Promise<unknown>) =>
+    setNaming(renaming(named.name, (name) => change(save(named.id, name))));
+  const confirmDeleting = (kind: Parameters<typeof deletion>[0], name: string, run: () => Promise<unknown>) =>
+    setConfirming({
+      ...deletion(kind, name),
+      run: () =>
+        change(run()).catch((error) => {
+          const reason = deleteFailure(error);
+          if (reason) setFailure({ title: `「${name}」を削除できません`, reason });
+        }),
+    });
+  const deleteFile = (file: File) =>
+    confirmDeleting("ファイル", file.name, () => documents.deleteFile(file.id).finally(onDeleted));
+  const deleteFolder = (project: Project, target: Folder) =>
+    confirmDeleting("フォルダ", target.name, async () => {
+      await documents.deleteFolder(target.id);
+      if (target.id === folder?.id) onFolder(selectedAfterDeleting(project, target.id));
+    });
+  const deleteProject = (project: Project) =>
+    confirmDeleting("プロジェクト", project.name, () => documents.deleteProject(project.id));
   const bringIn = async (into: Folder) => {
     const path = await documents.chooseFile();
     if (path) await change(documents.importFile(path, into.id));
@@ -71,6 +92,10 @@ export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCr
         onSelect={({ id }) => onFolder(id)}
         onAddProject={addProject}
         onAddFolder={addFolder}
+        onRenameProject={(project) => rename(project, documents.renameProject)}
+        onDeleteProject={deleteProject}
+        onRenameFolder={(folder) => rename(folder, documents.renameFolder)}
+        onDeleteFolder={deleteFolder}
       />
       <main className="page">
         {latest.status === "failed" && (
@@ -107,10 +132,11 @@ export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCr
                       file={file}
                       destinations={destinations(library!, file)}
                       onOpen={() => onOpen(file)}
-                      onRename={() => rename(file)}
+                      onRename={() => rename(file, documents.renameFile)}
                       onSaveAs={() => onSaveAs(file)}
                       onReveal={() => documents.revealFile(file.id).catch(failAs(`「${file.name}」をFinderで表示できません`))}
                       onMove={(to) => change(documents.moveFile(file.id, to.id)).catch(failAs(`「${file.name}」を移せません`))}
+                      onDelete={() => deleteFile(file)}
                     />
                   ))}
                 </ul>
@@ -125,6 +151,7 @@ export function FilesScreen({ folderId, closed, onFolder, onClosed, onOpen, onCr
         )}
       </main>
       {naming && <NameDialog {...naming} onClose={() => setNaming(undefined)} />}
+      {confirming && <ConfirmDialog {...confirming} onClose={() => setConfirming(undefined)} />}
       {failure && <FailureDialog {...failure} onClose={() => setFailure(undefined)} />}
     </div>
   );
