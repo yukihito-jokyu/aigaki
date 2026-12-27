@@ -1,5 +1,9 @@
 export const isTyping = (focused: Pick<Element, "matches"> | null) => !!focused?.matches("input:not([type=radio]), textarea");
 
+export function leaveDraft(focused: Pick<HTMLElement, "matches" | "blur"> | null) {
+  if (isTyping(focused) && !focused!.matches("dialog *")) focused!.blur();
+}
+
 export function undoTarget(command: string, focused: Pick<Element, "matches"> | null, covered = false): "text" | "file" | undefined {
   if (command !== "undo" && command !== "redo") return undefined;
   if (isTyping(focused)) return "text";

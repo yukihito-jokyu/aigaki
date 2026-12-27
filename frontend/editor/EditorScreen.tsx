@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
 import { loadEngine } from "../render/load.ts";
-import { commandOfKey, elementCommand, isTyping, toolCommand, undoTarget } from "../sync/commands.ts";
+import { commandOfKey, elementCommand, leaveDraft, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
   createElement,
@@ -132,9 +132,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     changePages((revision) => create(revision, id));
     open(id);
   };
-  const leave = () => {
-    if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
-  };
+  const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const changeEach = (changes: Changes) =>
     change(async (revision) => {
       if (!touchesText(file!.document, changes)) return changeElements(fileId, revision, changes);

@@ -278,6 +278,8 @@ var breakages = []breakage{
 	{"ダイアログの入力欄に入力中の取り消しは、入力欄に行う", commands, "isTyping(focused)) return", "isTyping(focused) && !covered) return", "画面の上にダイアログが出ている間は、ファイルを取り消さない。ダイアログの入力欄は取り消す"},
 	{"ラジオボタンを選んでいるときの取り消しは、ファイルに行う", commands, ":not([type=radio])", "", "取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う"},
 	{"入力欄の取り消しは、別の欄の入力を戻さない", commands, "    else event.preventDefault();\n", "", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
+	{"値を確定するとき、入力中の欄から焦点を外す", commands, "focused!.blur();", "return;", "編集画面の値を確定するとき、入力中の欄からは焦点を外し、手前のダイアログの欄には残す"},
+	{"値を確定するとき、手前のダイアログの欄からは焦点を外さない", commands, " && !focused!.matches(\"dialog *\")", "", "編集画面の値を確定するとき、入力中の欄からは焦点を外し、手前のダイアログの欄には残す"},
 	{"入力欄の取り消しは、いまの欄の入力を戻す", commands, "if (event.target === focused) done = true;\n    else event", "event", "入力欄の取り消しとやり直しは、いまの欄の入力だけを戻す"},
 	{"別の欄で止めた取り消しを、履歴に戻す", commands, "  if (page.execCommand(command) && !done) page.execCommand(command === \"undo\" ? \"redo\" : \"undo\");\n", "  page.execCommand(command);\n", "別の欄で取り消しかやり直しを止めても、もとの欄に戻れば、入力した順に取り消してやり直せる"},
 	{"画面から外した欄の取り消しも、履歴に戻す", commands, "  let done = false;\n  const refuseOthers = (event: Event) => {\n    if (event.target === focused) done = true;\n    else event", "  let done = true;\n  const refuseOthers = (event: Event) => {\n    if (event.target === focused) done = true;\n    else done = false;\n    if (!done) event", "画面から外した欄の入力が履歴に残っていても、いまの欄の入力を 1 回でやり直せる"},
