@@ -50,6 +50,7 @@ test("揃えるか等間隔にしても動かなかった、並んだ要素を�
   const [document, pieces] = lists();
   assert.deepEqual(arrangedInVain(document, pieces, ["one", "two"]), ["one", "two"]);
   assert.deepEqual(arrangedInVain(document, pieces, ["one", "inside", "free"]), ["one"]);
+  assert.deepEqual(arrangedInVain(document, pieces, ["card", "one"]), ["one", "card"], "奥の要素を先に伝える");
   assert.deepEqual(arrangedInVain(document, pieces, ["inside", "dot", "free"]), [], "並んだフレームの中の、並んでいない要素");
   assert.deepEqual(arrangedInVain(document, pieces, ["list", "one"]), ["list"], "祖先も選んでいる要素");
 });
@@ -63,6 +64,7 @@ test("理由は、要素の上に出す。入らなければ、下、右、左�
   assert.deepEqual(at(300, 68, 200, 40), { left: 200, top: 16 }, "上にちょうど入る");
   assert.deepEqual(at(300, 67, 200, 40), { left: 200, top: 151 }, "下。大きさの数字を避ける");
   assert.deepEqual(at(100, 40, 200, 600), { left: 308, top: 318 }, "右");
+  assert.deepEqual(at(100, 40, 200, 530), { left: 308, top: 283 }, "下に入れると、右下の表示の欄に重なる");
   assert.deepEqual(at(600, 40, 200, 600), { left: 192, top: 318 }, "左");
   assert.deepEqual(at(0, 300, 40, 40), { left: 16, top: 248 }, "左の端");
   assert.deepEqual(at(860, 300, 40, 40), { left: 484, top: 248 }, "右の端");

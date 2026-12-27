@@ -1506,6 +1506,7 @@ test("動かそうとして動かなかった、並んだ要素を伝える。�
   assert.deepEqual(stuck([40, 90], [[60, 90]], ["one", "two"]), ["two", "one"], "つかんだ要素を先に伝える");
   assert.deepEqual(stuck([520, 220], [[540, 230]], ["one", "third"]), ["third", "one"], "別々の自動配置の要素");
   assert.deepEqual(stuck([510, 10], [[520, 10]], ["one", "free"]), ["one"], "並んでいない要素をつかんだ");
+  assert.deepEqual(stuck([510, 10], [[520, 10]], ["third", "one", "free"]), ["one", "third"], "並んでいない要素をつかんだら、奥の要素を先に伝える");
   assert.deepEqual(stuck([510, 10], [[520, 10]]), [], "並んでいない要素だけ");
   assert.deepEqual(stuck([40, 140], [[60, 140]]), ["pair"], "並んだグループ");
   assert.deepEqual(stuck([40, 140], [[60, 140]], ["left"]), [], "グループの中の、ほかの要素との間隔が変わる");
