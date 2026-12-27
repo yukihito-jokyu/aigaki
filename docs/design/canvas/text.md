@@ -62,6 +62,7 @@ sequenceDiagram
 | 仮の決定 | 変える場所 |
 |---|---|
 | 変換していない Enter で、改行する | `frontend/editor/canvas/caret.ts` の `ENDING_KEYS` |
+| 閉じたグループの中の文字をダブルクリックしたら、まず 1 段内側のグループか文字を選ぶ。編集は、選んだ文字をもう一度ダブルクリックしたときに始める | `frontend/editor/canvas/Canvas.tsx` の `rewriteAt` |
 | Apple Color Emoji は、絵文字のある文字を描くか、大きさを測るときだけ読み込む。ファイル一覧の見た目を描くときも読み込む。読み込むと、画面の側のメモリが約 190 MB か、約 370 MB 増え、操作しない間は減らない | `frontend/render/fonts.ts` の `fontsFor` |
 
 メモリは、アプリと同じ WebKit の、画面を描くプロセスの Physical footprint である。秒数は、ファイルを開き終えた時か、「<」を押した時から、`vmmap` を呼ぶまでを数えた。1 回ごとに新しいプロセスで開き、2 つか 3 つを同時に動かして測った。

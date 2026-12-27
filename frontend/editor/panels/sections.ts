@@ -1,4 +1,4 @@
-import { type Chosen, resizable, tidy } from "../tools/selection.ts";
+import type { Chosen } from "../tools/selection.ts";
 import { NEW_FILL, NEW_STROKE } from "../tools/shapes.ts";
 import { type Face, faceOf, nearest } from "./faces.ts";
 import { type ElementChange, withHex } from "./values.ts";
@@ -22,7 +22,7 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
   ];
   const place: Section[] = screen
     ? [{ title: "位置", items: ["x", "y"] }, { title: "画面の大きさ", items: ["width", "height"] }]
-    : chosen.every(resizable)
+    : chosen.every(({ resizable }) => resizable)
       ? [{ title: "位置とサイズ", items: ["x", "y", "width", "height", ...looks] }]
       : [{ title: "位置", items: ["x", "y"] }];
   const framed = chosen.some(({ frame }) => frame);
@@ -32,14 +32,11 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
   return [...place, ...(filled ? [fill] : []), ...(chosen.every(shapeOf) ? [stroke] : [])];
 }
 
-const offsetOf = ({ offset }: Chosen, item: Item) => (item === "x" || item === "y" ? offset?.[item] : undefined);
-
 export function valueOf(element: Chosen, item: Item): number {
   if (item === "cornerRadius") return element.radius!;
   if (item === "sides") return element.polygon!.sides;
   if (item === "opacity") return shapeOf(element)!.opacity;
-  const offset = offsetOf(element, item);
-  return offset === undefined ? element[item] : tidy(element[item] + offset);
+  return element[item];
 }
 
 export const nameOf = (chosen: Chosen[]): string | undefined => (chosen.length === 1 ? chosen[0]!.name : undefined);
@@ -47,11 +44,7 @@ export const nameOf = (chosen: Chosen[]): string | undefined => (chosen.length =
 export const changeAll = (chosen: Chosen[], changeOf: (element: Chosen) => ElementChange): { [id: string]: ElementChange } =>
   Object.fromEntries(chosen.map((element) => [element.id, changeOf(element)]));
 
-export const lengthAll = (chosen: Chosen[], item: Item, value: number) =>
-  changeAll(chosen, (element) => {
-    const offset = offsetOf(element, item);
-    return { [item]: offset === undefined ? value : tidy(value - offset) };
-  });
+export const lengthAll = (chosen: Chosen[], item: Item, value: number) => changeAll(chosen, () => ({ [item]: value }));
 
 export const fillAll = (chosen: Chosen[], hex: string) => changeAll(chosen, ({ fill }) => ({ fill: withHex(hex, fill) }));
 

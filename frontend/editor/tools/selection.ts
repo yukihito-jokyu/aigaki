@@ -13,7 +13,7 @@ export type Piece = { node: Node | Group; clip?: Rect; seen: Rect; within: strin
 
 export type Outline = Rect & { id: string; handles: readonly Corner[]; ends?: [Point, Point] };
 
-export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; letters?: Letters; screen: boolean; offset?: Point };
+export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; letters?: Letters; screen: boolean; resizable: boolean };
 
 const LINE_REACH = 4;
 // 描画は 32 ビットの小数で行うので、これより薄い図形は、幅のない線として描かれる。
@@ -246,7 +246,28 @@ export const frameAt = (pieces: Piece[], at: Point): Piece["node"] | undefined =
     .filter((holder) => holder.node.type === "frame" && !isCovered(holder, at))
     .at(-1)?.node;
 
-export const elementAt = (pieces: Piece[], at: Point, zoom: number): string | undefined => piecesAt(pieces, at, zoom).at(-1)?.node.id;
+type UnitOf = (piece: Piece) => string;
+
+const itself: UnitOf = ({ node }) => node.id;
+
+export function unitsIn(pieces: Piece[], selected: string[], entering = false): UnitOf {
+  const roots = new Set(outermost(pieces, selected));
+  const opened = new Set(pieces.filter(({ node }) => roots.has(node.id)).flatMap(({ node, within }) => (entering ? [...within, node.id] : within)));
+  const closed = new Set(pieces.filter(({ node }) => node.type === "group" && !opened.has(node.id)).map(itself));
+  return ({ node, within }) => within.find((id) => closed.has(id)) ?? node.id;
+}
+
+export function elementAt(pieces: Piece[], at: Point, zoom: number, unitOf = itself): string | undefined {
+  const pressed = piecesAt(pieces, at, zoom).at(-1);
+  return pressed && unitOf(pressed);
+}
+
+export function groupAround(pieces: Piece[], at: Point, selected: string[], zoom: number): string | undefined {
+  const wanted = new Set(selected);
+  const front = piecesAt(pieces, at, zoom).at(-1);
+  const isAround = ({ node, within }: Piece) => node.type === "group" && wanted.has(node.id) && contains(node, at) && (!front || within.includes(front.node.id));
+  return pieces.filter(isAround).at(-1)?.node.id;
+}
 
 export const encloses = (area: Rect, { x, y, width, height }: Rect) =>
   x >= area.x && y >= area.y && x + width <= area.x + area.width && y + height <= area.y + area.height;
@@ -254,10 +275,10 @@ export const encloses = (area: Rect, { x, y, width, height }: Rect) =>
 export const isInSight = ({ node, seen }: Piece): boolean =>
   (["width", "height"] as const).every((side) => seen[side] > 0 || (node.type === "line" && node[side] === 0 && seen[side] === 0));
 
-export function enclosed(pieces: Piece[], area: Rect): string[] {
+export function enclosed(pieces: Piece[], area: Rect, unitOf: UnitOf): string[] {
   const visible = pieces.filter(isInSight);
-  const outside = new Set(visible.filter(({ seen }) => !encloses(area, seen)).map(({ node }) => node.id));
-  return outermost(pieces, visible.map(({ node }) => node.id).filter((id) => !outside.has(id)));
+  const outside = new Set(visible.filter(({ seen }) => !encloses(area, seen)).map(unitOf));
+  return outermost(pieces, visible.map(unitOf).filter((id) => !outside.has(id)));
 }
 
 export const toggled = (selected: string[], id: string): string[] =>
@@ -276,10 +297,15 @@ export function outlinesOf(document: Contents, pieces: Piece[], selected: string
   return selected.flatMap((id) => {
     const box = boxes.get(id);
     if (!box) return [];
-    const element = document.elements![id]!;
-    const corners: readonly Corner[] = !element.line ? CORNERS : element.line.rising ? ["ne", "sw"] : ["nw", "se"];
-    return [{ ...box, id, handles: handles && resizable(element) ? corners : [], ...(lines.has(id) && { ends: lines.get(id)! }) }];
+    const { line } = document.elements![id]!;
+    const corners: readonly Corner[] = !line ? CORNERS : line.rising ? ["ne", "sw"] : ["nw", "se"];
+    return [{ ...neat(box), id, handles: handles && resizable(document, id, box) ? corners : [], ...(lines.has(id) && { ends: lines.get(id)! }) }];
   });
+}
+
+function neat({ x, y, width, height }: Rect): Rect {
+  const rounded = (value: number) => Math.round(value * 1e3) / 1e3;
+  return { x: rounded(x), y: rounded(y), width: rounded(width), height: rounded(height) };
 }
 
 export function chosenOf(document: Contents, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
@@ -288,11 +314,16 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
-    const offset = node.type === "group" ? { x: tidy(node.x - node.origin.x), y: tidy(node.y - node.origin.y) } : undefined;
     const letters = element.text && node.type === "text" ? node : undefined;
     const { fill = letters?.color, stroke, radius } = node as Look & { radius?: number };
-    return [{ ...element, id, fill, stroke, radius, letters, screen: !!element.frame && !!page?.children?.includes(id), offset }];
+    const screen = !!element.frame && !!page?.children?.includes(id);
+    return [{ ...element, ...neat(boxOf(element, node)), id, fill, stroke, radius, letters, screen, resizable: resizable(document, id, node) }];
   });
+}
+
+export function boxOf({ x, y, width, height }: Element, node: Piece["node"]): Rect {
+  if (node.type !== "group") return { x, y, width, height };
+  return { x: x + node.x - node.origin.x, y: y + node.y - node.origin.y, width: node.width, height: node.height };
 }
 
 export const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
@@ -307,4 +338,11 @@ export function menuTargets(document: Contents, pieces: Piece[], ids: string[]):
   return targets.length > 0 ? targets : ids;
 }
 
-export const resizable = ({ instance, group }: Element) => !instance && !group;
+const insideOf = (document: Contents, id: string): string[] =>
+  (document.elements![id]!.children ?? []).flatMap((child) => [child, ...insideOf(document, child)]);
+
+function resizable(document: Contents, id: string, { width, height }: Rect): boolean {
+  const { instance, group } = document.elements![id]!;
+  if (!group) return !instance;
+  return width > 0 && height > 0 && insideOf(document, id).every((id) => !document.elements![id]!.locked && !document.elements![id]!.instance);
+}

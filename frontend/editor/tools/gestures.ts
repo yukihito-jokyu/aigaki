@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { type Corner, drawnIn, elementAt, enclosed, holdersAt, isAt, isCovered, isScreen, meets, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, shifted, sizeOf, targetsOf, toggled } from "./selection.ts";
+import { boxOf, type Corner, drawnIn, elementAt, enclosed, groupAround, holdersAt, isAt, isCovered, isScreen, meets, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, shifted, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 import { applied } from "./texts.ts";
 
@@ -27,9 +27,11 @@ export type Released =
 const HANDLE_REACH = 6;
 
 export function handleAt(pieces: Piece[], outlines: Outline[], at: Point, zoom: number): Handle | undefined {
-  const touched = piecesAt(pieces, at, zoom).map(({ node }) => node);
-  const under = new Set(touched.map(({ id }) => id));
-  const pressed = [...outlines.filter(({ id }) => under.has(id)), ...touched.slice(-1)];
+  const touched = piecesAt(pieces, at, zoom);
+  const unitOf = unitsIn(pieces, outlines.map(({ id }) => id));
+  const under = new Set([...touched.map(unitOf), groupAround(pieces, at, outlines.map(({ id }) => id), zoom)]);
+  const front = touched.slice(-1).map((piece) => pieces.find(({ node }) => node.type === "group" && node.id === unitOf(piece)) ?? piece);
+  const pressed = [...outlines.filter(({ id }) => under.has(id)), ...front.map(({ node }) => node)];
   const sideOf = (outline: Outline | Piece["node"], side: "width" | "height") =>
     "ends" in outline ? Math.hypot(outline.width, outline.height) : outline[side];
   const reach = (side: "width" | "height") => Math.min(HANDLE_REACH, ...pressed.map((outline) => (sideOf(outline, side) * zoom) / 2 - HANDLE_REACH));
@@ -61,16 +63,21 @@ export function pressAt(
   if (tool === "text") return { ...start, kind: "write" };
   if (tool !== "select") return { ...start, kind: "place", tool };
   if (handle) return { ...start, kind: "resize", ...handle };
-  const pressed = elementAt(pieces, at, zoom);
+  const pressed = groupAround(pieces, at, selected, zoom) ?? elementAt(pieces, at, zoom, unitsIn(pieces, selected));
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
-  const added = isChosen(pieces, selected, pressed) ? selected : [...(shift ? selected : []), pressed];
+  const added = selected.includes(pressed) ? selected : [...(shift ? selected : []), pressed];
   return { ...start, kind: "move", ids: added, grabbed: pressed, clicked: shift ? toggled(selected, pressed) : [pressed] };
 }
 
-function isChosen(pieces: Piece[], selected: string[], pressed: string): boolean {
-  const wanted = new Set(selected);
-  const above = new Set(pieces.find(({ node }) => node.id === pressed)!.within);
-  return wanted.has(pressed) || pieces.some(({ node }) => node.type === "group" && above.has(node.id) && wanted.has(node.id));
+export function pressedAgain<P extends Press>(
+  press: P | undefined,
+  pieces: Piece[],
+  { detail, shiftKey }: { detail: number; shiftKey: boolean },
+  zoom: number,
+): P | undefined {
+  if (press?.kind !== "move" || shiftKey || detail % 2 === 1) return press;
+  const { from, clicked } = press;
+  return { ...press, clicked: [groupAround(pieces, from, clicked, zoom) ?? elementAt(pieces, from, zoom, unitsIn(pieces, clicked, true))!] };
 }
 
 export function dragTo<P extends Press>(press: P, to: Point, zoom: number): P {
@@ -80,14 +87,14 @@ export function dragTo<P extends Press>(press: P, to: Point, zoom: number): P {
 
 const distanceOf = ({ from, to }: Press) => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
 
-function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: number): Partial<Rect> {
+function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: number, least: Size): Partial<Rect> {
   const west = width === 0 ? dx < 0 : corner.includes("w");
   const north = height === 0 ? dy < 0 : corner.includes("n");
-  const left = Math.min(dx, width);
-  const top = Math.min(dy, height);
+  const left = Math.min(dx, width - least.width);
+  const top = Math.min(dy, height - least.height);
   return {
-    ...(west ? { x: x + left, width: width - left } : { width: Math.max(0, width + dx) }),
-    ...(north ? { y: y + top, height: height - top } : { height: Math.max(0, height + dy) }),
+    ...(west ? { x: x + left, width: width - left } : { width: Math.max(least.width, width + dx) }),
+    ...(north ? { y: y + top, height: height - top } : { height: Math.max(least.height, height + dy) }),
   };
 }
 
@@ -101,6 +108,46 @@ function relined({ x, y, width, height }: Rect, rising: boolean, corner: Corner,
   const across = stretched(x, width, corner.includes("w"), dx);
   const down = stretched(y, height, corner.includes("n"), dy);
   return { x: across.start, width: across.size, y: down.start, height: down.size, rising: rising !== (across.over !== down.over) };
+}
+
+type Size = Pick<Rect, "width" | "height">;
+
+const leastOf = ({ type, width, height }: Piece["node"]): Size =>
+  type === "group" ? { width: Math.min(1, width), height: Math.min(1, height) } : { width: 0, height: 0 };
+
+const AXES = [["x", "width"], ["y", "height"]] as const;
+
+export function reshaped(document: Contents, pieces: Piece[], changes: Rects): Rects {
+  const rects: Rects = {};
+  const add = (id: string, rect: Rects[string]) => {
+    rects[id] = { ...rects[id], ...rect };
+  };
+  const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
+  for (const [id, node] of nodes) {
+    const change = changes[id];
+    if (!change) continue;
+    if (node.type !== "group") {
+      add(id, change);
+      continue;
+    }
+    const { x: _x, y: _y, width: _width, height: _height, ...rest } = change;
+    add(id, rest);
+    for (const [start, side] of AXES) {
+      const offset = node[start] - node.origin[start];
+      if (change[start] !== undefined) add(id, { [start]: tidy(change[start] - offset) });
+      const ratio = change[side] === undefined || node[side] === 0 ? 1 : Math.max(leastOf(node)[side], change[side]) / node[side];
+      if (ratio === 1) continue;
+      const scale = (parent: string, fixed: number) => {
+        for (const child of document.elements![parent]!.children ?? []) {
+          const element = document.elements![child]!;
+          add(child, { [start]: tidy(fixed + (element[start] - fixed) * ratio), [side]: tidy(element[side] * ratio) });
+          scale(child, 0);
+        }
+      };
+      scale(id, offset);
+    }
+  }
+  return rects;
 }
 
 const parentsIn = ({ elements }: Contents) =>
@@ -229,9 +276,11 @@ export function draggedRects(press: Press, document: Contents, pieces: Piece[]):
     });
     return Object.fromEntries(carried);
   }
-  if (press.kind === "resize" && element(press.id)) {
+  const node = press.kind === "resize" && pieces.find(({ node }) => node.id === press.id)?.node;
+  if (node) {
     const { line } = element(press.id);
-    return { [press.id]: line ? relined(element(press.id), line.rising, press.corner, dx, dy) : resized(element(press.id), press.corner, dx, dy) };
+    const box = boxOf(element(press.id), node);
+    return reshaped(document, pieces, { [press.id]: line ? relined(box, line.rising, press.corner, dx, dy) : resized(box, press.corner, dx, dy, leastOf(node)) });
   }
   return {};
 }
@@ -246,7 +295,7 @@ export const areaOf = ({ from, to }: Press): Rect => ({
 export function release(press: Press, zoom: number, document: Contents, pieces: Piece[]): Released {
   if (press.kind === "place") return { place: drawnElement(press, zoom, pieces) };
   if (press.kind === "write") return { write: press.from };
-  if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press))])] };
+  if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press), unitsIn(pieces, press.kept))])] };
   const rects = draggedRects(press, document, pieces);
   if (press.kind === "resize") return { resize: rects };
   if (!press.moved) return { select: press.clicked };

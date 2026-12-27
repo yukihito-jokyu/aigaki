@@ -266,22 +266,22 @@ func TestElementsDuplicatedTogetherPointToEachOther(t *testing.T) {
 	}
 }
 
-func TestShapesAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
-	for _, shape := range []document.ElementID{"open", "circle", "star"} {
+func TestShapesAndGroupsAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
+	for _, parent := range []document.ElementID{"open", "circle", "star", "card"} {
 		before := sample()
-		before.Elements["open"] = document.Element{Attributes: before.Elements[shape].Attributes, Children: []document.ElementID{"mark"}}
+		before.Elements["open"] = document.Element{Attributes: before.Elements[parent].Attributes, Children: []document.ElementID{"mark"}}
 		before.Elements["mark"] = document.Element{Attributes: rectangle("印")}
 
 		got := apply(t, before, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"open": "copy"}})
 		inside := got.Elements["copy"].Children
 		if len(inside) != 1 || inside[0] == "mark" || !reflect.DeepEqual(got.Elements[inside[0]], before.Elements["mark"]) {
-			t.Errorf("%s: 複製した図形の子 = %v, want 印の複製 1 つ", shape, inside)
+			t.Errorf("%s: 複製した要素の子 = %v, want 印の複製 1 つ", parent, inside)
 		}
 
 		got = apply(t, before, document.DeleteElement{ID: "open"})
 		for _, id := range []document.ElementID{"open", "mark"} {
 			if element, left := got.Elements[id]; left {
-				t.Errorf("%s: 図形を削除しても、%s が残った: %+v", shape, id, element)
+				t.Errorf("%s: 要素を削除しても、%s が残った: %+v", parent, id, element)
 			}
 		}
 	}

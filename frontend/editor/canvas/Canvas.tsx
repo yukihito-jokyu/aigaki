@@ -10,8 +10,8 @@ import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
-import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
-import { type Corner, outlinesOf, piecesAt, piecesOf } from "../tools/selection.ts";
+import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, type Rects, release, withRects } from "../tools/gestures.ts";
+import { type Corner, elementAt, outlinesOf, piecesAt, piecesOf, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
 import { fitted, rewrite, type Writing, writeAt } from "../tools/texts.ts";
 import { Marks } from "./Marks.tsx";
@@ -86,6 +86,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
   const pieces = useMemo(() => piecesOf(written, page), [written, page]);
   const press = pressOn(pressed, pageId);
   if (press !== pressed) setPress(press);
+  const pressedUnit = useRef<string>(undefined);
   const zoom = view?.zoom;
   const drawn = useMemo(() => {
     const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom, pieces) : undefined;
@@ -140,6 +141,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
     const at = pointed(event, view);
     if (typing.press(at, event.shiftKey)) return;
     typing.finish();
+    pressedUnit.current = elementAt(pieces, at, view.zoom, unitsIn(pieces, selected));
     const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom), view.zoom);
     setPress({ ...next, page: page.id });
     if (next.kind === "move") onSelect(next.ids);
@@ -174,7 +176,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
     if (!view || !page || tool !== "select" || typing.typing || !(event.target instanceof HTMLCanvasElement)) return;
     const at = pointed(event, view);
     const pressed = piecesAt(pieces, at, view.zoom).at(-1)?.node;
-    const writing = pressed && rewrite(written, page, pressed);
+    const writing = pressed && pressed.id === pressedUnit.current && rewrite(written, page, pressed);
     if (!writing) return;
     flushSync(() => write(writing));
     typing.pointAt(at);
@@ -203,6 +205,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
       }}
       onMouseDown={(event) => {
         if (typing.typing && event.target instanceof HTMLCanvasElement) event.preventDefault();
+        if (view) setPress(pressedAgain(press, pieces, event, view.zoom));
       }}
       onContextMenu={openMenu}
       onDoubleClick={rewriteAt}
