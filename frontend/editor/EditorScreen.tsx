@@ -50,7 +50,7 @@ import { fallbacks, numbered, pageOf, type Tool, toolOf, type Working, withTool,
 import { arranged, reshaped } from "./tools/gestures.ts";
 import { commanded, isStarting, leaving, type Pen, pointKept, savePath, startOrder, type Step, type Target, targetOf } from "./tools/pen.ts";
 import { chosenOf, menuTargets, movable, piecesOf, targetsOf } from "./tools/selection.ts";
-import { type Drawn, nameOfNew } from "./tools/shapes.ts";
+import { type Drawn, nameOfNew, saveDrawn } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
@@ -185,10 +185,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
         return revision;
       });
     }
-    if (create) {
-      const send = onLatest(source.load, ({ document, revision }) => createElement(fileId, revision, { ...create, page: page!.id, name: nameOfNew(document, pageOf(document, page!.id) ?? page!, create) }));
-      return change(send);
-    }
+    if (create) return change(onLatest(source.load, saveDrawn(page!, create, (revision, element) => createElement(fileId, revision, element))));
     if (!edit) return undefined;
     const send = onLaid((now, rects) =>
       savePath(selected[0]!, edit, {

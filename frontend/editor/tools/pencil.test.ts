@@ -5,8 +5,8 @@ import { laidOut } from "../../render/layout.ts";
 import { nearestOn, type PathShape, sidesOf, split } from "../../render/path.ts";
 import type { View } from "../canvas/view.ts";
 import { commanded, isStarting, leaving, type Pen, pressedWith, startOrder, type Step, stepped, targetOf } from "./pen.ts";
-import { begun, type Stroke, strokeOf, simplified, throughAll, traced } from "./pencil.ts";
-import { element, everyKind, file, rectangle } from "./sample.ts";
+import { begun, drawnTo, type Stroke, strokeOf, simplified, throughAll, traced, whileDrawing } from "./pencil.ts";
+import { element, everyKind, file, layout, rectangle } from "./sample.ts";
 import { piecesOf } from "./selection.ts";
 import { NEW_STROKE } from "./shapes.ts";
 
@@ -148,6 +148,22 @@ test("通った所を文書の座標で残し、止まっている間は足さ�
   const zoomed = traced(scrolled, scrolled.cursor, { x: 107.5, y: 55, zoom: 4 });
   assert.deepEqual(zoomed.points, scrolled.points);
   assert.deepEqual(traced(zoomed, { x: 50, y: 20 }, { x: 107.5, y: 55, zoom: 4 }).points.at(-1), { x: 120, y: 60 });
+});
+
+test("描いている途中で、ボタンを押していない動きが届いたら、描くのをやめる", () => {
+  const { stroke } = drawnOn(empty(), [{ x: 50, y: 50 }, { x: 90, y: 90 }]);
+  assert.equal(drawnTo(stroke, { x: 120, y: 90 }, SEEN, false), undefined);
+  assert.deepEqual(drawnTo(stroke, { x: 120, y: 90 }, SEEN, true), traced(stroke, { x: 120, y: 90 }, SEEN));
+});
+
+test("自動配置のフレームの中に描いている間は、線を並べ直さず、離したときに並ぶ所へ移す", () => {
+  const document = laidOut(file({ list: element(100, 100, 300, 300, { frame: { mode: "", layout: layout("vertical", [5, 5, 5, 5], 5) }, children: ["card"] }), card: element(0, 0, 60, 30, rectangle()) }, ["list"]));
+  const { page, stroke, target } = drawnOn(document, [{ x: 300, y: 300 }, { x: 340, y: 320 }], { view: { x: 0, y: 0, zoom: 1 } });
+  const at = (now: Contents) => [now.elements!.new!.x, now.elements!.new!.y];
+  const press = strokeOf(target(), stroke, 1, throughAll);
+  assert.deepEqual(at(whileDrawing(document, page, press)), [200, 200]);
+  const left = strokeOf(target(), stroke, 1, simplified);
+  assert.notDeepEqual(at(laidOut(stepped(document, page, undefined, left))), [200, 200]);
 });
 
 test("押して離しただけか、画面の上で 4 ポイント動かなければ、線を作らない。戻ってきた線は作る", () => {

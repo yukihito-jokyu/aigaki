@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { commandOfKey } from "../../sync/commands.ts";
+import { onLatest } from "../../sync/editing.ts";
 import type { Tool } from "./frames.ts";
 import { draggedRects, dragTo, pressAt, release } from "./gestures.ts";
 import { drop, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
-import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, newFrame, type Placed, SHAPES, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
+import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, newFrame, type Placed, SHAPES, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 
@@ -218,4 +219,22 @@ test("続けて置いた要素は、文書に届くまで、どれも見せる�
   assert.deepEqual(shown(arrived, placing), ["one", "two"]);
   assert.deepEqual(shown(arrived, withoutPlaced(placing, placing[0]!)), ["one", "two"]);
   assert.deepEqual(shown(file({}, []), withoutPlaced(placing, placing[0]!)), ["two"]);
+});
+
+test("続けて置いた要素の名前は、送る順番が来たときの最新の文書で決め、同じ名前にしない", async () => {
+  let latest = { document: file({}, []), revision: 1 };
+  const [page] = latest.document.pages!;
+  const names: string[] = [];
+  const sends = ["one", "two"].map((id) => {
+    const drawn = { x: 0, y: 0, width: 9, height: 9, path: { opacity: 100, ...drop }, id };
+    const create = async (revision: number, made: { id: string; page: string; name: string }) => {
+      names.push(made.name);
+      assert.deepEqual([made.page, made.id, revision], [page!.id, id, latest.revision]);
+      latest = { document: withDrawn(latest.document, page!, { ...drawn, name: made.name }), revision: revision + 1 };
+      return latest.revision;
+    };
+    return onLatest(async () => latest, saveDrawn(page!, drawn, create));
+  });
+  for (const send of sends) await send();
+  assert.deepEqual(names, ["パス1", "パス2"]);
 });

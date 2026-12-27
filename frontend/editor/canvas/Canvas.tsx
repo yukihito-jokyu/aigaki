@@ -14,6 +14,7 @@ import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
 import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, landingOf, layered, newParents, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { PenMarks } from "../tools/PenMarks.tsx";
 import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "../tools/pen.ts";
+import { whileDrawing } from "../tools/pencil.ts";
 import { type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, type Placed, withDrawn, withoutPlaced, withPlaced } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
@@ -113,7 +114,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   const document = useMemo(() => {
     if (page && drawn) return laidOut(withDrawn(written, page, drawn), engine);
     if (page && penning.step) return laidOut(stepped(written, page, penning.target, penning.step), engine);
-    if (page && pencil.step) return stepped(written, page, undefined, pencil.step) as LaidOut;
+    if (page && pencil.step) return whileDrawing(written, page, pencil.step);
     if (!press) return written;
     const rects = draggedRects(press, written, pieces, travel);
     return laidOut(withRects(written, press.kind === "resize" ? fit(rects) : rects), engine);

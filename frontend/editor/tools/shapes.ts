@@ -79,3 +79,8 @@ export function withPlaced(document: Contents, placing: Placed[]): Contents {
 }
 
 export const withoutPlaced = (placing: Placed[], arrived: Placed) => placing.filter((one) => one !== arrived);
+
+type Create = (revision: number, element: Placed["drawn"] & { page: string; name: string }) => Promise<number>;
+
+export const saveDrawn = (page: Page, drawn: Placed["drawn"], create: Create) => ({ document, revision }: { document: Contents; revision: number }) =>
+  create(revision, { ...drawn, page: page.id, name: nameOfNew(document, pageOf(document, page.id) ?? page, drawn) });

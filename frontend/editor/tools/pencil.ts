@@ -1,8 +1,9 @@
-import type { Point, Vertex } from "../../render/document.ts";
+import type { Page, Point, Vertex } from "../../render/document.ts";
+import type { LaidOut } from "../../render/layout.ts";
 import { besides, dot, minus, placed, type Side, sidesOf, split } from "../../render/path.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { SMALLEST_DRAG } from "./frames.ts";
-import { newPath, type Pen, penPressAt, smoothed, type Step, stepOf, type Target } from "./pen.ts";
+import { newPath, type Pen, penPressAt, smoothed, type Step, stepOf, stepped, type Target } from "./pen.ts";
 import type { Piece } from "./selection.ts";
 
 export type Stroke = { points: Point[]; cursor: Point; page: string; pen: Pen };
@@ -24,11 +25,15 @@ export function traced(stroke: Stroke, cursor: Point, view: View): Stroke {
   return { ...stroke, cursor, points: last && distance(last, at) * view.zoom < SAME ? stroke.points : [...stroke.points, at] };
 }
 
+export const drawnTo = (stroke: Stroke, cursor: Point, view: View, pressing: boolean) => (pressing ? traced(stroke, cursor, view) : undefined);
+
 export function strokeOf(target: Target | undefined, { points, pen }: Stroke, zoom: number, shape: (points: Point[], zoom: number) => Vertex[]): Step {
   const { drawing } = pen;
   if (!target || !drawing || !points.some((at) => distance(points[0]!, at) * zoom >= SMALLEST_DRAG)) return { pen: {}, selected: [] };
   return { pen: {}, create: newPath(drawing, placed({ points: shape(points, zoom), closed: false }, (at) => minus(at, target.origin))) };
 }
+
+export const whileDrawing = (document: LaidOut, page: Page, step: Step) => stepped(document, page, undefined, step) as LaidOut;
 
 const distance = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
 
