@@ -1,5 +1,5 @@
 import { around, type Rect } from "../../render/scene.ts";
-import { boxesOf, isInSight, outermost, type Piece, tidy } from "./selection.ts";
+import { boxesOf, isInSight, outermost, type Piece, tidy, unitsIn } from "./selection.ts";
 
 const LENGTHS = { x: "width", y: "height" } as const;
 export type Axis = keyof typeof LENGTHS;
@@ -37,7 +37,9 @@ export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops |
   const beside = pieces
     .filter(isInSight)
     .filter(({ node, within }) => !paths.get(node.id)!.some((id) => moved.has(id)) && (shared.has(node.id) || shared.has(frameOf(within))));
-  const others = [...new Set(beside.map(({ node }) => node.id))].map((id) => boxes.get(id)!);
+  const unitOf = unitsIn(pieces, ids);
+  const unitInFrame = (piece: Piece) => unitOf({ ...piece, within: piece.within.slice(piece.within.lastIndexOf(frameOf(piece.within)) + 1) });
+  const others = [...new Set(beside.map((piece) => (shared.has(piece.node.id) ? piece.node.id : unitInFrame(piece))))].map((id) => boxes.get(id)!);
   const moving = around([...moved].map((id) => boxes.get(id)!));
   if (!moving) return undefined;
   const along = (axis: Axis) => {

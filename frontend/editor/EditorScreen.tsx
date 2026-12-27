@@ -36,13 +36,13 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
-import { type Action, actionsOf, type Drop, editable, layersOf, shiftsInto, ungrouped } from "./panels/layers.ts";
+import { type Action, actionsOf, type Drop, editable, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
 import { PageList } from "./panels/PageList.tsx";
 import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import type { ElementChange } from "./panels/values.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, type Tool, toolOf, type Working, workingOn } from "./tools/frames.ts";
-import { arranged } from "./tools/gestures.ts";
+import { arranged, reshaped } from "./tools/gestures.ts";
 import { chosenOf, menuTargets, outermost, piecesOf, targetsOf } from "./tools/selection.ts";
 import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
@@ -97,6 +97,11 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   const layers = useMemo(() => (file ? layersOf(file.document, page) : new Map()), [file, page]);
   const actions = menu ? actionsOf(layers, menu.ids) : [];
   if (menu && actions.length === 0) setMenu(undefined);
+  const [shown, setShown] = useState(layers);
+  if (shown !== layers) {
+    setShown(layers);
+    setSelected(regrouped(shown, layers, selected));
+  }
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
@@ -314,7 +319,13 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
             />
           )}
         </main>
-        <DesignPanel chosen={chosenElements} movable={outermost(pieces, selected).length} edits={edits} onChange={changeEach} onArrange={arrange} />
+        <DesignPanel
+          chosen={chosenElements}
+          movable={outermost(pieces, selected).length}
+          edits={edits}
+          onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
+          onArrange={arrange}
+        />
       </div>
       {menu && actions.length > 0 && (
         <LayerMenu {...menu} actions={actions} onAct={(action) => act(action, menu.ids.filter((id) => layers.has(id)))} onClose={() => setMenu(undefined)} />

@@ -9,7 +9,7 @@ import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
-import { areaOf, draggedRects, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { areaOf, draggedRects, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { type Corner, outlinesOf, piecesOf } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
 import { openStage, type Stage } from "./stage.ts";
@@ -162,6 +162,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
       data-corner={press?.kind === "resize" ? press.corner : hovered}
       ref={host}
       onPointerDown={start}
+      onMouseDown={(event) => view && setPress(pressedAgain(press, pieces, event, view.zoom))}
       onPointerMove={move}
       onPointerUp={finish}
       onPointerCancel={() => setPress(undefined)}

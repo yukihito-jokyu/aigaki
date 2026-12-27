@@ -4,7 +4,7 @@ import type { Contents } from "../../render/document.ts";
 import { type Arrangement, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
 import { arranged, draggedRects, dragTo, holdersAfter, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
 import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
-import { boxesOf, elementAt, piecesOf } from "./selection.ts";
+import { boxesOf, elementAt, piecesOf, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const boxOf = (document: Contents, id: string) => boxesOf(pieces(document)).get(id)!;
@@ -129,6 +129,35 @@ test("合わせる相手は、同じフレームの中で見えている要素�
   assert.deepEqual(guides(210, 60), [], "別のフレームの中の要素");
   assert.deepEqual(guides(150, 60), [], "フレームの外の要素");
   assert.deepEqual(guides(200, 60), [vertical(200, 60, 300)], "同じフレームの中のフレーム");
+});
+
+test("相手のグループは、枠で 1 つの要素として比べる。開いているグループの中の要素は、1 つずつ比べる", () => {
+  const pair = file(
+    {
+      mover: shape(0, 0, 40, 20),
+      pack: element(200, 300, 0, 0, { group: {}, children: ["left", "right"] }),
+      left: shape(0, 0, 11, 11),
+      right: shape(60, 0, 13, 13),
+    },
+    ["pack", "mover"],
+  );
+  const guides = (id: string, dx: number) => carry(pair, [id], dx, 100).guides;
+  assert.deepEqual([guides("mover", 200), guides("mover", 217)], [[vertical(200, 100, 313)], [vertical(236.5, 100, 313, true)]], "グループの枠の端と中央");
+  assert.deepEqual([guides("mover", 211), guides("mover", 260)], [[], []], "閉じたグループの中の、要素の端");
+  assert.deepEqual([guides("left", 60), guides("left", 31)], [[vertical(260, 300, 411)], []], "開いたグループの中の要素の端と、グループの枠の中央");
+
+  const around = file(
+    {
+      board: element(0, 0, 0, 0, { group: {}, children: ["screen", "aside"] }),
+      screen: frame(0, 0, 300, 300, ["chip"]),
+      chip: shape(100, 200, 30, 30),
+      aside: shape(500, 0, 20, 20),
+      loose: shape(600, 40, 40, 40),
+    },
+    ["board", "loose"],
+  );
+  assert.deepEqual(carry(around, ["loose"], -500, 50).guides, [vertical(100, 90, 230)], "グループの中にあるフレームの、中の要素");
+  assert.deepEqual(carry(around, ["loose"], -340, 50).guides, [vertical(300, 0, 300)], "グループの中にあるフレームの端");
 });
 
 const leaving = () =>
@@ -389,7 +418,7 @@ const checkInSight = (document: Contents, cases: [string, string[], Arrangement,
     for (const [id, at] of Object.entries(places)) {
       const box = boxOf(after, id);
       assert.deepEqual(box, { ...boxOf(document, id), [arrangement.axis]: at }, `${name} ${id}`);
-      if (id in into) assert.ok([id, ...(document.elements![id]!.children ?? [])].includes(elementAt(pieces(after), { x: box.x + 5, y: box.y + 5 }, 1)!), `${name} ${id}`);
+      if (id in into) assert.equal(elementAt(pieces(after), { x: box.x + 5, y: box.y + 5 }, 1, unitsIn(pieces(after), [])), id, `${name} ${id}`);
     }
     assert.deepEqual(withRects(after, arranged(after, pieces(after), selected, arrangement)), after, `${name}: もう一度押す`);
   }
