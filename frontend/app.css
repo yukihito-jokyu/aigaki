@@ -203,6 +203,7 @@ button {
 
 .folder > .row {
   padding-right: 32px;
+  scroll-margin: 4px 0 56px;
 }
 
 .folder > .more {
@@ -552,6 +553,15 @@ button {
 
 .art canvas {
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.08));
+}
+
+.flying {
+  position: fixed;
+  z-index: 1;
+  border-radius: 28px;
+  background: var(--bg);
+  box-shadow: var(--shadow-stage);
+  list-style: none;
 }
 
 .caption {

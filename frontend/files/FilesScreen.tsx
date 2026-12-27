@@ -1,4 +1,5 @@
-import { type ReactNode, useState } from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, useState } from "react";
+import { flushSync } from "react-dom";
 import * as documents from "../sync/documents.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { useLatest } from "../sync/useLatest.ts";
@@ -7,6 +8,7 @@ import { FileCard } from "./FileCard.tsx";
 import { FolderList } from "./FolderList.tsx";
 import { PlusIcon } from "./icons.tsx";
 import { deleteFailure, deletion, destinations, type File, type Folder, importFailure, opened, type Project, selectedAfterDeleting, toggled } from "./library.ts";
+import { showMove } from "./moving.ts";
 
 type FilesScreenProps = {
   folderId?: string;
@@ -14,7 +16,7 @@ type FilesScreenProps = {
   onFolder: (folderId?: string) => void;
   changes: number;
   onChange: () => void;
-  onClosed: (closed: string[]) => void;
+  onClosed: Dispatch<SetStateAction<string[]>>;
   onOpen: (file: File) => void;
   onCreate: (folderId: string, name: string) => Promise<void>;
   onSaveAs: (file: File) => void;
@@ -93,6 +95,11 @@ export function FilesScreen({
     });
   const deleteProject = (project: Project) =>
     confirmDeleting("プロジェクト", project.name, () => documents.deleteProject(project.id));
+  const moveFile = (file: File, to: Folder) => {
+    const project = projects.find(({ folders }) => folders?.includes(to))!;
+    const openProject = () => flushSync(() => onClosed((closed) => opened(closed, project.id)));
+    change(showMove(documents.moveFile(file.id, to.id), file.id, to.id, openProject)).catch(failAs(`「${file.name}」を移せません`));
+  };
   const bringIn = async (into: Folder) => {
     const path = await documents.chooseFile();
     if (path) await change(documents.importFile(path, into.id));
@@ -154,7 +161,7 @@ export function FilesScreen({
                         onRename={() => rename(file, documents.renameFile)}
                         onSaveAs={() => onSaveAs(file)}
                         onReveal={() => documents.revealFile(file.id).catch(failAs(`「${file.name}」をFinderで表示できません`))}
-                        onMove={(to) => change(documents.moveFile(file.id, to.id)).catch(failAs(`「${file.name}」を移せません`))}
+                        onMove={(to) => moveFile(file, to)}
                         onDelete={() => deleteFile(file)}
                       />
                     ))}
