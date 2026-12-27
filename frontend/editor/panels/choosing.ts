@@ -1,6 +1,9 @@
+import { converting } from "../canvas/caret.ts";
 import { hintOf, MIXED, type Mixed } from "./values.ts";
 
 export type Option = { value: string; name: string; disabled?: boolean };
+
+export const LOADING = "\u0000";
 
 const TYPED_TOGETHER = 1000;
 
@@ -18,6 +21,36 @@ export function startOf(options: Option[], value: string | Mixed): number | unde
 }
 
 export const rowOf = (options: Option[], value: string | Mixed, focused: number) => (focused < 0 ? startOf(options, value) : focused);
+
+const TO_HIRAGANA = "ァ".charCodeAt(0) - "ぁ".charCodeAt(0);
+
+const folded = (text: string) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[ァ-ヶヽヾ]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) - TO_HIRAGANA))
+    .replace(/\s/g, "");
+
+export type Matching = (typed: string) => Option[];
+
+export function matchingIn(options: Option[]): Matching {
+  const names = options.map(({ name }) => folded(name));
+  return (typed) => {
+    const part = folded(typed);
+    return options.filter(({ value }, index) => value === LOADING || names[index]!.includes(part));
+  };
+}
+
+export const sought = (matching: Matching, typed: string, before: string, unsettled: boolean) => (unsettled && !matching(typed).length ? before : typed);
+
+export const foundRow = (found: Option[], value: string | Mixed, typed: string, moved: string | undefined): number =>
+  rowOf(found, typed.trim() ? MIXED : value, found.findIndex((option) => option.value === moved)) ?? -1;
+
+export function countOf(found: Option[], label: string, typed: string): string {
+  if (!found.length) return `当てはまる${label}がありません`;
+  if (!typed.trim()) return "";
+  return found.find(({ value }) => value === LOADING)?.name ?? `${found.length}件`;
+}
 
 function seeking() {
   let typed = "";
@@ -37,6 +70,9 @@ function seeking() {
     return usable.find((index) => options[index]!.name.toLowerCase().startsWith(typed)) ?? at;
   };
 }
+
+export const steers = (event: Pick<KeyboardEvent, "key" | "isComposing" | "keyCode">) =>
+  !converting(event) && (event.key in STEPS || ["Enter", "Escape", "Tab"].includes(event.key));
 
 type Press = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "repeat" | "timeStamp" | "preventDefault" | "stopPropagation">;
 

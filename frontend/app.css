@@ -1418,7 +1418,7 @@ button {
   margin-top: 2px;
 }
 
-.choices .row:focus {
+.choices .row:is(:focus, [data-at]) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -1436,6 +1436,57 @@ button {
 
 .choices .row[aria-disabled="true"]:not([aria-selected="true"]) {
   background: transparent;
+}
+
+.choices.searched {
+  width: 256px;
+  height: min(332px, var(--room));
+  overflow: hidden;
+}
+
+.choices.searched:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choices.searched input {
+  flex: none;
+  height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 16px;
+  outline: none;
+  background: var(--bg-soft);
+  color: inherit;
+  font: inherit;
+}
+
+.choices.searched input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+.choices.searched p {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--ink-soft);
+}
+
+.choices .rows {
+  flex: 1;
+  min-height: 0;
+  margin-bottom: -8px;
+  padding-bottom: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 8px;
+}
+
+.unseen {
+  position: absolute;
+  clip-path: inset(50%);
 }
 
 .long-field {
