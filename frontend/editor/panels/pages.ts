@@ -38,13 +38,3 @@ export function dragTo(drag: PageDrag, rows: Span[], y: number, listTop: number)
   const moved = drag.moved || Math.abs(y - drag.from) >= SMALLEST_DRAG;
   return { ...drag, moved, drop: moved ? dropAt(rows, drag.order.indexOf(drag.id), y - listTop) : undefined };
 }
-
-const EDGE = 32;
-const FASTEST = 8;
-
-export function scrollStep({ top, bottom }: Span, y: number): number {
-  const inside = Math.min(y - top, bottom - y);
-  if (inside >= EDGE) return 0;
-  const step = Math.min(FASTEST, Math.ceil((EDGE - inside) / 4));
-  return y - top < bottom - y ? -step : step;
-}

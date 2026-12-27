@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Snapshot } from "../../render/document.ts";
 import { loadEngine } from "../../render/load.ts";
@@ -31,9 +31,10 @@ type CanvasProps = {
   onSelect: (ids: string[]) => void;
   onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Sent;
   onChange: (changes: Rects) => Sent;
+  onMenu: (ids: string[], x: number, y: number) => void;
 };
 
-export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange }: CanvasProps) {
+export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange, onMenu }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -105,17 +106,23 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
     onPlace(placed).catch(() => setPlacing(undefined));
   };
 
-  const pointed = (event: PointerEvent, view: View) => {
+  const pointed = (event: MouseEvent, view: View) => {
     const { left, top } = host.current!.getBoundingClientRect();
     return toDocument(view, { x: event.clientX - left, y: event.clientY - top });
   };
   const start = (event: PointerEvent) => {
-    if (!page || !view || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
+    if (!page || !view || event.button !== 0 || event.ctrlKey || !(event.target instanceof HTMLCanvasElement)) return;
     host.current!.setPointerCapture(event.pointerId);
     const at = pointed(event, view);
     const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom), view.zoom);
     setPress({ ...next, page: page.id });
     if (next.kind === "move") onSelect(next.ids);
+  };
+  const openMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    if (!view || press || !(event.target instanceof HTMLCanvasElement)) return;
+    const pressed = pressAt("select", pointed(event, view), pieces, selected, false, undefined, view.zoom);
+    if (pressed.kind === "move") onMenu(pressed.ids, event.clientX, event.clientY);
   };
   const move = (event: PointerEvent) => {
     if (!view) return;
@@ -153,6 +160,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
       onPointerMove={move}
       onPointerUp={finish}
       onPointerCancel={() => setPress(undefined)}
+      onContextMenu={openMenu}
     >
       {failed && (
         <RefreshFailed message="キャンバスを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />
