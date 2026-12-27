@@ -1,28 +1,34 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
-import { FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
+import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
+import { deletion } from "../files/library.ts";
 import { commandOfKey, elementCommand, isTyping, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
   createElement,
+  createPage,
   deleteElements,
+  deletePage,
   duplicateElements,
   groupElements,
   hideElements,
   lockElements,
+  duplicatePage,
   moveElements,
+  movePage,
   oneFile,
   onCommand,
   placeElements,
   redo,
   renameFile,
+  renamePage,
   save as saveFile,
   setDraft,
   stepElements,
   undo,
   ungroupElements,
 } from "../sync/documents.ts";
-import { editing, whenUnchanged } from "../sync/editing.ts";
+import { editing, onRefused, whenUnchanged } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
@@ -31,8 +37,10 @@ import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
 import { type Action, actionsOf, type Drop, editable, layersOf, shiftsInto, ungrouped } from "./panels/layers.ts";
+import { PageList } from "./panels/PageList.tsx";
+import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import type { ElementChange } from "./panels/values.ts";
-import { fallbacks, numbered, type Tool, toolOf } from "./tools/frames.ts";
+import { fallbacks, numbered, type Tool, toolOf, type Working, workingOn } from "./tools/frames.ts";
 import { chosenOf, menuTargets, piecesOf, targetsOf } from "./tools/selection.ts";
 import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
@@ -52,23 +60,36 @@ type EditorScreenProps = {
   fileId: string;
   save?: Save;
   covered: boolean;
+  access: ReactNode;
   onNaming: (naming: Naming) => void;
+  onAsking: (asking: boolean) => void;
   onFailure: () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking, onFailure, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const file = latest.status === "loading" ? undefined : latest.value;
   const [edits] = useState(() => editing(setDraft));
-  const [chosen, setChosen] = useState<Tool>();
-  const [selected, setSelected] = useState<string[]>([]);
+  const [working, setWorking] = useState<Working>({ selected: [] });
   const [selectionBefore] = useState(fallbacks);
   const [refused, setRefused] = useState<typeof NOT_CHANGED>();
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
+  const [deletingId, setDeleting] = useState<string>();
+  const [opened, setOpened] = useState<string[]>([]);
 
-  const page = file?.document.pages?.[0];
+  const pages = file?.document.pages ?? [];
+  const known = withShownPage(opened, pages);
+  if (known !== opened) setOpened(known);
+  const page = shownPage(known, pages);
+  const deleting = pages.find(({ id }) => id === deletingId);
+  if (deletingId && !deleting) setDeleting(undefined);
+  const { selected, chosen } = workingOn(working, page?.id);
+  if (working.page !== page?.id) setWorking(workingOn(working, page?.id));
+  const setSelected = (next: string[] | ((now: string[]) => string[])) =>
+    setWorking((now) => ({ ...now, selected: typeof next === "function" ? next(now.selected) : next }));
+  const setChosen = (chosen: Tool) => setWorking((now) => ({ ...now, chosen }));
   const tool = toolOf(chosen, page);
   const pieces = useMemo(() => (file ? piecesOf(file.document, page) : []), [file, page]);
   const layers = useMemo(() => (file ? layersOf(file.document, page) : new Map()), [file, page]);
@@ -77,20 +98,23 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
-    edits.confirmThenEdit(send).catch((error) => {
-      flushSync(() => setRefused(failure));
-      throw error;
-    });
+    onRefused(edits.confirmThenEdit(send), () => flushSync(() => setRefused(failure)));
   const place = (drawn: Drawn & { id: string }) => {
     const placed = [drawn.id];
-    setChosen(undefined);
-    setSelected(placed);
+    setWorking((now) => ({ page: now.page, selected: placed }));
     return change((revision) =>
       createElement(fileId, revision, { ...drawn, page: page!.id, name: nameOfNew(file!.document, page!, drawn) }),
     ).catch((error) => {
       setSelected(selectionBefore(placed, selected));
       throw error;
     });
+  };
+  const open = (id: string) => setOpened(openPage(known, id));
+  const changePages = (send: (revision: number) => Promise<number>) => change(send).catch(ignore);
+  const addPage = (create: (revision: number, id: string) => Promise<number>) => {
+    const id = crypto.randomUUID();
+    changePages((revision) => create(revision, id));
+    open(id);
   };
   const leave = () => {
     if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
@@ -175,6 +199,12 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
     if (file) edits.shown(file.revision);
   }, [edits, file]);
 
+  const asking = !!deleting;
+  useEffect(() => {
+    onAsking(asking);
+    return () => onAsking(false);
+  }, [onAsking, asking]);
+
   useEffect(() =>
     onCommand((command) => {
       if (command === "confirm") {
@@ -186,7 +216,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
       editSelected(command);
-      if (!file || covered || refused || undoTarget(command, document.activeElement) !== "file") return;
+      if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;
       edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
     }),
   );
@@ -235,10 +265,26 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
           )}
         </div>
         <ToolBar tool={tool} onChoose={setChosen} />
-        <div className="side" />
+        <div className="side">{access}</div>
       </header>
       <div className="workspace">
-        <LayerList layers={layers} selected={selected} covered={covered || !!refused} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
+        <div className="left-column">
+          <PageList
+            pages={pages}
+            shown={page}
+            covered={covered || !!refused}
+            onOpen={open}
+            onAdd={() => addPage((revision, id) => createPage(fileId, revision, id))}
+            onRename={({ id, name }) =>
+              onNaming(renaming(name, (name) => edits.edit((revision) => renamePage(fileId, revision, id, name))))
+            }
+            onDuplicate={(original) => addPage((revision, id) => duplicatePage(fileId, revision, original, id))}
+            onMove={(id, by) => changePages((revision) => movePage(fileId, revision, id, by))}
+            onDelete={setDeleting}
+          />
+          <hr />
+          <LayerList layers={layers} selected={selected} covered={covered || !!refused} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
+        </div>
         <main className="editor" aria-label="キャンバス">
           {latest.status === "failed" && (
             <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
@@ -246,6 +292,7 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
           {file && (
             <Canvas
               snapshot={file}
+              page={page?.id}
               covered={covered || !!refused}
               tool={tool}
               selected={selected}
@@ -262,6 +309,13 @@ export function EditorScreen({ fileId, save, covered, onNaming, onFailure, onBac
       </div>
       {menu && actions.length > 0 && (
         <LayerMenu {...menu} actions={actions} onAct={(action) => act(action, menu.ids.filter((id) => layers.has(id)))} onClose={() => setMenu(undefined)} />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          {...deletion("ページ", deleting.name)}
+          run={() => changePages((revision) => deletePage(fileId, revision, deleting.id))}
+          onClose={() => setDeleting(undefined)}
+        />
       )}
       {refused && (
         <FailureDialog {...refused} onClose={() => setRefused(undefined)} />

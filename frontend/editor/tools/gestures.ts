@@ -69,7 +69,7 @@ function isChosen(pieces: Piece[], selected: string[], pressed: string): boolean
   return wanted.has(pressed) || pieces.some(({ node }) => node.type === "group" && above.has(node.id) && wanted.has(node.id));
 }
 
-export function dragTo(press: Press, to: Point, zoom: number): Press {
+export function dragTo<P extends Press>(press: P, to: Point, zoom: number): P {
   const distance = Math.max(Math.abs(to.x - press.from.x), Math.abs(to.y - press.from.y));
   return { ...press, to, moved: press.moved || distance * zoom >= SMALLEST_DRAG };
 }
