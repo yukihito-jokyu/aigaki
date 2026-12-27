@@ -88,6 +88,7 @@ const (
 	sections   = "frontend/editor/panels/sections.ts"
 	layerList  = "frontend/editor/panels/layers.ts"
 	grabbing   = "frontend/editor/panels/grab.ts"
+	layerRows  = "frontend/editor/panels/LayerList.tsx"
 	scrolling  = "frontend/editor/panels/scroll.ts"
 	zooming    = "frontend/editor/canvas/zooming.ts"
 	changes    = "internal/file_changes_test.go"
@@ -1054,6 +1055,9 @@ func syncFolder(path string) error {
 	{"長方形に重ねると必ず隠すなら、見えている要素は動かさない", layerList, "[beside ?? still, ...spots]", "[...(beside ? [beside] : []), ...spots]", "一覧で長方形へ移した要素は、長方形と少しも重ならなければ、重なる所まで寄せる。見えない長方形なら、外のフレームの中へ寄せる"},
 	{"寄せる向きへずらす量は、16 ずつにする", layerList, "const STEP = 16;", "const STEP = 8;", "寄せる先でほかの要素を隠すか、ほかの要素に隠れるなら、寄せる向きへ 16 ずつずらす"},
 	{"ずらした要素を、フレームの外へ出さない", layerList, "index === 0 || !clip || ", "index === 0 || !!clip || ", "一覧で移すと移した先のフレームの中に見えなくなる要素は、中の一番近い所へ寄せる。少しでも見えれば動かさない"},
+	{"一覧の行のしるしを、図形の種類ごとに分ける", layerRows, "DRAWN.find((kind) => element[kind])", "DRAWN.find((kind) => element[kind]) && \"rectangle\"", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
+	{"画像、共通部品、グループの行のしるしも分ける", layerRows, "element.image ? IMAGE : element.instance ? INSTANCE : GROUP", "GROUP", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
+	{"中に要素がある行には、しるしの代わりに、開け閉めの矢印を出す", layerRows, "holding ? <LayerIcon path={opened ? OPENED : CLOSED} /> : <KindIcon element={element} />", "<KindIcon element={element} />", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
 	{"ページの直下の長方形では、長方形からはみ出す所までずらす", layerList, "!clip || encloses(clip,", "encloses(clip ?? room,", "寄せる先でほかの要素を隠すか、ほかの要素に隠れるなら、寄せる向きへ 16 ずつずらす"},
 	{"行を押しただけなら、並びが変わってもやめない", layerList, "? { ...press, rows } : undefined", "? undefined : undefined", "行を押しただけなら、並びが変わっても、押した行をつかんだままにする"},
 	{"押した行がなくなったら、つかんだままにしない", layerList, "!press.moved && press.ids.every((id) => choosable.has(id))", "!press.moved", "行を押しただけなら、並びが変わっても、押した行をつかんだままにする"},
