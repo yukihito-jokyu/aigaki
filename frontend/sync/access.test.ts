@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   allowedNow,
-  bellAction,
   chosenLevel,
   fileAccess,
   fileLabel,
@@ -60,14 +59,13 @@ test("しまうと、待っている確認もすべてしまい、その後に�
   assert.equal(questionToShow([first, second, otherFile], stowed), otherFile);
 });
 
-test("選んだ「できること」は、確認ごとに残し、答えると「編集可」に戻す", () => {
+test("選んだ「できること」は、確認ごとに残す", () => {
   const [question, otherSource, otherFile] = [permission("codex", "a", ""), permission("claude", "a", ""), permission("codex", "b", "")];
   const chosen = withLevel({}, question, "readOnly");
   const levels = (now: typeof chosen) => [question, otherSource, otherFile].map((question) => chosenLevel(now, question));
   assert.deepEqual(levels({}), ["editable", "editable", "editable"]);
   assert.deepEqual(levels(chosen), ["readOnly", "editable", "editable"]);
   assert.deepEqual(levels(withLevel(chosen, otherFile, "readOnly")), ["readOnly", "editable", "readOnly"]);
-  assert.deepEqual(levels(withLevel(chosen, question)), ["editable", "editable", "editable"]);
 });
 
 test("確認の外を押すとしまう。通知のボタン、ウィンドウの帯、ダイアログでは、しまわない", () => {
@@ -80,12 +78,6 @@ test("出たばかりと、答えを送っている間は、答えることも�
   const states = ["appeared", "ready", "saving", "failed"] as const;
   assert.deepEqual(states.filter(isOpen), ["ready", "failed"]);
   assert.deepEqual([true, false].map((open) => stowsQuestion(open, { closest: () => null })), [true, false]);
-});
-
-test("通知のボタンは、しまった確認を出し、出ている確認をしまう。続けて押した 2 回目は受け付けない", () => {
-  const press = (detail: number) => [bellAction({ detail }, false, false), bellAction({ detail }, true, true), bellAction({ detail }, true, false)];
-  assert.deepEqual([0, 1].map(press), [["show", "stow", undefined], ["show", "stow", undefined]]);
-  assert.deepEqual(press(2), [undefined, undefined, undefined]);
 });
 
 test("「解除」は、続けて押した 2 回目から受け付けない", () => {

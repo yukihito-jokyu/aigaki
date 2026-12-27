@@ -76,7 +76,7 @@ func TestOnlyAllowedRequestsAreExecuted(t *testing.T) {
 		{"閲覧のみの変更", "test.change", answer{level: access.ReadOnly}, false, `"error":"ACCESS_DENIED","executed":false`, []string{"閲覧のみ", "中止"}},
 		{"閲覧のみの取得", "document.inspect", answer{level: access.ReadOnly}, false, `{"fileId":"a"}`, nil},
 		{"許可しないファイル", "test.change", answer{err: access.ErrDenied}, false, `"error":"ACCESS_DENIED","executed":false`, []string{"許可していません", "中止"}},
-		{"まだ許可していないファイル", "test.change", answer{err: access.ErrUnanswered}, false, `"state":"awaiting_permission","done":false`, []string{"右上", "通知のボタン", "同じ依頼をもう一度"}},
+		{"まだ許可していないファイル", "test.change", answer{err: access.ErrUnanswered}, false, `"state":"awaiting_permission","done":false`, []string{"右上の通知", "同じ依頼をもう一度"}},
 		{"許可を読めない", "test.change", answer{err: errors.New("壊れた索引")}, false, `"error":"ACCESS_DENIED","executed":false`, []string{"壊れた索引"}},
 	} {
 		executed = false

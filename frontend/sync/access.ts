@@ -28,11 +28,11 @@ export const questionToShow = (questions: Permission[], stowed: string[]): Permi
 
 export const stowAll = (questions: Permission[]): string[] => questions.map(questionKey);
 
-export type Levels = { [question: string]: string | undefined };
+export type Levels = { [question: string]: string };
 
 export const chosenLevel = (levels: Levels, question: Permission): string => levels[questionKey(question)] ?? "editable";
 
-export const withLevel = (levels: Levels, question: Permission, level?: string): Levels => ({ ...levels, [questionKey(question)]: level });
+export const withLevel = (levels: Levels, question: Permission, level: string): Levels => ({ ...levels, [questionKey(question)]: level });
 
 export type AnswerState = "appeared" | "ready" | "saving" | "failed";
 
@@ -40,12 +40,6 @@ export const isOpen = (state: AnswerState): boolean => state === "ready" || stat
 
 export const stowsQuestion = (open: boolean, pressed: Pick<Element, "closest">): boolean =>
   open && !pressed.closest(".notice, .bell, .titlebar, dialog");
-
-export function bellAction(press: { detail: number }, shown: boolean, open: boolean): "show" | "stow" | undefined {
-  if (!firstPress(press)) return undefined;
-  if (!shown) return "show";
-  return open ? "stow" : undefined;
-}
 
 export function whenAnswerable(ready: () => void): () => void {
   const timer = setTimeout(ready, 500);

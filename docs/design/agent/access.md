@@ -40,10 +40,10 @@ sequenceDiagram
 | 2 と 8 の SQL、許可の表 | `internal/infrastructure/appfolder/catalog.go` |
 | 7 の窓口と、画面に渡す型 | `internal/adapter/screen/access.go` |
 | 4 の送信 | `internal/infrastructure/wails/app.go` |
-| 5、しまう、もう一度出す | `frontend/files/AccessNotices.tsx`、`frontend/sync/access.ts` の `questionToShow`、`stowsQuestion`、`bellAction` |
-| 6 | `frontend/files/AccessQuestion.tsx` |
+| 5、もう一度出す、縮む絵 | `frontend/files/AccessNotices.tsx`、`frontend/sync/access.ts` の `questionToShow` |
+| 6、確認の外を押したことを受け取る | `frontend/files/AccessQuestion.tsx`、`frontend/sync/access.ts` の `stowsQuestion` |
 | 10 | `frontend/files/AccessPage.tsx` |
-| 編集画面の件数と権限、確認の選び方 | `frontend/sync/access.ts`、`frontend/App.tsx` |
+| 編集画面の件数と権限 | `frontend/sync/access.ts`、`frontend/App.tsx` |
 | 名前が変わったときに一覧を読み直す合図 | `frontend/sync/saves.ts` の `indexWrites` |
 
 接続元とファイルの組は、次の状態を移る。
@@ -75,16 +75,20 @@ stateDiagram-v2
     state "答えられる" as ready
     state "答えを送っている" as saving
     state "しまってある" as stowed
-    [*] --> queued: 依頼が届く
-    queued --> appeared: 前の確認に答える
+    [*] --> appeared: 依頼が届く。出ている確認はない
+    [*] --> queued: 依頼が届く。出ている確認がある
+    queued --> appeared: 前の確認が片付く
     queued --> stowed: 出ている確認をしまう
     appeared --> ready: 0.5 秒
     ready --> stowed: 外を操作する
     ready --> saving: 答える
     saving --> ready: 書けなかった
     saving --> [*]: 書けた
-    stowed --> queued: 通知のボタンを押す
+    stowed --> appeared: 通知のボタンを押す。1 番目の確認
+    stowed --> queued: 通知のボタンを押す。残りの確認
 ```
+
+どの状態でも、ファイルを削除すると、答えないまま消える。
 
 ## 決めたこと
 
@@ -135,9 +139,9 @@ stateDiagram-v2
 | 確認が答えられるときに、確認の外を押すとしまう。クリック、ドラッグの始まり、右クリックが当たる。押した操作は止めない | 確認に答えないまま、ほかの操作を続けられる |
 | キー、スクロール、ウィンドウの切り替えでは、しまわない | 入力の途中で届いた確認が、読む前に消えない。Tab で確認に入れる。ターミナルから戻ったときに、確認が見える |
 | ウィンドウの帯と、ダイアログを押しても、しまわない | ウィンドウを動かすのは、中身の操作ではない。ダイアログを開いている間は、確認に答えられない |
-| 確認が出ているときに通知のボタンを押すと、しまう。続けて押した 2 回目は受け付けない | キーボードでもしまえる。ダブルクリックで、出てすぐにしまわない |
+| 通知のボタンは、しまった確認を出すだけにする。確認が出ているときに押しても、何も変えない | 続けて押したり、Enter を押し続けたりしても、確認が出入りしない。答えようとした確認が、別の確認に替わらない |
 | しまうときは、前の確認を待っているものも、すべてしまう。その後に届いた確認は出す | 1 つしまうたびに、次の確認が出てこない |
-| しまう前に選んだ「閲覧のみ」か「編集可」は、出し直しても残す | 「閲覧のみ」を選んだ人が、出し直した後に、気付かずに「編集可」で許可しない |
+| 選んだ「閲覧のみ」か「編集可」は、しまっても、解除した後にまた尋ねるときも残す | 「閲覧のみ」を選んだ人が、気付かずに「編集可」で許可しない |
 | しまうと、確認の部品はすぐに消し、通知のボタンへ縮む絵だけを 0.3 秒動かす。絵は押せない。「視差効果を減らす」が入なら、絵を出さない | 動いている間に、答えのボタンを押せたり、次の確認を待たせたりしない |
 | しまうのは、許可の確認だけにする。「許可しました」は、確認をしまうと閉じる | 保存の失敗などは、見落とすと困る。前に答えたファイルの「許可しました」が、しまった直後に出てこない |
 

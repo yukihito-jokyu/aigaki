@@ -1,7 +1,6 @@
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   allowedNow,
-  bellAction,
   chosenLevel,
   type Levels,
   type Permission,
@@ -9,7 +8,6 @@ import {
   questionKey,
   questionToShow,
   stowAll,
-  stowsQuestion,
   withLevel,
 } from "../sync/access.ts";
 import { AccessAllowed, AccessQuestion } from "./AccessQuestion.tsx";
@@ -37,30 +35,15 @@ type AccessNoticesProps = {
 export function AccessNotices({ permissions, allowed, onAllowed, onShow }: AccessNoticesProps) {
   const [stowed, setStowed] = useState<string[]>([]);
   const [levels, setLevels] = useState<Levels>({});
-  const [open, setOpen] = useState(false);
   const bell = useRef<HTMLButtonElement>(null);
-  const notice = useRef<HTMLElement>(null);
   const questions = permissions?.questions ?? [];
   const question = questionToShow(questions, stowed);
   const stillAllowed = permissions && allowedNow(permissions, allowed);
 
-  const stow = () => {
-    shrinkInto(bell.current!, notice.current!);
+  const stow = (notice: HTMLElement) => {
+    shrinkInto(bell.current!, notice);
     setStowed(stowAll(questions));
     onAllowed(undefined);
-  };
-  useEffect(() => {
-    const press = ({ target }: PointerEvent) => {
-      if (stowsQuestion(open, target as Element)) stow();
-    };
-    addEventListener("pointerdown", press, true);
-    return () => removeEventListener("pointerdown", press, true);
-  });
-
-  const pressBell = (press: MouseEvent) => {
-    const action = bellAction(press, !!question, open);
-    if (action === "show") setStowed([]);
-    if (action === "stow") stow();
   };
 
   return (
@@ -73,7 +56,7 @@ export function AccessNotices({ permissions, allowed, onAllowed, onShow }: Acces
         aria-label={questions.length > 0 ? `通知（答えていない確認 ${questions.length}件）` : "通知はありません"}
         aria-expanded={!!question}
         disabled={questions.length === 0}
-        onClick={pressBell}
+        onClick={() => question || setStowed([])}
       >
         <BellIcon />
         {questions.length > 0 && <b>{questions.length}</b>}
@@ -81,15 +64,11 @@ export function AccessNotices({ permissions, allowed, onAllowed, onShow }: Acces
       {question ? (
         <AccessQuestion
           key={questionKey(question)}
-          ref={notice}
           question={question}
-          chosen={chosenLevel(levels, question)}
-          onChoose={(level) => setLevels(withLevel(levels, question, level))}
-          onOpen={setOpen}
-          onAnswered={(yes) => {
-            setLevels((levels) => withLevel(levels, question));
-            onAllowed(yes ? question : undefined);
-          }}
+          level={chosenLevel(levels, question)}
+          onLevel={(level) => setLevels(withLevel(levels, question, level))}
+          onStow={stow}
+          onAnswered={(yes) => onAllowed(yes ? question : undefined)}
         />
       ) : (
         stillAllowed && <AccessAllowed permission={stillAllowed} onShow={onShow} onClose={() => onAllowed(undefined)} />

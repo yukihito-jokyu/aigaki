@@ -1,5 +1,5 @@
-import { type Ref, useEffect, useId, useState } from "react";
-import { type AnswerState, granted, isOpen, type Permission, placeNames, whenAnswerable } from "../sync/access.ts";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type AnswerState, granted, isOpen, type Permission, placeNames, stowsQuestion, whenAnswerable } from "../sync/access.ts";
 import { setAccess } from "../sync/documents.ts";
 import { RightIcon } from "./icons.tsx";
 
@@ -20,35 +20,33 @@ export const Place = ({ permission }: { permission: Permission }) => (
 );
 
 type AccessQuestionProps = {
-  ref: Ref<HTMLElement>;
   question: Permission;
-  chosen: string;
-  onChoose: (level: string) => void;
-  onOpen: (open: boolean) => void;
+  level: string;
+  onLevel: (level: string) => void;
+  onStow: (notice: HTMLElement) => void;
   onAnswered: (allowed: boolean) => void;
 };
 
-export function AccessQuestion({ ref, question, chosen, onChoose, onOpen, onAnswered }: AccessQuestionProps) {
+export function AccessQuestion({ question, level, onLevel, onStow, onAnswered }: AccessQuestionProps) {
   const { source, product, file } = question;
   const group = useId();
-  const [level, setLevel] = useState(chosen);
+  const notice = useRef<HTMLElement>(null);
   const [state, setState] = useState<AnswerState>("appeared");
   const open = isOpen(state);
   useEffect(() => whenAnswerable(() => setState("ready")), []);
-  useEffect(() => {
-    onOpen(open);
-    return () => onOpen(false);
-  }, [onOpen, open]);
-  const choose = (level: string) => {
-    setLevel(level);
-    onChoose(level);
-  };
+  useLayoutEffect(() => {
+    const press = ({ target }: PointerEvent) => {
+      if (stowsQuestion(open, target as Element)) onStow(notice.current!);
+    };
+    addEventListener("pointerdown", press, true);
+    return () => removeEventListener("pointerdown", press, true);
+  });
   const answer = (level: string) => {
     setState("saving");
     setAccess(source, file.id, level).then(() => onAnswered(level in granted), () => setState("failed"));
   };
   return (
-    <section ref={ref} className="notice" aria-label="AIからの確認">
+    <section ref={notice} className="notice" aria-label="AIからの確認">
       <div role="alert">
         <h2>
           {product}に「<bdi>{file.name}</bdi>」を<span>許可しますか？</span>
@@ -59,7 +57,7 @@ export function AccessQuestion({ ref, question, chosen, onChoose, onOpen, onAnsw
       <div className="levels">
         {Object.keys(abilities).map((choice) => (
           <label key={choice}>
-            <input type="radio" name={group} checked={level === choice} onChange={() => choose(choice)} />
+            <input type="radio" name={group} checked={level === choice} onChange={() => onLevel(choice)} />
             <span>
               <b>{granted[choice]}</b>
               <br />
