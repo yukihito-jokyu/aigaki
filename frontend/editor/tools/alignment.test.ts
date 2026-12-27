@@ -613,10 +613,10 @@ test("どの種類の要素も、揃えて見えなくなるなら外へ移す",
   for (const [kind, look] of HOLDERS) {
     const document = everyKind();
     document.elements!.screen = { ...document.elements!.screen!, frame: undefined, ...look };
-    const changes = arranged(document, pieces(document), ["front", "button", "photo", "label", "shape", "circle", "falling", "star"], { axis: "x", to: "end" });
-    assert.deepEqual(newParents(changes), { shape: "", label: "", photo: "", button: "", circle: "", falling: "", star: "" }, kind);
+    const changes = arranged(document, pieces(document), ["front", "button", "photo", "label", "shape", "circle", "falling", "star", "straight", "drop"], { axis: "x", to: "end" });
+    assert.deepEqual(newParents(changes), { shape: "", label: "", photo: "", button: "", circle: "", falling: "", star: "", straight: "", drop: "" }, kind);
     const after = withRects(document, changes);
-    assert.deepEqual(["shape", "label", "photo", "button", "circle", "falling", "star"].map((id) => boxOf(after, id).x), [400, 390, 350, 370, 430, 410, 410], kind);
+    assert.deepEqual(["shape", "label", "photo", "button", "circle", "falling", "star", "straight", "drop"].map((id) => boxOf(after, id).x), [400, 390, 350, 370, 430, 410, 410, 410, 420], kind);
   }
 });
 

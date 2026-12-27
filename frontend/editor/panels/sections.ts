@@ -1,3 +1,4 @@
+import { isFlat } from "../../render/path.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { NEW_FILL, NEW_STROKE } from "../tools/shapes.ts";
 import { type Face, faceOf, nearest } from "./faces.ts";
@@ -9,7 +10,7 @@ export type Paint = "fill" | "stroke";
 
 export type Section = { title: string; items: Item[]; paint?: Paint; open?: boolean; removable?: boolean };
 
-const shapeOf = ({ rectangle, ellipse, line, polygon }: Chosen) => rectangle ?? ellipse ?? line ?? polygon;
+const shapeOf = ({ rectangle, ellipse, line, polygon, path }: Chosen) => rectangle ?? ellipse ?? line ?? polygon ?? path;
 
 export function sectionsOf(chosen: Chosen[]): Section[] {
   if (chosen.length > 0 && chosen.every(({ text }) => text)) return [{ title: "色", items: [], paint: "fill", open: true }, { title: "位置", items: ["x", "y"] }];
@@ -26,7 +27,7 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
       ? [{ title: "位置とサイズ", items: ["x", "y", "width", "height", ...looks] }]
       : [{ title: "位置", items: ["x", "y"] }];
   const framed = chosen.some(({ frame }) => frame);
-  const filled = chosen.every(({ frame, rectangle, ellipse, polygon }) => frame || rectangle || ellipse || polygon);
+  const filled = chosen.every(({ frame, rectangle, ellipse, polygon, path }) => frame || rectangle || ellipse || polygon || path);
   const fill: Section = { title: screen ? "背景" : "塗り", items: [], paint: "fill", open: framed || chosen.some(({ fill }) => fill), removable: !framed };
   const stroke: Section = { title: "線", items: [], paint: "stroke", open: chosen.some(({ stroke }) => stroke), removable: !chosen.some(({ line }) => line) };
   return [...place, ...(filled ? [fill] : []), ...(chosen.every(shapeOf) ? [stroke] : [])];
@@ -44,7 +45,8 @@ export const nameOf = (chosen: Chosen[]): string | undefined => (chosen.length =
 export const changeAll = (chosen: Chosen[], changeOf: (element: Chosen) => ElementChange): { [id: string]: ElementChange } =>
   Object.fromEntries(chosen.map((element) => [element.id, changeOf(element)]));
 
-export const lengthAll = (chosen: Chosen[], item: Item, value: number) => changeAll(chosen, () => ({ [item]: value }));
+export const lengthAll = (chosen: Chosen[], item: Item, value: number) =>
+  changeAll(chosen, ({ path }) => (path && (item === "width" || item === "height") && isFlat(path, item) ? {} : { [item]: value }));
 
 export const fillAll = (chosen: Chosen[], hex: string) => changeAll(chosen, ({ fill }) => ({ fill: withHex(hex, fill) }));
 

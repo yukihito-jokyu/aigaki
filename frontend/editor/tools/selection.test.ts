@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { valueOf } from "../panels/sections.ts";
-import { color, element, everyKind, file, rectangle, stroke } from "./sample.ts";
+import { color, corner, drop, element, everyKind, file, rectangle, stroke } from "./sample.ts";
 import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, piecesOf, targetsOf, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
@@ -74,6 +74,34 @@ test("直線は、画面の上で線から 4 ポイント以内か、線の太�
   assert.deepEqual(hits(line(0, 0, false, 1), [[100, 100], [103, 100], [105, 100]]), [true, true, false], "長さ 0");
   assert.deepEqual([hits(line(80, 0, false, 1), [[140, 107]], 0.5), hits(line(80, 0, false, 1), [[140, 103]], 2)], [[true], [false]], "倍率");
   assert.deepEqual(hits(line(80, 0, false, 40), [[140, 119], [140, 121], [190, 100]]), [true, false, false], "太い線");
+});
+
+test("塗りのない開いたパスは、画面の上で線から 4 ポイント以内か、線の太さの中で選べる。内側では選べない", () => {
+  const points = [corner(0, 0), corner(60, 0), { ...corner(60, 60), before: { x: 100, y: 30 } }];
+  const opened = (thick: number, more: object = {}) =>
+    file({ path: element(100, 100, 100, 60, { path: { stroke: { ...stroke, width: thick }, opacity: 100, points: points.map((at) => ({ ...at })), closed: false, ...more } }) }, ["path"]);
+  const hits = (document: Contents, places: [number, number][], zoom = 1) => places.map(([x, y]) => elementAt(pieces(document), { x, y }, zoom) === "path");
+  const inner: [number, number] = [170, 25 + 100];
+  assert.deepEqual(hits(opened(1), [[150, 100], [150, 104], [150, 105], [97, 100], [95, 100], inner]), [true, true, false, true, false, false]);
+  assert.deepEqual(hits(opened(20), [[150, 109], [150, 111], [97, 100], [95, 100], inner]), [true, false, true, false, false]);
+  assert.deepEqual([hits(opened(1), [[150, 107]], 0.5), hits(opened(1), [[150, 103]], 2)], [[true], [false]], "倍率");
+  assert.deepEqual(hits(opened(1, { fill: { direct: color(1) } }), [inner, [150, 104]]), [true, true], "塗りがある");
+  assert.deepEqual(hits(opened(1, { closed: true }), [inner, [150, 97]]), [true, false], "閉じている");
+
+  const flat = (width: number, height: number) => file({ path: element(100, 100, width, height, { path: { stroke, opacity: 100, points: [corner(0, 0), corner(width, height)], closed: false } }) }, ["path"]);
+  assert.deepEqual(hits(flat(80, 0), [[140, 104], [140, 105], [183, 100], [185, 100]]), [true, false, true, false], "水平");
+  assert.deepEqual(hits(flat(0, 80), [[96, 140], [95, 140]]), [true, false], "垂直");
+  assert.deepEqual(hits(flat(0, 0), [[100, 100], [103, 100], [105, 100]]), [true, true, false], "長さ 0");
+});
+
+test("水平と垂直のパスも、範囲で選べる。フレームで切り取られて見えないパスは選ばない", () => {
+  const flat = (x: number, y: number, width: number, height: number) => element(x, y, width, height, { path: { stroke, opacity: 100, points: [corner(0, 0), corner(width, height)], closed: false } });
+  const document = file(
+    { flat: flat(10, 10, 80, 0), upright: flat(10, 20, 0, 80), screen: element(200, 0, 50, 50, { frame: { mode: "" }, children: ["out"] }), out: flat(100, 10, 30, 0) },
+    ["flat", "upright", "screen"],
+  );
+  assert.deepEqual(inside(document, 0, 0, 100, 110), ["flat", "upright"]);
+  assert.deepEqual(inside(document, 280, 0, 100, 100), []);
 });
 
 test("水平と垂直の直線も、範囲で選べる。フレームで切り取られて見えない直線は選ばない", () => {

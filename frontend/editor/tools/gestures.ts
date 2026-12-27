@@ -1,9 +1,10 @@
-import type { Contents } from "../../render/document.ts";
+import type { Contents, Element } from "../../render/document.ts";
+import { isFlat, type PathShape, tidy } from "../../render/path.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { boxesOf, boxOf, type Corner, drawnIn, elementAt, enclosed, groupAround, holdersAt, isAt, isCovered, isScreen, meets, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
+import { boxesOf, boxOf, type Corner, drawnIn, elementAt, enclosed, groupAround, holdersAt, isAt, isCovered, isScreen, meets, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 import { applied } from "./texts.ts";
 
@@ -22,7 +23,7 @@ export type Held = { press: Press; cursor: Point };
 type Moving = Extract<Press, { kind: "move" }>;
 type Destination = { into: string; changes: boolean };
 
-export type Rects = { [id: string]: Partial<Rect> & { rising?: boolean; into?: string; autoWidth?: boolean } };
+export type Rects = { [id: string]: Partial<Rect> & { rising?: boolean; path?: PathShape; into?: string; autoWidth?: boolean } };
 
 export type Released =
   | { select: string[] }
@@ -42,7 +43,7 @@ export function handleAt(pieces: Piece[], outlines: Outline[], at: Point, zoom: 
   const front = touched.slice(-1).map((piece) => pieces.find(({ node }) => node.type === "group" && node.id === unitOf(piece)) ?? piece);
   const pressed = [...outlines.filter(({ id }) => under.has(id)), ...front.map(({ node }) => node)];
   const sideOf = (outline: Outline | Piece["node"], side: "width" | "height") =>
-    "ends" in outline ? Math.hypot(outline.width, outline.height) : outline[side];
+    "ends" in outline || outline[side] === 0 ? Math.hypot(outline.width, outline.height) : outline[side];
   const reach = (side: "width" | "height") => Math.min(HANDLE_REACH, ...pressed.map((outline) => (sideOf(outline, side) * zoom) / 2 - HANDLE_REACH));
   const [reachX, reachY] = [reach("width"), reach("height")];
   const [nearest] = outlines
@@ -89,7 +90,7 @@ export function pressedAgain<P extends Press>(
   return { ...press, clicked: [groupAround(pieces, from, clicked, zoom) ?? elementAt(pieces, from, zoom, unitsIn(pieces, clicked, true))!] };
 }
 
-export function dragTo<P extends Press>(press: P, to: Point, zoom: number): P {
+export function dragTo<P extends Pick<Press, "from" | "to" | "moved">>(press: P, to: Point, zoom: number): P {
   const distance = Math.max(Math.abs(to.x - press.from.x), Math.abs(to.y - press.from.y));
   return { ...press, to, moved: press.moved || distance * zoom >= SMALLEST_DRAG };
 }
@@ -108,14 +109,14 @@ export function snapped(press: Press, stops: Stops | undefined, zoom: number): S
   return snap(stops, press.to.x - press.from.x, press.to.y - press.from.y, zoom);
 }
 
-function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: number, least: Size): Partial<Rect> {
+function resized({ x, y, width, height }: Rect, { path }: Element, corner: Corner, dx: number, dy: number, least: Size): Partial<Rect> {
   const west = width === 0 ? dx < 0 : corner.includes("w");
   const north = height === 0 ? dy < 0 : corner.includes("n");
   const left = Math.min(dx, width - least.width);
   const top = Math.min(dy, height - least.height);
   return {
-    ...(west ? { x: x + left, width: width - left } : { width: Math.max(least.width, width + dx) }),
-    ...(north ? { y: y + top, height: height - top } : { height: Math.max(least.height, height + dy) }),
+    ...(path && isFlat(path, "width") ? {} : west ? { x: x + left, width: width - left } : { width: Math.max(least.width, width + dx) }),
+    ...(path && isFlat(path, "height") ? {} : north ? { y: y + top, height: height - top } : { height: Math.max(least.height, height + dy) }),
   };
 }
 
@@ -340,7 +341,7 @@ export function draggedRects(press: Press, document: Contents, pieces: Piece[], 
   if (node) {
     const { line } = element(press.id);
     const box = boxOf(element(press.id), node);
-    return reshaped(document, pieces, { [press.id]: line ? relined(box, line.rising, press.corner, dx, dy) : resized(box, press.corner, dx, dy, leastOf(node)) });
+    return reshaped(document, pieces, { [press.id]: line ? relined(box, line.rising, press.corner, dx, dy) : resized(box, element(press.id), press.corner, dx, dy, leastOf(node)) });
   }
   return {};
 }

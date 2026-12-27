@@ -192,7 +192,7 @@ test("図形のメニューに出すキーは、その図形を選ぶキーと�
 });
 
 test("4 種類とも、ドラッグで動かせて、フレームを動かすとついてくる", () => {
-  for (const id of ["shape", "circle", "falling", "rising", "star"]) {
+  for (const id of ["shape", "circle", "falling", "rising", "star", "drop"]) {
     const document = everyKind();
     const { x, y, width, height } = document.elements![id]!;
     const at = { x: 100 + x + width / 2, y: 100 + y + height / 2 };

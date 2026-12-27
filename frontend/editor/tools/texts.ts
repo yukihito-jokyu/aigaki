@@ -1,5 +1,6 @@
 import type { Contents, Element, Page, Snapshot, Text } from "../../render/document.ts";
 import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
+import type { PathShape } from "../../render/path.ts";
 import { type Rect, textsOf } from "../../render/scene.ts";
 import { type Editing, onRefused, type Sent } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
@@ -69,13 +70,16 @@ export async function fit(engine: Engine, document: Contents, changes: Changes):
   return sized;
 }
 
-export function applied(element: Element, { text, autoWidth, rising, ...rect }: Partial<Rect> & { text?: string; autoWidth?: boolean; rising?: boolean }): Element {
-  const { text: before, line } = element;
+type Change = Partial<Rect> & { text?: string; autoWidth?: boolean; rising?: boolean; path?: PathShape };
+
+export function applied(element: Element, { text, autoWidth, rising, path: shape, ...rect }: Change): Element {
+  const { text: before, line, path } = element;
   return {
     ...element,
     ...rect,
     ...(before && { text: { ...before, text: text ?? before.text, autoWidth: autoWidth ?? before.autoWidth } }),
     ...(rising !== undefined && line && { line: { ...line, rising } }),
+    ...(shape && path && { path: { ...path, ...shape } }),
   };
 }
 

@@ -9,8 +9,8 @@ import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag,
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, workingOn } from "./frames.ts";
 import { areaOf, arranged, cursorTo, draggedRects, dragInView, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
-import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
-import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
+import { drop, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
+import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
 import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
 
@@ -50,9 +50,10 @@ function everythingSelected(screens: number) {
     [`item${number}`, element(number, 0, 1, 1, rectangle())],
     [`part${number}`, element(number, 0, 1, 1, rectangle())],
   ]);
+  const curve = element(0, 400, 30, 40, { path: { opacity: 100, ...drop } });
   const list = element(0, 200, screens, 100, { frame: { mode: "" }, children: numbers.map((number) => `item${number}`) });
   const group = element(0, 400, 0, 0, { group: {}, children: numbers.map((number) => `part${number}`) });
-  const document = file({ ...Object.fromEntries(elements), list, group }, ["list", "group", ...numbers.map((number) => `screen${number}`)]);
+  const document = file({ ...Object.fromEntries(elements), list, group, curve }, ["curve", "list", "group", ...numbers.map((number) => `screen${number}`)]);
   const page = document.pages![0]!;
   const pieces = piecesOf(document, page);
   const selected = [...Object.keys(document.elements!), ...numbers.map((number) => `gone${number}`)];
@@ -109,7 +110,6 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   sizeOf: ({ outlines }) => outlines.map(sizeOf),
   boxesOf: ({ pieces }) => boxesOf(pieces),
   boxOf: ({ document, pieces }) => pieces.map(({ node }) => boxOf(document.elements![node.id]!, node)),
-  tidy: ({ pieces }) => pieces.map(({ node }) => tidy(node.x)),
   toggled: ({ selected }) => toggled(selected, selected.at(-1)!),
   enclosed: ({ pieces, selected, presses }) => enclosed(pieces, areaOf(presses[1]!), unitsIn(pieces, selected)),
   outermost: ({ pieces, selected }) => outermost(pieces, selected),

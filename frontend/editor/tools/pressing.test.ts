@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
-import type { Contents, Element } from "../../render/document.ts";
+import type { Contents, Element, Vertex } from "../../render/document.ts";
 import { createEngine, createPainter } from "../../render/painter.ts";
 import { drawPixels } from "../../render/pixels.ts";
 import { around, grown, type Point, type Rect, resolve } from "../../render/scene.ts";
@@ -39,10 +39,11 @@ function viewOf({ x, y, width, height }: Rect): View {
 const combined = (values: { [item: string]: unknown[] }) =>
   Object.entries(values).reduce<{ [item: string]: any }[]>((made, [item, all]) => made.flatMap((one) => all.map((value) => ({ ...one, [item]: value }))), [{}]);
 
-// 描いていなくても押してよい所は、塗りのない図形の輪郭の内側と、文字の枠の中だけである。どちらも、塗って描いた画素で決める。
+// 描いていなくても押してよい所は、塗りのない図形と閉じたパスの輪郭の内側と、文字の枠の中だけである。どちらも、塗って描いた画素で決める。
 function insideOf(kind: string, shape: { [item: string]: any }): Partial<Element> | undefined {
   const filled = { fill: { direct: color(1) }, opacity: 100 };
   if (kind === "text") return { frame: { mode: "", ...filled } };
+  if (kind === "path" && !shape.closed && !shape.fill) return undefined;
   return "fill" in shape ? { [kind]: { ...shape, ...filled, stroke: undefined } } : undefined;
 }
 
@@ -54,6 +55,10 @@ const isBetween = (painted: Uint8Array, i: number, width: number) => {
   const start = i - (i % width);
   return painted.subarray(start, i).some(Boolean) && painted.subarray(i, start + width).some(Boolean);
 };
+
+// 幅が線の太さより狭い、開いた曲線では、CanvasKit が、急な曲がりの内側を、線の太さのとおりに描かない（docs/design/canvas/editing.md の「選ぶ」）。
+const bendsSharply = (kind: string, shape: { [item: string]: any }, width: number) =>
+  kind === "path" && !shape.closed && shape.points.some((at: Vertex) => at.before || at.after) && shape.stroke?.width > width;
 
 function compare(kind: string, shape: { [item: string]: any }, box: Rect) {
   const alone = (more: Partial<Element>) => file({ a: element(box.x, box.y, box.width, box.height, more) }, ["a"]);
@@ -92,6 +97,7 @@ test("描いた所と輪郭の内側だけを押せる。どの種類も、大�
     for (const width of SIZES) {
       for (const height of SIZES) {
         for (const shape of combined(values)) {
+          if (bendsSharply(kind, shape, width)) continue;
           const { painted, empty, missed, extra } = compare(kind, shape, { x: 10, y: 20, width, height });
           checked.painted += painted;
           checked.empty += empty;

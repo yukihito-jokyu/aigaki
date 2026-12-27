@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { everyKind } from "../tools/sample.ts";
+import { corner, everyKind } from "../tools/sample.ts";
 import { chosenOf, piecesOf } from "../tools/selection.ts";
 import type { Face } from "./faces.ts";
 import { addPaint, familyAll, fillAll, lengthAll, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
@@ -26,6 +26,8 @@ test("1 個を選ぶと、種類に合う設定だけを出す。ページの直
   assert.deepEqual(shown("circle"), [`${PLACE} opacity`, "塗り −", "線 ＋"]);
   assert.deepEqual(shown("falling"), [`${PLACE} opacity`, "線"]);
   assert.deepEqual(shown("star"), [`${PLACE} sides opacity`, "塗り −", "線 −"]);
+  assert.deepEqual(shown("drop"), [`${PLACE} opacity`, "塗り −", "線 −"]);
+  assert.deepEqual(shown("straight"), [`${PLACE} opacity`, "塗り ＋", "線 −"]);
   assert.deepEqual(shown("label"), ["色", "位置 x y"]);
   assert.deepEqual(shown("photo"), [PLACE]);
   assert.deepEqual(shown("button"), ["位置 x y"]);
@@ -34,7 +36,7 @@ test("1 個を選ぶと、種類に合う設定だけを出す。ページの直
 
 test("複数を選ぶと、すべてに当てはまる設定だけを出す", () => {
   assert.deepEqual(shown("shape", "front"), [`${PLACE} cornerRadius opacity`, "塗り −", "線 ＋"]);
-  assert.deepEqual(shown("shape", "circle", "star"), [`${PLACE} opacity`, "塗り −", "線 −"]);
+  assert.deepEqual(shown("shape", "circle", "star", "drop"), [`${PLACE} opacity`, "塗り −", "線 −"]);
   assert.deepEqual(shown("shape", "rising"), [`${PLACE} opacity`, "線"]);
   assert.deepEqual(shown("star", "photo"), [PLACE]);
   assert.deepEqual(shown("screen", "front"), [PLACE, "塗り"]);
@@ -49,6 +51,14 @@ test("グループの位置と大きさは、枠の左上と大きさを、親�
   assert.deepEqual([group!.x, group!.y, group!.width, group!.height], [110, 10, 60, 20]);
   assert.deepEqual([shape!.x, shape!.width], [10, 50]);
   assert.deepEqual(lengthAll([group!, shape!], "width", 20), { group: { width: 20 }, shape: { width: 20 } });
+});
+
+test("まっすぐな横線のパスの高さと、縦線のパスの幅は、欄に値を入れても 0 のままにする", () => {
+  const chosen = choose("drop", "straight");
+  chosen[1]!.path!.points = [corner(0, 0), corner(40, 0)];
+  assert.deepEqual([lengthAll(chosen, "height", 90), lengthAll(chosen, "width", 90)], [{ drop: { height: 90 }, straight: {} }, { drop: { width: 90 }, straight: { width: 90 } }]);
+  chosen[1]!.path!.points = [corner(0, 0), corner(0, 40)];
+  assert.deepEqual([lengthAll(chosen, "width", 90), lengthAll(chosen, "y", 90)], [{ drop: { width: 90 }, straight: {} }, { drop: { y: 90 }, straight: { y: 90 } }]);
 });
 
 test("塗りと線は、付けるまで閉じておき、付けると開く", () => {
