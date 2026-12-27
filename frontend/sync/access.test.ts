@@ -50,12 +50,20 @@ test("確認が出てから 0.5 秒は、答えを受け付けない", (t) => {
   assert.equal(ready, 1);
 });
 
-test("押し続けている Enter と Space を、新しく押したものと見分ける。ほかのキーは押し続けられる", () => {
-  const answering = [["Enter", "Enter"], ["Enter", "NumpadEnter"], [" ", "Space"], ["\u00a0", "Space"], ["\u3000", "Space"]] as const;
-  const held = (repeat: boolean, ...keys: (readonly [string, string])[]) => keys.map(([key, code]) => heldPress({ key, code, repeat }));
-  assert.deepEqual(held(true, ...answering), answering.map(() => true));
-  assert.deepEqual(held(false, ...answering), answering.map(() => false));
-  assert.deepEqual(held(true, ["Tab", "Tab"]), [false]);
+test("押し続けていると答えになるキーを、新しく押したものと見分ける。ほかのキーは押し続けられる", () => {
+  const pressed = (key: string, code: string, ctrlKey = false) => ({ key, code, ctrlKey });
+  const answering = [
+    pressed("Enter", "Enter"),
+    pressed("Enter", "NumpadEnter"),
+    pressed("m", "KeyM", true),
+    pressed(" ", "Space"),
+    pressed("\u00a0", "Space"),
+    pressed("\u3000", "Space"),
+  ];
+  const others = [pressed("Tab", "Tab"), pressed("ArrowDown", "ArrowDown"), pressed("z", "KeyZ")];
+  const held = (repeat: boolean) => [...answering, ...others].filter((press) => heldPress({ ...press, repeat }));
+  assert.deepEqual(held(true), answering);
+  assert.deepEqual(held(false), []);
 });
 
 test("しまうと、待っている確認もすべてしまい、その後に届いた確認を、届いた順に出す", () => {
