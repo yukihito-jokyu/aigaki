@@ -1,18 +1,25 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
-import { FailureDialog } from "../files/Dialogs.tsx";
+import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
+import { deletion } from "../files/library.ts";
 import { loadEngine } from "../render/load.ts";
 import { commandOfKey, elementCommand, isTyping, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
   createElement,
+  createPage,
   createText,
   deleteElements,
+  deletePage,
   duplicateElements,
+  duplicatePage,
   moveElements,
+  movePage,
   oneFile,
   onCommand,
   redo,
+  renameFile,
+  renamePage,
   save as saveFile,
   setDraft,
   undo,
@@ -23,7 +30,9 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
-import { fallbacks, type Tool, toolOf } from "./tools/frames.ts";
+import { PageList } from "./panels/PageList.tsx";
+import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
+import { fallbacks, type Tool, toolOf, type Working, workingOn } from "./tools/frames.ts";
 import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
 import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
@@ -45,13 +54,14 @@ type EditorScreenProps = {
   save?: Save;
   covered: boolean;
   access: ReactNode;
-  onRename: (name: string) => void;
+  onNaming: (naming: Naming) => void;
+  onAsking: (asking: boolean) => void;
   onFailure: () => void;
   whenLeaving: (confirm: () => Promise<void>) => () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, access, onRename, onFailure, whenLeaving, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking, onFailure, whenLeaving, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const loaded = latest.status === "loading" ? undefined : latest.value;
@@ -59,12 +69,23 @@ export function EditorScreen({ fileId, save, covered, access, onRename, onFailur
   const [kept, setKept] = useState(NONE_KEPT);
   const [{ keep, discard }] = useState(() => keeping(edits, setKept));
   const file = useMemo(() => loaded && { ...loaded, document: kept.arriving.reduce(withText, loaded.document) }, [loaded, kept.arriving]);
-  const [chosen, setChosen] = useState<Tool>();
-  const [selected, setSelected] = useState<string[]>([]);
+  const [working, setWorking] = useState<Working>({ selected: [] });
   const [selectionBefore] = useState(fallbacks);
   const [refused, setRefused] = useState<typeof NOT_CHANGED>();
+  const [deletingId, setDeleting] = useState<string>();
+  const [opened, setOpened] = useState<string[]>([]);
 
-  const page = file?.document.pages?.[0];
+  const pages = file?.document.pages ?? [];
+  const known = withShownPage(opened, pages);
+  if (known !== opened) setOpened(known);
+  const page = shownPage(known, pages);
+  const deleting = pages.find(({ id }) => id === deletingId);
+  if (deletingId && !deleting) setDeleting(undefined);
+  const { selected, chosen } = workingOn(working, page?.id);
+  if (working.page !== page?.id) setWorking(workingOn(working, page?.id));
+  const setSelected = (next: string[] | ((now: string[]) => string[])) =>
+    setWorking((now) => ({ ...now, selected: typeof next === "function" ? next(now.selected) : next }));
+  const setChosen = (chosen?: Tool) => setWorking((now) => ({ ...now, chosen }));
   const tool = toolOf(chosen, page);
   const pieces = useMemo(() => (file ? piecesOf(file.document, page) : []), [file, page]);
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
@@ -75,14 +96,20 @@ export function EditorScreen({ fileId, save, covered, access, onRename, onFailur
     );
   const place = (drawn: Drawn & { id: string }) => {
     const placed = [drawn.id];
-    setChosen(undefined);
-    setSelected(placed);
+    setWorking((now) => ({ page: now.page, selected: placed }));
     return change((revision) =>
       createElement(fileId, revision, { ...drawn, page: page!.id, name: nameOfNew(file!.document, page!, drawn) }),
     ).catch((error) => {
       setSelected(selectionBefore(placed, selected));
       throw error;
     });
+  };
+  const open = (id: string) => void edits.confirm().then(() => setOpened((opened) => openPage(opened, id)), ignore);
+  const changePages = (send: (revision: number) => Promise<number>) => change(send).catch(ignore);
+  const addPage = (create: (revision: number, id: string) => Promise<number>) => {
+    const id = crypto.randomUUID();
+    changePages((revision) => create(revision, id));
+    open(id);
   };
   const leave = () => {
     if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
@@ -133,6 +160,12 @@ export function EditorScreen({ fileId, save, covered, access, onRename, onFailur
     if (loaded) edits.shown(loaded.revision);
   }, [edits, loaded]);
 
+  const asking = !!deleting;
+  useEffect(() => {
+    onAsking(asking);
+    return () => onAsking(false);
+  }, [onAsking, asking]);
+
   useEffect(() =>
     onCommand((command) => {
       if (command === "confirm" || command === "saveAs") {
@@ -144,7 +177,7 @@ export function EditorScreen({ fileId, save, covered, access, onRename, onFailur
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
       editSelected(command);
-      if (!file || covered || refused || undoTarget(command, document.activeElement) !== "file") return;
+      if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;
       edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
     }),
   );
@@ -171,7 +204,11 @@ export function EditorScreen({ fileId, save, covered, access, onRename, onFailur
           </button>
           <h1 className="name">
             {file && (
-              <button type="button" title="名前を変える" onClick={() => onRename(file.document.name)}>
+              <button
+                type="button"
+                title="名前を変える"
+                onClick={() => onNaming(renaming(file.document.name, (name) => renameFile(fileId, name)))}
+              >
                 {file.document.name}
               </button>
             )}
@@ -192,6 +229,19 @@ export function EditorScreen({ fileId, save, covered, access, onRename, onFailur
         <div className="side">{access}</div>
       </header>
       <div className="workspace">
+        <PageList
+          pages={pages}
+          shown={page}
+          covered={covered || !!refused}
+          onOpen={open}
+          onAdd={() => addPage((revision, id) => createPage(fileId, revision, id))}
+          onRename={({ id, name }) =>
+            onNaming(renaming(name, (name) => edits.edit((revision) => renamePage(fileId, revision, id, name))))
+          }
+          onDuplicate={(original) => addPage((revision, id) => duplicatePage(fileId, revision, original, id))}
+          onMove={(id, by) => changePages((revision) => movePage(fileId, revision, id, by))}
+          onDelete={setDeleting}
+        />
         <main className="editor" aria-label="キャンバス">
           {latest.status === "failed" && (
             <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
@@ -199,6 +249,7 @@ export function EditorScreen({ fileId, save, covered, access, onRename, onFailur
           {file && (
             <Canvas
               snapshot={file}
+              page={page?.id}
               covered={covered || !!refused}
               tool={tool}
               selected={selected}
@@ -218,6 +269,13 @@ export function EditorScreen({ fileId, save, covered, access, onRename, onFailur
         </main>
         <DesignPanel chosen={chosenElements} edits={edits} onChange={changeEach} onText={writeInPanel} />
       </div>
+      {deleting && (
+        <ConfirmDialog
+          {...deletion("ページ", deleting.name)}
+          run={() => changePages((revision) => deletePage(fileId, revision, deleting.id))}
+          onClose={() => setDeleting(undefined)}
+        />
+      )}
       {refused && (
         <FailureDialog
           {...refused}

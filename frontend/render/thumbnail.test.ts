@@ -28,8 +28,8 @@ const snapshotOf = (elements: { [id: string]: Element }): Snapshot => {
     name: "見本",
     mode: "light",
     pages: [
-      { id: "first", mode: "", children: Object.keys(elements) },
-      { id: "second", mode: "", children: null },
+      { id: "first", name: "", mode: "", children: Object.keys(elements) },
+      { id: "second", name: "", mode: "", children: null },
     ],
     elements,
     components: null,

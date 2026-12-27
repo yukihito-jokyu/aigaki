@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
 import { AccessPage } from "./files/AccessPage.tsx";
 import { AccessAllowed, AccessQuestion } from "./files/AccessQuestion.tsx";
-import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./files/Dialogs.tsx";
+import { type Failure, FailureDialog, NameDialog, type Naming } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
@@ -11,7 +11,7 @@ import { leaving, returnTo, switching } from "./files/switching.ts";
 import { allowedNow, fileAccess, type Permission } from "./sync/access.ts";
 import { followConversion, undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
-import { failureToShow, indexWrites, lostByQuitting, type Save } from "./sync/saves.ts";
+import { failureToShow, indexWrites, lostByQuitting, modalToShow, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 type Screen = { name: "files" } | { name: "access" } | { name: "editor"; fileId: string };
@@ -27,6 +27,7 @@ export function App() {
   const [chosen, setChosen] = useState<string>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [naming, setNaming] = useState<Naming>();
+  const [asking, setAsking] = useState(false);
   const [folderId, setFolderId] = useState<string>();
   const [changes, setChanges] = useState(0);
   const [closed, setClosed] = useState<string[]>([]);
@@ -40,7 +41,8 @@ export function App() {
   const question = permissions?.questions?.[0];
   const stillAllowed = permissions && allowedNow(permissions, allowed);
   const failure = failureToShow(files, seen, chosen);
-  const covered = !!(copying || naming || failure || unsaved[0]);
+  const modal = modalToShow({ copying, naming, asking, failure, unsaved: unsaved[0] });
+  const covered = !!modal;
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const badge = permissions && screen.name === "editor" && fileAccess(permissions, screen.fileId);
@@ -101,7 +103,8 @@ export function App() {
               </button>
             )
           }
-          onRename={(name) => setNaming(renaming(name, (name) => documents.renameFile(screen.fileId, name)))}
+          onNaming={setNaming}
+          onAsking={setAsking}
           onFailure={() => setChosen(screen.fileId)}
           whenLeaving={whenLeaving}
           onBack={showFiles}
@@ -125,7 +128,7 @@ export function App() {
           }}
         />
       ) : (
-        !naming && failure && (
+        modal === "failure" && failure && (
           <SaveFailed
             key={failure.alert}
             failure={failure}
@@ -143,7 +146,7 @@ export function App() {
           />
         )
       )}
-      {unsaved[0] && !copying && !naming && !failure && (
+      {modal === "unsaved" && unsaved[0] && (
         <RecoverDialog
           key={unsaved[0].id}
           unsaved={unsaved[0]}

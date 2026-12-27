@@ -9,7 +9,7 @@ import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
-import { isEmpty, type Tool } from "../tools/frames.ts";
+import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
 import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
 import { type Corner, outlinesOf, piecesAt, piecesOf } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
@@ -27,6 +27,7 @@ const DRAWING = "drawing";
 
 type CanvasProps = {
   snapshot: Snapshot;
+  page?: string;
   covered: boolean;
   tool: Tool;
   selected: string[];
@@ -40,14 +41,14 @@ type CanvasProps = {
   onWrite: (writing: Writing) => void;
 };
 
-export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange, onWriting, arriving, onWrite }: CanvasProps) {
+export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits, onPlace, onSelect, onMove, onChange, onWriting, arriving, onWrite }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [engine, setEngine] = useState<Engine>();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>();
-  const [press, setPress] = useState<Press>();
+  const [pressed, setPress] = useState<Press & { page: string }>();
   const [placing, setPlacing] = useState<Drawn & { id: string }>();
   const [settling, setSettling] = useState(UNMOVED);
   const [{ hold, confirm }] = useState(() => edits.draft());
@@ -80,8 +81,10 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
   const settled = useMemo(() => withRects(snapshot.document, settling), [snapshot, settling]);
   const typing = useTyping(host, engine, settled, view, edits, arriving, onWrite);
   const written = typing.shown;
-  const page = written.pages?.[0];
+  const page = pageOf(written, pageId);
   const pieces = useMemo(() => piecesOf(written, page), [written, page]);
+  const press = pressOn(pressed, pageId);
+  if (press !== pressed) setPress(press);
   const zoom = view?.zoom;
   const drawn = useMemo(() => {
     const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom, pieces) : undefined;
@@ -94,17 +97,17 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
     const rects = draggedRects(press, written, pieces);
     return withRects(written, press.kind === "resize" ? fit(rects) : rects);
   }, [press, drawn, written, page, pieces]);
-  const shownPage = document.pages?.[0];
+  const shownPage = pageOf(document, pageId);
   const shown = useMemo(() => (document === written ? pieces : piecesOf(document, shownPage)), [document, written, pieces, shownPage]);
 
-  useLayoutEffect(() => stage?.show({ ...snapshot, document }), [stage, document, engine]);
+  useLayoutEffect(() => stage?.show({ ...snapshot, document }, shownPage), [stage, document, shownPage, engine]);
 
   useEffect(() => {
     if (!engine || !page) return;
     engine.fonts.prepare(textsOf(written, page)).then((arrived) => arrived && setEngine({ ...engine }), () => {});
   }, [engine, written, page]);
 
-  useEffect(() => setPlacing(undefined), [snapshot.revision]);
+  useEffect(() => setPlacing(undefined), [snapshot.revision, pageId]);
 
   const outlines = useMemo(
     () => outlinesOf(document, shown, drawn ? [drawn.id] : selected, tool === "select" && !drawn),
@@ -131,13 +134,13 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
     typing.start(writing);
   };
   const start = (event: PointerEvent) => {
-    if (!view || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
+    if (!page || !view || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
     host.current!.setPointerCapture(event.pointerId);
     const at = pointed(event, view);
     if (typing.press(at, event.shiftKey)) return;
     typing.finish();
     const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom), view.zoom);
-    setPress(next);
+    setPress({ ...next, page: page.id });
     if (next.kind === "move") onSelect(next.ids);
   };
   const move = (event: PointerEvent) => {

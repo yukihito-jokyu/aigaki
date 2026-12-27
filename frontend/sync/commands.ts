@@ -1,8 +1,9 @@
 export const isTyping = (focused: Pick<Element, "matches"> | null) => !!focused?.matches("input:not([type=radio]), textarea");
 
-export function undoTarget(command: string, focused: Pick<Element, "matches"> | null): "text" | "file" | undefined {
+export function undoTarget(command: string, focused: Pick<Element, "matches"> | null, covered = false): "text" | "file" | undefined {
   if (command !== "undo" && command !== "redo") return undefined;
-  return isTyping(focused) ? "text" : "file";
+  if (isTyping(focused)) return "text";
+  return covered ? undefined : "file";
 }
 
 export const elementCommand = (command: string | undefined, focused: Pick<Element, "matches"> | null): "duplicate" | "delete" | undefined =>

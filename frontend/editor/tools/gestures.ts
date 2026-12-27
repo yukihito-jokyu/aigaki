@@ -68,7 +68,7 @@ export function pressAt(
   return { ...start, kind: "move", ids: added, grabbed: pressed, clicked: shift ? toggled : [pressed] };
 }
 
-export function dragTo(press: Press, to: Point, zoom: number): Press {
+export function dragTo<P extends Press>(press: P, to: Point, zoom: number): P {
   const distance = Math.max(Math.abs(to.x - press.from.x), Math.abs(to.y - press.from.y));
   return { ...press, to, moved: press.moved || distance * zoom >= SMALLEST_DRAG };
 }
