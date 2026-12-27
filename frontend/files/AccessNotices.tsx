@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import {
   allowedNow,
+  bellAction,
   chosenLevel,
-  firstPress,
   type Levels,
   type Permission,
   type Permissions,
@@ -45,18 +45,23 @@ export function AccessNotices({ permissions, allowed, onAllowed, onShow }: Acces
   const stillAllowed = permissions && allowedNow(permissions, allowed);
 
   const stow = () => {
-    if (!open) return;
     shrinkInto(bell.current!, notice.current!);
     setStowed(stowAll(questions));
     onAllowed(undefined);
   };
   useEffect(() => {
     const press = ({ target }: PointerEvent) => {
-      if (stowsQuestion(target as Element)) stow();
+      if (stowsQuestion(open, target as Element)) stow();
     };
     addEventListener("pointerdown", press, true);
     return () => removeEventListener("pointerdown", press, true);
   });
+
+  const pressBell = (press: MouseEvent) => {
+    const action = bellAction(press, !!question, open);
+    if (action === "show") setStowed([]);
+    if (action === "stow") stow();
+  };
 
   return (
     <>
@@ -68,7 +73,7 @@ export function AccessNotices({ permissions, allowed, onAllowed, onShow }: Acces
         aria-label={questions.length > 0 ? `通知（答えていない確認 ${questions.length}件）` : "通知はありません"}
         aria-expanded={!!question}
         disabled={questions.length === 0}
-        onClick={(press) => firstPress(press) && (question ? stow() : setStowed([]))}
+        onClick={pressBell}
       >
         <BellIcon />
         {questions.length > 0 && <b>{questions.length}</b>}

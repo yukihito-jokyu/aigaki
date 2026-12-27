@@ -1,5 +1,5 @@
 import { type Ref, useEffect, useId, useState } from "react";
-import { granted, type Permission, placeNames, whenAnswerable } from "../sync/access.ts";
+import { type AnswerState, granted, isOpen, type Permission, placeNames, whenAnswerable } from "../sync/access.ts";
 import { setAccess } from "../sync/documents.ts";
 import { RightIcon } from "./icons.tsx";
 
@@ -32,13 +32,13 @@ export function AccessQuestion({ ref, question, chosen, onChoose, onOpen, onAnsw
   const { source, product, file } = question;
   const group = useId();
   const [level, setLevel] = useState(chosen);
-  const [state, setState] = useState<"appeared" | "ready" | "saving" | "failed">("appeared");
-  const closed = state === "appeared" || state === "saving";
+  const [state, setState] = useState<AnswerState>("appeared");
+  const open = isOpen(state);
   useEffect(() => whenAnswerable(() => setState("ready")), []);
   useEffect(() => {
-    onOpen(!closed);
+    onOpen(open);
     return () => onOpen(false);
-  }, [onOpen, closed]);
+  }, [onOpen, open]);
   const choose = (level: string) => {
     setLevel(level);
     onChoose(level);
@@ -71,10 +71,10 @@ export function AccessQuestion({ ref, question, chosen, onChoose, onOpen, onAnsw
       <p>読み取った文字や画像は、AIの設定により外部へ<span>送られることがあります。</span></p>
       {state === "failed" && <p role="alert">許可を変えられませんでした。もう一度試してください。</p>}
       <div className="answers">
-        <button type="button" className="button quiet" disabled={closed} onClick={() => answer("denied")}>
+        <button type="button" className="button quiet" disabled={!open} onClick={() => answer("denied")}>
           許可しない
         </button>
-        <button type="button" className="button" disabled={closed} onClick={() => answer(level)}>
+        <button type="button" className="button" disabled={!open} onClick={() => answer(level)}>
           許可する
         </button>
       </div>

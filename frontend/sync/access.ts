@@ -34,7 +34,18 @@ export const chosenLevel = (levels: Levels, question: Permission): string => lev
 
 export const withLevel = (levels: Levels, question: Permission, level?: string): Levels => ({ ...levels, [questionKey(question)]: level });
 
-export const stowsQuestion = (pressed: Pick<Element, "closest">): boolean => !pressed.closest(".notice, .bell, .titlebar, dialog");
+export type AnswerState = "appeared" | "ready" | "saving" | "failed";
+
+export const isOpen = (state: AnswerState): boolean => state === "ready" || state === "failed";
+
+export const stowsQuestion = (open: boolean, pressed: Pick<Element, "closest">): boolean =>
+  open && !pressed.closest(".notice, .bell, .titlebar, dialog");
+
+export function bellAction(press: { detail: number }, shown: boolean, open: boolean): "show" | "stow" | undefined {
+  if (!firstPress(press)) return undefined;
+  if (!shown) return "show";
+  return open ? "stow" : undefined;
+}
 
 export function whenAnswerable(ready: () => void): () => void {
   const timer = setTimeout(ready, 500);

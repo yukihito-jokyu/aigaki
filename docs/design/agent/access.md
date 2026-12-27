@@ -40,7 +40,7 @@ sequenceDiagram
 | 2 と 8 の SQL、許可の表 | `internal/infrastructure/appfolder/catalog.go` |
 | 7 の窓口と、画面に渡す型 | `internal/adapter/screen/access.go` |
 | 4 の送信 | `internal/infrastructure/wails/app.go` |
-| 5、しまう、もう一度出す | `frontend/files/AccessNotices.tsx`、`frontend/sync/access.ts` の `questionToShow` と `stowsQuestion` |
+| 5、しまう、もう一度出す | `frontend/files/AccessNotices.tsx`、`frontend/sync/access.ts` の `questionToShow`、`stowsQuestion`、`bellAction` |
 | 6 | `frontend/files/AccessQuestion.tsx` |
 | 10 | `frontend/files/AccessPage.tsx` |
 | 編集画面の件数と権限、確認の選び方 | `frontend/sync/access.ts`、`frontend/App.tsx` |
