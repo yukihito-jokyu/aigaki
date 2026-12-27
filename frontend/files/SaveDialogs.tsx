@@ -1,18 +1,45 @@
 import { failureReason, lastCopied, lastSaved, type Save } from "../sync/saves.ts";
-import { Modal, Times } from "./Dialogs.tsx";
+import { ArrivedDialog, Times } from "./Dialogs.tsx";
 
 type SaveFailedProps = {
   failure: Save;
   lost: string[];
+  chosen: boolean;
   onRetry: () => void;
   onSaveAs: () => void;
   onReturn: () => void;
   onQuit: () => void;
 };
 
-export function SaveFailed({ failure, lost, onRetry, onSaveAs, onReturn, onQuit }: SaveFailedProps) {
+export function SaveFailed({ failure, lost, chosen, onRetry, onSaveAs, onReturn, onQuit }: SaveFailedProps) {
   return (
-    <Modal onCancel={onReturn}>
+    <ArrivedDialog
+      chosen={chosen}
+      onCancel={onReturn}
+      answers={
+        <>
+          <div className="actions">
+            <button type="button" className="button quiet" tabIndex={0} onClick={onReturn}>
+              編集に戻る
+            </button>
+            <button type="button" className="button quiet" tabIndex={0} onClick={onSaveAs}>
+              別名で保存
+            </button>
+            <button type="button" className="button" tabIndex={0} onClick={onRetry}>
+              もう一度保存
+            </button>
+          </div>
+          {lost.length > 0 && (
+            <div className="quit">
+              <button type="button" tabIndex={0} onClick={onQuit}>
+                保存せずに終了
+              </button>
+              <p>{lost.map((name) => `「${name}」`).join("")}の保存できていない編集は失われます。</p>
+            </div>
+          )}
+        </>
+      }
+    >
       <h2>「{failure.document.name}」を保存できませんでした</h2>
       <p>{failureReason(failure)}編集中の内容は残っています。</p>
       <Times
@@ -21,25 +48,6 @@ export function SaveFailed({ failure, lost, onRetry, onSaveAs, onReturn, onQuit 
           ["復旧用のコピー", lastCopied(failure, new Date())],
         ]}
       />
-      <div className="actions">
-        <button type="button" className="button quiet" tabIndex={0} onClick={onReturn}>
-          編集に戻る
-        </button>
-        <button type="button" className="button quiet" tabIndex={0} onClick={onSaveAs}>
-          別名で保存
-        </button>
-        <button type="button" className="button" tabIndex={0} onClick={onRetry}>
-          もう一度保存
-        </button>
-      </div>
-      {lost.length > 0 && (
-        <div className="quit">
-          <button type="button" tabIndex={0} onClick={onQuit}>
-            保存せずに終了
-          </button>
-          <p>{lost.map((name) => `「${name}」`).join("")}の保存できていない編集は失われます。</p>
-        </div>
-      )}
-    </Modal>
+    </ArrivedDialog>
   );
 }

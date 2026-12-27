@@ -81,7 +81,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
   }, [attempt]);
 
   const settled = useMemo(() => withRects(snapshot.document, settling), [snapshot, settling]);
-  const typing = useTyping(host, engine, settled, pageId, view, edits, arriving, onWrite);
+  const typing = useTyping(host, engine, settled, pageId, view, edits, arriving, onWrite, covered);
   const written = typing.shown;
   const page = pageOf(written, pageId);
   const pieces = useMemo(() => piecesOf(written, page), [written, page]);

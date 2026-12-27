@@ -1,9 +1,13 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { whenAnswerable } from "../sync/access.ts";
 import { unconfirmed } from "./library.ts";
 
-export function Modal({ onCancel, children }: { onCancel?: () => void; children: ReactNode }) {
+type ModalProps = { returnsFocus?: boolean; onCancel?: () => void; children: ReactNode };
+
+function Modal({ returnsFocus, onCancel, children }: ModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current?.showModal(), []);
+  useLayoutEffect(() => (returnsFocus ? () => dialog.current!.close() : undefined), [returnsFocus]);
   return (
     <dialog
       ref={dialog}
@@ -15,6 +19,22 @@ export function Modal({ onCancel, children }: { onCancel?: () => void; children:
     >
       {children}
     </dialog>
+  );
+}
+
+type ArrivedDialogProps = { chosen?: boolean; busy?: boolean; onCancel: () => void; answers: ReactNode; children: ReactNode };
+
+export function ArrivedDialog({ chosen = false, busy = false, onCancel, answers, children }: ArrivedDialogProps) {
+  const [answerable, setAnswerable] = useState(chosen);
+  useEffect(() => whenAnswerable(() => setAnswerable(true), document), []);
+  const closed = !answerable || busy;
+  return (
+    <Modal returnsFocus onCancel={closed ? undefined : onCancel}>
+      {children}
+      <fieldset className="answers-lock" disabled={closed}>
+        {answers}
+      </fieldset>
+    </Modal>
   );
 }
 
@@ -31,7 +51,7 @@ export function Times({ rows }: { rows: [label: string, value: ReactNode][] }) {
   );
 }
 
-export type Naming = { title: string; action: string; name: string; failed: string; save: (name: string) => Promise<void> };
+export type Naming = { title: string; action: string; name: string; failed: string; returnsFocus?: boolean; save: (name: string) => Promise<void> };
 
 export const renaming = (name: string, save: Naming["save"]): Naming => ({
   title: "名前を変える",
@@ -41,7 +61,7 @@ export const renaming = (name: string, save: Naming["save"]): Naming => ({
   save,
 });
 
-export function NameDialog({ title, action, name: initial, failed, save, onClose }: Naming & { onClose: () => void }) {
+export function NameDialog({ title, action, name: initial, failed, returnsFocus, save, onClose }: Naming & { onClose: () => void }) {
   const [name, setName] = useState(initial);
   const [state, setState] = useState<"ready" | "saving" | { failed: string }>("ready");
   const submit = (event: FormEvent) => {
@@ -50,7 +70,7 @@ export function NameDialog({ title, action, name: initial, failed, save, onClose
     save(name).then(onClose, (error) => setState({ failed: `${failed}${unconfirmed(error)}` }));
   };
   return (
-    <Modal onCancel={state === "saving" ? undefined : onClose}>
+    <Modal returnsFocus={returnsFocus} onCancel={state === "saving" ? undefined : onClose}>
       <form onSubmit={submit}>
         <h2>{title}</h2>
         <input aria-label="名前" value={name} onChange={(event) => setName(event.target.value)} />
@@ -96,18 +116,22 @@ export type Failure = { title: string; reason: string };
 
 export function FailureDialog({ title, reason, typed = [], onClose, children }: Failure & { typed?: string[]; onClose: () => void; children?: ReactNode }) {
   return (
-    <Modal onCancel={onClose}>
+    <ArrivedDialog
+      onCancel={onClose}
+      answers={
+        <div className="actions">
+          {children}
+          <button type="button" className="button" tabIndex={0} onClick={onClose}>
+            閉じる
+          </button>
+        </div>
+      }
+    >
       <h2>{title}</h2>
       <p>{reason}</p>
       {typed.map((text, i) => (
         <textarea key={i} className="long-field" aria-label="打った文字" readOnly value={text} onFocus={({ target }) => target.select()} />
       ))}
-      <div className="actions">
-        {children}
-        <button type="button" className="button" tabIndex={0} onClick={onClose}>
-          閉じる
-        </button>
-      </div>
-    </Modal>
+    </ArrivedDialog>
   );
 }

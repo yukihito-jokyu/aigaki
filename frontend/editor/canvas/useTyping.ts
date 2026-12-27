@@ -4,7 +4,7 @@ import { type Engine, layOut, linesOf } from "../../render/paragraph.ts";
 import { type Rect, textsOf } from "../../render/scene.ts";
 import type { Editing } from "../../sync/editing.ts";
 import { contains, type Point } from "../tools/selection.ts";
-import { finishing, type Writing, withWriting } from "../tools/texts.ts";
+import { finishing, rewrite, type Writing, withWriting } from "../tools/texts.ts";
 import { converting, ENDING_KEYS, leansBack, moveOf } from "./caret.ts";
 import { type Field, openField, type Typed } from "./typing.ts";
 import type { View } from "./view.ts";
@@ -13,12 +13,13 @@ type Open = { writing: Writing; typed?: Typed; upstream: boolean };
 
 export type Marks = { caret: Rect; selection: Rect[]; underline: Rect[] };
 
-export function useTyping(host: { current: HTMLElement | null }, engine: Engine | undefined, document: Contents, pageId: string | undefined, view: View | undefined, edits: Editing, arriving: Writing[], onWrite: (writing: Writing) => void) {
+export function useTyping(host: { current: HTMLElement | null }, engine: Engine | undefined, document: Contents, pageId: string | undefined, view: View | undefined, edits: Editing, arriving: Writing[], onWrite: (writing: Writing) => void, covered: boolean) {
   const [open, setOpen] = useState<Open>();
   const [{ hold, confirm }] = useState(() => edits.draft());
   const field = useRef<Field>(undefined);
   const goal = useRef<number>(undefined);
   const dragging = useRef(false);
+  const interrupted = useRef<{ id: string; at: number }>(undefined);
   const writing = open?.writing;
 
   const shown = useMemo(
@@ -33,7 +34,7 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
   useEffect(() => () => paragraph?.delete(), [paragraph]);
   const lines = useMemo(() => engine && node && paragraph && linesOf(engine, paragraph, node.text), [engine, node, paragraph]);
 
-  const latest = { onWrite, lines, open, node };
+  const latest = { onWrite, lines, open, node, covered };
   const now = useRef(latest);
   useLayoutEffect(() => {
     now.current = latest;
@@ -65,7 +66,7 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
     select(event.shiftKey ? typed.anchor : move.at, move.at, move.upstream);
   };
 
-  const start = (from: Writing) => {
+  const start = (from: Writing, at = from.text.length) => {
     confirm();
     const opened = openField(host.current!, from.text, {
       onType: (typed) =>
@@ -76,16 +77,29 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
           return { writing: writing.text === typed.text ? writing : { ...writing, text: typed.text }, typed, upstream };
         }),
       onKey: press,
-      onLeave: confirm,
+      onLeave: () => {
+        if (now.current.covered) interrupted.current = { id: from.id, at: opened.typed().focus };
+        confirm();
+      },
     });
     field.current = opened;
     setOpen({ writing: from, upstream: false });
     hold(finishing(from, close, (writing) => now.current.onWrite(writing)), () => {});
     opened.focus();
-    opened.select(from.text.length, from.text.length);
+    opened.select(at, at);
   };
 
   useEffect(() => confirm, [confirm, pageId]);
+
+  useEffect(() => {
+    if (covered) return;
+    const { id: left, at } = interrupted.current ?? {};
+    interrupted.current = undefined;
+    const page = shown.pages?.find(({ id }) => id === pageId);
+    const text = page && textsOf(shown, page).find(({ id }) => id === left);
+    const writing = text && rewrite(shown, page, text);
+    if (writing) start(writing, at);
+  }, [covered]);
 
   const placeAt = (at: Point) => {
     const { lines, node } = now.current;

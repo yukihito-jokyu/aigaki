@@ -24,7 +24,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
   const [{ whenLeaving, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
   const [seen, setSeen] = useState<number[]>([]);
-  const [chosen, setChosen] = useState<string>();
+  const [chosen, setChosen] = useState<number>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [naming, setNaming] = useState<Naming>();
   const [asking, setAsking] = useState(false);
@@ -110,7 +110,7 @@ export function App() {
           }
           onNaming={setNaming}
           onAsking={setAsking}
-          onFailure={() => setChosen(screen.fileId)}
+          onFailure={() => setChosen(editing?.alert)}
           whenLeaving={whenLeaving}
           onBack={showFiles}
         />
@@ -122,6 +122,7 @@ export function App() {
       )}
       {copying ? (
         <NameDialog
+          returnsFocus
           title="別名で保存"
           action="保存"
           name={`${copying.document.name} コピー`}
@@ -138,6 +139,7 @@ export function App() {
             key={failure.alert}
             failure={failure}
             lost={lost.map(({ document }) => document.name)}
+            chosen={chosen === failure.alert}
             onRetry={() => {
               answered(failure);
               documents.save(failure.document.id).catch(ignore);

@@ -1524,6 +1524,10 @@ button {
   color: inherit;
 }
 
+.answers-lock {
+  display: contents;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

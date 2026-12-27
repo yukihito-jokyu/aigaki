@@ -21,9 +21,22 @@ export const firstPress = ({ detail }: { detail: number }): boolean => detail < 
 export const allowedNow = ({ decided }: Permissions, answered?: Permission): Permission | undefined =>
   decided?.find((permission) => permission.source === answered?.source && permission.file.id === answered.file.id && permission.level in granted);
 
-export function whenAnswerable(ready: () => void): () => void {
-  const timer = setTimeout(ready, 500);
-  return () => clearTimeout(timer);
+export function whenAnswerable(ready: () => void, typed?: EventTarget): () => void {
+  const waiting = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      waiting.abort();
+      ready();
+    }, 500);
+  };
+  typed?.addEventListener("keydown", wait, { capture: true, signal: waiting.signal });
+  wait();
+  return () => {
+    waiting.abort();
+    clearTimeout(timer);
+  };
 }
 
 export function fileAccess({ decided }: Permissions, fileId: string): string | undefined {
