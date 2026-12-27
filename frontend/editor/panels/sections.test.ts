@@ -72,7 +72,7 @@ test("自動配置は、縦、間隔 16、余白 0 で付ける。変えた設�
   assert.deepEqual(removePart(chosen, "layout"), { screen: { noLayout: true }, front: { noLayout: true } });
   const [screen, front] = chosen;
   const spacing = { direction: "vertical", wrap: false, top: 0, right: 0, bottom: 0, left: 0, gap: 16 };
-  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { direction: "horizontal", gap: 3 }), { screen: { direction: "horizontal", gap: 3 } });
+  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { direction: "horizontal", wrap: true, gap: 3 }), { screen: { direction: "horizontal", wrap: true, gap: 3 } });
 });
 
 test("複数を選ぶと、すべてに当てはまる設定だけを出す", () => {

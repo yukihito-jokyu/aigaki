@@ -2,13 +2,18 @@ import { useState } from "react";
 import type { Spacing } from "../../render/scene.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
-import { Field } from "./Field.tsx";
+import { Choice, Field } from "./Field.tsx";
 import { layOut } from "./sections.ts";
 import { common, type ElementChange, readLength } from "./values.ts";
 
 const DIRECTIONS = [
   { direction: "vertical", name: "縦" },
   { direction: "horizontal", name: "横" },
+];
+
+const WRAPS = [
+  { value: "no", name: "しない" },
+  { value: "yes", name: "する" },
 ];
 
 const PADDINGS = [
@@ -47,6 +52,12 @@ export function LayoutFields({ chosen, edits, onChange }: LayoutFieldsProps) {
       <button type="button" className="button quiet" aria-expanded={apart} onClick={() => setApart(!apart)}>
         {apart ? "余白をまとめる" : "上下左右の余白を分ける"}
       </button>
+      <Choice
+        label="折り返し"
+        value={common(spacings.map(({ wrap }) => (wrap ? "yes" : "no")))}
+        options={WRAPS}
+        onChoose={(wrap) => save({ wrap: wrap === "yes" }).catch(() => {})}
+      />
     </>
   );
 }

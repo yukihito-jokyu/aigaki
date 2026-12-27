@@ -21,6 +21,7 @@ export type ElementChange = Partial<Rect & Letters> & {
   addLayout?: Layout;
   noLayout?: boolean;
   direction?: string;
+  wrap?: boolean;
   gap?: number;
   padTop?: number;
   padRight?: number;
