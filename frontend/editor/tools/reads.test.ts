@@ -3,6 +3,7 @@ import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Node } from "../../render/scene.ts";
+import { actionsOf, ancestorsOf, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, opening, picked, pulled, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, workingOn } from "./frames.ts";
 import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, release, withRects } from "./gestures.ts";
 import { element, file, kinds, rectangle, stroke } from "./sample.ts";
@@ -60,7 +61,11 @@ function everythingSelected(screens: number) {
   const rects = Object.fromEntries(selected.map((id) => [id, { x: 1, y: 1, into: "" }]));
   const outlines = outlinesOf(document, pieces, selected, true);
   const drawns: Drawn[] = [newFrame(outlines[0]!), { ...newFrame(outlines[0]!), parent: "list" }];
-  return { document, page, pieces, selected, at, presses, rects, outlines, drawns };
+  const layers = layersOf(document, page);
+  const opened = new Set(layers.keys());
+  const rows = rowsOf(layers, opened);
+  const row: RowPress = { id: "list", ids: selected, from: 0, at: rows.length, moved: true, rows };
+  return { document, page, pieces, selected, at, presses, rects, outlines, drawns, layers, opened, rows, row };
 }
 
 type Sample = ReturnType<typeof everythingSelected>;
@@ -120,6 +125,22 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   workingOn: ({ page, selected }) => workingOn({ page: "other", selected }, page.id),
   pressOn: ({ page, presses }) => presses.map((press) => pressOn({ ...press, page: "other" }, page.id)),
   pageOf: ({ document, page }) => pageOf(document, page.id),
+  layersOf: ({ document, page }) => layersOf(document, page),
+  rowsOf: ({ layers, opened }) => rowsOf(layers, opened),
+  ancestorsOf: ({ layers, selected }) => ancestorsOf(layers, selected),
+  opening: ({ opened, selected }) => opening(opened, selected, false),
+  sameRows: ({ rows }) => sameRows(rows, [...rows]),
+  picked: ({ layers, selected }) => picked(layers, selected, "list", true),
+  heightIn: ({ rows }) => heightIn({ top: 0, height: rows.length }, 0, 1),
+  lineIn: ({ rows }) => lineIn(rows.length, 0, 1),
+  heldRow: ({ layers, row }) => heldRow(layers, row),
+  pulled: ({ row }) => pulled(row, { buttons: 1, clientY: 1 }, 1),
+  dragOn: ({ row, rows }) => dragOn(row, [...rows], false),
+  endsDrag: () => endsDrag(true, { detail: 1 }),
+  dropAt: ({ layers, rows, opened, row }) => [0, 1.5, rows.length].map((at) => dropAt(layers, rows, opened, row.ids, at)),
+  actionsOf: ({ layers, selected }) => actionsOf(layers, selected),
+  editable: ({ layers, selected }) => editable(layers, selected),
+  ungrouped: ({ layers, selected }) => ungrouped(layers, selected),
 };
 
 test("すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む", () => {
@@ -138,14 +159,16 @@ test("すべてを選んだまま要素を 2 倍にしても、カーソルの�
   );
 });
 
-test("frontend/editor/tools の関数は、すべて読む回数の見本に入れる", async () => {
-  const sources = globSync("*.ts", { cwd: import.meta.dirname, exclude: ["*.test.ts", "sample.ts"] });
+const ONLY_ON_RELEASE = ["shiftsInto"];
+
+test("frontend/editor/tools と、レイヤーの一覧の関数は、すべて読む回数の見本に入れる", async () => {
+  const sources = [...globSync("*.ts", { cwd: import.meta.dirname, exclude: ["*.test.ts", "sample.ts"] }), "../panels/layers.ts"];
   const modules = await Promise.all(sources.map((source) => import(join(import.meta.dirname, source))));
   const functions = modules.flatMap((module) => Object.keys(module).filter((name) => typeof module[name] === "function"));
   assert.deepEqual(
-    functions.filter((name) => !calls[name]),
+    functions.filter((name) => !calls[name] && !ONLY_ON_RELEASE.includes(name)),
     [],
-    "読む回数を確かめていない関数がある。直し方: frontend/editor/tools/reads.test.ts の calls に、everythingSelected の要素をすべて渡して呼ぶ行を足す",
+    "読む回数を確かめていない関数がある。直し方: frontend/editor/tools/reads.test.ts の calls に、everythingSelected の要素をすべて渡して呼ぶ行を足す。カーソルを離したときだけ動く関数なら、ONLY_ON_RELEASE に足す",
   );
 });
 
