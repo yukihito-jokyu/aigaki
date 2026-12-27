@@ -2109,8 +2109,9 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"答えのボタンの上でも、Tab や ⌘Z は押し続けられる", accessText, "repeat && (key === \"Enter\" || code === \"Space\" || ctrlKey)", "repeat", "押し続けていると答えになるキーを、新しく押したものと見分ける。ほかのキーは押し続けられる"},
 	{"続けて押した 2 回目を、答えのボタンに渡さない", "frontend/files/AccessQuestion.tsx", "firstPress(event) || event.stopPropagation()", "undefined", "答えのボタンは、続けて押した 2 回目を受け取らない"},
 	{"押し続けている Enter を、答えのボタンに渡さない", "frontend/files/AccessQuestion.tsx", "heldPress(event) && event.preventDefault()", "undefined", "答えのボタンは、押し続けている Enter を受け取らない"},
-	{"開いたメニューを、確認より手前に出す", "frontend/app.css", "position: absolute;\n  z-index: 5;", "position: absolute;\n  z-index: 3;", "開いたメニューと、色を選ぶ画面は、確認より手前に出す"},
-	{"色を選ぶ画面を、確認より手前に出す", "frontend/app.css", "z-index: 5;\n  width: 256px;", "z-index: 3;\n  width: 256px;", "開いたメニューと、色を選ぶ画面は、確認より手前に出す"},
+	{"開いたメニューを、確認より手前に出す", "frontend/app.css", "position: absolute;\n  z-index: 5;", "position: absolute;\n  z-index: 3;", "開いたメニューと、色を選ぶ画面は、確認より手前に出し、AI 接続の「できること」のメニューは後ろに出す"},
+	{"色を選ぶ画面を、確認より手前に出す", "frontend/app.css", "z-index: 5;\n  width: 256px;", "z-index: 3;\n  width: 256px;", "開いたメニューと、色を選ぶ画面は、確認より手前に出し、AI 接続の「できること」のメニューは後ろに出す"},
+	{"AI 接続の「できること」のメニューを、確認の選択肢に重ねない", "frontend/app.css", "z-index: 3;\n  top: 36px;", "z-index: 5;\n  top: 36px;", "開いたメニューと、色を選ぶ画面は、確認より手前に出し、AI 接続の「できること」のメニューは後ろに出す"},
 	{"答えていない確認がなければ、通知のボタンを押せない", "frontend/files/AccessNotices.tsx", "disabled={questions.length === 0}", "disabled={false}", "通知のボタンは、答えていない確認の数を出し、確認がなければ押せない"},
 	{"許可しない組にも、言葉を付ける", accessText, "granted[level] ?? \"許可しない\"", "granted[level] ?? level", "できることは、3 つの言葉のどれかで出す"},
 }

@@ -65,10 +65,10 @@ test("答えのボタンは、押し続けている Enter を受け取らない"
   assert.deepEqual(stopped, [false, true]);
 });
 
-test("開いたメニューと、色を選ぶ画面は、確認より手前に出す", () => {
+test("開いたメニューと、色を選ぶ画面は、確認より手前に出し、AI 接続の「できること」のメニューは後ろに出す", () => {
   const css = readFileSync(join(import.meta.dirname, "../app.css"), "utf8");
   const height = (name: string) => Number(css.match(new RegExp(`^\\.${name} {[^}]*z-index: (\\d+);`, "m"))?.[1]);
-  assert.deepEqual([height("menu") > height("notice"), height("picker") > height("notice")], [true, true]);
+  assert.deepEqual([height("menu") > height("notice"), height("picker") > height("notice"), height("level .menu") < height("notice")], [true, true, true]);
 });
 
 test("通知のボタンは、答えていない確認の数を出し、確認がなければ押せない", () => {

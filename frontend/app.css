@@ -426,6 +426,7 @@ button {
 }
 
 .level .menu {
+  z-index: 3;
   top: 36px;
   right: auto;
   left: 0;
