@@ -90,6 +90,7 @@ const (
 	grabbing   = "frontend/editor/panels/grab.ts"
 	scrolling  = "frontend/editor/panels/scroll.ts"
 	zooming    = "frontend/editor/canvas/zooming.ts"
+	escaping   = "frontend/editor/canvas/escape.ts"
 	followed   = "frontend/editor/panels/following.ts"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
@@ -1195,6 +1196,10 @@ func syncFolder(path string) error {
 	{"ドラッグの途中で、右の欄に、値が変わったことを知らせる", followed, "      for (const refresh of fields) refresh();\n", "", "ドラッグの途中の X と Y は、同じ所で離した後と同じ値を出し、やめると元の値に戻る"},
 	{"大きさを変えている間は、右の欄の値を変えない", gestures, "press?.kind === \"move\" || Object", "!!press || Object", "大きさを変えている間は、右の欄の値を変えない。離したら、変更が届く前から、新しい値を出す"},
 	{"大きさを変えて離した後、幅と高さも、X と Y と一緒に変える", followed, "  width: together(chosen, \"width\"),\n", "", "大きさを変えている間は、右の欄の値を変えない。離したら、変更が届く前から、新しい値を出す"},
+	{"Escape でドラッグをやめる", escaping, "    cancel();\n", "", "Escape を押したときだけ、ドラッグをやめる。ほかのキーと、離した後の Escape は、受け取らない"},
+	{"Escape のほかのキーでは、ドラッグをやめない", escaping, "    if ((event as KeyboardEvent).key !== \"Escape\") return;\n", "", "Escape を押したときだけ、ドラッグをやめる。ほかのキーと、離した後の Escape は、受け取らない"},
+	{"ドラッグをやめる Escape を、WebKit に渡さない", escaping, "    event.preventDefault();\n", "", "Escape を押したときだけ、ドラッグをやめる。ほかのキーと、離した後の Escape は、受け取らない"},
+	{"離した後の Escape は、受け取らない", escaping, "page.removeEventListener(\"keydown\", press)", "undefined", "Escape を押したときだけ、ドラッグをやめる。ほかのキーと、離した後の Escape は、受け取らない"},
 	{"仮の位置を当てる要素を、動かす要素ごとに文書の一覧から探さない", gestures, "filter(([id]) => document.elements?.[id])", "filter(([id]) => Object.keys(document.elements ?? {}).includes(id))", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"揃える相手を、要素ごとに、動かす要素の一覧から探さない", aligning, "some((id) => moved.has(id))", "some((id) => [...moved].includes(id))", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"大きさを変えている間、文字の要素ごとに全要素から探さない", texts, "const node = nodes.get(id);", "const node = (document.pages ?? []).flatMap((page) => textsOf(document, page, true)).find((node) => node.id === id);", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},

@@ -16,6 +16,7 @@ import { areaOf, cursorTo, draggedRects, dragInView, handleAt, type Held, holder
 import { chosenOf, type Corner, elementAt, outlinesOf, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
+import { onEscape } from "./escape.ts";
 import { Marks } from "./Marks.tsx";
 import { openStage, type Stage } from "./stage.ts";
 import { useTyping } from "./useTyping.ts";
@@ -115,6 +116,9 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
 
   useLayoutEffect(() => stage?.show({ ...snapshot, document }, shownPage), [stage, document, shownPage, engine]);
   useLayoutEffect(() => onFollow(moved), [moved]);
+
+  const pressing = !!held;
+  useEffect(() => (pressing ? onEscape(window, () => setHeld(undefined)) : undefined), [pressing]);
 
   useEffect(() => {
     if (!engine || !page) return;

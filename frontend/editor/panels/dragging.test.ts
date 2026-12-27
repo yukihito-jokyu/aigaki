@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
+import { onEscape } from "../canvas/escape.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { stopsOf } from "../tools/alignment.ts";
 import { cursorTo, draggedRects, dragInView, type Handle, holdersAfter, panelFollows, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
@@ -83,4 +84,17 @@ test("大きさを変えている間は、右の欄の値を変えない。離�
   assert.ok("resize" in released);
   assert.deepEqual(panel(["a"], undefined, released.resize), [10, 15, 50, 55]);
   assert.deepEqual(panel(["a"], drag([], [250, 440], [260, 450]), released.resize), [10, 15, 50, 55], "続けて、何もない所を押す");
+});
+
+test("Escape を押したときだけ、ドラッグをやめる。ほかのキーと、離した後の Escape は、受け取らない", () => {
+  const page = new EventTarget();
+  let press: Press | undefined = drag(["a"], [50, 70], [67, 81]);
+  const stop = onEscape(page, () => {
+    press = undefined;
+  });
+  const type = (key: string) => !page.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key }));
+  assert.deepEqual([type("r"), panel(["a"], press)], [false, [37, 41, 40, 40]]);
+  assert.deepEqual([type("Escape"), panel(["a"], press)], [true, [20, 30, 40, 40]]);
+  stop();
+  assert.equal(type("Escape"), false);
 });
