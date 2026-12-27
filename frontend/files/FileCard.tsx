@@ -55,7 +55,7 @@ function FileMenu({ destinations, onRename, onSaveAs, onReveal, onMove, onDelete
           <hr />
           <span className="menu-title">ほかのフォルダに移す</span>
           {destinations.map((folder) => (
-            <button key={folder.id} type="button" className="row" style={{ paddingLeft: 12 + folder.depth * 18 }} onClick={() => onMove(folder)}>
+            <button key={folder.id} type="button" className="row" onClick={() => onMove(folder)}>
               <FolderIcon />
               {folder.name}
             </button>

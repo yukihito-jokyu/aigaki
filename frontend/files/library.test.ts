@@ -2,20 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { deleteFailure, deletion, destinations, importFailure, opened, openFailure, savedLabel, selectedAfterDeleting, toggled } from "./library.ts";
 
-const folder = (id: string, depth = 0) => ({ id, name: id, depth });
+const folder = (id: string) => ({ id, name: id });
 const file = (folder: string) => ({ id: "file", name: "商品画面", folder, revision: 0, savedAt: 0 });
 
 test("移動先の候補は、同じプロジェクトの、いま入っていないフォルダだけにする", () => {
   const library = {
     projects: [
       { id: "empty", name: "空", folders: null },
-      { id: "shop", name: "オンラインストア", folders: [folder("商品"), folder("中", 1), folder("会員登録")] },
+      { id: "shop", name: "オンラインストア", folders: [folder("商品"), folder("季節"), folder("会員登録")] },
       { id: "personal", name: "個人サイト", folders: [folder("トップ")] },
     ],
     files: null,
   };
 
-  assert.deepEqual(destinations(library, file("中")).map(({ id }) => id), ["商品", "会員登録"]);
+  assert.deepEqual(destinations(library, file("季節")).map(({ id }) => id), ["商品", "会員登録"]);
   assert.deepEqual(destinations(library, file("トップ")), []);
 });
 
@@ -32,11 +32,11 @@ test("フォルダを足したプロジェクトだけを開き、開いてい�
 });
 
 test("選んでいたフォルダを削除したら、同じプロジェクトのすぐ上を選び、なければすぐ下、ほかになければ画面の先頭に任せる", () => {
-  const shop = { id: "shop", name: "オンラインストア", folders: [folder("商品"), folder("中", 1), folder("会員登録")] };
+  const shop = { id: "shop", name: "オンラインストア", folders: [folder("商品"), folder("季節"), folder("会員登録")] };
 
-  assert.equal(selectedAfterDeleting(shop, "会員登録"), "中");
-  assert.equal(selectedAfterDeleting(shop, "中"), "商品");
-  assert.equal(selectedAfterDeleting(shop, "商品"), "中");
+  assert.equal(selectedAfterDeleting(shop, "会員登録"), "季節");
+  assert.equal(selectedAfterDeleting(shop, "季節"), "商品");
+  assert.equal(selectedAfterDeleting(shop, "商品"), "季節");
   assert.equal(selectedAfterDeleting({ ...shop, folders: [folder("商品")] }, "商品"), undefined);
 });
 
@@ -78,9 +78,10 @@ test("削除の前に、名前と、ゴミ箱に移すのか元に戻せない�
 });
 
 test("削除できない理由を、空でないとき、ゴミ箱に移せないときに分けて書き、保存できないときは保存失敗の画面に任せる", () => {
-  assert.equal(deleteFailure(failure("notEmpty")), "中にファイルかフォルダがあります。空にしてから、もう一度試してください。");
-  assert.equal(deleteFailure(failure("permission")), "保存先を使う権限がありません。");
-  assert.equal(deleteFailure(failure("space")), "Macの空き容量が足りません。");
-  assert.equal(deleteFailure(failure("unknown")), "原因を特定できませんでした。");
-  assert.equal(deleteFailure(failure("unsaved")), undefined);
+  assert.equal(deleteFailure("フォルダ", failure("notEmpty")), "中にファイルがあります。ファイルを移すか削除してから、もう一度試してください。");
+  assert.equal(deleteFailure("プロジェクト", failure("notEmpty")), "中にフォルダがあります。フォルダを削除してから、もう一度試してください。");
+  assert.equal(deleteFailure("ファイル", failure("permission")), "保存先を使う権限がありません。");
+  assert.equal(deleteFailure("ファイル", failure("space")), "Macの空き容量が足りません。");
+  assert.equal(deleteFailure("ファイル", failure("unknown")), "原因を特定できませんでした。");
+  assert.equal(deleteFailure("ファイル", failure("unsaved")), undefined);
 });
