@@ -54,9 +54,9 @@ export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Po
   return { ...rect, ...(parent && { parent: parent.id }), ...look };
 }
 
-export function nameOfNew(document: Contents, page: Page, { parent, ...drawn }: Drawn): string {
-  const holder = parent === undefined ? page : document.elements?.[parent];
-  return nextName(document, holder ?? { children: null }, SHAPES.find(({ shape }) => drawn[shape])?.name);
+export function nameOfNew(document: Contents, page: Page, drawn: Drawn): string {
+  const name = SHAPES.find(({ shape }) => drawn[shape])?.name;
+  return nextName(document, name ? { children: Object.keys(document.elements ?? {}) } : page, name);
 }
 
 export function withDrawn(document: Contents, page: Page, { id, parent, ...drawn }: Drawn & { id: string }): Contents {
