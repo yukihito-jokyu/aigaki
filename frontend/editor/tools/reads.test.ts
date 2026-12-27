@@ -1,0 +1,228 @@
+import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import CanvasKitInit from "canvaskit-wasm";
+import { createEngine } from "../../render/painter.ts";
+import type { Node } from "../../render/scene.ts";
+import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
+import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
+import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, workingOn } from "./frames.ts";
+import { areaOf, arranged, draggedRects, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
+import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
+import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
+import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
+
+const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
+const engine = createEngine(await CanvasKitInit(), new Uint8Array(font).buffer, async () => undefined);
+
+const READERS = [
+  "includes", "indexOf", "lastIndexOf", "find", "findIndex", "findLast", "findLastIndex", "some", "every",
+  "filter", "map", "flatMap", "forEach", "reduce", "reduceRight", "sort", "toSorted", Symbol.iterator,
+];
+
+function readsIn(run: () => unknown): number {
+  let reads = 0;
+  const original = Object.fromEntries(READERS.map((name) => [name, (Array.prototype as any)[name]]));
+  const counting = READERS.map((name) => [
+    name,
+    function (this: unknown[], ...given: unknown[]) {
+      reads += this.length;
+      return original[name as string].apply(this, given);
+    },
+  ]);
+  Object.assign(Array.prototype, Object.fromEntries(counting));
+  try {
+    run();
+  } finally {
+    Object.assign(Array.prototype, original);
+  }
+  return reads;
+}
+
+function everythingSelected(screens: number) {
+  const numbers = Array.from({ length: screens }, (_, number) => number);
+  const looks = [...Object.values(kinds), { line: { stroke, opacity: 100, rising: false } }, { text: everyKind().elements!.label!.text }];
+  const elements = numbers.flatMap((number) => [
+    [`screen${number}`, element(number * 200, 0, 100, 100, { frame: { mode: "" }, children: [`shape${number}`] })],
+    [`shape${number}`, element(30, 30, 40, 40, looks[number % looks.length])],
+    [`item${number}`, element(number, 0, 1, 1, rectangle())],
+    [`part${number}`, element(number, 0, 1, 1, rectangle())],
+  ]);
+  const list = element(0, 200, screens, 100, { frame: { mode: "" }, children: numbers.map((number) => `item${number}`) });
+  const group = element(0, 400, 0, 0, { group: {}, children: numbers.map((number) => `part${number}`) });
+  const document = file({ ...Object.fromEntries(elements), list, group }, ["list", "group", ...numbers.map((number) => `screen${number}`)]);
+  const page = document.pages![0]!;
+  const pieces = piecesOf(document, page);
+  const selected = [...Object.keys(document.elements!), ...numbers.map((number) => `gone${number}`)];
+  const at = { x: (screens - 1) * 200 + 50, y: 50 };
+  const drag = { from: { x: -1, y: -1 }, to: { x: screens * 100, y: 200 }, moved: true };
+  const presses: Press[] = [
+    { ...drag, kind: "place", tool: "rectangle" },
+    { ...drag, kind: "area", kept: selected },
+    { ...drag, kind: "move", ids: selected, grabbed: "list", clicked: selected },
+    { from: { x: 0, y: 200 }, to: { x: 50, y: 50 }, moved: true, kind: "move", ids: numbers.map((number) => `item${number}`), grabbed: "item0", clicked: [] },
+    { ...drag, kind: "resize", id: "list", corner: "se" },
+    { ...drag, kind: "resize", id: "group", corner: "se" },
+  ];
+  const rects = Object.fromEntries(selected.map((id) => [id, { x: 1, y: 1, into: "" }]));
+  const outlines = outlinesOf(document, pieces, selected, true);
+  const drawns: Drawn[] = [newFrame(outlines[0]!), { ...newFrame(outlines[0]!), parent: "list" }];
+  const widths = Object.fromEntries(selected.map((id) => [id, { width: 50 }]));
+  const written = { ...writeAt(document, page, pieces, { x: 0, y: 200 }), text: "注文" };
+  const stops = stopsOf(pieces, ["screen0"], [""])!;
+  const layers = layersOf(document, page);
+  const opened = new Set(layers.keys());
+  const rows = rowsOf(layers, opened);
+  const row: RowPress = { id: "list", ids: selected, from: 0, at: rows.length, moved: true, rows };
+  return { document, page, pieces, selected, at, presses, rects, outlines, drawns, widths, written, stops, layers, opened, rows, row };
+}
+
+const ARRANGEMENTS: Arrangement[] = [{ axis: "x", to: "end" }, { axis: "x", to: "even" }];
+
+type Sample = ReturnType<typeof everythingSelected>;
+
+const calls: { [name: string]: (sample: Sample) => unknown } = {
+  piecesOf: ({ document, page }) => piecesOf(document, page),
+  contains: ({ pieces, at }) => pieces.map(({ seen }) => contains(seen, at)),
+  showsIn: ({ pieces }) => pieces.map(({ node, seen }) => showsIn(seen, node)),
+  paints: ({ pieces }) => pieces.map(paints),
+  isAt: ({ pieces, at }) => pieces.map((piece) => isAt(piece, at)),
+  piecesAt: ({ pieces, at }) => piecesAt(pieces, at, 1),
+  elementAt: ({ pieces, at }) => elementAt(pieces, at, 1),
+  groupAround: ({ pieces, selected }) => groupAround(pieces, { x: 0, y: 400 }, selected, 1),
+  unitsIn: ({ pieces, selected }) => pieces.map(unitsIn(pieces, selected, true)),
+  holds: ({ document }) => Object.values(document.elements!).map((element) => holds(element!)),
+  holdersAt: ({ pieces, at }) => holdersAt(pieces, at),
+  holderAt: ({ pieces, at }) => holderAt(pieces, at, { ...pieces.find(({ node }) => node.type === "rectangle")!.node, ...at } as Node),
+  isCovered: ({ pieces, at }) => pieces.map((piece) => isCovered(piece, at)),
+  isScreen: ({ document, pieces }) => pieces.map(({ node, within }) => isScreen(document.elements![node.id]!, within)),
+  isInSight: ({ pieces }) => pieces.map(isInSight),
+  painted: ({ pieces }) => pieces.map(({ node }) => painted(node)),
+  paintedAbove: ({ pieces }) => paintedAbove(pieces, pieces[0]!),
+  meets: ({ pieces }) => pieces.map((piece) => piece.node.type !== "group" && meets(piece, piece.node)),
+  drawnIn: ({ pieces }) => drawnIn(pieces, true),
+  movedBy: ({ pieces }) => pieces.map(({ node }) => node.type !== "group" && movedBy(node, { dx: 1, dy: 1 })),
+  overlap: ({ outlines }) => outlines.map((rect) => overlap(rect, rect)),
+  encloses: ({ outlines }) => outlines.map((rect) => encloses(rect, rect)),
+  sizeOf: ({ outlines }) => outlines.map(sizeOf),
+  boxesOf: ({ pieces }) => boxesOf(pieces),
+  boxOf: ({ document, pieces }) => pieces.map(({ node }) => boxOf(document.elements![node.id]!, node)),
+  tidy: ({ pieces }) => pieces.map(({ node }) => tidy(node.x)),
+  toggled: ({ selected }) => toggled(selected, selected.at(-1)!),
+  enclosed: ({ pieces, selected, presses }) => enclosed(pieces, areaOf(presses[1]!), unitsIn(pieces, selected)),
+  outermost: ({ pieces, selected }) => outermost(pieces, selected),
+  outlinesOf: ({ document, pieces, selected }) => outlinesOf(document, pieces, selected, true),
+  chosenOf: ({ document, page, pieces, selected }) => chosenOf(document, page, pieces, selected),
+  targetsOf: ({ document, pieces, selected }) => targetsOf(document, pieces, selected),
+  menuTargets: ({ document, pieces, selected }) => menuTargets(document, pieces, selected),
+  stopsOf: ({ pieces, presses }) => presses.map((press) => press.kind === "move" && stopsOf(pieces, press.ids, ["", "list"])),
+  snap: ({ stops }) => snap(stops, 0, 0, 1),
+  snapped: ({ presses, stops }) => presses.map((press) => snapped(press, stops, 1)),
+  shifted: ({ pieces }) => pieces.map(({ node }) => shifted(node.x, 1)),
+  labelOf: ({ outlines, stops }) => labelOf(outlines[0]!, snap(stops, 0, 0, 1).guides),
+  distancesOf: ({ pieces, selected }) => ARRANGEMENTS.map((arrangement) => distancesOf(pieces, selected, arrangement)),
+  arranged: ({ document, pieces, selected, presses }) =>
+    [selected, presses.flatMap((press) => (press.kind === "move" && press.grabbed === "item0" ? press.ids : []))].map((ids) => ARRANGEMENTS.map((arrangement) => arranged(document, pieces, ids, arrangement))),
+  holdersAfter: ({ document, pieces, presses }) => presses.map((press) => holdersAfter(press, document, pieces)),
+  handleAt: ({ pieces, outlines, at }) => handleAt(pieces, outlines, at, 1),
+  pressAt: ({ pieces, selected, at }) => pressAt("select", at, pieces, selected, true, undefined, 1),
+  pressedAgain: ({ pieces, presses }) => presses.map((press) => pressedAgain(press, pieces, { detail: 2, shiftKey: false }, 1)),
+  reshaped: ({ document, pieces }) => reshaped(document, pieces, { group: { x: 1, width: 1000 }, list: { x: 1 } }),
+  dragTo: ({ presses, at }) => presses.map((press) => dragTo(press, at, 1)),
+  draggedRects: ({ document, pieces, presses }) => presses.map((press) => draggedRects(press, document, pieces)),
+  areaOf: ({ presses }) => presses.map(areaOf),
+  release: ({ document, pieces, presses }) => presses.map((press) => release(press, 1, document, pieces)),
+  layered: ({ rects }) => layered(rects, rects),
+  newParents: ({ rects }) => newParents(rects),
+  withRects: ({ document, rects }) => withRects(document, rects),
+  drawnFrame: ({ presses }) => drawnFrame(presses[0]!, 1),
+  drawnElement: ({ pieces, presses }) => presses.map((press) => press.kind === "place" && drawnElement(press, 1, pieces)),
+  newFrame: ({ outlines }) => outlines.map(newFrame),
+  nameOfNew: ({ document, page, drawns }) => drawns.map((drawn) => nameOfNew(document, page, drawn)),
+  withDrawn: ({ document, page, drawns }) => drawns.map((drawn) => withDrawn(document, page, { ...drawn, id: "new" })),
+  frameAt: ({ pieces, at }) => frameAt(pieces, at),
+  writeAt: ({ document, page, pieces, at }) => writeAt(document, page, pieces, at),
+  rewrite: ({ document, page, pieces }) => rewrite(document, page, pieces.findLast(({ node }) => node.type === "text")!.node),
+  rewritePressed: ({ document, page, pieces }) => {
+    const { node } = pieces.findLast(({ node }) => node.type === "text")!;
+    return rewritePressed(document, page, pieces, { x: node.x + 1, y: node.y + 1 }, 1, node.id);
+  },
+  touchesText: ({ document, widths }) => touchesText(document, widths),
+  fitted: ({ document, widths }) => fitted(engine, document, widths),
+  applied: ({ document }) => Object.values(document.elements!).map((element) => applied(element!, { x: 1 })),
+  withText: ({ document, written }) => withText(document, written),
+  withWriting: ({ document, written }) => withWriting(engine, document, written),
+  shapeShown: () => shapeShown("line"),
+  isEmpty: ({ page }) => isEmpty(page),
+  framesOf: ({ document, page }) => framesOf(document, page),
+  toolOf: ({ page }) => toolOf(undefined, page),
+  fallbacks: ({ selected }) => fallbacks()(selected, selected)(selected),
+  nextName: ({ document, page }) => nextName(document, page),
+  numbered: ({ selected }) => numbered("画面", selected),
+  workingOn: ({ page, selected }) => workingOn({ page: "other", selected }, page.id),
+  pressOn: ({ page, presses }) => presses.map((press) => pressOn({ ...press, page: "other" }, page.id)),
+  pageOf: ({ document, page }) => pageOf(document, page.id),
+  layersOf: ({ document, page }) => layersOf(document, page),
+  rowsOf: ({ layers, opened }) => rowsOf(layers, opened),
+  ancestorsOf: ({ layers, selected }) => ancestorsOf(layers, selected),
+  opening: ({ opened, selected }) => opening(opened, selected, false),
+  sameRows: ({ rows }) => sameRows(rows, [...rows]),
+  picked: ({ layers, selected }) => picked(layers, selected, "list", true),
+  heightIn: ({ rows }) => heightIn({ top: 0, height: rows.length }, 0, 1),
+  lineIn: ({ rows }) => lineIn(rows.length, 0, 1),
+  heldRow: ({ layers, row }) => heldRow(layers, row),
+  pulled: ({ row }) => pulled(row, { buttons: 1, clientY: 1 }, 1),
+  dragOn: ({ row, rows }) => dragOn(row, [...rows], false),
+  endsDrag: () => endsDrag(true, { detail: 1 }),
+  dropAt: ({ layers, rows, opened, row }) => [0, 1.5, rows.length].map((at) => dropAt(layers, rows, opened, row.ids, at)),
+  actionsOf: ({ layers, selected }) => actionsOf(layers, selected),
+  editable: ({ layers, selected }) => editable(layers, selected),
+  clickedRow: () => clickedRow({ pressed: "list", under: "list" }),
+  menuRow: () => menuRow({ pressed: "list", under: "list" }),
+  regrouped: ({ layers, selected }) => regrouped(new Map(), layers, selected),
+  ungrouped: ({ layers, selected }) => ungrouped(layers, selected),
+};
+
+test("すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む", () => {
+  const [once, twice] = [everythingSelected(100), everythingSelected(200)];
+  const multiplied = Object.entries(calls).flatMap(([name, call]) => {
+    const [before, after] = [once, twice].map((sample) => readsIn(() => call(sample)));
+    return after! <= before! * 2.5 ? [] : [`${name} は ${before} 回から ${after} 回に増えた`];
+  });
+  assert.deepEqual(
+    multiplied,
+    [],
+    `要素と選んだ要素の数を 2 倍にすると、要素の一覧を読む回数が 2.5 倍を超える: ${multiplied.join("、")}。` +
+      "選んだ要素ごとに、全要素の一覧（pieces、outlines、document.elements、page.children と、その写しなど）を探している。" +
+      "直し方: 一覧は、選んだ要素の繰り返しの外で 1 回だけ読み、識別子から引ける Map か Set にして、繰り返しの中では get か has で引く。" +
+      "例は、frontend/editor/tools/selection.ts の outlinesOf と outermost である",
+  );
+});
+
+const NOT_WHILE_MOVING = ["shiftsInto", "Unfit", "fit", "saveChanges", "save", "keeping", "finishing", "fontsIn", "checkingOnce", "placesOf", "choosable", "replaced", "saveReplaced"];
+
+test("frontend/editor/tools と、レイヤーの一覧の関数は、すべて読む回数の見本に入れる", async () => {
+  const sources = [...globSync("*.ts", { cwd: import.meta.dirname, exclude: ["*.test.ts", "sample.ts"] }), "../panels/layers.ts"];
+  const modules = await Promise.all(sources.map((source) => import(join(import.meta.dirname, source))));
+  const functions = modules.flatMap((module) => Object.keys(module).filter((name) => typeof module[name] === "function"));
+  assert.deepEqual(
+    functions.filter((name) => !calls[name] && !NOT_WHILE_MOVING.includes(name)),
+    [],
+    "読む回数を確かめていない関数がある。直し方: frontend/editor/tools/reads.test.ts の calls に、everythingSelected の要素をすべて渡して呼ぶ行を足す。カーソルを動かしている間は動かない関数（例: 離したときと、保存するときだけ動く関数）なら、NOT_WHILE_MOVING に足す",
+  );
+});
+
+test("Canvas.tsx と Frames.tsx は、要素の一覧の中を自分で探さない", () => {
+  const search = "flatMap|filter|find\\w*|some|every|forEach|reduce\\w*|includes|indexOf|lastIndexOf";
+  const searchesIn = (path: string, methods: string) =>
+    readFileSync(join(import.meta.dirname, path), "utf8").match(new RegExp(`^.*(?:\\.(?:${methods})\\b|\\bArray\\.from\\b|\\b(?:for|while) \\().*$`, "gm")) ?? [];
+  assert.deepEqual(
+    [...searchesIn("../canvas/Canvas.tsx", `${search}|map`), ...searchesIn("Frames.tsx", search)],
+    [],
+    "部品の中の繰り返しは、カーソルを動かすたびに走るのに、読む回数を試験で確かめられない。" +
+      "直し方: 繰り返しを frontend/editor/tools の関数に移し、選んだ要素の一覧を 1 回の呼び出しで渡す（例: selection.ts の outlinesOf）。" +
+      "その関数を、frontend/editor/tools/reads.test.ts の calls に足す",
+  );
+});

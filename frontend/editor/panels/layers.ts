@@ -1,7 +1,7 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
 import { around, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
-import { drawnIn, encloses, holds, isInSight, isScreen, outermost, overlap, type Piece, type Point, shifted, showsIn } from "../tools/selection.ts";
+import { drawnIn, encloses, holds, isInSight, isScreen, movedBy, outermost, overlap, type Piece, type Point, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -185,7 +185,7 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
     const own = ids.flatMap((id) => drawn.get(id)!);
     const box = around(ids.flatMap((id) => whole.get(id)!))!;
     const fits = box.width <= room.width && box.height <= room.height;
-    const moved = (nodes: Node[], by: Point) => nodes.map((node) => shifted(node, by.x, by.y));
+    const moved = (nodes: Node[], by: Point) => nodes.map((node) => movedBy(node, { dx: by.x, dy: by.y }));
     const isSeen = (nodes: Node[], range: Rect, by: Point) => moved(nodes, by).some((node) => showsIn(range, node));
     const enters = (by: Point) => isSeen(own, room, by);
     const shows = (id: string, by: Point) => !clip || isSeen(drawn.get(id)!, clip, by);

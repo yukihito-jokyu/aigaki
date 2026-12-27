@@ -1,12 +1,13 @@
 import type { Contents, Page } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import type { View } from "../canvas/view.ts";
+import { type Guide, labelOf } from "./alignment.ts";
 import { framesOf } from "./frames.ts";
 import type { Outline } from "./selection.ts";
 
-type FramesProps = { document: Contents; page: Page; view: View; outlines: Outline[]; area?: Rect };
+type FramesProps = { document: Contents; page: Page; view: View; outlines: Outline[]; area?: Rect; guides: Guide[] };
 
-export function Frames({ document, page, view, outlines, area }: FramesProps) {
+export function Frames({ document, page, view, outlines, area, guides }: FramesProps) {
   const place = ({ x, y, width, height }: Rect) => ({
     left: (x - view.x) * view.zoom,
     top: (y - view.y) * view.zoom,
@@ -20,13 +21,14 @@ export function Frames({ document, page, view, outlines, area }: FramesProps) {
           <span className="frame-name">{frame.name}</span>
         </div>
       ))}
+      {guides.map((guide) => (
+        <div key={`${guide.x} ${guide.y} ${guide.width}`} className="guide" style={place(guide)} />
+      ))}
       {outlines.map((outline) => (
         <div key={outline.id} className="outline" style={place(outline)}>
           {outline.handles.map((corner) => <i key={corner} className={corner} />)}
           {outlines.length === 1 && (
-            <span className="size">
-              {outline.width} × {outline.height}
-            </span>
+            <span className="size">{labelOf(outline, guides)}</span>
           )}
         </div>
       ))}

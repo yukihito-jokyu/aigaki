@@ -7,10 +7,11 @@ import { textsOf } from "../../render/scene.ts";
 import { onCommand } from "../../sync/documents.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
+import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
-import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, type Rects, release, withRects } from "../tools/gestures.ts";
+import { areaOf, draggedRects, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { type Corner, elementAt, outlinesOf, piecesOf, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
@@ -93,12 +94,16 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
     return drawing ? { ...drawing, id: DRAWING } : placing;
   }, [press, zoom, placing, pieces]);
   const fit = (rects: Rects) => (engine ? (fitted(engine, written, rects) as Rects) : rects);
+  const carried = press?.kind === "move" ? press.ids : undefined;
+  const into = carried ? holdersAfter(press!, written, pieces) : [];
+  const stops = useMemo(() => carried && stopsOf(pieces, carried, into), [pieces, carried, into.join()]);
+  const travel = useMemo(() => (press && zoom ? snapped(press, stops, zoom) : undefined), [press, stops, zoom]);
   const document = useMemo(() => {
     if (page && drawn) return withDrawn(written, page, drawn);
     if (!press) return written;
-    const rects = draggedRects(press, written, pieces);
+    const rects = draggedRects(press, written, pieces, travel);
     return withRects(written, press.kind === "resize" ? fit(rects) : rects);
-  }, [press, drawn, written, page, pieces]);
+  }, [press, drawn, written, page, pieces, travel]);
   const shownPage = pageOf(document, pageId);
   const shown = useMemo(() => (document === written ? pieces : piecesOf(document, shownPage)), [document, written, pieces, shownPage]);
 
@@ -213,7 +218,14 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
         <RefreshFailed message="キャンバスを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />
       )}
       {shownPage && view && (
-        <Frames document={document} page={shownPage} view={view} outlines={outlines} area={press?.kind === "area" ? areaOf(press) : undefined} />
+        <Frames
+          document={document}
+          page={shownPage}
+          view={view}
+          outlines={outlines}
+          area={press?.kind === "area" ? areaOf(press) : undefined}
+          guides={travel?.guides ?? []}
+        />
       )}
       {view && typing.marks && <Marks marks={typing.marks} view={view} />}
       {page && isEmpty(page) && !drawn && (
