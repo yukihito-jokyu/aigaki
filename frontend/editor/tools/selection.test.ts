@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { color, element, everyKind, file, rectangle } from "./sample.ts";
-import { chosenOf, elementAt, enclosed, outermost, outlinesOf, piecesOf, resizable, targetsOf } from "./selection.ts";
+import { color, element, everyKind, file, rectangle, stroke } from "./sample.ts";
+import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, piecesOf, targetsOf, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
-const at = (document: Contents, x: number, y: number) => elementAt(pieces(document), { x, y });
+const at = (document: Contents, x: number, y: number) => elementAt(pieces(document), { x, y }, 1);
 const inside = (document: Contents, x: number, y: number, width: number, height: number) =>
-  enclosed(pieces(document), { x, y, width, height });
+  enclosed(pieces(document), { x, y, width, height }, unitsIn(pieces(document), []));
 const outlines = (document: Contents, ...ids: string[]) => outlinesOf(document, pieces(document), ids, true);
 
 test("押した所で一番手前にある要素を選ぶ。フレームの中の要素も、どの種類でも選べる", () => {
@@ -58,16 +58,38 @@ test("長方形の中の要素は、はみ出した所でも選べる。長方�
   for (const state of [{ hidden: true }, { locked: true }]) assert.deepEqual([at(holding(state), 90, 20), at(holding(state), 130, 20)], ["back", "back"], JSON.stringify(state));
 });
 
-test("角丸の外側は選べない。塗りのない要素は、輪郭の内側で選べる", () => {
+test("直線は、画面の上で線から 4 ポイント以内か、線の太さの中で選べる", () => {
+  const line = (width: number, height: number, rising: boolean, thick: number) =>
+    file({ line: element(100, 100, width, height, { line: { stroke: { ...stroke, width: thick }, opacity: 100, rising } }) }, ["line"]);
+  const hits = (document: Contents, points: [number, number][], zoom = 1) => points.map(([x, y]) => elementAt(pieces(document), { x, y }, zoom) === "line");
+
+  assert.deepEqual(hits(line(80, 80, false, 1), [[140, 140], [140, 144], [140, 147], [101, 179], [98, 98], [96, 96]]), [true, true, false, false, true, false]);
+  assert.deepEqual(hits(line(80, 80, true, 1), [[140, 140], [101, 179], [101, 101]]), [true, true, false]);
+  assert.deepEqual(hits(line(80, 0, false, 1), [[140, 104], [140, 105], [183, 100], [185, 100]]), [true, false, true, false], "水平");
+  assert.deepEqual(hits(line(0, 80, false, 1), [[96, 140], [95, 140]]), [true, false], "垂直");
+  assert.deepEqual(hits(line(0, 0, false, 1), [[100, 100], [103, 100], [105, 100]]), [true, true, false], "長さ 0");
+  assert.deepEqual([hits(line(80, 0, false, 1), [[140, 107]], 0.5), hits(line(80, 0, false, 1), [[140, 103]], 2)], [[true], [false]], "倍率");
+  assert.deepEqual(hits(line(80, 0, false, 40), [[140, 119], [140, 121], [190, 100]]), [true, false, false], "太い線");
+});
+
+test("水平と垂直の直線も、範囲で選べる。フレームで切り取られて見えない直線は選ばない", () => {
+  const line = (x: number, y: number, width: number, height: number) => element(x, y, width, height, { line: { stroke, opacity: 100, rising: false } });
   const document = file(
-    {
-      round: element(0, 0, 100, 40, rectangle(999)),
-      empty: element(200, 0, 100, 40, { rectangle: { cornerRadius: { direct: 0 } } }),
-    },
-    ["round", "empty"],
+    { flat: line(10, 10, 80, 0), upright: line(10, 20, 0, 80), screen: element(200, 0, 50, 50, { frame: { mode: "" }, children: ["out"] }), out: line(100, 10, 30, 0) },
+    ["flat", "upright", "screen"],
   );
-  assert.deepEqual([at(document, 2, 2), at(document, 98, 38), at(document, 20, 1), at(document, 1, 20)], [undefined, undefined, "round", "round"]);
-  assert.equal(at(document, 250, 20), "empty");
+  assert.deepEqual(inside(document, 0, 0, 100, 110), ["flat", "upright"]);
+  assert.deepEqual(inside(document, 0, 0, 50, 110), ["upright"]);
+  assert.deepEqual(inside(document, 280, 0, 100, 100), []);
+});
+
+test("フレームの端に接しただけの直線は、範囲で選ばない。端の上に置いた水平と垂直の直線は選ぶ", () => {
+  const chosen = (x: number, y: number, width: number, height: number) => {
+    const line = element(x, y, width, height, { line: { stroke, opacity: 100, rising: false } });
+    return inside(file({ screen: element(100, 100, 50, 50, { frame: { mode: "" }, children: ["line"] }), line }, ["screen"]), 90, 90, 200, 55);
+  };
+  assert.deepEqual([chosen(50, 10, 30, 0), chosen(50, 10, 30, 20), chosen(-30, 10, 30, 20), chosen(10, -20, 0, 20), chosen(60, 10, 0, 20)], [[], [], [], [], []]);
+  assert.deepEqual([chosen(10, 0, 30, 0), chosen(50, 10, 0, 20)], [["line"], ["line"]]);
 });
 
 test("範囲で選ぶのは、見えている部分がすべて入った要素にする。フレームが入ったら、中の要素は選ばない", () => {
@@ -94,26 +116,28 @@ test("見えない要素は、範囲で選ばない", () => {
 
 test("置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする", () => {
   const document = everyKind();
-  assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 80, height: 30, handles: false }]);
+  assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 80, height: 30, handles: [] }]);
 
   document.elements!.root = element(0, 0, 1, 1, { children: ["caption", "icon"] });
   document.elements!.icon = element(0, 0, 10, 10, { image: {} });
   assert.deepEqual([at(document, 180, 210), at(document, 112, 202), at(document, 150, 210)], ["button", "button", "screen"]);
-  assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 100, height: 25, handles: false }]);
+  assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 100, height: 25, handles: [] }]);
   assert.deepEqual(inside(document, 105, 195, 90, 40), [], "一部だけ入った");
   assert.deepEqual(inside(document, 105, 195, 110, 40), ["button"]);
-  assert.equal(resizable(document.elements!.button!), false);
-  assert.equal(resizable(document.elements!.label!), true);
+  assert.deepEqual(outlines(document, "label").map(({ handles }) => handles), [CORNERS]);
 });
 
 test("枠の大きさは、位置に小数があっても、文書の値と同じになる", () => {
   const document = file(
     {
-      screen: element(10.5, 0.1, 300, 300, { frame: { mode: "" }, children: ["shape"] }),
-      shape: element(109.5, 119.9, 45.3, 0.1, rectangle()),
+      screen: element(10.5, 0.1, 300, 300, { frame: { mode: "" }, children: ["group"] }),
+      group: element(100, 100, 0, 0, { group: {}, children: ["shape"] }),
+      shape: element(9.5, 19.9, 45.3, 0.1, rectangle()),
     },
     ["screen"],
   );
+  const { width, height } = pieces(document).find(({ node }) => node.id === "group")!.node;
+  assert.deepEqual([width, height], [45.3, 0.1], "グループの枠の、丸める前の値");
   assert.deepEqual(outlines(document, "shape", "none", "screen").map(({ id, width, height }) => [id, width, height]), [
     ["shape", 45.3, 0.1],
     ["screen", 300, 300],
@@ -123,6 +147,99 @@ test("枠の大きさは、位置に小数があっても、文書の値と同�
 test("祖先も選んでいる要素は、祖先だけを対象にする。グループを挟んでも同じにする", () => {
   assert.deepEqual(outermost(pieces(everyKind()), ["label", "front", "screen", "shape"]), ["screen", "front"]);
   assert.deepEqual(outermost(pieces(everyKind()), ["label", "shape"]), ["shape", "label"]);
+});
+
+const nestedGroups = () =>
+  file(
+    {
+      outer: element(10, 20, 999, 999, { group: {}, children: ["shape", "inner", "screen"] }),
+      shape: element(-5.5, 0, 10, 10, rectangle()),
+      inner: element(100, 0, 0, 0, { group: {}, children: ["fixed", "ghost"] }),
+      fixed: element(0, 0, 30, 40, { ...rectangle(), locked: true }),
+      ghost: element(0, 0, 500, 500, { ...rectangle(), hidden: true }),
+      screen: element(0, 50, 20, 20, { frame: { mode: "" }, children: ["large"] }),
+      large: element(0, 0, 900, 900, rectangle()),
+      empty: element(7, 8, 99, 99, { group: {} }),
+    },
+    ["outer", "empty"],
+  );
+
+test("選んだグループの枠は、中の見えている要素を囲む。見えている要素がなければ、グループの位置に大きさ 0 で出す", () => {
+  assert.deepEqual(outlines(nestedGroups(), "outer", "inner", "empty"), [
+    { id: "outer", x: 4.5, y: 20, width: 135.5, height: 70, handles: [] },
+    { id: "inner", x: 110, y: 20, width: 30, height: 40, handles: [] },
+    { id: "empty", x: 7, y: 8, width: 0, height: 0, handles: [] },
+  ]);
+
+  const card = { ...rectangle(), children: ["spilling"] };
+  const shapes = file({ group: element(10, 10, 0, 0, { group: {}, children: ["card"] }), card: element(0, 0, 50, 50, card), spilling: element(40, 40, 30, 30, rectangle()) }, ["group"]);
+  assert.deepEqual(outlines(shapes, "group"), [{ id: "group", x: 10, y: 10, width: 70, height: 70, handles: CORNERS }], "長方形からはみ出した要素");
+});
+
+test("グループの、要素がない所は押せない。範囲では、見えている要素がすべて入ったグループを選ぶ", () => {
+  const document = nestedGroups();
+  assert.deepEqual([at(document, 7, 22), at(document, 60, 30), at(document, 7, 8)], ["shape", undefined, undefined]);
+  assert.deepEqual(inside(document, 0, 0, 200, 100), ["outer"]);
+  assert.deepEqual(inside(document, 0, 0, 25, 35), [], "一部だけ");
+});
+
+test("中に、ロック中の要素か共通部品があるグループと、幅か高さがないグループには、ハンドルを出さない", () => {
+  const holding = (more: Partial<Element>, height = 10) =>
+    file(
+      {
+        group: element(0, 0, 0, 0, { group: {}, children: ["shape", "screen"] }),
+        shape: element(0, 0, 20, height, rectangle()),
+        screen: element(5, 0, 10, height, { frame: { mode: "" }, children: ["deep"] }),
+        deep: element(0, 0, 5, height, { ...rectangle(), ...more }),
+        root: element(0, 0, 5, 5, rectangle()),
+      },
+      ["group"],
+      { components: { part: [{ choice: null, root: "root" }] } },
+    );
+  const cases: [string, Contents, boolean][] = [
+    ["変えられる要素だけ", holding({}), true],
+    ["非表示の要素", holding({ hidden: true }), true],
+    ["ロック中の要素", holding({ locked: true }), false],
+    ["ロック中で非表示の要素", holding({ locked: true, hidden: true }), false],
+    ["共通部品", holding({ rectangle: null, instance: { component: "part", choice: null, texts: null } }), false],
+    ["高さがない", holding({}, 0), false],
+  ];
+  for (const [name, document, want] of cases) {
+    assert.deepEqual(outlines(document, "group").map(({ handles }) => handles), [want ? CORNERS : []], name);
+    assert.deepEqual(chosenOf(document, document.pages![0], pieces(document), ["group"]).map(({ resizable }) => resizable), [want], name);
+  }
+});
+
+test("選択の枠と右の欄の値は、小数第 3 位に丸める", () => {
+  const document = file(
+    {
+      group: element(10, 20, 0, 0, { group: {}, children: ["left", "inner"] }),
+      left: element(-3, 0, 10, 40, rectangle()),
+      inner: element(33.333333, 0, 0, 0, { group: {}, children: ["right"] }),
+      right: element(33.333333, 0, 33.333333, 40, rectangle()),
+    },
+    ["group"],
+  );
+  const values = (id: string) => [outlines(document, id), chosenOf(document, document.pages![0], pieces(document), [id])].map(([{ x, y, width, height }]) => [x, y, width, height]);
+  assert.deepEqual(values("group"), [[7, 20, 103, 40], [7, 20, 103, 40]]);
+  assert.deepEqual(values("right"), [[76.667, 20, 33.333, 40], [33.333, 0, 33.333, 40]]);
+});
+
+test("非表示の要素と、自分か祖先がロック中の要素は、キャンバスと一覧のどちらで選んでも、選んでいないものとする", () => {
+  for (const id of ["group", "screen"]) {
+    for (const state of [{ hidden: true }, { locked: true }]) {
+      const document = everyKind();
+      document.elements![id] = { ...document.elements![id]!, ...state };
+      const found = chosenOf(document, document.pages![0], pieces(document), ["group", "label"]);
+      assert.deepEqual(found, [], `${id} ${JSON.stringify(state)}`);
+    }
+  }
+});
+
+test("グループの中の要素は、グループも選んでいれば対象にしない", () => {
+  const document = nestedGroups();
+  assert.deepEqual(outermost(pieces(document), ["large", "inner", "shape", "outer"]), ["outer"]);
+  assert.deepEqual(targetsOf(document, pieces(document), ["inner", "shape"]).sort(), ["inner", "shape"]);
 });
 
 test("文書から消えた要素と、選べなくなった要素は、選んでいないものとする", () => {
@@ -155,6 +272,41 @@ test("塗りの欄には、変数とモードを当てはめた、いまの色�
   const chosen = chosenOf(document, document.pages![0], pieces(document), ["direct", "light", "dark", "shape", "none", "nested"]);
   assert.deepEqual(chosen.map(({ fill }) => fill), [color(1), color(2), color(3), color(3), undefined, undefined]);
   assert.deepEqual(chosen.map(({ screen }) => screen), [true, true, true, false, true, false], "画面として扱うのは、ページの直下のフレームだけ");
+});
+
+test("選んだ文字は、色と、書体などの設定を、モードに合わせた値で持つ", () => {
+  const document = everyKind();
+  document.elements!.label!.text!.color = { variable: "accent" };
+  document.elements!.screen!.frame!.mode = "dark";
+  const [label, shape] = chosenOf(document, document.pages![0], pieces(document), ["label", "shape"]);
+  assert.deepEqual([label!.fill, label!.letters?.fontSize, label!.letters?.text], [color(3), 16, "注文"]);
+  assert.equal(shape!.letters, undefined);
+});
+
+test("原本の一番上が文字でも、置いた共通部品には、文字の設定と色を出さない", () => {
+  const document = everyKind();
+  document.components = { button: [{ choice: null, root: "caption" }] };
+  const [button] = chosenOf(document, document.pages![0], pieces(document), ["button"]);
+  assert.deepEqual([button!.id, button!.letters, button!.fill], ["button", undefined, undefined]);
+});
+
+test("線の色、角丸の欄にも、変数とモードを当てはめた、いまの値を出す", () => {
+  const accent = { variable: "accent" };
+  const document = file(
+    {
+      dark: element(0, 0, 10, 10, { frame: { mode: "dark" }, children: ["box", "line"] }),
+      box: element(0, 0, 5, 5, { rectangle: { stroke: { color: accent, width: 2 }, opacity: 50, cornerRadius: { variable: "radius" } } }),
+      line: element(0, 0, 5, 5, { line: { stroke: { color: accent, width: 3 }, opacity: 100, rising: true } }),
+    },
+    ["dark"],
+    { numbers: { radius: { light: 4, dark: 8 } } },
+  );
+  const chosen = chosenOf(document, document.pages![0], pieces(document), ["dark", "box", "line"]);
+  assert.deepEqual(chosen.map(({ stroke, radius }) => [stroke, radius]), [
+    [undefined, undefined],
+    [{ color: color(3), width: 2 }, 8],
+    [{ color: color(3), width: 3 }, undefined],
+  ]);
 });
 
 test("描く一覧を作れない文書では、何も選べない", () => {

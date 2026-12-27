@@ -45,8 +45,8 @@ func TestScreenReceivesDocumentsAndChangesAsJSON(t *testing.T) {
 		value any
 		want  string
 	}{
-		{"Get()", file, `{"document":{"id":"b","name":"B","mode":"light","pages":[{"id":"page","mode":"","children":["shape"]}],` +
-			`"elements":{"shape":{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":null,"rectangle":{"cornerRadius":{"direct":0}}}},` +
+		{"Get()", file, `{"document":{"id":"b","name":"B","mode":"light","pages":[{"id":"page","name":"","mode":"","children":["shape"]}],` +
+			`"elements":{"shape":{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":null,"rectangle":{"opacity":0,"cornerRadius":{"direct":0}}}},` +
 			`"components":{},"colors":{},"numbers":{}},"revision":1}`},
 		{"通知", change, `{"fileId":"b","revision":1,"sequence":1}`},
 		{"Saves()", documents.Saves(), `{"files":[{"document":{"id":"a","name":"A"},"revision":0,"saved":0,"state":"idle","alert":0,"reason":"","savedAt":0,"stoppedQuit":false,"copiedAt":0,"copyFailed":false},{"document":{"id":"b","name":"B"},"revision":1,"saved":0,"state":"idle","alert":0,"reason":"","savedAt":0,"stoppedQuit":false,"copiedAt":0,"copyFailed":false}],"sequence":1}`},
@@ -97,22 +97,27 @@ func TestScreenUndoesOnlyWhatItShows(t *testing.T) {
 }
 
 func TestScreenReceivesEverythingItDraws(t *testing.T) {
-	accent := document.FromVariable[document.Color]("accent")
+	accent, lineHeight := document.FromVariable[document.Color]("accent"), document.Direct(24.0)
+	stroke := document.Stroke{Color: accent, Width: 2.5}
 	files := session.New(func(session.Change) {})
 	_, err := files.Open(document.Contents{
 		ID:       "file",
 		Settings: document.Settings{Name: "見本", Mode: document.Dark, PageOrder: []document.PageID{"p2", "p1"}},
 		Pages: map[document.PageID]document.Page{
-			"p1": {Mode: document.Light, Children: []document.ElementID{"group", "placed"}},
+			"p1": {Name: "一覧", Mode: document.Light, Children: []document.ElementID{"group", "placed", "plain"}},
 			"p2": {},
 		},
 		Elements: map[document.ElementID]document.Element{
-			"group":  {Attributes: document.Attributes{Name: "まとまり", X: 1, Y: -2, Width: 3, Height: 4, Hidden: true, Locked: true, Content: document.Group{}}, Children: []document.ElementID{"shape", "photo"}},
-			"shape":  {Attributes: document.Attributes{Content: document.Rectangle{Fill: &accent, CornerRadius: document.FromVariable[float64]("radius")}}},
+			"group":  {Attributes: document.Attributes{Name: "まとまり", X: 1, Y: -2, Width: 3, Height: 4, Hidden: true, Locked: true, Content: document.Group{}}, Children: []document.ElementID{"shape", "photo", "circle", "rule", "star"}},
+			"shape":  {Attributes: document.Attributes{Content: document.Rectangle{Fill: &accent, Stroke: &stroke, Opacity: 50, CornerRadius: document.FromVariable[float64]("radius")}}},
+			"circle": {Attributes: document.Attributes{Content: document.Ellipse{Fill: &accent, Stroke: &stroke, Opacity: 100}}},
+			"rule":   {Attributes: document.Attributes{Content: document.Line{Stroke: stroke, Opacity: 12.5, Rising: true}}},
+			"star":   {Attributes: document.Attributes{Content: document.Polygon{Fill: &accent, Stroke: &stroke, Sides: 6}}},
 			"photo":  {Attributes: document.Attributes{Content: document.Image{Asset: "asset"}}},
 			"placed": {Attributes: document.Attributes{Content: document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"label": "保存"}}}},
 			"root":   {Attributes: document.Attributes{Content: document.Frame{Mode: document.Dark, Fill: &accent}}, Children: []document.ElementID{"label"}},
-			"label":  {Attributes: document.Attributes{Content: document.Text{Text: "文字", Role: "label", Color: document.Direct(document.Color{R: 1, G: 2, B: 3, A: 4}), FontSize: document.Direct(16.0)}}},
+			"label":  {Attributes: document.Attributes{Content: document.Text{Text: "文字", Role: "label", Color: document.Direct(document.Color{R: 1, G: 2, B: 3, A: 4}), FontSize: document.Direct(16.0), Font: "HiraginoSans-W3", LineHeight: &lineHeight, Align: document.AlignRight, AutoWidth: true}}},
+			"plain":  {Attributes: document.Attributes{Content: document.Text{}}},
 		},
 		Components: map[document.ComponentID]document.Component{"button": {
 			Axes:     []document.Axis{{Name: "状態", Options: []string{"通常"}}},
@@ -131,13 +136,18 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	}
 
 	const plain = `"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":null,`
+	const stroked = `"stroke":{"color":{"variable":"accent"},"width":2.5}`
 	elements := map[document.ElementID]string{
-		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"locked":true,"children":["shape","photo"]}`,
-		"shape":  `{` + plain + `"rectangle":{"fill":{"variable":"accent"},"cornerRadius":{"variable":"radius"}}}`,
+		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"locked":true,"children":["shape","photo","circle","rule","star"],"group":{}}`,
+		"shape":  `{` + plain + `"rectangle":{"fill":{"variable":"accent"},` + stroked + `,"opacity":50,"cornerRadius":{"variable":"radius"}}}`,
+		"circle": `{` + plain + `"ellipse":{"fill":{"variable":"accent"},` + stroked + `,"opacity":100}}`,
+		"rule":   `{` + plain + `"line":{` + stroked + `,"opacity":12.5,"rising":true}}`,
+		"star":   `{` + plain + `"polygon":{"fill":{"variable":"accent"},` + stroked + `,"opacity":0,"sides":6}}`,
 		"photo":  `{` + plain + `"image":{}}`,
 		"placed": `{` + plain + `"instance":{"component":"button","choice":["通常"],"texts":{"label":"保存"}}}`,
 		"root":   `{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":["label"],"frame":{"mode":"dark","fill":{"variable":"accent"}}}`,
-		"label":  `{` + plain + `"text":{"text":"文字","role":"label","color":{"direct":{"r":1,"g":2,"b":3,"a":4}},"fontSize":{"direct":16}}}`,
+		"label":  `{` + plain + `"text":{"text":"文字","role":"label","color":{"direct":{"r":1,"g":2,"b":3,"a":4}},"fontSize":{"direct":16},"font":"HiraginoSans-W3","lineHeight":{"direct":24},"align":"right","autoWidth":true}}`,
+		"plain":  `{` + plain + `"text":{"text":"","role":"","color":{"direct":{"r":0,"g":0,"b":0,"a":0}},"fontSize":{"direct":0},"font":"","align":"","autoWidth":false}}`,
 	}
 	if len(file.Document.Elements) != len(elements) {
 		t.Errorf("要素は %d 個、want %d", len(file.Document.Elements), len(elements))
@@ -149,7 +159,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	}
 	file.Document.Elements = nil
 	const want = `{"document":{"id":"file","name":"見本","mode":"dark",` +
-		`"pages":[{"id":"p2","mode":"","children":null},{"id":"p1","mode":"light","children":["group","placed"]}],"elements":null,` +
+		`"pages":[{"id":"p2","name":"","mode":"","children":null},{"id":"p1","name":"一覧","mode":"light","children":["group","placed","plain"]}],"elements":null,` +
 		`"components":{"button":[{"choice":["通常"],"root":"root"}]},` +
 		`"colors":{"accent":{"light":{"r":5,"g":0,"b":0,"a":0},"dark":{"r":0,"g":0,"b":0,"a":6}}},` +
 		`"numbers":{"radius":{"light":7,"dark":8}}},"revision":0}`

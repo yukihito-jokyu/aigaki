@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { unconfirmed } from "./library.ts";
 
 export function Modal({ onCancel, children }: { onCancel?: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -42,18 +43,18 @@ export const renaming = (name: string, save: Naming["save"]): Naming => ({
 
 export function NameDialog({ title, action, name: initial, failed, save, onClose }: Naming & { onClose: () => void }) {
   const [name, setName] = useState(initial);
-  const [state, setState] = useState<"ready" | "saving" | "failed">("ready");
+  const [state, setState] = useState<"ready" | "saving" | { failed: string }>("ready");
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setState("saving");
-    save(name).then(onClose, () => setState("failed"));
+    save(name).then(onClose, (error) => setState({ failed: `${failed}${unconfirmed(error)}` }));
   };
   return (
     <Modal onCancel={state === "saving" ? undefined : onClose}>
       <form onSubmit={submit}>
         <h2>{title}</h2>
         <input aria-label="名前" value={name} onChange={(event) => setName(event.target.value)} />
-        {state === "failed" && <p role="alert">{failed}</p>}
+        {typeof state === "object" && <p role="alert">{state.failed}</p>}
         <div className="actions">
           <button type="button" className="button quiet" disabled={state === "saving"} onClick={onClose}>
             キャンセル
@@ -93,11 +94,14 @@ export function ConfirmDialog({ title, text, action, run, onClose }: Confirming 
 
 export type Failure = { title: string; reason: string };
 
-export function FailureDialog({ title, reason, onClose, children }: Failure & { onClose: () => void; children?: ReactNode }) {
+export function FailureDialog({ title, reason, typed = [], onClose, children }: Failure & { typed?: string[]; onClose: () => void; children?: ReactNode }) {
   return (
     <Modal onCancel={onClose}>
       <h2>{title}</h2>
       <p>{reason}</p>
+      {typed.map((text, i) => (
+        <textarea key={i} className="long-field" aria-label="打った文字" readOnly value={text} onFocus={({ target }) => target.select()} />
+      ))}
       <div className="actions">
         {children}
         <button type="button" className="button" onClick={onClose}>

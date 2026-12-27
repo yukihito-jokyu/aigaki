@@ -19,6 +19,7 @@ import (
 	"aigaki/internal/infrastructure/agentsocket"
 	"aigaki/internal/infrastructure/appfolder"
 	"aigaki/internal/infrastructure/mcpserver"
+	"aigaki/internal/usecase/access"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -26,10 +27,14 @@ import (
 type studio struct {
 	*workspace.Workspace
 	t       *testing.T
+	path    string
 	storage *appfolder.Folder
 	session *session.Session
 	shop    workspace.ProjectID
+	access  *access.Access
+	mu      sync.Mutex
 	app     *agent.App
+	source  access.Source
 	tools   *mcp.ClientSession
 	callers map[string]func(input string) string
 }
@@ -37,16 +42,17 @@ type studio struct {
 func newStudio(t *testing.T) *studio {
 	t.Helper()
 	path := shortFolder(t)
-	s := &studio{t: t, session: session.New(func(session.Change) {})}
+	s := &studio{t: t, path: path, session: session.New(func(session.Change) {})}
 	s.storage = must[*appfolder.Folder](t)(appfolder.Open(path))
 	t.Cleanup(func() { s.storage.Close() })
 	s.Workspace = must[*workspace.Workspace](t)(workspace.Open(s.storage, s.session))
 	s.shop = must[workspace.ProjectID](t)(s.CreateProject("店"))
 
-	s.app = &agent.App{Files: s.Workspace}
-	client := agentsocket.Client{Folder: path, Timeout: 5 * time.Second, Launch: func() error {
+	s.access = access.New(s.storage, 5*time.Second, func(int) {})
+	s.use(s.Workspace, codex)
+	client := agentsocket.Client{Folder: path, Timeout: 5 * time.Second, Reply: 10 * time.Second, Launch: func() error {
 		go func() {
-			t.Log(agentsocket.Serve(path, s.app.Do))
+			t.Log(agentsocket.Serve(path, s.identify, s.do))
 		}()
 		return nil
 	}}
@@ -67,6 +73,25 @@ func newStudio(t *testing.T) *studio {
 	return s
 }
 
+func (s *studio) identify(agentsocket.Token) (access.Source, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.source, nil
+}
+
+func (s *studio) do(source access.Source, request agent.Request) agent.Response {
+	s.mu.Lock()
+	app := s.app
+	s.mu.Unlock()
+	return app.Do(source, request)
+}
+
+func (s *studio) use(files agent.Files, source access.Source) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.app, s.source = &agent.App{Files: files, Permissions: s.access}, source
+}
+
 func must[T any](t *testing.T) func(T, error) T {
 	return func(value T, err error) T {
 		t.Helper()
@@ -77,14 +102,23 @@ func must[T any](t *testing.T) func(T, error) T {
 	}
 }
 
-func (s *studio) folder(parent workspace.FolderID, name string) workspace.FolderID {
+func (s *studio) folder(name string) workspace.FolderID {
 	s.t.Helper()
-	return must[workspace.FolderID](s.t)(s.CreateFolder(s.shop, parent, name))
+	return must[workspace.FolderID](s.t)(s.CreateFolder(s.shop, name))
 }
 
 func (s *studio) file(folder workspace.FolderID, name string) document.FileID {
 	s.t.Helper()
-	return must[document.FileID](s.t)(s.CreateFile(folder, name))
+	id := must[document.FileID](s.t)(s.CreateFile(folder, name))
+	s.allow(id, access.Editable)
+	return id
+}
+
+func (s *studio) allow(id document.FileID, level access.Level) {
+	s.t.Helper()
+	if err := s.access.Set(access.Permission{Question: access.Question{Source: s.source, File: id}, Level: level}); err != nil {
+		s.t.Fatal(err)
+	}
 }
 
 func (s *studio) open(id document.FileID) {
@@ -117,7 +151,9 @@ func (s *studio) refusesWith(code agent.Code, input string, reasons ...string) {
 	s.t.Helper()
 	index, _ := s.List()
 	open := s.session.List()
-	reasons = append(reasons, `{"fileId": "識別子"}`, `{"path": ["プロジェクト", "フォルダ", "ファイル"]}`, `{"current": true}`)
+	if code != agent.AccessDenied {
+		reasons = append(reasons, `{"fileId": "識別子"}`, `{"path": ["プロジェクト", "フォルダ", "ファイル"]}`, `{"current": true}`)
+	}
 	for connection, call := range s.callers {
 		text := call(input)
 		var response agent.Response
@@ -141,16 +177,16 @@ const current = `{"current":true}`
 
 func TestThreeWaysPointToTheSameFile(t *testing.T) {
 	s := newStudio(t)
-	member := s.folder("", "会員")
-	signup := s.folder(member, "登録")
-	slash := s.folder("", "会員/登録")
-	twin := s.folder("", "会員")
+	member := s.folder("会員")
+	signup := s.folder("登録")
+	slash := s.folder("会員/登録")
+	twin := s.folder("会員")
 	for _, c := range []struct {
 		id   document.FileID
 		path string
 	}{
 		{s.file(member, "画面"), `{"path":["店","会員","画面"]}`},
-		{s.file(signup, "画面"), `{"path":["店","会員","登録","画面"]}`},
+		{s.file(signup, "画面"), `{"path":["店","登録","画面"]}`},
 		{s.file(slash, "画面"), `{"path":["店","会員/登録","画面"]}`},
 		{s.file(member, "登録/画面"), `{"path":["店","会員","登録/画面"]}`},
 		{s.file(twin, "一覧"), `{"path":["店","会員","一覧"]}`},
@@ -165,7 +201,7 @@ func TestThreeWaysPointToTheSameFile(t *testing.T) {
 
 func TestMovedFileKeepsItsIdentifier(t *testing.T) {
 	s := newStudio(t)
-	from, to := s.folder("", "会員登録"), s.folder("", "購入手続き")
+	from, to := s.folder("会員登録"), s.folder("購入手続き")
 	id := s.file(from, "画面")
 	s.finds(byID(id), id)
 	if err := s.MoveFile(id, to); err != nil {
@@ -178,12 +214,13 @@ func TestMovedFileKeepsItsIdentifier(t *testing.T) {
 
 func TestUnresolvedTargetsChangeNothing(t *testing.T) {
 	s := newStudio(t)
-	first, second := s.folder("", "会員"), s.folder("", "会員")
-	twins := s.folder("", "双子")
+	first, second := s.folder("会員"), s.folder("会員")
+	twins := s.folder("双子")
 	s.file(first, "画面")
 	s.file(second, "画面")
 	s.file(twins, "一覧")
 	s.file(twins, "一覧")
+	s.finds(`{"path":["店","双子","一枚だけ"]}`, s.file(twins, "一枚だけ"))
 	stray := s.file(twins, "置き先なし")
 	if err := s.storage.Place(stray, ""); err != nil {
 		t.Fatal(err)
@@ -197,12 +234,15 @@ func TestUnresolvedTargetsChangeNothing(t *testing.T) {
 	s.refuses(`{"path":["店","双子","一覧"]}`, "複数あります")
 	s.refuses(`{"path":["店","会員","画面"]}`, "複数あります")
 	s.refuses(`{"path":["店","双子","ない"]}`, "見つかりません")
+	for _, path := range []string{`["一枚だけ"]`, `["店","一枚だけ"]`, `["双子","一枚だけ"]`, `["店","双子","中","一枚だけ"]`, `["店","双子","一枚だけ","余分"]`} {
+		s.refuses(`{"path":`+path+`}`, "見つかりません")
+	}
 	s.refuses(`{"fileId":"NONE"}`, "見つかりません")
 }
 
 func TestOnlyExactNamesAreFound(t *testing.T) {
 	s := newStudio(t)
-	folder := s.folder("", "home")
+	folder := s.folder("home")
 	s.finds(`{"path":["店","home","menu"]}`, s.file(folder, "menu"))
 	for _, path := range []string{`["店","home","Menu"]`, `["店","Home","menu"]`, `["店","home"," menu"]`, `["店","home ","menu"]`} {
 		s.refuses(`{"path":`+path+`}`, "見つかりません")
@@ -213,7 +253,7 @@ func TestOnlyExactNamesAreFound(t *testing.T) {
 
 func TestUnreadableListIsExplained(t *testing.T) {
 	s := newStudio(t)
-	id := s.file(s.folder("", "会員"), "画面")
+	id := s.file(s.folder("会員"), "画面")
 	s.storage.Close()
 	_, err := s.List()
 	if err == nil {
@@ -225,7 +265,7 @@ func TestUnreadableListIsExplained(t *testing.T) {
 
 func TestOnlyOneTargetIsAccepted(t *testing.T) {
 	s := newStudio(t)
-	folder := s.folder("", "会員")
+	folder := s.folder("会員")
 	a, b := s.file(folder, "A"), s.file(folder, "B")
 	s.file(folder, "\ufffd")
 	s.open(a)
@@ -271,6 +311,9 @@ func TestOnlyOneTargetIsAccepted(t *testing.T) {
 		s.refusesWith(agent.InvalidOperation, c.input, c.reason)
 		allows("document_inspect", c.input, false)
 	}
+	for _, path := range []string{`["A"]`, `["会員","A"]`, `["店","会員","中","A"]`} {
+		allows("document_inspect", `{"path":`+path+`}`, false)
+	}
 	s.refusesWith(agent.InvalidOperation, `{"fileId":"`+string(a)+`","fileId":"`+string(b)+`"}`, "fileId")
 	for _, broken := range []string{`\ud800`, "\xff"} {
 		s.refusesWith(agent.InvalidOperation, `{"path":["店","会員","`+broken+`"]}`, "読めません")
@@ -294,7 +337,7 @@ func (c changing) FileAt(path []string) (document.FileID, error) {
 
 func TestTargetIsDecidedOnce(t *testing.T) {
 	s := newStudio(t)
-	from, to := s.folder("", "会員"), s.folder("", "購入")
+	from, to := s.folder("会員"), s.folder("購入")
 	for connection, call := range s.callers {
 		before, after := s.file(from, connection), s.file(from, "次")
 		s.open(before)
@@ -316,7 +359,7 @@ func TestTargetIsDecidedOnce(t *testing.T) {
 			}},
 		} {
 			changed := errors.New("対象を決めていない")
-			s.app.Files = changing{s.Workspace, sync.OnceFunc(func() { changed = c.change() })}
+			s.use(changing{s.Workspace, sync.OnceFunc(func() { changed = c.change() })}, codex)
 			got := call(c.input)
 			if changed != nil {
 				t.Fatal(changed)
@@ -324,7 +367,7 @@ func TestTargetIsDecidedOnce(t *testing.T) {
 			if got != byID(before) {
 				t.Errorf("%s で %s を指定し、対象を決めた直後に変えた応答 = %s, want %s", connection, c.input, got, before)
 			}
-			s.app.Files = s.Workspace
+			s.use(s.Workspace, codex)
 		}
 		s.finds(byID(before), before)
 		s.finds(current, after)
