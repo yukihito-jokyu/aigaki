@@ -30,7 +30,7 @@ import {
   undo,
   ungroupElements,
 } from "../sync/documents.ts";
-import { editing, onRefused, whenUnchanged } from "../sync/editing.ts";
+import { editing, onLatest, onRefused, whenUnchanged } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
@@ -41,9 +41,10 @@ import { LayerMenu } from "./panels/LayerMenu.tsx";
 import { type Action, actionsOf, type Drop, editable, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
 import { PageList } from "./panels/PageList.tsx";
 import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
+import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, type Tool, toolOf, type Working, workingOn } from "./tools/frames.ts";
-import { reshaped } from "./tools/gestures.ts";
-import { chosenOf, menuTargets, piecesOf, targetsOf } from "./tools/selection.ts";
+import { arranged, reshaped } from "./tools/gestures.ts";
+import { chosenOf, menuTargets, outermost, piecesOf, targetsOf } from "./tools/selection.ts";
 import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
@@ -161,6 +162,13 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     const giveUp = () => setSelected(selectionBefore(copies, selected));
     flushSync(() => setSelected(copies));
     change(whenUnchanged((revision) => duplicateElements(fileId, revision, as, BESIDE, BESIDE), giveUp)).catch(giveUp);
+  };
+  const arrange = (arrangement: Arrangement) => {
+    const send = onLatest(source.load, ({ document, revision }) => {
+      const now = piecesOf(document, document.pages?.find(({ id }) => id === page?.id));
+      return changeElements(fileId, revision, arranged(document, now, selected, arrangement));
+    });
+    change(send).catch(ignore);
   };
   const remove = (ids: string[]) => {
     change((revision) => deleteElements(fileId, revision, ids), NOT_DELETED).catch(ignore);
@@ -351,8 +359,10 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
         </main>
         <DesignPanel
           chosen={chosenElements}
+          movable={outermost(pieces, selected).length}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
+          onArrange={arrange}
           onText={writeInPanel}
         />
       </div>
