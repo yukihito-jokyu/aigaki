@@ -491,6 +491,20 @@ test("自動配置に並んだ要素は、右の欄に値が届いても動か�
     assert.deepEqual(typed(document, ["dot"], { x: 400 }), { dot: { x: 410, y: 50, into: "" } }, `${kind} 並びの外`);
     if (inList) assert.deepEqual(newParents(typed(document, ["dot", "mark"], { x: 150 })), { dot: "list", mark: "list" }, "並んだ後の位置から、中の要素の移す先を決める");
   }
+  const grouped = laidOut(
+    file(
+      {
+        list: element(0, 0, 300, 300, { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) }, children: ["pair"] }),
+        pair: element(0, 0, 0, 0, { children: ["left", "right"] }),
+        left: element(0, 0, 20, 20, rectangle()),
+        right: element(40, 0, 20, 20, rectangle()),
+      },
+      ["list"],
+    ),
+  );
+  assert.deepEqual(typed(grouped, ["pair"], { x: 400 }), {}, "並んだグループ");
+  assert.deepEqual(typed(grouped, ["right"], { x: 150 }), { right: { x: 150, y: 0 } }, "並んだグループの中の要素を、並びの中へ");
+  assert.deepEqual(typed(grouped, ["right"], { x: 400 }), { right: { x: 410, y: 10, into: "" } }, "並んだグループの中の要素を、並びの外へ");
 });
 
 test("自動配置のフレームを、右の欄の X で外へ移しても、大きさと、中の並びは変わらない", () => {
