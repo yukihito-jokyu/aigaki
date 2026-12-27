@@ -102,6 +102,36 @@ test("角は丸めずに点を置き、まっすぐな所には制御点を付�
   }
 });
 
+test("小さい丸は、離しても、とがらない", () => {
+  for (const [size, most] of [[10, 20], [12, 17], [16, 14], [20, 15]] as const) {
+    const turns = [0, 1, 2, 3, 4, 5].flatMap((start) =>
+      [1.5, 2, 3].map((step) => {
+        const circle: Way = (t) => [(size / 2) * Math.cos(t * TURN * 0.98 + start), (size / 2) * Math.sin(t * TURN * 0.98 + start)];
+        const left = simplified(strokeAlong(cursorsOn(circle, step), { x: 0, y: 0, zoom: 1 }).points, 1);
+        const spots = spotsOn({ points: left, closed: false });
+        const away = spots.slice(1).map((to, i) => {
+          const from = spots[i]!;
+          const way = { x: to.x - from.x, y: to.y - from.y };
+          const out = { x: (from.x + to.x) / 2 - 300, y: (from.y + to.y) / 2 - 300 };
+          return Math.hypot(way.x, way.y) < 1e-6 ? 0 : Math.abs(Math.atan2(way.x * out.x + way.y * out.y, way.y * out.x - way.x * out.y));
+        });
+        return (Math.max(...away) * 360) / TURN;
+      }),
+    );
+    const turn = turns.reduce((sum, one) => sum + one, 0) / turns.length;
+    assert.ok(turn <= most, `直径 ${size}: 線の向きが、丸から ${turn} 度ずれる`);
+  }
+});
+
+test("小さい範囲で細かく動かした線は、離しても、飛び出さない", () => {
+  const lines: [number, number][][] = [[[1, 0], [6, 1], [1, 0], [4, 1]], [[3, 1], [1, 2], [4, 0], [1, 3]], [[1, 2], [3, 2], [1, 4], [3, 3]]];
+  for (const line of lines) {
+    const points = line.map(([x, y]) => ({ x, y }));
+    const away = farthest({ points: simplified(points, 1), closed: false }, { points: throughAll(points, 1), closed: false });
+    assert.ok(away <= 1.65, `${JSON.stringify(line)}: ${away} ポイント飛び出した`);
+  }
+});
+
 test("曲がった線の途中の点は、制御点が一直線に並ぶ、なめらかな点にする。端は角にする", () => {
   const left = simplified(strokeAlong(cursorsOn(WAYS.うずまき!.way)).points, 1);
   assert.ok(left.length > 3);

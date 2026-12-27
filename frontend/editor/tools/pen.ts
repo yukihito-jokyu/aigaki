@@ -97,9 +97,9 @@ const toward = (from: Point, to: Point): Point | undefined => {
   return length > 1e-6 ? { x: (to.x - from.x) / length, y: (to.y - from.y) / length } : undefined;
 };
 
-const distance = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
+export const distance = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
 
-const beyond = (from: Point, way: Point, by: number): Point => ({ x: from.x + way.x * by, y: from.y + way.y * by });
+export const beyond = (from: Point, way: Point, by: number): Point => ({ x: from.x + way.x * by, y: from.y + way.y * by });
 
 export function smoothed({ points, closed }: PathShape, index: number): Vertex {
   const at = points[index]!;

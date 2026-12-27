@@ -3,7 +3,7 @@ import type { LaidOut } from "../../render/layout.ts";
 import { besides, dot, minus, placed, type Side, sidesOf, split } from "../../render/path.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { SMALLEST_DRAG } from "./frames.ts";
-import { newPath, type Pen, penPressAt, smoothed, type Step, stepOf, stepped, type Target } from "./pen.ts";
+import { beyond, distance, newPath, type Pen, penPressAt, smoothed, type Step, stepOf, stepped, type Target } from "./pen.ts";
 import type { Piece } from "./selection.ts";
 
 export type Stroke = { points: Point[]; cursor: Point; page: string; pen: Pen };
@@ -11,7 +11,7 @@ export type Stroke = { points: Point[]; cursor: Point; page: string; pen: Pen };
 type Curve = Extract<Side, { length: 4 }>;
 
 const TOLERANCE = 1.5;
-const REACH = 4;
+const REACH = 2;
 const SHARP = Math.cos(Math.PI / 3);
 const REFITS = 4;
 const MOST_SPOTS = 12;
@@ -34,10 +34,6 @@ export function strokeOf(target: Target | undefined, { points, pen }: Stroke, zo
 }
 
 export const whileDrawing = (document: LaidOut, page: Page, step: Step) => stepped(document, page, undefined, step) as LaidOut;
-
-const distance = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
-
-const beyond = (from: Point, way: Point, by: number): Point => ({ x: from.x + way.x * by, y: from.y + way.y * by });
 
 function toward(from: Point, to: Point): Point {
   const length = distance(from, to) || 1;
@@ -78,6 +74,17 @@ function spotAway(points: Point[], index: number, step: 1 | -1, reach: number): 
   return points[i]!;
 }
 
+function endWay(points: Point[], index: number, step: 1 | -1, reach: number): Point {
+  const at = points[index]!;
+  const inverted = (spot: Point) => {
+    const way = minus(spot, at);
+    const square = dot(way, way) || 1;
+    return { x: way.x / square, y: way.y / square };
+  };
+  const [near, far] = [spotAway(points, index, step, reach), spotAway(points, index, step, reach * 2)];
+  return near === far ? toward(at, near) : toward(inverted(far), inverted(near));
+}
+
 function cornersIn(points: Point[], reach: number): number[] {
   const bends = points.map((at, i) => {
     const [before, after] = [spotAway(points, i, -1, reach), spotAway(points, i, 1, reach)];
@@ -104,7 +111,7 @@ function fitted(points: Point[], reach: number, tolerance: number): Vertex[] {
     const way = toward(spotAway(part, worst, -1, reach), spotAway(part, worst, 1, reach));
     return joined(curved(part.slice(0, worst + 1), start, { x: -way.x, y: -way.y }), curved(part.slice(worst), way, end), true);
   };
-  return curved(points, toward(from, spotAway(points, 0, 1, reach)), toward(to, spotAway(points, points.length - 1, -1, reach)));
+  return curved(points, endWay(points, 0, 1, reach * 1.5), endWay(points, points.length - 1, -1, reach * 1.5));
 }
 
 function nearestCurve(points: Point[], start: Point, end: Point, tolerance: number) {

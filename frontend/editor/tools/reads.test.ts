@@ -10,7 +10,7 @@ import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag,
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, landingOf, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
-import { canClose, closing, commanded, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
+import { beyond, canClose, closing, commanded, distance, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
 import { begun, drawnTo, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
 import { drop, element, everyKind, file, kinds, layout, rectangle, stroke } from "./sample.ts";
 import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, laidIn, meets, menuTargets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
@@ -200,6 +200,8 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   pulledTo: ({ page, pieces, at, target }) => pulledTo({ press: penPressAt(target, pieces, at, 1, "new"), cursor: at, page: page.id }, at, true),
   startOrder: () => startOrder(),
   leaving: ({ target }) => leaving(target),
+  distance: () => distance(TRAIL[0]!, TRAIL[1]!),
+  beyond: () => beyond(TRAIL[0]!, TRAIL[1]!, 1),
   smoothed: ({ target }) => smoothed(target.shape, 0),
   newPath: ({ target }) => newPath(STROKE.pen.drawing, target.shape),
   begun: ({ pieces, at }) => begun(pieces, at, "new"),
