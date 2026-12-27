@@ -113,9 +113,17 @@ func withoutPaths(contents document.Contents) {
 	}
 }
 
+func withoutLayouts(contents document.Contents) {
+	settings, title := contents.Elements["settings"], contents.Elements["title2"]
+	settings.WidthBy, settings.HeightBy, title.WidthBy = document.Fixed, document.Fixed, document.Fixed
+	settings.Content = document.Frame{Mode: document.Light}
+	contents.Elements["settings"], contents.Elements["title2"] = settings, title
+}
+
 func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	contents, originals := sample()
 	withoutPaths(contents)
+	withoutLayouts(contents)
 	group := contents.Elements["group"]
 	group.Children = []document.ElementID{"photo1", "photo2", "open"}
 	contents.Elements["group"] = group
@@ -136,7 +144,7 @@ func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	write(t, path, snapshot(t, contents, 3), originals)
 	entries := unpack(t, path)
 	for _, e := range entries {
-		for _, added := range []string{`"opacity":100`, `"font"`, `"lineHeight"`, `"align"`, `"autoWidth"`} {
+		for _, added := range []string{`"opacity":100`, `"font"`, `"lineHeight"`, `"align"`, `"autoWidth"`, `"widthBy"`, `"heightBy"`, `"layout"`} {
 			if strings.Contains(string(e.content), added) {
 				t.Errorf("%s に、省くはずの %s がある", e.header.Name, added)
 			}
@@ -148,14 +156,25 @@ func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 func TestFilesOfTheSecondVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	contents, originals := sample()
 	withoutPaths(contents)
+	withoutLayouts(contents)
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
 	for _, e := range unpack(t, path) {
-		if strings.Contains(string(e.content), `"path":`) {
-			t.Errorf("%s に、版 2 にない項目 path がある", e.header.Name)
+		for _, added := range []string{"path", "widthBy", "heightBy", "layout"} {
+			if strings.Contains(string(e.content), `"`+added+`":`) {
+				t.Errorf("%s に、版 2 にない項目 %s がある", e.header.Name, added)
+			}
 		}
 	}
 	savesInTheNewVersion(t, path, 2, contents, originals)
+}
+
+func TestFilesOfTheThirdVersionWithOnlyPathsOpenAndKeepTheVersion(t *testing.T) {
+	contents, originals := sample()
+	withoutLayouts(contents)
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 3), originals)
+	savesInTheNewVersion(t, path, 3, contents, originals)
 }
 
 func savesInTheNewVersion(t *testing.T, path string, version int, contents document.Contents, originals images) {

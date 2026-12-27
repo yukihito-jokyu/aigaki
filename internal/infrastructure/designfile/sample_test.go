@@ -105,6 +105,14 @@ func sample() (document.Contents, images) {
 	open := element("開く", document.Rectangle{Fill: &brand, Stroke: &red, Opacity: 12.5, CornerRadius: document.FromVariable[float64]("radius")})
 	open.Click = link("settings")
 	open.Children = []document.ElementID{"badge"}
+	settings := element("画面", document.Frame{Mode: document.Light, Layout: &document.Layout{
+		Direction: document.Horizontal,
+		Padding:   document.Padding{Top: document.Direct(1.0), Right: document.Direct(2.0), Bottom: document.Direct(3.0), Left: document.FromVariable[float64]("radius")},
+		Gap:       document.Direct(4.0),
+	}}, "title2")
+	settings.WidthBy, settings.HeightBy = document.HugContent, document.HugContent
+	title2 := element("見出し", document.Text{Text: "設定", FontSize: document.Direct(16.0)})
+	title2.WidthBy = document.FillParent
 	return document.Contents{
 		ID:       "file",
 		Settings: document.Settings{Name: "注文画面", Mode: document.Light, PageOrder: []document.PageID{"page2", "page1"}},
@@ -129,8 +137,8 @@ func sample() (document.Contents, images) {
 				{X: 5, Y: 6, Before: &document.Point{X: 7, Y: 6}, After: &document.Point{X: 3, Y: 6}, Smooth: true},
 			}}),
 			"button":   element("ボタン", document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存"}}),
-			"settings": element("画面", document.Frame{Mode: document.Light}, "title2"),
-			"title2":   element("見出し", document.Text{Text: "設定", FontSize: document.Direct(16.0)}),
+			"settings": settings,
+			"title2":   title2,
 			"normal":   element("原本", document.Frame{}, "label"),
 			"label":    element("文言", document.Text{Text: "ボタン", Role: "label", Color: brand}),
 			"disabled": element("原本", document.Frame{}),
@@ -238,6 +246,31 @@ func (m *maker) lineHeight() *document.Value[float64] {
 	return &height
 }
 
+func (m *maker) layout() *document.Layout {
+	if m.IntN(2) == 0 {
+		return nil
+	}
+	return &document.Layout{
+		Direction: one(m, document.Vertical, document.Horizontal),
+		Padding:   document.Padding{Top: m.length(), Right: m.length(), Bottom: m.length(), Left: m.length()},
+		Gap:       m.length(),
+	}
+}
+
+func (m *maker) sizing(frame *document.Element) {
+	if m.IntN(2) == 0 {
+		frame.WidthBy = document.HugContent
+		return
+	}
+	for _, id := range frame.Children {
+		child := m.Elements[id]
+		if _, shape := child.Content.(document.Rectangle); shape {
+			child.WidthBy, child.HeightBy = one(m, document.Fixed, document.FillParent), one(m, document.Fixed, document.FillParent)
+			m.Elements[id] = child
+		}
+	}
+}
+
 func (m *maker) mode() document.Mode {
 	return one(m, document.Inherit, document.Light, document.Dark)
 }
@@ -257,7 +290,7 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 		Hidden: m.IntN(2) == 0, Locked: m.IntN(2) == 0,
 	}}
 	kinds := []document.Content{
-		document.Frame{Mode: m.mode(), Fill: m.fill()},
+		document.Frame{Mode: m.mode(), Fill: m.fill(), Layout: m.layout()},
 		document.Group{},
 		document.Rectangle{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), CornerRadius: m.length()},
 		document.Ellipse{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity()},
@@ -279,10 +312,13 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 		kinds = append(kinds, instance)
 	}
 	e.Content = one(m, kinds...)
-	switch e.Content.(type) {
+	switch content := e.Content.(type) {
 	case document.Frame:
 		m.frames = append(m.frames, id)
 		e.Children = m.children(m.IntN(4)*min(depth, 1), depth-1, component)
+		if content.Layout != nil {
+			m.sizing(&e)
+		}
 	case document.Group, document.Rectangle, document.Ellipse, document.Polygon:
 		e.Children = m.children(m.IntN(4)*min(depth, 1), depth-1, component)
 	}

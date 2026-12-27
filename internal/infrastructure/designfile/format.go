@@ -64,6 +64,8 @@ type elementJSON struct {
 	Y         float64            `json:"y"`
 	Width     float64            `json:"width"`
 	Height    float64            `json:"height"`
+	WidthBy   document.Sizing    `json:"widthBy,omitzero"`
+	HeightBy  document.Sizing    `json:"heightBy,omitzero"`
 	Hidden    bool               `json:"hidden"`
 	Locked    bool               `json:"locked"`
 	Click     *clickJSON         `json:"click,omitzero"`
@@ -97,8 +99,22 @@ type transitionJSON struct {
 }
 
 type frameJSON struct {
-	Mode document.Mode              `json:"mode,omitzero"`
-	Fill *valueJSON[document.Color] `json:"fill,omitzero"`
+	Mode   document.Mode              `json:"mode,omitzero"`
+	Fill   *valueJSON[document.Color] `json:"fill,omitzero"`
+	Layout *layoutJSON                `json:"layout,omitzero"`
+}
+
+type layoutJSON struct {
+	Direction document.Direction  `json:"direction"`
+	Padding   paddingJSON         `json:"padding"`
+	Gap       *valueJSON[float64] `json:"gap"`
+}
+
+type paddingJSON struct {
+	Top    *valueJSON[float64] `json:"top"`
+	Right  *valueJSON[float64] `json:"right"`
+	Bottom *valueJSON[float64] `json:"bottom"`
+	Left   *valueJSON[float64] `json:"left"`
 }
 
 type strokeJSON struct {
@@ -294,7 +310,7 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 		from := c.Elements[id]
 		to := elementJSON{
 			ID: id, Name: from.Name,
-			X: from.X, Y: from.Y, Width: from.Width, Height: from.Height,
+			X: from.X, Y: from.Y, Width: from.Width, Height: from.Height, WidthBy: from.WidthBy, HeightBy: from.HeightBy,
 			Hidden: from.Hidden, Locked: from.Locked,
 			Children: encodeElements(c, from.Children),
 		}
@@ -307,7 +323,7 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 		}
 		switch content := from.Content.(type) {
 		case document.Frame:
-			to.Frame = &frameJSON{content.Mode, encodeFill(content.Fill)}
+			to.Frame = &frameJSON{content.Mode, encodeFill(content.Fill), encodeLayout(content.Layout)}
 		case document.Group:
 			to.Group = &struct{}{}
 		case document.Rectangle:
@@ -346,6 +362,18 @@ func encodeFill(fill *document.Value[document.Color]) *valueJSON[document.Color]
 		return nil
 	}
 	return encodeValue(*fill)
+}
+
+func encodeLayout(layout *document.Layout) *layoutJSON {
+	if layout == nil {
+		return nil
+	}
+	padding := layout.Padding
+	return &layoutJSON{
+		layout.Direction,
+		paddingJSON{encodeValue(padding.Top), encodeValue(padding.Right), encodeValue(padding.Bottom), encodeValue(padding.Left)},
+		encodeValue(layout.Gap),
+	}
 }
 
 func encodeStroke(stroke *document.Stroke) *strokeJSON {
@@ -401,7 +429,7 @@ func (all elements) decode(from []elementJSON) ([]document.ElementID, error) {
 		all[e.ID] = document.Element{
 			Attributes: document.Attributes{
 				Name: e.Name,
-				X:    e.X, Y: e.Y, Width: e.Width, Height: e.Height,
+				X:    e.X, Y: e.Y, Width: e.Width, Height: e.Height, WidthBy: e.WidthBy, HeightBy: e.HeightBy,
 				Hidden: e.Hidden, Locked: e.Locked,
 				Click: decodeClick(e.Click), Content: decodeContent(e),
 			},
@@ -432,7 +460,7 @@ func decodeTransition(t transitionJSON) document.Transition {
 func decodeContent(e elementJSON) document.Content {
 	switch {
 	case e.Frame != nil:
-		return document.Frame{Mode: e.Frame.Mode, Fill: decodeFill(e.Frame.Fill)}
+		return document.Frame{Mode: e.Frame.Mode, Fill: decodeFill(e.Frame.Fill), Layout: decodeLayout(e.Frame.Layout)}
 	case e.Group != nil:
 		return document.Group{}
 	case e.Rectangle != nil:
@@ -476,6 +504,18 @@ func decodeFill(fill *valueJSON[document.Color]) *document.Value[document.Color]
 	}
 	value := decodeValue(fill)
 	return &value
+}
+
+func decodeLayout(layout *layoutJSON) *document.Layout {
+	if layout == nil {
+		return nil
+	}
+	padding := layout.Padding
+	return &document.Layout{
+		Direction: layout.Direction,
+		Padding:   document.Padding{Top: decodeValue(padding.Top), Right: decodeValue(padding.Right), Bottom: decodeValue(padding.Bottom), Left: decodeValue(padding.Left)},
+		Gap:       decodeValue(layout.Gap),
+	}
 }
 
 func decodeStroke(stroke *strokeJSON) *document.Stroke {
