@@ -49,9 +49,11 @@ export function FolderList({ projects, closed, selected, onToggle, onSelect, onA
         <PlusIcon size={14} />
         プロジェクトを追加
       </button>
-      <button type="button" className="row access" aria-current={access} onClick={onAccess}>
-        AI接続
-      </button>
+      <div className="access">
+        <button type="button" className="row" aria-current={access} onClick={onAccess}>
+          AI接続
+        </button>
+      </div>
     </nav>
   );
 }

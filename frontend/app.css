@@ -264,13 +264,11 @@ button {
   font-weight: 700;
 }
 
-.row.access {
+.sidebar .access {
   position: sticky;
-  bottom: 0;
-  margin-top: auto;
-}
-
-.row.access:not(:hover, [aria-current="true"]) {
+  bottom: -16px;
+  margin: auto calc(-1 * var(--scrollbar)) -16px -12px;
+  padding: 0 var(--scrollbar) 16px 12px;
   background: var(--surface);
 }
 
