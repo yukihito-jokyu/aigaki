@@ -49,10 +49,10 @@ export function spotOfTool(document: Contents, page: Page, pieces: Piece[], sele
 
 export const cents = (length: number) => Math.round(length * 100) / 100;
 
-export function sized(ratio: Size | null | undefined, side: "width" | "height", length: number): { width?: number; height?: number } {
+export function sized(ratio: Size | null | undefined, side: "width" | "height", length: number, round = cents): { width?: number; height?: number } {
   if (!ratio) return { [side]: length };
   const other = side === "width" ? "height" : "width";
-  return { [side]: length, [other]: cents((length * ratio[other]) / ratio[side]) };
+  return { [side]: length, [other]: round((length * ratio[other]) / ratio[side]) };
 }
 
 const REASONS: { [reason: string]: string } = {

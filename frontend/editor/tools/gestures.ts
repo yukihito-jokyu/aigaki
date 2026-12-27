@@ -2,7 +2,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { cents, sized } from "./pictures.ts";
-import { boxOf, type Corner, drawnIn, elementAt, enclosed, groupAround, holdersAt, isAt, isCovered, isScreen, meets, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, shifted, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
+import { boxOf, type Corner, drawnIn, elementAt, enclosed, groupAround, holdersAt, isAt, isCovered, isScreen, meets, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, ratioOf, shifted, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 
 export type Handle = { id: string; corner: Corner };
@@ -84,16 +84,19 @@ export function dragTo<P extends Press>(press: P, to: Point, zoom: number): P {
 
 const distanceOf = ({ from, to }: Press) => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
 
-function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: number, least: Size, ratio?: Size | null): Partial<Rect> {
+function resized({ x, y, width, height }: Rect, corner: Corner, dx: number, dy: number, node: Piece["node"], ratio: Size | null | undefined): Partial<Rect> {
+  const least = leastOf(node);
   const west = width === 0 ? dx < 0 : corner.includes("w");
   const north = height === 0 ? dy < 0 : corner.includes("n");
   const left = Math.min(dx, width - least.width);
   const top = Math.min(dy, height - least.height);
   if (ratio) {
     const free = { width: Math.max(least.width, west ? width - dx : width + dx), height: Math.max(least.height, north ? height - dy : height + dy) };
-    const side = free.width / ratio.width > free.height / ratio.height ? "width" : "height";
-    const size = { width, height, ...sized(ratio, side, free[side]) };
-    return { ...size, ...(west && { x: cents(x + width - size.width) }), ...(north && { y: cents(y + height - size.height) }) };
+    const times = (side: keyof Size) => (ratio[side] === 0 ? 0 : free[side] / ratio[side]);
+    const side = times("width") > times("height") ? "width" : "height";
+    const round = node.type === "group" ? tidy : cents;
+    const size = { width, height, ...sized(ratio, side, free[side], round) };
+    return { ...size, ...(west && { x: round(x + width - size.width) }), ...(north && { y: round(y + height - size.height) }) };
   }
   return {
     ...(west ? { x: x + left, width: width - left } : { width: Math.max(least.width, width + dx) }),
@@ -135,10 +138,13 @@ export function reshaped(document: Contents, pieces: Piece[], changes: Rects): R
     }
     const { x: _x, y: _y, width: _width, height: _height, ...rest } = change;
     add(id, rest);
+    const times = (side: keyof Size, length = 0) => (node[side] === 0 ? 0 : Math.max(leastOf(node)[side], length) / node[side]);
+    const isAsked = (side: keyof Size) => change[side] !== undefined && node[side] !== 0;
+    const both = ratioOf(document, node) && (isAsked("width") || isAsked("height")) ? Math.max(times("width", change.width), times("height", change.height)) : undefined;
     for (const [start, side] of AXES) {
       const offset = node[start] - node.origin[start];
       if (change[start] !== undefined) add(id, { [start]: tidy(change[start] - offset) });
-      const ratio = change[side] === undefined || node[side] === 0 ? 1 : Math.max(leastOf(node)[side], change[side]) / node[side];
+      const ratio = both ?? (isAsked(side) ? times(side, change[side]) : 1);
       if (ratio === 1) continue;
       const scale = (parent: string, fixed: number) => {
         for (const child of document.elements![parent]!.children ?? []) {
@@ -281,9 +287,9 @@ export function draggedRects(press: Press, document: Contents, pieces: Piece[]):
   }
   const node = press.kind === "resize" && pieces.find(({ node }) => node.id === press.id)?.node;
   if (node) {
-    const { line, image } = element(press.id);
+    const { line } = element(press.id);
     const box = boxOf(element(press.id), node);
-    return reshaped(document, pieces, { [press.id]: line ? relined(box, line.rising, press.corner, dx, dy) : resized(box, press.corner, dx, dy, leastOf(node), image) });
+    return reshaped(document, pieces, { [press.id]: line ? relined(box, line.rising, press.corner, dx, dy) : resized(box, press.corner, dx, dy, node, ratioOf(document, node)) });
   }
   return {};
 }

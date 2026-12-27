@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { type Node, resolve } from "../../render/scene.ts";
-import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
+import { type Node, type Rect, resolve } from "../../render/scene.ts";
+import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, type Rects, release, reshaped, withRects } from "./gestures.ts";
 import { color, element, everyKind, file, kinds, picture, rectangle, stroke } from "./sample.ts";
 import { contains, type Corner, elementAt, outlinesOf, piecesOf, type Point } from "./selection.ts";
 
@@ -203,7 +203,7 @@ test("範囲で囲むと、グループを 1 つの要素として選ぶ。Shift
 });
 
 test("グループをドラッグすると、中の要素が、どの種類でも、同じだけ動く", () => {
-  const document = { ...everyMember(), components: everyKind().components };
+  const document = { ...everyMember(memberPhoto()), components: everyKind().components };
   document.elements = { ...everyKind().elements, ...document.elements, button: element(150, 10, 1, 1, everyKind().elements!.button!) };
   document.elements.inner!.children!.push("button");
   const members = pieces(document).map(({ node }) => node.id);
@@ -217,15 +217,14 @@ test("グループをドラッグすると、中の要素が、どの種類で�
   }
 });
 
-const everyMember = () =>
+const everyMember = (more: { [id: string]: Element } = {}) =>
   file(
     {
-      pack: element(100, 110, 7, 7, { group: {}, children: ["shape", "card", "label", "photo", "frame", "circle", "falling", "rising", "flat", "star", "inner", "unseen"] }),
+      pack: element(100, 110, 7, 7, { group: {}, children: ["shape", "card", "label", "frame", "circle", "falling", "rising", "flat", "star", "inner", "unseen", ...Object.keys(more)] }),
       shape: element(-20, -10, 60, 40, rectangle(4)),
       card: element(60, -10, 80, 60, { ...rectangle(), children: ["spilling"] }),
       spilling: element(70, 10, 30, 20, rectangle()),
       label: element(-20, 40, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "" } }),
-      photo: element(0, 70, 40, 40, { image: {} }),
       frame: element(60, 70, 60, 60, { frame: { mode: "" }, children: ["clipped"] }),
       clipped: element(20, 20, 90, 90, rectangle()),
       circle: element(42, 0, 16, 20, kinds.楕円),
@@ -236,12 +235,16 @@ const everyMember = () =>
       inner: element(130, 80, 0, 0, { group: {}, children: ["dot"] }),
       dot: element(5, 10, 25, 20, rectangle()),
       unseen: element(30, 30, 50, 60, { ...rectangle(), hidden: true }),
+      ...more,
     },
     ["pack"],
   );
 
-test("グループの角を引くと、中の要素の位置と大きさが、どの種類でも、同じ割合で変わる。向かい側の角は動かない", () => {
-  const document = everyMember();
+const memberPhoto = () => ({ photo: element(0, 70, 40, 30, { image: picture(400, 300) }) });
+
+type Pulled = [Corner, [number, number], [number, number], { x: number; y: number; width: number; height: number }];
+
+function scalesTogether(document: Contents, corners: Pulled[]) {
   const size = { x: 80, y: 100, width: 180, height: 140 };
   assert.deepEqual(boxOf(document, "pack"), size);
   document.elements!.unseen!.hidden = false;
@@ -250,12 +253,6 @@ test("グループの角を引くと、中の要素の位置と大きさが、�
   const before = nodesOf(document);
   document.elements!.unseen!.hidden = true;
 
-  const corners: [Corner, [number, number], [number, number], { x: number; y: number; width: number; height: number }][] = [
-    ["se", [260, 240], [350, 275], { x: 80, y: 100, width: 270, height: 175 }],
-    ["nw", [80, 100], [170, 30], { x: 170, y: 30, width: 90, height: 210 }],
-    ["ne", [260, 100], [320, 135], { x: 80, y: 135, width: 240, height: 105 }],
-    ["sw", [80, 240], [20, 247], { x: 20, y: 100, width: 240, height: 147 }],
-  ];
   for (const [corner, from, to, want] of corners) {
     const released = drag(document, from, [to], { selected: ["pack"], resizable: ["pack"] });
     assert.ok("resize" in released, corner);
@@ -272,6 +269,69 @@ test("グループの角を引くと、中の要素の位置と大きさが、�
     const kept = ({ x, y, width, height, ...rest }: Element) => rest;
     for (const id of ids) assert.deepEqual(kept(after.elements![id]!), { ...kept(document.elements![id]!), hidden: false }, `${corner} ${id}: 文字の大きさと角の丸みは変えない`);
   }
+}
+
+test("グループの角を引くと、中の要素の位置と大きさが、どの種類でも、同じ割合で変わる。向かい側の角は動かない", () => {
+  scalesTogether(everyMember(), [
+    ["se", [260, 240], [350, 275], { x: 80, y: 100, width: 270, height: 175 }],
+    ["nw", [80, 100], [170, 30], { x: 170, y: 30, width: 90, height: 210 }],
+    ["ne", [260, 100], [320, 135], { x: 80, y: 135, width: 240, height: 105 }],
+    ["sw", [80, 240], [20, 247], { x: 20, y: 100, width: 240, height: 147 }],
+  ]);
+});
+
+test("画像が入ったグループは、角を引いても、右の欄で変えても、縦横比を保つ。中のグループやフレームの、見えない画像も数える", () => {
+  const inside = (parent: string, hidden = false) => {
+    const document = everyMember();
+    document.elements!.photo = { ...memberPhoto().photo, x: 5, y: 5, width: 20, height: 15, hidden };
+    document.elements![parent]!.children!.push("photo");
+    return document;
+  };
+  scalesTogether(everyMember(memberPhoto()), [
+    ["se", [260, 240], [350, 275], { x: 80, y: 100, width: 270, height: 210 }],
+    ["se", [260, 240], [260, 275], { x: 80, y: 100, width: 225, height: 175 }],
+    ["nw", [80, 100], [170, 30], { x: -10, y: 30, width: 270, height: 210 }],
+    ["ne", [260, 100], [350, 135], { x: 80, y: 30, width: 270, height: 210 }],
+    ["sw", [80, 240], [170, 170], { x: 170, y: 100, width: 90, height: 70 }],
+  ]);
+  for (const document of [everyMember(memberPhoto()), inside("inner"), inside("frame"), inside("pack", true)]) {
+    const change = (rect: { x?: number; width?: number; height?: number }) => boxOf(withRects(document, reshaped(document, pieces(document), { pack: rect })), "pack");
+    const size = { x: 80, y: 100 };
+    assert.deepEqual(change({ width: 360 }), { ...size, width: 360, height: 280 });
+    assert.deepEqual(change({ height: 280 }), { ...size, width: 360, height: 280 });
+    assert.deepEqual(change({ x: 30 }), { ...size, x: 30, width: 180, height: 140 });
+  }
+
+  const document = everyMember(memberPhoto());
+  const thirds = drag(document, [260, 240], [[320, 240]], { selected: ["pack"], resizable: ["pack"] });
+  assert.ok("resize" in thirds);
+  assert.deepEqual(boxOf(withRects(document, thirds.resize), "pack"), { x: 80, y: 100, width: 240, height: 186.667 }, "割り切れない高さに、幅を合わせ直さない");
+
+  const wide = file({ pack: element(0, 0, 0, 0, { group: {}, children: ["photo"] }), photo: element(0, 0, 400, 100, { image: picture(800, 200) }) }, ["pack"]);
+  const smallest = withRects(wide, reshaped(wide, pieces(wide), { pack: { width: 0 } }));
+  assert.deepEqual(boxOf(smallest, "pack"), { x: 0, y: 0, width: 4, height: 1 }, "短い辺を 1 で止める");
+  const back = withRects(smallest, reshaped(smallest, pieces(smallest), { pack: { height: 100 } }));
+  assert.deepEqual(boxOf(back, "photo"), { x: 0, y: 0, width: 400, height: 100 }, "縮めた後も、画像の比に戻る");
+});
+
+test("高さか幅がないグループでも、右の欄で変えるか、つかんだまま動かすと、中の見えない画像の比を保つ", () => {
+  const flat = (width: number, height: number) =>
+    file({ pack: element(10, 10, 0, 0, { group: {}, children: ["rule", "photo"] }), rule: element(0, 0, width, height, { line: { stroke, opacity: 100, rising: false } }), photo: element(0, 0, 40, 30, { hidden: true, image: picture(400, 300) }) }, ["pack"]);
+  const photoIn = (document: Contents, rects: Rects) => {
+    const { width, height } = withRects(document, rects).elements!.photo!;
+    return { width, height };
+  };
+  const held = (document: Contents, from: Point, by: number) =>
+    draggedRects(dragTo(pressAt("select", from, pieces(document), ["pack"], false, { id: "pack", corner: "se" }, 1), { x: from.x + by, y: from.y + by }, 1), document, pieces(document));
+  for (const [width, height, side] of [[100, 0, "width"], [0, 100, "height"]] as const) {
+    const document = flat(width, height);
+    assert.deepEqual(photoIn(document, held(document, { x: 10 + width, y: 10 + height }, 50)), { width: 60, height: 45 });
+    const typed = (change: Partial<Rect>) => photoIn(document, reshaped(document, pieces(document), { pack: change }));
+    assert.deepEqual(typed({ [side]: 50 }), { width: 20, height: 15 });
+    assert.deepEqual(typed({ [side === "width" ? "height" : "width"]: 50 }), { width: 40, height: 30 });
+  }
+  const dot = file({ pack: element(10, 10, 0, 0, { group: {}, children: ["photo"] }), photo: element(0, 0, 0, 0, { image: picture(400, 300) }) }, ["pack"]);
+  assert.deepEqual(held(dot, { x: 10, y: 10 }, -50), { pack: { x: -40, y: -40 } }, "幅も高さもない");
 });
 
 test("グループの大きさは 1 で止まり、裏返らない。もう一度引くと、割合を保って戻る", () => {
