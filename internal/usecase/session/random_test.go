@@ -67,11 +67,19 @@ func (e *editor) operations(c document.Contents) (string, []document.Operation) 
 	if e.IntN(5) == 0 {
 		return e.pageOperation(c)
 	}
-	kind := e.IntN(10)
+	kind := e.IntN(11)
 	if len(c.Elements) == 0 || kind < 3 {
 		parent, index := e.parent(c)
 		content := []document.Content{document.Frame{}, document.Group{}, document.Rectangle{}}[e.IntN(3)]
 		return "作成", []document.Operation{document.CreateElement{ID: e.id(), Parent: parent, Index: index, Attributes: e.attributes(c, content)}}
+	}
+	if kind == 10 {
+		parent, index := e.parent(c)
+		asset := document.AssetID(fmt.Sprint(e.IntN(1000)))
+		return "画像を置く", []document.Operation{
+			document.AddAsset{ID: asset, Asset: document.Asset{Type: document.PNG, Width: 1, Height: 1}},
+			document.CreateElement{ID: e.id(), Parent: parent, Index: index, Attributes: e.attributes(c, document.Image{Asset: asset})},
+		}
 	}
 	id := pick(e, inOrder(c))
 	switch {
@@ -273,7 +281,7 @@ func TestRandomEditsStaySoundAndReversible(t *testing.T) {
 		}
 	}
 
-	for _, kind := range []string{"作成", "変更", "移動", "複製", "削除", "ページの追加", "ページの名前の変更", "ページの移動", "ページの複製", "ページの削除"} {
+	for _, kind := range []string{"作成", "画像を置く", "変更", "移動", "複製", "削除", "ページの追加", "ページの名前の変更", "ページの移動", "ページの複製", "ページの削除"} {
 		if succeeded[kind] < 100 {
 			t.Errorf("成功した%sが %d 件しかない", kind, succeeded[kind])
 		}

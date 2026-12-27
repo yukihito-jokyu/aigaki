@@ -200,6 +200,7 @@ var breakages = []breakage{
 	}
 `, "TestConcurrentChangesAreAppliedInOrder"},
 	{"どの順に編集しても、取り消しで前の文書に戻る", patch, "return p.write(d, false)", "return p.write(d, true)", "TestRandomEditsStaySoundAndReversible"},
+	{"画像を置くのを取り消すと、足した画像の行も戻す", patch, "put(t.assets, p.assets, forward)", "put(t.assets, p.assets, true)", "TestRandomEditsStaySoundAndReversible"},
 
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
 
@@ -1442,6 +1443,8 @@ func syncFolder(path string) error {
 	{"まだ許可していない依頼は、実行しない", agents, "\t\t\treturn Response{State: AwaitingPermission, Done: new(false), Reason: err.Error() + \"。\" + askToAllow}\n", "\t\t\t_ = askToAllow\n", "TestOnlyAllowedRequestsAreExecuted"},
 	{"操作ごとに、要る権限で確かめる", agents, "a.Permissions.Check(source, id, operation.needs)", "a.Permissions.Check(source, id, access.ReadOnly)", "TestOnlyAllowedRequestsAreExecuted"},
 	{"許可を待つ間に別のファイルを開いても、対象は変わらない", agents, "\treturn operation.run(a, id)\n", "\tif target.Current {\n\t\tid, _ = a.Files.CurrentFile()\n\t}\n\treturn operation.run(a, id)\n", "TestFirstRequestWaitsForThePerson"},
+	{"許可は、ファイルごとに分ける", permitting, "slices.IndexFunc(permissions, func(p Permission) bool { return p.Question == q })", "slices.IndexFunc(permissions, func(p Permission) bool { return p.Source == q.Source })", "TestPermissionStaysWithTheFile"},
+	{"ファイルを編集して保存しても、許可は残る", catalog, "\t\t\t\tb.ID, state, b.Name, b.Revision, stamp(b.SavedAt))\n", "\t\t\t\tb.ID, state, b.Name, b.Revision, stamp(b.SavedAt))\n\t\t\ttx.Exec(\"DELETE FROM permissions WHERE file = ?\", b.ID)\n", "TestPermissionStaysWithTheFile"},
 	{"許可は、接続元ごとに分ける", permitting, "answered, err := a.check(Question{source, file}, need)", "answered, err := a.check(Question{Products[0].Source(), file}, need)", "TestPermissionBelongsToTheProductAndTheFile"},
 	{"識別子が重なる取り込みは、元のファイルの許可を引き継がない", managing, "f.State != Pending })", "f.State == Present })", "TestImportedCopyHasNoPermission"},
 	{"索引を作り直した後の取り込みに、前の許可を付けない", permitting, "\t\treturn nil, permissions[i].Level.allow(need)\n\t}\n", "\t\treturn nil, permissions[i].Level.allow(need)\n\t}\n\tif len(permissions) == 0 {\n\t\treturn nil, nil\n\t}\n", "TestMovedFileHasNoPermissionAfterTheIndexIsLost"},
