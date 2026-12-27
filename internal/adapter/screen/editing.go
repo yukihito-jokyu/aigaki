@@ -2,6 +2,7 @@ package screen
 
 import (
 	"maps"
+	"math"
 	"slices"
 
 	"aigaki/internal/domain/document"
@@ -24,27 +25,28 @@ type NewElement struct {
 }
 
 type ElementChange struct {
-	Name         *string  `json:"name,omitempty"`
-	X            *float64 `json:"x,omitempty"`
-	Y            *float64 `json:"y,omitempty"`
-	Width        *float64 `json:"width,omitempty"`
-	Height       *float64 `json:"height,omitempty"`
-	Fill         *Color   `json:"fill,omitempty"`
-	NoFill       bool     `json:"noFill,omitempty"`
-	AddStroke    *Stroke  `json:"addStroke,omitempty"`
-	StrokeColor  *Color   `json:"strokeColor,omitempty"`
-	StrokeWidth  *float64 `json:"strokeWidth,omitempty"`
-	NoStroke     bool     `json:"noStroke,omitempty"`
-	Opacity      *float64 `json:"opacity,omitempty"`
-	CornerRadius *float64 `json:"cornerRadius,omitempty"`
-	Sides        *int     `json:"sides,omitempty"`
-	Rising       *bool    `json:"rising,omitempty"`
-	Text         *string  `json:"text,omitempty"`
-	Font         *string  `json:"font,omitempty"`
-	FontSize     *float64 `json:"fontSize,omitempty"`
-	LineHeight   *float64 `json:"lineHeight,omitempty"`
-	Align        *string  `json:"align,omitempty"`
-	AutoWidth    *bool    `json:"autoWidth,omitempty"`
+	Name         *string             `json:"name,omitempty"`
+	X            *float64            `json:"x,omitempty"`
+	Y            *float64            `json:"y,omitempty"`
+	Width        *float64            `json:"width,omitempty"`
+	Height       *float64            `json:"height,omitempty"`
+	Fill         *Color              `json:"fill,omitempty"`
+	NoFill       bool                `json:"noFill,omitempty"`
+	AddStroke    *Stroke             `json:"addStroke,omitempty"`
+	StrokeColor  *Color              `json:"strokeColor,omitempty"`
+	StrokeWidth  *float64            `json:"strokeWidth,omitempty"`
+	NoStroke     bool                `json:"noStroke,omitempty"`
+	Opacity      *float64            `json:"opacity,omitempty"`
+	CornerRadius *float64            `json:"cornerRadius,omitempty"`
+	Sides        *int                `json:"sides,omitempty"`
+	Rising       *bool               `json:"rising,omitempty"`
+	Text         *string             `json:"text,omitempty"`
+	Font         *string             `json:"font,omitempty"`
+	FontSize     *float64            `json:"fontSize,omitempty"`
+	LineHeight   *float64            `json:"lineHeight,omitempty"`
+	Align        *string             `json:"align,omitempty"`
+	AutoWidth    *bool               `json:"autoWidth,omitempty"`
+	Into         *document.ElementID `json:"into,omitempty"`
 }
 
 type NewText struct {
@@ -164,31 +166,47 @@ func lengthOf(from *Value[float64]) *document.Value[float64] {
 func (d *Documents) ChangeElements(id document.FileID, revision int, changes map[document.ElementID]ElementChange) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
 		var updates document.UpdateElements
+		into := map[document.ElementID]document.ElementID{}
 		for element, change := range changes {
 			updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(now.Elements[element].Attributes)})
+			if change.Into != nil {
+				into[element] = *change.Into
+			}
 		}
-		return []document.Operation{updates}
+		return append(reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into), updates)
 	})
 }
 
 func (d *Documents) MoveElements(id document.FileID, revision int, elements []document.ElementID, dx, dy float64, into map[document.ElementID]document.ElementID) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
 		moved := outermost(now, elements)
-		operations := []document.Operation{updated(now, moved, func(to *document.Attributes) {
-			to.X += dx
-			to.Y += dy
-		})}
-		added := map[document.Parent]int{}
-		for _, element := range moved {
-			if holder, changing := into[element]; changing {
-				to := destinationOf(now, element, holder)
-				added[placeOf(now, element).parent]--
-				operations = append(operations, document.MoveElements{IDs: []document.ElementID{element}, Parent: to.parent, Index: to.children + added[to.parent]})
-				added[to.parent]++
-			}
-		}
-		return operations
+		update := updated(now, moved, func(to *document.Attributes) {
+			to.X = shifted(to.X, dx)
+			to.Y = shifted(to.Y, dy)
+		})
+		return append([]document.Operation{update}, reparent(now, moved, into)...)
 	})
+}
+
+func reparent(now document.Contents, elements []document.ElementID, into map[document.ElementID]document.ElementID) []document.Operation {
+	var operations []document.Operation
+	added := map[document.Parent]int{}
+	for _, element := range elements {
+		if holder, changing := into[element]; changing {
+			to := destinationOf(now, element, holder)
+			added[placeOf(now, element).parent]--
+			operations = append(operations, document.MoveElements{IDs: []document.ElementID{element}, Parent: to.parent, Index: to.children + added[to.parent]})
+			added[to.parent]++
+		}
+	}
+	return operations
+}
+
+func shifted(at, by float64) float64 {
+	if math.Abs(by) < 2e-6 {
+		return at
+	}
+	return math.Round((at+by)*1e6) / 1e6
 }
 
 func (d *Documents) DuplicateElements(id document.FileID, revision int, as map[document.ElementID]document.ElementID, dx, dy float64) (int, error) {

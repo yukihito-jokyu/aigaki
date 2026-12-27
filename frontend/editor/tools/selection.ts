@@ -25,7 +25,7 @@ export function overlap(a: Rect, b: Rect): Rect {
   return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
 }
 
-export function shifted(node: Node, dx: number, dy: number): Node {
+export function movedBy(node: Node, { dx, dy }: { dx: number; dy: number }): Node {
   const by = <T extends Point>(at: T): T => ({ ...at, x: at.x + dx, y: at.y + dy });
   if (node.type === "line") return { ...by(node), ends: [by(node.ends[0]), by(node.ends[1])] };
   return node.type === "polygon" ? { ...by(node), corners: node.corners.map(by) } : by(node);
@@ -290,10 +290,15 @@ export function outermost(pieces: Piece[], ids: string[]): string[] {
   return [...new Set(found.map(({ node }) => node.id))];
 }
 
-export function outlinesOf(document: Contents, pieces: Piece[], selected: string[], handles: boolean): Outline[] {
+export function boxesOf(pieces: Piece[]): Map<string, Rect> {
   const boxes = new Map<string, Rect>();
-  const lines = new Map(pieces.flatMap(({ node }) => (node.type === "line" ? [[node.id, node.ends] as const] : [])));
   for (const { node } of pieces) boxes.set(node.id, around([boxes.get(node.id) ?? node, node])!);
+  return boxes;
+}
+
+export function outlinesOf(document: Contents, pieces: Piece[], selected: string[], handles: boolean): Outline[] {
+  const boxes = boxesOf(pieces);
+  const lines = new Map(pieces.flatMap(({ node }) => (node.type === "line" ? [[node.id, node.ends] as const] : [])));
   return selected.flatMap((id) => {
     const box = boxes.get(id);
     if (!box) return [];
@@ -310,13 +315,14 @@ function neat({ x, y, width, height }: Rect): Rect {
 
 export function chosenOf(document: Contents, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
   const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
+  const placed = new Set(page?.children);
   return selected.flatMap((id) => {
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
     const letters = element.text && node.type === "text" ? node : undefined;
     const { fill = letters?.color, stroke, radius } = node as Look & { radius?: number };
-    const screen = !!element.frame && !!page?.children?.includes(id);
+    const screen = !!element.frame && placed.has(id);
     return [{ ...element, ...neat(boxOf(element, node)), id, fill, stroke, radius, letters, screen, resizable: resizable(document, id, node) }];
   });
 }
