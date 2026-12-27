@@ -1,4 +1,5 @@
-import type { Page, Snapshot } from "../../render/document.ts";
+import type { Page } from "../../render/document.ts";
+import type { LaidOut } from "../../render/layout.ts";
 import { createPainter } from "../../render/painter.ts";
 import type { Engine } from "../../render/paragraph.ts";
 import { createScreen } from "../../render/webgl.ts";
@@ -104,7 +105,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
   observer.observe(host);
 
   return {
-    show(snapshot: Snapshot, page: Page | undefined) {
+    show(snapshot: { document: LaidOut }, page: Page | undefined) {
       try {
         viewer.show(snapshot, page);
         redraw();
