@@ -86,6 +86,10 @@ func (op CreateElement) apply(d *draft) error {
 }
 
 func (op UpdateElement) apply(d *draft) error {
+	return UpdateElements{op}.apply(d)
+}
+
+func (d *draft) update(op UpdateElement) error {
 	row := d.elements[op.ID]
 	if row == nil {
 		return ErrNotFound
@@ -105,6 +109,9 @@ func (op UpdateElement) apply(d *draft) error {
 		return err
 	}
 	d.elements[op.ID] = &Element{Attributes: op.Attributes, Children: row.Children}
+	if op.Attributes.X != row.X || op.Attributes.Y != row.Y || op.Attributes.Width != row.Width || op.Attributes.Height != row.Height {
+		delete(d.laid, op.ID)
+	}
 	return nil
 }
 
@@ -205,6 +212,7 @@ func (op DeletePage) apply(d *draft) error {
 type draft struct {
 	tables
 	places map[ElementID]Parent
+	laid   LaidOut
 }
 
 func (d *draft) writable(id ElementID) error {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { element, everyKind, file, kinds, rectangle, stroke } from "../tools/sample.ts";
+import { element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
 import { withRects } from "../tools/gestures.ts";
 import { chosenOf, menuTargets, outlinesOf, piecesOf } from "../tools/selection.ts";
 import { type Action, actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
@@ -25,7 +25,7 @@ const nested = () => {
 
 test("一覧は、上ほど手前になる順に並べ、開いた親の中だけを 1 段ずらして出す", () => {
   assert.deepEqual(list(nested()), ["detail", "front", "screen"]);
-  assert.deepEqual(list(nested(), "screen", "group"), ["detail", "front", "screen", " star", " rising", " falling", " circle", " button", " photo", " group", "  label", " shape"]);
+  assert.deepEqual(list(nested(), "screen", "group"), ["detail", "front", "screen", " star", " rising", " falling", " drop", " curved", " straight", " circle", " button", " photo", " group", "  label", " shape"]);
   assert.deepEqual(list(nested(), "group", "inner"), ["detail", "front", "screen"], "閉じた親の中は、開いていても出さない");
 });
 
@@ -34,7 +34,7 @@ test("一覧を開くために、選んだ要素の祖先をすべて求める",
 });
 
 test("一覧で選べる要素は、キャンバスで選べる要素と同じになる", () => {
-  for (const id of ["screen", "group", "label", "photo", "button", "shape", "circle", "falling", "star"]) {
+  for (const id of ["screen", "group", "label", "photo", "button", "shape", "circle", "falling", "star", "straight", "drop"]) {
     for (const state of [{}, { hidden: true }, { locked: true }]) {
       const document = change(everyKind(), id, state);
       const page = document.pages![0]!;
@@ -95,7 +95,7 @@ test("長方形の中にも、一覧から入れて外へ出せる。中に入�
   assert.deepEqual(drop(document, ["mark"], "shape", 0.1, ["screen", "shape"]), { parent: "screen", before: "group" }, "外へ出す");
   assert.equal(drop(document, ["shape"], "mark", 0.5, ["screen", "shape"]), undefined, "自分の子の中");
   const pieces = piecesOf(document, document.pages![0]);
-  for (const id of ["screen", "shape", "circle", "star", "falling", "label", "photo", "button"]) {
+  for (const id of ["screen", "shape", "circle", "star", "falling", "straight", "drop", "label", "photo", "button"]) {
     const entered = drop(document, ["front"], id, 0.4)!.parent === id;
     assert.equal(entered, pieces.find(({ node }) => node.id === id)!.holds, id);
   }
@@ -166,6 +166,12 @@ test("入れ物のフレームか長方形が変わらなければ、一覧で�
   assert.deepEqual([inside(document, ["parked"], "screen"), inside(document, ["parked"], "pair")], [{}, {}], "同じフレームの中");
   assert.deepEqual([inside(document, ["parked"]), inside(document, ["parked"], "outside")], [{}, {}], "ページの直下と、その中のグループ");
   assert.deepEqual(inside(document, ["ground", "parked", "resting"], "screen"), { ground: { x: -740, y: -640 } }, "初めから中にある要素は、一緒に移しても動かさない");
+});
+
+test("自動配置のフレームへ移す要素は、並ぶ所が順番で決まるので、寄せない。その中の長方形へ移すなら寄せる", () => {
+  const document = change(windows(), "screen", { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) } });
+  assert.deepEqual([inside(document, ["ground"], "screen"), inside(document, ["ground"], "screen", "card")], [{}, {}]);
+  assert.deepEqual(Object.keys(inside(document, ["ground"], "card")), ["ground"]);
 });
 
 test("一覧で長方形へ移した要素は、長方形と少しも重ならなければ、重なる所まで寄せる。見えない長方形なら、外のフレームの中へ寄せる", () => {
@@ -433,6 +439,28 @@ test("落とす先は、動かす要素を除いた並びで示す", () => {
   assert.deepEqual(drop(document, ["photo", "button"], "group", 0.1), { parent: "screen", before: "circle" });
   assert.deepEqual(drop(document, ["photo", "button"], "photo", 0.9), { parent: "screen", before: "circle" });
   assert.deepEqual(drop(document, ["screen"], undefined, 0), { parent: undefined, before: "front" });
+});
+
+test("自動配置のフレームの中は、並ぶ順に上から出し、落とした行の前か後に入れる", () => {
+  const document = change(nested(), "screen", { frame: { mode: "", layout: layout("vertical", [0, 0, 0, 0], 0) } });
+  assert.deepEqual(list(document, "screen", "group"), ["detail", "front", "screen", " shape", " group", "  label", " photo", " button", " circle", " straight", " curved", " drop", " falling", " rising", " star"]);
+  const into = (moving: string, row: string, part: number) => drop(document, [moving], row, part, ["screen"]);
+  assert.deepEqual(
+    [into("front", "photo", 0.4), into("front", "photo", 0.6), into("front", "star", 0.9), into("front", "screen", 0.9), into("front", "screen", 0.5)],
+    [
+      { parent: "screen", before: "photo" },
+      { parent: "screen", before: "button" },
+      { parent: "screen", before: undefined },
+      { parent: "screen", before: "shape" },
+      { parent: "screen", before: undefined },
+    ],
+  );
+  assert.deepEqual([into("photo", "photo", 0.1), into("photo", "group", 0.9), into("shape", "screen", 0.9)], [
+    { parent: "screen", before: "button" },
+    { parent: "screen", before: "button" },
+    { parent: "screen", before: "group" },
+  ], "動かす要素を除いた並び");
+  assert.deepEqual(into("front", "screen", 0.1), { parent: undefined, before: "detail" }, "自動配置のフレームの手前");
 });
 
 test("落とす所の線と、親の強調は、実際に入る所に出す", () => {
