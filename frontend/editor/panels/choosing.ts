@@ -1,4 +1,4 @@
-import { MIXED, type Mixed } from "./values.ts";
+import { hintOf, MIXED, type Mixed } from "./values.ts";
 
 export type Option = { value: string; name: string; disabled?: boolean };
 
@@ -10,7 +10,7 @@ const usableOf = (options: Option[]) => options.flatMap(({ disabled }, index) =>
 
 export const canOpen = (options: Option[]) => usableOf(options).length > 0;
 
-export const shownOf = (options: Option[], value: string | Mixed) => (value === MIXED ? "混在" : options.find((option) => option.value === value)?.name);
+export const shownOf = (options: Option[], value: string | Mixed) => (value === MIXED ? hintOf(value) : options.find((option) => option.value === value)?.name);
 
 export function startOf(options: Option[], value: string | Mixed): number | undefined {
   const chosen = options.findIndex((option) => option.value === value);

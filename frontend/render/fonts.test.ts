@@ -25,9 +25,9 @@ test("Mac の書体は、読み込むまでは同梱の書体で、読み込ん�
   const fonts = open(async () => bundled);
   const drawn = () => fonts.runsOf({ text: "文字", font: "Sample" });
   assert.deepEqual(drawn(), [{ text: "文字", fonts: [FALLBACK] }]);
-  assert.equal(await fonts.prepare([{ text: "文字", font: "Sample" }]), true, "届いたことを知らせる");
+  assert.equal(await fonts.prepare([{ text: "文字", font: "Sample" }]), 2, "読み込んだ書体の数を返す");
   assert.deepEqual(drawn(), [{ text: "文字", fonts: ["Sample", FALLBACK] }]);
-  assert.equal(await fonts.prepare([{ text: "文字", font: "Sample" }]), false, "2 回目は新しく届かない");
+  assert.equal(await fonts.prepare([{ text: "文字", font: "Sample" }]), 2, "2 回目は増えない");
 });
 
 test("OpenType と TrueType だけを CanvasKit に渡し、WOFF と WOFF2、短いデータは渡さない", async () => {

@@ -88,7 +88,7 @@ func TestUnreadableTargetIsNotOverwritten(t *testing.T) {
 		}, zip.ErrFormat},
 		{"新しい版", func() {
 			write(t, path, version, originals)
-			pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":3`)(unpack(t, path)))
+			pack(t, path, replaceIn("manifest.json", `"formatVersion":3`, `"formatVersion":4`)(unpack(t, path)))
 		}, designfile.ErrVersion},
 	} {
 		if err := os.RemoveAll(path); err != nil {
@@ -245,7 +245,16 @@ func mount(t *testing.T, fileSystem, size string) string {
 	}
 	run("create", "-quiet", "-size", size, "-fs", fileSystem, "-volname", "aigaki-test", image)
 	// 強制終了されたプロセスは t.Cleanup を実行しないが、パイプは OS が閉じる。
-	detach := exec.Command("sh", "-c", `trap "" INT TERM HUP; cat; hdiutil detach -quiet -force "$0"`, disk)
+	// 装置が使用中だと、hdiutil はボリュームだけを外して失敗する。その後は、マウントした場所の名前では外せない。
+	detach := exec.Command("sh", "-c", `trap "" INT TERM HUP; cat
+for try in $(seq 15); do
+	device=$(hdiutil info | awk -v image="$0" '/^image-path/ { found = index($0, image) } found && /^\/dev/ { print $1; exit }')
+	out=$(hdiutil detach -force "$device" 2>&1) && exit
+	sleep 1
+done
+echo "$out"; exit 1`, image)
+	var out strings.Builder
+	detach.Stdout = &out
 	running, err := detach.StdinPipe()
 	if err == nil {
 		err = detach.Start()
@@ -256,7 +265,7 @@ func mount(t *testing.T, fileSystem, size string) string {
 	t.Cleanup(func() {
 		running.Close()
 		if err := detach.Wait(); err != nil {
-			t.Errorf("ディスクイメージを外せない: %v", err)
+			t.Errorf("ディスクイメージを外せない: %v\n%s", err, out.String())
 		}
 	})
 	run("attach", "-quiet", "-nobrowse", "-mountpoint", disk, image)
