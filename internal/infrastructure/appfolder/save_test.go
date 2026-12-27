@@ -412,7 +412,7 @@ func TestFailedSaveKeepsTheBodyAndCanBeSavedAs(t *testing.T) {
 			func(path string) error { return os.Chmod(path, 0o600) }},
 		{"本体の manifest.json が壊れている", false,
 			func(path string) error {
-				return replaceIn(path, `"formatVersion":1`, `"formatVersion":x`)
+				return replaceIn(path, `"formatVersion":2`, `"formatVersion":x`)
 			}, nil},
 		{"本体が別のファイルになっている", false, func(path string) error {
 			other := design("OTHERAAAAAAAAAAAAAAAAAAAAA", "別のファイル")

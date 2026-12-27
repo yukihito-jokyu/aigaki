@@ -26,7 +26,12 @@ func sample() document.Contents {
 	card.Content = document.Group{}
 	photo.Content = document.Image{Asset: "photo"}
 	open.Click = goTo("detail")
-	open.Content = document.Rectangle{Fill: &brand, CornerRadius: document.FromVariable[float64]("radius")}
+	stroke := document.Stroke{Color: brand, Width: 2}
+	open.Content = document.Rectangle{Fill: &brand, Stroke: &stroke, Opacity: 50, CornerRadius: document.FromVariable[float64]("radius")}
+	circle, rule, star := rectangle("丸"), rectangle("罫線"), rectangle("星")
+	circle.Content = document.Ellipse{Fill: &brand, Stroke: &stroke, Opacity: 100}
+	rule.Content = document.Line{Stroke: stroke, Opacity: 100, Rising: true}
+	star.Content = document.Polygon{Fill: &brand, Stroke: &stroke, Opacity: 100, Sides: 5}
 	home.Click = goTo("list")
 	title := document.Attributes{Name: "見出し", Content: document.Text{Text: "注文", FontSize: document.Direct(16.0)}}
 	label := document.Attributes{Name: "文言", Content: document.Text{Text: "ボタン", Role: "label", Color: brand}}
@@ -51,8 +56,11 @@ func sample() document.Contents {
 			"home":   {Attributes: home},
 			"open":   {Attributes: open},
 			"button": {Attributes: button},
-			"root":   {Attributes: frame("原本"), Children: []document.ElementID{"label"}},
+			"root":   {Attributes: frame("原本"), Children: []document.ElementID{"label", "circle", "rule", "star"}},
 			"label":  {Attributes: label},
+			"circle": {Attributes: circle},
+			"rule":   {Attributes: rule},
+			"star":   {Attributes: star},
 		},
 		Components: map[document.ComponentID]document.Component{"button": {
 			Name:     "ボタン",

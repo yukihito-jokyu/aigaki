@@ -1,6 +1,7 @@
 package document
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 )
@@ -45,9 +46,9 @@ type MoveElement struct {
 	Index  int
 }
 
-type DuplicateElement struct {
-	ID ElementID
-	As ElementID
+type DuplicateElements struct {
+	As     map[ElementID]ElementID
+	DX, DY float64
 }
 
 func (op RenameFile) apply(d *draft) error {
@@ -117,38 +118,31 @@ func (op MoveElement) apply(d *draft) error {
 	return d.insert(op.Parent, op.Index, op.ID)
 }
 
-func (op DuplicateElement) apply(d *draft) error {
-	if d.elements[op.ID] == nil {
-		return ErrNotFound
-	}
-	if d.elements[op.As] != nil {
-		return ErrDuplicateID
-	}
-	subtree := d.subtree(op.ID)
-	copies := make(map[ElementID]ElementID, len(subtree))
-	for _, id := range subtree {
-		copies[id] = NewID[ElementID]()
-	}
-	copies[op.ID] = op.As
-	for _, id := range subtree {
-		row := clone(*d.elements[id])
-		for i, child := range row.Children {
-			row.Children[i] = copies[child]
+func (op DuplicateElements) apply(d *draft) error {
+	for id, as := range op.As {
+		if d.elements[id] == nil {
+			return ErrNotFound
 		}
-		if link, ok := row.Click.(GoTo); ok {
-			if frame, inside := copies[link.Frame]; inside {
-				link.Frame = frame
-				row.Click = link
-			}
+		if d.elements[as] != nil {
+			return ErrDuplicateID
 		}
-		d.elements[copies[id]] = &row
 	}
-	parent := d.places[op.ID]
-	siblings, err := d.children(parent)
-	if err != nil {
-		return err
+	copies := newIDs(d.subtree(slices.Collect(maps.Keys(op.As))...))
+	maps.Copy(copies, op.As)
+	d.copyAs(copies)
+	for id, as := range op.As {
+		d.elements[as].X += op.DX
+		d.elements[as].Y += op.DY
+		parent := d.places[id]
+		siblings, err := d.children(parent)
+		if err != nil {
+			return err
+		}
+		if err := d.insert(parent, slices.Index(*siblings, id)+1, as); err != nil {
+			return err
+		}
 	}
-	return d.insert(parent, slices.Index(*siblings, op.ID)+1, op.As)
+	return nil
 }
 
 type draft struct {
@@ -212,10 +206,38 @@ func (d *draft) remove(id ElementID) error {
 	return nil
 }
 
-func (d *draft) subtree(id ElementID) []ElementID {
-	ids := []ElementID{id}
+func (d *draft) subtree(roots ...ElementID) []ElementID {
+	ids := slices.Clone(roots)
 	for i := 0; i < len(ids); i++ {
 		ids = append(ids, d.elements[ids[i]].Children...)
 	}
 	return ids
+}
+
+func newIDs(ids []ElementID) map[ElementID]ElementID {
+	copies := make(map[ElementID]ElementID, len(ids))
+	for _, id := range ids {
+		copies[id] = NewID[ElementID]()
+	}
+	return copies
+}
+
+func (d *draft) copyAs(copies map[ElementID]ElementID) {
+	for id, as := range copies {
+		row := clone(*d.elements[id])
+		retarget(row.Children, copies)
+		if link, ok := row.Click.(GoTo); ok {
+			if frame, inside := copies[link.Frame]; inside {
+				link.Frame = frame
+				row.Click = link
+			}
+		}
+		d.elements[as] = &row
+	}
+}
+
+func retarget(children []ElementID, copies map[ElementID]ElementID) {
+	for i, child := range children {
+		children[i] = copies[child]
+	}
 }
