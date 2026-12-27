@@ -29,7 +29,7 @@ import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { PageList } from "./panels/PageList.tsx";
-import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
+import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import type { ElementChange } from "./panels/values.ts";
 import { fallbacks, type Tool, toolOf, type Working, workingOn } from "./tools/frames.ts";
 import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
@@ -149,7 +149,13 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
       }
       editSelected(command);
       if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;
-      edits.step((revision) => (command === "undo" ? undo : redo)(fileId, revision)).catch(ignore);
+      edits
+        .step(async (revision) => {
+          const step = await (command === "undo" ? undo : redo)(fileId, revision);
+          setOpened((now) => openChanged(now, step.changed ?? []));
+          return step.revision;
+        })
+        .catch(ignore);
     }),
   );
 

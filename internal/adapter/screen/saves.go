@@ -100,12 +100,27 @@ func (d *Documents) SetDraft(state string) {
 	d.workspace.SetDraft(workspace.DraftState(state))
 }
 
-func (d *Documents) Undo(id document.FileID, revision int) (int, error) {
-	undone, err := d.session.Undo(id, revision)
-	return undone.Revision, err
+type Step struct {
+	Revision int               `json:"revision"`
+	Changed  []document.PageID `json:"changed"`
 }
 
-func (d *Documents) Redo(id document.FileID, revision int) (int, error) {
-	redone, err := d.session.Redo(id, revision)
-	return redone.Revision, err
+func (d *Documents) Undo(id document.FileID, revision int) (Step, error) {
+	return d.step(id, revision, d.session.Undo)
+}
+
+func (d *Documents) Redo(id document.FileID, revision int) (Step, error) {
+	return d.step(id, revision, d.session.Redo)
+}
+
+func (d *Documents) step(id document.FileID, revision int, write func(document.FileID, int) (session.Snapshot, error)) (Step, error) {
+	before, err := d.session.Get(id)
+	if err != nil {
+		return Step{}, err
+	}
+	after, err := write(id, revision)
+	if err != nil {
+		return Step{}, err
+	}
+	return Step{after.Revision, document.ChangedPages(before.Document, after.Document)}, nil
 }
