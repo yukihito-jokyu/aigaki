@@ -20,7 +20,7 @@ export type Node = Rect & { id: string; locked: boolean } &
 
 type Place = { x: number; y: number; mode: string; texts: { [role: string]: string | undefined }; locked: boolean; instance?: string };
 
-export function resolve(document: Contents, page: Page): Node[] {
+export function resolve(document: Contents, page: Page, hiddenToo = false): Node[] {
   const pick = <T>(value: Value<T>, table: { [id: string]: Modes<T> | undefined } | null, mode: string): T => {
     const variable = value.variable == null ? undefined : table![value.variable]!;
     if (!variable) return value.direct!;
@@ -41,7 +41,7 @@ export function resolve(document: Contents, page: Page): Node[] {
 
   const at = (id: string, place: Place): Node[] => {
     const element = document.elements![id]!;
-    if (element.hidden) return [];
+    if (element.hidden && !hiddenToo) return [];
     const { frame, rectangle, ellipse, line, polygon, text, image, instance } = element;
     const locked = place.locked || (!place.instance && element.locked);
     const box = { id: place.instance ?? id, locked, x: place.x, y: place.y, width: element.width, height: element.height };
@@ -112,9 +112,9 @@ export const grown = ({ x, y, width, height }: Rect, stroke: Look["stroke"]): Re
 export const textsIn = (nodes: Node[]): (Node & { type: "text" })[] =>
   nodes.flatMap((node) => (node.type === "text" ? [node] : node.type === "frame" ? textsIn(node.children) : []));
 
-export function textsOf(document: Contents, page: Page): (Node & { type: "text" })[] {
+export function textsOf(document: Contents, page: Page, hiddenToo = false): (Node & { type: "text" })[] {
   try {
-    return textsIn(resolve(document, page));
+    return textsIn(resolve(document, page, hiddenToo));
   } catch {
     return [];
   }

@@ -8,9 +8,9 @@ import { createEngine } from "../../render/painter.ts";
 import { resolve, textsIn } from "../../render/scene.ts";
 import { undoTarget } from "../../sync/commands.ts";
 import { editing } from "../../sync/editing.ts";
-import { pressAt, release, reshaped, withRects } from "./gestures.ts";
+import { pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
 import { element, everyKind, file, rectangle } from "./sample.ts";
-import { piecesOf } from "./selection.ts";
+import { elementAt, piecesOf, unitsIn } from "./selection.ts";
 import {
   type Changes,
   finishing,
@@ -20,6 +20,7 @@ import {
   type NewText,
   NONE_KEPT,
   rewrite,
+  rewritePressed,
   save,
   saveChanges,
   touchesText,
@@ -338,22 +339,48 @@ test("文字の上の辺は動かさない。位置だけを変えるなら、�
   assert.equal(touchesText(document, { label: { fontSize: 1 } }), true);
 });
 
-test("グループの大きさを変えると、中の文字は、位置と幅だけが同じ割合で変わる。高さは中身に合わせ、文字の大きさは変えない", () => {
+test("グループの大きさを変えると、中の文字は、非表示でも、位置と幅だけが同じ割合で変わる。高さは中身に合わせ、文字の大きさは変えない", () => {
+  const text = element(20, 60, 80, 24, { text: { ...everyKind().elements!.label!.text!, text: "確認する", lineHeight: { direct: 24 }, autoWidth: true } });
   const document = file(
     {
-      group: element(100, 200, 0, 0, { group: {}, children: ["shape", "text"] }),
+      group: element(100, 200, 0, 0, { group: {}, children: ["shape", "text", "unseen"] }),
       shape: element(0, 0, 200, 40, rectangle()),
-      text: element(20, 60, 80, 24, { text: { ...everyKind().elements!.label!.text!, text: "確認する", lineHeight: { direct: 24 }, autoWidth: true } }),
+      text,
+      unseen: { ...text, hidden: true },
     },
     ["group"],
   );
   const pieces = piecesOf(document, pageOf(document));
   const scaled = (change: { width?: number; height?: number }) => {
     const after = withRects(document, fitted(engine, document, reshaped(document, pieces, { group: change })) as ReturnType<typeof reshaped>);
-    const { x, y, width, height, text } = after.elements!.text!;
+    const { text: shown, unseen } = after.elements!;
+    assert.deepEqual({ ...unseen, hidden: false }, shown, "表示に戻したときも、同じになる");
+    const { x, y, width, height, text } = shown!;
     return { x, y, width, height, fontSize: text!.fontSize.direct, autoWidth: text!.autoWidth };
   };
   assert.deepEqual(scaled({ width: 400, height: 168 }), { x: 40, y: 120, width: 160, height: 24, fontSize: 16, autoWidth: false });
   assert.deepEqual(scaled({ width: 100 }), { x: 10, y: 60, width: 40, height: 48, fontSize: 16, autoWidth: false });
   assert.deepEqual(scaled({ height: 168 }), { x: 20, y: 120, width: 80, height: 24, fontSize: 16, autoWidth: true });
+});
+
+test("閉じたグループの中の文字は、初めのダブルクリックでは選ぶだけにし、選んだ文字をダブルクリックすると書き直す", () => {
+  const label = everyKind().elements!.label!;
+  const document = file({ group: element(100, 200, 0, 0, { group: {}, children: ["shape", "label"] }), shape: element(0, 0, 200, 40, rectangle()), label, alone: { ...label, x: 400 } }, ["group", "alone"]);
+  const pieces = piecesOf(document, pageOf(document));
+  let selected: string[] = [];
+  const doubleClick = (x: number, y: number) => {
+    let unit: string | undefined;
+    for (const detail of [1, 2]) {
+      unit = elementAt(pieces, { x, y }, 1, unitsIn(pieces, selected));
+      const press = pressedAgain(pressAt("select", { x, y }, pieces, selected, false, undefined, 1), pieces, { detail, shiftKey: false }, 1)!;
+      const released = release(press, 1, document, pieces);
+      assert.ok("select" in released);
+      selected = released.select;
+    }
+    return { selected, writing: rewritePressed(document, pageOf(document), pieces, { x, y }, 1, unit)?.id };
+  };
+  assert.deepEqual(doubleClick(115, 215), { selected: ["label"], writing: undefined });
+  assert.deepEqual(doubleClick(115, 215), { selected: ["label"], writing: "label" });
+  assert.deepEqual(doubleClick(415, 15), { selected: ["alone"], writing: "alone" }, "グループの外の文字は、1 回で書き直す");
+  assert.deepEqual(doubleClick(105, 235), { selected: ["shape"], writing: undefined }, "文字でない要素");
 });

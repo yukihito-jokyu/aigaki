@@ -4,7 +4,7 @@ import { type Rect, textsOf } from "../../render/scene.ts";
 import { type Editing, onRefused, type Sent } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
 import { nextName } from "./frames.ts";
-import { frameAt, type Piece, type Point } from "./selection.ts";
+import { frameAt, type Piece, piecesAt, type Point } from "./selection.ts";
 
 export type Changes = { [id: string]: ElementChange };
 
@@ -38,7 +38,7 @@ export const touchesText = ({ elements }: Contents, changes: Changes) =>
 function rewritten(document: Contents, changes: Changes) {
   const wanted = Object.entries(changes).filter(([id, change]) => document.elements?.[id]?.text && resizes(change));
   if (wanted.length === 0) return [];
-  const nodes = new Map((document.pages ?? []).flatMap((page) => textsOf(document, page)).map((node) => [node.id, node]));
+  const nodes = new Map((document.pages ?? []).flatMap((page) => textsOf(document, page, true)).map((node) => [node.id, node]));
   return wanted.flatMap(([id, change]) => {
     const node = nodes.get(id);
     if (!node) return [];
@@ -109,6 +109,11 @@ export function rewrite(document: Contents, page: Page, node: Piece["node"]): Wr
     element: { ...element, text: element.text },
     text: element.text.text.replace(/\r\n?/g, "\n"),
   };
+}
+
+export function rewritePressed(document: Contents, page: Page, pieces: Piece[], at: Point, zoom: number, pressedUnit?: string): Writing | undefined {
+  const pressed = piecesAt(pieces, at, zoom).at(-1)?.node;
+  return pressed && pressed.id === pressedUnit ? rewrite(document, page, pressed) : undefined;
 }
 
 function placeOf(document: Contents, { parent, origin, element }: Writing) {

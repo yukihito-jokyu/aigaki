@@ -11,9 +11,9 @@ import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
 import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, pressedAgain, type Rects, release, withRects } from "../tools/gestures.ts";
-import { type Corner, elementAt, outlinesOf, piecesAt, piecesOf, unitsIn } from "../tools/selection.ts";
+import { type Corner, elementAt, outlinesOf, piecesOf, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
-import { fitted, rewrite, type Writing, writeAt } from "../tools/texts.ts";
+import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
 import { Marks } from "./Marks.tsx";
 import { openStage, type Stage } from "./stage.ts";
 import { useTyping } from "./useTyping.ts";
@@ -175,8 +175,7 @@ export function Canvas({ snapshot, page: pageId, covered, tool, selected, edits,
   const rewriteAt = (event: MouseEvent) => {
     if (!view || !page || tool !== "select" || typing.typing || !(event.target instanceof HTMLCanvasElement)) return;
     const at = pointed(event, view);
-    const pressed = piecesAt(pieces, at, view.zoom).at(-1)?.node;
-    const writing = pressed && pressed.id === pressedUnit.current && rewrite(written, page, pressed);
+    const writing = rewritePressed(written, page, pieces, at, view.zoom, pressedUnit.current);
     if (!writing) return;
     flushSync(() => write(writing));
     typing.pointAt(at);
