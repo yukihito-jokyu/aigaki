@@ -1,9 +1,11 @@
 import type { Editing, Sent } from "../../sync/editing.ts";
+import type { Pen, Step, Target } from "../tools/pen.ts";
 import type { Chosen } from "../tools/selection.ts";
 import type { Arrangement } from "../tools/alignment.ts";
 import { Arrange } from "./Arrange.tsx";
 import { ColorField, Field } from "./Field.tsx";
-import { addPaint, changeAll, fillAll, type Item, lengthAll, nameOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPaint, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { PathFields } from "./PathFields.tsx";
 import { TextFields } from "./TextFields.tsx";
 import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides } from "./values.ts";
 
@@ -14,6 +16,9 @@ type DesignPanelProps = {
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
   onText: (id: string, text: string) => void;
+  path?: { target: Target; pen: Pen };
+  onStep: (step: Step) => Sent | undefined;
+  onDone: () => void;
 };
 
 export function DesignPanel(props: DesignPanelProps) {
@@ -42,8 +47,8 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, movable, edits, onChange, onArrange, onText }: DesignPanelProps) {
-  const name = nameOf(chosen);
+function Settings({ chosen, movable, edits, onChange, onArrange, onText, path, onStep, onDone }: DesignPanelProps) {
+  const name = path ? undefined : nameOf(chosen);
   return (
     <div className="settings">
       {name !== undefined && (
@@ -51,7 +56,8 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText }: Desig
       )}
       {movable > 1 && <Arrange movable={movable} onArrange={onArrange} />}
       {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
-      {sectionsOf(chosen).map(({ title, items, paint, open, removable }) => (
+      {path && <PathFields {...path} edits={edits} onStep={onStep} />}
+      {(path ? paintsOf(chosen) : sectionsOf(chosen)).map(({ title, items, paint, open, removable }) => (
         <section key={title}>
           <div className="section-head">
             <h2 className={paint && !open ? "closed" : undefined}>{title}</h2>
@@ -115,6 +121,11 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText }: Desig
           )}
         </section>
       ))}
+      {path && (
+        <button type="button" className="button" onClick={onDone}>
+          編集を終える
+        </button>
+      )}
     </div>
   );
 }

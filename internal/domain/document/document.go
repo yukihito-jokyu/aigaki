@@ -102,6 +102,22 @@ type Polygon struct {
 	Sides   int
 }
 
+type Point struct{ X, Y float64 }
+
+type Vertex struct {
+	X, Y          float64
+	Before, After *Point
+	Smooth        bool
+}
+
+type Path struct {
+	Fill    *Value[Color]
+	Stroke  *Stroke
+	Opacity float64
+	Points  []Vertex
+	Closed  bool
+}
+
 type TextRole string
 
 type Align string
@@ -149,6 +165,7 @@ func (Rectangle) content() {}
 func (Ellipse) content()   {}
 func (Line) content()      {}
 func (Polygon) content()   {}
+func (Path) content()      {}
 func (Text) content()      {}
 func (Image) content()     {}
 func (Instance) content()  {}

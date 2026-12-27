@@ -1,5 +1,6 @@
+import { tidy } from "../../render/path.ts";
 import { around, type Rect } from "../../render/scene.ts";
-import { boxesOf, isInSight, outermost, type Piece, tidy, unitsIn } from "./selection.ts";
+import { boxesOf, isInSight, outermost, type Piece, unitsIn } from "./selection.ts";
 
 const LENGTHS = { x: "width", y: "height" } as const;
 export type Axis = keyof typeof LENGTHS;

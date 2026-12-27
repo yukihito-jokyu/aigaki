@@ -99,6 +99,7 @@ func TestScreenUndoesOnlyWhatItShows(t *testing.T) {
 func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	accent, lineHeight := document.FromVariable[document.Color]("accent"), document.Direct(24.0)
 	stroke := document.Stroke{Color: accent, Width: 2.5}
+	curved := []document.Vertex{{X: 1, Y: -2, Smooth: true}, {X: 3, Before: &document.Point{X: 4.5}, After: &document.Point{Y: 6}}}
 	files := session.New(func(session.Change) {})
 	_, err := files.Open(document.Contents{
 		ID:       "file",
@@ -108,11 +109,12 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 			"p2": {},
 		},
 		Elements: map[document.ElementID]document.Element{
-			"group":  {Attributes: document.Attributes{Name: "まとまり", X: 1, Y: -2, Width: 3, Height: 4, Hidden: true, Locked: true, Content: document.Group{}}, Children: []document.ElementID{"shape", "photo", "circle", "rule", "star"}},
+			"group":  {Attributes: document.Attributes{Name: "まとまり", X: 1, Y: -2, Width: 3, Height: 4, Hidden: true, Locked: true, Content: document.Group{}}, Children: []document.ElementID{"shape", "photo", "circle", "rule", "star", "logo"}},
 			"shape":  {Attributes: document.Attributes{Content: document.Rectangle{Fill: &accent, Stroke: &stroke, Opacity: 50, CornerRadius: document.FromVariable[float64]("radius")}}},
 			"circle": {Attributes: document.Attributes{Content: document.Ellipse{Fill: &accent, Stroke: &stroke, Opacity: 100}}},
 			"rule":   {Attributes: document.Attributes{Content: document.Line{Stroke: stroke, Opacity: 12.5, Rising: true}}},
 			"star":   {Attributes: document.Attributes{Content: document.Polygon{Fill: &accent, Stroke: &stroke, Sides: 6}}},
+			"logo":   {Attributes: document.Attributes{Content: document.Path{Fill: &accent, Stroke: &stroke, Opacity: 50, Points: curved, Closed: true}}},
 			"photo":  {Attributes: document.Attributes{Content: document.Image{Asset: "asset"}}},
 			"placed": {Attributes: document.Attributes{Content: document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"label": "保存"}}}},
 			"root":   {Attributes: document.Attributes{Content: document.Frame{Mode: document.Dark, Fill: &accent}}, Children: []document.ElementID{"label"}},
@@ -138,11 +140,12 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	const plain = `"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":null,`
 	const stroked = `"stroke":{"color":{"variable":"accent"},"width":2.5}`
 	elements := map[document.ElementID]string{
-		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"locked":true,"children":["shape","photo","circle","rule","star"],"group":{}}`,
+		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"locked":true,"children":["shape","photo","circle","rule","star","logo"],"group":{}}`,
 		"shape":  `{` + plain + `"rectangle":{"fill":{"variable":"accent"},` + stroked + `,"opacity":50,"cornerRadius":{"variable":"radius"}}}`,
 		"circle": `{` + plain + `"ellipse":{"fill":{"variable":"accent"},` + stroked + `,"opacity":100}}`,
 		"rule":   `{` + plain + `"line":{` + stroked + `,"opacity":12.5,"rising":true}}`,
 		"star":   `{` + plain + `"polygon":{"fill":{"variable":"accent"},` + stroked + `,"opacity":0,"sides":6}}`,
+		"logo":   `{` + plain + `"path":{"fill":{"variable":"accent"},` + stroked + `,"opacity":50,"points":[{"x":1,"y":-2,"smooth":true},{"x":3,"y":0,"before":{"x":4.5,"y":0},"after":{"x":0,"y":6},"smooth":false}],"closed":true}}`,
 		"photo":  `{` + plain + `"image":{}}`,
 		"placed": `{` + plain + `"instance":{"component":"button","choice":["通常"],"texts":{"label":"保存"}}}`,
 		"root":   `{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":["label"],"frame":{"mode":"dark","fill":{"variable":"accent"}}}`,

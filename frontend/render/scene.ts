@@ -1,9 +1,10 @@
-import type { Color, Contents, Modes, Page, Stroke, Value } from "./document.ts";
+import type { Color, Contents, Modes, Page, Point, Stroke, Value } from "./document.ts";
 import type { Align, Letters } from "./paragraph.ts";
+import { fitted, type PathShape } from "./path.ts";
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
-export type Point = { x: number; y: number };
+export type { Point };
 
 export type Look = { fill?: Color; stroke?: { color: Color; width: number }; opacity: number };
 
@@ -14,6 +15,7 @@ export type Node = Rect & { id: string; locked: boolean } &
     | ({ type: "ellipse" } & Look)
     | ({ type: "line"; ends: [Point, Point] } & Look)
     | ({ type: "polygon"; corners: Point[] } & Look)
+    | ({ type: "path" } & PathShape & Look)
     | ({ type: "text"; color: Color } & Letters)
     | { type: "image" }
   );
@@ -42,7 +44,7 @@ export function resolve(document: Contents, page: Page, hiddenToo = false): Node
   const at = (id: string, place: Place): Node[] => {
     const element = document.elements![id]!;
     if (element.hidden && !hiddenToo) return [];
-    const { frame, rectangle, ellipse, line, polygon, text, image, instance } = element;
+    const { frame, rectangle, ellipse, line, polygon, path, text, image, instance } = element;
     const locked = place.locked || (!place.instance && element.locked);
     const box = { id: place.instance ?? id, locked, x: place.x, y: place.y, width: element.width, height: element.height };
     if (frame) {
@@ -58,6 +60,7 @@ export function resolve(document: Contents, page: Page, hiddenToo = false): Node
     if (ellipse) return [{ ...box, type: "ellipse", ...lookOf(ellipse, place.mode) }, ...inside()];
     if (line) return [{ ...box, type: "line", ...lookOf(line, place.mode), ends: endsOf(box, line.rising) }];
     if (polygon) return [{ ...box, type: "polygon", ...lookOf(polygon, place.mode), corners: cornersOf(box, polygon.sides) }, ...inside()];
+    if (path) return [{ ...box, type: "path", ...lookOf(path, place.mode), ...fitted(path, box) }];
     if (text) {
       return [
         {
