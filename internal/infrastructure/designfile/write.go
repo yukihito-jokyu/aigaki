@@ -32,7 +32,7 @@ func WriteCopy(path string, version session.Snapshot, at time.Time) error {
 }
 
 func write(path string, version session.Snapshot, savedAt time.Time, images bool, original func(document.AssetID) (io.ReadCloser, error)) (err error) {
-	items, err := encode(version, savedAt)
+	items, err := encode(formatVersion, version, savedAt)
 	if err != nil {
 		return err
 	}

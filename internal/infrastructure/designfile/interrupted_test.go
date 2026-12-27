@@ -88,7 +88,7 @@ func TestUnreadableTargetIsNotOverwritten(t *testing.T) {
 		}, zip.ErrFormat},
 		{"新しい版", func() {
 			write(t, path, version, originals)
-			pack(t, path, replaceIn("manifest.json", `"formatVersion":1`, `"formatVersion":2`)(unpack(t, path)))
+			pack(t, path, replaceIn("manifest.json", `"formatVersion":2`, `"formatVersion":3`)(unpack(t, path)))
 		}, designfile.ErrVersion},
 	} {
 		if err := os.RemoveAll(path); err != nil {

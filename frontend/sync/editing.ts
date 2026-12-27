@@ -12,6 +12,12 @@ export const onRefused = (sent: Sent, run: () => void) =>
 
 export type Editing = ReturnType<typeof editing>;
 
+export const whenUnchanged = (send: (revision: number) => Promise<number>, act: () => void) => async (revision: number) => {
+  const next = await send(revision);
+  if (next === revision) act();
+  return next;
+};
+
 export function editing(report: (state: DraftState) => Promise<void>) {
   let revision = 0;
   let displayed = 0;
@@ -57,6 +63,10 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       learn(known);
       displayed = known;
       dropSeen();
+    },
+    confirmThenEdit(send: (revision: number) => Promise<number>) {
+      confirm().catch(() => {});
+      return edit(send);
     },
     step(send: (revision: number) => Promise<number>) {
       const confirmed = confirm();

@@ -69,7 +69,7 @@ button {
   gap: 12px;
 }
 
-.tools button {
+.tool {
   width: 40px;
   height: 40px;
   display: inline-flex;
@@ -79,16 +79,32 @@ button {
   background: transparent;
 }
 
-.tools button:hover {
+.tool:hover {
   background: var(--bg-soft);
 }
 
-.tools button[aria-pressed="true"] {
+.tool[aria-pressed="true"] {
   background: var(--accent-soft);
 }
 
 .header .access {
   margin-left: auto;
+}
+
+.shapes {
+  position: relative;
+}
+
+.shapes .menu {
+  left: 0;
+  right: auto;
+  width: 242px;
+}
+
+.menu kbd {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font: inherit;
 }
 
 .save-failed {
@@ -656,8 +672,16 @@ button {
   height: 100%;
 }
 
-.canvas[data-tool="frame"] canvas {
+.canvas:not([data-tool="select"]) canvas {
   cursor: crosshair;
+}
+
+.canvas:is([data-corner="nw"], [data-corner="se"]) canvas {
+  cursor: nwse-resize;
+}
+
+.canvas:is([data-corner="ne"], [data-corner="sw"]) canvas {
+  cursor: nesw-resize;
 }
 
 .frames {
@@ -668,7 +692,8 @@ button {
 }
 
 .frame,
-.outline {
+.outline,
+.area {
   position: absolute;
 }
 
@@ -685,6 +710,36 @@ button {
 
 .outline {
   border: 1.5px solid var(--accent);
+}
+
+.outline i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4.75px;
+  border: 1.5px solid var(--accent);
+  background: var(--surface);
+}
+
+.outline :is(.nw, .ne) {
+  top: 0;
+}
+
+.outline :is(.sw, .se) {
+  top: 100%;
+}
+
+.outline :is(.nw, .sw) {
+  left: 0;
+}
+
+.outline :is(.ne, .se) {
+  left: 100%;
+}
+
+.area {
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .size {
@@ -827,6 +882,12 @@ button {
   gap: 8px;
 }
 
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .settings h2 {
   margin: 0;
   font: inherit;
@@ -834,10 +895,18 @@ button {
   line-height: 32px;
 }
 
+.settings h2.closed {
+  font-weight: 400;
+}
+
 .two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.two.stroke {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
 .field {
@@ -871,6 +940,11 @@ button {
   color: inherit;
   font: inherit;
   text-align: right;
+}
+
+.field input::placeholder {
+  color: inherit;
+  opacity: 1;
 }
 
 .color-field > .field {
