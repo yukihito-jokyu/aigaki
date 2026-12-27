@@ -14,6 +14,7 @@ type SaveFailedProps = {
 export function SaveFailed({ failure, lost, chosen, onRetry, onSaveAs, onReturn, onQuit }: SaveFailedProps) {
   return (
     <ArrivedDialog
+      title={`「${failure.document.name}」を保存できませんでした`}
       chosen={chosen}
       onCancel={onReturn}
       answers={
@@ -40,7 +41,6 @@ export function SaveFailed({ failure, lost, chosen, onRetry, onSaveAs, onReturn,
         </>
       }
     >
-      <h2>「{failure.document.name}」を保存できませんでした</h2>
       <p>{failureReason(failure)}編集中の内容は残っています。</p>
       <Times
         rows={[

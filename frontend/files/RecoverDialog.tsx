@@ -12,6 +12,7 @@ export function RecoverDialog({ unsaved, recover, onClose }: RecoverDialogProps)
   const now = new Date();
   return (
     <ArrivedDialog
+      title="保存前の編集が残っています"
       busy={recovering}
       onCancel={onClose}
       answers={
@@ -33,7 +34,6 @@ export function RecoverDialog({ unsaved, recover, onClose }: RecoverDialogProps)
         </div>
       }
     >
-      <h2>保存前の編集が残っています</h2>
       <p>「{unsaved.name}」は前回、保存が終わる前に閉じられました。</p>
       <Times
         rows={[

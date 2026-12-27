@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { createElement, type ReactNode } from "react";
+import { createElement, Fragment, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { createServer } from "vite";
@@ -38,6 +38,17 @@ class FakeNode extends EventTarget {
   set textContent(text: string) {
     this.childNodes = [];
     if (text) this.appendChild(page.createTextNode(text));
+  }
+  get children() {
+    return this.childNodes.filter(({ nodeType }) => nodeType === 1);
+  }
+  showPopover() {}
+  scrollIntoView() {}
+  getBoundingClientRect() {
+    return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  }
+  click() {
+    propsOf(this).onClick();
   }
   setAttribute(name: string, value: unknown) {
     this.attributes.set(name, value);
@@ -90,11 +101,15 @@ const page = Object.assign(new EventTarget(), {
   defaultView: Object.assign(new EventTarget(), { HTMLIFrameElement: class {} }),
   createElement: (name: string) => new FakeNode(name),
   createElementNS: (_: string, name: string) => new FakeNode(name),
+  querySelector: (selector: string) => {
+    const wanted = [...selector.matchAll(/\[([\w-]+)=(\w+)\]/g)];
+    return body.all("button").find(({ attributes }) => wanted.every(([, name, value]) => `${attributes.get(name!)}` === value)) ?? null;
+  },
   createTextNode: (text: string) => Object.assign(new FakeNode("#text", 3), { nodeValue: text }),
   activeElement: undefined as unknown as FakeNode,
 });
 const body = new FakeNode("body");
-Object.assign(globalThis, { document: page, window: page.defaultView });
+Object.assign(globalThis, { document: page, window: page.defaultView, innerWidth: 0, innerHeight: 0, addEventListener() {}, removeEventListener() {} });
 
 const vite = await createServer({ root: join(import.meta.dirname, ".."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
@@ -102,6 +117,7 @@ const load = (path: string) => vite.ssrLoadModule(path);
 const { ConfirmDialog, FailureDialog, NameDialog } = await load("/files/Dialogs.tsx");
 const { SaveFailed } = await load("/files/SaveDialogs.tsx");
 const { RecoverDialog } = await load("/files/RecoverDialog.tsx");
+const { Choice } = await load("/editor/panels/Field.tsx");
 
 const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))![1] as { onClick: () => void; onCancel: (event: Event) => void };
 
@@ -124,7 +140,7 @@ function open(t: { mock: { timers: { enable: (options: object) => void; tick: (m
     press(key: string) {
       page.dispatchEvent(Object.assign(new Event("keydown"), { key }));
       if (key === "Escape") flushSync(() => propsOf(dialog()!).onCancel(new Event("cancel", { cancelable: true })));
-      else if (/^(Enter| )$/.test(key) && page.activeElement.nodeName === "button" && !page.activeElement.disabled) flushSync(() => propsOf(page.activeElement).onClick());
+      else if (/^(Enter| )$/.test(key) && page.activeElement.nodeName === "button" && !page.activeElement.disabled) flushSync(() => page.activeElement.click());
     },
   };
 }
@@ -165,6 +181,28 @@ for (const [name, draw] of Object.entries(arrived)) {
   });
 }
 
+test("右の欄の一覧を開いている間に出たら、一覧を閉じ、答えた後は、一覧を開いた欄に戻す", (t) => {
+  const panel = (dialog: ReactNode) => createElement(Fragment, null, createElement(Choice, { label: "太さ", value: "a", options: [{ value: "a", name: "Regular" }], onChoose() {} }), dialog);
+  const { dialog, show, wait, press } = open(t, () => panel(null));
+  const field = body.all("button")[0]!;
+  const lists = () => body.all("div").filter(({ attributes }) => attributes.get("role") === "listbox").length;
+  flushSync(() => field.click());
+  assert.deepEqual([lists(), page.activeElement.attributes.get("role")], [1, "option"]);
+  show(panel(saveFailed({ onReturn: () => show(panel(null)) })));
+  assert.deepEqual([lists(), page.activeElement === dialog()], [0, true]);
+  wait(500);
+  press("Escape");
+  assert.equal(dialog(), undefined);
+  assert.ok(page.activeElement === field, "一覧を開いた欄に戻らない");
+});
+
+test("ダイアログの名前は、見出しと同じにする", (t) => {
+  const { dialog } = open(t, () => saveFailed({}));
+  const [heading] = dialog()!.all("h2");
+  assert.equal(heading!.textContent, "「注文画面」を保存できませんでした");
+  assert.equal(dialog()!.attributes.get("aria-labelledby"), heading!.attributes.get("id"));
+});
+
 test("保存失敗から別名で保存に進み、やめて戻っても、カーソルを元の欄に戻す", (t) => {
   const { show, isBack } = open(t, () => saveFailed({}));
   show(createElement(NameDialog, { ...naming, returnsFocus: true }));
@@ -186,9 +224,10 @@ test("人が「保存失敗」を押して開いた画面、名前の入力、�
 test("復旧している間は、ボタンと Escape を受けない", (t) => {
   const { dialog, buttons, wait, press } = open(t, (close) => createElement(RecoverDialog, { unsaved, recover: () => new Promise(() => {}), onClose: close }));
   wait(500);
-  flushSync(() => propsOf(dialog()!.all("button")[1]!).onClick());
+  flushSync(() => dialog()!.all("button")[1]!.click());
   press("Escape");
-  assert.deepEqual([!!dialog(), buttons()], [true, [false, false]]);
+  assert.ok(dialog(), "復旧の途中で閉じた");
+  assert.deepEqual(buttons(), [false, false]);
 });
 
 test("保存失敗の画面に、人がその失敗を押して開いたかを、失敗の番号で渡す。そこから進む別名で保存も、閉じたらカーソルを元の欄に戻す", () => {
