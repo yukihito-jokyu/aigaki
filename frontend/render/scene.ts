@@ -1,11 +1,18 @@
-import type { Color, Contents, Modes, Page, Value } from "./document.ts";
+import type { Color, Contents, Modes, Page, Stroke, Value } from "./document.ts";
 
 export type Rect = { x: number; y: number; width: number; height: number };
+
+export type Point = { x: number; y: number };
+
+export type Look = { fill?: Color; stroke?: { color: Color; width: number }; opacity: number };
 
 export type Node = Rect & { id: string; locked: boolean } &
   (
     | { type: "frame"; fill?: Color; children: Node[] }
-    | { type: "rectangle"; fill?: Color; radius: number }
+    | ({ type: "rectangle"; radius: number } & Look)
+    | ({ type: "ellipse" } & Look)
+    | ({ type: "line"; ends: [Point, Point] } & Look)
+    | ({ type: "polygon"; corners: Point[] } & Look)
     | { type: "text"; text: string; color: Color; fontSize: number }
     | { type: "image" }
   );
@@ -19,6 +26,12 @@ export function resolve(document: Contents, page: Page): Node[] {
     return mode === "dark" ? variable.dark : variable.light;
   };
 
+  const lookOf = (of: { fill?: Value<Color> | null; stroke?: Stroke | null; opacity: number }, mode: string): Look => ({
+    fill: of.fill ? pick(of.fill, document.colors, mode) : undefined,
+    stroke: of.stroke ? { color: pick(of.stroke.color, document.colors, mode), width: of.stroke.width } : undefined,
+    opacity: of.opacity,
+  });
+
   const nodes = (ids: string[] | null, place: Place): Node[] =>
     (ids ?? []).flatMap((id) => {
       const element = document.elements![id]!;
@@ -28,7 +41,7 @@ export function resolve(document: Contents, page: Page): Node[] {
   const at = (id: string, place: Place): Node[] => {
     const element = document.elements![id]!;
     if (element.hidden) return [];
-    const { frame, rectangle, text, image, instance } = element;
+    const { frame, rectangle, ellipse, line, polygon, text, image, instance } = element;
     const locked = place.locked || (!place.instance && element.locked);
     const box = { id: place.instance ?? id, locked, x: place.x, y: place.y, width: element.width, height: element.height };
     if (frame) {
@@ -36,11 +49,14 @@ export function resolve(document: Contents, page: Page): Node[] {
       const fill = frame.fill ? pick(frame.fill, document.colors, mode) : undefined;
       return [{ ...box, type: "frame", fill, children: nodes(element.children, { ...place, mode, locked }) }];
     }
+    const inside = () => nodes(element.children, { ...place, locked });
     if (rectangle) {
-      const fill = rectangle.fill ? pick(rectangle.fill, document.colors, place.mode) : undefined;
       const radius = pick(rectangle.cornerRadius, document.numbers, place.mode);
-      return [{ ...box, type: "rectangle", fill, radius }, ...nodes(element.children, { ...place, locked })];
+      return [{ ...box, type: "rectangle", ...lookOf(rectangle, place.mode), radius }, ...inside()];
     }
+    if (ellipse) return [{ ...box, type: "ellipse", ...lookOf(ellipse, place.mode) }, ...inside()];
+    if (line) return [{ ...box, type: "line", ...lookOf(line, place.mode), ends: endsOf(box, line.rising) }];
+    if (polygon) return [{ ...box, type: "polygon", ...lookOf(polygon, place.mode), corners: cornersOf(box, polygon.sides) }, ...inside()];
     if (text) {
       return [
         {
@@ -60,11 +76,33 @@ export function resolve(document: Contents, page: Page): Node[] {
       )!;
       return at(variant.root, { ...place, texts: instance.texts ?? {}, locked, instance: id });
     }
-    return nodes(element.children, { ...place, locked });
+    return inside();
   };
 
   return nodes(page.children, { x: 0, y: 0, mode: page.mode || document.mode, texts: {}, locked: false });
 }
+
+export const endsOf = ({ x, y, width, height }: Rect, rising: boolean): [Point, Point] => [
+  { x, y: rising ? y + height : y },
+  { x: x + width, y: rising ? y : y + height },
+];
+
+export function cornersOf({ x, y, width, height }: Rect, sides: number): Point[] {
+  const round = Array.from({ length: sides }, (_, i) => {
+    const angle = (2 * Math.PI * i) / sides;
+    return { x: Math.sin(angle), y: -Math.cos(angle) };
+  });
+  const [left, right] = [Math.min(...round.map((at) => at.x)), Math.max(...round.map((at) => at.x))];
+  const [top, bottom] = [Math.min(...round.map((at) => at.y)), Math.max(...round.map((at) => at.y))];
+  return round.map((at) => ({ x: x + ((at.x - left) / (right - left)) * width, y: y + ((at.y - top) / (bottom - top)) * height }));
+}
+
+export const MITER_LIMIT = 4;
+
+export const grown = ({ x, y, width, height }: Rect, stroke: Look["stroke"]): Rect => {
+  const by = (stroke?.width ?? 0) / 2;
+  return { x: x - by, y: y - by, width: width + by * 2, height: height + by * 2 };
+};
 
 export function around(rects: Rect[]): Rect | undefined {
   if (rects.length === 0) return undefined;

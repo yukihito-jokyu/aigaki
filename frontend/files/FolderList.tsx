@@ -10,14 +10,16 @@ type FolderListProps = {
   onToggle: (project: Project) => void;
   onSelect: (folder: Folder) => void;
   onAddProject: () => void;
-  onAddFolder: (project: Project, parent?: Folder) => void;
+  onAddFolder: (project: Project) => void;
   onRenameProject: (project: Project) => void;
   onDeleteProject: (project: Project) => void;
   onRenameFolder: (folder: Folder) => void;
   onDeleteFolder: (project: Project, folder: Folder) => void;
+  access: boolean;
+  onAccess: () => void;
 };
 
-export function FolderList({ projects, closed, selected, onToggle, onSelect, onAddProject, onAddFolder, ...actions }: FolderListProps) {
+export function FolderList({ projects, closed, selected, onToggle, onSelect, onAddProject, onAddFolder, access, onAccess, ...actions }: FolderListProps) {
   return (
     <nav className="sidebar" aria-label="プロジェクト">
       {projects.map((project) => (
@@ -34,22 +36,11 @@ export function FolderList({ projects, closed, selected, onToggle, onSelect, onA
           </div>
           {!closed.includes(project.id) && project.folders?.map((folder) => (
             <div key={folder.id} className="folder">
-              <button
-                type="button"
-                className="row"
-                aria-current={folder.id === selected?.id}
-                style={{ paddingLeft: 12 + folder.depth * 18 }}
-                onClick={() => onSelect(folder)}
-              >
+              <button type="button" className="row" aria-current={folder.id === selected?.id} onClick={() => onSelect(folder)}>
                 <FolderIcon />
                 {folder.name}
               </button>
-              <div className="row-tools">
-                <More name={folder.name} onRename={() => actions.onRenameFolder(folder)} onDelete={() => actions.onDeleteFolder(project, folder)} />
-                <button type="button" className="icon" aria-label={`「${folder.name}」の中にフォルダを追加`} onClick={() => onAddFolder(project, folder)}>
-                  <PlusIcon size={16} />
-                </button>
-              </div>
+              <More name={folder.name} onRename={() => actions.onRenameFolder(folder)} onDelete={() => actions.onDeleteFolder(project, folder)} />
             </div>
           ))}
         </section>
@@ -57,6 +48,9 @@ export function FolderList({ projects, closed, selected, onToggle, onSelect, onA
       <button type="button" className="row add-project" onClick={onAddProject}>
         <PlusIcon size={14} />
         プロジェクトを追加
+      </button>
+      <button type="button" className="row access" aria-current={access} onClick={onAccess}>
+        AI接続
       </button>
     </nav>
   );

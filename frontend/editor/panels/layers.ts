@@ -1,7 +1,7 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
 import { around, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
-import { drawnIn, encloses, holds, isScreen, outermost, overlap, type Piece, type Point, shifted, showsIn } from "../tools/selection.ts";
+import { drawnIn, encloses, holds, isInSight, isScreen, outermost, overlap, type Piece, type Point, shifted, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -108,8 +108,8 @@ export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string
   const enters = inside || (holds && below && opened.has(id) && !!element.children?.length);
   const parents = enters ? [...within, id] : within;
   if (parents.some((above) => moved.has(above) || layers.get(above)!.element.locked)) return undefined;
-  const intoRectangle = !!layers.get(holderIn(layers, parents) ?? "")?.element.rectangle;
-  if (intoRectangle && moving.flatMap((id) => layers.get(id) ?? []).some((layer) => isScreen(layer.element, layer.within))) return undefined;
+  const holder = layers.get(holderIn(layers, parents) ?? "")?.element;
+  if (holder && !holder.frame && moving.flatMap((id) => layers.get(id) ?? []).some((layer) => isScreen(layer.element, layer.within))) return undefined;
   const before = enters ? undefined : staying(below ? id : front);
   return { parent: parents.at(-1), before, row: below && !inside ? row + 1 : row, depth: parents.length, inside };
 }
@@ -162,7 +162,7 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
   const others = pieces.filter((piece) => piece.node.type !== "group" && !entering.some((id) => isIn(piece, id)));
   const next = others.findIndex((piece) => isIn(piece, before));
   const at = next < 0 ? others.map((piece) => isIn(piece, parent)).lastIndexOf(true) + 1 || others.length : next;
-  const seenIn = (some: Piece[]): Rect[] => some.map(({ seen }) => seen).filter(({ width, height }) => width > 0 && height > 0);
+  const seenIn = (some: Piece[]): Rect[] => some.filter(isInSight).map(({ seen }) => seen);
   const [back, fore] = [seenIn(others.slice(0, at)), seenIn(others.slice(at))];
   const placed = new Map<string, Rect[]>();
   const still = { x: 0, y: 0 };

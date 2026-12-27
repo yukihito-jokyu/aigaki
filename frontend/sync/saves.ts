@@ -17,12 +17,19 @@ export function saveLabel({ state, saved, revision }: Save, shown: number): stri
   return saved === revision && saved === shown ? "保存済み" : "未保存";
 }
 
+export const indexWrites = (changes: number, files: Save[]): string =>
+  [changes, ...files.map(({ document, saved }) => `${document.id} ${saved}`)].join();
+
 export function failureToShow(files: Save[], seen: number[], chosen?: string): Save | undefined {
   return (
     files.find(({ document, alert }) => document.id === chosen && alert > 0) ??
     files.filter(({ alert }) => alert > 0 && !seen.includes(alert)).sort((a, b) => a.alert - b.alert)[0]
   );
 }
+
+const MODALS = ["copying", "naming", "asking", "failure", "unsaved"] as const;
+
+export const modalToShow = (wanted: Record<(typeof MODALS)[number], unknown>) => MODALS.find((modal) => wanted[modal]);
 
 const reasons: Record<string, string> = {
   space: "Macの空き容量が足りません。",

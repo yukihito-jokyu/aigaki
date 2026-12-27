@@ -40,29 +40,29 @@ func TestPlacingFindsThePositionInTheCurrentDocument(t *testing.T) {
 		change func(elementRows, pageRows)
 	}{
 		{"同じ親の手前の端へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("screen")}, nil, func(rows elementRows, _ pageRows) {
-			children(rows, "screen", "group", "nested", "linked")
+			children(rows, "screen", "group", "nested", "circle", "rule", "star", "linked")
 		}},
 		{"同じ親の別の要素の前へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("screen"), Before: at("nested")}, nil, func(rows elementRows, _ pageRows) {
-			children(rows, "screen", "group", "linked", "nested")
+			children(rows, "screen", "group", "linked", "nested", "circle", "rule", "star")
 		}},
 		{"別のフレームへ", ids{"linked"}, screen.Place{Page: "page", Parent: at("detail"), Before: at("button")}, nil, func(rows elementRows, _ pageRows) {
-			children(rows, "screen", "group", "nested")
+			children(rows, "screen", "group", "nested", "circle", "rule", "star")
 			children(rows, "detail", "linked", "button")
 			place(rows, "linked", -92, 209)
 		}},
 		{"別のフレームへ、位置を寄せて", ids{"linked", "front"}, screen.Place{Page: "page", Parent: at("detail")}, map[document.ElementID]screen.Shift{"linked": {X: 100, Y: -200}, "none": {X: 1, Y: 1}}, func(rows elementRows, pages pageRows) {
-			children(rows, "screen", "group", "nested")
+			children(rows, "screen", "group", "nested", "circle", "rule", "star")
 			children(rows, "detail", "button", "linked", "front")
 			pages["page"] = document.Page{Children: ids{"screen", "detail"}}
 			place(rows, "linked", 8, 9)
 		}},
 		{"長方形へ", ids{"linked"}, screen.Place{Page: "page", Parent: at("front")}, nil, func(rows elementRows, _ pageRows) {
-			children(rows, "screen", "group", "nested")
+			children(rows, "screen", "group", "nested", "circle", "rule", "star")
 			children(rows, "front", "linked")
 			place(rows, "linked", -92.5, 208.75)
 		}},
 		{"選んだ順でなく、いまの並びのまま、ページへ", ids{"nested", "text", "group"}, screen.Place{Page: "page", Before: at("detail")}, nil, func(rows elementRows, pages pageRows) {
-			children(rows, "screen", "linked")
+			children(rows, "screen", "linked", "circle", "rule", "star")
 			pages["page"] = document.Page{Children: ids{"screen", "group", "nested", "detail", "front"}}
 			place(rows, "group", -90, 220)
 			place(rows, "nested", -70, 240)
@@ -79,12 +79,12 @@ func TestOrderVisibilityAndLockAreOneChange(t *testing.T) {
 		change func(elementRows, pageRows)
 	}{
 		{"手前へ", func(d *screen.Documents) (int, error) { return d.StepElements("file", 0, ids{"linked", "text"}, true) }, func(rows elementRows, _ pageRows) {
-			children(rows, "screen", "group", "linked", "nested")
+			children(rows, "screen", "group", "linked", "nested", "circle", "rule", "star")
 		}},
 		{"背面へ", func(d *screen.Documents) (int, error) {
 			return d.StepElements("file", 0, ids{"nested", "front"}, false)
 		}, func(rows elementRows, pages pageRows) {
-			children(rows, "screen", "linked", "nested", "group")
+			children(rows, "screen", "linked", "nested", "group", "circle", "rule", "star")
 			pages["page"] = document.Page{Children: ids{"screen", "front", "detail"}}
 		}},
 		{"隠す", func(d *screen.Documents) (int, error) {
@@ -121,7 +121,7 @@ func TestGroupingAndUngroupingAreOneChange(t *testing.T) {
 	checkEdit(t, "グループにする", func(d *screen.Documents) (int, error) {
 		return d.GroupElements("file", 0, ids{"nested", "photo", "linked"}, "new", "グループ1")
 	}, func(rows elementRows, _ pageRows) {
-		children(rows, "screen", "group", "new")
+		children(rows, "screen", "group", "new", "circle", "rule", "star")
 		rows["new"] = document.Element{Attributes: document.Attributes{Name: "グループ1", X: 8, Y: 9, Content: document.Group{}}, Children: ids{"linked", "nested"}}
 		place(rows, "linked", 0, 0)
 		place(rows, "nested", 22, 31)
@@ -129,7 +129,7 @@ func TestGroupingAndUngroupingAreOneChange(t *testing.T) {
 	checkEdit(t, "グループを解除する", func(d *screen.Documents) (int, error) {
 		return d.UngroupElements("file", 0, ids{"linked", "group", "detail"})
 	}, func(rows elementRows, _ pageRows) {
-		children(rows, "screen", "linked", "text", "nested")
+		children(rows, "screen", "linked", "text", "nested", "circle", "rule", "star")
 		delete(rows, "group")
 		place(rows, "text", 11, 22)
 	})
