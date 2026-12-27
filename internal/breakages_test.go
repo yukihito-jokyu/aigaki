@@ -905,6 +905,7 @@ func syncFolder(path string) error {
 	{"部品の枠は、中のすべての要素を囲む", selecting, "around([boxes.get(node.id) ?? node, node])!", "boxes.get(node.id) ?? around([node])!", "置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする"},
 	{"枠の幅に、計算の誤差を出さない", scene, "rect.x - x + rect.width", "rect.x + rect.width - x", "枠の大きさは、位置に小数があっても、文書の値と同じになる"},
 	{"枠の高さに、計算の誤差を出さない", scene, "rect.y - y + rect.height", "rect.y + rect.height - y", "枠の大きさは、位置に小数があっても、文書の値と同じになる"},
+	{"右の欄の大きさを、枠の下と違う桁で丸めない", selecting, "...neat(boxOf(element, node)), id", "...neat(boxOf(element, node)), width: Math.round(node.width), height: Math.round(node.height), id", "枠の大きさは、位置に小数があっても、文書の値と同じになる"},
 	{"共通部品の大きさは変えられない", selecting, "if (!group) return !instance;", "if (!group) return true;", "置いた共通部品は、部品 1 つとして選び、枠は描かれている大きさにする"},
 	{"祖先も選んでいる要素を、対象から除く", selecting, " && !within.some((id) => wanted.has(id))", "", "祖先も選んでいる要素は、祖先だけを対象にする。グループを挟んでも同じにする"},
 	{"グループの枠は、中の要素から求める", selecting, "...boxes.get(piece.node.id) }", "}", "選んだグループの枠は、中の見えている要素を囲む。見えている要素がなければ、グループの位置に大きさ 0 で出す"},
@@ -2202,6 +2203,10 @@ func TestBrokenBehaviorIsDetected(t *testing.T) {
 func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 	tests := findTests(t)
 	for behavior, fix := range map[string]string{
+		"枠の幅に、計算の誤差を出さない":                    "直し方: frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す",
+		"枠の高さに、計算の誤差を出さない":                   "直し方: frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す",
+		"右の欄の大きさを、枠の下と違う桁で丸めない":              "右の欄は chosenOf と frontend/editor/panels/sections.ts の valueOf で出す。どちらも、文書の値を selection.ts の neat で 1 回だけ丸める",
+		"マイナス記号を、負の数として読む":                   "直し方: frontend/editor/panels/values.ts の readPosition か、それを使う readLength、readOpacity、readSides を直す。日本語入力で入る数字と記号は、半角の数字と「-」に直してから読む",
 		"本体に入っている版を、最後に成功した保存から決めない":         "直し方: 本体に入っている版を、最後に成功した保存から決めない。",
 		"CRC が 0 の項目も、中身の CRC を確かめる":         "直し方: ZIP の中身は、internal/infrastructure/designfile/read.go の archive.content か archive.copy で読む。",
 		"閉じる前の番号の変更は、開き直した後に通らない":            "直し方: 開いているファイルを外す処理は、internal/usecase/session/session.go の Session.close を通す。",
