@@ -53,7 +53,7 @@ import { chosenOf, menuTargets, outermost, piecesOf, targetsOf } from "./tools/s
 import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
-import { arrangedInVain } from "./tools/unmovable.ts";
+import { arrangedInVain, type Stuck } from "./tools/unmovable.ts";
 
 const ignore = () => {};
 
@@ -109,7 +109,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   if (working.page !== page?.id) setWorking(workingOn(working, page?.id));
   const setSelected = (next: string[] | ((now: string[]) => string[])) =>
     setWorking((now) => ({ ...now, selected: typeof next === "function" ? next(now.selected) : next, pen: undefined, stuck: undefined }));
-  const setStuck = (stuck?: string[]) => setWorking((now) => ({ ...now, stuck }));
+  const setStuck = (stuck?: Stuck) => setWorking((now) => ({ ...now, stuck }));
   const setChosen = (chosen?: Tool) => setWorking((now) => withTool(now, chosen));
   const tool = toolOf(chosen, page);
   const pen = tool === "pen" ? (working.pen ?? NO_PEN) : undefined;
@@ -214,7 +214,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
       return changeElements(fileId, revision, arranged(document, now, selected, arrangement), rects);
     });
     change(send).catch(ignore);
-    setStuck(arrangedInVain(file!.document, pieces, selected));
+    setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });
   };
   const remove = (ids: string[]) => {
     change((revision) => sendDeletion(revision, ids), NOT_DELETED).catch(ignore);

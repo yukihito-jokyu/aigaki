@@ -110,7 +110,7 @@ test("もう選んであるペンを押しても、描いている途中のま�
 });
 
 test("動かせない理由を出しているときに、ツールかページを替えると、理由を消す", () => {
-  const working: Working = { page: "a", selected: ["row"], stuck: ["row"] };
+  const working: Working = { page: "a", selected: ["row"], stuck: { ids: ["row"] } };
   assert.equal(workingOn(working, "a").stuck, working.stuck);
   assert.equal(workingOn(working, "b").stuck, undefined);
   assert.equal(withTool(working, "rectangle").stuck, undefined);

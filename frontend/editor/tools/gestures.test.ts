@@ -1471,7 +1471,7 @@ test("動かそうとして動かなかった、並んだ要素を伝える。�
   const document = laidOut(
     file(
       {
-        outer: element(0, 0, 400, 600, { frame: { mode: "", layout: layout("vertical", [20, 20, 20, 20], 20) }, children: ["list", "beside"] }),
+        outer: element(0, 0, 400, 600, { frame: { mode: "", layout: layout("vertical", [20, 20, 20, 20], 20) }, children: ["list", "beside", "card"] }),
         list: element(0, 0, 300, 300, { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) }, children: ["one", "two", "pair", "alone", "bare"] }),
         one: element(0, 0, 100, 40, rectangle()),
         two: element(0, 0, 100, 40, rectangle()),
@@ -1483,9 +1483,15 @@ test("動かそうとして動かなかった、並んだ要素を伝える。�
         unseen: element(80, 0, 40, 40, { ...rectangle(), hidden: true }),
         bare: element(0, 0, 0, 0, { group: {} }),
         beside: element(0, 0, 100, 100, rectangle()),
+        card: element(0, 0, 200, 100, { frame: { mode: "" }, children: ["chip"] }),
+        chip: element(10, 10, 40, 40, rectangle()),
         free: element(500, 0, 40, 40, rectangle()),
-        other: element(500, 200, 200, 200, { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) }, children: ["third"] }),
+        other: element(500, 200, 200, 200, { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) }, children: ["third", "bunch"] }),
         third: element(0, 0, 40, 40, rectangle()),
+        bunch: element(0, 0, 0, 0, { group: {}, children: ["knot", "tail"] }),
+        knot: element(0, 0, 0, 0, { group: {}, children: ["head"] }),
+        head: element(0, 0, 40, 40, rectangle()),
+        tail: element(60, 0, 40, 40, rectangle()),
       },
       ["outer", "free", "other"],
     ),
@@ -1512,6 +1518,10 @@ test("動かそうとして動かなかった、並んだ要素を伝える。�
   assert.deepEqual(stuck([40, 140], [[60, 140]], ["left"]), [], "グループの中の、ほかの要素との間隔が変わる");
   assert.deepEqual(stuck([40, 140], [[60, 140]], ["left", "right"]), ["pair"], "グループの中身の全部");
   assert.deepEqual(stuck([40, 190], [[60, 190]], ["dot"]), ["alone"], "グループの中で見えている、ただ 1 つの要素");
+  assert.deepEqual(stuck([520, 270], [[540, 270]], ["head", "tail"]), ["bunch"], "グループの中のグループも、中身を全部動かした");
+  assert.deepEqual(stuck([520, 270], [[540, 270]], ["one", "head", "tail"]), ["bunch", "one"], "つかんだ要素のグループを先に伝える");
+  assert.deepEqual(stuck([510, 10], [[520, 10]], ["left", "right", "third", "free"]), ["pair", "third"], "グループも、奥の要素を先に伝える");
+  assert.deepEqual(stuck([40, 480], [[60, 480]], ["chip"]), [], "並んだフレームの中身は、全部でも動く");
   assert.deepEqual(stuck([40, 40], [[40, 240]], ["one"]), ["one"], "同じ並びの、ほかの要素の上");
 });
 

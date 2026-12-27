@@ -81,6 +81,7 @@ const (
 	selecting  = "frontend/editor/tools/selection.ts"
 	gestures   = "frontend/editor/tools/gestures.ts"
 	unmovable  = "frontend/editor/tools/unmovable.ts"
+	label      = "frontend/editor/tools/Unmovable.tsx"
 	penning    = "frontend/editor/tools/pen.ts"
 	aligning   = "frontend/editor/tools/alignment.ts"
 	shapes     = "frontend/editor/tools/shapes.ts"
@@ -2479,7 +2480,6 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"揃えて動く要素には、理由を出さない", unmovable, "outermost(pieces, selected).filter((id) => flowing.has(id))", "outermost(pieces, selected).filter((id) => flowing.size > 0 && id)", "揃えるか等間隔にしても動かなかった、並んだ要素を伝える。動く要素は伝えない"},
 	{"祖先も選んでいる要素は、揃えたときの理由に数えない", unmovable, "outermost(pieces, selected).filter", "selected.filter", "揃えるか等間隔にしても動かなかった、並んだ要素を伝える。動く要素は伝えない"},
 	{"別々の自動配置の要素を揃えたら、奥の要素の理由を先に出す", unmovable, "outermost(pieces, selected).filter((id) => flowing.has(id))", "selected.filter((id) => outermost(pieces, selected).includes(id) && flowing.has(id))", "揃えるか等間隔にしても動かなかった、並んだ要素を伝える。動く要素は伝えない"},
-	{"並んでいない要素をつかんだら、奥の要素の理由を先に出す", gestures, "outermost(pieces, press.ids).filter((id) => rects", "press.ids.filter((id) => rects", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
 	{"動かせない理由は、一番近い自動配置にする", unmovable, "within.at(-1)]", "within[0]]", "動かせない理由には、すぐ外の自動配置のフレームの名前と、そのフレームに並んだ要素の枠を使う"},
 	{"理由の枠に、ほかのフレームに並んだ要素を入れない", unmovable, "stuck.filter((id) => parents.get(id) === frame)", "stuck", "動かせない理由には、すぐ外の自動配置のフレームの名前と、そのフレームに並んだ要素の枠を使う"},
 	{"自動配置でなくなったら、理由を出さない", unmovable, "id && flows(document.elements![id])", "id", "理由を出した後に、並ばなくなった要素、見えないか選べない要素、消えた要素には、理由を出さない"},
@@ -2494,6 +2494,39 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"理由にカーソルを重ねている間は、消さない", unmovable, "isHeld() ? wait() : close()", "close()", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
 	{"先に消した理由の時間切れを、残さない", unmovable, "stop: () => clearTimeout(timer)", "stop: () => {}", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
 	{"動かせない理由は、6 秒残す", unmovable, "STAY = 6000", "STAY = 3000", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
+	{"つかんだ要素が入ったグループの理由を先に出す", unmovable, "new Set([...(pieces.find(({ node }) => node.id === grabbed)?.within ?? []), grabbed])", "new Set([grabbed])", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループの中のグループを、内側から数える", unmovable, "[...pieces].reverse()", "pieces", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループでない要素の中身を全部動かしても、親の理由を出さない", unmovable, "    if (node.type !== \"group\") continue;\n", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループの理由も、奥の要素を先に出す", unmovable, "outermost(pieces, [...kept].filter((id) => flowing.has(id)))", "[...kept].filter((id) => flowing.has(id))", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"理由は、右より先に下に出す", unmovable, "    { left, top: box.top + box.height + SIZE_LABEL + GAP },\n    { left: box.left + box.width + GAP, top },\n", "    { left: box.left + box.width + GAP, top },\n    { left, top: box.top + box.height + SIZE_LABEL + GAP },\n", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"横に出す理由を、キャンバスの上の端より上に出さない", unmovable, "const top = Math.max(MARGIN, Math.min(box.top + (box.height - height) / 2, bottom));", "const top = Math.min(box.top + (box.height - height) / 2, bottom);", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"まわりに入らなければ、理由を上の端に出す", unmovable, "const over = { left, top: MARGIN };", "const over = { left, top };", "要素がキャンバスより大きいか、外にあっても、理由はキャンバスの中に収める"},
+	{"離した所の真下に、理由を出さない", unmovable, "fits(at) && !isUnder(at)", "fits(at)", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"離した所のすぐ横にも、理由を出さない", unmovable, "<= width / 2 + GAP", "<= width / 2", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"離した所のすぐ下にも、理由を出さない", unmovable, "<= height / 2 + GAP", "<= height / 2", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"離した所が横に離れていれば、理由を動かさない", unmovable, "Math.abs(dropped.x - at.left - width / 2) <= width / 2 + GAP && ", "", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"離した所が縦に離れていれば、理由を動かさない", unmovable, " && Math.abs(dropped.y - at.top - height / 2) <= height / 2 + GAP;", ";", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"上の端で離したら、理由を下の端に出す", unmovable, "(isUnder(over) ? { left, top: bottom } : over)", "over", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"選択を替えたら、動かせない理由を消す", editor, "pen: undefined, stuck: undefined }));", "pen: undefined }));", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"文書を変えたら、動かせない理由を消す", editor, "failure = NOT_CHANGED) => {\n    setStuck(undefined);\n", "failure = NOT_CHANGED) => {\n", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"取り消したら、動かせない理由を消す", editor, "!== \"file\") return;\n      setStuck(undefined);\n", "!== \"file\") return;\n", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"揃えて動かなかったら、理由を出す", editor, "    setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });\n", "", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"揃えたときの理由は、文書を変えた後に出す", editor, "    change(send).catch(ignore);\n    setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });\n", "    setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });\n    change(send).catch(ignore);\n", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"並んだ要素も数えて、揃えるボタンを出す", editor, "units={outermost(pieces, selected).length}", "units={movable(file!.document, pieces, selected).length}", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"解除のボタンで、名前を出したフレームの自動配置を外す", editor, "onFree={(frame) => changeEach({ [frame]: { noLayout: true } }).catch(ignore)}", "onFree={() => {}}", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"ドラッグして動かなかったら、理由を出す", canvas, "    if (\"stuck\" in released && released.stuck) onStuck({ ids: released.stuck, dropped: onCanvas(event) });\n", "", "キャンバスは、動いた要素を送った後に、動かなかった理由を、離した所と一緒に伝え、いまの文書から求めた理由を出す"},
+	{"理由に、離した所を渡す", canvas, "{ ids: released.stuck, dropped: onCanvas(event) }", "{ ids: released.stuck }", "キャンバスは、動いた要素を送った後に、動かなかった理由を、離した所と一緒に伝え、いまの文書から求めた理由を出す"},
+	{"動かせない理由は、いまの文書から求める", canvas, "reasonFor(document, shown, stuck.ids)", "reasonFor(snapshot.document, shown, stuck.ids)", "キャンバスは、動いた要素を送った後に、動かなかった理由を、離した所と一緒に伝え、いまの文書から求めた理由を出す"},
+	{"理由の時間が切れたら、理由を消す", canvas, "onClose={() => onStuck(undefined)}", "onClose={() => {}}", "キャンバスは、動いた要素を送った後に、動かなかった理由を、離した所と一緒に伝え、いまの文書から求めた理由を出す"},
+	{"理由を、離した所を避けて置く", label, ", stuck.dropped);", ");", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"ウィンドウの大きさが変わったら、理由を置き直す", label, "    addEventListener(\"resize\", place);\n", "", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"解除のボタンに移っている間は、理由を消さない", label, ":is(:hover, :focus-within)", ":hover", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"カーソルを動かしたら、理由を消すまでの時間を数え直す", label, "    addEventListener(\"pointermove\", wait);\n", "", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"ほかの所を押したら、理由を消す", label, "    addEventListener(\"pointerdown\", press, true);\n", "", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"理由の上を押しても、理由を消さない", label, "if (!label.current!.contains(target as Node)) onClose();", "onClose();", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"理由が替わったら、時間を始めから数える", label, "}, [stuck]);", "}, []);", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"動かせない理由を、読み上げで伝える", label, "<p role=\"alert\">", "<p>", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"解除のボタンに、名前を出したフレームを渡す", label, "onClick={() => onFree(frame)}", "onClick={onClose}", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
 	{"ツールを替えたら、動かせない理由を消す", frames, "({ stuck: _, ...now }: Working, chosen?: Tool)", "(now: Working, chosen?: Tool)", "動かせない理由を出しているときに、ツールかページを替えると、理由を消す"},
 }
 

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { Element } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
@@ -66,8 +68,25 @@ test("理由は、要素の上に出す。入らなければ、下、右、左�
   assert.deepEqual(at(100, 40, 200, 600), { left: 308, top: 318 }, "右");
   assert.deepEqual(at(100, 40, 200, 530), { left: 308, top: 283 }, "下に入れると、右下の表示の欄に重なる");
   assert.deepEqual(at(600, 40, 200, 600), { left: 192, top: 318 }, "左");
+  assert.deepEqual(at(100, 40, 200, 40), { left: 16, top: 124 }, "右にも入るが、下を先にする");
+  assert.deepEqual(at(100, -600, 200, 1200), { left: 308, top: 16 }, "右。要素の真ん中は、キャンバスの上の外");
   assert.deepEqual(at(0, 300, 40, 40), { left: 16, top: 248 }, "左の端");
   assert.deepEqual(at(860, 300, 40, 40), { left: 484, top: 248 }, "右の端");
+});
+
+test("離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す", () => {
+  const at = (left: number, top: number, width: number, height: number, x: number, y: number) => labelAt({ left, top, width, height }, label, canvas, { x, y });
+  assert.deepEqual(at(300, 300, 200, 40, 400, 270), { left: 200, top: 384 }, "上");
+  assert.deepEqual(at(300, 300, 200, 40, 590, 241), { left: 200, top: 384 }, "上の、ボタンのそば");
+  assert.deepEqual(at(300, 300, 200, 40, 400, 239), { left: 200, top: 248 }, "上に出す理由より、さらに上");
+  assert.deepEqual(at(300, 300, 200, 40, 194, 270), { left: 200, top: 384 }, "上の、文のすぐ横");
+  assert.deepEqual(at(300, 300, 200, 40, 191, 270), { left: 200, top: 248 }, "上に出す理由の、左");
+  assert.deepEqual(at(300, 300, 200, 40, 609, 270), { left: 200, top: 248 }, "上に出す理由の、右");
+  assert.deepEqual(at(300, 300, 200, 40, 400, 320), { left: 200, top: 248 }, "要素の上");
+  assert.deepEqual(at(100, 40, 200, 40, 200, 140), { left: 308, top: 38 }, "下。上には入らない");
+  assert.deepEqual(at(430, 40, 40, 600, 600, 340), { left: 22, top: 318 }, "右。上と下には入らない");
+  assert.deepEqual(at(50, 20, 800, 640, 450, 340), { left: 250, top: 16 }, "まわりに入らない");
+  assert.deepEqual(at(50, 20, 800, 640, 450, 40), { left: 250, top: 600 }, "まわりに入らず、上の端で離した");
 });
 
 test("要素がキャンバスより大きいか、外にあっても、理由はキャンバスの中に収める", () => {
@@ -83,6 +102,7 @@ test("要素がキャンバスより大きいか、外にあっても、理由�
       assert.ok(at.left >= 16 && at.top >= 16 && at.left + label.width <= size.width - 16 && at.top + label.height <= size.height - 56, `${name} ${size.width}: ${JSON.stringify(at)}`);
     }
   }
+  assert.deepEqual(labelAt({ left: -500, top: -500, width: 3000, height: 3000 }, label, canvas), { left: 484, top: 16 }, "どこにも入らなければ、上の端");
 });
 
 test("理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない", (t) => {
@@ -108,4 +128,60 @@ test("理由は、カーソルを最後に動かしてから 6 秒で消す。�
   t.mock.timers.tick(20000);
   assert.equal(closed, 1, "先に消した");
   stop();
+});
+
+const linesOf = (path: string, wanted: RegExp) =>
+  readFileSync(join(import.meta.dirname, path), "utf8")
+    .split("\n")
+    .filter((line) => wanted.test(line) && !line.startsWith("import "))
+    .map((line) => line.trim());
+
+test("編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す", () => {
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /[sS]tuck\b|const setSelected|const change = |const arrange = |^ +change\(send\)|undoTarget\(|onFree=|units=/), [
+    "const { selected, chosen, stuck } = workingOn(working, page?.id);",
+    "const setSelected = (next: string[] | ((now: string[]) => string[])) =>",
+    'setWorking((now) => ({ ...now, selected: typeof next === "function" ? next(now.selected) : next, pen: undefined, stuck: undefined }));',
+    "const setStuck = (stuck?: Stuck) => setWorking((now) => ({ ...now, stuck }));",
+    "const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) => {",
+    "setStuck(undefined);",
+    "const arrange = (arrangement: Arrangement) => {",
+    "change(send).catch(ignore);",
+    "setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });",
+    'if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;',
+    "setStuck(undefined);",
+    "stuck={stuck}",
+    "onStuck={setStuck}",
+    "onFree={(frame) => changeEach({ [frame]: { noLayout: true } }).catch(ignore)}",
+    "units={outermost(pieces, selected).length}",
+  ]);
+});
+
+test("キャンバスは、動いた要素を送った後に、動かなかった理由を、離した所と一緒に伝え、いまの文書から求めた理由を出す", () => {
+  assert.deepEqual(linesOf("../canvas/Canvas.tsx", /onStuck\(|reasonFor\(|settle\(released|onSelect\(released/), [
+    "const reason = stuck && reasonFor(document, shown, stuck.ids);",
+    'if ("select" in released) onSelect(released.select);',
+    "settle(released.rects, () => onMove(ids, dx, dy, newParents(released.rects)));",
+    'if ("stuck" in released && released.stuck) onStuck({ ids: released.stuck, dropped: onCanvas(event) });',
+    "{view && reason && <Unmovable stuck={stuck} reason={reason} view={view} onFree={onFree} onClose={() => onStuck(undefined)} />}",
+  ]);
+});
+
+test("理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す", () => {
+  assert.deepEqual(linesOf("Unmovable.tsx", /labelAt|place\b|fading|onClose\(\)|EventListener|stop\(\)|stuck\]|role=|<button|contains/), [
+    "const place = () => {",
+    "const at = labelAt(seen, { width: offsetWidth, height: offsetHeight }, { width: parentElement!.clientWidth, height: parentElement!.clientHeight }, stuck.dropped);",
+    "place();",
+    'addEventListener("resize", place);',
+    'return () => removeEventListener("resize", place);',
+    'const { wait, stop } = fading(() => label.current!.matches(":is(:hover, :focus-within)"), onClose);',
+    "if (!label.current!.contains(target as Node)) onClose();",
+    'addEventListener("pointermove", wait);',
+    'addEventListener("pointerdown", press, true);',
+    "stop();",
+    'removeEventListener("pointermove", wait);',
+    'removeEventListener("pointerdown", press, true);',
+    "}, [stuck]);",
+    '<p role="alert">',
+    '<button type="button" className="button" onClick={() => onFree(frame)}>',
+  ]);
 });

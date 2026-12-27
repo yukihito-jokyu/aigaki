@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { View } from "../canvas/view.ts";
-import { fading, labelAt, type Reason } from "./unmovable.ts";
+import { fading, labelAt, type Reason, type Stuck } from "./unmovable.ts";
 
-type UnmovableProps = { stuck: string[]; reason: Reason; view: View; onFree: (frame: string) => void; onClose: () => void };
+type UnmovableProps = { stuck: Stuck; reason: Reason; view: View; onFree: (frame: string) => void; onClose: () => void };
 
 export function Unmovable({ stuck, reason: { frame, name, box }, view, onFree, onClose }: UnmovableProps) {
   const label = useRef<HTMLDivElement>(null);
@@ -10,7 +10,7 @@ export function Unmovable({ stuck, reason: { frame, name, box }, view, onFree, o
     const place = () => {
       const { offsetWidth, offsetHeight, parentElement, style } = label.current!;
       const seen = { left: (box.x - view.x) * view.zoom, top: (box.y - view.y) * view.zoom, width: box.width * view.zoom, height: box.height * view.zoom };
-      const at = labelAt(seen, { width: offsetWidth, height: offsetHeight }, { width: parentElement!.clientWidth, height: parentElement!.clientHeight });
+      const at = labelAt(seen, { width: offsetWidth, height: offsetHeight }, { width: parentElement!.clientWidth, height: parentElement!.clientHeight }, stuck.dropped);
       style.left = `${at.left}px`;
       style.top = `${at.top}px`;
     };
