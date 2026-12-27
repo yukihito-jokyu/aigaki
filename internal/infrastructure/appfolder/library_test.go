@@ -290,7 +290,7 @@ func TestFramesSurviveReopening(t *testing.T) {
 		}))
 	}
 	name, width, height := "変えた名前", 512.5, 640.0
-	must[int](t)(a.screen().ChangeElements(file, revision, map[document.ElementID]screen.ElementChange{"phone": {Name: &name, Width: &width, Height: &height, Fill: &screen.Color{R: 200, G: 30, B: 40, A: 255}}}))
+	must[int](t)(a.screen().ChangeElements(file, revision, map[document.ElementID]screen.ElementChange{"phone": {Name: &name, Width: &width, Height: &height, Fill: &screen.Color{R: 200, G: 30, B: 40, A: 255}}}, nil))
 	want["phone"] = document.Attributes{Name: name, Width: width, Height: height, Content: document.Frame{Fill: &red}}
 	if err := a.CloseFile(file); err != nil {
 		t.Fatal(err)
