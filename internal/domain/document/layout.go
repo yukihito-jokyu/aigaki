@@ -7,6 +7,7 @@ import (
 
 type Layout struct {
 	Direction Direction
+	Wrap      bool
 	Padding   Padding
 	Gap       Value[float64]
 }
@@ -105,8 +106,9 @@ func (d *draft) settleLayouts(frames []ElementID) {
 		if d.elements[parent] == nil || !laysOut(d.elements[parent].Content) {
 			continue
 		}
-		side := d.elements[parent].Content.(Frame).Layout.along()
-		if d.elements[id].sizing(side) != FillParent || !d.followsContent(parent, side) {
+		layout := d.elements[parent].Content.(Frame).Layout
+		side := layout.along()
+		if d.elements[id].sizing(side) != FillParent || !layout.Wrap && !d.followsContent(parent, side) {
 			continue
 		}
 		for _, sibling := range d.elements[parent].Children {

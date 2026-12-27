@@ -12,6 +12,10 @@ func flow(direction document.Direction) document.Frame {
 	return document.Frame{Layout: &document.Layout{Direction: direction}}
 }
 
+func wrapping(direction document.Direction) document.Frame {
+	return document.Frame{Layout: &document.Layout{Direction: direction, Wrap: true}}
+}
+
 func sized(content document.Content, width, height document.Sizing, children ...document.ElementID) document.Element {
 	return document.Element{Attributes: document.Attributes{Width: 10, Height: 10, WidthBy: width, HeightBy: height, Content: content}, Children: children}
 }
@@ -123,11 +127,18 @@ func TestSizesThatDependOnEachOtherAreRefused(t *testing.T) {
 		"文字の自然な幅":     {map[document.ElementID]document.Element{"card": sized(column, hug, hug, "a"), "a": sized(text, fill, "")}, nil},
 		"自動配置の自然な大きさ": {map[document.ElementID]document.Element{"card": sized(column, hug, hug, "row"), "row": sized(flow(document.Horizontal), fill, fill)}, nil},
 	} {
-		_, err := document.New(within(c.elements, "card"))
-		var got *document.UnsizedError
-		errors.As(err, &got)
-		if !reflect.DeepEqual(got, c.want) || c.want == nil && err != nil {
-			t.Errorf("%s = %v, want %v", name, err, c.want)
+		for _, wrap := range []bool{false, true} {
+			for _, row := range c.elements {
+				if frame, ok := row.Content.(document.Frame); ok && frame.Layout != nil {
+					frame.Layout.Wrap = wrap
+				}
+			}
+			_, err := document.New(within(c.elements, "card"))
+			var got *document.UnsizedError
+			errors.As(err, &got)
+			if !reflect.DeepEqual(got, c.want) || c.want == nil && err != nil {
+				t.Errorf("%s、折り返し %v = %v, want %v", name, wrap, err, c.want)
+			}
 		}
 	}
 }
@@ -299,6 +310,8 @@ func TestRemovingTheLayoutKeepsTheElementsBesideIt(t *testing.T) {
 	}{
 		"内容に合わせる行":         {map[document.ElementID]document.Element{"card": bar(across, hug, hug)}, fixed, fill},
 		"内容に合わせる列":         {map[document.ElementID]document.Element{"card": bar(column, hug, hug)}, fill, fixed},
+		"折り返す固定の行":         {map[document.ElementID]document.Element{"card": bar(wrapping(document.Horizontal), fixed, hug)}, fixed, fill},
+		"折り返す固定の列":         {map[document.ElementID]document.Element{"card": bar(wrapping(document.Vertical), hug, fixed)}, fill, fixed},
 		"固定の行":             {map[document.ElementID]document.Element{"card": bar(across, fixed, hug)}, fill, fill},
 		"内容に合わせる親に合わせる行":   {map[document.ElementID]document.Element{"card": sized(column, hug, "", "row"), "row": bar(across, fill, "")}, fixed, fill},
 		"固定の親に合わせる行":       {map[document.ElementID]document.Element{"card": sized(column, "", "", "row"), "row": bar(across, fill, "")}, fill, fill},
