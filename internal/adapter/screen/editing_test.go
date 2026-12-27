@@ -492,6 +492,32 @@ func TestArrangedElementsLeaveTheirFramesInOneChange(t *testing.T) {
 		})
 }
 
+func TestParentAndChildLeaveTheirFramesInOneChange(t *testing.T) {
+	outside := document.ElementID("")
+	positions := map[document.ElementID][2]float64{"nested": {500.25, 209}, "photo": {900, 222}, "star": {600, 6}}
+	checkEdit(t, "一緒に外へ出る、親とその中の要素",
+		func(d *screen.Documents) (int, error) {
+			leaving := changes{}
+			for id, at := range positions {
+				leaving[id] = screen.ElementChange{X: &at[0], Y: &at[1], Into: &outside}
+			}
+			return d.ChangeElements("file", 0, leaving)
+		},
+		func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
+			for id, at := range positions {
+				row := elements[id]
+				row.X, row.Y = at[0], at[1]
+				elements[id] = row
+			}
+			for id, children := range map[document.ElementID]ids{"screen": {"linked", "group", "circle", "rule"}, "nested": nil} {
+				row := elements[id]
+				row.Children = children
+				elements[id] = row
+			}
+			pages["page"] = document.Page{Children: ids{"screen", "detail", "front", "nested", "star", "photo"}}
+		})
+}
+
 func TestElementLeavesAFrameAtTheGuideInOneChange(t *testing.T) {
 	at := func(x, y float64, content document.Content, children ...document.ElementID) document.Element {
 		return document.Element{Attributes: document.Attributes{X: x, Y: y, Content: content}, Children: children}
