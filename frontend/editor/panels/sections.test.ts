@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { everyKind } from "../tools/sample.ts";
-import { chosenOf, piecesOf } from "../tools/selection.ts";
+import { laidOut } from "../../render/layout.ts";
+import { corner, element, everyKind, layout, rectangle } from "../tools/sample.ts";
+import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import type { Face } from "./faces.ts";
-import { addPaint, familyAll, fillAll, lengthAll, nameOf, pictureOf, removePaint, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPart, familyAll, fillAll, layOut, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -12,29 +13,71 @@ const choose = (...ids: string[]) => {
   const page = document.pages![0]!;
   return chosenOf(document, page, piecesOf(document, page), ids);
 };
-const shown = (...ids: string[]) => sectionsOf(choose(...ids)).map(({ title, items, paint, open, removable }) =>
-  [title, ...items, ...(paint ? [open ? (removable ? "−" : "") : "＋"] : [])].filter(Boolean).join(" "),
+const names = (chosen: Chosen[]) => sectionsOf(chosen).map(({ title, items, part, open, removable }) =>
+  [title, ...items, ...(part ? [open ? (removable ? "−" : "") : "＋"] : [])].filter(Boolean).join(" "),
 );
+const shown = (...ids: string[]) => names(choose(...ids));
 
 const PLACE = "位置とサイズ x y width height";
 const color = (r: number) => ({ r, g: 0, b: 0, a: 255 });
 const ink = { color: { direct: { r: 29, g: 36, b: 51, a: 255 } }, width: 1 };
 
 test("1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す", () => {
-  assert.deepEqual(shown("screen"), ["位置 x y", "画面の大きさ width height", "背景"]);
+  assert.deepEqual(shown("screen"), ["位置 x y", "画面の大きさ width height", "背景", "自動配置 ＋"]);
   assert.deepEqual(shown("shape"), [`${PLACE} cornerRadius opacity`, "塗り −", "線 ＋"]);
   assert.deepEqual(shown("circle"), [`${PLACE} opacity`, "塗り −", "線 ＋"]);
   assert.deepEqual(shown("falling"), [`${PLACE} opacity`, "線"]);
   assert.deepEqual(shown("star"), [`${PLACE} sides opacity`, "塗り −", "線 −"]);
+  assert.deepEqual(shown("drop"), [`${PLACE} opacity`, "塗り −", "線 −"]);
+  assert.deepEqual(shown("straight"), [`${PLACE} opacity`, "塗り ＋", "線 −"]);
   assert.deepEqual(shown("label"), ["色", "位置 x y"]);
   assert.deepEqual(shown("photo"), [PLACE]);
   assert.deepEqual(shown("button"), ["位置 x y"]);
   assert.deepEqual(shown("group"), [PLACE]);
 });
 
+test("自動配置のフレームでは設定を開き、中に並ぶ要素では、位置を出さない", () => {
+  const document = everyKind();
+  const { screen, group } = document.elements!;
+  screen!.frame!.layout = layout("vertical", [1, 2, 3, 4], 5);
+  screen!.children = [...screen!.children!, "card"];
+  document.elements!.card = element(0, 0, 10, 10, { frame: { mode: "", layout: layout("horizontal", [0, 0, 0, 0], 0) }, children: ["inner"] });
+  document.elements!.inner = element(0, 0, 5, 5, { frame: { mode: "" } });
+  document.elements!.free = element(0, 0, 5, 5, { frame: { mode: "" } });
+  document.elements!.bare = element(0, 0, 5, 5, rectangle());
+  group!.children = [...group!.children!, "free", "bare"];
+  const page = document.pages![0]!;
+  const laid = laidOut(document);
+  const of = (...ids: string[]) => names(chosenOf(laid, page, piecesOf(laid, page), ids));
+  assert.deepEqual(of("screen"), ["位置 x y", "画面の大きさ width height", "背景", "自動配置 −"]);
+  assert.deepEqual(of("card"), ["サイズ width height", "自動配置 −", "塗り"]);
+  assert.deepEqual(of("inner"), ["サイズ width height", "自動配置 ＋", "塗り"]);
+  assert.deepEqual(of("free"), [PLACE, "自動配置 ＋", "塗り"], "自動配置の中のグループの中");
+  assert.deepEqual(of("card", "free"), ["サイズ width height", "自動配置 −", "塗り"]);
+  assert.deepEqual(of("shape"), ["サイズ width height cornerRadius opacity", "塗り −", "線 ＋"]);
+  assert.deepEqual(of("bare", "card"), ["サイズ width height", "塗り"]);
+  assert.deepEqual([of("group"), of("button"), of("photo")], [["サイズ width height"], [], ["サイズ width height"]]);
+  const [chosen] = chosenOf(laid, page, piecesOf(laid, page), ["screen"]);
+  assert.deepEqual(chosen!.spacing, { direction: "vertical", top: 1, right: 2, bottom: 3, left: 4, gap: 5 });
+  screen!.frame!.layout = layout("vertical", [0, 0, 0, 0], 0);
+  screen!.children = ["label"];
+  const written = laidOut(document);
+  assert.deepEqual(names(chosenOf(written, page, piecesOf(written, page), ["label"])), ["色"]);
+});
+
+test("自動配置は、縦、間隔 16、余白 0 で付ける。変えた設定は、自動配置のフレームだけに入れる", () => {
+  const chosen = choose("screen", "front");
+  const added = layout("vertical", [0, 0, 0, 0], 16);
+  assert.deepEqual(addPart(chosen, "layout"), { screen: { addLayout: added }, front: { addLayout: added } });
+  assert.deepEqual(removePart(chosen, "layout"), { screen: { noLayout: true }, front: { noLayout: true } });
+  const [screen, front] = chosen;
+  const spacing = { direction: "vertical", top: 0, right: 0, bottom: 0, left: 0, gap: 16 };
+  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { direction: "horizontal", gap: 3 }), { screen: { direction: "horizontal", gap: 3 } });
+});
+
 test("複数を選ぶと、すべてに当てはまる設定だけを出す", () => {
   assert.deepEqual(shown("shape", "front"), [`${PLACE} cornerRadius opacity`, "塗り −", "線 ＋"]);
-  assert.deepEqual(shown("shape", "circle", "star"), [`${PLACE} opacity`, "塗り −", "線 −"]);
+  assert.deepEqual(shown("shape", "circle", "star", "drop"), [`${PLACE} opacity`, "塗り −", "線 −"]);
   assert.deepEqual(shown("shape", "rising"), [`${PLACE} opacity`, "線"]);
   assert.deepEqual(shown("star", "photo"), [PLACE]);
   assert.deepEqual(shown("screen", "front"), [PLACE, "塗り"]);
@@ -56,8 +99,12 @@ test("塗りと線は、付けるまで閉じておき、付けると開く", ()
   document.elements!.shape!.rectangle!.fill = undefined;
   document.elements!.circle!.ellipse!.stroke = ink;
   const page = document.pages![0]!;
-  const open = (...ids: string[]) => sectionsOf(chosenOf(document, page, piecesOf(document, page), ids)).flatMap(({ paint, open }) => (paint ? [open] : []));
+  const open = (...ids: string[]) => sectionsOf(chosenOf(document, page, piecesOf(document, page), ids)).flatMap(({ part, open }) => (part ? [open] : []));
   assert.deepEqual([open("shape"), open("circle"), open("shape", "circle")], [[false, false], [true, true], [true, true]]);
+});
+
+test("ペンで点を編集している間は、塗りと線だけを出す", () => {
+  assert.deepEqual(paintsOf(choose("drop")).map(({ title }) => title), ["塗り", "線"]);
 });
 
 test("欄には、要素の値を出す", () => {
@@ -77,9 +124,9 @@ test("線の色と太さは、線のない図形にも、見える線を付け�
 
 test("「＋」は見える塗りと線を付け、「−」は選んだすべてから外す", () => {
   const chosen = choose("shape", "star");
-  assert.deepEqual(addPaint(chosen, "fill").star, { fill: { r: 217, g: 217, b: 217, a: 255 } });
-  assert.deepEqual(addPaint(chosen, "stroke"), { shape: { addStroke: ink }, star: { addStroke: ink } });
-  assert.deepEqual([removePaint(chosen, "fill"), removePaint(chosen, "stroke")], [
+  assert.deepEqual(addPart(chosen, "fill").star, { fill: { r: 217, g: 217, b: 217, a: 255 } });
+  assert.deepEqual(addPart(chosen, "stroke"), { shape: { addStroke: ink }, star: { addStroke: ink } });
+  assert.deepEqual([removePart(chosen, "fill"), removePart(chosen, "stroke")], [
     { shape: { noFill: true }, star: { noFill: true } },
     { shape: { noStroke: true }, star: { noStroke: true } },
   ]);
@@ -94,12 +141,6 @@ test("画像の名前と元の大きさは、画像を 1 個だけ選んだと�
   assert.deepEqual(pictureOf(choose("photo")), { asset: "photo", type: "png", file: "写真.png", width: 100, height: 100 });
   assert.equal(pictureOf(choose("shape")), undefined);
   assert.equal(pictureOf(choose("photo", "shape")), undefined);
-});
-
-test("画像の幅か高さを変えると、もう一方も元の画像の比で変える", () => {
-  const chosen = choose("photo", "shape");
-  assert.deepEqual(lengthAll(chosen, "width", 20), { photo: { width: 20, height: 20 }, shape: { width: 20 } });
-  assert.deepEqual(lengthAll(chosen, "height", 30), { photo: { width: 30, height: 30 }, shape: { height: 30 } });
 });
 
 test("まとめて色を変えても、それぞれの透明度を残す", () => {

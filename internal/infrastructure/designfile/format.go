@@ -14,7 +14,7 @@ import (
 
 const (
 	oldestVersion  = 1
-	formatVersion  = 2
+	formatVersion  = 3
 	manifestName   = "manifest.json"
 	documentName   = "document.json"
 	componentsName = "components.json"
@@ -64,6 +64,8 @@ type elementJSON struct {
 	Y         float64            `json:"y"`
 	Width     float64            `json:"width"`
 	Height    float64            `json:"height"`
+	WidthBy   document.Sizing    `json:"widthBy,omitzero"`
+	HeightBy  document.Sizing    `json:"heightBy,omitzero"`
 	Hidden    bool               `json:"hidden"`
 	Locked    bool               `json:"locked"`
 	Click     *clickJSON         `json:"click,omitzero"`
@@ -76,6 +78,7 @@ type elementJSON struct {
 	Ellipse   *ellipseJSON       `json:"ellipse,omitzero"`
 	Line      *lineJSON          `json:"line,omitzero"`
 	Polygon   *polygonJSON       `json:"polygon,omitzero"`
+	Path      *pathJSON          `json:"path,omitzero"`
 	Children  []elementJSON      `json:"children,omitzero"`
 }
 
@@ -96,8 +99,22 @@ type transitionJSON struct {
 }
 
 type frameJSON struct {
-	Mode document.Mode              `json:"mode,omitzero"`
-	Fill *valueJSON[document.Color] `json:"fill,omitzero"`
+	Mode   document.Mode              `json:"mode,omitzero"`
+	Fill   *valueJSON[document.Color] `json:"fill,omitzero"`
+	Layout *layoutJSON                `json:"layout,omitzero"`
+}
+
+type layoutJSON struct {
+	Direction document.Direction  `json:"direction"`
+	Padding   paddingJSON         `json:"padding"`
+	Gap       *valueJSON[float64] `json:"gap"`
+}
+
+type paddingJSON struct {
+	Top    *valueJSON[float64] `json:"top"`
+	Right  *valueJSON[float64] `json:"right"`
+	Bottom *valueJSON[float64] `json:"bottom"`
+	Left   *valueJSON[float64] `json:"left"`
 }
 
 type strokeJSON struct {
@@ -129,6 +146,27 @@ type polygonJSON struct {
 	Stroke  *strokeJSON                `json:"stroke,omitzero"`
 	Opacity *float64                   `json:"opacity,omitzero"`
 	Sides   int                        `json:"sides"`
+}
+
+type pathJSON struct {
+	Fill    *valueJSON[document.Color] `json:"fill,omitzero"`
+	Stroke  *strokeJSON                `json:"stroke,omitzero"`
+	Opacity *float64                   `json:"opacity,omitzero"`
+	Closed  bool                       `json:"closed"`
+	Points  []vertexJSON               `json:"points"`
+}
+
+type vertexJSON struct {
+	X      float64    `json:"x"`
+	Y      float64    `json:"y"`
+	Before *pointJSON `json:"before,omitzero"`
+	After  *pointJSON `json:"after,omitzero"`
+	Smooth bool       `json:"smooth"`
+}
+
+type pointJSON struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }
 
 type textJSON struct {
@@ -273,7 +311,7 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 		from := c.Elements[id]
 		to := elementJSON{
 			ID: id, Name: from.Name,
-			X: from.X, Y: from.Y, Width: from.Width, Height: from.Height,
+			X: from.X, Y: from.Y, Width: from.Width, Height: from.Height, WidthBy: from.WidthBy, HeightBy: from.HeightBy,
 			Hidden: from.Hidden, Locked: from.Locked,
 			Children: encodeElements(c, from.Children),
 		}
@@ -286,7 +324,7 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 		}
 		switch content := from.Content.(type) {
 		case document.Frame:
-			to.Frame = &frameJSON{content.Mode, encodeFill(content.Fill)}
+			to.Frame = &frameJSON{content.Mode, encodeFill(content.Fill), encodeLayout(content.Layout)}
 		case document.Group:
 			to.Group = &struct{}{}
 		case document.Rectangle:
@@ -297,6 +335,8 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 			to.Line = &lineJSON{encodeStroke(&content.Stroke), encodeOpacity(content.Opacity), content.Rising}
 		case document.Polygon:
 			to.Polygon = &polygonJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), content.Sides}
+		case document.Path:
+			to.Path = &pathJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), content.Closed, encodePoints(content.Points)}
 		case document.Text:
 			to.Text = &textJSON{
 				content.Text, content.Role, encodeValue(content.Color), encodeValue(content.FontSize),
@@ -325,6 +365,18 @@ func encodeFill(fill *document.Value[document.Color]) *valueJSON[document.Color]
 	return encodeValue(*fill)
 }
 
+func encodeLayout(layout *document.Layout) *layoutJSON {
+	if layout == nil {
+		return nil
+	}
+	padding := layout.Padding
+	return &layoutJSON{
+		layout.Direction,
+		paddingJSON{encodeValue(padding.Top), encodeValue(padding.Right), encodeValue(padding.Bottom), encodeValue(padding.Left)},
+		encodeValue(layout.Gap),
+	}
+}
+
 func encodeStroke(stroke *document.Stroke) *strokeJSON {
 	if stroke == nil {
 		return nil
@@ -337,6 +389,14 @@ func encodeOpacity(opacity float64) *float64 {
 		return nil
 	}
 	return &opacity
+}
+
+func encodePoints(points []document.Vertex) []vertexJSON {
+	var encoded []vertexJSON
+	for _, at := range points {
+		encoded = append(encoded, vertexJSON{at.X, at.Y, (*pointJSON)(at.Before), (*pointJSON)(at.After), at.Smooth})
+	}
+	return encoded
 }
 
 func encodeLength(length *document.Value[float64]) *valueJSON[float64] {
@@ -370,7 +430,7 @@ func (all elements) decode(from []elementJSON) ([]document.ElementID, error) {
 		all[e.ID] = document.Element{
 			Attributes: document.Attributes{
 				Name: e.Name,
-				X:    e.X, Y: e.Y, Width: e.Width, Height: e.Height,
+				X:    e.X, Y: e.Y, Width: e.Width, Height: e.Height, WidthBy: e.WidthBy, HeightBy: e.HeightBy,
 				Hidden: e.Hidden, Locked: e.Locked,
 				Click: decodeClick(e.Click), Content: decodeContent(e),
 			},
@@ -401,7 +461,7 @@ func decodeTransition(t transitionJSON) document.Transition {
 func decodeContent(e elementJSON) document.Content {
 	switch {
 	case e.Frame != nil:
-		return document.Frame{Mode: e.Frame.Mode, Fill: decodeFill(e.Frame.Fill)}
+		return document.Frame{Mode: e.Frame.Mode, Fill: decodeFill(e.Frame.Fill), Layout: decodeLayout(e.Frame.Layout)}
 	case e.Group != nil:
 		return document.Group{}
 	case e.Rectangle != nil:
@@ -419,6 +479,12 @@ func decodeContent(e elementJSON) document.Content {
 		return line
 	case e.Polygon != nil:
 		return document.Polygon{Fill: decodeFill(e.Polygon.Fill), Stroke: decodeStroke(e.Polygon.Stroke), Opacity: decodeOpacity(e.Polygon.Opacity), Sides: e.Polygon.Sides}
+	case e.Path != nil:
+		path := document.Path{Fill: decodeFill(e.Path.Fill), Stroke: decodeStroke(e.Path.Stroke), Opacity: decodeOpacity(e.Path.Opacity), Closed: e.Path.Closed}
+		for _, at := range e.Path.Points {
+			path.Points = append(path.Points, document.Vertex{X: at.X, Y: at.Y, Before: (*document.Point)(at.Before), After: (*document.Point)(at.After), Smooth: at.Smooth})
+		}
+		return path
 	case e.Text != nil:
 		return document.Text{
 			Text: e.Text.Text, Role: e.Text.Role, Color: decodeValue(e.Text.Color), FontSize: decodeValue(e.Text.FontSize),
@@ -439,6 +505,18 @@ func decodeFill(fill *valueJSON[document.Color]) *document.Value[document.Color]
 	}
 	value := decodeValue(fill)
 	return &value
+}
+
+func decodeLayout(layout *layoutJSON) *document.Layout {
+	if layout == nil {
+		return nil
+	}
+	padding := layout.Padding
+	return &document.Layout{
+		Direction: layout.Direction,
+		Padding:   document.Padding{Top: decodeValue(padding.Top), Right: decodeValue(padding.Right), Bottom: decodeValue(padding.Bottom), Left: decodeValue(padding.Left)},
+		Gap:       decodeValue(layout.Gap),
+	}
 }
 
 func decodeStroke(stroke *strokeJSON) *document.Stroke {

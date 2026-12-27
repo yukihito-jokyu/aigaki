@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandOfKey, elementCommand, followConversion, toolCommand, undoInField, undoTarget } from "./commands.ts";
+import { commandOfKey, elementCommand, followConversion, leaveDraft, leavesPen, toolCommand, undoInField, undoTarget } from "./commands.ts";
 
 const textarea = { matches: (selector: string) => /(^|, )textarea/.test(selector) };
 const focused = (type: "button" | "text" | "radio") => ({
   matches: (selector: string) => selector.startsWith("input") && type !== "button" && !selector.includes(`:not([type=${type}])`),
 });
+
+const page = (type?: Parameters<typeof focused>[0]) => ({ activeElement: type ? focused(type) : null, querySelector: () => null });
 
 test("取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う", () => {
   for (const command of ["undo", "redo"]) {
@@ -23,13 +25,13 @@ test("保存は、取り消しとして扱わない", () => {
 
 test("複製、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない", () => {
   for (const command of ["duplicate", "delete", "group", "ungroup"]) {
-    assert.equal(elementCommand(command, focused("text")), undefined, command);
-    assert.equal(elementCommand(command, textarea), undefined, command);
-    assert.equal(elementCommand(command, focused("radio")), command);
-    assert.equal(elementCommand(command, focused("button")), command);
-    assert.equal(elementCommand(command, null), command);
+    assert.equal(elementCommand(command, page("text")), undefined, command);
+    assert.equal(elementCommand(command, { ...page(), activeElement: textarea }), undefined, command);
+    assert.equal(elementCommand(command, page("radio")), command);
+    assert.equal(elementCommand(command, page("button")), command);
+    assert.equal(elementCommand(command, page()), command);
   }
-  for (const command of ["undo", "save", "confirm", undefined]) assert.equal(elementCommand(command, null), undefined, command);
+  for (const command of ["undo", "save", "confirm", undefined]) assert.equal(elementCommand(command, page()), undefined, command);
 });
 
 test("削除のキーは、修飾キーなしの delete だけにする", () => {
@@ -39,14 +41,27 @@ test("削除のキーは、修飾キーなしの delete だけにする", () => 
 });
 
 test("R、O、L で図形のツールを選ぶ。大文字でも選び、修飾キーを押しているときと、文字の入力欄に入力中は選ばない", () => {
-  const key = (key: string, on: Parameters<typeof toolCommand>[1] = null, held = {}) =>
-    toolCommand(commandOfKey({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held }), on, true);
+  const key = (key: string, on = page(), held = {}) =>
+    toolCommand(commandOfKey({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held }), on);
   assert.deepEqual(["r", "o", "l", "R", "p", "Backspace"].map((name) => key(name)), ["rectangle", "ellipse", "line", "rectangle", undefined, undefined]);
-  assert.equal(toolCommand("rectangle", null, false), undefined, "確認の画面が出ているとき");
   for (const name of ["r", "o", "l"]) {
-    assert.equal(key(name, focused("text")), undefined, name);
-    assert.ok(key(name, focused("radio")) && key(name, focused("button")), name);
-    for (const held of ["metaKey", "ctrlKey", "altKey", "shiftKey"]) assert.equal(key(name, null, { [held]: true }), undefined, `${held} と ${name}`);
+    assert.equal(key(name, page("text")), undefined, name);
+    assert.ok(key(name, page("radio")) && key(name, page("button")), name);
+    for (const held of ["metaKey", "ctrlKey", "altKey", "shiftKey"]) assert.equal(key(name, page(), { [held]: true }), undefined, `${held} と ${name}`);
+  }
+});
+
+test("ペンの Escape と Enter は、押したままの繰り返し、変換中、文字の入力欄に入力中、修飾キーを押しているとき、メニューが開いているとき、ほかの画面が受け取ったときには効かせない。Enter は、ボタンの上でも効かせない", () => {
+  const body = { matches: (selector: string) => selector === "body" };
+  const leaves = (key: string, on: Parameters<typeof leavesPen>[1], more = {}, menu = false) =>
+    leavesPen({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, keyCode: 0, isComposing: false, defaultPrevented: false, repeat: false, ...more }, on, menu);
+  assert.deepEqual(["Escape", "Enter", "a"].map((key) => leaves(key, body)), [true, true, false]);
+  assert.deepEqual(["Escape", "Enter"].map((key) => leaves(key, null)), [true, true]);
+  assert.deepEqual(["Escape", "Enter"].map((key) => leaves(key, focused("button"))), [true, false]);
+  assert.deepEqual(["Escape", "Enter"].map((key) => leaves(key, body, {}, true)), [false, false]);
+  for (const key of ["Escape", "Enter"]) {
+    for (const field of [focused("text"), textarea]) assert.equal(leaves(key, field), false, key);
+    for (const more of [{ repeat: true }, { keyCode: 229 }, { isComposing: true }, { defaultPrevented: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }]) assert.equal(leaves(key, body, more), false, `${key} ${JSON.stringify(more)}`);
   }
 });
 
@@ -159,4 +174,14 @@ test("変換中かどうかは、変換の始まりから、終わるか欄を�
   assert.equal(converting(), false);
   assert.deepEqual([after("compositionstart"), after("compositionend")], [true, false]);
   assert.deepEqual([after("compositionstart"), after("focusout")], [true, false], "変換の途中で欄を離れた");
+});
+
+test("編集画面の値を確定するとき、入力中の欄からは焦点を外し、手前のダイアログの欄には残す", () => {
+  const left = (type: "button" | "text", inDialog: boolean) => {
+    let done = false;
+    const matches = (selector: string) => (selector === "dialog *" ? inDialog : focused(type).matches(selector));
+    leaveDraft({ matches, blur: () => (done = true) });
+    return done;
+  };
+  assert.deepEqual([left("text", false), left("text", true), left("button", false)], [true, false, false]);
 });

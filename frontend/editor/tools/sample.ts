@@ -1,4 +1,4 @@
-import type { Contents, Element } from "../../render/document.ts";
+import type { Contents, Element, Layout, Vertex } from "../../render/document.ts";
 import type { Node } from "../../render/scene.ts";
 
 export const color = (r: number) => ({ r, g: 0, b: 0, a: 255 });
@@ -25,6 +25,18 @@ export const kinds = {
 
 export const stroke = { color: { direct: color(4) }, width: 2 };
 
+export const corner = (x: number, y: number): Vertex => ({ x, y, smooth: false });
+
+export const drop = {
+  points: [{ ...corner(0, 0), before: { x: 0, y: 25 } }, { ...corner(30, 0), after: { x: 30, y: 25 } }, { x: 15, y: 40, before: { x: 25, y: 40 }, after: { x: 5, y: 40 }, smooth: true }],
+  closed: true,
+};
+
+export const layout = (direction: string, [top, right, bottom, left]: number[], gap: number): Layout => {
+  const px = (direct: number | undefined) => ({ direct: direct! });
+  return { direction, padding: { top: px(top), right: px(right), bottom: px(bottom), left: px(left) }, gap: px(gap) };
+};
+
 type EveryValue<T> = { [Item in keyof T]-?: T[Item][] };
 
 const strokes = [
@@ -38,11 +50,21 @@ export const SIZES = [0, 1e-7, 0.5, 15, 40];
 
 // 種類か、種類ごとの項目を足すと、ここが tsc で失敗する。直し方: 描いた所と押せる所を比べる値を並べる。
 export const everyValue: { [Kind in Node["type"]]: EveryValue<NonNullable<Element[Kind]>> } = {
-  frame: { mode: [""], fill: look.fill },
+  frame: { mode: [""], fill: look.fill, layout: [undefined, layout("vertical", [5, 5, 5, 5], 5)] },
   rectangle: { ...look, cornerRadius: [{ direct: 0 }, { direct: 10 }] },
   ellipse: look,
   line: { stroke: strokes, opacity: look.opacity, rising: [false, true] },
   polygon: { ...look, sides: [3, 5, 60] },
+  path: {
+    ...look,
+    points: [
+      drop.points,
+      [corner(0, 0), corner(60, 60), corner(60, 0), corner(0, 60)],
+      [corner(0, 0), corner(30, 20), corner(60, 0), corner(60, 60), corner(0, 60)],
+      [corner(0, 0), corner(60, 0)],
+    ],
+    closed: [false, true],
+  },
   text: {
     text: ["注文"],
     role: [""],
@@ -73,7 +95,7 @@ export const file = (elements: { [id: string]: Element }, children: string[], re
 export const everyKind = () =>
   file(
     {
-      screen: element(100, 100, 200, 200, { frame: { mode: "" }, children: ["shape", "group", "photo", "button", "circle", "falling", "rising", "star"] }),
+      screen: element(100, 100, 200, 200, { frame: { mode: "" }, children: ["shape", "group", "photo", "button", "circle", "straight", "curved", "drop", "falling", "rising", "star"] }),
       shape: element(10, 10, 50, 50, rectangle()),
       group: element(100, 0, 0, 0, { group: {}, children: ["label"] }),
       label: element(10, 10, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "", font: "", align: "", autoWidth: false } }),
@@ -83,6 +105,9 @@ export const everyKind = () =>
       falling: element(140, 40, 40, 20, { line: { stroke, opacity: 100, rising: false } }),
       rising: element(110, 70, 40, 20, { line: { stroke, opacity: 100, rising: true } }),
       star: element(10, 150, 40, 40, { polygon: { fill: { direct: color(1) }, stroke, opacity: 100, sides: 5 } }),
+      straight: element(60, 150, 40, 20, { path: { stroke, opacity: 100, points: [corner(0, 0), corner(20, 20), corner(40, 0)], closed: false } }),
+      curved: element(60, 180, 40, 15, { path: { stroke, opacity: 100, points: [corner(0, 0), { ...corner(40, 0), before: { x: 40, y: 20 }, after: { x: 40, y: 9 } }], closed: false } }),
+      drop: element(110, 150, 30, 40, { path: { fill: { direct: color(1) }, stroke, opacity: 100, ...drop } }),
       root: element(999, 999, 80, 30, { frame: { mode: "" }, children: ["caption"] }),
       caption: element(60, 5, 40, 20, { text: { text: "押す", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "", font: "", align: "", autoWidth: false } }),
       front: element(400, 100, 50, 50, rectangle()),

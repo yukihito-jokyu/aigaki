@@ -4,6 +4,9 @@ export type Color = { r: number; g: number; b: number; a: number };
 export type Modes<T> = { light: T; dark: T };
 export type Value<T> = { variable?: string | null; direct?: T | null };
 
+export type Point = { x: number; y: number };
+export type Vertex = Point & { before?: Point | null; after?: Point | null; smooth: boolean };
+
 export type Stroke = { color: Value<Color>; width: number };
 type Look = { fill?: Value<Color> | null; stroke?: Stroke | null; opacity: number };
 
@@ -18,20 +21,29 @@ export type Text = {
   autoWidth: boolean;
 };
 
+export type Layout = {
+  direction: string;
+  padding: { top: Value<number>; right: Value<number>; bottom: Value<number>; left: Value<number> };
+  gap: Value<number>;
+};
+
 export type Element = {
   name: string;
   x: number;
   y: number;
   width: number;
   height: number;
+  widthBy?: string;
+  heightBy?: string;
   hidden: boolean;
   locked: boolean;
   children: string[] | null;
-  frame?: { mode: string; fill?: Value<Color> | null } | null;
+  frame?: { mode: string; fill?: Value<Color> | null; layout?: Layout | null } | null;
   rectangle?: (Look & { cornerRadius: Value<number> }) | null;
   ellipse?: Look | null;
   line?: { stroke: Stroke; opacity: number; rising: boolean } | null;
   polygon?: (Look & { sides: number }) | null;
+  path?: (Look & { points: Vertex[] | null; closed: boolean }) | null;
   text?: Text | null;
   image?: { asset: string; type: string; file: string; width: number; height: number } | null;
   instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;

@@ -69,15 +69,20 @@ func (d *Documents) TakeImages(into document.FileID, received string) (taken Tak
 	return taken
 }
 
-func (d *Documents) PlaceImages(id document.FileID, revision int, images []SeenImage, at ImagePlace) (PlacedImages, error) {
+func (d *Documents) PlaceImages(id document.FileID, revision int, images []SeenImage, at ImagePlace, laid map[document.ElementID]Rect) (PlacedImages, error) {
 	var result PlacedImages
 	var err error
-	result.Revision, err = d.edit(id, revision, func(now document.Contents) []document.Operation {
+	result.Revision, err = d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		parent, siblings := document.InPage(at.Page), now.Pages[at.Page].Children
 		room := document.Attributes{Width: math.Inf(1), Height: math.Inf(1)}
 		if at.Parent != nil {
 			frame := now.Elements[*at.Parent]
-			parent, siblings, room = document.InElement(*at.Parent), frame.Children, frame.Attributes
+			parent, siblings, room = document.InElement(*at.Parent), frame.Children, laidAt(frame.Attributes, laid, *at.Parent)
+			if content, ok := frame.Content.(document.Frame); ok && content.Layout != nil {
+				pad := content.Layout.Padding
+				room.Width = roomIn(now, room.Width, room.WidthBy, pad.Left, pad.Right)
+				room.Height = roomIn(now, room.Height, room.HeightBy, pad.Top, pad.Bottom)
+			}
 		}
 		var operations []document.Operation
 		for i, image := range images {
@@ -102,6 +107,20 @@ func (d *Documents) PlaceImages(id document.FileID, revision int, images []SeenI
 		return operations
 	})
 	return result, err
+}
+
+func roomIn(now document.Contents, length float64, by document.Sizing, pads ...document.Value[float64]) float64 {
+	for _, pad := range pads {
+		direct, _ := pad.Direct()
+		if id, bound := pad.Variable(); bound {
+			direct = max(now.Numbers[id].Light, now.Numbers[id].Dark)
+		}
+		length -= direct
+	}
+	if by == document.HugContent || length <= 0 {
+		return math.Inf(1)
+	}
+	return length
 }
 
 func (d *Documents) ReplaceImage(id document.FileID, revision int, image SeenImage, element document.ElementID) (int, error) {
