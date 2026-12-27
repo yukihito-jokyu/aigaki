@@ -410,6 +410,7 @@ func (w *Workspace) close(id document.FileID) (reopen func(), err error) {
 func (w *Workspace) DeleteFile(id document.FileID, trash func(document.FileID) error) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	defer w.dropClosedOriginals()
 	reopen, err := w.close(id)
 	if errors.Is(err, session.ErrNotOpen) {
 		return w.moveToTrash(id, trash)

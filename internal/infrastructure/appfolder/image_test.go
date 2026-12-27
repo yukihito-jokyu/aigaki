@@ -436,6 +436,23 @@ func TestImageIsSavedAgainAfterUndoAndRedo(t *testing.T) {
 	p.saves(t, outsideID, map[string][]byte{"photo": picture("photo"), asset: content})
 }
 
+func TestOriginalsLastUntilTheFileIsDeleted(t *testing.T) {
+	p := startPlacing(t)
+	content := pngOf(3, 2)
+	placed := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "写真.png", content))[0]
+	asset := document.AssetID(p.assetOf(t, placed))
+	must[int](t)(p.screen.Undo(outsideID, p.now(t).Revision))
+	refused := errors.New("ゴミ箱に移せない")
+	refuses(t, "削除", p.DeleteFile(outsideID, func(document.FileID) error { return refused }), refused)
+	must[int](t)(p.screen.Redo(outsideID, p.now(t).Revision))
+	p.saves(t, outsideID, map[string][]byte{"photo": picture("photo"), string(asset): content})
+
+	check(t, p.DeleteFile(outsideID, p.trash))
+	if got := p.Taken(outsideID, asset); got != (document.Asset{}) {
+		t.Errorf("削除した後に残った元データ = %+v", got)
+	}
+}
+
 func TestImagePlacedBeforeSavingIsInTheCopy(t *testing.T) {
 	p := startPlacing(t)
 	content := pngOf(3, 2)
