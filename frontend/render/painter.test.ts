@@ -72,6 +72,7 @@ const shapes = (at: ReturnType<typeof box>, look: Look): { [kind: string]: Node 
   長方形: { ...at, id: "a", locked: false, type: "rectangle", radius: 0, ...look },
   楕円: { ...at, id: "a", locked: false, type: "ellipse", ...look },
   多角形: { ...at, id: "a", locked: false, type: "polygon", corners: cornersOf(at, 4), ...look },
+  パス: { ...at, id: "a", locked: false, type: "path", points: [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => ({ x: at.x + x! * at.width, y: at.y + y! * at.height, smooth: false })), closed: true, ...look },
 });
 const line = (at: ReturnType<typeof box>, rising: boolean, width: number, opacity = 100): Node => ({
   ...at,
@@ -94,7 +95,17 @@ test("長方形、楕円、多角形は、塗りを輪郭の内側だけに描�
     ["長方形", true, true, true],
     ["楕円", true, true, false],
     ["多角形", true, false, false],
+    ["パス", true, true, true],
   ]);
+});
+
+test("パスは、直線と曲線をつないで描き、閉じていなければ、最後の点と最初の点を結ばない", () => {
+  const points = [{ x: 20, y: 20, before: { x: 20, y: 66 }, smooth: false }, { x: 80, y: 20, after: { x: 80, y: 66 }, smooth: false }, { x: 50, y: 80, before: { x: 74, y: 80 }, after: { x: 26, y: 80 }, smooth: true }];
+  const drawn = (closed: boolean) => show([{ ...box(20, 20, 60, 60), id: "a", locked: false, type: "path", points, closed, fill: red, stroke: { color: blue, width: 6 }, opacity: 100 }]);
+  const [straight, right, left, first, corner, inside, across] = [[50, 20], [73, 67], [26, 67], [17, 17], [76, 78], [50, 50], [36, 50]] as const;
+  const seen = (at: ReturnType<typeof draw>) => [straight, right, left, first, corner, inside, across].map(([x, y]) => at(x, y));
+  assert.deepEqual(seen(drawn(true)), [BLUE, BLUE, BLUE, BLUE, paper, RED, RED]);
+  assert.deepEqual(seen(drawn(false)), [BLUE, BLUE, paper, paper, paper, RED, RED]);
 });
 
 test("多角形は、最初の角を上に置き、枠いっぱいに描く", () => {

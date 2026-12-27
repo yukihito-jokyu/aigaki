@@ -81,10 +81,10 @@ export function PageList({ pages, shown, covered, onOpen, onAdd, onRename, onDup
       event.preventDefault();
       setPressed(undefined);
     };
-    window.addEventListener("keydown", cancel);
+    window.addEventListener("keydown", cancel, true);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("keydown", cancel);
+      window.removeEventListener("keydown", cancel, true);
     };
   }, [moving]);
 

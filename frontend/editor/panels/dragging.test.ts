@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { Contents } from "../../render/document.ts";
+import { isDeepStrictEqual } from "node:util";
+import { type LaidOut, laidOut } from "../../render/layout.ts";
 import { onEscape } from "../canvas/escape.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { stopsOf } from "../tools/alignment.ts";
-import { cursorTo, draggedRects, dragInView, type Handle, holdersAfter, panelDocument, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
-import { element, file, rectangle } from "../tools/sample.ts";
+import { cursorTo, draggedRects, dragInView, type Handle, landingOf, panelDocument, type Press, pressAt, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { drop, element, file, layout, rectangle, stroke } from "../tools/sample.ts";
 import type { Tool } from "../tools/frames.ts";
 import { asDrawn, chosenOf, piecesOf } from "../tools/selection.ts";
 import { valueOf } from "./sections.ts";
@@ -17,7 +18,7 @@ type At = [number, number];
 
 const STILL: View = { x: 0, y: 0, zoom: 1 };
 
-const document = file(
+const document = laidOut(file(
   {
     left: element(10.5, 20.25, 200, 300, { frame: { mode: "" }, children: ["a", "b", "group"] }),
     a: element(20, 30, 40, 40, rectangle()),
@@ -27,18 +28,23 @@ const document = file(
     right: element(310.5, 7.25, 200, 400, { frame: { mode: "" } }),
     card: element(600, 0, 200, 200, rectangle()),
     loose: element(20, 500, 40, 40, rectangle()),
+    path: element(20, 600, 30, 40, { path: { stroke, opacity: 100, ...drop } }),
+    stack: element(900, 0, 200, 300, { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) }, children: ["first", "second"] }),
+    first: element(0, 0, 60, 40, rectangle()),
+    second: element(0, 0, 60, 40, rectangle()),
   },
-  ["left", "right", "card", "loose"],
-);
+  ["left", "right", "card", "loose", "path", "stack"],
+));
 
-const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
-const chosen = (document: Contents, selected: string[]) => chosenOf(document, document.pages![0], pieces(document), selected);
+const pieces = (document: LaidOut) => piecesOf(document, document.pages![0]);
+const chosen = (document: LaidOut, selected: string[]) => chosenOf(document, document.pages![0], pieces(document), selected);
 
 function panel(selected: string[], press?: Press, settling: Rects = {}, stored = document) {
-  const written = withRects(stored, settling);
+  const written = laidOut(withRects(stored, settling));
   const shown = pieces(written);
-  const stops = press?.kind === "move" ? stopsOf(shown, press.ids, holdersAfter(press, written, shown)) : undefined;
-  const drawn = press ? withRects(written, draggedRects(press, written, shown, snapped(press, stops, 1))) : written;
+  const landing = press && landingOf(press, written, shown);
+  const stops = landing && stopsOf(shown, landing.ids, landing.into);
+  const drawn = press ? laidOut(withRects(written, draggedRects(press, written, shown, snapped(press, stops, 1)))) : written;
   const elements = asDrawn(chosen(stored, selected), chosen(panelDocument(press, written, drawn), selected));
   return (["x", "y", "width", "height"] as const).map((item) => common(elements.map((element) => valueOf(element, item))));
 }
@@ -61,15 +67,20 @@ test("ドラッグの途中の X と Y は、同じ所で離した後と同じ�
     ["グループが、別のフレームへ入る", ["group"], [140, 245], [400, 130], [110.25, 205], [70.25, 103]],
     ["複数が、別々の所へ移る", ["a", "loose"], [40, 520], [57, 270], [20, MIXED], [MIXED, MIXED]],
     ["ドラッグの途中で、表示が動く", ["a"], [50, 70], [67, 81], [20, 30], [47, 81], { x: 10, y: 40, zoom: 1 }],
+    ["パス", ["path"], [35, 615], [52, 626], [20, 600], [37, 611]],
+    ["自動配置で並んだ要素は、引いても動かない", ["first"], [930, 30], [960, 200], [10, 10], [10, 10]],
+    ["自動配置のフレームへ入る", ["a"], [50, 70], [960, 200], [20, 30], [10, 110]],
+    ["自動配置のフレームの外へ出る", ["first"], [930, 30], [700, 440], [10, 10], [680, 420]],
   ];
   for (const [name, selected, from, to, before, after, view] of cases) {
     const place = (...given: Parameters<typeof panel>) => panel(...given).slice(0, 2);
     const press = drag(selected, from, to, view);
     const released = release(press, 1, document, pieces(document));
-    assert.ok("move" in released, name);
+    const rects = "move" in released ? released.rects : {};
+    assert.equal("move" in released, !isDeepStrictEqual(before, after), name);
     assert.deepEqual(place(selected, press), after, `${name}: 途中`);
-    assert.deepEqual(place(selected, undefined, released.rects), after, `${name}: 離してから、変更が届くまで`);
-    assert.deepEqual(place(selected, undefined, {}, withRects(document, released.rects)), after, `${name}: 変更が届いた後`);
+    assert.deepEqual(place(selected, undefined, rects), after, `${name}: 離してから、変更が届くまで`);
+    assert.deepEqual(place(selected, undefined, {}, laidOut(withRects(document, rects))), after, `${name}: 変更が届いた後`);
     assert.deepEqual(place(selected), before, `${name}: やめた後`);
   }
 });
@@ -123,6 +134,6 @@ test("キャンバスは、描いている要素を右の欄に渡し、Escape �
     "const [drawn, setDrawn] = useState<Chosen[]>([]);",
     "useImperativeHandle(ref, () => setDrawn, []);",
     "<Settings key={chosen.map(({ id }) => id).join()} {...props} drawn={asDrawn(chosen, drawn)} />",
-    "value={common(drawn.map((element) => valueOf(element, item)))}",
+    "const value = common(drawn.map((element) => valueOf(element, item)));",
   ]);
 });

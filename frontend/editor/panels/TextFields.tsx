@@ -5,9 +5,10 @@ import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import type { Changes } from "../tools/texts.ts";
 import { Choice, Field, LongField } from "./Field.tsx";
-import { type Face, faceOf, familyOptions, styleOptions, stylesOf } from "./faces.ts";
+import { type Face, faceOf, familyOptions, weightOptions } from "./faces.ts";
 import { changeAll, familyAll } from "./sections.ts";
-import { common, type ElementChange, MIXED, readSize } from "./values.ts";
+import { sizingsOf, textWidthOf, widenText } from "./sizing.ts";
+import { common, type ElementChange, readSize } from "./values.ts";
 
 const ALIGNS: { align: Align; name: string }[] = [
   { align: "", name: "左" },
@@ -19,6 +20,7 @@ const WIDTHS = [
   { value: "auto", name: "自動" },
   { value: "fixed", name: "固定" },
 ];
+const FILL = { value: "fill", name: "親に合わせる" };
 
 function useFaces(): Face[] | undefined {
   const [faces, setFaces] = useState<Face[]>();
@@ -44,8 +46,7 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
   };
   const font = common(letters.map(({ font }) => font));
   const families = letters.map(({ font }) => faceOf(faces, font)?.family ?? font);
-  const family = common(families);
-  const styles = family === MIXED ? [] : stylesOf(faces, family);
+  const weights = weightOptions(faces, families);
   const align = common(letters.map(({ align }) => align));
 
   return (
@@ -60,7 +61,7 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
         <h2>書体</h2>
         <Choice
           label="書体"
-          value={family}
+          value={common(families)}
           loading={found ? undefined : "ほかの書体を読み込んでいます…"}
           options={familyOptions(found, families)}
           onChoose={(family) => {
@@ -68,14 +69,14 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
           }}
         />
         <div className="two">
-          <Choice label="太さ" value={font} options={styleOptions(styles)} onChoose={(font) => choose({ font })} />
+          {weights && <Choice label="太さ" value={font} options={weights} onChoose={(font) => choose({ font })} />}
           <Field label="大きさ" value={common(letters.map(({ fontSize }) => fontSize))} edits={edits} read={readSize} onSave={(fontSize) => save({ fontSize })} />
           <Field label="行間" value={common(letters.map(({ lineHeight }) => lineHeight))} edits={edits} read={readSize} onSave={(lineHeight) => save({ lineHeight })} />
           <Choice
             label="幅"
-            value={common(letters.map(({ autoWidth }) => (autoWidth ? "auto" : "fixed")))}
-            options={WIDTHS}
-            onChoose={(width) => choose({ autoWidth: width === "auto" })}
+            value={common(chosen.map(textWidthOf))}
+            options={sizingsOf(chosen, "width").length > 1 ? [...WIDTHS, FILL] : WIDTHS}
+            onChoose={(width) => onChange(widenText(chosen, width)).catch(() => {})}
           />
         </div>
         <div className="text-aligns" role="group" aria-label="揃え">
