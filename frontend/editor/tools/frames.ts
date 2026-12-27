@@ -1,9 +1,10 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
 import type { Rect } from "../../render/scene.ts";
 import type { Point } from "./selection.ts";
+import type { Pen } from "./pen.ts";
 import type { Shape } from "./shapes.ts";
 
-export type Tool = "select" | "frame" | "text" | Shape;
+export type Tool = "select" | "frame" | "pen" | "text" | Shape;
 
 export const SIZES = [
   { name: "スマホ", width: 390, height: 844 },
@@ -18,9 +19,11 @@ export const isEmpty = (page: Page) => !page.children?.length;
 export const framesOf = (document: Contents, page: Page): (Element & { id: string })[] =>
   (page.children ?? []).map((id) => ({ id, ...document.elements![id]! })).filter(({ frame, hidden }) => frame && !hidden);
 
-export type Working = { page?: string; selected: string[]; chosen?: Tool };
+export type Working = { page?: string; selected: string[]; chosen?: Tool; pen?: Pen };
 
 export const workingOn = (now: Working, page?: string): Working => (now.page === page ? now : { page, selected: [] });
+
+export const withTool = (now: Working, chosen?: Tool): Working => ({ ...now, chosen, pen: chosen === now.chosen ? now.pen : undefined });
 
 export const pressOn = <P extends { page: string }>(press: P | undefined, page?: string) => (press?.page === page ? press : undefined);
 
@@ -47,8 +50,8 @@ export function fallbacks() {
   };
 }
 
-export function nextName(document: Contents, page: Pick<Page, "children">, base = "画面"): string {
-  return numbered(base, (page.children ?? []).map((id) => document.elements![id]!.name));
+export function nextName(document: Contents, page: Pick<Page, "children">): string {
+  return numbered("画面", (page.children ?? []).map((id) => document.elements![id]!.name));
 }
 
 export function numbered(base: string, names: string[]): string {

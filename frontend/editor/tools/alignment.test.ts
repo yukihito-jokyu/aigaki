@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
+import { laidOut } from "../../render/layout.ts";
+import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
 import { type Arrangement, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
-import { arranged, draggedRects, dragTo, holdersAfter, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
-import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
-import { boxesOf, elementAt, piecesOf, unitsIn } from "./selection.ts";
+import { arranged, draggedRects, dragInView, dragTo, landingOf, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
+import { element, everyKind, file, kinds, layout, rectangle, stroke } from "./sample.ts";
+import { boxesOf, elementAt, piecesOf, type Point, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const boxOf = (document: Contents, id: string) => boxesOf(pieces(document)).get(id)!;
@@ -14,7 +16,10 @@ const frame = (x: number, y: number, width: number, height: number, children: st
 
 const HOLDERS = Object.entries({ フレーム: { frame: { mode: "" } }, ...kinds });
 
-const travel = (press: Press, document: Contents, ids: string[], zoom = 1) => snapped(press, stopsOf(pieces(document), ids, holdersAfter(press, document, pieces(document))), zoom);
+const travel = (press: Press, document: LaidOut, zoom = 1) => {
+  const { ids, into } = landingOf(press, document, pieces(document))!;
+  return snapped(press, stopsOf(pieces(document), ids, into), zoom);
+};
 
 function carry(document: Contents, ids: string[], dx: number, dy: number, zoom = 1, grabbed = 0.5) {
   const { x, y, width, height } = boxOf(document, ids[0]!);
@@ -24,7 +29,7 @@ function carry(document: Contents, ids: string[], dx: number, dy: number, zoom =
   const released = release(dragged, zoom, document, pieces(document));
   assert.ok("move" in released);
   const { ids: moved, ...by } = released.move;
-  const { guides, ...held } = travel(dragged, document, ids, zoom);
+  const { guides, ...held } = travel(dragged, document, zoom);
   assert.deepEqual(draggedRects(dragged, document, pieces(document), held), released.rects, "ドラッグの途中と、離したときの位置");
   return { by, moved, guides, into: newParents(released.rects), after: withRects(document, released.rects) };
 }
@@ -103,6 +108,33 @@ test("中心が合ったら、大きさの代わりに、中央に揃ったと�
     [[], [vertical(0, 0, 9), horizontal(0, 0, 9)], [vertical(0, 0, 9), horizontal(0, 0, 9, true)]].map((guides) => labelOf(box, guides)),
     ["220 × 45.3", "220 × 45.3", "中央に揃いました"],
   );
+});
+
+test("ドラッグの途中で表示を動かすと、カーソルが止まっていても、ガイドと「中央に揃いました」を、見えている位置に合わせて出し、離れたら消す", () => {
+  const document = file({ screen: frame(0, 0, 400, 400, ["mover"]), mover: shape(60, 60, 100, 60) }, ["screen"]);
+  const view = { x: 0, y: 0, zoom: 2 };
+  const middle = center({ width: 1000, height: 600 });
+  const changes: [string, number, (cursor: Point) => View][] = [
+    ["ホイールで移動", 350, () => pan(view, 47, 0)],
+    ["⌘ とホイール", 400, (cursor) => zoomTo(view, view.zoom * wheelZoom(-20), cursor)],
+    ["⌘+", 350, () => zoomTo(view, nextZoom(view.zoom, "zoomIn"), middle)],
+    ["⌘-", 425, () => zoomTo(view, nextZoom(view.zoom, "zoomOut"), middle)],
+  ];
+  const pressed = pressAt("select", { x: 110, y: 90 }, pieces(document), [], false, undefined, view.zoom);
+  for (const [name, x, change] of changes) {
+    const cursor = { x, y: 360 };
+    const held = dragTo(pressed, toDocument(view, cursor), view.zoom);
+    const seen = (now: View) => {
+      const press = dragInView({ press: held, cursor }, now);
+      const { guides, ...by } = travel(press, document, now.zoom);
+      const box = boxOf(withRects(document, draggedRects(press, document, pieces(document), by)), "mover");
+      return { x: box.x, guides, label: labelOf(box, guides) };
+    };
+    const after = change(cursor);
+    if (name !== "⌘ とホイール") assert.deepEqual(seen(view).guides, [], `${name}の前`);
+    assert.deepEqual(seen(after), { x: 150, guides: [vertical(200, 0, 400, true)], label: "中央に揃いました" }, name);
+    assert.deepEqual(seen(pan(after, 12 * after.zoom, 0)).guides, [], `${name}の後に離れる`);
+  }
 });
 
 test("いちばん近い線に合わせる", () => {
@@ -274,27 +306,27 @@ test("動かし始めるまでは、ガイドを出さない", () => {
   const document = file({ mover: shape(0, 0, 40, 20), target: shape(2, 100, 40, 20) }, ["target", "mover"]);
   const pressed = pressAt("select", { x: 10, y: 10 }, pieces(document), ["mover"], false, undefined, 1);
   const still = dragTo(pressed, { x: 13, y: 10 }, 1);
-  assert.deepEqual(travel(still, document, ["mover"]).guides, []);
+  assert.deepEqual(travel(still, document).guides, []);
 });
 
 test("動かしている途中に文書が変わったら、変わった後の位置に合わせる。動かす要素が消えても止まらない", () => {
   const before = file({ mover: shape(0, 0, 40, 20), target: shape(200, 300, 11, 11) }, ["target", "mover"]);
   const held = dragTo(pressAt("select", { x: 10, y: 10 }, pieces(before), ["mover"], false, undefined, 1), { x: 63, y: 110 }, 1);
   const after = withRects(before, { mover: { x: 50 }, target: { x: 100 } });
-  assert.deepEqual(travel(held, before, ["mover"]), { dx: 53, dy: 100, guides: [] });
-  assert.deepEqual(travel(held, after, ["mover"]), { dx: 50, dy: 100, guides: [vertical(100, 100, 311)] });
+  assert.deepEqual(travel(held, before), { dx: 53, dy: 100, guides: [] });
+  assert.deepEqual(travel(held, after), { dx: 50, dy: 100, guides: [vertical(100, 100, 311)] });
   assert.deepEqual(release(held, 1, after, pieces(after)), { move: { ids: ["mover"], dx: 50, dy: 100 }, rects: { mover: { x: 100, y: 100 } } });
 
   const gone = file({ target: shape(200, 300, 11, 11) }, ["target"]);
-  assert.doesNotThrow(() => travel(held, gone, ["mover"]));
-  assert.deepEqual(travel(held, gone, ["mover"]), { dx: 53, dy: 100, guides: [] });
+  assert.doesNotThrow(() => travel(held, gone));
+  assert.deepEqual(travel(held, gone), { dx: 53, dy: 100, guides: [] });
 });
 
 test("ガイドに合って元の位置に戻ったら、選んだままにして、何も変えない", () => {
   const document = file({ card: shape(0, 0, 300, 300), mover: shape(130, 130, 40, 40) }, ["card", "mover"]);
   const at = (x: number, y: number) => dragTo(dragTo(pressAt("select", { x: 140, y: 140 }, pieces(document), [], false, undefined, 1), { x: 200, y: 200 }, 1), { x, y }, 1);
   assert.deepEqual(release(at(143, 137), 1, document, pieces(document)), { select: ["mover"] });
-  const held = travel(at(143, 137), document, ["mover"]);
+  const held = travel(at(143, 137), document);
   assert.deepEqual([held.dx, held.dy, draggedRects(at(143, 137), document, pieces(document), held)], [0, 0, {}], "離す前の表示");
   assert.ok("move" in release(at(145, 137), 1, document, pieces(document)));
 
@@ -355,8 +387,12 @@ test("等間隔にすると、両端の要素を動かさず、間の要素だ�
     ["割り切れない", [[0, 10], [15, 10], [40, 10], [100, 10]], [1, 2], 70 / 3],
     ["右端の要素が、左端の順では最後でない", [[0, 10], [60, 10], [50, 100]], [1], 15],
     ["ぴったり並ぶ", [[0, 10], [12, 10], [20, 10]], [1], 0],
-    ["小数の位置でぴったり並ぶ", [[0, 0.1], [0.05, 0.2], [0.3, 0.1]], [1], 0],
+    ["小数の位置でぴったり並ぶ", [[0, 0.2], [0.1, 0.4], [0.6, 0.1]], [1], 0],
     ["もう等しい", [[0, 10], [20, 10], [40, 10]], [], 10],
+    ["右の要素が、長い要素の右端の少し内側にある", [[0, 10], [40, 60], [85, 10]], [1], 7.5],
+    ["左の要素が、長い要素の左端の少し内側にある", [[48, 16], [40, 400], [600, 80]], [1], 68],
+    ["間の要素が、長い要素の左寄りに収まる", [[0, 10], [50, 10], [40, 60], [300, 10]], [1, 2], 220 / 3],
+    ["長い要素の右端だけが、0.000001 ずれている", [[0, 10], [40, 60.000001], [90, 10]], [1], 10],
   ];
   for (const axis of ["x", "y"] as const) {
     for (const [name, places, moved, gap] of cases) {
@@ -367,13 +403,26 @@ test("等間隔にすると、両端の要素を動かさず、間の要素だ�
   }
 });
 
-test("等間隔にした後に、もう一度押しても動かない。並びの端が同じ位置なら、短い要素を先にする", () => {
+test("等間隔にしても、左右と上下の順番が入れ替わらず、もう一度押しても動かない", () => {
+  const places = [0, 1, 2, 3].flatMap((at) => [0, 1, 3].map((length): [number, number] => [at, length]));
+  const rows = (count: number): [number, number][][] =>
+    count === 0 ? [[]] : rows(count - 1).flatMap((row) => places.slice(row.length && places.indexOf(row.at(-1)!)).map((place) => [...row, place]));
+  const ids = ["e0", "e1", "e2", "e3"];
   for (const axis of ["x", "y"] as const) {
-    const document = spaced([[0, 80], [60, 0], [80, 16], [96, 20]], axis);
-    const ids = ["e0", "e1", "e2", "e3"];
-    const after = withRects(document, arranged(document, pieces(document), ids, { axis, to: "even" }));
-    assert.deepEqual(ids.map((id) => boxOf(after, id)[axis]), [0, 80, 80, 96], axis);
-    assert.deepEqual(arranged(after, pieces(after), ids, { axis, to: "even" }), {}, axis);
+    const even = (document: Contents) => withRects(document, arranged(document, pieces(document), ids, { axis, to: "even" }));
+    const middles = (document: Contents) => {
+      const boxes = boxesOf(pieces(document));
+      return ids.map((id) => boxes.get(id)!).map((box) => box[axis] + box[axis === "x" ? "width" : "height"] / 2);
+    };
+    for (const row of rows(ids.length)) {
+      const document = spaced(row, axis);
+      const after = even(document);
+      const [was, now] = [middles(document), middles(after)];
+      const swapped = was.some((a, i) => was.some((b, j) => a < b && now[i]! > now[j]! + 1e-5));
+      const moved = `${axis} の向きに、[始まり, 長さ] が ${JSON.stringify(row)} の要素を等間隔にすると、まん中が ${JSON.stringify(was)} から ${JSON.stringify(now)} へ動く`;
+      assert.ok(!swapped, `${moved}。順番が入れ替わっている。直し方: frontend/editor/tools/alignment.ts の spread で、要素のまん中の順に並べる。間隔が負になるなら、どれも動かさない`);
+      assert.deepEqual(even(after), after, `${moved}。もう一度押すと、また動く`);
+    }
   }
 });
 
@@ -511,6 +560,28 @@ test("重なった入れ物の中の要素を揃えると、中心が中に残�
   }
 });
 
+test("自動配置に並んだ図形の中の要素を揃えると、並びの中では図形に残して揃えた所に置き、並びの外へ出たら外へ移す。並んだフレームからは、並びの中へ移す", () => {
+  for (const [kind, look] of HOLDERS) {
+    const document = laidOut(
+      file(
+        {
+          list: frame(0, 0, 300, 300, ["card"], { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) } }),
+          card: element(0, 0, 100, 100, { ...look, children: ["dot"] }),
+          dot: shape(40, 40, 20, 20),
+          at200: shape(200, 400, 20, 20),
+          at400: shape(400, 400, 20, 20),
+        },
+        ["list", "at200", "at400"],
+      ),
+    );
+    const end = { axis: "x", to: "end" } as const;
+    const changes = arranged(document, pieces(document), ["dot", "at200"], end);
+    if (look === HOLDERS[0]![1]) assert.deepEqual(newParents(changes), { dot: "list" });
+    else assert.deepEqual([newParents(changes), boxOf(laidOut(withRects(document, changes)), "dot").x], [{}, 200], kind);
+    checkInSight(document, [[kind, ["dot", "at400"], end, { dot: 400 }, { dot: "" }]]);
+  }
+});
+
 test("揃えるか等間隔にしても、揃えた所にある別のフレームや図形の中へは入れない", () => {
   for (const [kind, look] of HOLDERS) {
     const document = file(
@@ -568,10 +639,10 @@ test("どの種類の要素も、揃えて見えなくなるなら外へ移す",
   for (const [kind, look] of HOLDERS) {
     const document = everyKind();
     document.elements!.screen = { ...document.elements!.screen!, frame: undefined, ...look };
-    const changes = arranged(document, pieces(document), ["front", "button", "photo", "label", "shape", "circle", "falling", "star"], { axis: "x", to: "end" });
-    assert.deepEqual(newParents(changes), { shape: "", label: "", photo: "", button: "", circle: "", falling: "", star: "" }, kind);
+    const changes = arranged(document, pieces(document), ["front", "button", "photo", "label", "shape", "circle", "falling", "star", "straight", "drop"], { axis: "x", to: "end" });
+    assert.deepEqual(newParents(changes), { shape: "", label: "", photo: "", button: "", circle: "", falling: "", star: "", straight: "", drop: "" }, kind);
     const after = withRects(document, changes);
-    assert.deepEqual(["shape", "label", "photo", "button", "circle", "falling", "star"].map((id) => boxOf(after, id).x), [400, 390, 350, 370, 430, 410, 410], kind);
+    assert.deepEqual(["shape", "label", "photo", "button", "circle", "falling", "star", "straight", "drop"].map((id) => boxOf(after, id).x), [400, 390, 350, 370, 430, 410, 410, 410, 420], kind);
   }
 });
 
@@ -608,7 +679,7 @@ test("2 個では等間隔にせず、1 個では揃えない。祖先も選ん�
   assert.deepEqual([count(["front"], "start"), count(["front"], "even"), count(["screen", "small"], "start"), count(["front", "small"], "start")], [0, 0, 0, 1]);
   for (const state of [{ hidden: true }, { locked: true }]) {
     Object.assign(document.elements!.small!, { hidden: false, locked: false }, state);
-    assert.deepEqual([count(ALL, "even"), count(["front", "small"], "start")], [0, 0], JSON.stringify(state));
+    assert.deepEqual([count(ALL, "even"), count(["front", "small"], "start"), count(["small"], "even")], [0, 0, 0], JSON.stringify(state));
   }
 });
 

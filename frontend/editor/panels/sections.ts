@@ -1,3 +1,4 @@
+import type { Layout } from "../../render/document.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { NEW_FILL, NEW_STROKE } from "../tools/shapes.ts";
 import { type Face, faceOf, nearest } from "./faces.ts";
@@ -5,14 +6,16 @@ import { type ElementChange, withHex } from "./values.ts";
 
 export type Item = "x" | "y" | "width" | "height" | "cornerRadius" | "sides" | "opacity";
 
-export type Paint = "fill" | "stroke";
+export type Part = "fill" | "stroke" | "layout";
 
-export type Section = { title: string; items: Item[]; paint?: Paint; open?: boolean; removable?: boolean };
+export type Section = { title: string; items: Item[]; part?: Part; open?: boolean; removable?: boolean };
 
-const shapeOf = ({ rectangle, ellipse, line, polygon }: Chosen) => rectangle ?? ellipse ?? line ?? polygon;
+const shapeOf = ({ rectangle, ellipse, line, polygon, path }: Chosen) => rectangle ?? ellipse ?? line ?? polygon ?? path;
 
 export function sectionsOf(chosen: Chosen[]): Section[] {
-  if (chosen.length > 0 && chosen.every(({ text }) => text)) return [{ title: "色", items: [], paint: "fill", open: true }, { title: "位置", items: ["x", "y"] }];
+  const at: Item[] = chosen.some(({ laid }) => laid) ? [] : ["x", "y"];
+  const position: Section[] = at.length > 0 ? [{ title: "位置", items: at }] : [];
+  if (chosen.length > 0 && chosen.every(({ text }) => text)) return [{ title: "色", items: [], part: "fill", open: true }, ...position];
   const [first, ...others] = chosen;
   const screen = others.length === 0 && !!first?.screen;
   const looks: Item[] = [
@@ -21,16 +24,21 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
     ...(chosen.every(shapeOf) ? (["opacity"] as const) : []),
   ];
   const place: Section[] = screen
-    ? [{ title: "位置", items: ["x", "y"] }, { title: "画面の大きさ", items: ["width", "height"] }]
+    ? [...position, { title: "画面の大きさ", items: ["width", "height"] }]
     : chosen.every(({ resizable }) => resizable)
-      ? [{ title: "位置とサイズ", items: ["x", "y", "width", "height", ...looks] }]
-      : [{ title: "位置", items: ["x", "y"] }];
+      ? [{ title: at.length > 0 ? "位置とサイズ" : "サイズ", items: [...at, "width", "height", ...looks] }]
+      : position;
   const framed = chosen.some(({ frame }) => frame);
-  const filled = chosen.every(({ frame, rectangle, ellipse, polygon }) => frame || rectangle || ellipse || polygon);
-  const fill: Section = { title: screen ? "背景" : "塗り", items: [], paint: "fill", open: framed || chosen.some(({ fill }) => fill), removable: !framed };
-  const stroke: Section = { title: "線", items: [], paint: "stroke", open: chosen.some(({ stroke }) => stroke), removable: !chosen.some(({ line }) => line) };
-  return [...place, ...(filled ? [fill] : []), ...(chosen.every(shapeOf) ? [stroke] : [])];
+  const filled = chosen.every(({ frame, rectangle, ellipse, polygon, path }) => frame || rectangle || ellipse || polygon || path);
+  const fill: Section = { title: screen ? "背景" : "塗り", items: [], part: "fill", open: framed || chosen.some(({ fill }) => fill), removable: !framed };
+  const stroke: Section = { title: "線", items: [], part: "stroke", open: chosen.some(({ stroke }) => stroke), removable: !chosen.some(({ line }) => line) };
+  const layout: Section[] = chosen.length > 0 && chosen.every(({ frame }) => frame)
+    ? [{ title: "自動配置", items: [], part: "layout", open: chosen.some(({ spacing }) => spacing), removable: true }]
+    : [];
+  return [...place, ...(screen ? [] : layout), ...(filled ? [fill] : []), ...(chosen.every(shapeOf) ? [stroke] : []), ...(screen ? layout : [])];
 }
+
+export const paintsOf = (chosen: Chosen[]) => sectionsOf(chosen).filter(({ part }) => part);
 
 export function valueOf(element: Chosen, item: Item): number {
   if (item === "cornerRadius") return element.radius!;
@@ -44,7 +52,8 @@ export const nameOf = (chosen: Chosen[]): string | undefined => (chosen.length =
 export const changeAll = (chosen: Chosen[], changeOf: (element: Chosen) => ElementChange): { [id: string]: ElementChange } =>
   Object.fromEntries(chosen.map((element) => [element.id, changeOf(element)]));
 
-export const lengthAll = (chosen: Chosen[], item: Item, value: number) => changeAll(chosen, () => ({ [item]: value }));
+export const lengthAll = (chosen: Chosen[], item: Item, value: number) =>
+  changeAll(chosen, () => ({ [item]: value }));
 
 export const fillAll = (chosen: Chosen[], hex: string) => changeAll(chosen, ({ fill }) => ({ fill: withHex(hex, fill) }));
 
@@ -53,10 +62,18 @@ export const strokeAll = (chosen: Chosen[], hex: string) =>
 
 export const widenAll = (chosen: Chosen[], strokeWidth: number) => changeAll(chosen, () => ({ addStroke: NEW_STROKE, strokeWidth }));
 
-export const addPaint = (chosen: Chosen[], paint: Paint) =>
-  changeAll(chosen, () => (paint === "fill" ? { fill: NEW_FILL.direct } : { addStroke: NEW_STROKE }));
+const NONE = { direct: 0 };
+const NEW_LAYOUT: Layout = { direction: "vertical", padding: { top: NONE, right: NONE, bottom: NONE, left: NONE }, gap: { direct: 16 } };
 
-export const removePaint = (chosen: Chosen[], paint: Paint) => changeAll(chosen, () => (paint === "fill" ? { noFill: true } : { noStroke: true }));
+export const layOut = (chosen: Chosen[], change: Pick<ElementChange, "direction" | "gap" | "padTop" | "padRight" | "padBottom" | "padLeft">) =>
+  changeAll(chosen.filter(({ spacing }) => spacing), () => change);
+
+const ADDED: { [part in Part]: ElementChange } = { fill: { fill: NEW_FILL.direct }, stroke: { addStroke: NEW_STROKE }, layout: { addLayout: NEW_LAYOUT } };
+const REMOVED: { [part in Part]: ElementChange } = { fill: { noFill: true }, stroke: { noStroke: true }, layout: { noLayout: true } };
+
+export const addPart = (chosen: Chosen[], part: Part) => changeAll(chosen, () => ADDED[part]);
+
+export const removePart = (chosen: Chosen[], part: Part) => changeAll(chosen, () => REMOVED[part]);
 
 export const familyAll = (chosen: Chosen[], faces: Face[], family: string) =>
   changeAll(chosen, ({ letters }) => ({ font: nearest(faces, family, faceOf(faces, letters!.font))?.name ?? family }));
