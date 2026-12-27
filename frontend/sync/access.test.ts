@@ -51,8 +51,11 @@ test("確認が出てから 0.5 秒は、答えを受け付けない", (t) => {
 });
 
 test("押し続けている Enter と Space を、新しく押したものと見分ける。ほかのキーは押し続けられる", () => {
-  const pressed = [false, true].flatMap((repeat) => ["Enter", " ", "Tab"].map((key) => ({ key, repeat })));
-  assert.deepEqual(pressed.filter(heldPress), [{ key: "Enter", repeat: true }, { key: " ", repeat: true }]);
+  const answering = [["Enter", "Enter"], ["Enter", "NumpadEnter"], [" ", "Space"], ["\u00a0", "Space"], ["\u3000", "Space"]] as const;
+  const held = (repeat: boolean, ...keys: (readonly [string, string])[]) => keys.map(([key, code]) => heldPress({ key, code, repeat }));
+  assert.deepEqual(held(true, ...answering), answering.map(() => true));
+  assert.deepEqual(held(false, ...answering), answering.map(() => false));
+  assert.deepEqual(held(true, ["Tab", "Tab"]), [false]);
 });
 
 test("しまうと、待っている確認もすべてしまい、その後に届いた確認を、届いた順に出す", () => {
