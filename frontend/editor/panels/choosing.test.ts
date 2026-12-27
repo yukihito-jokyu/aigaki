@@ -190,21 +190,27 @@ test("当てはまる数か、ないことを伝え、読み込み中は、ま�
 
 test("変換の途中で当てはまる行がなくなったら、その前に探した文字のままにする", () => {
   const matching = matchingIn([row("ヒラギノ明朝")]);
-  assert.equal(sought(matching, "ひらぎｎ", "ひら", true), "ひら", "変換の途中");
-  assert.equal(sought(matching, "ひらぎの", "ひら", true), "ひらぎの", "変換の途中で、当てはまる");
-  assert.equal(sought(matching, "ひらぎｎ", "ひら", false), "ひらぎｎ", "確定した");
+  assert.equal(sought(matching, "ひらぎｎ", { typed: "ひら" }, true).typed, "ひら", "変換の途中");
+  assert.equal(sought(matching, "ひらぎの", { typed: "ひら" }, true).typed, "ひらぎの", "変換の途中で、当てはまる");
+  assert.equal(sought(matching, "ひらぎｎ", { typed: "ひら" }, false).typed, "ひらぎｎ", "確定した");
 });
 
 test("打つ前はいまの値の行、打った後は選べる最初の行から始め、キーで移った行は残っている間だけ保つ", () => {
   const found = [row("Heiti", true), row("Helvetica"), row("Hiragino Sans")];
-  assert.equal(foundRow(found, "Hiragino Sans", "", undefined), 2, "打つ前");
-  assert.equal(foundRow(found, "Hiragino Sans", "　", undefined), 2, "空白だけ");
-  assert.equal(foundRow(found, MIXED, "", undefined), 1, "混在");
-  assert.equal(foundRow(found, "Hiragino Sans", "h", undefined), 1, "打った後");
-  assert.equal(foundRow(found, "Helvetica", "h", "Hiragino Sans"), 2, "キーで移った行");
-  assert.equal(foundRow(found, "Hiragino Sans", "h", "Avenir"), 1, "キーで移った行がなくなった");
-  assert.equal(foundRow([row("Heiti", true)], "Avenir", "h", undefined), -1, "選べる行がない");
-  assert.equal(foundRow([], "Avenir", "z", undefined), -1, "行がない");
+  assert.equal(foundRow(found, "Hiragino Sans", { typed: "" }), 2, "打つ前");
+  assert.equal(foundRow(found, "Hiragino Sans", { typed: "　" }), 2, "空白だけ");
+  assert.equal(foundRow(found, MIXED, { typed: "" }), 1, "混在");
+  assert.equal(foundRow(found, "Hiragino Sans", { typed: "h" }), 1, "打った後");
+  assert.equal(foundRow(found, "Helvetica", { typed: "h", moved: "Hiragino Sans" }), 2, "キーで移った行");
+  assert.equal(foundRow(found, "Hiragino Sans", { typed: "h", moved: "Avenir" }), 1, "キーで移った行がなくなった");
+  assert.equal(foundRow([row("Heiti", true)], "Avenir", { typed: "h" }), -1, "選べる行がない");
+  assert.equal(foundRow([], "Avenir", { typed: "z" }), -1, "行がない");
+});
+
+test("キーで移った後に打つと、選べる最初の行から始め直す", () => {
+  const matching = matchingIn([row("Heiti"), row("Helvetica"), row("Hiragino Sans")]);
+  const after = sought(matching, "he", { typed: "h", moved: "Helvetica" }, false);
+  assert.equal(foundRow(matching(after.typed), "Avenir", after), 0);
 });
 
 test("打つ欄では、移る、選ぶ、閉じるキーだけを一覧に使い、変換の途中では使わない", () => {

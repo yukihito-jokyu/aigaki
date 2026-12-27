@@ -41,9 +41,11 @@ export function matchingIn(options: Option[]): Matching {
   };
 }
 
-export const sought = (matching: Matching, typed: string, before: string, unsettled: boolean) => (unsettled && !matching(typed).length ? before : typed);
+export type Search = { typed: string; moved?: string };
 
-export const foundRow = (found: Option[], value: string | Mixed, typed: string, moved: string | undefined): number =>
+export const sought = (matching: Matching, typed: string, before: Search, unsettled: boolean): Search => ({ typed: unsettled && !matching(typed).length ? before.typed : typed });
+
+export const foundRow = (found: Option[], value: string | Mixed, { typed, moved }: Search): number =>
   rowOf(found, typed.trim() ? MIXED : value, found.findIndex((option) => option.value === moved)) ?? -1;
 
 export function countOf(found: Option[], label: string, typed: string): string {
