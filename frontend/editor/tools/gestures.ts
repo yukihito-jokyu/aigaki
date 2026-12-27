@@ -2,7 +2,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { cents, sized } from "./pictures.ts";
-import { type Corner, elementAt, enclosed, holdersAt, isAt, isCovered, meets, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, sizeOf, targetsOf } from "./selection.ts";
+import { type Corner, drawnIn, elementAt, enclosed, holdersAt, isAt, isCovered, isScreen, meets, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, shifted, sizeOf, targetsOf, toggled } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 
 export type Handle = { id: string; corner: Corner };
@@ -28,7 +28,7 @@ export function handleAt(pieces: Piece[], outlines: Outline[], at: Point, zoom: 
   const touched = piecesAt(pieces, at, zoom).map(({ node }) => node);
   const under = new Set(touched.map(({ id }) => id));
   const pressed = [...outlines.filter(({ id }) => under.has(id)), ...touched.slice(-1)];
-  const sideOf = (outline: Outline | Node, side: "width" | "height") =>
+  const sideOf = (outline: Outline | Piece["node"], side: "width" | "height") =>
     "ends" in outline ? Math.hypot(outline.width, outline.height) : outline[side];
   const reach = (side: "width" | "height") => Math.min(HANDLE_REACH, ...pressed.map((outline) => (sideOf(outline, side) * zoom) / 2 - HANDLE_REACH));
   const [reachX, reachY] = [reach("width"), reach("height")];
@@ -60,9 +60,14 @@ export function pressAt(
   if (handle) return { ...start, kind: "resize", ...handle };
   const pressed = elementAt(pieces, at, zoom);
   if (!pressed) return { ...start, kind: "area", kept: shift ? selected : [] };
-  const added = selected.includes(pressed) ? selected : [...(shift ? selected : []), pressed];
-  const toggled = added === selected ? selected.filter((id) => id !== pressed) : added;
-  return { ...start, kind: "move", ids: added, grabbed: pressed, clicked: shift ? toggled : [pressed] };
+  const added = isChosen(pieces, selected, pressed) ? selected : [...(shift ? selected : []), pressed];
+  return { ...start, kind: "move", ids: added, grabbed: pressed, clicked: shift ? toggled(selected, pressed) : [pressed] };
+}
+
+function isChosen(pieces: Piece[], selected: string[], pressed: string): boolean {
+  const wanted = new Set(selected);
+  const above = new Set(pieces.find(({ node }) => node.id === pressed)!.within);
+  return wanted.has(pressed) || pieces.some(({ node }) => node.type === "group" && above.has(node.id) && wanted.has(node.id));
 }
 
 export function dragTo<P extends Press>(press: P, to: Point, zoom: number): P {
@@ -105,12 +110,6 @@ function relined({ x, y, width, height }: Rect, rising: boolean, corner: Corner,
 const parentsIn = ({ elements }: Contents) =>
   new Map(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
 
-function shifted(node: Node, dx: number, dy: number): Node {
-  const by = <T extends Point>(at: T): T => ({ ...at, x: at.x + dx, y: at.y + dy });
-  if (node.type === "line") return { ...by(node), ends: [by(node.ends[0]), by(node.ends[1])] };
-  return node.type === "polygon" ? { ...by(node), corners: node.corners.map(by) } : by(node);
-}
-
 function isNear(parts: Piece[]): (piece: Piece) => boolean {
   const nodes = parts.map(({ node }) => node);
   const [left, right] = [Math.min(...nodes.map(({ x }) => x)), Math.max(...nodes.map(({ x, width }) => x + width))];
@@ -124,7 +123,7 @@ function grabbedIn(pieces: Piece[], ids: string[], id: string): Piece[] {
   return pieces.filter(({ node }) => node.id === grabbed);
 }
 
-function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document: Contents, pieces: Piece[]): Map<string, string[]> {
+function holdersEntered(press: Press, ids: string[], grabbed: Piece[], drawn: Map<string, Node[]>, document: Contents, pieces: Piece[]): Map<string, string[]> {
   const { from, to } = press;
   const { dx, dy } = distanceOf(press);
   const carried = new Set(ids);
@@ -143,17 +142,17 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document:
   const framed = new Set(pieces.filter((piece) => isFrame(piece) && isCarried(piece)).map(({ node }) => node.id));
   const boxes = outlinesOf(document, pieces, ids, false);
   const fits = (shape: Piece) => boxes.every((box) => sizeOf(box) < sizeOf(shape.node));
-  const hasScreen = pieces.some(({ node, within }) => carried.has(node.id) && within.length === 0 && !!document.elements![node.id]!.frame);
+  const hasScreen = pieces.some(({ node, within }) => carried.has(node.id) && isScreen(document.elements![node.id]!, within));
 
   const roots = outermost(pieces, ids);
-  const dropped = new Map(roots.map((id) => [id, [] as Piece[]]));
+  const dropped = new Map(roots.map((id) => [id, [] as (Piece & { node: Node })[]]));
   for (const piece of pieces) {
     const root = [...piece.within, piece.node.id].find((id) => dropped.has(id));
-    if (root && !piece.within.some((id) => framed.has(id))) dropped.get(root)!.push({ ...piece, node: shifted(piece.node, dx, dy) });
+    if (root && piece.node.type !== "group" && !piece.within.some((id) => framed.has(id))) dropped.get(root)!.push({ ...piece, node: shifted(piece.node, dx, dy) });
   }
 
   const entered = new Map(roots.map((id) => [id, [] as string[]]));
-  const destination = destinationsOf(press, grabbed, pieces);
+  const destination = destinationsOf(press, grabbed, drawn, pieces);
   const layers = new Map(pieces.map(({ node }, index) => [node.id, index]));
   const endsBehind = (shape: Piece, into: string) => into !== "" && !shape.within.includes(into) && layers.get(into)! < layers.get(shape.node.id)!;
   const endsInside = (shape: Piece, into: string) => into === shape.node.id || pieces[layers.get(into)!]?.within.includes(shape.node.id);
@@ -182,21 +181,22 @@ function holdersEntered(press: Press, ids: string[], grabbed: Piece[], document:
   return entered;
 }
 
-function destinationsOf(press: Press, grabbed: Piece[], pieces: Piece[]) {
+function destinationsOf(press: Press, grabbed: Piece[], drawn: Map<string, Node[]>, pieces: Piece[]) {
   const { from, to } = press;
   const { dx, dy } = distanceOf(press);
   const parts = new Map<string, Piece[]>();
   for (const piece of pieces) parts.set(piece.node.id, [...(parts.get(piece.node.id) ?? []), piece]);
   const holder = (id: string) => parts.get(id)![0]!;
   return (id: string, entered: string[]): string | undefined => {
-    const own = parts.get(id)!;
-    const within = own[0]!.within.filter((id) => parts.get(id)?.[0]!.holds);
-    const shows = (into: string) => own.some(({ node }) => meets(holder(into), shifted(node, dx, dy)));
-    const stays = within.map((parent) => {
+    const own = drawn.get(id);
+    const within = holder(id).within.filter((id) => parts.get(id)?.[0]!.holds);
+    const shows = (into: string) => own?.some((node) => meets(holder(into), shifted(node, dx, dy)));
+    const wasApart = (parent: string) => holder(parent).node.type !== "frame" && !own?.some((node) => meets(holder(parent), node));
+    const kept = within.reduce<string | undefined>((outer, parent, index) => {
       const cursorLeft = isAt(holder(parent), from) && !isAt(holder(parent), to);
-      return !cursorLeft && shows(parent);
-    });
-    const kept = within[stays.lastIndexOf(true)];
+      const stays = !own || shows(parent) || (wasApart(parent) && outer === within[index - 1]);
+      return !cursorLeft && stays ? parent : outer;
+    }, undefined);
     const now = within.at(-1);
     const follows = id === grabbed[0]?.node.id || kept !== now || !now || isAt(holder(now), from);
     const next = follows ? entered.filter(shows).at(-1) : undefined;
@@ -212,8 +212,9 @@ export function draggedRects(press: Press, document: Contents, pieces: Piece[]):
   if (press.kind === "move") {
     if (dx === 0 && dy === 0) return {};
     const grabbed = grabbedIn(pieces, press.ids, press.grabbed);
-    const entered = holdersEntered(press, press.ids, grabbed, document, pieces);
-    const destination = destinationsOf(press, grabbed, pieces);
+    const drawn = drawnIn(pieces);
+    const entered = holdersEntered(press, press.ids, grabbed, drawn, document, pieces);
+    const destination = destinationsOf(press, grabbed, drawn, pieces);
     const parents = parentsIn(document);
     const originOf = (id: string | undefined) => {
       const at = { x: 0, y: 0 };

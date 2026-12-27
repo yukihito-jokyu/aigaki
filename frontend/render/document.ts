@@ -24,6 +24,7 @@ export type Element = {
   text?: { text: string; role: string; color: Value<Color>; fontSize: Value<number> } | null;
   image?: { asset: string; type: string; file: string; width: number; height: number } | null;
   instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;
+  group?: object | null;
 };
 
 export type Page = { id: string; name: string; mode: string; children: string[] | null };

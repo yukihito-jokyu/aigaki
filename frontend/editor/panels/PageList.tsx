@@ -4,7 +4,8 @@ import { Menu } from "../../files/Menu.tsx";
 import type { Page } from "../../render/document.ts";
 import { Ghost } from "./Ghost.tsx";
 import { type Box, grab } from "./grab.ts";
-import { allowed, clickOpens, dragHeld, dragOn, dragTo, type PageDrag, pressPage, scrollStep } from "./pages.ts";
+import { allowed, clickOpens, dragHeld, dragOn, dragTo, type PageDrag, pressPage } from "./pages.ts";
+import { scrollStep } from "./scroll.ts";
 
 const MENU_HEIGHT = 207;
 

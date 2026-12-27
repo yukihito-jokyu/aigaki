@@ -1,4 +1,5 @@
-import { type Chosen, resizable } from "../tools/selection.ts";
+import { sized } from "../tools/pictures.ts";
+import { type Chosen, resizable, tidy } from "../tools/selection.ts";
 import { NEW_FILL, NEW_STROKE } from "../tools/shapes.ts";
 import { type ElementChange, withHex } from "./values.ts";
 
@@ -30,11 +31,14 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
   return [...place, ...(filled ? [fill] : []), ...(chosen.every(shapeOf) ? [stroke] : [])];
 }
 
+const offsetOf = ({ offset }: Chosen, item: Item) => (item === "x" || item === "y" ? offset?.[item] : undefined);
+
 export function valueOf(element: Chosen, item: Item): number {
   if (item === "cornerRadius") return element.radius!;
   if (item === "sides") return element.polygon!.sides;
   if (item === "opacity") return shapeOf(element)!.opacity;
-  return element[item];
+  const offset = offsetOf(element, item);
+  return offset === undefined ? element[item] : tidy(element[item] + offset);
 }
 
 export const pictureOf = (chosen: Chosen[]) => (chosen.length === 1 ? chosen[0]!.image : undefined);
@@ -43,6 +47,13 @@ export const nameOf = (chosen: Chosen[]): string | undefined => (chosen.length =
 
 export const changeAll = (chosen: Chosen[], changeOf: (element: Chosen) => ElementChange): { [id: string]: ElementChange } =>
   Object.fromEntries(chosen.map((element) => [element.id, changeOf(element)]));
+
+export const lengthAll = (chosen: Chosen[], item: Item, value: number) =>
+  changeAll(chosen, (element) => {
+    if (item === "width" || item === "height") return sized(element, item, value);
+    const offset = offsetOf(element, item);
+    return { [item]: offset === undefined ? value : tidy(value - offset) };
+  });
 
 export const fillAll = (chosen: Chosen[], hex: string) => changeAll(chosen, ({ fill }) => ({ fill: withHex(hex, fill) }));
 

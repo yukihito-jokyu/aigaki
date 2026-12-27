@@ -67,13 +67,13 @@ func (e *editor) operations(c document.Contents) (string, []document.Operation) 
 	if e.IntN(5) == 0 {
 		return e.pageOperation(c)
 	}
-	kind := e.IntN(11)
+	kind := e.IntN(14)
 	if len(c.Elements) == 0 || kind < 3 {
 		parent, index := e.parent(c)
 		content := []document.Content{document.Frame{}, document.Group{}, document.Rectangle{}}[e.IntN(3)]
 		return "作成", []document.Operation{document.CreateElement{ID: e.id(), Parent: parent, Index: index, Attributes: e.attributes(c, content)}}
 	}
-	if kind == 10 {
+	if kind == 13 {
 		parent, index := e.parent(c)
 		asset := document.AssetID(fmt.Sprint(e.IntN(1000)))
 		return "画像を置く", []document.Operation{
@@ -92,8 +92,10 @@ func (e *editor) operations(c document.Contents) (string, []document.Operation) 
 		return "変更", []document.Operation{document.UpdateElement{ID: id, Attributes: attributes}}
 	case kind < 7:
 		parent, index := e.parent(c)
-		return "移動", []document.Operation{document.MoveElement{ID: id, Parent: parent, Index: index}}
-	case kind < 8:
+		return "移動", []document.Operation{document.MoveElements{IDs: []document.ElementID{id}, Parent: parent, Index: index}}
+	case kind < 10:
+		return e.layerOperation(c, id)
+	case kind < 11:
 		if len(c.Elements) > 60 {
 			return "複製", nil
 		}
@@ -109,6 +111,16 @@ func (e *editor) operations(c document.Contents) (string, []document.Operation) 
 		}
 		return "削除", append(operations, document.DeleteElement{ID: id})
 	}
+}
+
+func (e *editor) layerOperation(c document.Contents, id document.ElementID) (string, []document.Operation) {
+	if _, group := c.Elements[id].Content.(document.Group); group {
+		return "グループの解除", []document.Operation{document.UngroupElements{IDs: []document.ElementID{id}}}
+	}
+	if e.IntN(4) == 0 {
+		return "グループ化", []document.Operation{document.GroupElements{IDs: []document.ElementID{id}, As: e.id()}}
+	}
+	return "順番の変更", []document.Operation{document.StepElements{IDs: []document.ElementID{id}, Forward: e.IntN(2) == 0}}
 }
 
 func (e *editor) pageOperation(c document.Contents) (string, []document.Operation) {
@@ -171,7 +183,7 @@ func sound(c document.Contents) error {
 
 func TestRandomEditsStaySoundAndReversible(t *testing.T) {
 	succeeded, refused, reopened := map[string]int{}, 0, 0
-	for seed := range uint64(30) {
+	for seed := range uint64(60) {
 		e := &editor{Rand: rand.New(rand.NewPCG(seed, 8))}
 		s := start(t)
 		first := contents("a")
@@ -281,7 +293,7 @@ func TestRandomEditsStaySoundAndReversible(t *testing.T) {
 		}
 	}
 
-	for _, kind := range []string{"作成", "画像を置く", "変更", "移動", "複製", "削除", "ページの追加", "ページの名前の変更", "ページの移動", "ページの複製", "ページの削除"} {
+	for _, kind := range []string{"作成", "画像を置く", "変更", "移動", "複製", "削除", "グループ化", "グループの解除", "順番の変更", "ページの追加", "ページの名前の変更", "ページの移動", "ページの複製", "ページの削除"} {
 		if succeeded[kind] < 100 {
 			t.Errorf("成功した%sが %d 件しかない", kind, succeeded[kind])
 		}

@@ -50,8 +50,12 @@ export function fallbacks() {
 }
 
 export function nextName(document: Contents, page: Pick<Page, "children">, base = "画面"): string {
-  const names = new Set((page.children ?? []).map((id) => document.elements![id]!.name));
+  return numbered(base, (page.children ?? []).map((id) => document.elements![id]!.name));
+}
+
+export function numbered(base: string, names: string[]): string {
+  const used = new Set(names);
   let number = 1;
-  while (names.has(`${base}${number}`)) number++;
+  while (used.has(`${base}${number}`)) number++;
   return `${base}${number}`;
 }

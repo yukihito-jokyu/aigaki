@@ -137,7 +137,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	const plain = `"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":null,`
 	const stroked = `"stroke":{"color":{"variable":"accent"},"width":2.5}`
 	elements := map[document.ElementID]string{
-		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"locked":true,"children":["shape","photo","circle","rule","star"]}`,
+		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"locked":true,"children":["shape","photo","circle","rule","star"],"group":{}}`,
 		"shape":  `{` + plain + `"rectangle":{"fill":{"variable":"accent"},` + stroked + `,"opacity":50,"cornerRadius":{"variable":"radius"}}}`,
 		"circle": `{` + plain + `"ellipse":{"fill":{"variable":"accent"},` + stroked + `,"opacity":100}}`,
 		"rule":   `{` + plain + `"line":{` + stroked + `,"opacity":12.5,"rising":true}}`,
