@@ -4,6 +4,7 @@ import { ChoiceList } from "./ChoiceList.tsx";
 import { canOpen, opening, type Option, shownOf } from "./choosing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { readHex, shownHex } from "./color.ts";
+import { fitHeight } from "./scroll.ts";
 import { hintOf, MIXED, type Mixed, readName, spokenOf } from "./values.ts";
 
 const UNKNOWN = "\u0000";
@@ -85,11 +86,7 @@ export function LongField({ label, value, edits, onSave }: LongFieldProps) {
   const { text, change, confirm } = useDraft(edits);
   const shown = text ?? value;
   const field = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const { style } = field.current!;
-    style.height = "";
-    style.height = `${field.current!.scrollHeight}px`;
-  }, [shown]);
+  useLayoutEffect(() => fitHeight(field.current!), [shown]);
   return (
     <textarea
       ref={field}
