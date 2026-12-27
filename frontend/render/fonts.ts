@@ -12,6 +12,8 @@ const clusters = new Intl.Segmenter("ja", { granularity: "grapheme" });
 
 export type Read = (name: string) => Promise<ArrayBuffer | undefined>;
 
+export type Find = (names: string[]) => Promise<string[]>;
+
 export type Lettering = { text: string; font: string };
 
 export type Run = { text: string; fonts: string[] };
@@ -22,6 +24,7 @@ export function createFonts(CK: CanvasKit, bundled: ArrayBuffer, read: Read, mos
   const provider = CK.TypefaceFontProvider.Make();
   const registered = new Set<string>();
   const reading = new Map<string, Promise<void>>();
+  const absent = new Set<string>();
   let bytes = 0;
 
   const register = (name: string, data: ArrayBuffer) => {
@@ -39,9 +42,12 @@ export function createFonts(CK: CanvasKit, bundled: ArrayBuffer, read: Read, mos
 
   const readOnce = (name: string) => {
     const known = reading.get(name);
-    if (known) return known;
+    if (known || registered.has(name) || absent.has(name)) return known;
     const started = read(name)
-      .then((data) => data && register(name, data))
+      .then((data) => {
+        if (data) register(name, data);
+        else absent.add(name);
+      })
       .catch(() => {
         reading.delete(name);
       });
@@ -69,6 +75,14 @@ export function createFonts(CK: CanvasKit, bundled: ArrayBuffer, read: Read, mos
     async prepare(texts: Lettering[]): Promise<number> {
       await Promise.all([...new Set(texts.flatMap(fontsFor))].map(readOnce));
       return registered.size;
+    },
+    async missing(names: string[], find: Find): Promise<string[]> {
+      const unsure = names.filter((name) => !registered.has(name) && !absent.has(name));
+      if (unsure.length > 0) {
+        const found = new Set(await find(unsure));
+        for (const name of unsure) if (!found.has(name)) absent.add(name);
+      }
+      return names.filter((name) => absent.has(name));
     },
   };
 }

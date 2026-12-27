@@ -20,10 +20,10 @@ export function PathFields({ target, pen, edits, onStep }: PathFieldsProps) {
             <Field label="Y" value={cents(point.y)} edits={edits} read={readPosition} onSave={(y) => onStep({ edit: { at, move: { y } } })} />
           </div>
           <div className="segments" role="group" aria-label="点の種類">
-            <button type="button" aria-pressed={!point.smooth} onClick={() => step({ edit: { at, smooth: false } })}>
+            <button type="button" tabIndex={0} aria-pressed={!point.smooth} onClick={() => step({ edit: { at, smooth: false } })}>
               角
             </button>
-            <button type="button" aria-pressed={point.smooth} onClick={() => step({ edit: { at, smooth: true } })}>
+            <button type="button" tabIndex={0} aria-pressed={point.smooth} onClick={() => step({ edit: { at, smooth: true } })}>
               なめらか
             </button>
           </div>
@@ -32,10 +32,10 @@ export function PathFields({ target, pen, edits, onStep }: PathFieldsProps) {
       <section>
         <h2>線の形</h2>
         <div className="segments" role="group" aria-label="線の形">
-          <button type="button" aria-pressed={!target.shape.closed} onClick={() => step(closing(target, pen, false))}>
+          <button type="button" tabIndex={0} aria-pressed={!target.shape.closed} onClick={() => step(closing(target, pen, false))}>
             開く
           </button>
-          <button type="button" aria-pressed={target.shape.closed} disabled={!canClose(target.shape)} onClick={() => step(closing(target, pen, true))}>
+          <button type="button" tabIndex={0} aria-pressed={target.shape.closed} disabled={!canClose(target.shape)} onClick={() => step(closing(target, pen, true))}>
             閉じる
           </button>
         </div>

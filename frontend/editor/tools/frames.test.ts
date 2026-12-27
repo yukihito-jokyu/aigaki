@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { drawnFrame, fallbacks, framesOf, nextName, pressOn, SIZES, toolOf, type Working, withTool, workingOn } from "./frames.ts";
+import { drawnFrame, fallbacks, framesOf, nextName, placedOn, pressOn, SIZES, toolOf, withTool, type Working, workingOn } from "./frames.ts";
 
 const element = (name: string, x: number, y: number, more: Partial<Element> = { frame: { mode: "" } }): Element => ({
   name,
@@ -107,6 +107,19 @@ test("もう選んであるペンを押しても、描いている途中のま�
   const working = { page: "a", selected: ["path"], chosen: "pen", pen: { drawing: { id: "path", start } } } as const;
   assert.deepEqual(withTool(working, "pen"), working);
   assert.deepEqual(withTool(working, "select"), { ...working, chosen: "select", pen: undefined });
+});
+
+test("取り込んだ画像を選び、ツールを初めのものに戻す。待つ間にページが替わっていたら、選択もツールも変えない", () => {
+  const working = { page: "a", selected: ["button"], chosen: "ellipse" } as const;
+  assert.deepEqual(placedOn(working, { page: "a" }, ["photo"]), { page: "a", selected: ["photo"] });
+  assert.equal(placedOn(working, { page: "b" }, ["photo"]), working);
+});
+
+test("動かせない理由を出しているときに、ツールかページを替えると、理由を消す", () => {
+  const working: Working = { page: "a", selected: ["row"], stuck: { ids: ["row"] } };
+  assert.equal(workingOn(working, "a").stuck, working.stuck);
+  assert.equal(workingOn(working, "b").stuck, undefined);
+  assert.equal(withTool(working, "rectangle").stuck, undefined);
 });
 
 test("ドラッグの途中で出しているページが替わると、ドラッグをやめる。文書だけが変わったら続ける", () => {

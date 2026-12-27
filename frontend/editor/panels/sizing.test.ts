@@ -67,6 +67,12 @@ test("大きさの欄に数を入れたら、いまと同じ数でも、入れ�
   assert.deepEqual(resizeAll(picked, "height", 0), { card: { height: 0, heightBy: "" }, plain: { height: 0, heightBy: "" } }, "いまと同じ高さ");
 });
 
+test("画像の幅か高さを変えると、もう一方も元の画像の比で変える", () => {
+  const picked = chosen({}, "photo", "card");
+  assert.deepEqual(resizeAll(picked, "width", 20), { photo: { width: 20, height: 20, widthBy: "" }, card: { width: 20, widthBy: "" } });
+  assert.deepEqual(resizeAll(picked, "height", 30), { photo: { width: 30, height: 30, heightBy: "" }, card: { height: 30, heightBy: "" } });
+});
+
 test("文字の幅は、自動、固定、親に合わせるの 1 つを出し、ほかを選ぶと外す", () => {
   const picked = chosen({ label: { widthBy: "fill" } }, "label");
   const [plain] = chosen({}, "label");
