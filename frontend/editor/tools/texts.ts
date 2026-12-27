@@ -1,10 +1,10 @@
 import type { Contents, Element, Page, Snapshot, Text } from "../../render/document.ts";
 import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
 import { type Node, type Rect, textsOf } from "../../render/scene.ts";
-import type { Editing } from "../../sync/editing.ts";
+import { type Editing, onRefused, type Sent } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
 import { nextName } from "./frames.ts";
-import { holderAt, type Piece, type Point } from "./selection.ts";
+import { frameAt, type Piece, type Point } from "./selection.ts";
 
 export type Changes = { [id: string]: ElementChange };
 
@@ -69,13 +69,18 @@ export async function fit(engine: Engine, document: Contents, changes: Changes):
   return sized;
 }
 
-export function applied(element: Element, { text, autoWidth, ...rect }: Partial<Rect> & { text?: string; autoWidth?: boolean }): Element {
-  const { text: before } = element;
-  return { ...element, ...rect, ...(before && { text: { ...before, text: text ?? before.text, autoWidth: autoWidth ?? before.autoWidth } }) };
+export function applied(element: Element, { text, autoWidth, rising, ...rect }: Partial<Rect> & { text?: string; autoWidth?: boolean; rising?: boolean }): Element {
+  const { text: before, line } = element;
+  return {
+    ...element,
+    ...rect,
+    ...(before && { text: { ...before, text: text ?? before.text, autoWidth: autoWidth ?? before.autoWidth } }),
+    ...(rising !== undefined && line && { line: { ...line, rising } }),
+  };
 }
 
 export function writeAt(document: Contents, page: Page, pieces: Piece[], at: Point): Writing {
-  const frame = holderAt(pieces, at);
+  const frame = frameAt(pieces, at);
   const origin = frame ? { x: frame.x, y: frame.y } : { x: 0, y: 0 };
   const holder: Pick<Page, "children"> = frame ? document.elements![frame.id]! : page;
   const element = {
@@ -150,14 +155,13 @@ export function keeping(edits: Editing, show: (kept: Kept) => void) {
     show(kept);
   };
   return {
-    keep(writing: Writing, send: () => Promise<void>) {
-      const refuse = (error: unknown) => {
+    keep(writing: Writing, send: () => Sent) {
+      const refuse = () => {
         if (writing.text.trim()) set({ refused: [...kept.refused.filter(({ id }) => id !== writing.id), writing] });
-        throw error;
       };
       set({ arriving: [...kept.arriving, writing] });
       hold(
-        () => send().catch(refuse),
+        () => onRefused(send(), refuse),
         () => set({ arriving: kept.arriving.filter((one) => one !== writing) }),
       );
       confirm();

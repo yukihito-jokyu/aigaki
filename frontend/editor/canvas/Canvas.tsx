@@ -3,15 +3,16 @@ import { flushSync } from "react-dom";
 import type { Snapshot } from "../../render/document.ts";
 import type { Engine } from "../../render/paragraph.ts";
 import { loadEngine } from "../../render/load.ts";
-import { type Rect, textsOf } from "../../render/scene.ts";
+import { textsOf } from "../../render/scene.ts";
 import { onCommand } from "../../sync/documents.ts";
-import type { Editing } from "../../sync/editing.ts";
+import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
-import { drawnFrame, isEmpty, type Tool } from "../tools/frames.ts";
-import { areaOf, type Corner, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
-import { outlinesOf, piecesAt, piecesOf } from "../tools/selection.ts";
+import { isEmpty, type Tool } from "../tools/frames.ts";
+import { areaOf, draggedRects, dragTo, handleAt, layered, newParents, type Press, pressAt, type Rects, release, withRects } from "../tools/gestures.ts";
+import { type Corner, outlinesOf, piecesAt, piecesOf } from "../tools/selection.ts";
+import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
 import { fitted, rewrite, type Writing, writeAt } from "../tools/texts.ts";
 import { Marks } from "./Marks.tsx";
 import { openStage, type Stage } from "./stage.ts";
@@ -22,6 +23,7 @@ import { followCursor, zoomToRun } from "./zooming.ts";
 const cursor = followCursor(document.documentElement);
 
 const UNMOVED: Rects = {};
+const DRAWING = "drawing";
 
 type CanvasProps = {
   snapshot: Snapshot;
@@ -29,10 +31,10 @@ type CanvasProps = {
   tool: Tool;
   selected: string[];
   edits: Editing;
-  onPlace: (frame: Rect) => Promise<void>;
+  onPlace: (placed: Drawn & { id: string }) => Promise<void>;
   onSelect: (ids: string[]) => void;
-  onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Promise<void>;
-  onChange: (changes: Rects) => Promise<void>;
+  onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Sent;
+  onChange: (changes: Rects) => Sent;
   onWriting: (id: string) => void;
   arriving: Writing[];
   onWrite: (writing: Writing) => void;
@@ -46,7 +48,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>();
   const [press, setPress] = useState<Press>();
-  const [placing, setPlacing] = useState<Rect>();
+  const [placing, setPlacing] = useState<Drawn & { id: string }>();
   const [settling, setSettling] = useState(UNMOVED);
   const [{ hold, confirm }] = useState(() => edits.draft());
   const [hovered, setHovered] = useState<Corner>();
@@ -80,11 +82,18 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
   const written = typing.shown;
   const page = written.pages?.[0];
   const pieces = useMemo(() => piecesOf(written, page), [written, page]);
-  const dragged = (press: Press) => {
+  const zoom = view?.zoom;
+  const drawn = useMemo(() => {
+    const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom, pieces) : undefined;
+    return drawing ? { ...drawing, id: DRAWING } : placing;
+  }, [press, zoom, placing, pieces]);
+  const fit = (rects: Rects) => (engine ? (fitted(engine, written, rects) as Rects) : rects);
+  const document = useMemo(() => {
+    if (page && drawn) return withDrawn(written, page, drawn);
+    if (!press) return written;
     const rects = draggedRects(press, written, pieces);
-    return engine && press.kind === "resize" ? (fitted(engine, written, rects) as Rects) : rects;
-  };
-  const document = useMemo(() => (press ? withRects(written, dragged(press)) : written), [press, written, pieces]);
+    return withRects(written, press.kind === "resize" ? fit(rects) : rects);
+  }, [press, drawn, written, page, pieces]);
   const shownPage = document.pages?.[0];
   const shown = useMemo(() => (document === written ? pieces : piecesOf(document, shownPage)), [document, written, pieces, shownPage]);
 
@@ -97,17 +106,20 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
 
   useEffect(() => setPlacing(undefined), [snapshot.revision]);
 
-  const drawn = (press?.kind === "place" && view && drawnFrame(press, view.zoom)) || placing;
-  const outlines = useMemo(() => outlinesOf(document, shown, selected, tool === "select"), [document, shown, selected, tool]);
-  const settle = (rects: Rects, send: () => Promise<void>) => {
+  const outlines = useMemo(
+    () => outlinesOf(document, shown, drawn ? [drawn.id] : selected, tool === "select" && !drawn),
+    [document, shown, drawn, selected, tool],
+  );
+  const settle = (rects: Rects, send: () => Sent) => {
     const mine = layered(settling, rects);
     setSettling(mine);
     hold(send, () => setSettling((now) => (now === mine ? UNMOVED : now)));
     confirm();
   };
-  const place = (frame: Rect) => {
-    setPlacing(frame);
-    onPlace(frame).catch(() => setPlacing(undefined));
+  const place = (drawn: Drawn) => {
+    const placed = { ...drawn, id: crypto.randomUUID() };
+    setPlacing(placed);
+    onPlace(placed).catch(() => setPlacing(undefined));
   };
 
   const pointed = (event: MouseEvent, view: View) => {
@@ -124,7 +136,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
     const at = pointed(event, view);
     if (typing.press(at, event.shiftKey)) return;
     typing.finish();
-    const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom));
+    const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom), view.zoom);
     setPress(next);
     if (next.kind === "move") onSelect(next.ids);
   };
@@ -143,7 +155,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
     else if ("move" in released) {
       const { ids, dx, dy } = released.move;
       settle(released.rects, () => onMove(ids, dx, dy, newParents(released.rects)));
-    } else if ("resize" in released) settle(dragged(press), () => onChange(released.resize));
+    } else if ("resize" in released) settle(fit(released.resize), () => onChange(released.resize));
     else if ("write" in released) write(writeAt(written, page!, pieces, released.write));
     else if (released.place) place(released.place);
   };
@@ -151,7 +163,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
   const rewriteAt = (event: MouseEvent) => {
     if (!view || !page || tool !== "select" || typing.typing || !(event.target instanceof HTMLCanvasElement)) return;
     const at = pointed(event, view);
-    const pressed = piecesAt(pieces, at).at(-1)?.node;
+    const pressed = piecesAt(pieces, at, view.zoom).at(-1)?.node;
     const writing = pressed && rewrite(written, page, pressed);
     if (!writing) return;
     flushSync(() => write(writing));
@@ -188,7 +200,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
         <RefreshFailed message="キャンバスを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />
       )}
       {shownPage && view && (
-        <Frames document={document} page={shownPage} view={view} outlines={outlines} drawn={drawn} area={press?.kind === "area" ? areaOf(press) : undefined} />
+        <Frames document={document} page={shownPage} view={view} outlines={outlines} area={press?.kind === "area" ? areaOf(press) : undefined} />
       )}
       {view && typing.marks && <Marks marks={typing.marks} view={view} />}
       {page && isEmpty(page) && !drawn && (
@@ -197,7 +209,7 @@ export function Canvas({ snapshot, covered, tool, selected, edits, onPlace, onSe
           onChoose={(size) => {
             const frame = { x: 0, y: 0, ...size };
             stage?.fit(frame);
-            place(frame);
+            place(newFrame(frame));
           }}
         />
       )}

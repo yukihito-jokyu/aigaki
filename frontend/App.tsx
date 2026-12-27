@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
+import { AccessPage } from "./files/AccessPage.tsx";
+import { AccessAllowed, AccessQuestion } from "./files/AccessQuestion.tsx";
 import { type Failure, FailureDialog, NameDialog, type Naming, renaming } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { leaving, returnTo, switching } from "./files/switching.ts";
+import { allowedNow, fileAccess, type Permission } from "./sync/access.ts";
 import { followConversion, undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
-import { failureToShow, lostByQuitting, type Save } from "./sync/saves.ts";
+import { failureToShow, indexWrites, lostByQuitting, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
-type Screen = { name: "files" } | { name: "editor"; fileId: string };
+type Screen = { name: "files" } | { name: "access" } | { name: "editor"; fileId: string };
 
 const converting = followConversion(document);
 
@@ -25,16 +28,24 @@ export function App() {
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [naming, setNaming] = useState<Naming>();
   const [folderId, setFolderId] = useState<string>();
+  const [changes, setChanges] = useState(0);
   const [closed, setClosed] = useState<string[]>([]);
   const [unopened, setUnopened] = useState<Failure>();
   const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
+  const [allowed, setAllowed] = useState<Permission>();
   const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
+  const access = useLatest(documents.access, screen, indexWrites(changes, files));
+  const permissions = access.status === "loading" ? undefined : access.value;
+  const question = permissions?.questions?.[0];
+  const stillAllowed = permissions && allowedNow(permissions, allowed);
   const failure = failureToShow(files, seen, chosen);
   const covered = !!(copying || naming || failure || unsaved[0]);
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
+  const badge = permissions && screen.name === "editor" && fileAccess(permissions, screen.fileId);
   const showFiles = () => void leaveFor({ name: "files" }).catch(ignore);
+  const showAccess = () => void leaveFor({ name: "access" }).then(() => setAllowed(undefined), ignore);
   const edit = (fileId: string) => leaveFor({ name: "editor", fileId });
   const [{ open, create, saveAs, recover }] = useState(() => switching(documents, (fileId) => edit(fileId).catch(ignore)));
   const answered = ({ alert }: Pick<Save, "alert">) => {
@@ -57,11 +68,16 @@ export function App() {
   return (
     <div className="window">
       <div className="titlebar" />
-      {screen.name === "files" ? (
+      {screen.name !== "editor" ? (
         <FilesScreen
           folderId={folderId}
           closed={closed}
-          onFolder={setFolderId}
+          onFolder={(id) => {
+            setFolderId(id);
+            showFiles();
+          }}
+          changes={changes}
+          onChange={() => setChanges((changes) => changes + 1)}
           onClosed={setClosed}
           onOpen={({ id, name }) =>
             open(id).catch((error) => setUnopened({ title: `「${name}」を開けません`, reason: openFailure(error) }))
@@ -69,6 +85,8 @@ export function App() {
           onCreate={create}
           onSaveAs={(document) => setCopying({ document, alert: 0 })}
           onDeleted={showFiles}
+          access={screen.name === "access" && <AccessPage latest={access} />}
+          onAccess={showAccess}
         />
       ) : (
         <EditorScreen
@@ -76,11 +94,23 @@ export function App() {
           fileId={screen.fileId}
           save={editing}
           covered={covered}
+          access={
+            badge && (
+              <button type="button" className="button quiet access" onClick={showAccess}>
+                {badge}
+              </button>
+            )
+          }
           onRename={(name) => setNaming(renaming(name, (name) => documents.renameFile(screen.fileId, name)))}
           onFailure={() => setChosen(screen.fileId)}
           whenLeaving={whenLeaving}
           onBack={showFiles}
         />
+      )}
+      {question ? (
+        <AccessQuestion key={`${question.source} ${question.file.id}`} question={question} onAnswered={(yes) => setAllowed(yes ? question : undefined)} />
+      ) : (
+        stillAllowed && <AccessAllowed permission={stillAllowed} onShow={showAccess} onClose={() => setAllowed(undefined)} />
       )}
       {copying ? (
         <NameDialog

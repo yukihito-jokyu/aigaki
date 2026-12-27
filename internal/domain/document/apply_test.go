@@ -123,6 +123,7 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 		"文字の中への作成":      {create(document.InElement("title"), 0, rectangle("")), document.ErrType},
 		"画像の中への作成":      {create(document.InElement("photo"), 0, rectangle("")), document.ErrType},
 		"置いた部品の中への作成":   {create(document.InElement("button"), 0, rectangle("")), document.ErrType},
+		"直線の中への作成":      {create(document.InElement("rule"), 0, rectangle("")), document.ErrType},
 		"種類のない要素":       {create(page, 0, document.Attributes{}), document.ErrType},
 		"ポインタで渡した種類":    {create(page, 0, document.Attributes{Content: &document.Group{}}), document.ErrType},
 		"空の操作":          {nil, document.ErrType},
@@ -265,21 +266,23 @@ func TestElementsDuplicatedTogetherPointToEachOther(t *testing.T) {
 	}
 }
 
-func TestRectanglesAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
-	before := sample()
-	before.Elements["open"] = document.Element{Attributes: before.Elements["open"].Attributes, Children: []document.ElementID{"mark"}}
-	before.Elements["mark"] = document.Element{Attributes: rectangle("印")}
+func TestShapesAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
+	for _, shape := range []document.ElementID{"open", "circle", "star"} {
+		before := sample()
+		before.Elements["open"] = document.Element{Attributes: before.Elements[shape].Attributes, Children: []document.ElementID{"mark"}}
+		before.Elements["mark"] = document.Element{Attributes: rectangle("印")}
 
-	got := apply(t, before, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"open": "copy"}})
-	inside := got.Elements["copy"].Children
-	if len(inside) != 1 || inside[0] == "mark" || !reflect.DeepEqual(got.Elements[inside[0]], before.Elements["mark"]) {
-		t.Errorf("複製した長方形の子 = %v, want 印の複製 1 つ", inside)
-	}
+		got := apply(t, before, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"open": "copy"}})
+		inside := got.Elements["copy"].Children
+		if len(inside) != 1 || inside[0] == "mark" || !reflect.DeepEqual(got.Elements[inside[0]], before.Elements["mark"]) {
+			t.Errorf("%s: 複製した図形の子 = %v, want 印の複製 1 つ", shape, inside)
+		}
 
-	got = apply(t, before, document.DeleteElement{ID: "open"})
-	for _, id := range []document.ElementID{"open", "mark"} {
-		if element, left := got.Elements[id]; left {
-			t.Errorf("長方形を削除しても、%s が残った: %+v", id, element)
+		got = apply(t, before, document.DeleteElement{ID: "open"})
+		for _, id := range []document.ElementID{"open", "mark"} {
+			if element, left := got.Elements[id]; left {
+				t.Errorf("%s: 図形を削除しても、%s が残った: %+v", shape, id, element)
+			}
 		}
 	}
 }

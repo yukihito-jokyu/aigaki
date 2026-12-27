@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failureReason, failureToShow, lastCopied, lastSaved, lostByQuitting, type Save, saveLabel } from "./saves.ts";
+import { failureReason, failureToShow, indexWrites, lastCopied, lastSaved, lostByQuitting, type Save, saveLabel } from "./saves.ts";
 
 const save = (changed: Partial<Save>): Save => ({
   document: { id: "a", name: "注文画面" },
@@ -27,6 +27,13 @@ test("文書か保存の状態のどちらかが古いままでも、保存済�
   assert.equal(saveLabel(save({ revision: 42, saved: 42 }), 43), "未保存");
   assert.equal(saveLabel(save({ revision: 43, saved: 42 }), 42), "未保存");
   assert.equal(saveLabel(save({ revision: 43, saved: 43 }), 42), "未保存");
+});
+
+test("索引を読み直す合図は、一覧での変更か、ファイルの保存が終わると変わる", () => {
+  const before = indexWrites(0, [save({})]);
+  assert.equal(indexWrites(0, [save({ revision: 44, state: "saving" })]), before);
+  assert.notEqual(indexWrites(0, [save({ revision: 44, saved: 44 })]), before);
+  assert.notEqual(indexWrites(1, [save({})]), before);
 });
 
 test("知らせる失敗は、まだ見ていないものを古い順に 1 つずつ選ぶ", () => {

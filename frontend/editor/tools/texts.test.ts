@@ -101,7 +101,7 @@ const wordsIn = (document: Contents) => document.pages!.flatMap((page) => textsI
 
 test("文字のツールで押すと、押した高さを行の中央にして、その場所から文字を書き始める", () => {
   const document = everyKind();
-  const pressed = pressAt("text", { x: 350, y: 50 }, piecesOf(document, pageOf(document)), [], false);
+  const pressed = pressAt("text", { x: 350, y: 50 }, piecesOf(document, pageOf(document)), [], false, undefined, 1);
   assert.deepEqual(release(pressed, 1, document, piecesOf(document, pageOf(document))), { write: { x: 350, y: 50 } });
   const { page, parent, text, element } = place(document, 350, 50);
   assert.deepEqual([page, parent, text, element.x, element.y], ["page", undefined, "", 350, 38]);

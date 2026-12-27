@@ -4,6 +4,9 @@ export type Color = { r: number; g: number; b: number; a: number };
 export type Modes<T> = { light: T; dark: T };
 export type Value<T> = { variable?: string | null; direct?: T | null };
 
+export type Stroke = { color: Value<Color>; width: number };
+type Look = { fill?: Value<Color> | null; stroke?: Stroke | null; opacity: number };
+
 export type Text = {
   text: string;
   role: string;
@@ -25,7 +28,10 @@ export type Element = {
   locked: boolean;
   children: string[] | null;
   frame?: { mode: string; fill?: Value<Color> | null } | null;
-  rectangle?: { fill?: Value<Color> | null; cornerRadius: Value<number> } | null;
+  rectangle?: (Look & { cornerRadius: Value<number> }) | null;
+  ellipse?: Look | null;
+  line?: { stroke: Stroke; opacity: number; rising: boolean } | null;
+  polygon?: (Look & { sides: number }) | null;
   text?: Text | null;
   image?: object | null;
   instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;

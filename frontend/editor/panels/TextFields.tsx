@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { installedFonts } from "../../render/load.ts";
 import type { Align } from "../../render/paragraph.ts";
-import type { Editing } from "../../sync/editing.ts";
+import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import type { Changes } from "../tools/texts.ts";
 import { Choice, Field, LongField } from "./Field.tsx";
@@ -32,7 +32,7 @@ function useFaces(): Face[] | undefined {
   return faces;
 }
 
-type TextFieldsProps = { chosen: Chosen[]; edits: Editing; onChange: (changes: Changes) => Promise<void>; onText: (id: string, text: string) => void };
+type TextFieldsProps = { chosen: Chosen[]; edits: Editing; onChange: (changes: Changes) => Sent; onText: (id: string, text: string) => void };
 
 export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps) {
   const found = useFaces();

@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { FailureDialog } from "../files/Dialogs.tsx";
 import { loadEngine } from "../render/load.ts";
-import type { Rect } from "../render/scene.ts";
-import { commandOfKey, elementCommand, isTyping, undoTarget } from "../sync/commands.ts";
+import { commandOfKey, elementCommand, isTyping, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
-  createFrame,
+  createElement,
   createText,
   deleteElements,
   duplicateElements,
@@ -18,14 +17,15 @@ import {
   setDraft,
   undo,
 } from "../sync/documents.ts";
-import { editing, whenUnchanged } from "../sync/editing.ts";
+import { editing, onRefused, whenUnchanged } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
-import { fallbacks, nextName, type Tool, toolOf } from "./tools/frames.ts";
+import { fallbacks, type Tool, toolOf } from "./tools/frames.ts";
 import { chosenOf, piecesOf, targetsOf } from "./tools/selection.ts";
+import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
@@ -44,13 +44,14 @@ type EditorScreenProps = {
   fileId: string;
   save?: Save;
   covered: boolean;
+  access: ReactNode;
   onRename: (name: string) => void;
   onFailure: () => void;
   whenLeaving: (confirm: () => Promise<void>) => () => void;
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, onRename, onFailure, whenLeaving, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, access, onRename, onFailure, whenLeaving, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const loaded = latest.status === "loading" ? undefined : latest.value;
@@ -69,17 +70,15 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, whenL
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
-    edits.confirmThenEdit(send).catch((error) => {
-      setRefused(error instanceof Unfit ? { ...failure, reason: error.message } : failure);
-      throw error;
-    });
-  const place = (rect: Rect) => {
-    const id = crypto.randomUUID();
-    const placed = [id];
+    onRefused(edits.confirmThenEdit(send), (error) =>
+      setRefused(error instanceof Unfit ? { ...failure, reason: error.message } : failure),
+    );
+  const place = (drawn: Drawn & { id: string }) => {
+    const placed = [drawn.id];
     setChosen(undefined);
     setSelected(placed);
     return change((revision) =>
-      createFrame(fileId, revision, { id, page: page!.id, name: nextName(file!.document, page!), ...rect }),
+      createElement(fileId, revision, { ...drawn, page: page!.id, name: nameOfNew(file!.document, page!, drawn) }),
     ).catch((error) => {
       setSelected(selectionBefore(placed, selected));
       throw error;
@@ -152,7 +151,10 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, whenL
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      if (editSelected(commandOfKey(event))) event.preventDefault();
+      const command = commandOfKey(event);
+      const drawing = toolCommand(command, document.activeElement, !!file && !covered && !refused);
+      if (drawing) setChosen(drawing);
+      if (drawing || editSelected(command)) event.preventDefault();
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
@@ -187,7 +189,7 @@ export function EditorScreen({ fileId, save, covered, onRename, onFailure, whenL
           )}
         </div>
         <ToolBar tool={tool} onChoose={setChosen} />
-        <div className="side" />
+        <div className="side">{access}</div>
       </header>
       <div className="workspace">
         <main className="editor" aria-label="キャンバス">
