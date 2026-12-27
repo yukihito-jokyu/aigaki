@@ -1458,13 +1458,60 @@ const settledRects = (document: Contents, ...ids: string[]) =>
 test("自動配置の中に留まる要素は、ドラッグしても動かさず、何も送らない", () => {
   const document = flowing();
   assert.deepEqual(settledRects(document, "short", "wide", "tall"), [["short", 10, 10, 50, 40], ["wide", 10, 60, 180, 30], ["tall", 10, 100, 50, 160]]);
-  assert.deepEqual(drag(document, [120, 120], [[140, 130]]), { select: ["short"] });
-  assert.deepEqual(drag(document, [420, 120], [[425, 125]], { selected: ["short", "front"] }), { move: { ids: ["front"], dx: 5, dy: 5 }, rects: { front: { x: 405, y: 105 } } });
-  assert.deepEqual(drag(document, [420, 120], [[411, 120]], { selected: ["short", "front"] }), { move: { ids: ["front"], dx: -9, dy: 0 }, rects: { front: { x: 391, y: 100 } } }, "並んだ要素を含めた枠では、画面の左端に合わない");
-  assert.deepEqual(drag(document, [120, 385], [[130, 385]]), { select: ["group"] }, "並んだグループ");
+  assert.deepEqual(drag(document, [120, 120], [[140, 130]]), { select: ["short"], stuck: ["short"] });
+  assert.deepEqual(drag(document, [420, 120], [[425, 125]], { selected: ["short", "front"] }), { move: { ids: ["front"], dx: 5, dy: 5 }, rects: { front: { x: 405, y: 105 } }, stuck: ["short"] });
+  assert.deepEqual(drag(document, [420, 120], [[411, 120]], { selected: ["short", "front"] }), { move: { ids: ["front"], dx: -9, dy: 0 }, rects: { front: { x: 391, y: 100 } }, stuck: ["short"] }, "並んだ要素を含めた枠では、画面の左端に合わない");
+  assert.deepEqual(drag(document, [120, 385], [[130, 385]]), { select: ["group"], stuck: ["group"] }, "並んだグループ");
   const inGroup = drag(document, [120, 385], [[130, 385]], { selected: ["dot"] });
   assert.ok("move" in inGroup);
   assert.deepEqual(inGroup.move, { ids: ["dot"], dx: 10, dy: 0 }, "自動配置の中のグループの中");
+});
+
+test("動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない", () => {
+  const document = laidOut(
+    file(
+      {
+        outer: element(0, 0, 400, 600, { frame: { mode: "", layout: layout("vertical", [20, 20, 20, 20], 20) }, children: ["list", "beside"] }),
+        list: element(0, 0, 300, 300, { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) }, children: ["one", "two", "pair", "alone", "bare"] }),
+        one: element(0, 0, 100, 40, rectangle()),
+        two: element(0, 0, 100, 40, rectangle()),
+        pair: element(0, 0, 0, 0, { group: {}, children: ["left", "right"] }),
+        left: element(0, 0, 40, 40, rectangle()),
+        right: element(60, 0, 40, 40, rectangle()),
+        alone: element(0, 0, 0, 0, { group: {}, children: ["dot", "unseen"] }),
+        dot: element(0, 0, 40, 40, rectangle()),
+        unseen: element(80, 0, 40, 40, { ...rectangle(), hidden: true }),
+        bare: element(0, 0, 0, 0, { group: {} }),
+        beside: element(0, 0, 100, 100, rectangle()),
+        free: element(500, 0, 40, 40, rectangle()),
+        other: element(500, 200, 200, 200, { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) }, children: ["third"] }),
+        third: element(0, 0, 40, 40, rectangle()),
+      },
+      ["outer", "free", "other"],
+    ),
+  );
+  const stuck = (from: [number, number], to: [number, number][], selected: string[] = [], zoom = 1) => {
+    const released = drag(document, from, to, { selected, zoom });
+    return ("stuck" in released && released.stuck) || [];
+  };
+  assert.deepEqual(stuck([40, 40], [[40, 40]]), [], "押しただけ");
+  assert.deepEqual(stuck([40, 40], [[43, 40]]), [], "押したときの小さなずれ");
+  assert.deepEqual(stuck([40, 40], [[60, 40]]), ["one"], "フレームの中");
+  assert.deepEqual(stuck([40, 40], [[90, 40], [40, 40]]), ["one"], "動かないので、元の所へ戻した");
+  assert.deepEqual(stuck([40, 40], [[40.2, 40]], [], 32), ["one"], "大きく拡大した表示");
+  assert.deepEqual(stuck([40, 40], [[60, 40], [450, 40]]), [], "フレームの外");
+  assert.deepEqual(stuck([40, 40], [[600, 380]]), [], "ほかの自動配置");
+  assert.deepEqual(stuck([250, 100], [[260, 100]]), ["list"], "二重の自動配置の、内側のフレーム");
+  assert.deepEqual(stuck([40, 40], [[60, 40]], ["one", "two"]), ["one", "two"], "一緒に選んだ要素");
+  assert.deepEqual(stuck([40, 90], [[60, 90]], ["one", "two"]), ["two", "one"], "つかんだ要素を先に伝える");
+  assert.deepEqual(stuck([520, 220], [[540, 230]], ["one", "third"]), ["third", "one"], "別々の自動配置の要素");
+  assert.deepEqual(stuck([510, 10], [[520, 10]], ["one", "free"]), ["one"], "並んでいない要素をつかんだ");
+  assert.deepEqual(stuck([510, 10], [[520, 10]]), [], "並んでいない要素だけ");
+  assert.deepEqual(stuck([40, 140], [[60, 140]]), ["pair"], "並んだグループ");
+  assert.deepEqual(stuck([40, 140], [[60, 140]], ["left"]), [], "グループの中の、ほかの要素との間隔が変わる");
+  assert.deepEqual(stuck([40, 140], [[60, 140]], ["left", "right"]), ["pair"], "グループの中身の全部");
+  assert.deepEqual(stuck([40, 190], [[60, 190]], ["dot"]), ["alone"], "グループの中で見えている、ただ 1 つの要素");
+  assert.deepEqual(stuck([40, 40], [[40, 240]], ["one"]), ["one"], "同じ並びの、ほかの要素の上");
 });
 
 test("自動配置の外で離すと、見えていた大きさのまま、離した所に固定の大きさで置く。残りは詰める", () => {
@@ -1517,9 +1564,9 @@ test("並んだ要素を、同じ並びのほかのフレームの上で離し�
     return "move" in released ? { ids: released.move.ids, into: newParents(released.rects) } : released;
   };
   assert.deepEqual(settledRects(document, "card", "beside", "slot", "group"), [["card", 10, 10, 180, 80], ["beside", 10, 100, 180, 80], ["slot", 10, 10, 60, 60], ["group", 10, 190, 0, 0]]);
-  assert.deepEqual(into([280, 180], [280, 230], "card"), { select: ["card"] }, "隣のカード");
-  assert.deepEqual(into([130, 180], [130, 230], "card"), { select: ["card"] }, "隣のカードの中のフレーム");
-  assert.deepEqual(into([120, 300], [120, 260], "group"), { select: ["group"] }, "グループごと動かす");
+  assert.deepEqual(into([280, 180], [280, 230], "card"), { select: ["card"], stuck: ["card"] }, "隣のカード");
+  assert.deepEqual(into([130, 180], [130, 230], "card"), { select: ["card"], stuck: ["card"] }, "隣のカードの中のフレーム");
+  assert.deepEqual(into([120, 300], [120, 260], "group"), { select: ["group"], stuck: ["group"] }, "グループごと動かす");
   assert.deepEqual(into([280, 180], [500, 180], "card"), { ids: ["card"], into: { card: "panel" } }, "並びの外のフレーム");
   assert.deepEqual(into([280, 180], [500, 500], "card"), { ids: ["card"], into: { card: "other" } }, "ほかの自動配置");
   assert.deepEqual(into([130, 130], [240, 250], "title"), { ids: ["title"], into: { title: "beside" } }, "カードの中の要素");
@@ -1540,7 +1587,7 @@ test("並んだ要素を、同じ並びの長方形、楕円、多角形の上�
       ),
     );
     assert.deepEqual(settledRects(document, "chip", "holder"), [["chip", 10, 10, 20, 20], ["holder", 10, 40, 180, 150]]);
-    assert.deepEqual(drag(document, [115, 115], [[200, 215]]), { select: ["chip"] }, kind);
+    assert.deepEqual(drag(document, [115, 115], [[200, 215]]), { select: ["chip"], stuck: ["chip"] }, kind);
     const released = drag(document, [410, 110], [[200, 215]]);
     assert.deepEqual("move" in released && newParents(released.rects), { free: "holder" }, kind);
   }

@@ -80,6 +80,7 @@ const (
 	labels     = "frontend/editor/tools/Frames.tsx"
 	selecting  = "frontend/editor/tools/selection.ts"
 	gestures   = "frontend/editor/tools/gestures.ts"
+	unmovable  = "frontend/editor/tools/unmovable.ts"
 	penning    = "frontend/editor/tools/pen.ts"
 	aligning   = "frontend/editor/tools/alignment.ts"
 	shapes     = "frontend/editor/tools/shapes.ts"
@@ -1383,10 +1384,10 @@ func syncFolder(path string) error {
 	{"グループの枠は、中の長方形からはみ出した要素も囲む", selecting, "element.frame ? [] : inside", "[]", "選んだグループの枠は、中の見えている要素を囲む。見えている要素がなければ、グループの位置に大きさ 0 で出す"},
 	{"グループと要素を一緒に外へ移しても、重なり順を保つ", selecting, "[...ancestors.keys()].flatMap((id) => pieces.get(id) ?? [])", "[...pieces.values()].flat()", "選んだグループも、中の要素が見えるかどうかで、フレームの外へ移す"},
 	{"見えるかどうかを、動かした後の位置で決める", selecting, "({ ...at, x: at.x + dx, y: at.y + dy })", "at", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
-	{"動かした量が丸めて 0 なら、選ぶだけにする", gestures, "ids.length === 0 || (dx === 0 && dy === 0)) return { select: press.ids };", "ids.length === 0) return { select: press.ids };", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"動かした量が丸めて 0 なら、選ぶだけにする", gestures, "ids.length === 0 || (dx === 0 && dy === 0)) return { select: press.ids, ...told };", "ids.length === 0) return { select: press.ids, ...told };", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
 	{"動かした量が丸めて 0 なら、離す前の表示も変えない", gestures, "    if (dx === 0 && dy === 0) return {};\n", "", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
-	{"動かした量が丸めて 0 なら、選んだほかの要素を外さない", gestures, "{ select: press.ids }", "{ select: press.clicked }", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
-	{"横か縦のどちらかが動けば、動かす", gestures, "(dx === 0 && dy === 0)) return { select: press.ids };", "(dx === 0 || dy === 0)) return { select: press.ids };", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"動かした量が丸めて 0 なら、選んだほかの要素を外さない", gestures, "{ select: press.ids, ...told }", "{ select: press.clicked, ...told }", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"横か縦のどちらかが動けば、動かす", gestures, "(dx === 0 && dy === 0)) return { select: press.ids, ...told };", "(dx === 0 || dy === 0)) return { select: press.ids, ...told };", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
 	{"フレームの上で離した要素を、中へ入れる", gestures, "follows ? entered.filter((into) => shows(into) && !isBeside(into)).at(-1) : undefined", "undefined", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
 	{"フレームが重なった所では、手前のフレームへ入れる", gestures, "entered.filter((into) => shows(into) && !isBeside(into)).at(-1)", "entered.filter((into) => shows(into) && !isBeside(into)).at(0)", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
 	{"共通部品の中のフレームへは入れない", selecting, "holds: holds(element)", "holds: node.type === \"frame\"", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
@@ -1542,7 +1543,7 @@ func syncFolder(path string) error {
 	{"動かしている要素の、前の位置に合わせない", aligning, "!paths.get(node.id)!.some((id) => moved.has(id)) && ", "", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
 	{"動かしている長方形の中の要素の、前の位置に合わせない", aligning, "!paths.get(node.id)!.some((id) => moved.has(id))", "!moved.has(node.id)", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
 	{"複数を、1 つ目の枠ではなく全体の枠で合わせる", aligning, "around([...moved].map((id) => boxes.get(id)!));", "boxes.get([...moved][0]!);", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
-	{"ガイドに合って元の位置に戻ったら、動かしたことにしない", gestures, "(dx === 0 && dy === 0)) return { select: press.ids };", "(press.to.x === press.from.x && press.to.y === press.from.y)) return { select: press.ids };", "ガイドに合って元の位置に戻ったら、選んだままにして、何も変えない"},
+	{"ガイドに合って元の位置に戻ったら、動かしたことにしない", gestures, "(dx === 0 && dy === 0)) return { select: press.ids, ...told };", "(press.to.x === press.from.x && press.to.y === press.from.y)) return { select: press.ids, ...told };", "ガイドに合って元の位置に戻ったら、選んだままにして、何も変えない"},
 	{"祖先と一緒に動く要素を、全体の枠と、合わせる相手の決め方に入れない", gestures, "outermost(pieces, press.ids).map((id) => ({ id, ...destination", "press.ids.map((id) => ({ id, ...destination", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
 	{"動かし始めるまで、ガイドを出さない", gestures, "!stops || !press.moved", "!stops", "動かし始めるまでは、ガイドを出さない"},
 	{"動かしている途中に文書が変わったら、合わせる位置を作り直す", aligning, "export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {\n", "const kept = new Map<string, Stops | undefined>();\n\nexport function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {\n  const key = ids.join();\n  if (!kept.has(key)) kept.set(key, find(pieces, ids, into));\n  return kept.get(key);\n}\n\nfunction find(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {\n", "動かしている途中に文書が変わったら、変わった後の位置に合わせる。動かす要素が消えても止まらない"},
@@ -2466,6 +2467,31 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"並んだ要素を一覧で移して寄せるときは、見えていた所から寄せる", arranging, "\t\t\t\trow = laidAt(row, laid, element)\n", "", "TestChangesUseTheLaidOutPlaces"},
 	{"枠のないグループの中から動かしても、止まらない", gestures, "!!parts.get(parent)?.[0]!.flows", "!!holder(parent).flows", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
 	{"自動配置の外へ出す要素は、ガイドの枠に入れる", gestures, "changes || !flowing.has(id)", "!flowing.has(id)", "自動配置の外へ出した要素も、出た先のガイドに合わせる"},
+	{"並んだ要素が動かなかったら、理由を出す", gestures, "stuck.length > 0 && { stuck }", "stuck.length < 0 && { stuck }", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"並びの外へ動かした要素には、理由を出さない", gestures, ".filter((id) => rects[id]?.into === undefined)", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループの中身を全部動かしたら、グループが並んでいる理由を出す", unmovable, "if (inside.length > 0 && inside.every((id) => kept.has(id))) kept.add(node.id);", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループの中身の一部を動かしたときは、理由を出さない", unmovable, "inside.every((id) => kept.has(id))", "inside.some((id) => kept.has(id))", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループの中の非表示の要素を、動かさなかった中身に数えない", unmovable, "?.filter((id) => !document.elements![id]!.hidden)", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"空のグループを、動かそうとした要素に数えない", unmovable, "inside.length > 0 && ", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"並んでいない要素を引いたときは、理由を出さない", unmovable, "[...kept].filter((id) => flowing.has(id))", "[...kept]", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"つかんだ要素の理由を先に出す", unmovable, ".sort((a, b) => Number(held.has(b)) - Number(held.has(a)))", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"揃えて動く要素には、理由を出さない", unmovable, "outermost(pieces, selected).filter((id) => flowing.has(id))", "outermost(pieces, selected).filter((id) => flowing.size > 0 && id)", "揃えるか等間隔にしても動かなかった、並んだ要素を伝える。動く要素は伝えない"},
+	{"祖先も選んでいる要素は、揃えたときの理由に数えない", unmovable, "outermost(pieces, selected).filter", "selected.filter", "揃えるか等間隔にしても動かなかった、並んだ要素を伝える。動く要素は伝えない"},
+	{"動かせない理由は、一番近い自動配置にする", unmovable, "within.at(-1)]", "within[0]]", "動かせない理由には、すぐ外の自動配置のフレームの名前と、そのフレームに並んだ要素の枠を使う"},
+	{"理由の枠に、ほかのフレームに並んだ要素を入れない", unmovable, "stuck.filter((id) => parents.get(id) === frame)", "stuck", "動かせない理由には、すぐ外の自動配置のフレームの名前と、そのフレームに並んだ要素の枠を使う"},
+	{"自動配置でなくなったら、理由を出さない", unmovable, "id && flows(document.elements![id])", "id", "理由を出した後に、並ばなくなった要素、見えないか選べない要素、消えた要素には、理由を出さない"},
+	{"理由は、まず要素の上に出す", unmovable, "    { left, top: box.top - GAP - height },\n", "", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"上に入らなければ、理由を下に出す", unmovable, "    { left, top: box.top + box.height + SIZE_LABEL + GAP },\n", "", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"上にも下にも入らなければ、理由を右に出す", unmovable, "    { left: box.left + box.width + GAP, top },\n", "", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"右にも入らなければ、理由を左に出す", unmovable, "    { left: box.left - GAP - width, top },\n", "", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"理由を、要素の下の大きさの数字に重ねない", unmovable, "SIZE_LABEL + GAP }", "GAP }", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"理由を、キャンバスの右の端で切らない", unmovable, "(box.width - width) / 2, right)", "(box.width - width) / 2, Infinity)", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"理由を、右下の表示の欄に重ねない", unmovable, "canvas.height - ZOOM_BAR - height", "canvas.height - MARGIN - height", "要素がキャンバスより大きいか、外にあっても、理由はキャンバスの中に収める"},
+	{"カーソルを動かしている間は、理由を消さない", unmovable, "  const wait = () => {\n    clearTimeout(timer);\n", "  const wait = () => {\n    if (timer) return;\n", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
+	{"理由にカーソルを重ねている間は、消さない", unmovable, "isHeld() ? wait() : close()", "close()", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
+	{"先に消した理由の時間切れを、残さない", unmovable, "stop: () => clearTimeout(timer)", "stop: () => {}", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
+	{"動かせない理由は、6 秒残す", unmovable, "STAY = 6000", "STAY = 3000", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
+	{"ツールを替えたら、動かせない理由を消す", frames, "({ stuck: _, ...now }: Working, chosen?: Tool)", "(now: Working, chosen?: Tool)", "動かせない理由を出しているときに、ツールかページを替えると、理由を消す"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

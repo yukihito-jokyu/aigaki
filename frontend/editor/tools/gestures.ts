@@ -8,6 +8,7 @@ import { SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { boxesOf, boxOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 import { applied } from "./texts.ts";
+import { draggedInVain } from "./unmovable.ts";
 
 export type Handle = { id: string; corner: Corner };
 
@@ -29,10 +30,10 @@ type Destination = { into: string; changes: boolean };
 export type Rects = { [id: string]: Partial<Rect> & { rising?: boolean; path?: PathShape; into?: string; autoWidth?: boolean; widthBy?: string; heightBy?: string } };
 
 export type Released =
-  | { select: string[] }
+  | { select: string[]; stuck?: string[] }
   | { place: Drawn | undefined }
   | { write: Point }
-  | { move: { ids: string[]; dx: number; dy: number }; rects: Rects }
+  | { move: { ids: string[]; dx: number; dy: number }; rects: Rects; stuck?: string[] }
   | { resize: Rects };
 
 const HANDLE_REACH = 6;
@@ -388,8 +389,11 @@ export function release(press: Press, zoom: number, document: LaidOut, pieces: P
   const rects = draggedRects(press, document, pieces, { dx, dy });
   const flowing = laidIn(document);
   const ids = targetsOf(document, pieces, press.ids).filter((id) => rects[id] || !flowing.has(id));
-  if (ids.length === 0 || (dx === 0 && dy === 0)) return { select: press.ids };
-  return { move: { ids, dx, dy }, rects };
+  const still = outermost(pieces, press.ids).filter((id) => rects[id]?.into === undefined);
+  const stuck = draggedInVain(document, pieces, still, press.grabbed);
+  const told = stuck.length > 0 && { stuck };
+  if (ids.length === 0 || (dx === 0 && dy === 0)) return { select: press.ids, ...told };
+  return { move: { ids, dx, dy }, rects, ...told };
 }
 
 export function layered(below: Rects, above: Rects): Rects {

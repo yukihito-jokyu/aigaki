@@ -19,11 +19,11 @@ export const isEmpty = (page: Page) => !page.children?.length;
 export const framesOf = (document: Contents, page: Page): (Element & { id: string })[] =>
   (page.children ?? []).map((id) => ({ id, ...document.elements![id]! })).filter(({ frame, hidden }) => frame && !hidden);
 
-export type Working = { page?: string; selected: string[]; chosen?: Tool; pen?: Pen };
+export type Working = { page?: string; selected: string[]; chosen?: Tool; pen?: Pen; stuck?: string[] };
 
 export const workingOn = (now: Working, page?: string): Working => (now.page === page ? now : { page, selected: [] });
 
-export const withTool = (now: Working, chosen?: Tool): Working => ({ ...now, chosen, pen: chosen === now.chosen ? now.pen : undefined });
+export const withTool = ({ stuck: _, ...now }: Working, chosen?: Tool): Working => ({ ...now, chosen, pen: chosen === now.chosen ? now.pen : undefined });
 
 export const pressOn = <P extends { page: string }>(press: P | undefined, page?: string) => (press?.page === page ? press : undefined);
 

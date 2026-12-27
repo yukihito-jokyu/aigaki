@@ -15,6 +15,7 @@ import { drop, element, everyKind, file, kinds, layout, rectangle, stroke } from
 import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, laidIn, meets, menuTargets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
 import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
+import { arrangedInVain, draggedInVain, fading, labelAt, reasonFor } from "./unmovable.ts";
 
 const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
 const engine = createEngine(await CanvasKitInit(), new Uint8Array(font).buffer, async () => undefined);
@@ -219,6 +220,11 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   menuRow: () => menuRow({ pressed: "list", under: "list" }),
   regrouped: ({ layers, selected }) => regrouped(new Map(), layers, selected),
   ungrouped: ({ layers, selected }) => ungrouped(layers, selected),
+  draggedInVain: ({ flowing, flowingPieces, selected }) => draggedInVain(flowing, flowingPieces, selected, "item0"),
+  arrangedInVain: ({ flowing, flowingPieces, selected }) => arrangedInVain(flowing, flowingPieces, selected),
+  reasonFor: ({ flowing, flowingPieces, selected }) => reasonFor(flowing, flowingPieces, selected),
+  labelAt: ({ outlines }) => labelAt({ left: 0, top: 0, ...outlines[0]! }, { width: 1, height: 1 }, { width: 100, height: 100 }),
+  fading: () => fading(() => false, () => {}).stop(),
 };
 
 test("すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む", () => {
