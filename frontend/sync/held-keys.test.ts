@@ -27,8 +27,9 @@ const holding = {
   図形のメニュー: await draw("/editor/tools/ToolBar.tsx", "ShapeMenu", { current: "select", onChoose: ignore, onClose: ignore }),
   "ページとレイヤーの行のドラッグ": await draw("/editor/panels/Ghost.tsx", "Ghost", { at: {} }),
   色の画面: await draw("/editor/panels/ColorPicker.tsx", "ColorPicker", { drafting: false, onPick: ignore, onConfirm: ignore, onClose: ignore }),
-  "値を選ぶ一覧（popover）": '<div popover="auto"></div>',
+  値を選ぶ一覧: await draw("/editor/panels/ChoiceList.tsx", "ChoiceList", { label: "書体", value: "", options: [], field: { current: { offsetWidth: 0 } }, onChoose: ignore, onClose: ignore }),
 };
+const dialog = await draw("/files/Dialogs.tsx", "ConfirmDialog", { title: "", text: "", action: "", run: ignore, onClose: ignore });
 const question = { source: "codex", product: "Codex", file: { id: "a", name: "注文画面" }, place: [], level: "" };
 const passing = {
   何も開いていない: "",
@@ -39,24 +40,24 @@ const passing = {
 const matches = (selector: string, markup: string) => {
   if (selector === ":popover-open") return markup.includes(" popover=");
   if (selector.startsWith(".")) return [...markup.matchAll(/ class="([^"]*)"/g)].some(([, names]) => names!.split(" ").includes(selector.slice(1)));
-  const [, name, value] = /^\[(\w+)=(\w+)\]$/.exec(selector)!;
-  return markup.includes(` ${name}="${value}"`);
+  const attribute = /^\[(\w+)=(\w+)\]$/.exec(selector);
+  return markup.includes(attribute ? ` ${attribute[1]}="${attribute[2]}"` : `<${selector} `);
 };
 const pageWith = (markup: string) => ({
   activeElement: null,
   querySelector: (selectors: string) => selectors.replace(/^:is\((.*)\)$/, "$1").split(", ").find((selector) => matches(selector, markup)) ?? null,
 });
 
-function reaching(page: Parameters<typeof elementCommand>[1]) {
+function reaching(page: Parameters<typeof elementCommand>[1], covered = false) {
   const press = (key: string) => {
     const command = commandOfKey({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false });
-    return elementCommand(command, page) ?? toolCommand(command, page, true);
+    return elementCommand(command, page) ?? toolCommand(command, page);
   };
   return {
     keys: ["Backspace", "Delete", "r", "o", "l"].map(press),
     elements: ["duplicate", "group", "ungroup"].map((command) => elementCommand(command, page)),
     others: ["Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Enter"].map(press),
-    file: ["undo", "redo"].map((command) => undoTarget(command, page.activeElement)),
+    file: ["undo", "redo"].map((command) => undoTarget(command, page.activeElement, covered)),
   };
 }
 
@@ -67,6 +68,10 @@ test("メニュー、色の画面、値を選ぶ一覧が開いている間と�
   for (const [name, markup] of Object.entries(holding)) {
     assert.deepEqual(reaching(pageWith(markup)), { keys: none(5), elements: none(3), others: none(7), file: ["file", "file"] }, name);
   }
+});
+
+test("ダイアログが出ている間は、選んだ要素とツールのキーも、取り消しも効かせない", () => {
+  assert.deepEqual(reaching(pageWith(dialog), true), { keys: none(5), elements: none(3), others: none(7), file: none(2) });
 });
 
 test("何も開いていないときと、AI の知らせが出ているだけのときは、選んだ要素とツールのキーを効かせる", () => {

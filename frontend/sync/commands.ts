@@ -8,7 +8,7 @@ export function undoTarget(command: string, focused: Pick<Element, "matches"> | 
 
 type Shown = { activeElement: Pick<Element, "matches"> | null; querySelector: (selectors: string) => unknown };
 
-const HOLDING_KEYS = ":is(.menu-outside, .ghost, [role=dialog], :popover-open)";
+const HOLDING_KEYS = ":is(.menu-outside, .ghost, dialog, [role=dialog], :popover-open)";
 
 const canvasHasKeys = (page: Shown) => !isTyping(page.activeElement) && !page.querySelector(HOLDING_KEYS);
 
@@ -33,8 +33,8 @@ export type KeyCommand = typeof KEYS extends Map<unknown, infer Command> ? Comma
 export const commandOfKey = ({ key, metaKey, ctrlKey, altKey, shiftKey }: Key): KeyCommand | undefined =>
   metaKey || ctrlKey || altKey || shiftKey ? undefined : (KEYS as Map<string, KeyCommand>).get(key.toLowerCase());
 
-export const toolCommand = (command: KeyCommand | undefined, page: Shown, ready: boolean): Exclude<KeyCommand, "delete"> | undefined =>
-  ready && command !== "delete" && canvasHasKeys(page) ? command : undefined;
+export const toolCommand = (command: KeyCommand | undefined, page: Shown): Exclude<KeyCommand, "delete"> | undefined =>
+  command !== "delete" && canvasHasKeys(page) ? command : undefined;
 
 type Page = EventTarget & Pick<Document, "activeElement" | "execCommand">;
 

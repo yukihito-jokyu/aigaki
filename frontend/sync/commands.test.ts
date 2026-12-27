@@ -42,9 +42,8 @@ test("削除のキーは、修飾キーなしの delete だけにする", () => 
 
 test("R、O、L で図形のツールを選ぶ。大文字でも選び、修飾キーを押しているときと、文字の入力欄に入力中は選ばない", () => {
   const key = (key: string, on = page(), held = {}) =>
-    toolCommand(commandOfKey({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held }), on, true);
+    toolCommand(commandOfKey({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held }), on);
   assert.deepEqual(["r", "o", "l", "R", "p", "Backspace"].map((name) => key(name)), ["rectangle", "ellipse", "line", "rectangle", undefined, undefined]);
-  assert.equal(toolCommand("rectangle", page(), false), undefined, "確認の画面が出ているとき");
   for (const name of ["r", "o", "l"]) {
     assert.equal(key(name, page("text")), undefined, name);
     assert.ok(key(name, page("radio")) && key(name, page("button")), name);

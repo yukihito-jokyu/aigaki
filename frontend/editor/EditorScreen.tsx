@@ -216,7 +216,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     setMenu({ ids: menuTargets(file!.document, pieces, ids), x, y });
   };
   const editSelected = (command: string | undefined) => {
-    if (!file || covered || refused) return false;
+    if (!file) return false;
     const chosenCommand = elementCommand(command, document);
     const ids = targetsOf(file.document, pieces, selected);
     if (!chosenCommand || ids.length === 0) return false;
@@ -262,7 +262,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       const command = commandOfKey(event);
-      const drawing = toolCommand(command, document, !!file && !covered && !refused);
+      const drawing = file && toolCommand(command, document);
       if (drawing) setChosen(drawing);
       if (drawing || editSelected(command)) event.preventDefault();
     };
