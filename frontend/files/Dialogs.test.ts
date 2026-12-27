@@ -1,0 +1,197 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { createElement, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { createServer } from "vite";
+
+class FakeNode extends EventTarget {
+  parentNode: FakeNode | null = null;
+  childNodes: FakeNode[] = [];
+  attributes = new Map<string, unknown>();
+  ownerDocument = page;
+  namespaceURI = "http://www.w3.org/1999/xhtml";
+  style = { setProperty() {} };
+  nodeValue = "";
+  before: FakeNode | null = null;
+  readonly nodeName: string;
+  readonly nodeType: number;
+  constructor(nodeName: string, nodeType = 1) {
+    super();
+    this.nodeName = nodeName;
+    this.nodeType = nodeType;
+  }
+  get tagName() {
+    return this.nodeName;
+  }
+  get firstChild() {
+    return this.childNodes[0] ?? null;
+  }
+  get lastChild() {
+    return this.childNodes.at(-1) ?? null;
+  }
+  get textContent(): string {
+    return this.nodeValue + this.childNodes.map(({ textContent }) => textContent).join("");
+  }
+  set textContent(text: string) {
+    this.childNodes = [];
+    if (text) this.appendChild(page.createTextNode(text));
+  }
+  setAttribute(name: string, value: unknown) {
+    this.attributes.set(name, value);
+  }
+  removeAttribute(name: string) {
+    this.attributes.delete(name);
+  }
+  appendChild(child: FakeNode) {
+    return this.insertBefore(child, null);
+  }
+  insertBefore(child: FakeNode, next: FakeNode | null) {
+    child.parentNode?.childNodes.splice(child.parentNode.childNodes.indexOf(child), 1);
+    this.childNodes.splice(next ? this.childNodes.indexOf(next) : this.childNodes.length, 0, child);
+    child.parentNode = this;
+    return child;
+  }
+  removeChild(child: FakeNode) {
+    this.childNodes.splice(this.childNodes.indexOf(child), 1);
+    child.parentNode = null;
+    if (child.contains(page.activeElement)) page.activeElement = body;
+    return child;
+  }
+  get around(): FakeNode[] {
+    return [this, ...(this.parentNode?.around ?? [])];
+  }
+  contains(node: FakeNode) {
+    return node.around.includes(this);
+  }
+  all(name: string): FakeNode[] {
+    return this.childNodes.flatMap((child) => [...(child.nodeName === name ? [child] : []), ...child.all(name)]);
+  }
+  get disabled() {
+    return this.around.some((node) => /^(button|fieldset)$/.test(node.nodeName) && node.attributes.has("disabled"));
+  }
+  focus() {
+    if (body.contains(this)) page.activeElement = this;
+  }
+  showModal() {
+    this.before = page.activeElement;
+    (this.all("button").find(({ disabled }) => !disabled) ?? this).focus();
+  }
+  // 本物の dialog と同じに、DOM から外した後に閉じても、焦点を戻さない
+  close() {
+    if (body.contains(this)) this.before?.focus();
+  }
+}
+
+const page = Object.assign(new EventTarget(), {
+  nodeType: 9,
+  defaultView: Object.assign(new EventTarget(), { HTMLIFrameElement: class {} }),
+  createElement: (name: string) => new FakeNode(name),
+  createElementNS: (_: string, name: string) => new FakeNode(name),
+  createTextNode: (text: string) => Object.assign(new FakeNode("#text", 3), { nodeValue: text }),
+  activeElement: undefined as unknown as FakeNode,
+});
+const body = new FakeNode("body");
+Object.assign(globalThis, { document: page, window: page.defaultView });
+
+const vite = await createServer({ root: join(import.meta.dirname, ".."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+after(() => vite.close());
+const load = (path: string) => vite.ssrLoadModule(path);
+const { ConfirmDialog, FailureDialog, NameDialog } = await load("/files/Dialogs.tsx");
+const { SaveFailed } = await load("/files/SaveDialogs.tsx");
+const { RecoverDialog } = await load("/files/RecoverDialog.tsx");
+
+const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))![1] as { onClick: () => void; onCancel: (event: Event) => void };
+
+function open(t: { mock: { timers: { enable: (options: object) => void; tick: (ms: number) => void } } }, draw: (close: () => void) => ReactNode) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  body.childNodes = [];
+  const field = body.appendChild(new FakeNode("input"));
+  field.focus();
+  const at = body.appendChild(new FakeNode("div"));
+  const root = createRoot(at as unknown as HTMLElement);
+  const show = (dialog: ReactNode) => flushSync(() => root.render(dialog));
+  const dialog = () => at.all("dialog")[0];
+  show(draw(() => show(null)));
+  return {
+    dialog,
+    show,
+    buttons: () => dialog()!.all("button").map(({ disabled }) => !disabled),
+    isBack: () => page.activeElement === field,
+    wait: (ms: number) => flushSync(() => t.mock.timers.tick(ms)),
+    press(key: string) {
+      page.dispatchEvent(Object.assign(new Event("keydown"), { key }));
+      if (key === "Escape") flushSync(() => propsOf(dialog()!).onCancel(new Event("cancel", { cancelable: true })));
+      else if (/^(Enter| )$/.test(key) && page.activeElement.nodeName === "button" && !page.activeElement.disabled) flushSync(() => propsOf(page.activeElement).onClick());
+    },
+  };
+}
+
+const failure = { document: { id: "a", name: "注文画面" }, reason: "space", savedAt: 0, copiedAt: 0, copyFailed: false };
+const naming = { title: "名前を変える", action: "変える", name: "注文画面", failed: "", save: async () => {}, onClose() {} };
+const unsaved = { id: "a", name: "注文画面", restoredName: "注文画面 復旧", savedAt: 0, copiedAt: 0 };
+const saveFailed = (props: object) => createElement(SaveFailed, { failure, lost: ["注文画面"], chosen: false, onRetry() {}, onSaveAs() {}, onQuit() {}, ...props });
+
+const arrived: Record<string, (close: () => void) => ReactNode> = {
+  保存失敗: (close) => saveFailed({ onReturn: close }),
+  復旧の提案: (close) => createElement(RecoverDialog, { unsaved, recover: async () => {}, onClose: close }),
+  操作の失敗: (close) => createElement(FailureDialog, { title: "変更できませんでした", reason: "もう一度試してください。", onClose: close }, createElement("button", { type: "button", onClick: close }, "ほかのファイルを選ぶ")),
+};
+
+for (const [name, draw] of Object.entries(arrived)) {
+  test(`${name}のダイアログは、打っている途中の Enter、空白、Escape で閉じない。打つのをやめて 0.5 秒たったら答えられ、閉じたら、カーソルを元の欄に戻す`, (t) => {
+    const { dialog, buttons, isBack, wait, press } = open(t, draw);
+    for (const key of ["Enter", " ", "Escape"]) {
+      press(key);
+      assert.ok(dialog(), `出た直後の ${key} で閉じた`);
+    }
+    for (const key of ["a", "a", "a", "Enter", " ", "Escape"]) {
+      wait(499);
+      press(key);
+      assert.ok(dialog(), `打ち続けた ${key} で閉じた`);
+      assert.ok(!buttons().includes(true), "打っている間は、どのボタンも押せない");
+    }
+    wait(500);
+    assert.ok(!buttons().includes(false), "打つのをやめたら、どのボタンも押せる");
+    for (const key of ["Enter", " "]) {
+      press(key);
+      assert.ok(dialog(), `何も選んでいない ${key} で閉じた`);
+    }
+    press("Escape");
+    assert.equal(dialog(), undefined);
+    assert.ok(isBack(), "カーソルが元の欄に戻らない");
+  });
+}
+
+test("保存失敗から別名で保存に進み、やめて戻っても、カーソルを元の欄に戻す", (t) => {
+  const { show, isBack } = open(t, () => saveFailed({}));
+  show(createElement(NameDialog, { ...naming, returnsFocus: true }));
+  assert.ok(!isBack());
+  show(saveFailed({}));
+  show(null);
+  assert.ok(isBack());
+});
+
+test("人が「保存失敗」を押して開いた画面、名前の入力、削除の確認は、すぐに答えられる", (t) => {
+  const confirming = { title: "削除しますか？", text: "", action: "削除", run: async () => {}, onClose() {} };
+  for (const dialog of [saveFailed({ chosen: true }), createElement(NameDialog, naming), createElement(ConfirmDialog, confirming)]) {
+    const { buttons } = open(t, () => dialog);
+    assert.deepEqual([buttons().includes(false), page.activeElement.nodeName], [false, "button"]);
+    t.mock.timers.reset();
+  }
+});
+
+test("復旧している間は、ボタンと Escape を受けない", (t) => {
+  const { dialog, buttons, wait, press } = open(t, (close) => createElement(RecoverDialog, { unsaved, recover: () => new Promise(() => {}), onClose: close }));
+  wait(500);
+  flushSync(() => propsOf(dialog()!.all("button")[1]!).onClick());
+  press("Escape");
+  assert.deepEqual([!!dialog(), buttons()], [true, [false, false]]);
+});
+
+test("保存失敗の画面に、人がその失敗を押して開いたかを、失敗の番号で渡す。そこから進む別名で保存も、閉じたらカーソルを元の欄に戻す", () => {
+  const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
+  for (const wiring of ["onFailure={() => setChosen(editing?.alert)}", "chosen={chosen === failure.alert}", 'returnsFocus\n          title="別名で保存"']) assert.ok(app.includes(wiring), wiring);
+});
