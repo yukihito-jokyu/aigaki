@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
+import { valueOf } from "../panels/sections.ts";
 import { color, element, everyKind, file, rectangle, stroke } from "./sample.ts";
 import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, piecesOf, targetsOf, unitsIn } from "./selection.ts";
 
@@ -128,20 +129,34 @@ test("置いた共通部品は、部品 1 つとして選び、枠は描かれ�
 });
 
 test("枠の大きさは、位置に小数があっても、文書の値と同じになる", () => {
-  const document = file(
-    {
-      screen: element(10.5, 0.1, 300, 300, { frame: { mode: "" }, children: ["group"] }),
-      group: element(100, 100, 0, 0, { group: {}, children: ["shape"] }),
-      shape: element(9.5, 19.9, 45.3, 0.1, rectangle()),
-    },
-    ["screen"],
-  );
-  const { width, height } = pieces(document).find(({ node }) => node.id === "group")!.node;
-  assert.deepEqual([width, height], [45.3, 0.1], "グループの枠の、丸める前の値");
-  assert.deepEqual(outlines(document, "shape", "none", "screen").map(({ id, width, height }) => [id, width, height]), [
-    ["shape", 45.3, 0.1],
-    ["screen", 300, 300],
-  ]);
+  const sized = Object.keys(everyKind().elements!).filter((id) => !["button", "root", "caption"].includes(id));
+  const lengths = [0, 0.1, 100 / 3, 45.3, 100.1, 390];
+  const rounded = (length: number) => Math.round(length * 1e3) / 1e3;
+  for (const place of [-20.7, 0.1, 10.5, 120, 1234.56]) {
+    for (const [i, width] of lengths.entries()) {
+      const document = everyKind();
+      const height = lengths.at(-1 - i)!;
+      for (const id of sized) Object.assign(document.elements![id]!, { x: place, y: place, width, height });
+      const { node } = pieces(document).find(({ node }) => node.id === "group")!;
+      assert.deepEqual(
+        [node.width, node.height],
+        [width, height],
+        `X と Y が ${place} の要素を囲む枠が、丸める前に「${node.width} × ${node.height}」で、文書の値「${width} × ${height}」とそろわない。` +
+          "直し方: frontend/render/scene.ts の around で、位置どうしを先に引いてから、大きさを足す（rect.x - x + rect.width）。位置に大きさを足してから引くと、計算の誤差が残る",
+      );
+      const texts = (rects: { id: string; width: number; height: number }[]) => rects.map((rect) => `${rect.id} ${rect.width} × ${rect.height}`);
+      const label = texts(outlines(document, ...sized, "none"));
+      const chosen = chosenOf(document, document.pages![0], pieces(document), sized);
+      const fields = texts(chosen.map((element) => ({ id: element.id, width: valueOf(element, "width"), height: valueOf(element, "height") })));
+      const typed = sized.map((id) => `${id} ${rounded(width)} × ${rounded(height)}`);
+      assert.deepEqual(
+        { label, fields },
+        { label: typed, fields: typed },
+        `X と Y が ${place} のとき、枠の下は「${label.join("、")}」、右の欄は「${fields.join("、")}」で、小数第 3 位に丸めた文書の値「${rounded(width)} × ${rounded(height)}」とそろわない。` +
+          "直し方: 枠の下は frontend/editor/tools/selection.ts の outlinesOf、右の欄は chosenOf と frontend/editor/panels/sections.ts の valueOf で出す。どちらも、文書の値を selection.ts の neat で 1 回だけ丸める",
+      );
+    }
+  }
 });
 
 test("祖先も選んでいる要素は、祖先だけを対象にする。グループを挟んでも同じにする", () => {
