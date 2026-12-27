@@ -694,6 +694,8 @@ test("長方形の中の要素は、カーソルが長方形の外へ出ると�
     const edged = card({}, { rectangle: undefined, ...look, children: ["title", "rule"] });
     edged.elements!.rule = element(150, 100, 80, 0, { line: { stroke, opacity: 100, rising: false } });
     assert.deepEqual(changedParents(edged, [220, 100.25], [215, 100.25], ["rule"]), {}, "下の端に引いた水平の直線の、はみ出した所をつかみ、端に沿って動かす");
+    edged.elements!.rule = { ...edged.elements!.rule, y: 60 };
+    assert.deepEqual(changedParents(edged, [220, 60.25], [215, 100.25], ["rule"]), {}, "水平の直線の、はみ出した所をつかみ、下の端へ動かす");
   }
 
   const nestedSpill = spilling();
