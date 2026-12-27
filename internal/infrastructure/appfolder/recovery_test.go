@@ -498,6 +498,7 @@ func TestRestoredEditsBecomeAnotherFile(t *testing.T) {
 	must[session.Snapshot](t)(a.OpenFile(outsideID))
 	check(t, a.screen().OpenFile(id))
 	check(t, a.screen().CloseOthers(id))
+	a.screen().Show(id)
 	if current, err := a.CurrentFile(); err != nil || current != id || len(a.session.List()) != 1 {
 		t.Errorf("復元して開いた後の、現在のファイル = %q, %v, 開いているファイル = %d 件, want %q だけ", current, err, len(a.session.List()), id)
 	}

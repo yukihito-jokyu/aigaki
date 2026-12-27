@@ -3,7 +3,7 @@ import type { Rect } from "../../render/scene.ts";
 import type { Point } from "./selection.ts";
 import type { Shape } from "./shapes.ts";
 
-export type Tool = "select" | "frame" | Shape;
+export type Tool = "select" | "frame" | "text" | Shape;
 
 export const SIZES = [
   { name: "スマホ", width: 390, height: 844 },

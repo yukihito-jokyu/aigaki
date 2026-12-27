@@ -1,4 +1,5 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
+import type { Letters } from "../../render/paragraph.ts";
 import { around, endsOf, grown, type Look, MITER_LIMIT, type Node, type Point, type Rect, resolve } from "../../render/scene.ts";
 
 export type { Point };
@@ -12,7 +13,7 @@ export type Piece = { node: Node | Group; clip?: Rect; seen: Rect; within: strin
 
 export type Outline = Rect & { id: string; handles: readonly Corner[]; ends?: [Point, Point] };
 
-export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; screen: boolean; resizable: boolean };
+export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; letters?: Letters; screen: boolean; resizable: boolean };
 
 const LINE_REACH = 4;
 // 描画は 32 ビットの小数で行うので、これより薄い図形は、幅のない線として描かれる。
@@ -240,6 +241,11 @@ export function holderAt(pieces: Piece[], at: Point, placed: Node): Piece["node"
   return into?.node;
 }
 
+export const frameAt = (pieces: Piece[], at: Point): Piece["node"] | undefined =>
+  holdersAt(pieces, at)
+    .filter((holder) => holder.node.type === "frame" && !isCovered(holder, at))
+    .at(-1)?.node;
+
 type UnitOf = (piece: Piece) => string;
 
 const itself: UnitOf = ({ node }) => node.id;
@@ -313,9 +319,10 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
     const node = nodes.get(id);
     if (!node) return [];
     const element = document.elements![id]!;
-    const { fill, stroke, radius } = node as Look & { radius?: number };
+    const letters = element.text && node.type === "text" ? node : undefined;
+    const { fill = letters?.color, stroke, radius } = node as Look & { radius?: number };
     const screen = !!element.frame && !!page?.children?.includes(id);
-    return [{ ...element, ...neat(boxOf(element, node)), id, fill, stroke, radius, screen, resizable: resizable(document, id, node) }];
+    return [{ ...element, ...neat(boxOf(element, node)), id, fill, stroke, radius, letters, screen, resizable: resizable(document, id, node) }];
   });
 }
 

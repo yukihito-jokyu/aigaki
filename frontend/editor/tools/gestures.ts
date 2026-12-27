@@ -1,14 +1,16 @@
-import type { Contents, Element } from "../../render/document.ts";
+import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { boxesOf, boxOf, type Corner, drawnIn, elementAt, enclosed, groupAround, holdersAt, isAt, isCovered, isScreen, meets, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
+import { applied } from "./texts.ts";
 
 export type Handle = { id: string; corner: Corner };
 
 export type Press = { from: Point; to: Point; moved: boolean } & (
   | ({ kind: "place" } & Placing)
+  | { kind: "write" }
   | { kind: "area"; kept: string[] }
   | { kind: "move"; ids: string[]; grabbed: string; clicked: string[] }
   | ({ kind: "resize" } & Handle)
@@ -17,11 +19,12 @@ export type Press = { from: Point; to: Point; moved: boolean } & (
 type Moving = Extract<Press, { kind: "move" }>;
 type Destination = { into: string; changes: boolean };
 
-export type Rects = { [id: string]: Partial<Rect> & { rising?: boolean; into?: string } };
+export type Rects = { [id: string]: Partial<Rect> & { rising?: boolean; into?: string; autoWidth?: boolean } };
 
 export type Released =
   | { select: string[] }
   | { place: Drawn | undefined }
+  | { write: Point }
   | { move: { ids: string[]; dx: number; dy: number }; rects: Rects }
   | { resize: Rects };
 
@@ -63,6 +66,7 @@ export function pressAt(
   zoom: number,
 ): Press {
   const start = { from: at, to: at, moved: false };
+  if (tool === "text") return { ...start, kind: "write" };
   if (tool !== "select") return { ...start, kind: "place", tool };
   if (handle) return { ...start, kind: "resize", ...handle };
   const pressed = groupAround(pieces, at, selected, zoom) ?? elementAt(pieces, at, zoom, unitsIn(pieces, selected));
@@ -147,7 +151,8 @@ export function reshaped(document: Contents, pieces: Piece[], changes: Rects): R
       const scale = (parent: string, fixed: number) => {
         for (const child of document.elements![parent]!.children ?? []) {
           const element = document.elements![child]!;
-          add(child, { [start]: tidy(fixed + (element[start] - fixed) * ratio), [side]: tidy(element[side] * ratio) });
+          add(child, { [start]: tidy(fixed + (element[start] - fixed) * ratio) });
+          if (side === "width" || !element.text) add(child, { [side]: tidy(element[side] * ratio) });
           scale(child, 0);
         }
       };
@@ -339,6 +344,7 @@ export const areaOf = ({ from, to }: Press): Rect => ({
 
 export function release(press: Press, zoom: number, document: Contents, pieces: Piece[]): Released {
   if (press.kind === "place") return { place: drawnElement(press, zoom, pieces) };
+  if (press.kind === "write") return { write: press.from };
   if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press), unitsIn(pieces, press.kept))])] };
   if (press.kind === "resize") return { resize: draggedRects(press, document, pieces) };
   if (!press.moved) return { select: press.clicked };
@@ -358,18 +364,13 @@ export const newParents = (rects: Rects): { [id: string]: string } =>
 export function withRects(document: Contents, rects: Rects): Contents {
   const moved = Object.entries(rects).filter(([id]) => document.elements?.[id]);
   if (moved.length === 0) return document;
-  const changed = (element: Element, { rising, into, ...rect }: Rects[string]): Element => ({
-    ...element,
-    ...rect,
-    ...(rising !== undefined && element.line && { line: { ...element.line, rising } }),
-  });
-  const elements = Object.fromEntries(moved.map(([id, rect]) => [id, changed(document.elements![id]!, rect)]));
+  const changed = Object.fromEntries(moved.map(([id, { into, ...rect }]) => [id, applied(document.elements![id]!, rect)]));
   const pageOf = pagesIn(document);
   const parents = moved.flatMap(([id, { into }]): [string, string][] => {
     const parent = into === "" ? pageOf(id) : into && document.elements![into] && into;
     return parent ? [[id, parent]] : [];
   });
-  return broughtToFront({ ...document, elements: { ...document.elements, ...elements } }, new Map(parents));
+  return broughtToFront({ ...document, elements: { ...document.elements, ...changed } }, new Map(parents));
 }
 
 function pagesIn(document: Contents) {

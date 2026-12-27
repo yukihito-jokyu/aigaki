@@ -4,9 +4,9 @@ declare const queuedWithoutWaiting: unique symbol;
 
 export type Sent = Promise<void> & { [queuedWithoutWaiting]: true };
 
-export const onRefused = (sent: Sent, run: () => void) =>
+export const onRefused = (sent: Sent, run: (error: Error) => void) =>
   sent.catch((error) => {
-    run();
+    run(error);
     throw error;
   }) as Sent;
 
@@ -36,7 +36,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
     revision = Math.max(revision, known);
   };
   const tell = () => {
-    const held = waiting.size + sending.size > 0;
+    const held = waiting.size + unanswered.size > 0;
     if (held && reported !== "held") refused = false;
     const state = held ? "held" : refused ? "refused" : "none";
     if (state === reported) return;
@@ -52,7 +52,15 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   const edit = (send: (revision: number) => Promise<number>): Sent => {
     const sent = before.then(() => send(revision)).then(learn);
     unanswered.add(sent);
-    before = sent.catch(() => {}).then(() => void unanswered.delete(sent));
+    tell();
+    before = sent
+      .catch(() => {
+        refused = true;
+      })
+      .then(() => {
+        unanswered.delete(sent);
+        tell();
+      });
     return sent as Sent;
   };
   const confirmAll = () => {
@@ -61,6 +69,12 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   const confirm = async () => {
     confirmAll();
     await Promise.all(sending);
+  };
+  const finish = async (): Promise<void> => {
+    confirmAll();
+    const last = before;
+    await Promise.all(unanswered);
+    if (waiting.size > 0 || before !== last) await finish();
   };
 
   return {
@@ -83,10 +97,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
         return send(revision);
       });
     },
-    async finish() {
-      confirmAll();
-      await Promise.all(unanswered);
-    },
+    finish,
     async save(write: () => Promise<void>) {
       await confirm().catch(() => {});
       await write();
@@ -102,20 +113,11 @@ export function editing(report: (state: DraftState) => Promise<void>) {
         if (sent) {
           sending.add(sent);
           sent
-            .then(
-              () => {
-                unseen.push({ at: revision, drop });
-                dropSeen();
-              },
-              () => {
-                refused = true;
-                drop();
-              },
-            )
             .then(() => {
-              sending.delete(sent);
-              tell();
-            });
+              unseen.push({ at: revision, drop });
+              dropSeen();
+            }, drop)
+            .then(() => void sending.delete(sent));
         } else drop();
         tell();
       };
