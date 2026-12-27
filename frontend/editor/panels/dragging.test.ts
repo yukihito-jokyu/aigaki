@@ -11,11 +11,12 @@ import { cursorTo, draggedRects, dragInView, type Handle, landingOf, panelDocume
 import { drop, element, file, layout, rectangle, stroke } from "../tools/sample.ts";
 import type { Tool } from "../tools/frames.ts";
 import { asDrawn, chosenOf, piecesOf } from "../tools/selection.ts";
-import { valueOf } from "./sections.ts";
+import { type Item, sectionsOf, valueOf } from "./sections.ts";
 import { common, MIXED } from "./values.ts";
 
 type At = [number, number];
 
+const NONE = undefined;
 const STILL: View = { x: 0, y: 0, zoom: 1 };
 
 const document = laidOut(file(
@@ -46,7 +47,8 @@ function panel(selected: string[], press?: Press, settling: Rects = {}, stored =
   const stops = landing && stopsOf(shown, landing.ids, landing.into);
   const drawn = press ? laidOut(withRects(written, draggedRects(press, written, shown, snapped(press, stops, 1)))) : written;
   const elements = asDrawn(chosen(stored, selected), chosen(panelDocument(press, written, drawn), selected));
-  return (["x", "y", "width", "height"] as const).map((item) => common(elements.map((element) => valueOf(element, item))));
+  const items = sectionsOf(elements).flatMap(({ items }) => items);
+  return (["x", "y", "width", "height"] as Item[]).map((item) => (items.includes(item) ? common(elements.map((element) => valueOf(element, item))) : NONE));
 }
 
 function drag(selected: string[], from: At, to: At, view = STILL, handle?: Handle, tool: Tool = "select"): Press {
@@ -68,9 +70,9 @@ test("ドラッグの途中の X と Y は、同じ所で離した後と同じ�
     ["複数が、別々の所へ移る", ["a", "loose"], [40, 520], [57, 270], [20, MIXED], [MIXED, MIXED]],
     ["ドラッグの途中で、表示が動く", ["a"], [50, 70], [67, 81], [20, 30], [47, 81], { x: 10, y: 40, zoom: 1 }],
     ["パス", ["path"], [35, 615], [52, 626], [20, 600], [37, 611]],
-    ["自動配置で並んだ要素は、引いても動かない", ["first"], [930, 30], [960, 200], [10, 10], [10, 10]],
-    ["自動配置のフレームへ入る", ["a"], [50, 70], [960, 200], [20, 30], [10, 110]],
-    ["自動配置のフレームの外へ出る", ["first"], [930, 30], [700, 440], [10, 10], [680, 420]],
+    ["自動配置で並んだ要素は、引いても動かない", ["first"], [930, 30], [960, 200], [NONE, NONE], [NONE, NONE]],
+    ["自動配置のフレームへ入る", ["a"], [50, 70], [960, 200], [20, 30], [NONE, NONE]],
+    ["自動配置のフレームの外へ出る", ["first"], [930, 30], [700, 440], [NONE, NONE], [680, 420]],
   ];
   for (const [name, selected, from, to, before, after, view] of cases) {
     const place = (...given: Parameters<typeof panel>) => panel(...given).slice(0, 2);
@@ -130,10 +132,13 @@ test("キャンバスは、描いている要素を右の欄に渡し、Escape �
     "onFollow={(drawn) => panel.current?.(drawn)}",
     "ref={panel}",
   ]);
-  assert.deepEqual(lines("DesignPanel.tsx", /.*(?:setDrawn|asDrawn\(|drawn\.).*/g), [
+  assert.deepEqual(lines("DesignPanel.tsx", /.*(?:setDrawn|asDrawn\(|\(drawn[,)]|drawn\.).*/g), [
     "const [drawn, setDrawn] = useState<Chosen[]>([]);",
     "useImperativeHandle(ref, () => setDrawn, []);",
     "<Settings key={chosen.map(({ id }) => id).join()} {...props} drawn={asDrawn(chosen, drawn)} />",
+    "{(path ? paintsOf(chosen) : sectionsOf(drawn)).map(({ title, items, part, open, removable }) => (",
     "const value = common(drawn.map((element) => valueOf(element, item)));",
+    "const options = sizingsOf(drawn, item);",
+    "sizing={sizingOf(drawn, item)}",
   ]);
 });

@@ -62,7 +62,7 @@ function Settings({ chosen, drawn, movable, edits, onChange, onArrange, onText, 
       {movable > 1 && <Arrange movable={movable} onArrange={onArrange} />}
       {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
       {path && <PathFields {...path} edits={edits} onStep={onStep} />}
-      {(path ? paintsOf(chosen) : sectionsOf(chosen)).map(({ title, items, part, open, removable }) => (
+      {(path ? paintsOf(chosen) : sectionsOf(drawn)).map(({ title, items, part, open, removable }) => (
         <section key={title}>
           <div className="section-head">
             <h2 className={part && !open ? "closed" : undefined}>{title}</h2>
@@ -86,14 +86,14 @@ function Settings({ chosen, drawn, movable, edits, onChange, onArrange, onText, 
                 const field = { ...FIELDS[item], edits };
                 if (item !== "width" && item !== "height") return <Field key={item} {...field} value={value} onSave={(value) => onChange(lengthAll(chosen, item, value))} />;
                 const save = (length: number) => onChange(resizeAll(chosen, item, length));
-                const options = sizingsOf(chosen, item);
+                const options = sizingsOf(drawn, item);
                 if (options.length === 1) return <Field key={item} {...field} value={value} onSave={save} />;
                 return (
                   <SizeField
                     key={item}
                     {...field}
                     value={value}
-                    sizing={sizingOf(chosen, item)}
+                    sizing={sizingOf(drawn, item)}
                     options={options}
                     onSave={save}
                     onSizing={(sizing) => onChange(sizeBy(chosen, item, sizing)).catch(() => {})}

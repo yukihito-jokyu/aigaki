@@ -93,6 +93,7 @@ const (
 	scrolling  = "frontend/editor/panels/scroll.ts"
 	zooming    = "frontend/editor/canvas/zooming.ts"
 	escaping   = "frontend/editor/canvas/escape.ts"
+	designing  = "frontend/editor/panels/DesignPanel.tsx"
 	changes    = "internal/file_changes_test.go"
 	builders   = "internal/dependencies_test.go"
 	bundled    = "internal/bundled_libraries_test.go"
@@ -1352,6 +1353,7 @@ func syncFolder(path string) error {
 	{"大きさを変えて離した後、幅と高さも、X と Y と一緒に変える", selecting, "elements.get(element.id) ?? element", "({ ...element, x: elements.get(element.id)!.x, y: elements.get(element.id)!.y })", "大きさを変えている間は、右の欄の値を変えない。離したら、変更が届く前から、新しい値を出す"},
 	{"ドラッグの途中で、右の欄の値を、選んだ要素ごとに一覧から探さない", selecting, "elements.get(element.id) ?? element", "drawn.find(({ id }) => id === element.id) ?? element", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"キャンバスに描いている要素を、右の欄に渡す", canvas, "  useLayoutEffect(() => onFollow(chosen), [chosen]);\n", "", "キャンバスは、描いている要素を右の欄に渡し、Escape を押すか、モーダルが出たら、ドラッグをやめる。右の欄は、渡された要素の値を出す"},
+	{"並びへ入れる途中と、並びから出す途中の欄を、離した後と同じにする", designing, "sectionsOf(drawn)", "sectionsOf(chosen)", "キャンバスは、描いている要素を右の欄に渡し、Escape を押すか、モーダルが出たら、ドラッグをやめる。右の欄は、渡された要素の値を出す"},
 	{"キャンバスは、どのドラッグでも Escape を受け取る", canvas, "onEscape(held, window", "onEscape(press?.kind === \"move\" ? held : undefined, window", "キャンバスは、描いている要素を右の欄に渡し、Escape を押すか、モーダルが出たら、ドラッグをやめる。右の欄は、渡された要素の値を出す"},
 	{"モーダルが出たら、キャンバスのドラッグをやめる", canvas, "pressOn(started, covered ? undefined : pageId)", "pressOn(started, pageId)", "キャンバスは、描いている要素を右の欄に渡し、Escape を押すか、モーダルが出たら、ドラッグをやめる。右の欄は、渡された要素の値を出す"},
 	{"動かす以外のドラッグも、Escape でやめる", escaping, "if (!held) return;", "if (held?.press.kind !== \"move\") return;", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
