@@ -1,42 +1,100 @@
+import { unconfirmed } from "./library.ts";
+
 type Files = {
   openFile: (id: string) => Promise<unknown>;
   closeOthers: (id: string) => Promise<unknown>;
   createFile: (folderId: string, name: string) => Promise<string>;
   saveAs: (id: string, name: string) => Promise<string>;
   recover: (copyId: string) => Promise<string>;
+  show: (id: string) => Promise<unknown>;
 };
 
 const ignore = () => {};
 
-export function switching({ openFile, closeOthers, createFile, saveAs, recover }: Files, show: (id: string) => void) {
+const nothingHeld = async () => {};
+
+export function leaving<Screen>(show: (screen: Screen) => void) {
+  let confirm = nothingHeld;
+  let last = 0;
+  const choose = () => {
+    const mine = ++last;
+    const chosen = () => mine === last;
+    return {
+      chosen,
+      async show(screen: Screen) {
+        await confirm();
+        if (!chosen()) throw new Error("後から押した画面を残しました");
+        show(screen);
+      },
+    };
+  };
+  return {
+    whenLeaving(confirmHere: () => Promise<void>) {
+      confirm = confirmHere;
+      return () => {
+        confirm = nothingHeld;
+      };
+    },
+    choose,
+    leaveFor: (screen: Screen) => choose().show(screen),
+    stay: async () => void choose(),
+  };
+}
+
+type Returning = { keepEditing: () => Promise<unknown>; show: (id: string) => Promise<unknown> };
+
+export async function returnTo(id: string, { keepEditing, show }: Returning, edit: (id: string) => Promise<void>) {
+  keepEditing().catch(ignore);
+  await edit(id);
+  await show(id);
+}
+
+type Turn = { chosen: () => boolean; show: (id: string) => Promise<void> };
+
+type Run = (turn: Turn) => Promise<void>;
+
+export function switching({ openFile, closeOthers, createFile, saveAs, recover, show }: Files, choose: () => Turn) {
   let running: Promise<void> | undefined;
-  const start = (run: () => Promise<void>) => {
-    const started = run().finally(() => {
+  let accepted: Turn | undefined;
+  const start = (run: Run, turn: Turn) => {
+    accepted = turn;
+    const started = run(turn).finally(() => {
       running = undefined;
+      if (accepted === turn) accepted = undefined;
     });
     running = started.catch(ignore);
     return started;
   };
-  const alone = async (run: () => Promise<void>) => {
-    if (!running) await start(run);
-  };
-  const afterOthers = async (run: () => Promise<void>) => {
+  const alone = async (run: Run) => {
+    if (accepted?.chosen()) return;
+    const turn = choose();
+    accepted = turn;
     while (running) await running;
-    await start(run);
+    if (turn.chosen()) await start(run, turn);
   };
-  const change = async (id: string) => {
+  const afterOthers = async (run: Run) => {
+    while (running) await running;
+    await start(run, choose());
+  };
+  const change = async (id: string, turn: Turn) => {
     await openFile(id);
-    await closeOthers(id).then(() => show(id), ignore);
+    if (!turn.chosen()) return;
+    await closeOthers(id).then(
+      () => turn.show(id).then(() => show(id)).catch(ignore),
+      (error: Error) => {
+        if (unconfirmed(error)) throw error;
+      },
+    );
   };
   return {
-    open: (id: string) => alone(() => change(id)),
-    create: (folderId: string, name: string) => alone(async () => change(await createFile(folderId, name))),
-    recover: (copyId: string) => afterOthers(async () => change(await recover(copyId))),
+    open: (id: string) => alone((turn) => change(id, turn)),
+    create: (folderId: string, name: string) => alone(async (turn) => change(await createFile(folderId, name), turn)),
+    recover: (copyId: string) => afterOthers(async (turn) => change(await recover(copyId), turn)),
     saveAs: (id: string, name: string) =>
-      afterOthers(async () => {
+      afterOthers(async (turn) => {
         const copy = await saveAs(id, name);
         await closeOthers(copy).catch(ignore);
-        show(copy);
+        await turn.show(copy).catch(ignore);
       }),
   };
 }
