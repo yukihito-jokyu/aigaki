@@ -3,9 +3,9 @@ import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
 import { type Arrangement, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
-import { arranged, draggedRects, dragInView, dragTo, holdersAfter, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
+import { arranged, draggedRects, dragInView, dragTo, holdersAfter, newParents, positioned, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
 import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
-import { boxesOf, elementAt, piecesOf, type Point, unitsIn } from "./selection.ts";
+import { boxesOf, chosenOf, elementAt, piecesOf, type Point, tidy, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const boxOf = (document: Contents, id: string) => boxesOf(pieces(document)).get(id)!;
@@ -466,6 +466,10 @@ const checkInSight = (document: Contents, cases: [string, string[], Arrangement,
       if (id in into) assert.equal(elementAt(pieces(after), { x: box.x + 5, y: box.y + 5 }, 1, unitsIn(pieces(after), [])), id, `${name} ${id}`);
     }
     assert.deepEqual(withRects(after, arranged(after, pieces(after), selected, arrangement)), after, `${name}: もう一度押す`);
+    const shown = chosenOf(document, document.pages![0], pieces(document), Object.keys(changes));
+    const { axis } = arrangement;
+    const values = shown.map((element) => [element.id, { [axis]: tidy(element[axis] + boxOf(after, element.id)[axis] - boxOf(document, element.id)[axis]) }]);
+    assert.deepEqual(withRects(document, positioned(document, "page", Object.fromEntries(values))), after, `${name}: 同じ位置を、右の欄に入れる`);
   }
 };
 

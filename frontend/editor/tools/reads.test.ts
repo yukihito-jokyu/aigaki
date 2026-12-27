@@ -8,7 +8,7 @@ import type { Node } from "../../render/scene.ts";
 import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, workingOn } from "./frames.ts";
-import { areaOf, arranged, cursorTo, draggedRects, dragInView, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { areaOf, arranged, cursorTo, draggedRects, dragInView, dragTo, handleAt, holdersAfter, layered, newParents, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
 import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
 import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
@@ -125,6 +125,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   distancesOf: ({ pieces, selected }) => ARRANGEMENTS.map((arrangement) => distancesOf(pieces, selected, arrangement)),
   arranged: ({ document, pieces, selected, presses }) =>
     [selected, presses.flatMap((press) => (press.kind === "move" && press.grabbed === "item0" ? press.ids : []))].map((ids) => ARRANGEMENTS.map((arrangement) => arranged(document, pieces, ids, arrangement))),
+  positioned: ({ document, page, rects }) => positioned(document, page.id, rects),
   holdersAfter: ({ document, pieces, presses }) => presses.map((press) => holdersAfter(press, document, pieces)),
   handleAt: ({ pieces, outlines, at }) => handleAt(pieces, outlines, at, 1),
   pressAt: ({ pieces, selected, at }) => pressAt("select", at, pieces, selected, true, undefined, 1),

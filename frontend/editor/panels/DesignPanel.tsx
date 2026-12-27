@@ -12,6 +12,7 @@ type DesignPanelProps = {
   movable: number;
   edits: Editing;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
+  onPosition: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
   onText: (id: string, text: string) => void;
 };
@@ -42,7 +43,7 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, movable, edits, onChange, onArrange, onText }: DesignPanelProps) {
+function Settings({ chosen, movable, edits, onChange, onPosition, onArrange, onText }: DesignPanelProps) {
   const name = nameOf(chosen);
   return (
     <div className="settings">
@@ -76,7 +77,7 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText }: Desig
                   {...FIELDS[item]}
                   value={common(chosen.map((element) => valueOf(element, item)))}
                   edits={edits}
-                  onSave={(value) => onChange(lengthAll(chosen, item, value))}
+                  onSave={(value) => (item === "x" || item === "y" ? onPosition : onChange)(lengthAll(chosen, item, value))}
                 />
               ))}
             </div>

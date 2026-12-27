@@ -43,7 +43,7 @@ import { PageList } from "./panels/PageList.tsx";
 import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, type Tool, toolOf, type Working, workingOn } from "./tools/frames.ts";
-import { arranged, reshaped } from "./tools/gestures.ts";
+import { arranged, positioned, reshaped } from "./tools/gestures.ts";
 import { chosenOf, menuTargets, outermost, piecesOf, targetsOf } from "./tools/selection.ts";
 import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
@@ -170,6 +170,8 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     });
     change(send).catch(ignore);
   };
+  const position = (changes: Changes) =>
+    change(onLatest(source.load, ({ document, revision }) => changeElements(fileId, revision, positioned(document, page?.id, changes))));
   const remove = (ids: string[]) => {
     change((revision) => deleteElements(fileId, revision, ids), NOT_DELETED).catch(ignore);
   };
@@ -362,6 +364,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
           movable={outermost(pieces, selected).length}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
+          onPosition={position}
           onArrange={arrange}
           onText={writeInPanel}
         />
