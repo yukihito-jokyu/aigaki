@@ -17,6 +17,8 @@ test("落とした所で一番手前のフレームに、そのフレームの�
   const at = (x: number, y: number) => spotAt(page, pieces, { x, y });
   assert.deepEqual(at(150, 180), { page: "page", parent: "screen", x: 50, y: 80 });
   assert.deepEqual(at(120, 120), { page: "page", parent: "screen", x: 20, y: 20 }, "長方形の上");
+  assert.deepEqual(at(220, 150), { page: "page", parent: "screen", x: 120, y: 50 }, "楕円の上");
+  assert.deepEqual(at(130, 270), { page: "page", parent: "screen", x: 30, y: 170 }, "多角形の上");
   assert.deepEqual(at(130, 230), { page: "page", parent: "inner", x: 10, y: 10 }, "フレームの中のフレーム");
   assert.deepEqual(at(115, 205), { page: "page", parent: "screen", x: 15, y: 105 }, "共通部品の上");
   assert.deepEqual(at(420, 120), { page: "page", x: 420, y: 120 }, "フレームの外の長方形の上");

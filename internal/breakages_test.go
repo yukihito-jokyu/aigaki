@@ -1766,6 +1766,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"画像は、一番手前のフレームに置く", spots, ".at(-1)?.node", ".at(0)?.node", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
 	{"画像を、ロック中の要素の裏に隠れるフレームに置かない", spots, " && !isCovered(holder, at)", "", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
 	{"画像を、長方形の中に置かない", spots, "holder.node.type === \"frame\" && ", "", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
+	{"画像を、楕円の中に置かない", spots, "holder.node.type === \"frame\" && ", "(holder.node.type === \"frame\" || holder.node.type === \"ellipse\") && ", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
+	{"画像を、多角形の中に置かない", spots, "holder.node.type === \"frame\" && ", "(holder.node.type === \"frame\" || holder.node.type === \"polygon\") && ", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
 	{"画像の位置は、置くフレームの中の座標にする", spots, "x: at.x - frame.x, y: at.y - frame.y", "x: at.x, y: at.y", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
 	{"取り込んだ画像を選ぶ", frames, "? { page, selected: placed } : now", "? { page, selected: now.selected } : now", "取り込んだ画像を選び、ツールを初めのものに戻す。待つ間にページが替わっていたら、選択もツールも変えない"},
 	{"画像を取り込んだら、ツールを初めのものに戻す", frames, "? { page, selected: placed } : now", "? { ...now, selected: placed } : now", "取り込んだ画像を選び、ツールを初めのものに戻す。待つ間にページが替わっていたら、選択もツールも変えない"},
