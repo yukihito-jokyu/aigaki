@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { type ComponentProps, createElement } from "react";
+import { type ComponentProps, createElement, type HTMLAttributes } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import type { Permission } from "../sync/access.ts";
@@ -16,6 +17,14 @@ const vite = await createServer({
   logLevel: "error",
 });
 after(() => vite.close());
+
+const jsx = createRequire(import.meta.url)("react/jsx-dev-runtime");
+const { jsxDEV } = jsx;
+let given: any;
+jsx.jsxDEV = (type: unknown, props: HTMLAttributes<HTMLElement>, ...rest: unknown[]) => {
+  if (props.className === "answers") given = props;
+  return jsxDEV(type, props, ...rest);
+};
 const parts = await vite.ssrLoadModule("/files/AccessNotices.tsx");
 
 const question = (source: string): Permission => ({ source, product: "Codex", file: { id: "a", name: "注文画面" }, place: ["店", "購入"], level: "" });
@@ -34,6 +43,26 @@ test("出たばかりの確認は、「許可しない」も「許可する」�
 
 test("答えられない間にマウスで押し始めても、答えのボタンを押したことにしない", () => {
   assert.equal(show(question("codex")).answersStyle, ' style="pointer-events:none"');
+});
+
+test("答えのボタンは、続けて押した 2 回目を受け取らない", () => {
+  show(question("codex"));
+  const stopped = [0, 1, 2].map((detail) => {
+    let stops = false;
+    given.onClickCapture({ detail, stopPropagation: () => (stops = true) });
+    return stops;
+  });
+  assert.deepEqual(stopped, [false, false, true]);
+});
+
+test("答えのボタンは、押し続けている Enter を受け取らない", () => {
+  show(question("codex"));
+  const stopped = [false, true].map((repeat) => {
+    let stops = false;
+    given.onKeyDown({ key: "Enter", code: "Enter", ctrlKey: false, repeat, preventDefault: () => (stops = true) });
+    return stops;
+  });
+  assert.deepEqual(stopped, [false, true]);
 });
 
 test("開いたメニューと、色を選ぶ画面は、確認より手前に出す", () => {
