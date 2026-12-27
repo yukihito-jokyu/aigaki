@@ -8,7 +8,7 @@ import type { Node } from "../../render/scene.ts";
 import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, workingOn } from "./frames.ts";
-import { areaOf, arranged, draggedRects, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { areaOf, arranged, cursorTo, draggedRects, dragInView, dragTo, handleAt, holdersAfter, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
 import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
 import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, meets, menuTargets, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
@@ -131,6 +131,8 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   pressedAgain: ({ pieces, presses }) => presses.map((press) => pressedAgain(press, pieces, { detail: 2, shiftKey: false }, 1)),
   reshaped: ({ document, pieces }) => reshaped(document, pieces, { group: { x: 1, width: 1000 }, list: { x: 1 } }),
   dragTo: ({ presses, at }) => presses.map((press) => dragTo(press, at, 1)),
+  cursorTo: ({ presses, at }) => presses.map((press) => cursorTo({ press, cursor: at }, at)),
+  dragInView: ({ presses, at }) => presses.map((press) => dragInView({ press, cursor: at }, { x: 0, y: 0, zoom: 1 })),
   draggedRects: ({ document, pieces, presses }) => presses.map((press) => draggedRects(press, document, pieces)),
   areaOf: ({ presses }) => presses.map(areaOf),
   release: ({ document, pieces, presses }) => presses.map((press) => release(press, 1, document, pieces)),

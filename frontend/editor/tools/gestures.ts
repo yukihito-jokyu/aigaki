@@ -1,5 +1,6 @@
 import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
+import { toDocument, type View } from "../canvas/view.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { boxesOf, boxOf, type Corner, drawnIn, elementAt, enclosed, groupAround, holdersAt, isAt, isCovered, isScreen, meets, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
@@ -15,6 +16,8 @@ export type Press = { from: Point; to: Point; moved: boolean } & (
   | { kind: "move"; ids: string[]; grabbed: string; clicked: string[] }
   | ({ kind: "resize" } & Handle)
 );
+
+export type Held = { press: Press; cursor: Point };
 
 type Moving = Extract<Press, { kind: "move" }>;
 type Destination = { into: string; changes: boolean };
@@ -90,6 +93,13 @@ export function dragTo<P extends Press>(press: P, to: Point, zoom: number): P {
   const distance = Math.max(Math.abs(to.x - press.from.x), Math.abs(to.y - press.from.y));
   return { ...press, to, moved: press.moved || distance * zoom >= SMALLEST_DRAG };
 }
+
+export function cursorTo({ press, cursor }: Held, to: Point): Held {
+  const { moved } = dragTo({ ...press, from: cursor }, to, 1);
+  return moved ? { press: { ...press, moved }, cursor: to } : { press, cursor };
+}
+
+export const dragInView = ({ press, cursor }: Held, view: View): Press => (press.moved ? dragTo(press, toDocument(view, cursor), view.zoom) : press);
 
 const distanceOf = ({ from, to }: Press): Distance => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
 
