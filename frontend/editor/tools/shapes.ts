@@ -5,7 +5,7 @@ import { holderAt, type Piece, type Point } from "./selection.ts";
 
 export type Shape = "rectangle" | "ellipse" | "line" | "polygon";
 
-export type Placing = { tool: Exclude<Tool, "select" | "pen" | "text"> };
+export type Placing = { tool: Exclude<Tool, "select" | "pen" | "pencil" | "text"> };
 
 export type Drawn = Rect & { parent?: string } & Pick<Element, "frame" | Shape | "path">;
 

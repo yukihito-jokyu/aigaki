@@ -10,7 +10,8 @@ import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag,
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, landingOf, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
-import { canClose, closing, commanded, edited, isStarting, leaving, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
+import { canClose, closing, commanded, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
+import { begun, simplified, strokeOf, throughAll, traced } from "./pencil.ts";
 import { drop, element, everyKind, file, kinds, layout, rectangle, stroke } from "./sample.ts";
 import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, laidIn, meets, menuTargets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
@@ -86,6 +87,8 @@ function everythingSelected(screens: number) {
 
 const ARRANGEMENTS: Arrangement[] = [{ axis: "x", to: "end" }, { axis: "x", to: "even" }];
 const EDIT: PathEdit = { at: "last", move: { x: 1 } };
+const TRAIL = [{ x: 0, y: 0 }, { x: 20, y: 30 }, { x: 60, y: 0 }];
+const STROKE = { points: TRAIL, cursor: TRAIL[2]!, page: "page", pen: { drawing: { id: "new", start: { ...TRAIL[0]!, smooth: false } } } };
 
 type Sample = ReturnType<typeof everythingSelected>;
 
@@ -196,6 +199,13 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   pulledTo: ({ page, pieces, at, target }) => pulledTo({ press: penPressAt(target, pieces, at, 1, "new"), cursor: at, page: page.id }, at, true),
   startOrder: () => startOrder(),
   leaving: ({ target }) => leaving(target),
+  smoothed: ({ target }) => smoothed(target.shape, 0),
+  newPath: ({ target }) => newPath(STROKE.pen.drawing, target.shape),
+  begun: ({ pieces, at }) => begun(pieces, at, "new"),
+  traced: ({ at }) => traced(STROKE, at, { zoom: 1, x: 0, y: 0 }),
+  strokeOf: ({ target }) => strokeOf(target, STROKE, 1, simplified),
+  throughAll: () => throughAll(TRAIL, 1),
+  simplified: () => simplified(TRAIL, 1),
   savePath: ({ document }) => savePath("curve", EDIT, { change: async () => 1, remove: async () => 1 })({ document, revision: 0 }),
   withTool: ({ selected }) => withTool({ selected }, "pen"),
   numbered: ({ selected }) => numbered("画面", selected),

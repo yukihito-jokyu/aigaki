@@ -20,6 +20,7 @@ import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts
 import { Marks } from "./Marks.tsx";
 import { openStage, type Stage } from "./stage.ts";
 import { usePen } from "./usePen.ts";
+import { usePencil } from "./usePencil.ts";
 import { useTyping } from "./useTyping.ts";
 import { toDocument, type View } from "./view.ts";
 import { followCursor, zoomToRun } from "./zooming.ts";
@@ -28,6 +29,7 @@ const cursor = followCursor(document.documentElement);
 
 const UNMOVED: Rects = {};
 const DRAWING = "drawing";
+const NOTHING: string[] = [];
 
 type CanvasProps = {
   snapshot: { document: LaidOut; revision: number };
@@ -98,7 +100,8 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   const press = useMemo(() => (held && view ? dragInView(held, view) : undefined), [held, view]);
   const pressedUnit = useRef<string>(undefined);
   const zoom = view?.zoom;
-  const penning = usePen(pen, { document: written, page, pieces, selected, view });
+  const penning = usePen(pen, { document: written, page, pieces, selected: tool === "pencil" ? NOTHING : selected, view });
+  const pencil = usePencil(pen, { target: penning.target, page, pieces, view, onStep });
   const drawn = useMemo(() => {
     const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom, pieces) : undefined;
     return drawing && { ...drawing, id: DRAWING };
@@ -110,15 +113,16 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   const document = useMemo(() => {
     if (page && drawn) return laidOut(withDrawn(written, page, drawn), engine);
     if (page && penning.step) return laidOut(stepped(written, page, penning.target, penning.step), engine);
+    if (page && pencil.step) return stepped(written, page, undefined, pencil.step) as LaidOut;
     if (!press) return written;
     const rects = draggedRects(press, written, pieces, travel);
     return laidOut(withRects(written, press.kind === "resize" ? fit(rects) : rects), engine);
-  }, [press, drawn, penning.step, penning.target, written, page, pieces, travel, engine]);
+  }, [press, drawn, penning.step, penning.target, pencil.step, written, page, pieces, travel, engine]);
   const shownPage = pageOf(document, pageId);
   const shown = useMemo(() => (document === written ? pieces : piecesOf(document, shownPage)), [document, written, pieces, shownPage]);
   const path = useMemo(
-    () => pen && targetOf(document, shown, penning.step?.selected ?? selected, penning.step?.pen ?? pen),
-    [document, shown, selected, pen, penning.step],
+    () => pen && tool === "pen" && targetOf(document, shown, penning.step?.selected ?? selected, penning.step?.pen ?? pen),
+    [document, shown, selected, pen, tool, penning.step],
   );
 
   useLayoutEffect(() => stage?.show({ document }, shownPage), [stage, document, shownPage, engine]);
@@ -129,8 +133,8 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   }, [engine, written, page]);
 
   const outlines = useMemo(
-    () => outlinesOf(document, shown, drawn ? [drawn.id] : path ? [] : selected, tool === "select" && !drawn),
-    [document, shown, drawn, path, selected, tool],
+    () => outlinesOf(document, shown, drawn ? [drawn.id] : path || pencil.step ? [] : selected, tool === "select" && !drawn),
+    [document, shown, drawn, path, pencil.step, selected, tool],
   );
   const settle = (rects: Rects, send: () => Sent | undefined) => {
     const mine = layered(settling, rects);
@@ -173,6 +177,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     if (typing.press(at, event.shiftKey)) return;
     typing.finish();
     if (tool === "pen") return penning.start(onCanvas(event));
+    if (tool === "pencil") return pencil.start(onCanvas(event));
     pressedUnit.current = elementAt(pieces, at, view.zoom, unitsIn(pieces, selected));
     const next = pressAt(tool, at, pieces, selected, event.shiftKey, handleAt(pieces, outlines, at, view.zoom), view.zoom);
     setHeld({ press: next, cursor: onCanvas(event), page: page.id });
@@ -189,12 +194,13 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     const at = pointed(event, view);
     if (typing.drag(at, (event.buttons & 1) === 1)) return;
     if (tool === "pen") return penning.drag(onCanvas(event), (event.buttons & 1) === 1);
+    if (tool === "pencil") return pencil.drag(onCanvas(event), (event.buttons & 1) === 1);
     if (held) setHeld({ ...held, ...cursorTo(held, onCanvas(event)) });
     else setHovered(handleAt(pieces, outlines, at, view.zoom)?.corner);
   };
   const finish = (event: PointerEvent) => {
     if (typing.release() || !view) return;
-    const step = penning.finish(onCanvas(event));
+    const step = penning.finish(onCanvas(event)) ?? pencil.finish(onCanvas(event));
     if (step) return take(step);
     if (!held) return;
     setHeld(undefined);
@@ -239,6 +245,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
       onPointerCancel={() => {
         typing.release();
         penning.cancel();
+        pencil.cancel();
         setHeld(undefined);
       }}
       onMouseDown={(event) => {
@@ -263,7 +270,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
       )}
       {view && typing.marks && <Marks marks={typing.marks} view={view} />}
       {view && path && <PenMarks target={path} view={view} />}
-      {page && isEmpty(page) && !drawn && !path && (
+      {page && isEmpty(page) && !drawn && !path && !pencil.step && (
         <FirstScreen
           tool={tool}
           onChoose={(size) => {

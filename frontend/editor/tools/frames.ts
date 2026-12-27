@@ -4,7 +4,7 @@ import type { Point } from "./selection.ts";
 import type { Pen } from "./pen.ts";
 import type { Shape } from "./shapes.ts";
 
-export type Tool = "select" | "frame" | "pen" | "text" | Shape;
+export type Tool = "select" | "frame" | "pen" | "pencil" | "text" | Shape;
 
 export const SIZES = [
   { name: "スマホ", width: 390, height: 844 },

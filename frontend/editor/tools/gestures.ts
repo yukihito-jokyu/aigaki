@@ -67,7 +67,7 @@ export const cornerShown = (tool: Tool, press: Press | undefined, hovered: Corne
   press?.kind === "resize" ? press.corner : tool === "select" ? hovered : undefined;
 
 export function pressAt(
-  tool: Exclude<Tool, "pen">,
+  tool: Exclude<Tool, "pen" | "pencil">,
   at: Point,
   pieces: Piece[],
   selected: string[],

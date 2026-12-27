@@ -110,7 +110,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     setWorking((now) => ({ ...now, selected: typeof next === "function" ? next(now.selected) : next, pen: undefined }));
   const setChosen = (chosen?: Tool) => setWorking((now) => withTool(now, chosen));
   const tool = toolOf(chosen, page);
-  const pen = tool === "pen" ? (working.pen ?? NO_PEN) : undefined;
+  const pen = tool === "pen" || tool === "pencil" ? (working.pen ?? NO_PEN) : undefined;
   const pieces = useMemo(() => (file ? piecesOf(file.document, page) : []), [file, page]);
   const layers = useMemo(() => (file ? layersOf(file.document, page) : new Map()), [file, page]);
   const actions = menu ? actionsOf(layers, menu.ids) : [];
@@ -120,7 +120,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     setShown(layers);
     setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected) }));
   }
-  const path = file && pen && targetOf(file.document, pieces, selected, pen);
+  const path = file && pen && tool === "pen" && targetOf(file.document, pieces, selected, pen);
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
@@ -440,7 +440,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
           onArrange={arrange}
           onText={writeInPanel}
-          path={path && pen && !isStarting(path) ? { target: path, pen } : undefined}
+          path={path && !isStarting(path) ? { target: path, pen } : undefined}
           onStep={draw}
           onDone={() => setChosen("select")}
         />
