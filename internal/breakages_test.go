@@ -281,6 +281,13 @@ var breakages = []breakage{
 	{"入力欄の取り消しで、execCommand を直接呼ばない", "frontend/App.tsx", "undoInField(command, document)", "document.execCommand(command)", "execCommand を使うのは sync/commands.ts だけ"},
 	{"別の部品の見た目の指定が、同じクラス名で効かない", "frontend/app.css", ".add-project {", ".tools {", "同じセレクターの見た目の指定は、1 か所だけに書く"},
 	{"閉じかっこのない見た目の指定があれば、重なりを調べられたとみなさない", "frontend/app.css", ".add-project {", ".unclosed {\n.add-project {", "同じセレクターの見た目の指定は、1 か所だけに書く"},
+	{"書体や太さを選ぶ欄に、標準の設定のまま Tab で移れる", "frontend/editor/panels/Field.tsx", "        tabIndex={0}\n        aria-haspopup=\"listbox\"", "        aria-haspopup=\"listbox\"", "ダイアログのボタンとラジオボタン、右の欄の値を選ぶボタンには、Mac の標準の設定のまま Tab で移れる"},
+	{"色を選ぶ欄に、標準の設定のまま Tab で移れる", "frontend/editor/panels/Field.tsx", "tabIndex={0} aria-haspopup=\"dialog\"", "aria-haspopup=\"dialog\"", "ダイアログのボタンとラジオボタン、右の欄の値を選ぶボタンには、Mac の標準の設定のまま Tab で移れる"},
+	{"文字の揃えのボタンに、標準の設定のまま Tab で移れる", "frontend/editor/panels/TextFields.tsx", "tabIndex={0} aria-pressed", "aria-pressed", "ダイアログのボタンとラジオボタン、右の欄の値を選ぶボタンには、Mac の標準の設定のまま Tab で移れる"},
+	{"AI の確認のボタンに、標準の設定のまま Tab で移れる", "frontend/files/AccessQuestion.tsx", "className=\"button\" tabIndex={0} disabled", "className=\"button\" disabled", "ダイアログのボタンとラジオボタン、右の欄の値を選ぶボタンには、Mac の標準の設定のまま Tab で移れる"},
+	{"AI に許す範囲を選ぶラジオボタンに、標準の設定のまま Tab で移れる", "frontend/files/AccessQuestion.tsx", "type=\"radio\" tabIndex={0}", "type=\"radio\"", "ダイアログのボタンとラジオボタン、右の欄の値を選ぶボタンには、Mac の標準の設定のまま Tab で移れる"},
+	{"ダイアログに直接書いたボタンに、標準の設定のまま Tab で移れる", "frontend/files/SaveDialogs.tsx", "tabIndex={0} onClick={onQuit}", "onClick={onQuit}", "ダイアログのボタンとラジオボタン、右の欄の値を選ぶボタンには、Mac の標準の設定のまま Tab で移れる"},
+	{"tabIndex が 0 でないボタンも、Tab で移れないと知らせる", "frontend/files/RecoverDialog.tsx", "className=\"button quiet\" tabIndex={0}", "className=\"button quiet\" tabIndex={-1}", "ダイアログのボタンとラジオボタン、右の欄の値を選ぶボタンには、Mac の標準の設定のまま Tab で移れる"},
 	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
 	{"入力欄に入力中の複製と削除は、要素に行わない", commands, "isTyping(focused) ? undefined : ELEMENT_COMMANDS", "ELEMENT_COMMANDS", "複製、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない"},
 	{"delete で要素を削除する", commands, "  [\"backspace\", \"delete\"],\n", "", "削除のキーは、修飾キーなしの delete だけにする"},
@@ -2238,6 +2245,7 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 		"幅か高さが 0 の図形で、描かれていない所を選ばない":         "直し方: frontend/editor/tools/selection.ts の covers を、frontend/render/painter.ts が描く形に合わせる。",
 		"入力欄の取り消しで、execCommand を直接呼ばない":      "直し方: 入力欄の取り消しとやり直しは、frontend/sync/commands.ts の undoInField(command, document) を呼ぶ",
 		"別の部品の見た目の指定が、同じクラス名で効かない":           "直し方: 別の部品の指定なら、片方のクラス名を、CSS と className の両方で、部品がわかる名前に変える",
+		"書体や太さを選ぶ欄に、標準の設定のまま Tab で移れる":       "直し方: 挙げた button か input に tabIndex={0} を付ける。",
 	} {
 		t.Run(behavior, func(t *testing.T) {
 			t.Parallel()
