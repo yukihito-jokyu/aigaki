@@ -115,7 +115,7 @@ func sample() (document.Contents, images) {
 		Elements: map[document.ElementID]document.Element{
 			"login":    element("画面", document.Frame{Fill: &brand}, "title1", "group"),
 			"title1":   element("見出し", document.Text{Text: "ログイン", FontSize: document.Direct(16.0), Font: "HiraginoSans-W6", LineHeight: &lineHeight, Align: document.AlignCenter, AutoWidth: true}),
-			"group":    element("まとまり", document.Group{}, "photo1", "photo2", "open", "circle", "rule", "star"),
+			"group":    element("まとまり", document.Group{}, "photo1", "photo2", "open", "circle", "rule", "star", "straight", "curved"),
 			"photo1":   element("写真", document.Image{Asset: "png"}),
 			"photo2":   element("写真", document.Image{Asset: "jpeg"}),
 			"open":     open,
@@ -123,6 +123,11 @@ func sample() (document.Contents, images) {
 			"rule":     element("罫線", document.Line{Stroke: document.Stroke{Color: brand, Width: 1.5}, Opacity: 100, Rising: true}),
 			"star":     element("星", document.Polygon{Fill: &brand, Opacity: 100, Sides: 5}),
 			"badge":    element("印", document.Text{Text: "新着", FontSize: document.Direct(12.0)}),
+			"straight": element("開いた線", document.Path{Stroke: &red, Opacity: 100, Points: []document.Vertex{{}, {X: 2.5, Y: 4}}}),
+			"curved": element("閉じた図形", document.Path{Fill: &brand, Opacity: 50, Closed: true, Points: []document.Vertex{
+				{X: 1, Before: &document.Point{X: 1, Y: 2}}, {X: 9, After: &document.Point{X: 9, Y: 2}},
+				{X: 5, Y: 6, Before: &document.Point{X: 7, Y: 6}, After: &document.Point{X: 3, Y: 6}, Smooth: true},
+			}}),
 			"button":   element("ボタン", document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存"}}),
 			"settings": element("画面", document.Frame{Mode: document.Light}, "title2"),
 			"title2":   element("見出し", document.Text{Text: "設定", FontSize: document.Direct(16.0)}),
@@ -211,6 +216,20 @@ func (m *maker) length() document.Value[float64] {
 	return document.Direct(m.size())
 }
 
+func (m *maker) points() []document.Vertex {
+	points := make([]document.Vertex, 2+m.IntN(4))
+	handle := func() *document.Point {
+		if m.IntN(2) == 0 {
+			return nil
+		}
+		return &document.Point{X: -m.size(), Y: m.size()}
+	}
+	for i := range points {
+		points[i] = document.Vertex{X: m.size(), Y: -m.size(), Before: handle(), After: handle(), Smooth: m.IntN(2) == 0}
+	}
+	return points
+}
+
 func (m *maker) lineHeight() *document.Value[float64] {
 	if m.IntN(3) == 0 {
 		return nil
@@ -244,6 +263,7 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 		document.Ellipse{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity()},
 		document.Line{Stroke: document.Stroke{Color: m.paint(), Width: m.size()}, Opacity: m.opacity(), Rising: m.IntN(2) == 0},
 		document.Polygon{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), Sides: 3 + m.IntN(58)},
+		document.Path{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), Points: m.points(), Closed: m.IntN(2) == 0},
 		document.Text{Text: m.text(), Role: document.TextRole(m.text()), Color: m.paint(), FontSize: m.length(), Font: m.text(),
 			LineHeight: m.lineHeight(), Align: one(m, document.AlignLeft, document.AlignCenter, document.AlignRight), AutoWidth: m.IntN(2) == 0},
 	}

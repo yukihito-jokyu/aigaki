@@ -14,7 +14,7 @@ import (
 
 const (
 	oldestVersion  = 1
-	formatVersion  = 2
+	formatVersion  = 3
 	manifestName   = "manifest.json"
 	documentName   = "document.json"
 	componentsName = "components.json"
@@ -76,6 +76,7 @@ type elementJSON struct {
 	Ellipse   *ellipseJSON       `json:"ellipse,omitzero"`
 	Line      *lineJSON          `json:"line,omitzero"`
 	Polygon   *polygonJSON       `json:"polygon,omitzero"`
+	Path      *pathJSON          `json:"path,omitzero"`
 	Children  []elementJSON      `json:"children,omitzero"`
 }
 
@@ -129,6 +130,27 @@ type polygonJSON struct {
 	Stroke  *strokeJSON                `json:"stroke,omitzero"`
 	Opacity *float64                   `json:"opacity,omitzero"`
 	Sides   int                        `json:"sides"`
+}
+
+type pathJSON struct {
+	Fill    *valueJSON[document.Color] `json:"fill,omitzero"`
+	Stroke  *strokeJSON                `json:"stroke,omitzero"`
+	Opacity *float64                   `json:"opacity,omitzero"`
+	Closed  bool                       `json:"closed"`
+	Points  []vertexJSON               `json:"points"`
+}
+
+type vertexJSON struct {
+	X      float64    `json:"x"`
+	Y      float64    `json:"y"`
+	Before *pointJSON `json:"before,omitzero"`
+	After  *pointJSON `json:"after,omitzero"`
+	Smooth bool       `json:"smooth"`
+}
+
+type pointJSON struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }
 
 type textJSON struct {
@@ -296,6 +318,8 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 			to.Line = &lineJSON{encodeStroke(&content.Stroke), encodeOpacity(content.Opacity), content.Rising}
 		case document.Polygon:
 			to.Polygon = &polygonJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), content.Sides}
+		case document.Path:
+			to.Path = &pathJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), content.Closed, encodePoints(content.Points)}
 		case document.Text:
 			to.Text = &textJSON{
 				content.Text, content.Role, encodeValue(content.Color), encodeValue(content.FontSize),
@@ -336,6 +360,14 @@ func encodeOpacity(opacity float64) *float64 {
 		return nil
 	}
 	return &opacity
+}
+
+func encodePoints(points []document.Vertex) []vertexJSON {
+	var encoded []vertexJSON
+	for _, at := range points {
+		encoded = append(encoded, vertexJSON{at.X, at.Y, (*pointJSON)(at.Before), (*pointJSON)(at.After), at.Smooth})
+	}
+	return encoded
 }
 
 func encodeLength(length *document.Value[float64]) *valueJSON[float64] {
@@ -418,6 +450,12 @@ func decodeContent(e elementJSON) document.Content {
 		return line
 	case e.Polygon != nil:
 		return document.Polygon{Fill: decodeFill(e.Polygon.Fill), Stroke: decodeStroke(e.Polygon.Stroke), Opacity: decodeOpacity(e.Polygon.Opacity), Sides: e.Polygon.Sides}
+	case e.Path != nil:
+		path := document.Path{Fill: decodeFill(e.Path.Fill), Stroke: decodeStroke(e.Path.Stroke), Opacity: decodeOpacity(e.Path.Opacity), Closed: e.Path.Closed}
+		for _, at := range e.Path.Points {
+			path.Points = append(path.Points, document.Vertex{X: at.X, Y: at.Y, Before: (*document.Point)(at.Before), After: (*document.Point)(at.After), Smooth: at.Smooth})
+		}
+		return path
 	case e.Text != nil:
 		return document.Text{
 			Text: e.Text.Text, Role: e.Text.Role, Color: decodeValue(e.Text.Color), FontSize: decodeValue(e.Text.FontSize),

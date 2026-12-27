@@ -185,6 +185,18 @@ func (c *checker) element(id ElementID, row *Element) error {
 			return ErrValue
 		}
 		return c.look(content.Fill, content.Stroke, content.Opacity)
+	case Path:
+		if len(content.Points) < 2 {
+			return ErrValue
+		}
+		for _, at := range content.Points {
+			for _, point := range []*Point{{at.X, at.Y}, at.Before, at.After} {
+				if point != nil && !finite(point.X, point.Y) {
+					return ErrValue
+				}
+			}
+		}
+		return c.look(content.Fill, content.Stroke, content.Opacity)
 	case Text:
 		if err := c.color(content.Color); err != nil {
 			return err

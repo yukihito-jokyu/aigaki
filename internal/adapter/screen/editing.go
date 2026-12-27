@@ -22,6 +22,7 @@ type NewElement struct {
 	Ellipse   *Ellipse            `json:"ellipse,omitempty"`
 	Line      *Line               `json:"line,omitempty"`
 	Polygon   *Polygon            `json:"polygon,omitempty"`
+	Path      *Path               `json:"path,omitempty"`
 }
 
 type ElementChange struct {
@@ -40,6 +41,7 @@ type ElementChange struct {
 	CornerRadius *float64            `json:"cornerRadius,omitempty"`
 	Sides        *int                `json:"sides,omitempty"`
 	Rising       *bool               `json:"rising,omitempty"`
+	Path         *PathShape          `json:"path,omitempty"`
 	Text         *string             `json:"text,omitempty"`
 	Font         *string             `json:"font,omitempty"`
 	FontSize     *float64            `json:"fontSize,omitempty"`
@@ -94,8 +96,18 @@ func (e NewElement) content() document.Content {
 		return document.Line{Stroke: *strokeOf(&e.Line.Stroke), Opacity: e.Line.Opacity, Rising: e.Line.Rising}
 	case e.Polygon != nil:
 		return document.Polygon{Fill: fillOf(e.Polygon.Fill), Stroke: strokeOf(e.Polygon.Stroke), Opacity: e.Polygon.Opacity, Sides: e.Polygon.Sides}
+	case e.Path != nil:
+		return document.Path{Fill: fillOf(e.Path.Fill), Stroke: strokeOf(e.Path.Stroke), Opacity: e.Path.Opacity, Points: pointsOf(e.Path.Points), Closed: e.Path.Closed}
 	}
 	return nil
+}
+
+func pointsOf(from []Vertex) []document.Vertex {
+	var to []document.Vertex
+	for _, at := range from {
+		to = append(to, document.Vertex{X: at.X, Y: at.Y, Before: (*document.Point)(at.Before), After: (*document.Point)(at.After), Smooth: at.Smooth})
+	}
+	return to
 }
 
 func fillOf(from *Value[Color]) *document.Value[document.Color] {
@@ -304,6 +316,9 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	if c.Rising != nil {
 		to.Content = with(to.Content, func(line *document.Line) { line.Rising = *c.Rising })
 	}
+	if c.Path != nil {
+		to.Content = with(to.Content, func(path *document.Path) { path.Points, path.Closed = pointsOf(c.Path.Points), c.Path.Closed })
+	}
 	if c.Text != nil || c.Font != nil || c.FontSize != nil || c.LineHeight != nil || c.Align != nil || c.AutoWidth != nil {
 		to.Content = c.written(to.Content)
 	}
@@ -328,6 +343,9 @@ func (c ElementChange) stroked(content document.Content) document.Content {
 		content.Stroke = c.stroke(content.Stroke)
 		return content
 	case document.Polygon:
+		content.Stroke = c.stroke(content.Stroke)
+		return content
+	case document.Path:
 		content.Stroke = c.stroke(content.Stroke)
 		return content
 	case document.Line:
@@ -368,6 +386,9 @@ func faded(content document.Content, opacity float64) document.Content {
 		content.Opacity = opacity
 		return content
 	case document.Polygon:
+		content.Opacity = opacity
+		return content
+	case document.Path:
 		content.Opacity = opacity
 		return content
 	}
@@ -413,6 +434,9 @@ func filled(content document.Content, fill *document.Value[document.Color]) docu
 		content.Fill = fill
 		return content
 	case document.Polygon:
+		content.Fill = fill
+		return content
+	case document.Path:
 		content.Fill = fill
 		return content
 	case document.Text:
