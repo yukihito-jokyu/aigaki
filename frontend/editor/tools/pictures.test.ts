@@ -37,12 +37,12 @@ test("画像のツールは、1 個だけ選んだフレームの中央に置き
 });
 
 test("画像の幅か高さを決めると、もう一方を元の画像の比に合わせる。ほかの要素では変えない", () => {
-  const photo = element(0, 0, 0, 999, { image: picture(300, 400) });
+  const photo = { width: 300, height: 400 };
   assert.deepEqual(sized(photo, "width", 90), { width: 90, height: 120 });
   assert.deepEqual(sized(photo, "height", 100), { width: 75, height: 100 });
   assert.deepEqual(sized(photo, "height", 1), { width: 0.75, height: 1 });
   assert.deepEqual(sized(photo, "width", 1), { width: 1, height: 1.33 });
-  assert.deepEqual(sized(element(0, 0, 10, 10), "width", 90), { width: 90 });
+  assert.deepEqual(sized(undefined, "width", 90), { width: 90 });
 });
 
 test("取り込めないファイルは、名前と理由を 1 行ずつ出す", () => {

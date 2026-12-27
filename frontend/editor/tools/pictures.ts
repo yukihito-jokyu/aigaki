@@ -1,4 +1,4 @@
-import type { Contents, Element, Page } from "../../render/document.ts";
+import type { Contents, Page } from "../../render/document.ts";
 import type { Size } from "../../render/images.ts";
 import { holdersAt, isCovered, type Piece, type Point } from "./selection.ts";
 
@@ -49,10 +49,10 @@ export function spotOfTool(document: Contents, page: Page, pieces: Piece[], sele
 
 export const cents = (length: number) => Math.round(length * 100) / 100;
 
-export function sized({ image }: Element, side: "width" | "height", length: number): { width?: number; height?: number } {
-  if (!image) return { [side]: length };
+export function sized(ratio: Size | null | undefined, side: "width" | "height", length: number): { width?: number; height?: number } {
+  if (!ratio) return { [side]: length };
   const other = side === "width" ? "height" : "width";
-  return { [side]: length, [other]: cents((length * image[other]) / image[side]) };
+  return { [side]: length, [other]: cents((length * ratio[other]) / ratio[side]) };
 }
 
 const REASONS: { [reason: string]: string } = {
