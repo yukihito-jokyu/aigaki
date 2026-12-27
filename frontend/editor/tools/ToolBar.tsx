@@ -36,7 +36,7 @@ function ToolButton({ name, tool, pressed, open, onClick }: ToolButtonProps) {
   );
 }
 
-function ShapeMenu({ current, onChoose, onClose }: { current: Tool; onChoose: (shape: Shape) => void; onClose: () => void }) {
+export function ShapeMenu({ current, onChoose, onClose }: { current: Tool; onChoose: (shape: Shape) => void; onClose: () => void }) {
   useEffect(() => {
     const closeOnKey = ({ key }: KeyboardEvent) => {
       if (key === "Escape" || SHAPES.some((shape) => shape.key === key.toUpperCase())) onClose();

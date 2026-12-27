@@ -6,11 +6,17 @@ export function undoTarget(command: string, focused: Pick<Element, "matches"> | 
   return covered ? undefined : "file";
 }
 
+type Shown = { activeElement: Pick<Element, "matches"> | null; querySelector: (selectors: string) => unknown };
+
+const HOLDING_KEYS = ":is(.menu-outside, .ghost, [role=dialog], :popover-open)";
+
+const canvasHasKeys = (page: Shown) => !isTyping(page.activeElement) && !page.querySelector(HOLDING_KEYS);
+
 const ELEMENT_COMMANDS = ["duplicate", "delete", "group", "ungroup"] as const;
 export type ElementCommand = (typeof ELEMENT_COMMANDS)[number];
 
-export const elementCommand = (command: string | undefined, focused: Pick<Element, "matches"> | null): ElementCommand | undefined =>
-  isTyping(focused) ? undefined : ELEMENT_COMMANDS.find((known) => known === command);
+export const elementCommand = (command: string | undefined, page: Shown): ElementCommand | undefined =>
+  canvasHasKeys(page) ? ELEMENT_COMMANDS.find((known) => known === command) : undefined;
 
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
 
@@ -27,8 +33,8 @@ export type KeyCommand = typeof KEYS extends Map<unknown, infer Command> ? Comma
 export const commandOfKey = ({ key, metaKey, ctrlKey, altKey, shiftKey }: Key): KeyCommand | undefined =>
   metaKey || ctrlKey || altKey || shiftKey ? undefined : (KEYS as Map<string, KeyCommand>).get(key.toLowerCase());
 
-export const toolCommand = (command: KeyCommand | undefined, focused: Pick<Element, "matches"> | null, ready: boolean): Exclude<KeyCommand, "delete"> | undefined =>
-  !ready || command === "delete" || isTyping(focused) ? undefined : command;
+export const toolCommand = (command: KeyCommand | undefined, page: Shown, ready: boolean): Exclude<KeyCommand, "delete"> | undefined =>
+  ready && command !== "delete" && canvasHasKeys(page) ? command : undefined;
 
 type Page = EventTarget & Pick<Document, "activeElement" | "execCommand">;
 
