@@ -251,6 +251,25 @@ test("確定した値は、その変更より後の文書が表示されるま�
   assert.equal(dropped, 4);
 });
 
+test("取り消した後にすることは、その番号の文書が表示されてから、取り消した順に行う", () => {
+  const done: string[] = [];
+  const { shown, whenShown } = editing();
+  shown(5);
+  whenShown(6, () => done.push("1 回目"));
+  whenShown(7, () => done.push("2 回目"));
+  whenShown(8, () => done.push("3 回目"));
+  assert.deepEqual(done, []);
+
+  shown(6);
+  assert.deepEqual(done, ["1 回目"]);
+
+  shown(8);
+  assert.deepEqual(done, ["1 回目", "2 回目", "3 回目"]);
+
+  whenShown(8, () => done.push("文書が先に届いた"));
+  assert.deepEqual(done, ["1 回目", "2 回目", "3 回目", "文書が先に届いた"]);
+});
+
 test("要素への操作は、確定前の値を先に確定してから送る。値を断られても送る", async () => {
   const { accepted, change } = file(5);
   const { shown, draft, edit, confirmThenEdit } = editing();

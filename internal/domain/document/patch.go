@@ -56,12 +56,8 @@ func ChangedPages(before, after Document) []PageID {
 		}
 	}
 	return slices.DeleteFunc(slices.Clone(after.tables.settings.PageOrder), func(id PageID) bool {
-		was, now := before.tables.pages[id], *after.tables.pages[id]
-		if was == nil || inside[id] {
-			return false
-		}
-		now.Name = was.Name
-		return reflect.DeepEqual(*was, now)
+		was := before.tables.pages[id]
+		return was != nil && !inside[id] && slices.Equal(was.Children, after.tables.pages[id].Children)
 	})
 }
 

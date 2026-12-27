@@ -152,7 +152,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
       edits
         .step(async (revision) => {
           const step = await (command === "undo" ? undo : redo)(fileId, revision);
-          setOpened((now) => openChanged(now, step.changed ?? []));
+          edits.whenShown(step.revision, () => setOpened((now) => openChanged(now, step.changed ?? [])));
           return step.revision;
         })
         .catch(ignore);
