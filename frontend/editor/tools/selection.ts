@@ -152,7 +152,7 @@ function reaches(range: Rect, node: Node): boolean {
   return covers(node, at, 1);
 }
 
-export function showsIn(range: Rect, node: Node): boolean {
+function showsIn(range: Rect, node: Node): boolean {
   const seen = overlap(node, range);
   return seen.width >= Math.min(node.width, 1) / 2 && seen.height >= Math.min(node.height, 1) / 2 && reaches(range, node);
 }

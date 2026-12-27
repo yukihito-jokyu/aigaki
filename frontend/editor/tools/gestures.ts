@@ -2,7 +2,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
 import { SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { boxesOf, type Corner, elementAt, enclosed, holdersAt, isAt, isCovered, meets, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, showsIn, sizeOf, targetsOf } from "./selection.ts";
+import { boxesOf, type Corner, elementAt, enclosed, holdersAt, isAt, isCovered, meets, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, sizeOf, targetsOf } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 
 export type Handle = { id: string; corner: Corner };
@@ -26,6 +26,8 @@ export type Released =
   | { resize: Rects };
 
 const HANDLE_REACH = 6;
+// isAt は右と下の端を外とみなすので、端にある中心を、この割合だけ内側で調べる。
+const INWARD = 1e-9;
 
 export function handleAt(pieces: Piece[], outlines: Outline[], at: Point, zoom: number): Handle | undefined {
   const touched = piecesAt(pieces, at, zoom).map(({ node }) => node);
@@ -214,16 +216,23 @@ export function holdersAfter(press: Press, document: Contents, pieces: Piece[]):
   return [...new Set(outermost(pieces, press.ids).map((id) => destination(id).into))];
 }
 
+const middleOf = ({ x, y, width, height }: Rect): Point => ({ x: x + width / 2, y: y + height / 2 });
+
 function destinationInSight(pieces: Piece[], id: string, by: Distance): Destination {
   const own = pieces.filter(({ node }) => node.id === id);
   const holders = own[0]!.within.flatMap((id) => pieces.find(({ node }) => node.id === id) ?? []);
-  const box = boxesOf(own).get(id)!;
-  const isCentered = ({ x, y, width, height }: Rect, { dx, dy }: Distance) =>
-    Math.abs(box.x + dx + box.width / 2 - x - width / 2) <= width / 2 && Math.abs(box.y + dy + box.height / 2 - y - height / 2) <= height / 2;
-  const leaves = (seen: Rect) => isCentered(seen, { dx: 0, dy: 0 }) && !isCentered(seen, by);
-  const hides = ({ node, seen }: Piece) => node.type === "frame" && (leaves(seen) || !own.some((part) => showsIn(seen, movedBy(part.node, by))));
-  const outermostHiding = holders.findIndex(hides);
-  return { into: holders[outermostHiding - 1]?.node.id ?? "", changes: outermostHiding >= 0 };
+  const from = middleOf(boxesOf(own).get(id)!);
+  const isCentered = (holder: Piece, at: Point) => {
+    const inward = middleOf(holder.seen);
+    return isAt(holder, { x: at.x + (inward.x - at.x) * INWARD, y: at.y + (inward.y - at.y) * INWARD });
+  };
+  const isFrame = (holder: Piece) => holder.node.type === "frame";
+  const shows = (holder: Piece) => own.some(({ node }) => meets(holder, movedBy(node, by)));
+  const stays = (holder: Piece) =>
+    isCentered(holder, { x: from.x + by.dx, y: from.y + by.dy }) ? !isFrame(holder) || shows(holder) : !isCentered(holder, from) && shows(holder);
+  const cut = holders.findIndex((holder) => isFrame(holder) && !stays(holder));
+  const kept = (cut < 0 ? holders : holders.slice(0, cut)).filter(stays).at(-1);
+  return { into: kept?.node.id ?? "", changes: kept !== holders.at(-1) };
 }
 
 function movedRects(document: Contents, moves: (Distance & Destination & { id: string })[]): Rects {

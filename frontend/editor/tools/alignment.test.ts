@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { type Arrangement, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
 import { arranged, draggedRects, dragTo, holdersAfter, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
-import { element, everyKind, file, rectangle, stroke } from "./sample.ts";
+import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
 import { boxesOf, elementAt, piecesOf } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
@@ -11,6 +11,8 @@ const boxOf = (document: Contents, id: string) => boxesOf(pieces(document)).get(
 const shape = (x: number, y: number, width: number, height: number, more = {}) => element(x, y, width, height, { ...rectangle(), ...more });
 const frame = (x: number, y: number, width: number, height: number, children: string[], more = {}) =>
   element(x, y, width, height, { frame: { mode: "" }, children, ...more });
+
+const HOLDERS = Object.entries({ フレーム: { frame: { mode: "" } }, ...kinds });
 
 const travel = (press: Press, document: Contents, ids: string[], zoom = 1) => snapped(press, stopsOf(pieces(document), ids, holdersAfter(press, document, pieces(document))), zoom);
 
@@ -406,67 +408,108 @@ test("揃えるか等間隔にした結果、フレームの中に見える部�
   ]);
 });
 
-test("揃えるか等間隔にした結果、中心がフレームの外へ出る要素も、外へ移す。中心がちょうど端にあるか、初めから外にあれば、見える部分がある限り残す", () => {
-  for (const axis of ["x", "y"] as const) {
-    const box = (at: number, length: number, side: number, more = {}) => (axis === "x" ? shape(at, side, length, 10, more) : shape(side, at, 10, length, more));
+test("揃えるか等間隔にした結果、中心が、入っているフレームか図形の外へ出る要素も、外へ移す。中心がちょうど端にあるか、初めから外にあれば、見える部分がある限り残す", () => {
+  for (const [kind, look] of HOLDERS) {
+    for (const axis of ["x", "y"] as const) {
+      const box = (at: number, length: number, side: number, more = {}) => (axis === "x" ? shape(at, side, length, 10, more) : shape(side, at, 10, length, more));
+      const document = file(
+        {
+          holder: element(100, 100, 200, 200, { ...look, children: ["card", "item", "wide", "line", "peek"] }),
+          card: box(50, 40, 95, { children: ["chip"] }),
+          chip: box(10, 20, 0),
+          item: box(50, 40, 95),
+          wide: box(-150, 500, 95),
+          line: box(50, 0, 95),
+          peek: box(185, 40, 95),
+          ...Object.fromEntries([80, 79, 281, 280, 260, 430, -600].map((at) => [`at${at}`, box(at, 40, 400)])),
+        },
+        ["holder", "at80", "at79", "at281", "at280", "at260", "at430", "at-600"],
+      );
+      const [start, center, end] = (["start", "center", "end"] as const).map((to) => ({ axis, to }));
+      const cases: Parameters<typeof checkInSight>[1] = [
+        ["始まりの側で、半分が中にある", ["item", "at80"], start!, { item: 80 }, {}],
+        ["始まりの側で、半分より少しだけ外にある", ["item", "at79"], start!, { item: 79 }, { item: "" }],
+        ["終わりの側で、半分が中にある", ["item", "at280"], end!, { item: 280 }, {}],
+        ["終わりの側で、半分より少しだけ外にある", ["item", "at281"], end!, { item: 281 }, { item: "" }],
+        ["中の長方形の中の要素", ["chip", "at281"], end!, { chip: 301 }, { chip: "" }],
+        ["中の長方形ごと", ["card", "at281"], end!, { card: 281, chip: 291 }, { card: "" }],
+        ["入れ物より大きく、中心は中にある", ["wide", "at430"], end!, { wide: -30 }, {}],
+        ["入れ物より大きく、中心が外へ出る", ["wide", "at-600"], center!, { wide: -325 }, { wide: "" }],
+        ["太さのない線が、終わりの端に揃う", ["line", "at260"], end!, { line: 300 }, {}],
+        ["初めから中心が外にある", ["peek", "at281"], start!, { peek: 281 }, {}],
+        ["初めから中心が外にあり、離れる", ["peek", "at430"], end!, { peek: 430 }, { peek: "" }],
+      ];
+      checkInSight(document, cases.map(([name, ...rest]) => [`${kind} ${axis} ${name}`, ...rest]));
+    }
+  }
+});
+
+test("揃えた要素の中心が図形の中にあるかは、囲む枠ではなく、描かれる形で決める", () => {
+  for (const [kind, look, into] of [["長方形", kinds.長方形, {}], ["角丸の長方形", rectangle(80), { item: "" }], ["楕円", kinds.楕円, { item: "" }], ["多角形", kinds.多角形, { item: "" }]] as const) {
+    const document = file({ holder: element(100, 100, 200, 200, { ...look, children: ["item"] }), item: shape(90, -5, 40, 40), mark: shape(95, 400, 40, 10) }, ["holder", "mark"]);
+    checkInSight(document, [[kind, ["item", "mark"], { axis: "x", to: "start" }, { item: 95 }, into]]);
+  }
+});
+
+test("重なった入れ物の中の要素を揃えると、中心が中に残る、いちばん内側のフレームか図形に入れる。外側のフレームから出たら、その中の図形からも出す", () => {
+  for (const [outerKind, outer] of HOLDERS) {
+    for (const [innerKind, inner] of HOLDERS) {
+      const document = file(
+        {
+          outer: element(0, 0, 300, 300, { ...outer, children: ["inner", "mark"] }),
+          inner: element(200, 100, 200, 100, { ...inner, children: ["wide", "group"] }),
+          wide: shape(-60, 40, 100, 20),
+          group: element(10, 40, 0, 0, { children: ["dot"] }),
+          dot: shape(0, 0, 20, 20),
+          mark: shape(250, 200, 20, 20),
+          ...Object.fromEntries([100, 350, 370, 500].map((at) => [`at${at}`, shape(at, 400, 20, 20)])),
+        },
+        ["outer", "at100", "at350", "at370", "at500"],
+      );
+      const [start, end] = (["start", "end"] as const).map((to) => ({ axis: "x" as const, to }));
+      const cases: Parameters<typeof checkInSight>[1] = [
+        ["内側だけから出る", ["dot", "at100"], start!, { dot: 100 }, { dot: "outer" }],
+        ["外側だけから出る", ["dot", "at370"], end!, { dot: 370 }, outer === HOLDERS[0]![1] ? { dot: "" } : {}],
+        ["内側には初めから端だけが掛かり、外側から出る", ["wide", "at350"], end!, { wide: 270 }, outer === HOLDERS[0]![1] ? { wide: "" } : {}],
+        ["どちらからも出る", ["dot", "at500"], end!, { dot: 500 }, { dot: "" }],
+        ["親が違う 2 つが出る", ["mark", "dot", "at500"], end!, { dot: 500, mark: 500 }, { dot: "", mark: "" }],
+      ];
+      checkInSight(document, cases.map(([name, ...rest]) => [`${outerKind}の中の${innerKind} ${name}`, ...rest]));
+      const both = withRects(document, arranged(document, pieces(document), ["mark", "dot", "at500"], end!));
+      assert.deepEqual(both.pages![0]!.children, ["outer", "at100", "at350", "at370", "at500", "dot", "mark"], "重なり順");
+    }
+  }
+});
+
+test("揃えるか等間隔にしても、揃えた所にある別のフレームや図形の中へは入れない", () => {
+  for (const [kind, look] of HOLDERS) {
     const document = file(
       {
-        screen: frame(100, 100, 200, 200, ["card", "item", "wide", "line", "peek"]),
-        card: box(50, 40, 0, { children: ["chip"] }),
-        chip: box(10, 20, 0),
-        item: box(50, 40, 20),
-        wide: box(-150, 500, 40),
-        line: box(50, 0, 60),
-        peek: box(185, 40, 80),
-        ...Object.fromEntries([80, 79, 281, 280, 260, 430, -600].map((at) => [`at${at}`, box(at, 40, 400)])),
+        base: shape(0, 700, 20, 20),
+        card: element(100, 0, 200, 200, { ...look, children: ["chip"] }),
+        plate: element(360, 0, 200, 200, { ...look, children: [] }),
+        chip: shape(90, 90, 20, 20),
+        near: shape(110, 300, 20, 20),
+        far: shape(900, 900, 20, 20),
       },
-      ["screen", "at80", "at79", "at281", "at280", "at260", "at430", "at-600"],
+      ["base", "card", "plate", "near", "far"],
     );
-    const [start, center, end] = (["start", "center", "end"] as const).map((to) => ({ axis, to }));
     checkInSight(document, [
-      ["始まりの側で、半分が見える", ["item", "at80"], start!, { item: 80 }, {}],
-      ["始まりの側で、半分より少しだけ見えない", ["item", "at79"], start!, { item: 79 }, { item: "" }],
-      ["終わりの側で、半分が見える", ["item", "at280"], end!, { item: 280 }, {}],
-      ["終わりの側で、半分より少しだけ見えない", ["item", "at281"], end!, { item: 281 }, { item: "" }],
-      ["長方形の中の要素", ["chip", "at281"], end!, { chip: 301 }, { chip: "" }],
-      ["長方形ごと", ["card", "at281"], end!, { card: 281, chip: 291 }, { card: "" }],
-      ["フレームより大きく、中心は中にある", ["wide", "at430"], end!, { wide: -30 }, {}],
-      ["フレームより大きく、中心が外へ出る", ["wide", "at-600"], center!, { wide: -325 }, { wide: "" }],
-      ["太さのない線が、終わりの端に揃う", ["line", "at260"], end!, { line: 300 }, {}],
-      ["初めから中心が外にある", ["peek", "at281"], start!, { peek: 281 }, {}],
+      [`${kind}の上に揃う`, ["near", "chip"], { axis: "y", to: "start" }, { near: 90 }, {}],
+      [`${kind}から出て、別の${kind}の上に、等間隔に並ぶ`, ["base", "chip", "far"], { axis: "x", to: "even" }, { chip: 450 }, { chip: "" }],
     ]);
   }
 });
 
-test("揃えるか等間隔にしても、長方形の中へ入れず、外へも出さない。フレームに切り取られて見えなくなるときだけ、フレームと一緒に長方形からも出す", () => {
-  const document = file(
-    {
-      base: shape(0, 700, 20, 20),
-      card: shape(100, 0, 200, 200, { children: ["chip", "window"] }),
-      chip: shape(150, 20, 20, 20),
-      window: frame(50.5, 50, 100, 100, ["panel"]),
-      panel: shape(10, 10, 60, 60, { children: ["dot"] }),
-      dot: shape(30, 30, 20, 20),
-      near: shape(110, 300, 20, 20),
-      far: shape(900, 900, 20, 20),
-    },
-    ["base", "card", "near", "far"],
-  );
-  checkInSight(document, [
-    ["長方形の外に揃う", ["base", "chip"], { axis: "x", to: "start" }, { chip: 0 }, {}],
-    ["長方形の外に、等間隔に並ぶ", ["base", "chip", "far"], { axis: "x", to: "even" }, { chip: 450 }, {}],
-    ["長方形の上に揃う", ["near", "chip"], { axis: "y", to: "start" }, { near: 20 }, {}],
-    ["フレームの中の長方形から、フレームの外へ", ["base", "dot"], { axis: "x", to: "start" }, { dot: 0 }, { dot: "card" }],
-    ["長方形ごと、フレームの外へ", ["base", "panel"], { axis: "x", to: "start" }, { panel: 0, dot: 30 }, { panel: "card" }],
-  ]);
-});
-
 test("どの種類の要素も、揃えて見えなくなるなら外へ移す", () => {
-  const document = everyKind();
-  const changes = arranged(document, pieces(document), ["front", "button", "photo", "label", "shape"], { axis: "x", to: "end" });
-  assert.deepEqual(newParents(changes), { shape: "", label: "", photo: "", button: "" });
-  const after = withRects(document, changes);
-  assert.deepEqual(["shape", "label", "photo", "button"].map((id) => boxOf(after, id).x), [400, 390, 350, 370]);
+  for (const [kind, look] of HOLDERS) {
+    const document = everyKind();
+    document.elements!.screen = { ...document.elements!.screen!, frame: undefined, ...look };
+    const changes = arranged(document, pieces(document), ["front", "button", "photo", "label", "shape", "circle", "falling", "star"], { axis: "x", to: "end" });
+    assert.deepEqual(newParents(changes), { shape: "", label: "", photo: "", button: "", circle: "", falling: "", star: "" }, kind);
+    const after = withRects(document, changes);
+    assert.deepEqual(["shape", "label", "photo", "button", "circle", "falling", "star"].map((id) => boxOf(after, id).x), [400, 390, 350, 370, 430, 410, 410], kind);
+  }
 });
 
 test("部品がいくつかの形に分かれる共通部品は、揃えて、どの形も見えなくなるときだけ外へ移す", () => {
@@ -474,18 +517,22 @@ test("部品がいくつかの形に分かれる共通部品は、揃えて、�
     {
       screen: frame(100, 0, 200, 200, ["pair"]),
       pair: element(100, 50, 1, 1, { instance: { component: "pair", choice: null, texts: null } }),
+      slot: frame(400, 0, 20, 200, ["twin"]),
+      twin: element(-10, 50, 1, 1, { instance: { component: "pair", choice: null, texts: null } }),
+      side: shape(365, 300, 20, 20),
       root: element(0, 0, 0, 0, { children: ["left", "right"] }),
       left: shape(0, 0, 30, 20),
       right: shape(60, 0, 30, 20),
       near: shape(60, 300, 20, 20),
       far: shape(0, 300, 20, 20),
     },
-    ["screen", "near", "far"],
+    ["screen", "slot", "side", "near", "far"],
     { components: { pair: [{ choice: null, root: "root" }] } },
   );
   checkInSight(document, [
     ["右の形だけが見える", ["pair", "near"], { axis: "x", to: "start" }, { pair: 60 }, {}],
     ["どちらの形も見えない", ["pair", "far"], { axis: "x", to: "start" }, { pair: 0 }, { pair: "" }],
+    ["すき間だけがフレームに重なる", ["twin", "side"], { axis: "x", to: "start" }, { twin: 365 }, { twin: "" }],
   ]);
 });
 
