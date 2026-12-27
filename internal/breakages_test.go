@@ -85,6 +85,7 @@ const (
 	pages      = "frontend/editor/panels/pages.ts"
 	hues       = "frontend/editor/panels/color.ts"
 	picker     = "frontend/editor/panels/picker.ts"
+	designing  = "frontend/editor/panels/DesignPanel.tsx"
 	sections   = "frontend/editor/panels/sections.ts"
 	layerList  = "frontend/editor/panels/layers.ts"
 	grabbing   = "frontend/editor/panels/grab.ts"
@@ -963,17 +964,19 @@ func syncFolder(path string) error {
 	{"グループの位置だけを変えるとき、中の要素を送らない", gestures, "      if (ratio === 1) continue;\n", "", "右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない"},
 	{"グループの名前を変えられる", gestures, "    add(id, rest);\n", "", "右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない"},
 	{"グループと中の要素を一緒に変えるとき、中の要素の、割合で変えた位置を残す", gestures, "rects[id] = { ...rects[id], ...rect };", "rects[id] = rect;", "右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない"},
-	{"右の欄の X と Y で中心が外へ出た要素を、外へ移す", gestures, "changesOf(true)), ...movedRects(document, leaving) };", "changesOf(true)) };", "右の欄の X か Y で、中心がフレームか図形の外へ出た要素は、どの種類でも、その外へ移る。入れた値の所に見えて押せ、入れ物を動かしても付いてこない"},
-	{"右の欄の Y で中心が外へ出た要素も、外へ移す", gestures, "const { x = box.x, y = box.y } = changes[id]!;", "const { x = box.x } = changes[id]!;\n    const { y } = box;", "右の欄の X か Y で、中心がフレームか図形の外へ出た要素は、どの種類でも、その外へ移る。入れた値の所に見えて押せ、入れ物を動かしても付いてこない"},
-	{"右の欄の X と Y で見えなくなる要素を、外へ移す", gestures, "changesOf(true)), ...movedRects(document, leaving) };", "changesOf(true)) };", "動かす前に見えて押せた要素は、動かした後にも、見えて押せる"},
-	{"右の欄の X と Y を変えても中心が中に残る要素は、入れた項目だけを送る", gestures, "return next.changes && (by.dx", "return (by.dx", "右の欄の X か Y を変えても、中心が、中かちょうど端にあるか、初めから外にあって重なっている要素は、親を変えず、入れた項目だけを送る"},
-	{"右の欄に同じ値を入れただけの要素を、外へ移さない", gestures, " && (by.dx !== 0 || by.dy !== 0)", "", "右の欄の X か Y を変えても、中心が、中かちょうど端にあるか、初めから外にあって重なっている要素は、親を変えず、入れた項目だけを送る"},
-	{"複数を選んで右の欄の X と Y を変えたとき、外へ出た要素をすべて移す", gestures, "const leaving = [...outer].flatMap(", "const leaving = [...outer].slice(0, 1).flatMap(", "複数を選んで右の欄の X を変えると、要素ごとに外へ移すかを決め、重なり順を保つ"},
-	{"右の欄で外へ移したグループの、枠の左上を、入れた値の所に置く", gestures, "const box = boxOf(document.elements![id]!, nodes.get(id)!);\n    const { x = box.x", "const box = document.elements![id]!;\n    const { x = box.x", "右の欄でグループの X を変えると、枠の中心で決め、グループごと外へ移す。グループの中の要素が、グループを入れているフレームか図形の外へ出たら、グループからも出す"},
-	{"右の欄で内側の入れ物から出た要素を、外側の入れ物に残す", gestures, "{ id, ...by, ...next }", "{ id, ...by, ...next, into: \"\" }", "右の欄の X で内側の入れ物だけから出た要素は、外側の入れ物に入り、欄には外側の左上からの値が出る。続けて入れた Y は、その値として読む"},
-	{"右の欄で入れ物と一緒に変えた中の要素も、外へ移す", gestures, "...positioned(withRects(document, rects), page, changesOf(false)) };", "...changesOf(false) };", "入れ物と、その中の要素を一緒に選んで右の欄の X を変えると、選んだ順によらず、外側から順に決める"},
-	{"右の欄で一緒に変えた中の要素が外へ出るかは、入れ物を動かした後の位置で決める", gestures, "positioned(withRects(document, rects), page", "positioned(document, page", "入れ物と、その中の要素を一緒に選んで右の欄の X を変えると、選んだ順によらず、外側から順に決める"},
+	{"右の欄の X と Y で中心が外へ出た要素を、外へ移す", gestures, "...by, ...destination(id, by) }", "...by, into: \"\", changes: false }", "右の欄の X か Y で、中心がフレームか図形の外へ出た要素は、どの種類でも、その外へ移る。入れた値の所に見えて押せ、入れ物を動かしても付いてこない"},
+	{"右の欄の Y で中心が外へ出た要素も、外へ移す", gestures, "const { x = shown.x, y = shown.y } = changes[id]!;", "const { x = shown.x } = changes[id]!;\n    const { y } = shown;", "右の欄の X か Y で、中心がフレームか図形の外へ出た要素は、どの種類でも、その外へ移る。入れた値の所に見えて押せ、入れ物を動かしても付いてこない"},
+	{"右の欄の X と Y で見えなくなる要素を、外へ移す", gestures, "...by, ...destination(id, by) }", "...by, into: \"\", changes: false }", "動かす前に見えて押せた要素は、動かした後にも、見えて押せる"},
+	{"欄に出ている、丸めた数をそのまま入れた要素を、動かさない", gestures, "dx: x === shown.x ? 0 : shifted(", "dx: shifted(", "右の欄の X か Y を変えても、中心が、中かちょうど端にあるか、初めから外にあって重なっている要素は、親を変えない。欄に出ている数をそのまま入れた要素は、見えなくても、何も変えない"},
+	{"右の欄に同じ値を入れただけの要素を、外へ移さない", gestures, "moves.filter(({ dx, dy }) => dx !== 0 || dy !== 0)", "moves", "右の欄の X か Y を変えても、中心が、中かちょうど端にあるか、初めから外にあって重なっている要素は、親を変えない。欄に出ている数をそのまま入れた要素は、見えなくても、何も変えない"},
+	{"複数を選んで右の欄の X と Y を変えたとき、外へ出た要素をすべて移す", gestures, "pieces, [...outer]).map((shown)", "pieces, [...outer].slice(0, 1)).map((shown)", "複数を選んで右の欄の X を変えると、要素ごとに外へ移すかを決め、重なり順を保つ"},
+	{"右の欄で外へ移したグループの、枠の左上を、入れた値の所に置く", gestures, "const box = boxOf(document.elements![id]!, nodes.get(id)!);\n    const { x = shown.x", "const box = document.elements![id]!;\n    const { x = shown.x", "右の欄でグループの X を変えると、枠の中心で決め、グループごと外へ移す。グループの中の要素が、グループを入れているフレームか図形の外へ出たら、グループからも出す"},
+	{"右の欄で内側の入れ物から出た要素を、外側の入れ物に残す", gestures, "...by, ...destination(id, by) }", "...by, ...destination(id, by), into: \"\" }", "右の欄の X で内側の入れ物だけから出た要素は、外側の入れ物に入り、欄には外側の左上からの値が出る。続けて入れた Y は、その値として読む"},
+	{"右の欄で入れ物と一緒に変えた中の要素も、外へ移す", gestures, "...positioned(withRects(document, rects), pageId, inner) };", "...inner };", "入れ物と、その中の要素を一緒に選んで右の欄の X を変えると、選んだ順によらず、外側から順に決める"},
+	{"右の欄で一緒に変えた中の要素が外へ出るかは、入れ物を動かした後の位置で決める", gestures, "positioned(withRects(document, rects), pageId", "positioned(document, pageId", "入れ物と、その中の要素を一緒に選んで右の欄の X を変えると、選んだ順によらず、外側から順に決める"},
 	{"届く前にロックされた要素への値を、黙って捨てない", gestures, "if (outer.size === 0) return changes;", "if (outer.size === 0) return {};", "右の欄に値を入れた要素が、届く前にロックされるか、隠されるか、消えていたら、親を変えず、入れた値をそのまま送る"},
+	{"右の欄の X と Y を、画面の古い文書で計算しない", editor, "positioned(document,", "positioned(file!.document,", "右の欄の X と Y は、送る順番が来てから読んだ文書で計算して送る"},
+	{"右の欄の Y も、外へ移すかを決める処理へつなぐ", designing, " || item === \"y\"", "", "右の欄の X と Y は、送る順番が来てから読んだ文書で計算して送る"},
 	{"グループの角にある小さい要素の内側からも、グループの大きさを変えられる", gestures, "pieces.find(({ node }) => node.type === \"group\" && node.id === unitOf(piece)) ?? piece", "piece", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},
 	{"選んだ小さいグループの内側を押したら、大きさを変えない", gestures, "[...touched.map(unitOf), ", "[...touched.map(({ node }) => node.id), ", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},
 	{"選んだ小さいグループのすき間を押したら、大きさを変えない", gestures, "[...touched.map(unitOf), groupAround(pieces, at, outlines.map(({ id }) => id), zoom)]", "touched.map(unitOf)", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},

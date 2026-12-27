@@ -2,8 +2,8 @@ import type { Contents } from "../../render/document.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
-import { SMALLEST_DRAG, type Tool } from "./frames.ts";
-import { boxesOf, boxOf, type Corner, drawnIn, elementAt, enclosed, groupAround, holdersAt, isAt, isCovered, isScreen, meets, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
+import { pageOf, SMALLEST_DRAG, type Tool } from "./frames.ts";
+import { boxesOf, boxOf, chosenOf, type Corner, drawnIn, elementAt, enclosed, groupAround, holdersAt, isAt, isCovered, isScreen, meets, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, sizeOf, targetsOf, tidy, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 import { applied } from "./texts.ts";
 
@@ -328,22 +328,23 @@ export function arranged(document: Contents, pieces: Piece[], selected: string[]
   return movedRects(document, distancesOf(pieces, selected, arrangement).map((move) => ({ ...move, ...destination(move.id, move) })));
 }
 
-export function positioned(document: Contents, page: string | undefined, changes: Rects): Rects {
-  const pieces = piecesOf(document, document.pages?.find(({ id }) => id === page));
+export function positioned(document: Contents, pageId: string | undefined, changes: Rects): Rects {
+  const page = pageOf(document, pageId);
+  const pieces = piecesOf(document, page);
   const outer = new Set(outermost(pieces, Object.keys(changes)));
   if (outer.size === 0) return changes;
   const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
   const destination = destinationsInSight(pieces);
-  const leaving = [...outer].flatMap((id) => {
+  const moves = chosenOf(document, page, pieces, [...outer]).map((shown) => {
+    const { id } = shown;
     const box = boxOf(document.elements![id]!, nodes.get(id)!);
-    const { x = box.x, y = box.y } = changes[id]!;
-    const by = { dx: shifted(0, x - box.x), dy: shifted(0, y - box.y) };
-    const next = destination(id, by);
-    return next.changes && (by.dx !== 0 || by.dy !== 0) ? [{ id, ...by, ...next }] : [];
+    const { x = shown.x, y = shown.y } = changes[id]!;
+    const by = { dx: x === shown.x ? 0 : shifted(0, x - box.x), dy: y === shown.y ? 0 : shifted(0, y - box.y) };
+    return { id, ...by, ...destination(id, by) };
   });
-  const changesOf = (first: boolean) => Object.fromEntries(Object.entries(changes).filter(([id]) => outer.has(id) === first));
-  const rects = { ...reshaped(document, pieces, changesOf(true)), ...movedRects(document, leaving) };
-  return { ...rects, ...positioned(withRects(document, rects), page, changesOf(false)) };
+  const rects = movedRects(document, moves.filter(({ dx, dy }) => dx !== 0 || dy !== 0));
+  const inner = Object.fromEntries(Object.entries(changes).filter(([id]) => !outer.has(id)));
+  return { ...rects, ...positioned(withRects(document, rects), pageId, inner) };
 }
 
 export function draggedRects(press: Press, document: Contents, pieces: Piece[], { dx, dy } = distanceOf(press)): Rects {

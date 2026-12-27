@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import type { Contents, Element } from "../../render/document.ts";
@@ -362,23 +364,25 @@ test("右の欄の X か Y で、中心がフレームか図形の外へ出た�
   }
 });
 
-test("右の欄の X か Y を変えても、中心が、中かちょうど端にあるか、初めから外にあって重なっている要素は、親を変えず、入れた項目だけを送る", () => {
+test("右の欄の X か Y を変えても、中心が、中かちょうど端にあるか、初めから外にあって重なっている要素は、親を変えない。欄に出ている数をそのまま入れた要素は、見えなくても、何も変えない", () => {
   for (const [kind, look] of holders) {
     for (const [item, length, other] of [["x", "width", "y"], ["y", "height", "x"]] as const) {
       const box = (at: number) => element(95, 95, 10, 10, { ...rectangle(), [item]: at, [length]: 40 });
-      const document = file({ holder: element(100, 100, 200, 200, { ...look, children: ["inside", "peeking", "apart"] }), inside: box(50), peeking: box(185), apart: box(500) }, ["holder"]);
-      const cases: [string, number, boolean][] = [
+      const document = file({ holder: element(100, 100, 200, 200, { ...look, children: ["inside", "peeking", "apart", "uneven"] }), inside: box(50), peeking: box(185), apart: box(500), uneven: box(500.333333) }, ["holder"]);
+      const cases: [string, number, boolean?][] = [
         ["inside", 180, false],
         ["inside", 181, true],
         ["inside", -20, false],
         ["inside", -21, true],
         ["peeking", 190, false],
         ["peeking", 200, true],
-        ["apart", 500, false],
+        ["apart", 500],
         ["apart", 501, true],
+        ["uneven", 500.333],
+        ["uneven", 502, true],
       ];
       for (const [id, value, leaves] of cases) {
-        assert.deepEqual(typed(document, [id], { [item]: value }), { [id]: leaves ? { [item]: value + 100, [other]: 195, into: "" } : { [item]: value } }, `${kind}の中の ${id} の ${item} に ${value}`);
+        assert.deepEqual(typed(document, [id], { [item]: value }), leaves === undefined ? {} : { [id]: leaves ? { [item]: value + 100, [other]: 195, into: "" } : { [item]: value, [other]: 95 } }, `${kind}の中の ${id} の ${item} に ${value}`);
       }
     }
   }
@@ -397,7 +401,7 @@ test("複数を選んで右の欄の X を変えると、要素ごとに外へ�
       ["small", "large"],
     );
     const changes = typed(document, ["front", "middle", "back"], { x: 290 });
-    assert.deepEqual(changes, { back: { x: 290, y: 130, into: "" }, front: { x: 290, y: 140, into: "" }, middle: { x: 290 } }, kind);
+    assert.deepEqual(changes, { back: { x: 290, y: 130, into: "" }, front: { x: 290, y: 140, into: "" }, middle: { x: 290, y: 130 } }, kind);
     assert.deepEqual(withRects(document, changes).pages![0]!.children, ["small", "large", "back", "front"], kind);
   }
 });
@@ -413,11 +417,11 @@ test("右の欄でグループの X を変えると、枠の中心で決め、�
       },
       ["holder"],
     );
-    assert.deepEqual(typed(document, ["pair"], { x: 160 }), { pair: { x: 170 } }, `${kind} 枠の中心がちょうど端にある`);
+    assert.deepEqual(typed(document, ["pair"], { x: 160 }), { pair: { x: 170, y: 90 } }, `${kind} 枠の中心がちょうど端にある`);
     const leaving = typed(document, ["pair"], { x: 161 });
     assert.deepEqual(leaving, { pair: { x: 271, y: 190, into: "" } }, `${kind} 枠の中心が外へ出る`);
     assert.deepEqual(placeShown(withRects(document, leaving), "pair"), { x: 261, y: 190 }, `${kind} 欄に出る値`);
-    assert.deepEqual(typed(document, ["left"], { x: 160 }), { left: { x: 160 } }, `${kind} グループの中の要素が、入れ物の中に残る`);
+    assert.deepEqual(typed(document, ["left"], { x: 160 }), { left: { x: 160, y: 0 } }, `${kind} グループの中の要素が、入れ物の中に残る`);
     assert.deepEqual(typed(document, ["left"], { x: 161 }), { left: { x: 291, y: 190, into: "" } }, `${kind} グループの中の要素が、入れ物の外へ出る`);
   }
 });
@@ -438,7 +442,7 @@ test("右の欄の X で内側の入れ物だけから出た要素は、外側�
       assert.deepEqual(across, { item: { x: 270, y: 190, into: "outer" } }, name);
       const left = withRects(document, across);
       assert.deepEqual(placeShown(left, "item"), { x: 270, y: 190 }, `${name}: 欄に出る値`);
-      assert.deepEqual(typed(left, ["item"], { y: 200 }), { item: { y: 200 } }, `${name}: 続けて Y を入れる`);
+      assert.deepEqual(typed(left, ["item"], { y: 200 }), { item: { x: 270, y: 200 } }, `${name}: 続けて Y を入れる`);
       assert.deepEqual(typed(document, ["item"], { x: 500 }), { item: { x: 750, y: 290, into: "" } }, `${name}: 両方から出る`);
     }
   }
@@ -455,8 +459,8 @@ test("入れ物と、その中の要素を一緒に選んで右の欄の X を�
       ["screen"],
     );
     for (const ids of [["card", "icon"], ["icon", "card"]]) {
-      assert.deepEqual(typed(document, ids, { x: 90 }), { card: { x: 90 }, icon: { x: 90 } }, `${kind} どちらも残る`);
-      assert.deepEqual(typed(document, ids, { x: 95 }), { card: { x: 95 }, icon: { x: 190, y: 60, into: "screen" } }, `${kind} 中の要素だけが出る`);
+      assert.deepEqual(typed(document, ids, { x: 90 }), { card: { x: 90, y: 20 }, icon: { x: 90, y: 40 } }, `${kind} どちらも残る`);
+      assert.deepEqual(typed(document, ids, { x: 95 }), { card: { x: 95, y: 20 }, icon: { x: 190, y: 60, into: "screen" } }, `${kind} 中の要素だけが出る`);
       assert.deepEqual(typed(document, ids, { x: 400 }), { card: { x: 500, y: 120, into: "" }, icon: { x: 900, y: 160, into: "" } }, `${kind} どちらも出る`);
     }
   }
@@ -467,6 +471,23 @@ test("右の欄に値を入れた要素が、届く前にロックされるか�
   document.elements!.shape!.locked = true;
   document.elements!.photo!.hidden = true;
   assert.deepEqual(typed(document, ["shape", "photo", "gone"], { x: 250 }), { shape: { x: 250 }, photo: { x: 250 }, gone: { x: 250 } });
+});
+
+test("右の欄の X と Y は、送る順番が来てから読んだ文書で計算して送る", () => {
+  const linesOf = (path: string, wanted: RegExp) =>
+    readFileSync(join(import.meta.dirname, path), "utf8")
+      .split("\n")
+      .filter((line) => wanted.test(line))
+      .map((line) => line.trim());
+  assert.deepEqual(
+    [...linesOf("../EditorScreen.tsx", /positioned\(|onPosition/), ...linesOf("../panels/DesignPanel.tsx", /\? onPosition/)],
+    [
+      "change(onLatest(source.load, ({ document, revision }) => changeElements(fileId, revision, positioned(document, page?.id, changes))));",
+      "onPosition={position}",
+      'onSave={(value) => (item === "x" || item === "y" ? onPosition : onChange)(lengthAll(chosen, item, value))}',
+    ],
+    "X と Y の両方を onPosition へ渡し、onLatest の中で読んだ文書で計算する。画面の文書で計算すると、X のすぐ後に入れた Y が、先の X を元に戻す",
+  );
 });
 
 test("グループの幅がなくなっていたら、つかんだまま動かしても、中の要素を変えない", () => {
