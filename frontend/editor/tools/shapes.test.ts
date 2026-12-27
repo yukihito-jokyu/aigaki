@@ -6,7 +6,7 @@ import type { Tool } from "./frames.ts";
 import { draggedRects, dragTo, pressAt, release } from "./gestures.ts";
 import { drop, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
-import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, shapeShown, withDrawn } from "./shapes.ts";
+import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, newFrame, type Placed, SHAPES, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 
@@ -208,4 +208,14 @@ test("4 種類とも、ドラッグで動かせて、フレームを動かすと
     const [moved] = outlinesOf(document, pieces(document), [id], true);
     assert.deepEqual([moved!.x, moved!.width, moved!.height], [140 + x, width, height], id);
   }
+});
+
+test("続けて置いた要素は、文書に届くまで、どれも見せる。届いた要素は二重にせず、消えたページの要素は出さない", () => {
+  const placing = ["one", "two", "gone"].map((id) => ({ page: id === "gone" ? "other" : "page", drawn: { ...newFrame({ x: 0, y: 0, width: 9, height: 9 }), id } }));
+  const shown = (document: Contents, now: Placed[]) => withPlaced(document, now).pages![0]!.children;
+  assert.deepEqual(shown(file({}, []), placing), ["one", "two"]);
+  const arrived = withPlaced(file({}, []), placing.slice(0, 1));
+  assert.deepEqual(shown(arrived, placing), ["one", "two"]);
+  assert.deepEqual(shown(arrived, withoutPlaced(placing, placing[0]!)), ["one", "two"]);
+  assert.deepEqual(shown(file({}, []), withoutPlaced(placing, placing[0]!)), ["two"]);
 });

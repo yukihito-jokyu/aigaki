@@ -13,7 +13,7 @@ import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, drag
 import { canClose, closing, commanded, edited, isStarting, leaving, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
 import { drop, element, everyKind, file, kinds, layout, rectangle, stroke } from "./sample.ts";
 import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holds, holdersAt, isAt, isCovered, isInSight, isScreen, laidIn, meets, menuTargets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
-import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
+import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
 import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
 
 const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
@@ -160,6 +160,8 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   newFrame: ({ outlines }) => outlines.map(newFrame),
   nameOfNew: ({ document, page, drawns }) => drawns.map((drawn) => nameOfNew(document, page, drawn)),
   withDrawn: ({ document, page, drawns }) => drawns.map((drawn) => withDrawn(document, page, { ...drawn, id: "new" })),
+  withPlaced: ({ document, page, drawns }) => withPlaced(document, drawns.map((drawn, i) => ({ page: page.id, drawn: { ...drawn, id: `new${i}` } }))),
+  withoutPlaced: ({ page, drawns }) => withoutPlaced(drawns.map((drawn) => ({ page: page.id, drawn: { ...drawn, id: "new" } })), { page: page.id, drawn: { ...drawns[0]!, id: "other" } }),
   frameAt: ({ pieces, at }) => frameAt(pieces, at),
   writeAt: ({ document, page, pieces, at }) => writeAt(document, page, pieces, at),
   rewrite: ({ document, page, pieces }) => rewrite(document, page, pieces.findLast(({ node }) => node.type === "text")!.node),

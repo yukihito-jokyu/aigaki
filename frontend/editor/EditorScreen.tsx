@@ -185,7 +185,10 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
         return revision;
       });
     }
-    if (create) return change((revision) => createElement(fileId, revision, { ...create, page: page!.id, name: nameOfNew(file!.document, page!, create) }));
+    if (create) {
+      const send = onLatest(source.load, ({ document, revision }) => createElement(fileId, revision, { ...create, page: page!.id, name: nameOfNew(document, pageOf(document, page!.id) ?? page!, create) }));
+      return change(send);
+    }
     if (!edit) return undefined;
     const send = onLaid((now, rects) =>
       savePath(selected[0]!, edit, {

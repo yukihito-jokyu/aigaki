@@ -15,7 +15,7 @@ import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type
 import { PenMarks } from "../tools/PenMarks.tsx";
 import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "../tools/pen.ts";
 import { type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
-import { type Drawn, drawnElement, newFrame, withDrawn } from "../tools/shapes.ts";
+import { type Drawn, drawnElement, newFrame, type Placed, withDrawn, withoutPlaced, withPlaced } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
 import { Marks } from "./Marks.tsx";
 import { openStage, type Stage } from "./stage.ts";
@@ -59,7 +59,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>();
   const [started, setHeld] = useState<Held & { page: string }>();
-  const [placing, setPlacing] = useState<{ page: string; drawn: Drawn & { id: string } }>();
+  const [placing, setPlacing] = useState<Placed[]>([]);
   const [settling, setSettling] = useState(UNMOVED);
   const [{ hold, confirm }] = useState(() => edits.draft());
   const [hovered, setHovered] = useState<Corner>();
@@ -88,10 +88,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     };
   }, [attempt]);
 
-  const settled = useMemo(() => {
-    const holder = placing && pageOf(snapshot.document, placing.page);
-    return laidOut(withRects(holder ? withDrawn(snapshot.document, holder, placing.drawn) : snapshot.document, settling), engine);
-  }, [snapshot, placing, settling, engine]);
+  const settled = useMemo(() => laidOut(withRects(withPlaced(snapshot.document, placing), settling), engine), [snapshot, placing, settling, engine]);
   const typing = useTyping(host, engine, settled, pageId, view, edits, arriving, onWrite);
   const written = typing.shown;
   const page = pageOf(written, pageId);
@@ -143,8 +140,8 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   };
   const place = (drawn: Drawn & { id: string }, send: () => Sent | undefined) => {
     const placed = { page: page!.id, drawn };
-    setPlacing(placed);
-    hold(send, () => setPlacing((now) => (now === placed ? undefined : now)));
+    setPlacing((now) => [...now, placed]);
+    hold(send, () => setPlacing((now) => withoutPlaced(now, placed)));
     confirm();
   };
   const placeNew = (drawn: Drawn) => {
