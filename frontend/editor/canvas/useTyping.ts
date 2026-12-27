@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Contents } from "../../render/document.ts";
+import type { LaidOut } from "../../render/layout.ts";
 import { type Engine, layOut, linesOf } from "../../render/paragraph.ts";
 import { type Rect, textsOf } from "../../render/scene.ts";
 import type { Editing } from "../../sync/editing.ts";
@@ -13,7 +13,7 @@ type Open = { writing: Writing; typed?: Typed; upstream: boolean };
 
 export type Marks = { caret: Rect; selection: Rect[]; underline: Rect[] };
 
-export function useTyping(host: { current: HTMLElement | null }, engine: Engine | undefined, document: Contents, pageId: string | undefined, view: View | undefined, edits: Editing, arriving: Writing[], onWrite: (writing: Writing) => void) {
+export function useTyping(host: { current: HTMLElement | null }, engine: Engine | undefined, document: LaidOut, pageId: string | undefined, view: View | undefined, edits: Editing, arriving: Writing[], onWrite: (writing: Writing) => void) {
   const [open, setOpen] = useState<Open>();
   const [{ hold, confirm }] = useState(() => edits.draft());
   const field = useRef<Field>(undefined);

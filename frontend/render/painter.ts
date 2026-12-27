@@ -2,6 +2,7 @@ import type { Canvas, CanvasKit, InputColor, Paragraph, Path } from "canvaskit-w
 import type { Color } from "./document.ts";
 import { createFonts, type Read } from "./fonts.ts";
 import { type Engine, layOut } from "./paragraph.ts";
+import { sidesOf } from "./path.ts";
 import { around, grown, type Look, MITER_LIMIT, type Node, type Rect } from "./scene.ts";
 
 export type Mark = { reach: Rect; draw: (canvas: Canvas, visible: Rect) => void };
@@ -74,6 +75,12 @@ export function createPainter(engine: Engine) {
     return { x: left!, y: top!, width: right! - left!, height: bottom! - top! };
   };
 
+  const traced = (node: Rect & Look, path: Path): Mark => {
+    paths.push(path);
+    const stroked = node.stroke && node.stroke.width > 0 ? strokedReach(path, node.stroke.width) : undefined;
+    return shape(node, stroked ?? node, (canvas) => canvas.drawPath(path, paint));
+  };
+
   return {
     show(nodes: Node[]): Rect | undefined {
       const kept = new Map<string, Paragraph>();
@@ -95,11 +102,17 @@ export function createPainter(engine: Engine) {
             const [from, to] = node.ends;
             return shape(node, grown(node, node.stroke), (canvas) => canvas.drawLine(from.x, from.y, to.x, to.y, paint));
           }
-          case "polygon": {
-            const path = new CK.PathBuilder().addPolygon(node.corners.flatMap((at) => [at.x, at.y]), true).detachAndDelete();
-            paths.push(path);
-            const stroked = node.stroke && node.stroke.width > 0 ? strokedReach(path, node.stroke.width) : undefined;
-            return shape(node, stroked ?? node, (canvas) => canvas.drawPath(path, paint));
+          case "polygon":
+            return traced(node, new CK.PathBuilder().addPolygon(node.corners.flatMap((at) => [at.x, at.y]), true).detachAndDelete());
+          case "path": {
+            const builder = new CK.PathBuilder();
+            builder.moveTo(node.points[0]!.x, node.points[0]!.y);
+            for (const [, ...rest] of sidesOf(node)) {
+              if (rest.length === 1) builder.lineTo(rest[0].x, rest[0].y);
+              else builder.cubicTo(rest[0].x, rest[0].y, rest[1].x, rest[1].y, rest[2].x, rest[2].y);
+            }
+            if (node.closed) builder.close();
+            return traced(node, builder.detachAndDelete());
           }
           case "text": {
             const { color, fontSize, lineHeight, align, autoWidth } = node;

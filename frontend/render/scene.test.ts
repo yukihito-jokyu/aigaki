@@ -125,12 +125,13 @@ test("図形の塗りと線の色の変数も、モードの値になり、形�
     file(
       ["frame"],
       {
-        frame: element({ x: 100, y: 50, frame: { mode: "" }, children: ["box", "circle", "falling", "rising", "star"] }),
+        frame: element({ x: 100, y: 50, frame: { mode: "" }, children: ["box", "circle", "falling", "rising", "star", "logo"] }),
         box: element({ ...at, rectangle: { ...look, cornerRadius: { direct: 4 } } }),
         circle: element({ ...at, ellipse: look }),
         falling: element({ ...at, line: { stroke: look.stroke, opacity: 40, rising: false } }),
         rising: element({ ...at, line: { stroke: look.stroke, opacity: 40, rising: true } }),
         star: element({ ...at, polygon: { ...look, sides: 6 } }),
+        logo: element({ ...at, path: { ...look, points: [{ x: 5, y: 5, smooth: false }, { x: 15, y: 45, before: { x: 15, y: 25 }, smooth: true }], closed: true } }),
       },
       { mode: "dark" },
     ),
@@ -143,6 +144,7 @@ test("図形の塗りと線の色の変数も、モードの値になり、形�
     { ...place, ...stroked, id: "falling", type: "line", ends: [{ x: 101, y: 52 }, { x: 131, y: 72 }] },
     { ...place, ...stroked, id: "rising", type: "line", ends: [{ x: 101, y: 72 }, { x: 131, y: 52 }] },
     { ...place, ...shown, id: "star", type: "polygon", corners: cornersOf(place, 6) },
+    { ...place, ...shown, id: "logo", type: "path", points: [{ x: 101, y: 52, smooth: false }, { x: 131, y: 72, before: { x: 131, y: 62 }, smooth: true }], closed: true },
   ]);
 });
 
