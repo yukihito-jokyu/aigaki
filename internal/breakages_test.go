@@ -578,6 +578,7 @@ var breakages = []breakage{
 	{"⌘ を押さずにホイールを回すと、表示を動かす", stage, "zooming = event.metaKey", "zooming = true", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
 	{"続けて回している間は、⌘ を押しても離しても、始めの動きを続ける", stage, "event.timeStamp - wheeled > WHEEL_PAUSE", "true", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
 	{"続けて届く間は、最後の通知から数える", stage, "    wheeled = event.timeStamp;", "    if (event.timeStamp - wheeled > WHEEL_PAUSE) wheeled = event.timeStamp;", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
+	{"理由や表示の欄の上でホイールを回しても、表示を動かす", stage, "on<WheelEvent>(host, \"wheel\"", "on<WheelEvent>(canvas, \"wheel\"", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
 	{"ホイールでの拡大縮小は、カーソルの下を動かさない", stage, "viewer.zoomBy(wheelZoom(event.deltaY), inCanvas(event))", "viewer.zoomBy(wheelZoom(event.deltaY), { x: 0, y: 0 })", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
 	{"ホイールを上に回すと、拡大する", view, "-WHEEL_REACH, -deltaY", "-WHEEL_REACH, deltaY", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
 	{"ホイールを速く回しても、1 回で大きく拡大しない", view, "Math.min(WHEEL_REACH, Math.max(-WHEEL_REACH, -deltaY))", "-deltaY", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},

@@ -58,7 +58,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
 
   let zooming = false;
   let wheeled = -Infinity;
-  on<WheelEvent>(canvas, "wheel", (event) => {
+  on<WheelEvent>(host, "wheel", (event) => {
     event.preventDefault();
     if (event.timeStamp - wheeled > WHEEL_PAUSE) zooming = event.metaKey;
     wheeled = event.timeStamp;
