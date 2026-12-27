@@ -22,7 +22,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	client := agentsocket.Client{Folder: folder, Launch: launch, Timeout: 15 * time.Second}
+	client := agentsocket.Client{Folder: folder, Launch: launch, Timeout: 15 * time.Second, Reply: 40 * time.Second}
 	operation, input := "", ""
 	if len(os.Args) > 1 {
 		operation, input = os.Args[1], strings.Join(os.Args[2:], " ")

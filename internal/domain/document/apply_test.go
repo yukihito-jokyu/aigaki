@@ -123,6 +123,7 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 		"文字の中への作成":      {create(document.InElement("title"), 0, rectangle("")), document.ErrType},
 		"画像の中への作成":      {create(document.InElement("photo"), 0, rectangle("")), document.ErrType},
 		"置いた部品の中への作成":   {create(document.InElement("button"), 0, rectangle("")), document.ErrType},
+		"直線の中への作成":      {create(document.InElement("rule"), 0, rectangle("")), document.ErrType},
 		"種類のない要素":       {create(page, 0, document.Attributes{}), document.ErrType},
 		"ポインタで渡した種類":    {create(page, 0, document.Attributes{Content: &document.Group{}}), document.ErrType},
 		"空の操作":          {nil, document.ErrType},
@@ -265,23 +266,22 @@ func TestElementsDuplicatedTogetherPointToEachOther(t *testing.T) {
 	}
 }
 
-func TestRectanglesAndGroupsAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
-	for name, content := range map[string]document.Content{"長方形": document.Rectangle{}, "グループ": document.Group{}} {
+func TestShapesAndGroupsAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
+	for _, parent := range []document.ElementID{"open", "circle", "star", "card"} {
 		before := sample()
-		parent := attributes(before, "open", func(a *document.Attributes) { a.Content = content })
-		before.Elements["open"] = document.Element{Attributes: parent, Children: []document.ElementID{"mark"}}
+		before.Elements["open"] = document.Element{Attributes: before.Elements[parent].Attributes, Children: []document.ElementID{"mark"}}
 		before.Elements["mark"] = document.Element{Attributes: rectangle("印")}
 
 		got := apply(t, before, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"open": "copy"}})
 		inside := got.Elements["copy"].Children
 		if len(inside) != 1 || inside[0] == "mark" || !reflect.DeepEqual(got.Elements[inside[0]], before.Elements["mark"]) {
-			t.Errorf("複製した%sの子 = %v, want 印の複製 1 つ", name, inside)
+			t.Errorf("%s: 複製した要素の子 = %v, want 印の複製 1 つ", parent, inside)
 		}
 
 		got = apply(t, before, document.DeleteElement{ID: "open"})
 		for _, id := range []document.ElementID{"open", "mark"} {
 			if element, left := got.Elements[id]; left {
-				t.Errorf("%sを削除しても、%s が残った: %+v", name, id, element)
+				t.Errorf("%s: 要素を削除しても、%s が残った: %+v", parent, id, element)
 			}
 		}
 	}
@@ -297,11 +297,14 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 	}{
 		"空の識別子":     {func(c *document.Contents) { c.ID = "" }, document.ErrValue},
 		"継承する基本モード": {func(c *document.Contents) { c.Settings.Mode = document.Inherit }, document.ErrValue},
-		"順番にないページ":  {func(c *document.Contents) { c.Settings.PageOrder = c.Settings.PageOrder[:1] }, document.ErrStructure},
+		"ページがない": {func(c *document.Contents) {
+			*c = document.Contents{ID: "file", Settings: document.Settings{Mode: document.Light}}
+		}, document.ErrStructure},
+		"順番にないページ": {func(c *document.Contents) { c.Settings.PageOrder = c.Settings.PageOrder[:1] }, document.ErrStructure},
 		"ページの順番の空の識別子": {func(c *document.Contents) {
 			c.Pages[""] = document.Page{}
 			c.Settings.PageOrder = append(c.Settings.PageOrder, "")
-		}, document.ErrStructure},
+		}, document.ErrValue},
 		"ページの順番のないページ":  {func(c *document.Contents) { c.Settings.PageOrder[1] = "missing" }, document.ErrStructure},
 		"重複したページの順番":    {func(c *document.Contents) { c.Settings.PageOrder = append(c.Settings.PageOrder, "page1") }, document.ErrStructure},
 		"ページからたどれない循環":  {func(c *document.Contents) { c.Pages["page1"] = document.Page{}; children(c, "card", "list") }, document.ErrStructure},
