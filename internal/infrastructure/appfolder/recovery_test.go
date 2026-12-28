@@ -284,7 +284,8 @@ func TestCopyIsRemovedOnceTheEditsAreSaved(t *testing.T) {
 
 func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 	keepCopy := errors.New("コピーを消せない")
-	copies := func(a autosaved) string { return filepath.Join(a.path, "recovery", string(outsideID)) }
+	recovery := func(a autosaved) string { return filepath.Join(a.path, "recovery") }
+	copies := func(a autosaved) string { return filepath.Join(recovery(a), string(outsideID)) }
 	onlyCopy := func(a autosaved) string {
 		return filepath.Join(copies(a), must[[]os.DirEntry](t)(os.ReadDir(copies(a)))[0].Name())
 	}
@@ -347,7 +348,9 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 		{"「あとで」の後に、コピーより大きい番号を保存する", later(3, body, 0o600)},
 		{"起動のときに本体を読めず、その後に、コピーより大きい番号を保存する", later(3, body, 0)},
 		{"起動のときにコピーを読めず、その後に、コピーより大きい番号を保存する", later(3, onlyCopy, 0)},
-		{"起動のときに印を付けられず、その後に、同じ番号の別の内容を保存する", later(1, copies, 0o500)},
+		{"起動のときにコピーのフォルダを調べられず、その後に、コピーより大きい番号を保存する", later(3, recovery, 0)},
+		{"起動のときにファイルごとのフォルダを調べられず、その後に、コピーより大きい番号を保存する", later(3, copies, 0)},
+		{"起動のときにファイルごとのフォルダに書けず、その後に、コピーより大きい番号を保存する", later(3, copies, 0o500)},
 		{"「保存せずに終了」を選ぶ", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			a.failToSave(t, outsideID, "捨てる編集")
 			a.screen().Discard([]document.FileID{outsideID})
