@@ -560,6 +560,7 @@ test("線の太さ、非表示の要素、見える中身のないグループ�
   const stroke = { color: black, width: 30 };
   const lineless = { a: box(40, 20), hidden: shape({ width: 90, height: 90 }, { hidden: true }), empty: element({ group: {}, children: ["hidden"] }), thick: shape({ width: 50, height: 20 }, { rectangle: { opacity: 100, cornerRadius: px(0), stroke } }) };
   const card = (...children: string[]) => ({ card: wraps(row({ width: 100, height: "hug" }, children, none, 10)) });
+  lined({ ...card("a", "hidden", "thick"), ...lineless }, { card: [100, 20], hidden: [900, 900, 90, 90], thick: [50, 0, 50, 20] }, "非表示の要素");
   lined({ ...card("a", "hidden", "empty", "thick"), ...lineless }, { card: [100, 20], hidden: [900, 900, 90, 90], thick: [50, 0, 50, 20] }, "数えない");
   const seenOnes = { a: box(40, 20), group: element({ group: {}, children: ["dot"] }), dot: shape({ width: 60, height: 30 }, { x: 5, y: 5 }), button: element({ instance: { component: "button", choice: null, texts: null } }, { width: 1, height: 1 }), root: element({ frame: { mode: "" } }, { width: 70, height: 25 }) };
   lined({ ...card("a", "group", "button"), ...seenOnes }, { card: [100, 95], group: [-5, 25, 0, 0], dot: [5, 5, 60, 30], button: [0, 70, 1, 1] }, "見える大きさ", { components: { button: [{ choice: null, root: "root" }] } });
@@ -739,6 +740,7 @@ test("グリッドでも、非表示の要素と見える中身のないグル�
     photo: element({ image: {} }, { width: 50, height: 40 }),
   });
   const more = { components: { button: [{ choice: null, root: "root" }] } };
+  gridded(card("hidden", "a", "locked"), { card: [210, 20], hidden: [900, 900, 90, 90], a: [0, 0, 100, 20], locked: [110, 0, 30, 10] }, "非表示の要素", more);
   gridded(card("hidden", "a", "empty", "locked"), { card: [210, 20], hidden: [900, 900, 90, 90], a: [0, 0, 100, 20], locked: [110, 0, 30, 10] }, "詰める", more);
   gridded(card("a", "group", "button", "photo"), { card: [210, 75], group: [105, -5, 0, 0], dot: [5, 5, 60, 30], button: [0, 35, 1, 1], photo: [110, 35, 50, 40] }, "見える大きさ", more);
 });
