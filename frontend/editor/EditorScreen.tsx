@@ -7,7 +7,7 @@ import { sizeSeen, sourceOf } from "../render/images.ts";
 import { hasLayout, type LaidOut, laidOut, laidOutWithFonts, laidRects } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
-import { commandOfKey, elementCommand, leaveDraft, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
+import { commandOfKey, dropSelectedText, elementCommand, leaveDraft, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
   chooseImage,
@@ -374,6 +374,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
 
   useEffect(() => check(file?.document, missing), [check, file, missing]);
   useEffect(() => edits.noticing(!!refused), [edits, refused]);
+  useEffect(() => dropSelectedText(document), [selected]);
 
   const asking = !!deleting || !!refused;
   useEffect(() => {

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { commandOfKey, elementCommand, toolCommand, undoTarget } from "./commands.ts";
+import { commandOfKey, dropSelectedText, elementCommand, toolCommand, undoTarget } from "./commands.ts";
 
 const vite = await createServer({
   root: join(import.meta.dirname, ".."),
@@ -90,18 +91,14 @@ test("popover を知らない古い WebKit でも、選んだ要素とツール�
   assert.deepEqual(reaching({ activeElement: null, getSelection: () => null, querySelector }), all);
 });
 
-test("アプリを読み込むと、マウスで押したときに、画面の文字を選んだままにしない", async () => {
-  let emptied = 0;
-  const app = Object.assign(new EventTarget(), { documentElement: new EventTarget(), getSelection: () => ({ empty: () => (emptied += 1) }) });
-  Object.assign(globalThis, { document: app });
-  await vite.ssrLoadModule("/App.tsx");
-  const empties = (button: number, activeElement: object | null) => {
-    Object.assign(app, { activeElement });
-    emptied = 0;
-    app.dispatchEvent(Object.assign(new Event("pointerdown"), { button }));
+test("要素を選び直したら、画面の文字の選択を外す。欄で選んだ文字は外さない", () => {
+  const drops = (activeElement: object | null) => {
+    let emptied = 0;
+    dropSelectedText({ activeElement, getSelection: () => ({ empty: () => (emptied += 1) }) } as unknown as Document);
     return emptied;
   };
   const [canvas, field] = [false, true].map((typing) => ({ matches: () => typing }));
-  assert.deepEqual([empties(0, null), empties(0, canvas!), empties(2, null), empties(0, field!)], [1, 1, 0, 0], "右の欄の文字を選んだ後に要素を押しても、⌘C が文字のコピーになる。直し方: App.tsx で、マウスの左のボタンを押したら、欄の外で選んだ文字を外す");
-  Reflect.deleteProperty(globalThis, "document");
+  assert.deepEqual([drops(null), drops(canvas!), drops(field!)], [1, 1, 0]);
+  const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
+  assert.deepEqual(editor.match(/.*dropSelectedText\(.*/g), ["  useEffect(() => dropSelectedText(document), [selected]);"], "右の欄の文字を選んだ後に要素を選び直しても、⌘C が文字のコピーになるか、選び直していないのに文字の選択が外れる。直し方: EditorScreen.tsx で、選んだ要素が変わったときだけ dropSelectedText を呼ぶ");
 });

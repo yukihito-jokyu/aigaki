@@ -3228,9 +3228,9 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"画面の文字を選んでいても、⌘V で貼り付ける", commands, "!(command === \"copy\" && page", "!(page", "画面の文字を選んでいる間の ⌘C は、文字のコピーに任せる。貼り付けと、文字を選んでいないときの ⌘C は、要素に行う"},
 	{"画面が覚える要素を、Go が覚えている要素に合わせる", editor, "      if (copied.current === ids) copied.current = remembered;\n", "", "コピーは、⌘C を押したときの中身を、順番を待って覚える。貼り付けは、複製と同じく増えた要素を先に選び、変えられなければ選択を戻し、増えた要素が見えていなければページの全体を出す"},
 	{"選んでいる要素を、貼り付けるときに渡す", editor, "page.id, selected, BESIDE", "page.id, [], BESIDE", "コピーは、⌘C を押したときの中身を、順番を待って覚える。貼り付けは、複製と同じく増えた要素を先に選び、変えられなければ選択を戻し、増えた要素が見えていなければページの全体を出す"},
-	{"マウスで押したら、画面の文字を選んだままにしない", "frontend/App.tsx", "document.addEventListener(\"pointerdown\", ({ button }) => button === 0 && !isTyping(document.activeElement) && document.getSelection()?.empty(), true);\n", "", "アプリを読み込むと、マウスで押したときに、画面の文字を選んだままにしない"},
-	{"右クリックでは、選んだ文字を外さない", "frontend/App.tsx", "button === 0 && !isTyping", "!isTyping", "アプリを読み込むと、マウスで押したときに、画面の文字を選んだままにしない"},
-	{"欄で選んだ文字は、押しても外さない", "frontend/App.tsx", " && !isTyping(document.activeElement)", "", "アプリを読み込むと、マウスで押したときに、画面の文字を選んだままにしない"},
+	{"要素を選び直したら、画面の文字を選んだままにしない", editor, "  useEffect(() => dropSelectedText(document), [selected]);\n", "", "要素を選び直したら、画面の文字の選択を外す。欄で選んだ文字は外さない"},
+	{"要素を選び直していなければ、画面の文字の選択を外さない", editor, "dropSelectedText(document), [selected]", "dropSelectedText(document)", "要素を選び直したら、画面の文字の選択を外す。欄で選んだ文字は外さない"},
+	{"欄で選んだ文字は、要素を選び直しても外さない", commands, "if (!isTyping(page.activeElement)) page", "page", "要素を選び直したら、画面の文字の選択を外す。欄で選んだ文字は外さない"},
 	{"別名で保存したファイルに、コピーした要素を引き継がない", files, "	opened := s.files[len(s.files)-1]\n", "	opened := s.files[len(s.files)-1]\n	if closing != nil {\n		opened.clip = closing.clip\n	}\n", "TestCopiedElementsStayInTheFile"},
 	{"古い番号の文書を、コピーしない", files, "	if base != file.Revision {\n		return document.Copied{}, ErrRevisionConflict\n	}\n", "", "TestRefusedEditChangesNothing"},
 }

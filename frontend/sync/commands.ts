@@ -4,6 +4,10 @@ export function leaveDraft(focused: Pick<HTMLElement, "matches" | "blur"> | null
   if (isTyping(focused) && !focused!.matches("dialog *")) focused!.blur();
 }
 
+export function dropSelectedText(page: Pick<Document, "activeElement" | "getSelection">) {
+  if (!isTyping(page.activeElement)) page.getSelection()?.empty();
+}
+
 export function undoTarget(command: string, focused: Pick<Element, "matches"> | null, covered = false): "text" | "file" | undefined {
   if (command !== "undo" && command !== "redo") return undefined;
   if (isTyping(focused)) return "text";
