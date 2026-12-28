@@ -204,6 +204,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     setHeld(undefined);
   };
   const finish = (event: PointerEvent) => {
+    if (view) typing.drag(pointed(event, view));
     if (typing.release() || !view) return;
     const step = penning.finish(onCanvas(event));
     if (step) return take(step);

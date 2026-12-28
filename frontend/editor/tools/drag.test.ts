@@ -19,6 +19,13 @@ const DISCARDS: { [source: string]: RegExp[] } = {
   "editor/panels/PageList.tsx": [/\bcancel: \(\) => setPressed\(undefined\)/],
 };
 
+const LANDS: { [source: string]: RegExp } = {
+  "editor/canvas/Canvas.tsx": /\bfinish = \([^)]*\) => \{\n +if \(view\) typing\.drag\(pointed\(event, view\)\);/,
+  "editor/canvas/usePen.ts": /\bfinish\([^}]*\bstepAt\(held && pulledTo\(held, cursor\)\)/,
+  "editor/panels/ColorPicker.tsx": /\bfinish: follow\b/,
+  "editor/panels/PageList.tsx": /\bfinish = \([^)]*\) => \{\n +cursor\.current = event\.clientY;/,
+};
+
 const read = (source: string) => readFileSync(join(frontend, source), "utf8");
 const sourcesWith = (pattern: RegExp) =>
   globSync("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,html}", { cwd: frontend, exclude: ["node_modules/**", "dist/**", "bindings/**", "**/*.test.ts"] })
@@ -115,6 +122,14 @@ test("ボタンを離したらドラッグを終え、macOS が操作を取り�
   assert.equal(pulled().send("onPointerUp", 0, 0, 40), "終える 40");
   const { send } = pulled();
   assert.deepEqual([send("onPointerCancel"), send("onPointerUp", 0, 0, 40)], ["やめる", ""]);
+});
+
+test("文字、ペン、ページ、色は、最後の動きの所ではなく、離した所で確定する", () => {
+  assert.deepEqual(
+    Object.entries(LANDS).filter(([source, lands]) => !lands.test(read(source))).map(([source]) => source),
+    [],
+    "画面の処理が止まると、最後の動きが届く前に、離した通知が届く。直し方: 挙がったファイルの finish で、離した通知の位置まで動かしてから確定する。書き方だけを変えたなら、frontend/editor/tools/drag.test.ts の LANDS を直す",
+  );
 });
 
 test("ドラッグは、どれも drag.ts の dragHandlers を通す", () => {
