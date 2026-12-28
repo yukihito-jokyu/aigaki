@@ -109,10 +109,17 @@ const part = (kind: string) => {
 };
 const inside = (outer: object) => ({ matches: () => false, closest: () => outer });
 
+// 欄から離れただけの blur は、先に受け取る登録（capture）にだけ届く。ウィンドウには、その登録を残さない。
+class View extends EventTarget {
+  override addEventListener(type: string, handle: EventListener, capture?: boolean) {
+    if (!capture) super.addEventListener(type, handle);
+  }
+}
+
 // 部品より先に受け取る登録（capture）だけを残す。
 class Page extends EventTarget {
   documentElement = this;
-  defaultView = new EventTarget();
+  defaultView = new View();
   seen: object[] = [];
   elementsFromPoint = () => this.seen;
   override addEventListener(type: string, handle: EventListener, capture?: boolean) {
