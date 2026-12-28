@@ -33,8 +33,7 @@ export function MissingFonts({ missing, waiting, onContinue, onReplace }: Missin
 type ReplaceFontsProps = { missing: Missing[]; answer: Answer; onLeave: () => void; onChoose: (font: string, name: string) => void; onReplace: () => void };
 
 export function ReplaceFonts({ missing, answer: { step, fonts, failed }, onLeave, onChoose, onReplace }: ReplaceFontsProps) {
-  const found = useFaces();
-  const faces = found ?? [];
+  const { found: faces = [], loading } = useFaces();
   const saving = step === "saving";
   return (
     <Asking title="書体を選び直す" closing="戻る" saving={saving} onLeave={onLeave} action={{ name: "変える", disabled: !replaceable(missing, fonts), run: onReplace }}>
@@ -54,7 +53,7 @@ export function ReplaceFonts({ missing, answer: { step, fonts, failed }, onLeave
                   <Choice
                     label="書体"
                     value={family}
-                    loading={found ? undefined : "ほかの書体を読み込んでいます…"}
+                    loading={loading}
                     options={[{ value: "", name: font }, ...familiesOf(faces).map((family) => ({ value: family, name: family }))]}
                     onChoose={(family) => onChoose(font, inFamily(faces, family, { font, now }))}
                   />
