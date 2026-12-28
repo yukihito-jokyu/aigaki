@@ -18,7 +18,7 @@ func checkAll(t tables) (map[ElementID]Parent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return places, checkSizes(t, t)
+	return places, checkSizes(t)
 }
 
 func check(t tables) (map[ElementID]Parent, error) {

@@ -120,7 +120,6 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
       return !!text || (!fills(id) && need(id) > 0) || (!!(group || (frame?.layout && sizing)) && decided(id));
     };
     const decided = (id: string): boolean => shown(elementOf(id).children).some(decides);
-    const leaves = (id: string): string[] => shown(elementOf(id).children).flatMap((child) => (fills(child) && elementOf(child).frame?.layout ? leaves(child) : [child]));
 
     const needs = new Map<string, number>();
     const need = (id: string): number => {
@@ -138,10 +137,8 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
       }
       if (frame?.layout && element[by]) {
         const inside = needInside(id);
-        if (fills(id) || decided(id)) return inside;
-        const flat = leaves(id);
-        const vanishes = (child: string) => fills(child) && !elementOf(child).line;
-        return inside && !flat.every(fills) && !flat.some(vanishes) ? inside : Math.max(inside, element[size]);
+        const onlyLines = inside > 0 && !!children?.length && heldBy(shown(children)).length === children.length;
+        return fills(id) || decided(id) || onlyLines ? inside : Math.max(inside, element[size]);
       }
       return fills(id) && !text ? 0 : element[size];
     };

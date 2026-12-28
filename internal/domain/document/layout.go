@@ -197,28 +197,19 @@ func (c *checker) layout(layout *Layout) error {
 	return nil
 }
 
-func checkSizes(before, after tables) error {
-	for id, row := range after.elements {
+func checkSizes(t tables) error {
+	c := checker{tables: t}
+	for id, row := range c.elements {
 		for _, side := range []Side{Width, Height} {
 			if row.sizing(side) != HugContent {
 				continue
 			}
-			child := after.unsized(row, side, false)
-			if child != "" && before.leftUnsized(id, side) {
-				child = after.unsized(row, side, true)
-			}
-			if child != "" {
+			if child := c.unsized(row, side); child != "" {
 				return &UnsizedError{id, child, side}
 			}
 		}
 	}
 	return nil
-}
-
-// 長さが 0 の要素も数えていた版のファイルには、いまの決まりでは断る形が残っている。
-func (t tables) leftUnsized(id ElementID, side Side) bool {
-	row := t.elements[id]
-	return row == nil || row.sizing(side) == HugContent && t.unsized(row, side, false) != ""
 }
 
 func (c *checker) sizing(id ElementID, row *Element) error {
@@ -266,12 +257,12 @@ func (p Path) straight(side Side) bool {
 	})
 }
 
-func (t tables) unsized(row *Element, side Side, countFlat bool) ElementID {
+func (c *checker) unsized(row *Element, side Side) ElementID {
 	flows := row.Content.(Frame).Layout.along() == side
 	var first ElementID
 	for _, id := range row.Children {
-		lacking := t.lacking(id, side, countFlat)
-		if lacking == "" && !flows && (countFlat || !t.flat(id, side, true)) {
+		lacking := c.lacking(id, side)
+		if lacking == "" && !flows && !c.flat(id, side, true) {
 			return ""
 		}
 		if first == "" {
@@ -281,8 +272,8 @@ func (t tables) unsized(row *Element, side Side, countFlat bool) ElementID {
 	return first
 }
 
-func (t tables) lacking(id ElementID, side Side, countFlat bool) ElementID {
-	row := t.elements[id]
+func (c *checker) lacking(id ElementID, side Side) ElementID {
+	row := c.elements[id]
 	if row.sizing(side) != FillParent {
 		return ""
 	}
@@ -292,7 +283,7 @@ func (t tables) lacking(id ElementID, side Side, countFlat bool) ElementID {
 	if !laysOut(row.Content) {
 		return id
 	}
-	return t.unsized(row, side, countFlat)
+	return c.unsized(row, side)
 }
 
 func (t tables) flat(id ElementID, side Side, countHidden bool) bool {

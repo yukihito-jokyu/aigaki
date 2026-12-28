@@ -264,45 +264,6 @@ func TestElementsWithoutLengthDoNotDecideTheSize(t *testing.T) {
 	}
 }
 
-func TestFileWithOnlyLinesBesideStretchedShapesStaysEditable(t *testing.T) {
-	const fixed, fill, hug = document.Fixed, document.FillParent, document.HugContent
-	line, shape := sized(document.Line{}, "", ""), sized(document.Rectangle{}, "", fill)
-	line.Height = 0
-	contents := within(map[document.ElementID]document.Element{
-		"card": sized(flow(document.Horizontal), "", hug, "row"), "row": sized(flow(document.Horizontal), "", fill, "line", "a", "b"), "line": line, "a": shape, "b": shape,
-		"list": sized(flow(document.Horizontal), "", hug, "post", "c", "d"), "post": line, "c": sized(document.Rectangle{}, "", ""), "d": shape,
-	}, "card", "list")
-	fix := document.UpdateElement{ID: "a", Attributes: attributes(contents, "a", func(a *document.Attributes) { a.HeightBy = fixed })}
-	for name, operation := range map[string]document.Operation{
-		"関係のない変更": rename(contents, "list", "一覧"), "複製": document.DuplicateElements{As: map[document.ElementID]document.ElementID{"card": "copy"}},
-		"ページの複製": document.DuplicatePage{ID: "page1", As: "copied"}, "図形を 1 つ減らす": document.DeleteElement{ID: "b"}, "固定にして直す": fix,
-	} {
-		before := open(t, contents)
-		after, patch, err := before.Apply(operation)
-		if err != nil {
-			t.Errorf("%s = %v, want 断らない", name, err)
-			continue
-		}
-		open(t, after.Contents())
-		if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), contents) {
-			t.Errorf("%sを取り消した後 = %+v, %v, want 元の文書", name, undone.Contents(), err)
-		}
-	}
-	for name, c := range map[string]struct {
-		operations []document.Operation
-		want       document.UnsizedError
-	}{
-		"ほかのフレーム": {[]document.Operation{document.DeleteElement{ID: "c"}}, document.UnsizedError{Parent: "list", Child: "d", Side: document.Height}},
-		"線も消す":    {[]document.Operation{document.DeleteElement{ID: "line"}}, document.UnsizedError{Parent: "card", Child: "a", Side: document.Height}},
-	} {
-		_, _, err := open(t, contents).Apply(c.operations...)
-		var got *document.UnsizedError
-		if !errors.As(err, &got) || *got != c.want {
-			t.Errorf("%sで決まらなくなった高さ = %v, want %v", name, err, &c.want)
-		}
-	}
-}
-
 func laidOut() (document.Contents, document.LaidOut) {
 	contents := within(map[document.ElementID]document.Element{
 		"card":  sized(flow(document.Vertical), document.HugContent, document.HugContent, "title", "row", "badge", "group"),
