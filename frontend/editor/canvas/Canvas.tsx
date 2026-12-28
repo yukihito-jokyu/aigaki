@@ -196,7 +196,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     else hover(event);
   };
   const hover = (event: PointerEvent) => {
-    if (view && tool !== "pen") setHovered(handleAt(pieces, outlines, pointed(event, view), view.zoom)?.corner);
+    if (view) setHovered(handleAt(pieces, outlines, pointed(event, view), view.zoom)?.corner);
   };
   const cancel = () => {
     typing.release();

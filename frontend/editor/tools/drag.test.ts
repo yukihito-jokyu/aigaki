@@ -6,6 +6,25 @@ import { dragHandlers } from "./drag.ts";
 
 const frontend = join(import.meta.dirname, "../..");
 
+const NOT_DRAGS: { [source: string]: string } = {
+  "editor/canvas/zooming.ts": "拡大の中心にするために、カーソルの位置を覚える",
+};
+
+const DISCARDS: { [source: string]: RegExp[] } = {
+  "editor/canvas/Canvas.tsx": [/\bcancel = \(\) => \{[^}]*\bsetHeld\(undefined\);/, /\bonMouseDown=\{[^]*?\bsetHeld\(\(now\) => now && \{ \.\.\.now,/],
+  "editor/canvas/usePen.ts": [/\bcancel: \(\) => setHeld\(undefined\)/],
+  "editor/canvas/useTyping.ts": [/\brelease\(\): boolean \{[^}]*\bdragging\.current = false;/],
+  "editor/panels/ColorPicker.tsx": [/\bonLostPointerCapture=\{onEnd\}/],
+  "editor/panels/LayerList.tsx": [/\bcancel = \(\) => \{[^}]*\btakePressedOn\(\);/, /\bcancel = \(\) => \{[^}]*\bsetPressed\(undefined\);/],
+  "editor/panels/PageList.tsx": [/\bcancel: \(\) => setPressed\(undefined\)/],
+};
+
+const read = (source: string) => readFileSync(join(frontend, source), "utf8");
+const sourcesWith = (pattern: RegExp) =>
+  globSync("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,html}", { cwd: frontend, exclude: ["node_modules/**", "dist/**", "bindings/**", "**/*.test.ts"] })
+    .filter((source) => source !== "editor/tools/drag.ts" && pattern.test(read(source)))
+    .sort();
+
 const LOST = "離した通知が届かないと、ボタンを押していないのにドラッグが続き、次に押した所で文書が変わる。直し方: ";
 
 function dragging(captured = true) {
@@ -34,18 +53,24 @@ test("左のボタンを押していない動きが届いたら、カーソル�
     ["どのボタンも押さずに動く", -1, 0, "カーソルを放す、やめる、重ねる"],
     ["右だけを押して動く", -1, 2, "カーソルを放す、やめる、重ねる"],
     ["右を押したまま、左を離す", 0, 2, "カーソルを放す、やめる、重ねる"],
+    ["離した通知が抜けた後に、右を押す", 2, 2, "カーソルを放す、やめる、重ねる"],
+    ["離した通知が抜けた後に、中央を押す", 1, 4, "カーソルを放す、やめる、重ねる"],
   ];
   const fix = `${LOST}frontend/editor/tools/drag.ts の dragHandlers で、左のボタンを押していない動きが届いたら、releasePointerCapture でカーソルを放し、cancel を呼ぶ`;
   for (const [name, button, buttons, want] of cases) assert.equal(dragging()("onPointerMove", button, buttons), want, `${name}。${fix}`);
 });
 
 test("離した通知が届かなかった後に押すと、前のドラッグをやめ、新しく押したことにする", () => {
-  for (const [name, button, buttons] of [["左", 0, 1], ["右", 2, 2], ["中央", 1, 4]] as const) {
-    for (const type of ["onPointerDown", "onPointerMove"] as const) {
-      const send = dragging();
-      assert.equal(send(type, button, buttons), "カーソルを放す、やめる", `${name}: 前に押した要素に届いた押す通知`);
-      assert.equal(send(type, button, buttons), "始める", `${name}: カーソルの下の要素に届いた押す通知`);
-    }
+  const presses = [
+    ["左", "onPointerDown", 0, 1],
+    ["右", "onPointerDown", 2, 2],
+    ["中央", "onPointerDown", 1, 4],
+    ["左（WebKit）", "onPointerMove", 0, 1],
+  ] as const;
+  for (const [name, type, button, buttons] of presses) {
+    const send = dragging();
+    assert.equal(send(type, button, buttons), "カーソルを放す、やめる", `${name}: 前に押した要素に届いた押す通知`);
+    assert.equal(send(type, button, buttons), "始める", `${name}: カーソルの下の要素に届いた押す通知`);
   }
   assert.equal(dragging(false)("onPointerMove", 0, 3), "動かす", "右を押したまま、左を押す");
 });
@@ -54,14 +79,32 @@ test("ボタンを離したらドラッグを終え、macOS が操作を取り�
   assert.deepEqual([dragging()("onPointerUp", 0, 0), dragging()("onPointerCancel")], ["終える", "やめる"]);
 });
 
-test("カーソルの動きを受け取るのは、どのドラッグも通る drag.ts と、拡大の中心を決める zooming.ts だけ", () => {
-  const files = globSync("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,html}", { cwd: frontend, exclude: ["node_modules/**", "dist/**", "bindings/**", "**/*.test.ts"] });
-  const following = files.filter((file) => /(?:pointer|mouse|touch)move|pointerrawupdate/i.test(readFileSync(join(frontend, file), "utf8")));
+test("ドラッグは、どれも drag.ts の dragHandlers を通す", () => {
   assert.deepEqual(
-    following.sort(),
-    ["editor/canvas/zooming.ts", "editor/tools/drag.ts"],
-    `カーソルの動きを受け取っているファイル: ${following.join("、") || "なし"}。${LOST}` +
-      "ドラッグは、押す、動く、離す、やめるの処理を frontend/editor/tools/drag.ts の dragHandlers に渡し、返った処理を要素に付ける。" +
-      "ボタンを押しているかは dragHandlers が決めるので、渡す処理では調べない",
+    sourcesWith(/(?:pointer|mouse|touch)move(?:capture)?\b|pointerrawupdate/i).filter((source) => !NOT_DRAGS[source]),
+    [],
+    `カーソルの動きを、直接受け取っているファイルがある。${LOST}` +
+      "ドラッグなら、押す、動く、離す、やめるの処理を frontend/editor/tools/drag.ts の dragHandlers に渡し、返った処理を要素に付ける。" +
+      "ボタンを押しているかは dragHandlers が決めるので、渡す処理では調べない。" +
+      "ドラッグでなければ（例: カーソルの位置を覚える、重ねた所の色を変える）、frontend/editor/tools/drag.test.ts の NOT_DRAGS に、理由と一緒に足す",
+  );
+});
+
+test("どのドラッグも、やめたら途中の状態を捨てる", () => {
+  assert.deepEqual(
+    sourcesWith(/\bdragHandlers\(|^ +(?:const )?drag(?:\(| = )/m),
+    Object.keys(DISCARDS),
+    "ドラッグの処理を持つファイルが、DISCARDS と合わない。直し方: frontend/editor/tools/drag.test.ts の DISCARDS に、そのファイルが途中の状態を捨てる書き方を足す。ドラッグをなくしたなら消す",
+  );
+  const kept = Object.entries(DISCARDS).flatMap(([source, discards]) => {
+    const code = read(source);
+    const parts = [...code.matchAll(/\b(\w+)\.drag\(/g)].map(([, part]) => new RegExp(`\\bcancel = \\(\\) => \\{[^}]*\\b${part}\\.(?:cancel|release)\\(\\);`));
+    return [...parts, ...discards].filter((discard) => !discard.test(code)).map((discard) => `${source}: ${discard.source}`);
+  });
+  assert.deepEqual(
+    kept,
+    [],
+    "ドラッグをやめても、途中の状態が残る。残ると、前のドラッグの続きが、次の操作に混ざる。" +
+      "直し方: 挙がったファイルで、やめたときに途中の状態を捨てる。Canvas.tsx の move が部品の drag を呼ぶなら、cancel で同じ部品の cancel か release を呼ぶ。捨て方の書き方だけを変えたなら、frontend/editor/tools/drag.test.ts の DISCARDS を直す",
   );
 });

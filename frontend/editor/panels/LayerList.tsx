@@ -148,6 +148,10 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
     setPressed(next);
     setGhost(carry.current!(event));
   };
+  const cancel = () => {
+    takePressedOn();
+    setPressed(undefined);
+  };
   const finish = (event: PointerEvent) => {
     setPressed(undefined);
     if (!press?.moved) return;
@@ -178,7 +182,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
       <div
         className="layer-rows"
         ref={list}
-        {...dragHandlers({ start, move, finish, cancel: () => setPressed(undefined) })}
+        {...dragHandlers({ start, move, finish, cancel })}
         onScroll={() => setPressed((now) => now && { ...now, at: heightOf(cursor.current) })}
         onClick={click}
         onContextMenu={(event) => {
