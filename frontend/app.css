@@ -269,9 +269,10 @@ button {
 .sidebar .access {
   position: sticky;
   bottom: 0;
-  margin: auto calc(-1 * var(--scrollbar)) 0 -12px;
-  padding: 0 var(--scrollbar) 16px 12px;
+  margin: auto 0 0 -12px;
+  padding: 0 0 16px 12px;
   background: var(--surface);
+  box-shadow: var(--scrollbar) 0 var(--surface);
 }
 
 .icon {
