@@ -18,7 +18,7 @@ function Row({ component: { name, places } }: { component: Component }) {
   return (
     <>
       <ComponentIcon />
-      {name}
+      <span className="name">{name}</span>
       <span className="places">{placesLabel(places)}</span>
     </>
   );
@@ -79,7 +79,7 @@ export function ComponentList({ components, shown, covered, onOpen, onDrop }: Co
       </nav>
       {moving && ghost && (
         <Ghost at={ghost}>
-          <div className="row">
+          <div className="row component">
             <Row component={components.find(({ id }) => id === drag.id)!} />
           </div>
         </Ghost>

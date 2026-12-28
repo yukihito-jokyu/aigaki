@@ -30,7 +30,7 @@ type DesignPanelProps = {
 };
 
 export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(drawn: Chosen[]) => void> }) {
-  const { chosen } = props;
+  const { chosen, original, onDetach } = props;
   const [drawn, setDrawn] = useState<Chosen[]>([]);
   useImperativeHandle(ref, () => setDrawn, []);
   return (
@@ -40,6 +40,11 @@ export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(dr
       </div>
       {chosen.length > 0 ? (
         <Settings key={chosen.map(({ id }) => id).join()} {...props} drawn={asDrawn(chosen, drawn)} />
+      ) : onDetach ? (
+        <div className="settings">
+          {original && <OriginalField {...original} />}
+          <DetachField onDetach={onDetach} />
+        </div>
       ) : (
         <p>画面や要素を選ぶと、ここに設定が出ます。</p>
       )}

@@ -37,7 +37,7 @@ const linesOf = (path: string, wanted: RegExp) =>
 test("編集画面は、原本を除いてページを並べ、原本を出している間は、戻るページに印を付ける。レイヤーと部品をタブで切り替える。打った名前で登録し、選んだ部品をまとめて解除する", () => {
   assert.deepEqual(linesOf("../EditorScreen.tsx", /listed|home|editingOriginal|original[ =]|pages=|listing [=&]|onDrop=|registerComponent\(|detachInstances\(|actionsOf\(|detachable\(|targetsIn\(|setMenu\(\{|onDetach=/), [
     "const listed = withoutOriginals(pages);",
-    "const home = shownPage(withShownPage(known, listed), listed);",
+    "const home = shownPage(known, listed) ?? listed[0];",
     "const actions = menu ? actionsOf(layers, menu.ids, page?.component !== undefined) : [];",
     "const instances = detachable(layers, selected);",
     "const original = others.length === 0 && file ? pageOf(file.document, root) : undefined;",
