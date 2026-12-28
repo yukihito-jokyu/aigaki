@@ -107,6 +107,7 @@ func sample() (document.Contents, images) {
 	open.Children = []document.ElementID{"badge"}
 	settings := element("画面", document.Frame{Mode: document.Light, Layout: &document.Layout{
 		Direction: document.Horizontal,
+		Wrap:      true,
 		Padding:   document.Padding{Top: document.Direct(1.0), Right: document.Direct(2.0), Bottom: document.Direct(3.0), Left: document.FromVariable[float64]("radius")},
 		Gap:       document.Direct(4.0),
 	}}, "title2")
@@ -252,6 +253,7 @@ func (m *maker) layout() *document.Layout {
 	}
 	return &document.Layout{
 		Direction: one(m, document.Vertical, document.Horizontal),
+		Wrap:      m.IntN(2) == 0,
 		Padding:   document.Padding{Top: m.length(), Right: m.length(), Bottom: m.length(), Left: m.length()},
 		Gap:       m.length(),
 	}

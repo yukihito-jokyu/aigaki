@@ -1,14 +1,15 @@
 import type { Contents, Element } from "../../render/document.ts";
-import type { LaidOut } from "../../render/layout.ts";
+import { type LaidOut, laidOut } from "../../render/layout.ts";
 import { isFlat, type PathShape, tidy } from "../../render/path.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
-import { SMALLEST_DRAG, type Tool } from "./frames.ts";
+import { pageOf, SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { cents, sized } from "./pictures.ts";
-import { boxesOf, boxOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, ratioOf, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
+import { boxesOf, boxOf, chosenOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, overlap, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, ratioOf, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 import { applied } from "./texts.ts";
+import { draggedInVain } from "./unmovable.ts";
 
 export type Handle = { id: string; corner: Corner };
 
@@ -30,10 +31,10 @@ type Destination = { into: string; changes: boolean };
 export type Rects = { [id: string]: Partial<Rect> & { rising?: boolean; path?: PathShape; into?: string; autoWidth?: boolean; widthBy?: string; heightBy?: string } };
 
 export type Released =
-  | { select: string[] }
+  | { select: string[]; stuck?: string[] }
   | { place: Drawn | undefined }
   | { write: Point }
-  | { move: { ids: string[]; dx: number; dy: number }; rects: Rects }
+  | { move: { ids: string[]; dx: number; dy: number }; rects: Rects; stuck?: string[] }
   | { resize: Rects };
 
 const HANDLE_REACH = 6;
@@ -68,7 +69,7 @@ export const cornerShown = (tool: Tool, press: Press | undefined, hovered: Corne
   press?.kind === "resize" ? press.corner : tool === "select" ? hovered : undefined;
 
 export function pressAt(
-  tool: Exclude<Tool, "pen">,
+  tool: Exclude<Tool, "pen" | "pencil">,
   at: Point,
   pieces: Piece[],
   selected: string[],
@@ -117,13 +118,12 @@ export function snapped(press: Press, stops: Stops | undefined, zoom: number): S
 }
 
 function resized({ x, y, width, height }: Rect, { path }: Element, corner: Corner, dx: number, dy: number, node: Piece["node"], ratio: Size | null | undefined): Partial<Rect> {
-  const least = leastOf(node);
   const west = width === 0 ? dx < 0 : corner.includes("w");
   const north = height === 0 ? dy < 0 : corner.includes("n");
-  const left = Math.min(dx, width - least.width);
-  const top = Math.min(dy, height - least.height);
+  const left = Math.min(dx, width - leastOf(width));
+  const top = Math.min(dy, height - leastOf(height));
   if (ratio) {
-    const free = { width: Math.max(least.width, west ? width - dx : width + dx), height: Math.max(least.height, north ? height - dy : height + dy) };
+    const free = { width: Math.max(leastOf(width), west ? width - dx : width + dx), height: Math.max(leastOf(height), north ? height - dy : height + dy) };
     const times = (side: keyof Size) => (ratio[side] === 0 ? 0 : free[side] / ratio[side]);
     const side = times("width") > times("height") ? "width" : "height";
     const round = node.type === "group" ? tidy : cents;
@@ -131,8 +131,8 @@ function resized({ x, y, width, height }: Rect, { path }: Element, corner: Corne
     return { ...size, ...(west && { x: round(x + width - size.width) }), ...(north && { y: round(y + height - size.height) }) };
   }
   return {
-    ...(path && isFlat(path, "width") ? {} : west ? { x: x + left, width: width - left } : { width: Math.max(least.width, width + dx) }),
-    ...(path && isFlat(path, "height") ? {} : north ? { y: y + top, height: height - top } : { height: Math.max(least.height, height + dy) }),
+    ...(path && isFlat(path, "width") ? {} : west ? { x: x + left, width: width - left } : { width: Math.max(leastOf(width), width + dx) }),
+    ...(path && isFlat(path, "height") ? {} : north ? { y: y + top, height: height - top } : { height: Math.max(leastOf(height), height + dy) }),
   };
 }
 
@@ -150,12 +150,11 @@ function relined({ x, y, width, height }: Rect, rising: boolean, corner: Corner,
 
 type Size = Pick<Rect, "width" | "height">;
 
-const leastOf = ({ type, width, height }: Piece["node"]): Size =>
-  type === "group" ? { width: Math.min(1, width), height: Math.min(1, height) } : { width: 0, height: 0 };
+const leastOf = (size: number) => Math.min(1, size);
 
 const AXES = [["x", "width", "widthBy"], ["y", "height", "heightBy"]] as const;
 
-export const fixed = ({ width, height }: Size, rect: Rects[string]): Rects[string] => ({
+export const fixed = ({ width, height }: Pick<Rect, "width" | "height">, rect: Rects[string]): Rects[string] => ({
   ...rect,
   ...(rect.width !== undefined && rect.width !== width && { widthBy: "" }),
   ...(rect.height !== undefined && rect.height !== height && { heightBy: "" }),
@@ -176,7 +175,7 @@ export function reshaped(document: Contents, pieces: Piece[], changes: Rects): R
     }
     const { x: _x, y: _y, width: _width, height: _height, ...rest } = change;
     add(id, rest);
-    const times = (side: keyof Size, length = 0) => (node[side] === 0 ? 0 : Math.max(leastOf(node)[side], length) / node[side]);
+    const times = (side: keyof Size, length = 0) => (node[side] === 0 ? 0 : Math.max(leastOf(node[side]), length) / node[side]);
     const isAsked = (side: keyof Size) => change[side] !== undefined && node[side] !== 0;
     const both = ratioOf(document, node) && (isAsked("width") || isAsked("height")) ? Math.max(times("width", change.width), times("height", change.height)) : undefined;
     for (const [start, side, by] of AXES) {
@@ -197,6 +196,8 @@ export function reshaped(document: Contents, pieces: Piece[], changes: Rects): R
   }
   return rects;
 }
+
+const isFrame = ({ node }: Piece) => node.type === "frame";
 
 const parentsIn = ({ elements }: Contents) =>
   new Map(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
@@ -225,7 +226,6 @@ function destinationsAfter(press: Moving, by: Distance, document: Contents, piec
     return under.slice(Math.max(-1, ...holding.map((id) => under.findIndex(({ node }) => node.id === id))) + 1);
   };
 
-  const isFrame = ({ node }: Piece) => node.type === "frame";
   const overlapped = inFrontAt(from);
   const overlappedFrames = new Set(overlapped.filter(isFrame).map(({ node }) => node.id));
   const wasUnder = (holder: Piece) => overlapped.includes(holder) && [...holder.within, holder.node.id].some((id) => overlappedFrames.has(id));
@@ -312,15 +312,25 @@ export function landingOf(press: Press, document: Contents, pieces: Piece[]): { 
   };
 }
 
+function keptIn(pieces: Piece[]) {
+  const known = new Map([...pieces].reverse().map((piece) => [piece.node.id, piece]));
+  return (id: string, stays: (holder: Piece) => boolean): Destination => {
+    const holders = known.get(id)!.within.flatMap((id) => (known.get(id)?.holds ? known.get(id)! : []));
+    const cut = holders.findIndex((holder) => isFrame(holder) && !stays(holder));
+    const uncut = cut < 0 ? holders : holders.slice(0, cut);
+    const kept = uncut.filter(stays).at(-1);
+    const into = kept?.flows ? uncut.at(-1) : kept;
+    return { into: into?.node.id ?? "", changes: into !== holders.at(-1) };
+  };
+}
+
 const middleOf = ({ x, y, width, height }: Rect): Point => ({ x: x + width / 2, y: y + height / 2 });
 
 function destinationsInSight(pieces: Piece[]) {
   const boxes = boxesOf(pieces);
   const drawnOf = drawnIn(pieces);
-  const known = new Map([...pieces].reverse().map((piece) => [piece.node.id, piece]));
-  const isFrame = (holder: Piece) => holder.node.type === "frame";
+  const innermost = keptIn(pieces);
   return (id: string, by: Distance): Destination => {
-    const holders = known.get(id)!.within.flatMap((id) => (known.get(id)?.holds ? known.get(id)! : []));
     const from = middleOf(boxes.get(id)!);
     const drawn = drawnOf.get(id);
     const isCentered = (holder: Piece, at: Point) => {
@@ -330,15 +340,15 @@ function destinationsInSight(pieces: Piece[]) {
     const shows = (holder: Piece) => !drawn || drawn.some((node) => meets(holder, movedBy(node, by)));
     const stays = (holder: Piece) =>
       (isCentered(holder, { x: from.x + by.dx, y: from.y + by.dy }) || !isCentered(holder, from)) && shows(holder);
-    const cut = holders.findIndex((holder) => isFrame(holder) && !stays(holder));
-    const kept = (cut < 0 ? holders : holders.slice(0, cut)).filter(stays).at(-1);
-    const left = holders.slice(holders.indexOf(kept!) + 1);
-    const into = kept?.flows && !left.some(isFrame) ? holders.at(-1) : kept;
-    return { into: into?.node.id ?? "", changes: into !== holders.at(-1) };
+    return innermost(id, stays);
   };
 }
 
-function movedRects(document: Contents, moves: (Distance & Destination & { id: string })[]): Rects {
+type Shown = { node: Node; seen: Rect };
+const shownOf = (node: Node, clip = painted(node)): Shown => ({ node, seen: overlap(painted(node), clip) });
+const overlaps = (a: Shown, b: Shown) => meets({ ...a, seen: overlap(a.seen, b.seen) }, b.node);
+
+function movedRects(document: Contents, pieces: Piece[], moves: (Distance & Destination & { id: string })[]): Rects {
   const element = (id: string) => document.elements![id]!;
   const parents = parentsIn(document);
   const flowing = laidIn(document);
@@ -350,10 +360,20 @@ function movedRects(document: Contents, moves: (Distance & Destination & { id: s
     }
     return at;
   };
-  const carried = moves.flatMap(({ id, dx, dy, into, changes }): [string, Rects[string]][] => {
+  const drawn = drawnIn(pieces, true);
+  const clips = new Map<Piece["node"], Rect | undefined>(pieces.map(({ node, clip }) => [node, clip]));
+  const brought = new Map<string, { was: Shown; now: Shown }[]>();
+  const carried = moves.flatMap(({ id, dx, dy, ...destination }): [string, Rects[string]][] => {
     const at = { x: shifted(element(id).x, dx), y: shifted(element(id).y, dy) };
-    if (!changes) return flowing.has(id) ? [] : [[id, at]];
-    const [was, now] = [originOf(parents.get(id)), originOf(into)];
+    const parent = parents.get(id) ?? "";
+    if (!destination.changes && flowing.has(id)) return [];
+    const into = destination.changes ? destination.into : parent;
+    const behind = brought.get(into) ?? [];
+    const own = (drawn.get(id) ?? []).map((node) => ({ was: shownOf(node, clips.get(node)), now: shownOf(movedBy(node, { dx, dy })) }));
+    const isOver = () => own.some(({ was, now }) => behind.some((piece) => overlaps(piece.was, was) && overlaps(piece.now, now)));
+    if (!destination.changes && !isOver()) return dx || dy ? [[id, at]] : [];
+    brought.set(into, [...behind, ...own]);
+    const [was, now] = [originOf(parent), originOf(into)];
     return [[id, { x: shifted(at.x, was.x - now.x), y: shifted(at.y, was.y - now.y), into, ...unstretched(element(id)) }]];
   });
   return Object.fromEntries(carried);
@@ -361,26 +381,122 @@ function movedRects(document: Contents, moves: (Distance & Destination & { id: s
 
 const unstretched = ({ widthBy, heightBy }: Element) => ({ ...(widthBy === "fill" && { widthBy: "" }), ...(heightBy === "fill" && { heightBy: "" }) });
 
-export function arranged(document: LaidOut, pieces: Piece[], selected: string[], arrangement: Arrangement): Rects {
-  const destination = destinationsInSight(pieces);
-  return movedRects(document, distancesOf(pieces, movable(document, pieces, selected), arrangement).map((move) => ({ ...move, ...destination(move.id, move) })));
+function placesIn(pieces: Piece[]) {
+  const drawn = drawnIn(pieces);
+  const known = new Map(pieces.map((piece) => [piece.node.id, piece]));
+  const innermost = keptIn(pieces);
+  const shows = (id: string) => (holder: Piece) => !drawn.has(id) || drawn.get(id)!.some((node) => meets(holder, node));
+  return {
+    isShown: (id: string) => drawn.has(id) && known.get(id)!.within.flatMap((holder) => known.get(holder) ?? []).filter(isFrame).every(shows(id)),
+    kept: (id: string) => innermost(id, shows(id)),
+  };
 }
 
-export function draggedRects(press: Press, document: LaidOut, pieces: Piece[], { dx, dy } = distanceOf(press)): Rects {
-  if (!press.moved) return {};
+function piecesAround(document: LaidOut, page: number, ids: Set<string>): Piece[] {
+  const ways: Contents["elements"] = {};
+  const leading = (children: string[] | null): string[] =>
+    (children ?? []).filter((id) => {
+      if (ids.has(id)) return true;
+      const inside = leading(document.elements![id]!.children);
+      if (inside.length > 0) ways[id] = { ...document.elements![id]!, children: inside };
+      return inside.length > 0;
+    });
+  const { children, ...rest } = document.pages![page]!;
+  const roots = leading(children);
+  return piecesOf({ ...document, elements: { ...document.elements, ...ways } }, { ...rest, children: roots });
+}
+
+function withLost(document: LaidOut, pieces: Piece[], rects: Rects, after = (rects: Rects): LaidOut => laidOut(withRects(document, rects))): Rects {
+  const element = (id: string) => document.elements![id]!;
+  const parents = parentsIn(document);
+  const isCarrying = ({ node: { id }, within }: Piece) => {
+    const parent = rects[id] && (rects[id].into ?? parents.get(id));
+    return !!parent && !flows(element(parent)) && !isScreen(element(id), within) && !!element(id).children?.length;
+  };
+  const moved = new Set(pieces.filter(isCarrying).map(({ node }) => node.id));
+  if (moved.size === 0) return rects;
+  const next = after(rects);
+  const page = document.pages!.findIndex(({ children }) => children?.includes(pieces[0]!.node.id));
+  const changed = new Set(Object.keys(rects));
+  const shown = piecesAround(next, page, changed);
+  const [before, now] = [placesIn(piecesAround(document, page, changed)), placesIn(shown)];
+  const lostIn = (parent: string): string[] =>
+    (element(parent).children ?? []).flatMap((id) => {
+      if (moved.has(id) || rects[id]?.into !== undefined) return [];
+      if (!before.isShown(id) || now.isShown(id)) return lostIn(id);
+      return element(parent).group || flows(element(parent)) ? [] : [id];
+    });
+  const lost = new Map([...moved].map((id) => [id, lostIn(id)] as const).filter(([, ids]) => ids.length > 0));
+  if (lost.size === 0) return rects;
+  const out = (id: string) => (lost.has(id) ? movedRects(next, shown, lost.get(id)!.map((id) => ({ id, dx: 0, dy: 0, ...now.kept(id) }))) : {});
+  const found: Rects = Object.fromEntries(Object.entries(rects).flatMap(([id, rect]) => [[id, rect], ...Object.entries(out(id))]));
+  const isFull = Object.keys(found).some((id) => !rects[id] && found[id]!.into && element(id).children?.length);
+  return isFull ? withLost(document, pieces, found, after) : found;
+}
+
+export function arranged(document: LaidOut, pieces: Piece[], selected: string[], arrangement: Arrangement): Rects {
+  const destination = destinationsInSight(pieces);
+  const ids = movable(document, pieces, selected);
+  const moves = new Map(distancesOf(pieces, ids, arrangement).map((move) => [move.id, { ...move, ...destination(move.id, move) }]));
+  return withLost(document, pieces, movedRects(document, pieces, ids.map((id) => moves.get(id) ?? { id, dx: 0, dy: 0, into: "", changes: false })));
+}
+
+export const positioned = (document: LaidOut, pageId: string | undefined, changes: Rects): Rects =>
+  withLost(document, piecesOf(document, pageOf(document, pageId)), placedAt(document, pageId, changes));
+
+function placedAt(document: LaidOut, pageId: string | undefined, changes: Rects): Rects {
+  const page = pageOf(document, pageId);
+  const pieces = piecesOf(document, page);
+  const flowing = laidIn(document);
+  const ids = Object.keys(changes).filter((id) => !flowing.has(id));
+  const changesOf = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, changes[id]!]));
+  const outer = new Set(outermost(pieces, ids));
+  if (outer.size === 0) return changesOf(ids);
+  const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
+  const destination = destinationsInSight(pieces);
+  const moves = chosenOf(document, page, pieces, [...outer]).map((shown) => {
+    const { id } = shown;
+    const box = boxOf(document.elements![id]!, nodes.get(id)!);
+    const { x = shown.x, y = shown.y } = changes[id]!;
+    const by = { dx: x === shown.x ? 0 : shifted(0, x - box.x), dy: y === shown.y ? 0 : shifted(0, y - box.y) };
+    return { id, ...by, ...(by.dx === 0 && by.dy === 0 ? { into: "", changes: false } : destination(id, by)) };
+  });
+  const rects = movedRects(document, pieces, moves);
+  const inner = ids.filter((id) => !outer.has(id));
+  return inner.length === 0 ? rects : { ...rects, ...placedAt(laidOut(withRects(document, rects)), pageId, changesOf(inner)) };
+}
+
+export function draggedRects(
+  press: Press,
+  document: LaidOut,
+  pieces: Piece[],
+  { dx, dy } = distanceOf(press),
+  after = (rects: Rects): LaidOut => laidOut(withRects(document, rects)),
+): Rects {
+  if (!press.moved || (dx === 0 && dy === 0)) return {};
   const element = (id: string) => document.elements![id]!;
   if (press.kind === "move") {
-    if (dx === 0 && dy === 0) return {};
     const destination = destinationsAfter(press, { dx, dy }, document, pieces);
-    return movedRects(document, outermost(pieces, press.ids).map((id) => ({ id, dx, dy, ...destination(id) })));
+    const rects = movedRects(document, pieces, outermost(pieces, press.ids).map((id) => ({ id, dx, dy, ...destination(id) })));
+    return withLost(document, pieces, rects, after);
   }
   const node = press.kind === "resize" && pieces.find(({ node }) => node.id === press.id)?.node;
-  if (node) {
-    const { line } = element(press.id);
-    const box = boxOf(element(press.id), node);
-    return reshaped(document, pieces, { [press.id]: line ? relined(box, line.rising, press.corner, dx, dy) : resized(box, element(press.id), press.corner, dx, dy, node, ratioOf(document, node)) });
-  }
-  return {};
+  if (!node) return {};
+  const { line, text } = element(press.id);
+  const box = boxOf(element(press.id), node);
+  const rect = line ? relined(box, line.rising, press.corner, dx, dy) : resized(box, element(press.id), press.corner, dx, dy, node, ratioOf(document, node));
+  const { y: _y, height: _height, ...across } = rect;
+  const rects = reshaped(document, pieces, { [press.id]: text ? across : rect });
+  const leaving = leavingHolders(after(rects), pieces, press.id);
+  return leaving[press.id] ? layered(rects, leaving) : rects;
+}
+
+function leavingHolders(document: LaidOut, pieces: Piece[], id: string): Rects {
+  const root = pieces.find(({ node }) => node.id === id)!.within[0] ?? id;
+  const page = document.pages!.find(({ children }) => children?.includes(root))!;
+  const shown = piecesOf(document, { ...page, children: [root] });
+  const destination = placesIn(shown).kept(id);
+  return destination.changes ? movedRects(document, pieces, [{ id, dx: 0, dy: 0, ...destination }]) : {};
 }
 
 export const areaOf = ({ from, to }: Press): Rect => ({
@@ -390,25 +506,30 @@ export const areaOf = ({ from, to }: Press): Rect => ({
   height: Math.abs(to.y - from.y),
 });
 
-export function release(press: Press, zoom: number, document: LaidOut, pieces: Piece[]): Released {
+export function release(press: Press, zoom: number, document: LaidOut, pieces: Piece[], after?: (rects: Rects) => LaidOut): Released {
   if (press.kind === "place") return { place: drawnElement(press, zoom, pieces) };
   if (press.kind === "write") return { write: press.from };
   if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press), unitsIn(pieces, press.kept))])] };
-  if (press.kind === "resize") return { resize: draggedRects(press, document, pieces) };
+  if (press.kind === "resize") return { resize: draggedRects(press, document, pieces, undefined, after) };
   if (!press.moved) return { select: press.clicked };
   const { ids: moving, into } = landingOf(press, document, pieces)!;
   const { dx, dy } = snapped(press, stopsOf(pieces, moving, into), zoom);
-  const rects = draggedRects(press, document, pieces, { dx, dy });
+  const rects = draggedRects(press, document, pieces, { dx, dy }, after);
   const flowing = laidIn(document);
   const ids = targetsOf(document, pieces, press.ids).filter((id) => rects[id] || !flowing.has(id));
-  if (ids.length === 0 || (dx === 0 && dy === 0)) return { select: press.ids };
-  return { move: { ids, dx, dy }, rects };
+  const still = outermost(pieces, press.ids).filter((id) => rects[id]?.into === undefined);
+  const stuck = draggedInVain(document, pieces, still, press.grabbed);
+  const told = stuck.length > 0 && { stuck };
+  if (ids.length === 0 || (dx === 0 && dy === 0)) return { select: press.ids, ...told };
+  return { move: { ids, dx, dy }, rects, ...told };
 }
 
 export function layered(below: Rects, above: Rects): Rects {
   const kept = Object.entries(below).filter(([id]) => above[id]?.into === undefined);
   return { ...Object.fromEntries(kept), ...Object.fromEntries(Object.entries(above).map(([id, rect]) => [id, { ...below[id], ...rect }])) };
 }
+
+export const panelDocument = (press: Press | undefined, written: Contents, drawn: Contents): Contents => (press?.kind === "move" ? drawn : written);
 
 export const newParents = (rects: Rects): { [id: string]: string } =>
   Object.fromEntries(Object.entries(rects).flatMap(([id, { into }]) => (into === undefined ? [] : [[id, into]])));
@@ -443,10 +564,14 @@ function broughtToFront(document: Contents, parents: Map<string, string>): Conte
     ids.push(id);
     arrived.set(into, ids);
   }
-  const reordered = <T extends { children: string[] | null }>(row: T, own: string): T => ({
-    ...row,
-    children: [...new Set([...(row.children ?? []).filter((id) => (parents.get(id) ?? own) === own), ...(arrived.get(own) ?? [])])],
-  });
+  const reordered = <T extends { children: string[] | null }>(row: T, own: string): T => {
+    const kept = (row.children ?? []).filter((id) => (parents.get(id) ?? own) === own);
+    const ids = arrived.get(own) ?? [];
+    let settled = 0;
+    for (const id of kept) if (id === ids[settled]) settled++;
+    const arriving = new Set(ids.slice(settled));
+    return { ...row, children: [...kept.filter((id) => !arriving.has(id)), ...arriving] };
+  };
   const elements = Object.entries(document.elements!).map(([id, element]) => [id, reordered(element!, id)]);
   return { ...document, pages: document.pages!.map((page) => reordered(page, page.id)), elements: Object.fromEntries(elements) };
 }

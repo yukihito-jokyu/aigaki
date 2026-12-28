@@ -106,6 +106,7 @@ type frameJSON struct {
 
 type layoutJSON struct {
 	Direction document.Direction  `json:"direction"`
+	Wrap      bool                `json:"wrap,omitzero"`
 	Padding   paddingJSON         `json:"padding"`
 	Gap       *valueJSON[float64] `json:"gap"`
 }
@@ -372,6 +373,7 @@ func encodeLayout(layout *document.Layout) *layoutJSON {
 	padding := layout.Padding
 	return &layoutJSON{
 		layout.Direction,
+		layout.Wrap,
 		paddingJSON{encodeValue(padding.Top), encodeValue(padding.Right), encodeValue(padding.Bottom), encodeValue(padding.Left)},
 		encodeValue(layout.Gap),
 	}
@@ -514,6 +516,7 @@ func decodeLayout(layout *layoutJSON) *document.Layout {
 	padding := layout.Padding
 	return &document.Layout{
 		Direction: layout.Direction,
+		Wrap:      layout.Wrap,
 		Padding:   document.Padding{Top: decodeValue(padding.Top), Right: decodeValue(padding.Right), Bottom: decodeValue(padding.Bottom), Left: decodeValue(padding.Left)},
 		Gap:       decodeValue(layout.Gap),
 	}

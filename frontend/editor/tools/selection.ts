@@ -250,7 +250,7 @@ export const isCovered = ({ lockedAbove }: Piece, at: Point, carried = new Set<s
 
 export const painted = (node: Piece["node"], box: Rect = node): Rect => ("stroke" in node && node.stroke ? grown(box, node.stroke) : box);
 
-export const meets = ({ node, seen }: Piece, other: Node): boolean =>
+export const meets = ({ node, seen }: Pick<Piece, "node" | "seen">, other: Node): boolean =>
   node.type !== "group" && showsIn(seen, other) && reaches(painted(node, painted(other)), node);
 
 export function paintedAbove(pieces: Piece[], shape: Piece): Piece[] {
@@ -361,6 +361,11 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
     const screen = !!element.frame && placed.has(id);
     return [{ ...element, ...neat(boxOf(element, node)), id, fill, stroke, radius, letters, spacing, screen, laid: flowing.has(id), resizable: resizable(document, id, node) }];
   });
+}
+
+export function asDrawn(chosen: Chosen[], drawn: Chosen[]): Chosen[] {
+  const elements = new Map(drawn.map((element) => [element.id, element]));
+  return chosen.map((element) => elements.get(element.id) ?? element);
 }
 
 export function boxOf({ x, y, width, height }: Element, node: Piece["node"]): Rect {

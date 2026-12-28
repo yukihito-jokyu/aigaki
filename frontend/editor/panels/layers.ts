@@ -79,8 +79,7 @@ export function heldRow(layers: Layers, { id, ids }: RowPress): Layer {
 
 export type RowPress = { id: string; ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] };
 
-export const pulled = (press: RowPress, { buttons, clientY }: { buttons: number; clientY: number }, at: number): RowPress | undefined =>
-  buttons & 1 ? { ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG } : undefined;
+export const pulled = (press: RowPress, clientY: number, at: number): RowPress => ({ ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG });
 
 export function dragOn(press: RowPress | undefined, rows: Layer[], covered: boolean): RowPress | undefined {
   if (covered || !press) return undefined;
@@ -297,13 +296,18 @@ export function actionsOf(layers: Layers, ids: string[]): Action[] {
 
 export const editable = (layers: Layers, ids: string[]): string[] => ids.filter((id) => layers.get(id)?.fixed === false);
 
-export function regrouped(before: Layers, layers: Layers, selected: string[]): string[] {
-  const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.has(above) && layers.get(above)!.element.group);
+type Made = ReadonlyMap<string, string[]>;
+
+export const forgetArrived = (made: Map<string, string[]>, layers: Layers) => made.forEach((_, id) => layers.has(id) && made.delete(id));
+
+export function regrouped(before: Layers, layers: Layers, selected: string[], made: Made = new Map()): string[] {
+  const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.has(above) && !made.has(above) && layers.get(above)!.element.group);
   return selected.some(groupOf) ? [...new Set(selected.map((id) => groupOf(id) ?? id))] : selected;
 }
 
-export const ungrouped = (layers: Layers, ids: string[]): string[] =>
+export const ungrouped = (layers: Layers, ids: string[], made: Made = new Map()): string[] =>
   ids.flatMap((id) => {
     const element = layers.get(id)?.element;
-    return element?.group ? (element.children ?? []) : [id];
+    if (!element) return made.get(id) ?? [id];
+    return element.group ? (element.children ?? []) : [id];
   });

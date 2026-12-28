@@ -3,8 +3,9 @@ import type { Rect } from "../../render/scene.ts";
 import type { Point } from "./selection.ts";
 import type { Pen } from "./pen.ts";
 import type { Shape } from "./shapes.ts";
+import type { Stuck } from "./unmovable.ts";
 
-export type Tool = "select" | "frame" | "pen" | "text" | Shape;
+export type Tool = "select" | "frame" | "pen" | "pencil" | "text" | Shape;
 
 export const SIZES = [
   { name: "スマホ", width: 390, height: 844 },
@@ -19,11 +20,11 @@ export const isEmpty = (page: Page) => !page.children?.length;
 export const framesOf = (document: Contents, page: Page): (Element & { id: string })[] =>
   (page.children ?? []).map((id) => ({ id, ...document.elements![id]! })).filter(({ frame, hidden }) => frame && !hidden);
 
-export type Working = { page?: string; selected: string[]; chosen?: Tool; pen?: Pen };
+export type Working = { page?: string; selected: string[]; chosen?: Tool; pen?: Pen; stuck?: Stuck };
 
 export const workingOn = (now: Working, page?: string): Working => (now.page === page ? now : { page, selected: [] });
 
-export const withTool = (now: Working, chosen?: Tool): Working => ({ ...now, chosen, pen: chosen === now.chosen ? now.pen : undefined });
+export const withTool = ({ stuck: _, ...now }: Working, chosen?: Tool): Working => ({ ...now, chosen, pen: chosen === now.chosen ? now.pen : undefined });
 export const placedOn = (now: Working, { page }: { page: string }, placed: string[]): Working => (now.page === page ? { page, selected: placed } : now);
 
 export const pressOn = <P extends { page: string }>(press: P | undefined, page?: string) => (press?.page === page ? press : undefined);

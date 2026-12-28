@@ -54,6 +54,7 @@ type ElementChange struct {
 	AddLayout    *Layout             `json:"addLayout,omitempty"`
 	NoLayout     bool                `json:"noLayout,omitempty"`
 	Direction    *string             `json:"direction,omitempty"`
+	Wrap         *bool               `json:"wrap,omitempty"`
 	Gap          *float64            `json:"gap,omitempty"`
 	PadTop       *float64            `json:"padTop,omitempty"`
 	PadRight     *float64            `json:"padRight,omitempty"`
@@ -199,7 +200,7 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 				into[element] = *change.Into
 			}
 		}
-		return append(reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into), updates)
+		return append(reparent(now, into), updates)
 	})
 }
 
@@ -221,7 +222,7 @@ func (d *Documents) MoveElements(id document.FileID, revision int, elements []do
 			to.X = shifted(to.X, dx)
 			to.Y = shifted(to.Y, dy)
 		})
-		return append([]document.Operation{update}, reparent(now, moved, into)...)
+		return append([]document.Operation{update}, reparent(now, into)...)
 	})
 }
 
@@ -237,7 +238,11 @@ func inLayouts(now document.Contents) map[document.ElementID]bool {
 	return found
 }
 
-func reparent(now document.Contents, elements []document.ElementID, into map[document.ElementID]document.ElementID) []document.Operation {
+func reparent(now document.Contents, into map[document.ElementID]document.ElementID) []document.Operation {
+	elements := outermost(now, slices.Collect(maps.Keys(into)))
+	for i := 0; i < len(elements); i++ {
+		elements = slices.Insert(elements, i+1, now.Elements[elements[i]].Children...)
+	}
 	var operations []document.Operation
 	added := map[document.Parent]int{}
 	for _, element := range elements {
@@ -362,7 +367,7 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	if c.HeightBy != nil {
 		to.HeightBy = document.Sizing(*c.HeightBy)
 	}
-	if c.AddLayout != nil || c.NoLayout || c.Direction != nil || c.Gap != nil || c.PadTop != nil || c.PadRight != nil || c.PadBottom != nil || c.PadLeft != nil {
+	if c.AddLayout != nil || c.NoLayout || c.Direction != nil || c.Wrap != nil || c.Gap != nil || c.PadTop != nil || c.PadRight != nil || c.PadBottom != nil || c.PadLeft != nil {
 		to.Content = with(to.Content, func(frame *document.Frame) { frame.Layout = c.layout(frame.Layout) })
 	}
 	if c.Text != nil || c.Font != nil || c.FontSize != nil || c.LineHeight != nil || c.Align != nil || c.AutoWidth != nil {
