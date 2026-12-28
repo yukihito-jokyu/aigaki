@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
+import { laidOut } from "../../render/layout.ts";
 import { element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
 import { withRects } from "../tools/gestures.ts";
 import { chosenOf, menuTargets, outlinesOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
+import { type Action, actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -605,6 +606,19 @@ test("「共通部品に登録」は、グループを 1 つだけ選び、中�
     Object.assign(document.elements!, { dot: element(0, 0, 0, 0, { group: {}, children: ["deep"] }), deep: { ...instance, hidden } });
     assert.deepEqual(["inner", "dot", "deep", "group"].map((id) => offered(id)), [false, false, false, true], "中の共通部品は、奥にあっても、非表示でも数える");
   }
+});
+
+test("「連動を解除」は、置いた部品だけを選んだときに出し、中身がすべて非表示の部品も、一緒に解除する", () => {
+  const document = nested();
+  const instance = element(0, 0, 0, 0, { instance: { component: "button", choice: null, texts: null } });
+  Object.assign(document.elements!, { front: instance, photo: { ...instance }, star: { ...instance, locked: true } });
+  const linked = (...ids: string[]) => detachable(layers(document), ids);
+  document.elements!.panel!.hidden = true;
+  assert.equal(chosenOf(laidOut(document), document.pages![0], piecesOf(document, document.pages![0]), ["front"]).length, 0, "右の欄には出ない");
+  assert.deepEqual([linked("front"), linked("photo", "front", "gone")], [["front"], ["photo", "front"]]);
+  assert.deepEqual([linked("front", "shape"), linked("group"), linked("star"), linked()], [[], [], [], []]);
+  assert.equal(actions(document, "front"), "rename duplicate group detach forward backward hide lock delete");
+  assert.equal(actions(document, "front", "shape").includes("detach"), false);
 });
 
 test("祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする", () => {

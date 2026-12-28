@@ -20,16 +20,12 @@ test("部品の一覧には、名前と使っている数を出し、置き方�
   assert.deepEqual(listed([]), ["共通部品", "グループを右クリックして、「共通部品に登録」を選ぶと、ここに並びます。"]);
 });
 
-test("「連動を解除」は、置いた部品だけを選んだときに出し、解除するとどうなるかを書く", () => {
+test("右の欄は、解除できるときに「連動を解除」を出し、中身を変えるには解除が要ることを書く", () => {
   const document = laidOut(everyKind());
-  document.elements!.front = { ...document.elements!.button!, x: 400 };
   const [page] = document.pages!;
-  const edits = { draft: () => ({}) };
-  const shown = (...ids: string[]) => {
-    const chosen = chosenOf(document, page, piecesOf(document, page), ids);
-    assert.equal(chosen.length, ids.length);
-    return words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: ids.length, edits }))).filter((text) => text.includes("解除"));
-  };
-  const both = ["連動を解除", "解除すると、原本を変えても変わりません。"];
-  assert.deepEqual([shown("button"), shown("button", "front"), shown("button", "shape"), shown("group")], [both, both, [], []]);
+  const chosen = chosenOf(document, page, piecesOf(document, page), ["button"]);
+  const shown = (onDetach?: () => void) =>
+    words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, edits: { draft: () => ({}) }, onDetach })));
+  const offer = ["連動を解除", "中身を変えるには、連動を解除します。", "ふつうのグループに戻ります。"];
+  assert.deepEqual([shown(() => {}).slice(-3), shown().filter((text) => offer.includes(text))], [offer, []]);
 });

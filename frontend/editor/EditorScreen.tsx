@@ -50,7 +50,7 @@ import { componentsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
-import { type Action, actionsOf, type Drop, editable, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
+import { type Action, actionsOf, detachable, type Drop, editable, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
 import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withoutOriginals, withShownPage } from "./panels/pages.ts";
@@ -145,6 +145,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const path = file && pen && tool === "pen" && targetOf(file.document, pieces, selected, pen);
   const unusable = file && missing.length > 0 ? placesOf(file.document, missing) : [];
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
+  const instances = detachable(layers, selected);
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) => {
     setStuck(undefined);
@@ -309,6 +310,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           failed: "登録できませんでした。",
           save: (name) => edits.confirmThenEdit((revision) => registerComponent(fileId, revision, ids[0]!, crypto.randomUUID(), crypto.randomUUID(), name)),
         });
+      case "detach":
+        return send((revision) => detachInstances(fileId, revision, ids));
       case "forward":
       case "backward":
         return send((revision) => stepElements(fileId, revision, ids, action === "forward"));
@@ -324,7 +327,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const openMenu = (ids: string[], x: number, y: number) => {
     if (editable(layers, ids).length > 0) setSelected(ids);
-    setMenu({ ids: menuTargets(file!.document, pieces, ids), x, y });
+    const linked = detachable(layers, ids);
+    setMenu({ ids: linked.length > 0 ? linked : menuTargets(file!.document, pieces, ids), x, y });
   };
   const editSelected = (command: string | undefined) => {
     if (!file) return false;
@@ -532,7 +536,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           path={path && !isStarting(path) ? { target: path, pen } : undefined}
           onStep={draw}
           onDone={() => setChosen("select")}
-          onDetach={(ids) => change((revision) => detachInstances(fileId, revision, ids)).catch(ignore)}
+          onDetach={instances.length > 0 ? () => act("detach", instances) : undefined}
         />
       </div>
       {menu && actions.length > 0 && (

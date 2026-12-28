@@ -6,7 +6,7 @@ import CanvasKitInit from "canvaskit-wasm";
 import { laidOut, laidRects } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import type { Node } from "../../render/scene.ts";
-import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
+import { actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
@@ -252,6 +252,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   dropAt: ({ layers, rows, opened, row }) => [0, 1.5, rows.length].map((at) => dropAt(layers, rows, opened, row.ids, at)),
   actionsOf: ({ layers, selected }) => actionsOf(layers, selected),
   editable: ({ layers, selected }) => editable(layers, selected),
+  detachable: ({ layers, selected }) => detachable(layers, selected),
   clickedRow: () => clickedRow({ pressed: "list", under: "list" }),
   menuRow: () => menuRow({ pressed: "list", under: "list" }),
   regrouped: ({ layers, selected }) => regrouped(new Map(), layers, selected),

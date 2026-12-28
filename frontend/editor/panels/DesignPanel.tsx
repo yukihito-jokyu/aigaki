@@ -25,7 +25,7 @@ type DesignPanelProps = {
   path?: { target: Target; pen: Pen };
   onStep: (step: Step) => Sent | undefined;
   onDone: () => void;
-  onDetach: (ids: string[]) => void;
+  onDetach?: () => void;
 };
 
 export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(drawn: Chosen[]) => void> }) {
@@ -162,7 +162,7 @@ function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange
           )}
         </section>
       ))}
-      {chosen.every(({ instance }) => instance) && <InstanceFields onDetach={() => onDetach(chosen.map(({ id }) => id))} />}
+      {onDetach && <InstanceFields onDetach={onDetach} />}
       {path && (
         <button type="button" className="button" onClick={onDone}>
           編集を終える

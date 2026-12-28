@@ -43,7 +43,7 @@ export function ComponentList({ components, covered, onDrop }: ComponentListProp
   };
   const finish = (event: PointerEvent) => {
     setPressed(undefined);
-    if (drag && dragBy(drag, { buttons: 1, clientX: event.clientX, clientY: event.clientY })!.moved) onDrop(drag.id, event);
+    if (drag) onDrop(drag.id, event);
   };
 
   return (
