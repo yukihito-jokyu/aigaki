@@ -49,6 +49,8 @@ test("編集画面は、原本を除いてページを並べ、レイヤーと�
     "<ComponentList components={file ? componentsOf(file.document) : []} covered={covered || !!refused} onDrop={(id, at) => dropping.current?.(id, at)} />",
     "onDetach={instances.length > 0 ? () => act(\"detach\", instances) : undefined}",
   ]);
+  assert.deepEqual(linesOf("LayerMenu.tsx", /"(register|detach)"/), ['{ action: "register", label: "共通部品に登録" },', '{ action: "detach", label: "連動を解除" },']);
+  assert.deepEqual(linesOf("InstanceFields.tsx", /onClick=/), ['<button type="button" className="button quiet" onClick={onDetach}>']);
 });
 
 test("部品のドラッグは、左ボタンだけで始め、離した所に置く。ドラッグ中の Escape は、ほかの処理より先に受ける", () => {
