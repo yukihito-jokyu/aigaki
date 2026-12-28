@@ -140,7 +140,8 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
         const inside = needInside(id);
         if (fills(id) || decided(id)) return inside;
         const flat = leaves(id);
-        return inside && flat.length && !flat.some(fills) ? inside : Math.max(inside, element[size]);
+        const vanishes = (child: string) => fills(child) && !elementOf(child).line;
+        return inside && !flat.every(fills) && !flat.some(vanishes) ? inside : Math.max(inside, element[size]);
       }
       return fills(id) && !text ? 0 : element[size];
     };

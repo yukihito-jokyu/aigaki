@@ -453,6 +453,9 @@ test("余白か間隔があり、「親に合わせる」図形が見えなけ�
     lined({ card: card(["line", "box"], wrap), line, box: shape({ width: 50, height: 40 }, { hidden: true }) }, { card: [200, 16] }, `箱を隠した（折り返し ${wrap}）`);
     lined({ card: card(["line", "box"], wrap), line, box: box(50, "fill") }, { card: [200, 60], box: [86, 8, 50, 44] }, `親に合わせる図形が見える（折り返し ${wrap}）`);
   }
+  const stretched = element({ line: { opacity: 100, rising: false, stroke: { color: black, width: 1 } } }, { width: 50, height: "fill" });
+  lined({ card: card(["line", "stretched"]), line, stretched }, { card: [200, 16], line: [0, 8, 80, 0], stretched: [86, 8, 50, 0] }, "親に合わせる線");
+  lined({ card: card(["stretched"]), stretched }, { card: [200, 60], stretched: [0, 8, 50, 44] }, "親に合わせる線だけ");
   const mark = column({ width: 200, height: "hug" }, ["a", "b", "c"], [8, 0, 8, 0], 6, { height: 90 });
   lined({ card: mark, a: line, b: line, c: line }, { card: [200, 28], a: [0, 8, 80, 0], b: [0, 14, 80, 0], c: [0, 20, 80, 0] }, "横線 3 本");
   const list = column({ width: 200, height: "hug" }, ["title", "rule", "text"], none, 4);
