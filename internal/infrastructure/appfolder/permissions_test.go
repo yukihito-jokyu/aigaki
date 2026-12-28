@@ -2,6 +2,7 @@ package appfolder_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"reflect"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"aigaki/internal/domain/document"
 	"aigaki/internal/infrastructure/appfolder"
 	"aigaki/internal/usecase/access"
+	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
 
@@ -141,4 +143,42 @@ func TestQuestionShowsWhereTheFileIs(t *testing.T) {
 	check(t, a.RenameFolder(member, "会員登録"))
 	check(t, a.RenameProject(site, "サイト"))
 	expect("プロジェクトとフォルダの名前を変えた後", []string{"店", "会員登録"}, []string{"店", "会員登録"}, []string{"サイト", "トップ"}, nil)
+}
+
+func TestPermissionStaysWithTheFile(t *testing.T) {
+	a := startSaving(t, t.TempDir())
+	a.imported(t, outsideID)
+	folder, _ := a.folders(t)
+	check(t, a.MoveFile(outsideID, folder))
+	files := mac{}
+	p := placing{a.app, screen.NewDocuments(a.session, a.Workspace, files), files}
+	asked := func(moment string, id document.FileID, want error) {
+		t.Helper()
+		if err := access.New(a.storage, 0, func(int) {}).Check(codex, id, access.ReadOnly); !errors.Is(err, want) {
+			t.Errorf("%sの依頼 = %v, want %v", moment, err, want)
+		}
+	}
+	check(t, a.storage.SetPermission(allowing(codex, outsideID, access.ReadOnly)))
+
+	p.place(t, screen.ImagePlace{Page: "second"}, imageFile(t, "写真.jpg", jpegOf(3, 2)))
+	must[int](t)(p.screen.CreatePage(outsideID, p.now(t).Revision, "added"))
+	must[int](t)(p.screen.DeletePage(outsideID, p.now(t).Revision, "first"))
+	check(t, p.screen.RenameFile(outsideID, "新しい名前"))
+	a.until(t, outsideID, "保存済み", saved)
+	asked("画像を置き、ページを足して消し、名前を変えた後", must[document.FileID](t)(a.FileAt([]string{"オンラインストア", "会員登録", "新しい名前"})), nil)
+
+	copied := must[session.Snapshot](t)(a.SaveAs(outsideID, "別名")).Document.ID()
+	asked("別名で保存したファイルへ", copied, access.ErrUnanswered)
+	asked("別名で保存した後の、元のファイルへ", outsideID, nil)
+
+	must[session.Snapshot](t)(a.OpenFile(outsideID))
+	a.writing.intercept(noSpace)
+	a.edit(t, outsideID, "保存できない編集")
+	a.until(t, outsideID, "保存失敗", failed)
+	a.writing.stop()
+	a.storage.Close()
+	a = startSaving(t, a.path)
+	recovered := must[document.FileID](t)(a.Recover(a.Unsaved()[0].ID))
+	asked("復元したファイルへ", recovered, access.ErrUnanswered)
+	asked("復元した後の、元のファイルへ", outsideID, nil)
 }
