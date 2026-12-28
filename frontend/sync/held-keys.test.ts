@@ -45,33 +45,35 @@ const matches = (selector: string, markup: string) => {
 };
 const pageWith = (markup: string) => ({
   activeElement: null,
+  getSelection: () => null,
   querySelector: (selectors: string) => selectors.replace(/^:is\((.*)\)$/, "$1").split(", ").find((selector) => matches(selector, markup)) ?? null,
 });
 
 function reaching(page: Parameters<typeof elementCommand>[1], covered = false) {
-  const press = (key: string) => {
-    const command = commandOfKey({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false });
+  const press = (key: string, metaKey = false) => {
+    const command = commandOfKey({ key, metaKey, ctrlKey: false, altKey: false, shiftKey: false });
     return elementCommand(command, page) ?? toolCommand(command, page);
   };
   return {
-    keys: ["Backspace", "Delete", "r", "o", "l"].map(press),
+    keys: ["Backspace", "Delete", "r", "o", "l"].map((key) => press(key)),
+    copying: ["c", "v"].map((key) => press(key, true)),
     elements: ["duplicate", "group", "ungroup"].map((command) => elementCommand(command, page)),
-    others: ["Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Enter"].map(press),
+    others: ["Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Enter"].map((key) => press(key)),
     file: ["undo", "redo"].map((command) => undoTarget(command, page.activeElement, covered)),
   };
 }
 
 const none = (count: number) => Array<undefined>(count).fill(undefined);
-const all = { keys: ["delete", "delete", "rectangle", "ellipse", "line"], elements: ["duplicate", "group", "ungroup"], others: none(7), file: ["file", "file"] };
+const all = { keys: ["delete", "delete", "rectangle", "ellipse", "line"], copying: ["copy", "paste"], elements: ["duplicate", "group", "ungroup"], others: none(7), file: ["file", "file"] };
 
 test("メニュー、色の画面、値を選ぶ一覧が開いている間と、一覧の行をドラッグしている間は、選んだ要素とツールのキーを効かせない。取り消しは効かせる", () => {
   for (const [name, markup] of Object.entries(holding)) {
-    assert.deepEqual(reaching(pageWith(markup)), { keys: none(5), elements: none(3), others: none(7), file: ["file", "file"] }, name);
+    assert.deepEqual(reaching(pageWith(markup)), { keys: none(5), copying: none(2), elements: none(3), others: none(7), file: ["file", "file"] }, name);
   }
 });
 
 test("ダイアログが出ている間は、選んだ要素とツールのキーも、取り消しも効かせない", () => {
-  assert.deepEqual(reaching(pageWith(dialog), true), { keys: none(5), elements: none(3), others: none(7), file: none(2) });
+  assert.deepEqual(reaching(pageWith(dialog), true), { keys: none(5), copying: none(2), elements: none(3), others: none(7), file: none(2) });
 });
 
 test("何も開いていないときと、AI の知らせが出ているだけのときは、選んだ要素とツールのキーを効かせる", () => {
@@ -85,5 +87,21 @@ test("popover を知らない古い WebKit でも、選んだ要素とツール�
     if (selectors.replace(/:is\(.*\)/, "").includes(":popover-open")) throw new SyntaxError(selectors);
     return null;
   };
-  assert.deepEqual(reaching({ activeElement: null, querySelector }), all);
+  assert.deepEqual(reaching({ activeElement: null, getSelection: () => null, querySelector }), all);
+});
+
+test("アプリを読み込むと、マウスで押したときに、画面の文字を選んだままにしない", async () => {
+  let emptied = 0;
+  const app = Object.assign(new EventTarget(), { documentElement: new EventTarget(), getSelection: () => ({ empty: () => (emptied += 1) }) });
+  Object.assign(globalThis, { document: app });
+  await vite.ssrLoadModule("/App.tsx");
+  const empties = (button: number, activeElement: object | null) => {
+    Object.assign(app, { activeElement });
+    emptied = 0;
+    app.dispatchEvent(Object.assign(new Event("pointerdown"), { button }));
+    return emptied;
+  };
+  const [canvas, field] = [false, true].map((typing) => ({ matches: () => typing }));
+  assert.deepEqual([empties(0, null), empties(0, canvas!), empties(2, null), empties(0, field!)], [1, 1, 0, 0], "右の欄の文字を選んだ後に要素を押しても、⌘C が文字のコピーになる。直し方: App.tsx で、マウスの左のボタンを押したら、欄の外で選んだ文字を外す");
+  Reflect.deleteProperty(globalThis, "document");
 });

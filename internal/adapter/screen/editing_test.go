@@ -627,6 +627,96 @@ func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 	}
 }
 
+func TestPasteFollowsTheSelectionAndTheLaidOutPlaces(t *testing.T) {
+	files, documents := openContents(t, everyKind())
+	revision := 0
+	paste := func(from, as, parent document.ElementID, laid map[document.ElementID]screen.Rect, selected ...document.ElementID) [2]float64 {
+		t.Helper()
+		revision = must[int](t)(documents.PasteElements("file", revision, copies{from: as}, "page", selected, 16, laid))
+		got := contentsOf(t, files)
+		siblings := got.Pages["page"].Children
+		if parent != "page" {
+			siblings = got.Elements[parent].Children
+		}
+		if !slices.Contains(siblings, as) {
+			t.Errorf("%s の中 = %v, want %s がある", parent, siblings, as)
+		}
+		return [2]float64{got.Elements[as].X, got.Elements[as].Y}
+	}
+	must[ids](t)(documents.CopyElements("file", 0, ids{"front"}, nil))
+	places := [][2]float64{paste("front", "new1", "page", nil, "front"), paste("front", "new2", "page", nil, "new1"), paste("front", "new3", "nested", nil, "nested"), paste("front", "new4", "nested", nil, "new3")}
+	if want := [][2]float64{{16.5, 16.25}, {32.5, 32.25}, {0.5, 0.25}, {16.5, 16.25}}; !reflect.DeepEqual(places, want) {
+		t.Errorf("続けて貼り付けた位置 = %v, want %v", places, want)
+	}
+	if got := contentsOf(t, files); !slices.Equal(got.Pages["page"].Children, ids{"screen", "detail", "front", "new1", "new2"}) || !slices.Equal(got.Elements["nested"].Children, ids{"photo", "new3", "new4"}) {
+		t.Errorf("続けて貼り付けた順 = %v と %v", got.Pages["page"].Children, got.Elements["nested"].Children)
+	}
+
+	laid := map[document.ElementID]screen.Rect{"nested": {X: 300, Y: 400, Width: 20, Height: 30}}
+	must[ids](t)(documents.CopyElements("file", revision, ids{"nested"}, laid))
+	if at := paste("nested", "nested2", "screen", laid, "nested"); at != [2]float64{316, 416} {
+		t.Errorf("並べた後の元と同じ所に貼り付けた位置 = %v, want 316, 416", at)
+	}
+}
+
+func TestPasteReturnsWhatWasCopiedInOneChange(t *testing.T) {
+	files, documents := openContents(t, everyKind())
+	paste := func(revision int, page document.PageID, as copies) int {
+		t.Helper()
+		return must[int](t)(documents.PasteElements("file", revision, as, page, nil, 16, nil))
+	}
+	if revision := paste(0, "page", copies{"far": "new"}); revision != 0 {
+		t.Errorf("コピーする前の貼り付け = %d 番, want 0 番", revision)
+	}
+	laid := map[document.ElementID]screen.Rect{"nested": {X: 300, Y: 400, Width: 20, Height: 30}}
+	if copied := must[ids](t)(documents.CopyElements("file", 0, ids{"photo", "none", "nested", "far"}, laid)); !slices.Equal(copied, ids{"nested", "far"}) {
+		t.Errorf("コピーした要素 = %v, want nested と far", copied)
+	}
+	if copied := must[ids](t)(documents.CopyElements("file", 0, ids{"none"}, nil)); !slices.Equal(copied, ids{"nested", "far"}) {
+		t.Errorf("ない要素をコピーした後の、覚えている要素 = %v, want 前のまま", copied)
+	}
+	name := "変えた後"
+	must[int](t)(documents.ChangeElements("file", 0, changes{"nested": {Name: &name}, "photo": {Name: &name}}, nil))
+	changed := must[int](t)(documents.DeleteElements("file", 1, ids{"far"}, nil))
+	before := contentsOf(t, files)
+	as := copies{"photo": "photo2", "none": "none2", "nested": "nested2", "far": "far2"}
+	pasted := paste(changed, "other", as)
+
+	got, original := contentsOf(t, files), everyKind()
+	if want := (ids{"logo", "nested2", "far2"}); !slices.Equal(got.Pages["other"].Children, want) {
+		t.Errorf("貼り付けたページの子 = %v, want %v", got.Pages["other"].Children, want)
+	}
+	nested := original.Elements["nested"].Attributes
+	nested.X, nested.Y, nested.Width, nested.Height = 200, 600, 20, 30
+	if row := got.Elements["nested2"]; !reflect.DeepEqual(row.Attributes, nested) || len(row.Children) != 1 || !reflect.DeepEqual(got.Elements[row.Children[0]], original.Elements["photo"]) {
+		t.Errorf("貼り付けたフレーム = %+v, want %+v と写真", row, nested)
+	}
+	if !reflect.DeepEqual(got.Elements["far2"], original.Elements["far"]) || len(got.Elements) != len(before.Elements)+3 {
+		t.Errorf("消した要素の貼り付け = %+v, 要素は %d 個", got.Elements["far2"], len(got.Elements))
+	}
+	if step := must[screen.Step](t)(documents.Undo("file", pasted)); !reflect.DeepEqual(contentsOf(t, files), before) {
+		t.Errorf("1 回取り消した後（%d 番） = %+v, want %+v", step.Revision, contentsOf(t, files), before)
+	}
+
+	files.StartSave("file", true)
+	files.FinishSave("file", true, nil)
+	reopen, err := files.Close("file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopen()
+	if now := must[session.Snapshot](t)(files.Get("file")).Revision; paste(now, "other", as) == now {
+		t.Error("閉じるのを断られたファイルで、コピーした要素が貼り付かない")
+	}
+	files.StartSave("file", true)
+	files.FinishSave("file", true, nil)
+	must[func()](t)(files.Close("file"))
+	opened := must[session.Snapshot](t)(files.Open(everyKind(), 0))
+	if now := opened.Revision; paste(now, "page", as) != now {
+		t.Error("ファイルを閉じても、コピーした要素が残った")
+	}
+}
+
 func TestChangingManyElementsIsOneOperation(t *testing.T) {
 	contents := everyKind()
 	row := contents.Elements["nested"]
@@ -706,6 +796,14 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"古い番号で複製する", func(d *screen.Documents) (int, error) {
 			return d.DuplicateElements("file", 0, copies{"far": "new"}, 1, 1)
 		}, session.ErrRevisionConflict},
+		{"古い番号でコピーする", func(d *screen.Documents) (int, error) {
+			_, err := d.CopyElements("file", 0, ids{"far"}, nil)
+			return 0, err
+		}, session.ErrRevisionConflict},
+		{"古い番号で貼り付ける", func(d *screen.Documents) (int, error) {
+			must[ids](t)(d.CopyElements("file", 1, ids{"far"}, nil))
+			return d.PasteElements("file", 0, copies{"far": "new"}, "page", nil, 16, nil)
+		}, session.ErrRevisionConflict},
 		{"古い番号で削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, ids{"far"}, nil) }, session.ErrRevisionConflict},
 		{"ロック中の親の中を変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("photo"), nil) }, document.ErrLocked},
 		{"ロック中の要素も動かす", func(d *screen.Documents) (int, error) {
@@ -763,6 +861,13 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"大きさが負である", func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 1, changes{"far": {Width: &negative}}, nil)
 		}, document.ErrValue},
+		{"開いていないファイルからコピーする", func(d *screen.Documents) (int, error) {
+			_, err := d.CopyElements("closed", 1, ids{"far"}, nil)
+			return 0, err
+		}, session.ErrNotOpen},
+		{"開いていないファイルに貼り付ける", func(d *screen.Documents) (int, error) {
+			return d.PasteElements("closed", 1, copies{"far": "new"}, "page", nil, 16, nil)
+		}, session.ErrNotOpen},
 		{"ファイルを開いていない", func(d *screen.Documents) (int, error) { return d.ChangeElements("closed", 1, rename("far"), nil) }, session.ErrNotOpen},
 	} {
 		files, documents := openContents(t, lock(everyKind(), "nested"))

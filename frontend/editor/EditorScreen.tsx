@@ -11,6 +11,7 @@ import { commandOfKey, elementCommand, leaveDraft, leavesPen, toolCommand, undoT
 import {
   changeElements,
   chooseImage,
+  copyElements,
   createElement,
   createPage,
   createText,
@@ -25,6 +26,7 @@ import {
   movePage,
   oneFile,
   onCommand,
+  pasteElements,
   placeElements,
   placeImages,
   redo,
@@ -70,6 +72,7 @@ const BESIDE = 16;
 const NO_PEN: Pen = {};
 
 const NOT_CHANGED = { title: "変更できませんでした", reason: "もう一度試してください。" };
+const NOT_COPIED = { ...NOT_CHANGED, title: "コピーできませんでした" };
 const TYPED = "打った文字は、まだファイルに入っていません。閉じる前にコピーできます。";
 const NOT_DELETED = {
   title: "削除できませんでした",
@@ -112,6 +115,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const drawnPath = useRef<() => Target | undefined>(null);
   const [starts] = useState(startOrder);
   const middle = useRef<() => Point | undefined>(null);
+  const reveal = useRef<() => void>(null);
+  const copied = useRef<string[]>(null);
 
   const pages = file?.document.pages ?? [];
   const known = withShownPage(opened, pages);
@@ -242,12 +247,32 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const move = (ids: string[], dx: number, dy: number, into: { [id: string]: string }) =>
     change(async (revision) => moveElements(fileId, revision, ids, dx, dy, into, await laidAt(revision)));
-  const duplicate = (ids: string[]) => {
+  const addCopies = (ids: string[], send: (revision: number, as: { [id: string]: string }) => Promise<number>, failure = NOT_CHANGED) => {
     const as = Object.fromEntries(ids.map((id) => [id, crypto.randomUUID() as string]));
     const copies = Object.values(as);
     const giveUp = () => setSelected(selectionBefore(copies, selected));
     flushSync(() => setSelected(copies));
-    change(whenUnchanged((revision) => duplicateElements(fileId, revision, as, BESIDE, BESIDE), giveUp)).catch(giveUp);
+    change(whenUnchanged((revision) => send(revision, as), giveUp), failure).catch(giveUp);
+  };
+  const duplicate = (ids: string[]) => addCopies(ids, (revision, as) => duplicateElements(fileId, revision, as, BESIDE, BESIDE));
+  const copy = (ids: string[]) => {
+    copied.current = ids;
+    const send = async (revision: number) => {
+      const remembered = await copyElements(fileId, revision, ids, await laidAt(revision));
+      if (copied.current === ids) copied.current = remembered;
+      return revision;
+    };
+    change(send, NOT_COPIED).catch(() => (copied.current = null));
+  };
+  const paste = () => {
+    if (!copied.current || !page) return false;
+    const send = async (revision: number, as: { [id: string]: string }) => {
+      const next = await pasteElements(fileId, revision, as, page.id, selected, BESIDE, await laidAt(revision));
+      if (next !== revision) edits.whenShown(next, () => reveal.current?.());
+      return next;
+    };
+    addCopies(copied.current, send);
+    return true;
   };
   const arrange = (arrangement: Arrangement) => {
     const send = onLaid(({ document, revision }, rects) => {
@@ -321,8 +346,10 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       return true;
     }
     const ids = targetsOf(file.document, pieces, selected);
+    if (chosenCommand === "paste") return paste();
     if (!chosenCommand || ids.length === 0) return false;
-    act(chosenCommand, ids);
+    if (chosenCommand === "copy") copy(ids);
+    else act(chosenCommand, ids);
     return true;
   };
 
@@ -465,6 +492,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               drawnPath={drawnPath}
               pen={pen}
               middle={middle}
+              reveal={reveal}
               onPlace={place}
               onStep={draw}
               onEdit={(id) => {

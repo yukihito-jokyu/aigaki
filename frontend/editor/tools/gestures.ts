@@ -6,7 +6,7 @@ import { toDocument, type View } from "../canvas/view.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
 import { pageOf, SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { cents, sized } from "./pictures.ts";
-import { boxesOf, boxOf, chosenOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, ratioOf, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
+import { boxesOf, boxOf, chosenOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, overlap, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, ratioOf, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 import { applied } from "./texts.ts";
 import { draggedInVain } from "./unmovable.ts";
@@ -429,6 +429,12 @@ export function release(press: Press, zoom: number, document: LaidOut, pieces: P
   const told = stuck.length > 0 && { stuck };
   if (ids.length === 0 || (dx === 0 && dy === 0)) return { select: press.ids, ...told };
   return { move: { ids, dx, dy }, rects, ...told };
+}
+
+export function isOutOfView(rects: Rect[], view: View, { clientWidth, clientHeight }: Pick<HTMLElement, "clientWidth" | "clientHeight">) {
+  const inside = { x: view.x, y: view.y, width: clientWidth / view.zoom, height: clientHeight / view.zoom };
+  const seen = rects.map((rect) => overlap(rect, inside));
+  return seen.length > 0 && seen.every(({ width, height }) => width < 0 || height < 0);
 }
 
 export function layered(below: Rects, above: Rects): Rects {

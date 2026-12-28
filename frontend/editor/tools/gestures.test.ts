@@ -8,7 +8,7 @@ import { laidOut } from "../../render/layout.ts";
 import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
 import { type Node, resolve } from "../../render/scene.ts";
 import { drawnFrame } from "./frames.ts";
-import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, release, type Released, reshaped, withRects } from "./gestures.ts";
+import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, isOutOfView, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, release, type Released, reshaped, withRects } from "./gestures.ts";
 import { color, corner, drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
 import { chosenOf, contains, type Corner, elementAt, movable, outlinesOf, piecesOf, type Point, unitsIn } from "./selection.ts";
 
@@ -609,6 +609,17 @@ test("右の欄の X と Y は、送る順番が来てから読んだ文書で�
     ],
     "X と Y の両方を onPosition へ渡し、onLaid の中で読み、並べた文書で計算する。画面の文書で計算すると、X のすぐ後に入れた Y が、先の X を元に戻す",
   );
+});
+
+test("貼り付けた要素が 1 つも見えていなければ、見えていないとする。少しでも見えているか、描いていなければ、見えていないとしない", () => {
+  const rect = (x: number, y: number, width = 10, height = 10) => ({ x, y, width, height });
+  const isOut = (...rects: ReturnType<typeof rect>[]) => isOutOfView(rects, { x: 100, y: 200, zoom: 2 }, { clientWidth: 80, clientHeight: 40 });
+  for (const far of [rect(89, 205), rect(141, 205), rect(110, 189), rect(110, 221)]) {
+    assert.equal(isOut(far), true, JSON.stringify(far));
+    assert.equal(isOut(far, rect(110, 205)), false, JSON.stringify(far));
+  }
+  for (const near of [rect(91, 205), rect(139, 205), rect(110, 191), rect(110, 219), rect(110, 205, 10, 0), rect(0, 0, 1000, 1000)]) assert.equal(isOut(near), false, JSON.stringify(near));
+  assert.equal(isOut(), false, "非表示の要素だけを貼り付けたときに、表示する所を動かさない");
 });
 
 test("グループの幅がなくなっていたら、つかんだまま動かしても、中の要素を変えない", () => {

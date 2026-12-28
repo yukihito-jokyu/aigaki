@@ -57,6 +57,8 @@ export const {
   ChangeElements: changeElements,
   MoveElements: moveElements,
   DuplicateElements: duplicateElements,
+  CopyElements: copyElements,
+  PasteElements: pasteElements,
   DeleteElements: deleteElements,
   PlaceElements: placeElements,
   StepElements: stepElements,
