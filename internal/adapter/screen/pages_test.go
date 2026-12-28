@@ -147,7 +147,7 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 			return d.StepElements("file", 0, ids{"rule"}, true)
 		}), pages{"page"}, pages{"page"}},
 		{"グループ", edit(func(d *screen.Documents) (int, error) {
-			return d.GroupElements("file", 0, ids{"far"}, "new", "グループ1", nil)
+			return d.GroupElements("file", 0, ids{"far"}, "new", "グループ1", nil, 1)
 		}), pages{"other"}, pages{"other"}},
 		{"グループの解除", edit(func(d *screen.Documents) (int, error) {
 			return d.UngroupElements("file", 0, ids{"group"}, nil)

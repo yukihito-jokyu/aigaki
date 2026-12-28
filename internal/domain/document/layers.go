@@ -20,9 +20,10 @@ type StepElements struct {
 }
 
 type GroupElements struct {
-	IDs  []ElementID
-	As   ElementID
-	Name string
+	IDs       []ElementID
+	As        ElementID
+	Name      string
+	StaysFrom int
 }
 
 type UngroupElements struct {
@@ -114,6 +115,9 @@ func (op GroupElements) apply(d *draft) error {
 		corner = point{min(corner.x, at.x), min(corner.y, at.y)}
 	}
 	parent, front := d.sharedParent(op.IDs)
+	if !slices.ContainsFunc(op.IDs, func(id ElementID) bool { return d.places[id] != parent }) {
+		d.settleAround([]UpdateElement{{ID: front, StaysFrom: op.StaysFrom}})
+	}
 	siblings, err := d.children(parent)
 	if err != nil {
 		return err

@@ -727,20 +727,25 @@ func TestGroupingFixesTheElementsAroundItOnlyWhenTheyWouldMove(t *testing.T) {
 		hidden.Hidden, locked.Locked = true, true
 		contents := within(map[document.ElementID]document.Element{
 			"wrap": by(wrapping(along), fixed, fixed, "card", "beside", "hidden", "locked"),
-			"card": by(flow(across), fill, fixed, "row"), "beside": by(shape, fill, fill), "hidden": hidden, "locked": locked,
+			"card": by(flow(across), fill, fixed, "row", "under"), "under": by(shape, fixed, fixed), "beside": by(shape, fill, fill), "hidden": hidden, "locked": locked,
 			"row": by(flow(along), fill, fixed, "first", "second", "next"), "first": by(shape, fill, fill), "second": by(shape, fill, fixed), "next": by(shape, fill, fill),
 		}, "wrap")
 		laid := document.LaidOut{}
 		for i, id := range (ids{"card", "beside", "locked", "row", "first", "second", "next"}) {
 			laid[id] = document.Rect{X: float64(i), Y: float64(i + 10), Width: float64(i + 100), Height: float64(i + 200)}
 		}
+		together := ids{"first", "second"}
 		for name, c := range map[string]struct {
 			operation document.GroupElements
 			fixed     ids
 		}{
-			"どこから動かないかがわからない": {document.GroupElements{}, ids{"next", "card", "beside", "locked"}},
+			"親の違う要素":          {document.GroupElements{IDs: ids{"first", "under"}}, nil},
+			"どこから動かないかがわからない": {document.GroupElements{IDs: together}, ids{"next", "card", "beside", "locked"}},
+			"1 段目から動かない":      {document.GroupElements{IDs: together, StaysFrom: 1}, nil},
+			"2 段目から動かない":      {document.GroupElements{IDs: together, StaysFrom: 2}, ids{"next"}},
+			"4 段目から動かない":      {document.GroupElements{IDs: together, StaysFrom: 4}, ids{"next", "card", "beside", "locked"}},
 		} {
-			c.operation.IDs, c.operation.As = ids{"first", "second"}, "new"
+			c.operation.As = "new"
 			after, patch, err := open(t, contents).Apply(maps.Clone(laid), c.operation)
 			if err != nil {
 				t.Fatal(err)
@@ -758,6 +763,18 @@ func TestGroupingFixesTheElementsAroundItOnlyWhenTheyWouldMove(t *testing.T) {
 			}
 			if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), contents) {
 				t.Errorf("%s、%s: 1 回取り消した後 = %+v, %v, want 元の文書", along, name, undone.Contents(), err)
+			}
+			loosened, patch, err := after.Apply(maps.Clone(laid), document.UngroupElements{IDs: ids{"new"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range (ids{"next", "card", "beside", "locked", "hidden"}) {
+				if got, want := loosened.Contents().Elements[id].Attributes, after.Contents().Elements[id].Attributes; !reflect.DeepEqual(got, want) {
+					t.Errorf("%s、%s: 解いた後の %s = %+v, want 変わらない %+v", along, name, id, got, want)
+				}
+			}
+			if undone, err := patch.Undo(loosened); err != nil || !reflect.DeepEqual(undone.Contents(), after.Contents()) {
+				t.Errorf("%s、%s: 解いた後に 1 回取り消した後 = %+v, %v, want グループにした文書", along, name, undone.Contents(), err)
 			}
 		}
 	}

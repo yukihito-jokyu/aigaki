@@ -46,13 +46,13 @@ func (d *Documents) StepElements(id document.FileID, revision int, elements []do
 	})
 }
 
-func (d *Documents) GroupElements(id document.FileID, revision int, elements []document.ElementID, as document.ElementID, name string, laid map[document.ElementID]Rect) (int, error) {
+func (d *Documents) GroupElements(id document.FileID, revision int, elements []document.ElementID, as document.ElementID, name string, laid map[document.ElementID]Rect, staysFrom int) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		grouped := outermost(now, elements)
 		if len(grouped) == 0 {
 			return nil
 		}
-		return []document.Operation{document.GroupElements{IDs: grouped, As: as, Name: name}}
+		return []document.Operation{document.GroupElements{IDs: grouped, As: as, Name: name, StaysFrom: staysFrom}}
 	})
 }
 

@@ -4,7 +4,7 @@ import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Di
 import { deletion } from "../files/library.ts";
 import type { Contents } from "../render/document.ts";
 import { sizeSeen, sourceOf } from "../render/images.ts";
-import { foreseen, type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout } from "../render/layout.ts";
+import { foreseen, type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout, staysFrom } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
 import { originalOf } from "../render/scene.ts";
@@ -172,11 +172,12 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     });
   };
   const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
-  const loadedAt = async (revision: number) => (loaded!.revision === revision ? loaded! : source.load());
-  const laidAt = async (revision: number) => {
-    const { document } = await loadedAt(revision);
-    return laidRects(document, await lay(document));
+  const laying = async (revision: number) => {
+    const { document } = loaded!.revision === revision ? loaded! : await source.load();
+    const laid = await lay(document);
+    return { laid, rects: laidRects(document, laid), engine: needsLayout(document) ? await loadEngine() : undefined };
   };
+  const laidAt = async (revision: number) => (await laying(revision)).rects;
   const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
     onLatest(source.load, async ({ document, revision }) => {
       const laid = await lay(document);
@@ -226,10 +227,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
-    const { document } = await loadedAt(revision);
-    const laid = await lay(document);
-    const engine = needsLayout(document) ? await loadEngine() : undefined;
-    return changeElements(fileId, revision, foreseen(laid, changes, engine), laidRects(document, laid));
+    const { laid, rects, engine } = await laying(revision);
+    return changeElements(fileId, revision, foreseen(laid, changes, engine), rects);
   };
   const sendDeletion = async (revision: QueuedRevision, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
   const replaceFonts = async (fonts: Replacing) => {
@@ -325,7 +324,11 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const name = numbered("グループ", [...layers.values()].map(({ element }) => element.name));
     const giveUp = () => setSelected(selectionBefore(grouped, selected));
     flushSync(() => setSelected(grouped));
-    change(whenUnchanged(async (revision) => groupElements(fileId, revision, ids, as, name, await laidAt(revision)), giveUp)).catch(giveUp);
+    const send: Send = async (revision) => {
+      const { laid, rects, engine } = await laying(revision);
+      return groupElements(fileId, revision, ids, as, name, rects, staysFrom(laid, ids, engine));
+    };
+    change(whenUnchanged(send, giveUp)).catch(giveUp);
   };
   const ungroup = (ids: string[]) => {
     const inside = ungrouped(layers, ids, made);
