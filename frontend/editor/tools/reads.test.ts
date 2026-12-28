@@ -56,11 +56,13 @@ function everythingSelected(screens: number) {
     [`item${number}`, element(number, 0, 1, 1, rectangle())],
     [`part${number}`, element(number, 0, 1, 1, rectangle())],
     [`tile${number}`, element(number, 0, 1, 1, { image: picture(1, 1) })],
+    [`use${number}`, element(number, 0, 0, 0, { instance: { component: "badge", choice: null, texts: null } })],
   ]);
   const curve = element(0, 400, 30, 40, { path: { opacity: 100, ...drop } });
   const list = element(0, 200, screens, 100, { frame: { mode: "" }, children: numbers.map((number) => `item${number}`) });
-  const group = element(0, 400, 0, 0, { group: {}, children: numbers.flatMap((number) => [`part${number}`, `tile${number}`]) });
-  const document = file({ ...Object.fromEntries(elements), list, group, curve }, ["curve", "list", "group", ...numbers.map((number) => `screen${number}`)]);
+  const group = element(0, 400, 0, 0, { group: {}, children: numbers.flatMap((number) => [`part${number}`, `tile${number}`, `use${number}`]) });
+  const original = { root: element(0, 0, 0, 0, { group: {}, children: ["mark"] }), mark: element(0, 0, 1, 1, rectangle()) };
+  const document = file({ ...Object.fromEntries(elements), list, group, curve, ...original }, ["curve", "list", "group", ...numbers.map((number) => `screen${number}`)], { components: { badge: [{ choice: null, root: "root" }] } });
   const page = document.pages![0]!;
   const pieces = piecesOf(document, page);
   const selected = [...Object.keys(document.elements!), ...numbers.map((number) => `gone${number}`)];
@@ -122,7 +124,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   encloses: ({ outlines }) => outlines.map((rect) => encloses(rect, rect)),
   sizeOf: ({ outlines }) => outlines.map(sizeOf),
   boxesOf: ({ pieces }) => boxesOf(pieces),
-  boxOf: ({ document, pieces }) => pieces.map(({ node }) => boxOf(document.elements![node.id]!, node)),
+  boxOf: ({ document, pieces }) => pieces.map(({ node }) => boxOf(document, node.id, node)),
   ratioOf: ({ document, pieces }) => pieces.map(({ node }) => ratioOf(document, node)),
   toggled: ({ selected }) => toggled(selected, selected.at(-1)!),
   enclosed: ({ pieces, selected, presses }) => enclosed(pieces, areaOf(presses[1]!), unitsIn(pieces, selected)),

@@ -6,6 +6,7 @@ import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element, Layout, Value } from "./document.ts";
 import { laidOut, laidOutWithFonts, laidRects, withFonts } from "./layout.ts";
 import { createEngine } from "./painter.ts";
+import { type Node, resolve } from "./scene.ts";
 
 const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
 const CK = await CanvasKitInit();
@@ -237,19 +238,21 @@ test("幅を決めない文字は、文書の大きさのまま並ぶ", () => {
   ]);
 });
 
-test("非表示の要素と、見える中身がないグループは並べず、ロック中の要素は並べる", () => {
+test("非表示の要素と、見える中身がないグループと共通部品は並べず、ロック中の要素は並べる", () => {
   const document = file({
-    card: column({ width: "hug", height: "hug" }, ["a", "hidden", "empty", "locked"], [0, 0, 0, 0], 10),
+    card: column({ width: "hug", height: "hug" }, ["a", "hidden", "empty", "unseen", "locked"], [0, 0, 0, 0], 10),
     a: shape({ width: 10, height: 10 }),
     hidden: shape({ width: 500, height: 500 }, { hidden: true }),
     empty: element({ group: {}, children: ["inside"] }),
     inside: shape({ width: 500, height: 500 }, { hidden: true }),
+    unseen: element({ instance: { component: "part", choice: null, texts: null } }),
+    root: element({ group: {}, children: ["inside"] }),
     locked: shape({ width: 20, height: 20 }, { locked: true }),
-  });
-  assert.deepEqual(placed(document, "card", "hidden", "empty", "locked"), [["card", 900, 900, 20, 40], ["hidden", 900, 900, 500, 500], ["empty", 900, 900, 0, 0], ["locked", 0, 20, 20, 20]]);
+  }, { components: { part: [{ choice: null, root: "root" }] } });
+  assert.deepEqual(placed(document, "card", "hidden", "empty", "unseen", "locked"), [["card", 900, 900, 20, 40], ["hidden", 900, 900, 500, 500], ["empty", 900, 900, 0, 0], ["unseen", 900, 900, 0, 0], ["locked", 0, 20, 20, 20]]);
 });
 
-test("グループは見えている中身の枠で並べ、共通部品は原本の大きさで並べる", () => {
+test("グループと共通部品は、見えている中身の枠で並べる", () => {
   const document = file(
     {
       card: row({ width: "hug", height: "hug" }, ["group", "button", "last"], [1, 0, 0, 2], 10),
@@ -259,8 +262,10 @@ test("グループは見えている中身の枠で並べ、共通部品は原�
       dot: shape({ width: 40, height: 30 }),
       hidden: shape({ width: 9, height: 9 }, { x: 999, y: 999, hidden: true }),
       button: element({ instance: { component: "button", choice: ["大"], texts: null } }, { width: 1, height: 1 }),
-      small: element({ frame: { mode: "" } }, { width: 3, height: 3 }),
-      large: element({ frame: { mode: "" } }, { width: 80, height: 33 }),
+      small: element({ group: {}, children: ["dotted"] }),
+      dotted: shape({ width: 3, height: 3 }),
+      large: element({ group: {}, children: ["wide", "hidden"] }),
+      wide: shape({ width: 80, height: 33 }, { x: -4, y: 6 }),
       last: shape({ width: 6, height: 6 }),
     },
     { components: { button: [{ choice: ["小"], root: "small" }, { choice: ["大"], root: "large" }] } },
@@ -270,7 +275,7 @@ test("グループは見えている中身の枠で並べ、共通部品は原�
     ["group", 7, -5, 0, 0],
     ["back", -5, 6, 10, 10],
     ["list", 3, 8, 40, 30],
-    ["button", 60, 1, 1, 1],
+    ["button", 64, -5, 1, 1],
     ["last", 150, 1, 6, 6],
   ]);
   document.elements!.back!.x -= 10;
@@ -280,6 +285,40 @@ test("グループは見えている中身の枠で並べ、共通部品は原�
     ["back", -15, 6, 10, 10],
     ["list", 3, 8, 40, 30],
   ], "左の端の要素を外側へ動かすと、その要素の代わりに、ほかの要素が右へ動く");
+});
+
+test("置いた部品の中の自動配置は、置いた所ごとに、そのモードの値で並べ、文字も折り返し直す。ほかの所と、原本の大きさは変えない", () => {
+  const document = file(
+    {
+      light: element({ frame: { mode: "light" }, children: ["one"] }, { width: 300, height: 300 }),
+      dark: element({ frame: { mode: "dark" }, children: ["two"] }, { width: 300, height: 300 }),
+      one: element({ instance: { component: "card", choice: null, texts: null }, x: 10, y: 20 }),
+      two: element({ instance: { component: "card", choice: null, texts: null }, x: 10, y: 20 }),
+      flowing: column({ width: "hug", height: "hug" }, ["three", "last"], [0, 0, 0, 0], 5),
+      three: element({ instance: { component: "card", choice: null, texts: null } }),
+      last: shape({ width: 6, height: 6 }),
+      root: element({ group: {}, children: ["row", "loose"] }),
+      row: element({ x: -5, y: 0, frame: { mode: "", layout: flow("horizontal", [0, 0, 0, 0], { variable: "gap" }) }, children: ["dot", "words"] }, { width: 72, height: "hug" }),
+      dot: shape({ width: 20, height: 10 }),
+      words: letters("あいう", { width: "fill", height: 1 }),
+      loose: shape({ width: 9, height: 9 }, { x: 1, y: 100 }),
+    },
+    {
+      pages: [
+        { id: "page", name: "", mode: "", children: ["light", "dark", "flowing"] },
+        { id: "root", name: "カード", mode: "", children: ["row", "loose"], component: "card" },
+      ],
+      components: { card: [{ choice: null, root: "root" }] },
+    },
+  );
+  const laid = laidOut(document, engine);
+  const rectsIn = (nodes: Node[]): unknown[] => nodes.flatMap((node) => [[node.type, node.x, node.y, node.width, node.height], ...("children" in node ? rectsIn(node.children) : [])]);
+  const [light, dark] = resolve(laid, document.pages![0]!).map((node) => rectsIn("children" in node ? node.children : []));
+  assert.deepEqual(light, [["frame", 905, 920, 72, 24], ["rectangle", 905, 920, 20, 10], ["text", 929, 920, 48, 24], ["rectangle", 911, 1020, 9, 9]], "ライト");
+  assert.deepEqual(dark, [["frame", 905, 920, 72, 48], ["rectangle", 905, 920, 20, 10], ["text", 945, 920, 32, 48], ["rectangle", 911, 1020, 9, 9]], "ダーク");
+  assert.deepEqual(rectsIn(resolve(laid, document.pages![1]!)), [["frame", -5, 0, 72, 24], ["rectangle", -5, 0, 20, 10], ["text", 19, 0, 48, 24], ["rectangle", 1, 100, 9, 9]], "原本");
+  assert.deepEqual(placed(document, "flowing", "three", "last"), [["flowing", 900, 900, 72, 120], ["three", 5, 0, 0, 0], ["last", 0, 114, 6, 6]], "自動配置の中では、中身を囲む枠で並べる");
+  assert.deepEqual(laidOut(laid, engine).parts, laid.parts, "もう一度並べても変わらない");
 });
 
 test("グループの枠には、長方形、楕円、多角形の外へはみ出た中身も入れ、フレームの外は入れない", () => {

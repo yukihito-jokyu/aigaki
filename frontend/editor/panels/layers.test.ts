@@ -468,7 +468,8 @@ test("グループと置いた部品は、描かれている所で、見える�
 
   const parts = { components: { button: [{ choice: null, root: "root" }] } };
   const document = { ...windows({ button: element(500, 150, 1, 1, { instance: { component: "button", choice: null, texts: null } }) }), ...parts };
-  document.elements!.root = element(9, 9, 80, 30, rectangle());
+  document.elements!.root = element(9, 9, 0, 0, { group: {}, children: ["face"] });
+  document.elements!.face = element(0, 0, 80, 30, rectangle());
   assert.deepEqual(inside(document, ["button"], "screen"), { button: { x: -280, y: 0 } });
 });
 

@@ -5,8 +5,8 @@ import { type LaidOut, laidOut } from "../../render/layout.ts";
 import { type Node, type Rect, resolve } from "../../render/scene.ts";
 import type { Arrangement } from "./alignment.ts";
 import { arranged, dragTo, positioned, pressAt, type Rects, release, withRects } from "./gestures.ts";
-import { element, everyKind, file, layout, rectangle } from "./sample.ts";
-import { flows, outlinesOf, piecesAt, piecesOf, type Point } from "./selection.ts";
+import { detached, element, everyKind, file, layout, rectangle, registered } from "./sample.ts";
+import { chosenOf, flows, outlinesOf, piecesAt, piecesOf, type Point } from "./selection.ts";
 
 type Random = ReturnType<typeof randomFrom>;
 type Start = { document: LaidOut; before: Map<string, Point>; chosen: string[] };
@@ -33,11 +33,12 @@ function randomFrom(seed: number) {
 }
 
 const { elements, components } = everyKind();
-const { root, caption, front, ...kinds } = elements as { [id: string]: Element };
+const { root, panel, caption, front, ...kinds } = elements as { [id: string]: Element };
 const INSIDE_PARTS = {
   root: root!,
+  panel: panel!,
   caption: caption!,
-  pair: element(0, 0, 0, 0, { children: ["left", "right"] }),
+  pair: element(0, 0, 0, 0, { group: {}, children: ["left", "right"] }),
   left: element(0, 0, 20, 30, rectangle(10)),
   right: element(120, 120, 20, 30, rectangle()),
 };
@@ -273,4 +274,43 @@ test("動かす前に見えて押せた要素は、動かした後にも、見�
 test("自動配置があっても、見えなくなるのは、要素が入るか、抜けるか、大きさが変わって並べ直した、自動配置の中の要素だけにする", () => {
   const cases = ["ドラッグ: 要素が list へ入る", leaves("ドラッグ", "list の中の要素"), leaves("大きさの変更", "list の中の要素"), ...Object.keys(OPERATIONS).map((name) => leaves(name, "list "))];
   checkEveryOperation(WITH_LISTS, TIMES / 4, cases);
+});
+
+function withModes({ elements, ...rest }: Contents, { pick }: Random): LaidOut {
+  const varied = Object.entries(elements!).map(([id, one]) => {
+    const { frame, rectangle } = one!;
+    return [id, {
+      ...one!,
+      ...(frame && { frame: { ...frame, mode: pick(["", "light", "dark"]), ...(frame.layout && { layout: { ...frame.layout, gap: { variable: "gap" } } }) } }),
+      ...(rectangle && { rectangle: { ...rectangle, fill: { variable: "accent" } } }),
+    }];
+  });
+  return laidOut({ ...rest, elements: Object.fromEntries(varied), numbers: { gap: { light: 3, dark: 40 } } });
+}
+
+test("グループを登録しても、続けて連動を解除しても、描く内容と、右の欄の X と Y が変わらない", () => {
+  const { button: _button, split: _split, ...inside } = WITH_LISTS;
+  const random = randomFrom(SEED);
+  const kindsIn = Object.keys(inside).map((kind) => `${kind} を入れて登録`);
+  const untried = new Set([...kindsIn, "light のグループ", "dark のグループ", "自動配置の中のグループ", "自動配置の外のグループ"]);
+  const drawn = (nodes: Node[]): unknown[] => nodes.map(({ id: _, locked: _locked, ...node }) => ({ ...node, ...("children" in node && { children: drawn(node.children) }) }));
+  for (let i = 0; i < TIMES / 4; i++) {
+    const document = withModes(placed(random, inside), random);
+    const looks = (document: LaidOut) => drawn(resolve(document, pageOf(document)));
+    for (const [id, within] of pathsIn(document)) {
+      if (!document.elements![id]!.group || resolve(document, { ...pageOf(document), children: [id] }).length === 0) continue;
+      const placeOf = (document: LaidOut) => chosenOf(document, pageOf(document), pieces(document), [id]).map(({ x, y, laid }) => ({ x, y, laid }));
+      const part = laidOut(registered(document, id));
+      const apart = laidOut(detached(part, id));
+      for (const [name, after] of Object.entries({ 登録: part, 解除: apart })) {
+        const how = [`${name}の後、${id} の見た目か位置が変わった`, "前:", ...listed(document), "後:", ...listed(after)].join("\n");
+        assert.deepEqual(looks(after), looks(document), how);
+        assert.deepEqual(placeOf(after), placeOf(document), how);
+      }
+      for (const [inner, path] of pathsIn(document)) if (path.includes(id)) untried.delete(`${kindOf(inner)} を入れて登録`);
+      untried.delete(`${within.map((above) => document.elements![above]!.frame?.mode).filter(Boolean).at(-1) ?? "light"} のグループ`);
+      untried.delete(`自動配置の${flows(document.elements![within.at(-1) ?? ""]) ? "中" : "外"}のグループ`);
+    }
+  }
+  assert.deepEqual([...untried], [], "1 回も試していない場合がある。直し方: TIMES を増やす");
 });

@@ -150,7 +150,7 @@ test("置いた共通部品は、部品 1 つとして選び、枠は描かれ�
   const document = everyKind();
   assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 80, height: 30, handles: [] }]);
 
-  document.elements!.root = element(0, 0, 1, 1, { children: ["caption", "icon"] });
+  document.elements!.root = element(0, 0, 1, 1, { group: {}, children: ["caption", "icon"] });
   document.elements!.icon = element(0, 0, 10, 10, { image: picture(10, 10) });
   assert.deepEqual([at(document, 180, 210), at(document, 112, 202), at(document, 150, 210)], ["button", "button", "screen"]);
   assert.deepEqual(outlines(document, "button"), [{ id: "button", x: 110, y: 200, width: 100, height: 25, handles: [] }]);
@@ -160,7 +160,7 @@ test("置いた共通部品は、部品 1 つとして選び、枠は描かれ�
 });
 
 test("枠の大きさは、位置に小数があっても、文書の値と同じになる", () => {
-  const sized = Object.keys(everyKind().elements!).filter((id) => !["button", "root", "caption"].includes(id));
+  const sized = Object.keys(everyKind().elements!).filter((id) => !["button", "root", "panel", "caption"].includes(id));
   const lengths = [0, 0.1, 100 / 3, 45.3, 100.1, 390];
   const rounded = (length: number) => Math.round(length * 1e3) / 1e3;
   for (const place of [-20.7, 0.1, 10.5, 120, 1234.56]) {
@@ -237,7 +237,8 @@ test("中に、ロック中の要素か共通部品があるグループと、�
         shape: element(0, 0, 20, height, rectangle()),
         screen: element(5, 0, 10, height, { frame: { mode: "" }, children: ["deep"] }),
         deep: element(0, 0, 5, height, { ...rectangle(), ...more }),
-        root: element(0, 0, 5, 5, rectangle()),
+        root: element(0, 0, 0, 0, { group: {}, children: ["part"] }),
+        part: element(0, 0, 5, 5, rectangle()),
       },
       ["group"],
       { components: { part: [{ choice: null, root: "root" }] } },
@@ -329,9 +330,9 @@ test("選んだ文字は、色と、書体などの設定を、モードに合�
   assert.equal(shape!.letters, undefined);
 });
 
-test("原本の一番上が文字でも、置いた共通部品には、文字の設定と色を出さない", () => {
+test("中身が文字 1 つだけでも、置いた共通部品には、文字の設定と色を出さない", () => {
   const document = everyKind();
-  document.components = { button: [{ choice: null, root: "caption" }] };
+  document.elements!.root!.children = ["caption"];
   const [button] = chosenOf(document, document.pages![0], pieces(document), ["button"]);
   assert.deepEqual([button!.id, button!.letters, button!.fill], ["button", undefined, undefined]);
 });
@@ -364,7 +365,8 @@ test("ダブルクリックで点の編集に入るのは、押した所で一�
   const document = everyKind();
   document.elements!.button!.instance!.component = "bowl";
   document.components = { bowl: [{ choice: null, root: "bowl" }] };
-  document.elements!.bowl = element(0, 0, 30, 40, { path: { fill: { direct: color(1) }, opacity: 100, ...drop } });
+  document.elements!.bowl = element(0, 0, 0, 0, { group: {}, children: ["dish"] });
+  document.elements!.dish = element(0, 0, 30, 40, { path: { fill: { direct: color(1) }, opacity: 100, ...drop } });
   const found = (x: number, y: number) => pathAt(document, pieces(document), { x, y }, 1, elementAt(pieces(document), { x, y }, 1));
   assert.deepEqual([found(225, 255), found(120, 120), found(500, 500)], ["drop", undefined, undefined]);
   assert.equal(found(125, 210), undefined, "共通部品の中のパス");
