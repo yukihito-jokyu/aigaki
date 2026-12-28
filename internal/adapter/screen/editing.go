@@ -279,7 +279,7 @@ func (d *Documents) DuplicateElements(id document.FileID, revision int, as map[d
 	})
 }
 
-func (d *Documents) DeleteElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect) (int, error) {
+func (d *Documents) DeleteElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect, withTexts bool) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		roots := outermost(now, elements)
 		deleted := slices.Clone(roots)
@@ -295,7 +295,7 @@ func (d *Documents) DeleteElements(id document.FileID, revision int, elements []
 			}
 		}
 		for _, element := range roots {
-			operations = append(operations, document.DeleteElement{ID: element})
+			operations = append(operations, document.DeleteElement{ID: element, WithTexts: withTexts})
 		}
 		return operations
 	})

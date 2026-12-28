@@ -457,12 +457,12 @@ func TestDeletedImageReturnsUntilTheFileIsClosed(t *testing.T) {
 	images := map[string][]byte{"photo": picture("photo"), asset: content}
 	p.saves(t, outsideID, images)
 
-	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed, "photo"}, nil))
+	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed, "photo"}, nil, false))
 	check(t, p.Save(outsideID))
 	must[screen.Step](t)(p.screen.Undo(outsideID, p.now(t).Revision))
 	p.saves(t, outsideID, images)
 
-	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil))
+	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil, false))
 	check(t, p.CloseFile(outsideID))
 	must[session.Snapshot](t)(p.OpenFile(outsideID))
 	must[session.Snapshot](t)(p.session.Apply(outsideID, p.now(t).Revision, document.RenameFile{Name: "消した後"}))

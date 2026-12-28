@@ -47,6 +47,14 @@ func TestComponentEditsAreUndoneOnce(t *testing.T) {
 			first, second := now.Elements[group[0]], now.Elements[placed[0]]
 			return first.Content.(document.Text).Text == "ログイン" && first.Width == 64 && first.Height == 25 && second.Content.(document.Text).Text == "登録" && second.Width == 32 && second.Height == 26
 		}},
+		{"使わなくなった原本の削除", func(revision int) (int, error) {
+			return documents.DeleteComponent("file", revision, "card")
+		}, func(now document.Contents) bool {
+			_, component := now.Components["card"]
+			_, root := now.Elements["root"]
+			_, text := now.Elements["text"]
+			return !component && !root && !text
+		}},
 	} {
 		before := must[session.Snapshot](t)(files.Get("file"))
 		revision := must[int](t)(c.run(before.Revision))
@@ -59,6 +67,24 @@ func TestComponentEditsAreUndoneOnce(t *testing.T) {
 			t.Errorf("%sを 1 回取り消した後 = %+v, want %+v", c.name, got, before.Document.Contents())
 		}
 		must[screen.Step](t)(documents.Redo("file", undone.Revision))
+	}
+}
+
+func TestOwnTextsAreDeletedOnlyWhenAllowed(t *testing.T) {
+	files, documents := openContents(t, everyKind())
+	must[int](t)(documents.RegisterComponent("file", 0, "group", "card", "root", "カード"))
+	before := must[session.Snapshot](t)(files.Apply("file", 1, document.ChangeTexts{ID: "group", Texts: map[document.TextRole]string{"text": "ログイン"}}))
+	if _, err := documents.DeleteElements("file", 2, ids{"text"}, nil, false); !errors.Is(err, document.ErrReference) || !reflect.DeepEqual(contentsOf(t, files), before.Document.Contents()) {
+		t.Errorf("許しのない削除 = %v, 文書 = %+v", err, contentsOf(t, files))
+	}
+	revision := must[int](t)(documents.DeleteElements("file", 2, ids{"text"}, nil, true))
+	after := contentsOf(t, files)
+	if _, left := after.Elements["text"]; left || !reflect.DeepEqual(after.Elements["group"].Content, document.Instance{Component: "card"}) {
+		t.Errorf("許しのある削除の後 = %+v", after.Elements)
+	}
+	must[screen.Step](t)(documents.Undo("file", revision))
+	if got := contentsOf(t, files); !reflect.DeepEqual(got, before.Document.Contents()) {
+		t.Errorf("1 回取り消した後 = %+v, want %+v", got, before.Document.Contents())
 	}
 }
 
@@ -110,7 +136,9 @@ func TestRefusedComponentEditsChangeNothing(t *testing.T) {
 		"文字の要素に個別の文字を送る": {func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 1, changes{"text": {Texts: map[document.TextRole]string{"text": "a"}}}, nil)
 		}, document.ErrType},
-		"もうない部品を解除する": {func(d *screen.Documents) (int, error) { return d.DetachInstances("file", 1, ids{"none"}, nil) }, document.ErrNotFound},
+		"使用中の原本を削除する":  {func(d *screen.Documents) (int, error) { return d.DeleteComponent("file", 1, "button") }, document.ErrReference},
+		"古い番号で原本を削除する": {func(d *screen.Documents) (int, error) { return d.DeleteComponent("file", 0, "button") }, session.ErrRevisionConflict},
+		"もうない部品を解除する":  {func(d *screen.Documents) (int, error) { return d.DetachInstances("file", 1, ids{"none"}, nil) }, document.ErrNotFound},
 	} {
 		files, documents := openContents(t, contents)
 		must[session.Snapshot](t)(files.Apply("file", 0, document.RenameFile{Name: "進めた"}))
@@ -262,7 +290,7 @@ func TestOriginalsAreEditedLikePages(t *testing.T) {
 			return s.documents.DuplicateElements("file", s.revision, map[document.ElementID]document.ElementID{s.of("screen"): s.of("new")}, 16, 16)
 		}},
 		{"削除", func(s side) (int, error) {
-			return s.documents.DeleteElements("file", s.revision, ids{s.of("screen"), s.of("detail"), s.of("logo")}, nil)
+			return s.documents.DeleteElements("file", s.revision, ids{s.of("screen"), s.of("detail"), s.of("logo")}, nil, false)
 		}},
 		{"隠す", func(s side) (int, error) {
 			return s.documents.HideElements("file", s.revision, ids{s.of("front"), s.of("text")}, true, nil)

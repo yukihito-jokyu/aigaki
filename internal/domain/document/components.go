@@ -18,6 +18,10 @@ type Size struct {
 	Height float64
 }
 
+type DeleteComponent struct {
+	ID ComponentID
+}
+
 type DetachInstances struct {
 	IDs   []ElementID
 	Sizes map[ElementID]map[ElementID]Size
@@ -43,6 +47,20 @@ func (op RegisterComponent) apply(d *draft) error {
 	d.components[op.Component] = &Component{Name: op.Name, Variants: []Variant{{Root: op.Root}}}
 	placed.Content, placed.Children = Instance{Component: op.Component}, nil
 	d.elements[op.ID] = &placed
+	return nil
+}
+
+func (op DeleteComponent) apply(d *draft) error {
+	component := d.components[op.ID]
+	if component == nil {
+		return ErrNotFound
+	}
+	for _, variant := range component.Variants {
+		for _, id := range d.subtree(variant.Root) {
+			delete(d.elements, id)
+		}
+	}
+	delete(d.components, op.ID)
 	return nil
 }
 
@@ -110,6 +128,35 @@ func (op ChangeTexts) apply(d *draft) error {
 	row.Content = instance
 	d.elements[op.ID] = &row
 	return nil
+}
+
+func (d *draft) dropLostTexts() {
+	for id, row := range d.elements {
+		placed, ok := row.Content.(Instance)
+		if !ok {
+			continue
+		}
+		var kept map[TextRole]string
+		for _, variant := range d.components[placed.Component].Variants {
+			for _, inside := range d.subtree(variant.Root) {
+				text, _ := d.elements[inside].Content.(Text)
+				role := text.roleOf(inside)
+				if own, changed := placed.Texts[role]; changed {
+					if kept == nil {
+						kept = map[TextRole]string{}
+					}
+					kept[role] = own
+				}
+			}
+		}
+		if len(kept) == len(placed.Texts) {
+			continue
+		}
+		placed.Texts = kept
+		changed := *row
+		changed.Content = placed
+		d.elements[id] = &changed
+	}
 }
 
 func (t Text) roleOf(id ElementID) TextRole {

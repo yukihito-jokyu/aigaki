@@ -218,7 +218,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const sendChanges = async (revision: number, changes: Changes) => changeElements(fileId, revision, changes, await laidAt(revision));
-  const sendDeletion = async (revision: number, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
+  const sendDeletion = async (revision: number, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision), false);
   const replaceFonts = async (fonts: Replacing) => {
     await edits.confirmThenEdit(async () => saveReplaced(await loadEngine(), source.load, fonts, sendChanges));
     onMissing([]);
@@ -258,7 +258,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const send = onLaid((now, rects) =>
       savePath(selected[0]!, edit, {
         change: (revision, changes) => changeElements(fileId, revision, changes, rects),
-        remove: (revision, ids) => deleteElements(fileId, revision, ids, rects),
+        remove: (revision, ids) => deleteElements(fileId, revision, ids, rects, false),
       })(now),
     );
     return change(send);

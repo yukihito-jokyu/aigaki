@@ -133,10 +133,10 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "other", Frame: &screen.Frame{}})
 		}), pages{"other"}, pages{"other"}},
 		{"直下の要素の削除", edit(func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 0, ids{"far"}, nil)
+			return d.DeleteElements("file", 0, ids{"far"}, nil, false)
 		}), pages{"other"}, pages{"other"}},
 		{"深い要素の削除", edit(func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 0, ids{"text"}, nil)
+			return d.DeleteElements("file", 0, ids{"text"}, nil, false)
 		}), pages{"page"}, pages{"page"}},
 		{"重なり順", apply(document.MoveElements{IDs: ids{"front"}, Parent: document.InPage("page"), Index: 0}), pages{"page"}, pages{"page"}},
 		{"一覧で移すこと", edit(func(d *screen.Documents) (int, error) {
@@ -186,6 +186,9 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"個別の文字", edit(func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 0, changes{"twice on other": {Texts: map[document.TextRole]string{"words": "個別"}}}, nil)
 		}), pages{"other"}, pages{"other"}},
+		{"使っていない原本の削除", edit(func(d *screen.Documents) (int, error) {
+			return d.DeleteComponent("file", 0, "unused")
+		}), pages{"unused"}, pages{}},
 		{"置いた部品の移動", edit(func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 0, ids{"button"}, 1, 1, nil, nil)
 		}), pages{"page"}, pages{"page"}},

@@ -50,10 +50,10 @@ func everyKind() document.Contents {
 
 var register = document.RegisterComponent{ID: "kinds", Component: "card", Root: "original", Name: "カード 1"}
 
-func applyAndUndo(t *testing.T, contents document.Contents, operation document.Operation) document.Contents {
+func applyAndUndo(t *testing.T, contents document.Contents, operations ...document.Operation) document.Contents {
 	t.Helper()
 	before := open(t, contents)
-	after, patch, err := before.Apply(operation)
+	after, patch, err := before.Apply(operations...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,6 +210,81 @@ func TestOwnTextsStayWhenTheOriginalChanges(t *testing.T) {
 	cleared := apply(t, own, document.ChangeTexts{ID: "kinds", Texts: texts{"text": ""}}, document.DeleteElement{ID: "text"})
 	if got := textsOf(cleared, "kinds"); !reflect.DeepEqual(got, texts{"label": "保存"}) {
 		t.Errorf("元に戻してから原本の文字を消した後の、個別の文字 = %q", got)
+	}
+}
+
+func TestDeletingOriginalTextsAlsoDeletesTheOwnTexts(t *testing.T) {
+	registered := withTwoTexts(t)
+	placed := apply(t, registered,
+		document.UpdateElement{ID: "rectangle", Attributes: attributes(registered, "rectangle", func(a *document.Attributes) { a.Click = nil })},
+		document.DuplicateElements{As: map[document.ElementID]document.ElementID{"kinds": "locked", "text": "plain", "grouped": "labelled"}},
+		document.MoveElements{IDs: ids{"text"}, Parent: document.InElement("flow")},
+		document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン", "label": "保存"}},
+		document.ChangeTexts{ID: "locked", Texts: texts{"text": "設定"}},
+		document.DuplicatePage{ID: "other", As: "copied", Name: "other"},
+	)
+	placed = locked(placed, "locked")
+	copies := placed.Pages["copied"].Children
+	own := func(contents document.Contents) (found []texts) {
+		for _, id := range append(ids{"kinds", "locked", "again"}, copies...) {
+			found = append(found, textsOf(contents, id))
+		}
+		return found
+	}
+	erase := func(ids ...document.ElementID) (operations []document.Operation) {
+		for _, id := range ids {
+			operations = append(operations, document.DeleteElement{ID: id, WithTexts: true})
+		}
+		return operations
+	}
+	set := texts{"text": "設定"}
+	for name, c := range map[string]struct {
+		erased []document.Operation
+		first  texts
+		locked texts
+	}{
+		"文字":              {erase("text"), texts{"label": "保存"}, nil},
+		"文字を入れたフレーム":      {erase("flow"), texts{"label": "保存"}, nil},
+		"同じ役割の文字の、片方":     {erase("grouped"), texts{"text": "ログイン", "label": "保存"}, set},
+		"同じ役割の文字の、両方":     {erase("grouped", "labelled"), texts{"text": "ログイン"}, set},
+		"文字を入れたグループ":      {erase("group"), texts{"text": "ログイン"}, set},
+		"個別の文字のない文字":      {erase("plain"), texts{"text": "ログイン", "label": "保存"}, set},
+		"個別の文字のある、すべての文字": {erase("text", "group"), nil, nil},
+	} {
+		want := []texts{c.first, c.locked, nil, c.first, c.locked, nil}
+		if got := own(applyAndUndo(t, placed, c.erased...)); !reflect.DeepEqual(got, want) {
+			t.Errorf("原本の%sを消した後の、個別の文字 = %q, want %q", name, got, want)
+		}
+	}
+	emptied, _, _ := open(t, placed).Apply(erase("text", "group")...)
+	if _, patch, err := emptied.Apply(document.ChangeTexts{ID: "kinds", Texts: texts{"plain": ""}}); err != nil || !patch.Empty() {
+		t.Errorf("個別の文字がすべて消えた部品で、欄を空のまま離れると、変更になる（%v）", err)
+	}
+	refuse(t, locked(placed, "flow"), document.ErrLocked, 0, erase("text")...)
+	refuse(t, placed, document.ErrStructure, 0, erase("root")...)
+	if got := apply(t, sample(), erase("title")...); !reflect.DeepEqual(textsOf(got, "button"), texts{"label": "保存"}) {
+		t.Errorf("ページの文字を消した後の、個別の文字 = %q", textsOf(got, "button"))
+	}
+}
+
+func TestOnlyUnusedOriginalsAreDeleted(t *testing.T) {
+	registered := apply(t, everyKind(), register)
+	if !registered.Elements["kinds"].Hidden || !registered.Elements["path"].Locked {
+		t.Fatal("置いた部品が非表示でないか、原本の中にロック中の要素がない")
+	}
+	refuse(t, registered, document.ErrReference, 0, document.DeleteComponent{ID: "card"})
+	refuse(t, locked(registered, "kinds"), document.ErrReference, 0, document.DeleteComponent{ID: "card"})
+	refuse(t, registered, document.ErrNotFound, 0, document.DeleteComponent{ID: "none"})
+	unused := apply(t, registered, document.DeleteElement{ID: "kinds"})
+	want := everyKind()
+	other := want.Pages["other"]
+	other.Children = nil
+	want.Pages["other"] = other
+	for _, id := range append(ids{"kinds"}, "flow", "filling", "rectangle", "over", "ellipse", "line", "polygon", "path", "text", "image", "group", "grouped") {
+		delete(want.Elements, id)
+	}
+	if got := applyAndUndo(t, unused, document.DeleteComponent{ID: "card"}); !reflect.DeepEqual(got.Elements, want.Elements) || !reflect.DeepEqual(got.Components, want.Components) {
+		t.Errorf("原本を削除した後 = %+v と %+v", got.Elements, got.Components)
 	}
 }
 

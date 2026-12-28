@@ -81,7 +81,7 @@ func TestRecoveredFileHoldsItsImagesAndPages(t *testing.T) {
 		}, nil},
 		{"「あとで」を選び、元のファイルから、もう使っていない画像が消える", func(t *testing.T, a autosaved, p placing) (session.Snapshot, document.FileID) {
 			placed := placeAndSave(t, a, p)
-			must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil))
+			must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil, false))
 			a.until(t, outsideID, "保存済み", saved)
 			last, id := fail(t, a, outsideID, func() { revise(t, p, p.screen.Undo) })
 			a = a.crash(t)

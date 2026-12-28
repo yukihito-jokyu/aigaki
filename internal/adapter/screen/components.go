@@ -13,6 +13,12 @@ func (d *Documents) RegisterComponent(id document.FileID, revision int, group do
 	})
 }
 
+func (d *Documents) DeleteComponent(id document.FileID, revision int, component document.ComponentID) (int, error) {
+	return d.edit(id, revision, func(document.Contents) []document.Operation {
+		return []document.Operation{document.DeleteComponent{ID: component}}
+	})
+}
+
 func (d *Documents) DetachInstances(id document.FileID, revision int, elements []document.ElementID, texts map[document.ElementID]map[document.ElementID]Size) (int, error) {
 	sizes := map[document.ElementID]map[document.ElementID]document.Size{}
 	for instance, measured := range texts {
