@@ -119,6 +119,7 @@ const (
 	parts      = "internal/breakage_parts_test.go"
 	singleRead = "internal/single_read_test.go"
 	strictRead = "internal/strict_input_test.go"
+	toldApart  = "internal/unconfirmed_test.go"
 	pointing   = "internal/usecase/workspace/target.go"
 	agents     = "internal/adapter/agent/agent.go"
 	helper     = "internal/infrastructure/agentsocket/client.go"
@@ -2350,6 +2351,19 @@ func syncFolder(path string) error {
 	{"渡された Decoder で読むのも見つける", strictRead, `"(*encoding/json.Decoder).Decode", `, "", "TestLooseInputIsFound"},
 	{"JSON を読まなくなった関数を、読んでよい関数に残さない", strictRead, "!used[function]", "false", "TestLooseInputIsFound"},
 	{"知らない項目を断らない読み方を止めたら、直し方を伝える", strictRead, "append(problems, strictInputFix)", "problems", "TestLooseInputIsFound"},
+	{"読めなかったことを伝えない所を見つける", toldApart, "s.loses(function, n)", "false", "TestFailuresTakenForAnswersAreFound"},
+	{"読めなかったことを、ログに書くだけの所も見つける", toldApart, `strings.HasPrefix(types.ExprString(call.Fun), "log.Print")`, "call == nil", "TestFailuresTakenForAnswersAreFound"},
+	{"読めなかったことを、捨てる所も見つける", toldApart, "id.Name == \"_\" {\n\t\treturn ok", "id.Name == \"_\" {\n\t\treturn false", "TestFailuresTakenForAnswersAreFound"},
+	{"読めなかったことを、項目に残す所は、止めない", toldApart, "case *ast.CallExpr, *ast.CompositeLit:", "case *ast.CallExpr:", "TestFailuresTakenForAnswersAreFound"},
+	{"読めなかったことを、channel で渡す所は、止めない", toldApart, "case ast.Stmt:\n\t\t\treturn true", "case ast.Stmt:\n\t\t\tcontinue", "TestFailuresTakenForAnswersAreFound"},
+	{"自分の関数を通して読む所も見つける", toldApart, "return r[f.Origin().FullName()]", "return false", "TestFailuresTakenForAnswersAreFound"},
+	{"外を読まない計算の失敗は、止めない", toldApart, `"encoding/json", "strconv", "time"`, `"encoding/json", "time"`, "TestFailuresTakenForAnswersAreFound"},
+	{"前の失敗を、次の読む処理で上書きする所も見つける", toldApart, "end = again.End()", "_ = again", "TestFailuresTakenForAnswersAreFound"},
+	{"自分の関数の結果を見ない所を見つける", toldApart, "lost = call != nil && s.answers(call)", "lost = false", "TestFailuresTakenForAnswersAreFound"},
+	{"自分の関数の結果を、_ で捨てる所も見つける", toldApart, "!several && isIdent(n.Lhs[0], \"_\") && s.answers(call)", "false", "TestFailuresTakenForAnswersAreFound"},
+	{"見逃してよい所の 1 行で、2 か所を見逃さない", toldApart, "left = slices.Delete(left, at, at+1)\n", "", "TestLostFailuresExplainTheFix"},
+	{"見逃さなくなった所を、見逃してよい所に残さない", toldApart, "range left {", "range left[:0] {", "TestLostFailuresExplainTheFix"},
+	{"失敗を、ほかの答えと同じに扱うのを止めたら、直し方を伝える", toldApart, "append(slices.Compact(problems), unconfirmedFix)", "slices.Compact(problems)", "TestLostFailuresExplainTheFix"},
 
 	{"保存していない変更があれば閉じない", files, "closing.Saved != closing.Revision", "false", "TestSavedRevisionTrailsTheCommittedOne"},
 	{"保存中に確定した変更を、保存済みに数えない", files, "Idle, file.attempted, 0", "Idle, file.Revision, 0", "TestSavedRevisionTrailsTheCommittedOne"},

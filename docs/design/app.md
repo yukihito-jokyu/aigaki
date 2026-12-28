@@ -70,6 +70,7 @@ sequenceDiagram
 |---|---|
 | 先に層で分け、その下にパッケージを置く。`internal/dependencies_test.go` が、タグなしと配布用（`production`）の両方のビルドで調べる | フォルダを見れば、参照してよい相手が決まる |
 | `infrastructure` から `adapter` を参照する | Wails には、画面に渡す型と窓口をそのまま登録する。逆向きにすると、画面に見せる形が Wails に依存する |
+| 読めなかった、確かめられなかったという失敗は、「ない」「違う」「終わった」とは違う値で返し、受け取った側は必ず見る。Go で、エラーを後の処理に伝えない所と、結果を見ない所は、`internal/unconfirmed_test.go` が調べる。失敗しても先へ進んでよい所は、同じファイルの `tolerated` に理由と一緒に書く | 同じに扱って、編集を提案しないまま消し、別の製品の許可で依頼を通し、打った文字を捨てた（#13、#46、#26） |
 | `usecase` は、通知を送る関数を `session.New` の引数で受け取る。`cmd/app` が `infrastructure` の関数を渡す | `usecase` が Wails に依存しない |
 | 画面側で Wails を import してよいのは `frontend/sync/documents.ts` だけである。`frontend/sync/wails-imports.test.ts` が調べる。Wails のプラグインを使う `frontend/vite.config.ts` は除く | Wails に触れる場所を 1 つにする |
 | 編集画面は `frontend/editor/` に置き、その下を役割で分ける。表示と拡大縮小は `canvas/`、ツールとキャンバスの上の操作は `tools/`、周りのパネルは `panels/` に置く | フォルダの名前から、直す場所がわかる |
