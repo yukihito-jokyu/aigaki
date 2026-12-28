@@ -71,6 +71,7 @@ test("名前を出すのは、ページの直下にある、見えているフ�
     ["back", "hidden", "shape", "front"],
   );
   assert.deepEqual(framesOf(document, shown).map(({ id }) => id), ["back", "front"]);
+  assert.deepEqual(framesOf(document, { ...shown, component: "card" }), [], "原本の中のフレームは、画面ではない");
 });
 
 test("ツールを選んでいなければ、要素がないページではフレーム、あれば選択のツールになる", () => {
@@ -78,6 +79,7 @@ test("ツールを選んでいなければ、要素がないページではフ�
   const [, placed] = page({ a: element("画面1", 0, 0) });
 
   assert.deepEqual([toolOf(undefined, empty), toolOf(undefined, placed), toolOf(undefined)], ["frame", "select", "select"]);
+  assert.equal(toolOf(undefined, { ...empty, component: "card" }), "select", "中身がない原本");
   assert.deepEqual([toolOf("select", empty), toolOf("frame", placed)], ["select", "frame"]);
 });
 

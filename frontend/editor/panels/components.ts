@@ -1,7 +1,7 @@
 import type { Contents } from "../../render/document.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
 
-export type Component = { id: string; name: string; places: number };
+export type Component = { id: string; original: string; name: string; places: number };
 
 export function componentsOf({ pages, elements }: Contents): Component[] {
   const places = new Map<string, number>();
@@ -9,7 +9,7 @@ export function componentsOf({ pages, elements }: Contents): Component[] {
     const id = element?.instance?.component;
     if (id !== undefined) places.set(id, (places.get(id) ?? 0) + 1);
   }
-  return (pages ?? []).flatMap(({ component: id, name }) => (id === undefined ? [] : [{ id, name, places: places.get(id) ?? 0 }]));
+  return (pages ?? []).flatMap(({ component: id, id: original, name }) => (id === undefined ? [] : [{ id, original, name, places: places.get(id) ?? 0 }]));
 }
 
 export const placesLabel = (places: number): string => (places === 0 ? "未使用" : `${places}か所`);

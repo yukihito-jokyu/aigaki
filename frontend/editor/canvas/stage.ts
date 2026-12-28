@@ -101,13 +101,15 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
   };
   followDensity();
 
+  const measure = () => viewer.resize({ width: host.clientWidth, height: host.clientHeight });
   const observer = new ResizeObserver(() => {
-    viewer.resize({ width: host.clientWidth, height: host.clientHeight });
+    measure();
     draw();
   });
   observer.observe(host);
 
   return {
+    measure,
     show(snapshot: { document: LaidOut }, page: Page | undefined) {
       try {
         viewer.show(snapshot, page);

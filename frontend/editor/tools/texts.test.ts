@@ -10,7 +10,7 @@ import { resolve, textsIn } from "../../render/scene.ts";
 import { undoTarget } from "../../sync/commands.ts";
 import { editing } from "../../sync/editing.ts";
 import { pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
-import { element, everyKind, file, layout, rectangle } from "./sample.ts";
+import { asOriginal, element, everyKind, file, layout, rectangle } from "./sample.ts";
 import { elementAt, piecesOf, unitsIn } from "./selection.ts";
 import {
   type Changes,
@@ -440,4 +440,14 @@ test("閉じたグループの中の文字は、初めのダブルクリック�
   assert.deepEqual(doubleClick(115, 215), { selected: ["label"], writing: "label" });
   assert.deepEqual(doubleClick(415, 15), { selected: ["alone"], writing: "alone" }, "グループの外の文字は、1 回で書き直す");
   assert.deepEqual(doubleClick(105, 235), { selected: ["shape"], writing: undefined }, "文字でない要素");
+});
+
+test("原本の文字も、ページの文字と同じ親と位置で書き直す。原本の一番外側にある文字は、親のない文字とする", () => {
+  const document = everyKind();
+  const { label, front } = document.elements!;
+  document.elements!.front = { ...front!, rectangle: null, text: label!.text };
+  for (const [id, parent] of [["label", "group"], ["front", undefined]] as const) {
+    const writing = open(asOriginal(document), id);
+    assert.deepEqual([writing.parent, writing], [parent, open(document, id)], id);
+  }
 });

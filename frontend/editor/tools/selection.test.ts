@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { valueOf } from "../panels/sections.ts";
-import { color, corner, drop, element, everyKind, file, picture, rectangle, stroke } from "./sample.ts";
+import { asOriginal, color, corner, drop, element, everyKind, file, picture, rectangle, stroke } from "./sample.ts";
 import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, pathAt, piecesOf, targetsOf, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
@@ -383,4 +383,9 @@ test("閉じたグループの中のパスは、選んでからダブルクリ�
     return pathAt(document, shown, at, 1, elementAt(shown, at, 1, unitsIn(shown, selected)));
   };
   assert.deepEqual([found([]), found(["group"]), found(["drop"])], [undefined, undefined, "drop"]);
+});
+
+test("原本の直下のフレームは、画面として扱わない", () => {
+  const screens = (document: Contents) => chosenOf(document, document.pages![0], pieces(document), ["screen", "front"]).map(({ screen }) => screen);
+  assert.deepEqual([screens(everyKind()), screens(asOriginal(everyKind()))], [[true, false], [false, false]]);
 });

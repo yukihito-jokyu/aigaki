@@ -12,8 +12,13 @@ export const openChanged = (opened: string[], changed: string[]) => {
   return next === undefined ? opened : openPage(opened, next);
 };
 
-export const withShownPage = (opened: string[], pages: Page[]) =>
-  pages.length === 0 || existing(pages, opened) ? opened : [...opened, pages[0]!.id];
+export function withShownPage(opened: string[], pages: Page[]) {
+  if (pages.length === 0) return opened;
+  const shown = existing(pages, opened);
+  if (!shown) return [...opened, pages[0]!.id];
+  const left = new Set(pages.flatMap(({ id, component }) => (component === undefined || id === shown ? [] : [id])));
+  return opened.some((id) => left.has(id)) ? opened.filter((id) => !left.has(id)) : opened;
+}
 
 export const shownPage = (opened: string[], pages: Page[]) => pages.find(({ id }) => id === existing(pages, opened));
 

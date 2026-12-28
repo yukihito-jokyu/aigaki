@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
-import { element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
+import { asOriginal, element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
 import { withRects } from "../tools/gestures.ts";
 import { chosenOf, outlinesOf, piecesOf } from "../tools/selection.ts";
 import { type Action, actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, menuTargets, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, targetsIn, ungrouped } from "./layers.ts";
@@ -601,6 +601,7 @@ test("「共通部品に登録」は、グループを 1 つだけ選び、中�
   const only = Object.keys(document.elements!).filter((id) => offered(id));
   assert.deepEqual(only, Object.keys(document.elements!).filter((id) => layers(document).get(id)?.element.group), "グループだけ");
   assert.equal(offered("group", "inner"), false, "2 つのグループ");
+  assert.deepEqual(actionsOf(layers(document), ["inner"], true), actionsOf(layers(document), ["inner"]).filter((action) => action !== "register"), "原本を編集しているとき");
   const instance = element(0, 0, 0, 0, { instance: { component: "button", choice: null, texts: null } });
   for (const hidden of [false, true]) {
     Object.assign(document.elements!, { dot: element(0, 0, 0, 0, { group: {}, children: ["deep"] }), deep: { ...instance, hidden } });
@@ -641,6 +642,15 @@ test("メニューとキーは、同じ要素を対象にする。中身がす�
   const ids = ["front", "inner", "shape", "photo", "copy"];
   assert.deepEqual([targetsIn(layers(document), ids), menuTargets(layers(document), ids)], [ids.filter((id) => id !== "photo"), ids.filter((id) => id !== "photo")]);
   assert.deepEqual([targetsIn(layers(document), ["photo"]), menuTargets(layers(document), ["photo"])], [[], ["photo"]], "ロック中の要素だけなら、キーは何もせず、メニューはロックの解除を出す");
+});
+
+test("原本の中身をすべて隠しても、原本の一覧に並び、メニューから表示に戻せる", () => {
+  const document = asOriginal(nested());
+  const inside = document.pages![0]!.children!;
+  for (const id of inside) change(document, id, { hidden: true });
+  const listed = layers(document);
+  assert.deepEqual(rowsOf(listed, new Set()).map(({ id, fix }) => [id, fix]), inside.toReversed().map((id) => [id, "show"]));
+  assert.deepEqual(inside.map((id) => actionsOf(listed, [id], true)), inside.map(() => ["show"]));
 });
 
 test("非表示かロック中の要素のメニューには、元に戻す操作だけを出す", () => {
