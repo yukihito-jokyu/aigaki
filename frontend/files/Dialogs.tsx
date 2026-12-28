@@ -44,7 +44,7 @@ export function ArrivedDialog({ title, chosen = false, busy = false, onCancel, a
   return (
     <Modal title={title} returnsFocus onCancel={closed ? undefined : onCancel}>
       {children}
-      <fieldset className="answers-lock" disabled={closed}>
+      <fieldset className="answers-lock" disabled={closed} style={{ pointerEvents: closed ? "none" : undefined }}>
         {answers}
       </fieldset>
     </Modal>

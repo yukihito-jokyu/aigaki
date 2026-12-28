@@ -185,6 +185,14 @@ for (const [name, draw] of Object.entries(arrived)) {
   });
 }
 
+test("確認や知らせは、答えられない間に押し始めた操作を、答えられるようになってから離しても、答えにしない", (t) => {
+  const { dialog, wait } = open(t, () => saveFailed({}));
+  const presses = () => (dialog()!.all("fieldset")[0]!.style as { pointerEvents?: string }).pointerEvents || "受ける";
+  assert.equal(presses(), "none");
+  wait(500);
+  assert.equal(presses(), "受ける");
+});
+
 test("右の欄の一覧を開いている間に出たら、一覧を閉じ、答えた後は、一覧を開いた欄に戻す", (t) => {
   const panel = (dialog: ReactNode) => createElement(Fragment, null, createElement(Choice, { label: "太さ", value: "a", options: [{ value: "a", name: "Regular" }], onChoose() {} }), dialog);
   const { dialog, show, wait, press } = open(t, () => panel(null));

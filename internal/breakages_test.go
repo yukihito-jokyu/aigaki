@@ -2949,6 +2949,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"個別の文字がすべて消えたら、変えていない部品と同じ形に戻す", sharing, "\t\tvar kept map[TextRole]string\n", "\t\tkept := map[TextRole]string{}\n", "TestDeletingOriginalTextsAlsoDeletesTheOwnTexts"},
 	{"許していなければ、個別の文字を消さずに断る", framing, "WithTexts: withTexts}", "WithTexts: true}", "TestOwnTextsAreDeletedOnlyWhenAllowed"},
 	{"個別の文字を消す許しを、画面から受け取る", framing, "WithTexts: withTexts}", "WithTexts: false}", "TestOwnTextsAreDeletedOnlyWhenAllowed"},
+	{"答えられない間にダイアログのボタンを押し始めたら、離したときに答えられても、答えにしない", arriving, "pointerEvents: closed ? \"none\" : undefined", "pointerEvents: undefined", "確認や知らせは、答えられない間に押し始めた操作を、答えられるようになってから離しても、答えにしない"},
 	{"使用中の原本は削除できない", check, "\tcomponent := c.components[instance.Component]\n\tif component == nil {\n\t\treturn ErrReference", "\tcomponent := c.components[instance.Component]\n\tif component == nil {\n\t\treturn nil", "TestOnlyUnusedOriginalsAreDeleted"},
 	{"もうない原本の削除は断る", sharing, "\tif component == nil {\n\t\treturn ErrNotFound", "\tif component == nil {\n\t\treturn nil", "TestOnlyUnusedOriginalsAreDeleted"},
 	{"原本を削除したら、中の要素も消す", sharing, "\t\tfor _, id := range d.subtree(variant.Root) {\n\t\t\tdelete(", "\t\tfor _, id := range d.subtree(variant.Root)[:1] {\n\t\t\tdelete(", "TestOnlyUnusedOriginalsAreDeleted"},
