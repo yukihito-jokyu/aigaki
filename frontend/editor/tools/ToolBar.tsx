@@ -40,7 +40,7 @@ function ToolButton({ name, tool, pressed, open, onClick }: ToolButtonProps) {
   );
 }
 
-function ShapeMenu({ current, onChoose, onClose }: { current: Tool; onChoose: (shape: Shape) => void; onClose: () => void }) {
+export function ShapeMenu({ current, onChoose, onClose }: { current: Tool; onChoose: (shape: Shape) => void; onClose: () => void }) {
   useEffect(() => {
     const closeOnKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") event.preventDefault();

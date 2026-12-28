@@ -265,8 +265,8 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     setMenu({ ids: menuTargets(file!.document, pieces, ids), x, y });
   };
   const editSelected = (command: string | undefined) => {
-    if (!file || covered || refused) return false;
-    const chosenCommand = elementCommand(command, document.activeElement);
+    if (!file) return false;
+    const chosenCommand = elementCommand(command, document);
     const step = commanded(chosenCommand, drawnPath.current?.(), pen);
     if (step) {
       draw(step)?.catch(ignore);
@@ -332,7 +332,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       const command = commandOfKey(event);
-      const drawing = toolCommand(command, document.activeElement, !!file && !covered && !refused);
+      const drawing = file && toolCommand(command, document);
       if (drawing) setChosen(drawing);
       const left = pen && !covered && !refused && leavesPen(event, document.activeElement, !!document.querySelector(".menu"));
       if (left) leavePen();
