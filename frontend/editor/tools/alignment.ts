@@ -1,5 +1,6 @@
+import { tidy } from "../../render/path.ts";
 import { around, type Rect } from "../../render/scene.ts";
-import { boxesOf, isInSight, outermost, type Piece, tidy, unitsIn } from "./selection.ts";
+import { boxesOf, isInSight, type Piece, unitsIn } from "./selection.ts";
 
 const LENGTHS = { x: "width", y: "height" } as const;
 export type Axis = keyof typeof LENGTHS;
@@ -29,7 +30,7 @@ const linesOf = (box: Rect, axis: Axis) => {
 
 export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {
   const boxes = boxesOf(pieces);
-  const moved = new Set(outermost(pieces, ids));
+  const moved = new Set(ids);
   const paths = new Map(pieces.map(({ node, within }) => [node.id, [...within, node.id]]));
   const frames = new Set(pieces.filter(({ node }) => node.type === "frame").map(({ node }) => node.id));
   const frameOf = (path: string[]) => path.filter((id) => frames.has(id)).at(-1) ?? "";
@@ -85,14 +86,13 @@ const SHARES = { start: 0, center: 0.5, end: 1 };
 
 function spread(boxes: Box[], axis: Axis) {
   const length = LENGTHS[axis];
-  const end = (box: Box) => box[axis] + box[length];
-  const [first, ...rest] = [...boxes].sort((a, b) => a[axis] - b[axis] || a[length] - b[length]);
-  const last = rest.reduce((far, box) => (end(box) > end(far) ? box : far));
-  const between = rest.filter((box) => box !== last);
-  const gap = (last[axis] - end(first!) - between.reduce((sum, box) => sum + box[length], 0)) / (between.length + 1);
+  const middle = (box: Box) => box[axis] + box[length] / 2;
+  const sorted = [...boxes].sort((a, b) => middle(a) - middle(b));
+  const [first, last] = [sorted[0]!, sorted.at(-1)!];
+  const gap = (last[axis] + last[length] - first[axis] - sorted.reduce((sum, box) => sum + box[length], 0)) / (sorted.length - 1);
   if (tidy(gap) < 0) return [];
-  let next = end(first!) + gap;
-  return between.map((box) => {
+  let next = first[axis];
+  return sorted.map((box) => {
     const by = next - box[axis];
     next += box[length] + gap;
     return { id: box.id, by };
@@ -101,7 +101,7 @@ function spread(boxes: Box[], axis: Axis) {
 
 export function distancesOf(pieces: Piece[], selected: string[], { axis, to }: Arrangement): (Distance & { id: string })[] {
   const known = boxesOf(pieces);
-  const boxes = outermost(pieces, selected).map((id) => ({ ...known.get(id)!, id }));
+  const boxes = selected.map((id) => ({ ...known.get(id)!, id }));
   if (boxes.length < 2) return [];
   const whole = around(boxes)!;
   const length = LENGTHS[axis];

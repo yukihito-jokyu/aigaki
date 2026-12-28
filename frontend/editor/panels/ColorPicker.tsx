@@ -38,16 +38,17 @@ export function ColorPicker({ hex = "#ffffff", drafting, field, onPick, onConfir
     const closeOutside = ({ target }: Event) => {
       if (!covered() && !field.current!.contains(target as Node)) onClose();
     };
-    const closeOnEscape = ({ key, keyCode }: KeyboardEvent) => {
-      if (key !== "Escape" || keyCode === 229 || covered()) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.keyCode === 229 || covered()) return;
+      event.preventDefault();
       field.current!.querySelector("button")!.focus();
       onClose();
     };
     addEventListener("pointerdown", closeOutside, true);
-    addEventListener("keydown", closeOnEscape);
+    addEventListener("keydown", closeOnEscape, true);
     return () => {
       removeEventListener("pointerdown", closeOutside, true);
-      removeEventListener("keydown", closeOnEscape);
+      removeEventListener("keydown", closeOnEscape, true);
     };
   }, [field, onClose]);
 
