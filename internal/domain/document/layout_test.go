@@ -713,6 +713,56 @@ func TestRemovingTheLayoutFixesTheElementBesideItWhenTheParentHugsThem(t *testin
 	}
 }
 
+func TestGroupingFixesTheElementsAroundItOnlyWhenTheyWouldMove(t *testing.T) {
+	const fixed, fill = document.Fixed, document.FillParent
+	for along, across := range map[document.Direction]document.Direction{document.Horizontal: document.Vertical, document.Vertical: document.Horizontal} {
+		by := func(content document.Content, alongBy, acrossBy document.Sizing, children ...document.ElementID) document.Element {
+			if along == document.Horizontal {
+				return sized(content, alongBy, acrossBy, children...)
+			}
+			return sized(content, acrossBy, alongBy, children...)
+		}
+		shape := document.Rectangle{}
+		hidden, locked := by(shape, fill, fixed), by(shape, fill, fixed)
+		hidden.Hidden, locked.Locked = true, true
+		contents := within(map[document.ElementID]document.Element{
+			"wrap": by(wrapping(along), fixed, fixed, "card", "beside", "hidden", "locked"),
+			"card": by(flow(across), fill, fixed, "row"), "beside": by(shape, fill, fill), "hidden": hidden, "locked": locked,
+			"row": by(flow(along), fill, fixed, "first", "second", "next"), "first": by(shape, fill, fill), "second": by(shape, fill, fixed), "next": by(shape, fill, fill),
+		}, "wrap")
+		laid := document.LaidOut{}
+		for i, id := range (ids{"card", "beside", "locked", "row", "first", "second", "next"}) {
+			laid[id] = document.Rect{X: float64(i), Y: float64(i + 10), Width: float64(i + 100), Height: float64(i + 200)}
+		}
+		for name, c := range map[string]struct {
+			operation document.GroupElements
+			fixed     ids
+		}{
+			"どこから動かないかがわからない": {document.GroupElements{}, ids{"next", "card", "beside", "locked"}},
+		} {
+			c.operation.IDs, c.operation.As = ids{"first", "second"}, "new"
+			after, patch, err := open(t, contents).Apply(maps.Clone(laid), c.operation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range (ids{"next", "row", "card", "beside", "locked", "hidden"}) {
+				want := contents.Elements[id]
+				if slices.Contains(c.fixed, id) {
+					want.X, want.Y, want.Width, want.Height = laid[id].X, laid[id].Y, laid[id].Width, laid[id].Height
+					sizing := by(nil, fixed, map[bool]document.Sizing{true: fill}[id == "next" || id == "beside"])
+					want.WidthBy, want.HeightBy = sizing.WidthBy, sizing.HeightBy
+				}
+				if got := after.Contents().Elements[id].Attributes; !reflect.DeepEqual(got, want.Attributes) {
+					t.Errorf("%s、%s: %s = %+v, want %+v", along, name, id, got, want.Attributes)
+				}
+			}
+			if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), contents) {
+				t.Errorf("%s、%s: 1 回取り消した後 = %+v, %v, want 元の文書", along, name, undone.Contents(), err)
+			}
+		}
+	}
+}
+
 func TestChangedPlaceWinsOverTheLaidOutPlace(t *testing.T) {
 	contents, laid := laidOut()
 	moved := document.UpdateElement{ID: "title", Attributes: attributes(contents, "title", func(a *document.Attributes) { a.X, a.Y, a.Width, a.Height = 100, 200, 288, 24 })}
