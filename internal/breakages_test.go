@@ -2489,6 +2489,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"グループの中のフレームの中にある「内容に合わせる」も残す", gestures, " || holdsHug(elements![child]!)", "", "角を引くと、どの種類のどの角でも、4 ポイント動かしていない向きは、「内容に合わせる」「親に合わせる」のまま、値を送らない"},
 	{"直線の端が少しずれただけなら、「親に合わせる」幅を送らない", gestures, "...(dx !== 0 && { x: across.start, width: across.size })", "x: across.start, width: across.size", "角を引くと、どの種類のどの角でも、4 ポイント動かしていない向きは、「内容に合わせる」「親に合わせる」のまま、値を送らない"},
 	{"「固定」の向きは、少しだけでも変える", gestures, " && follows(document, press.id, by)", "", "大きさが中身や親で決まらない向きは、角を引く間、4 ポイントより細かく変えられる"},
+	{"「固定」のフレームは、中に「内容に合わせる」があっても、少しだけ変えられる", gestures, "element?.group ? holdsHug(element) : hugs(element)", "element?.children ? holdsHug(element) : hugs(element)", "大きさが中身や親で決まらない向きは、角を引く間、4 ポイントより細かく変えられる"},
+	{"文字があるグループの高さを、少しだけ変えられる", gestures, "(by === \"widthBy\" && !!element?.text?.autoWidth)", "!!element?.text?.autoWidth", "大きさが中身や親で決まらない向きは、角を引く間、4 ポイントより細かく変えられる"},
 	{"文字の角を縦に引いても、高さを送らない", gestures, "text || dy === 0", "dy === 0", "並んだ文字の角を縦へ引いても、何も送らない。文字の高さは、中身で決まる"},
 	{"引いていない幅を、Go に送らない", gestures, "dx === 0 ? {} : ", "", "角を引いて、元の所へ戻してから離すと、「内容に合わせる」のまま、何も送らない。引いている間に要素が消えても止まらない"},
 	{"引いていない高さを、Go に送らない", gestures, "text || dy === 0 ? {} : ", "text ? {} : ", "角を引いて、元の所へ戻してから離すと、「内容に合わせる」のまま、何も送らない。引いている間に要素が消えても止まらない"},

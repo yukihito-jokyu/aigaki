@@ -1669,14 +1669,23 @@ test("大きさが中身や親で決まらない向きは、角を引く間、4 
         group: element(0, 0, 0, 0, { group: {}, children: ["list"] }),
         list: element(100, 100, 100, 100, flow(["rule"])),
         rule: element(0, 0, 80, 10, { ...rectangle(), widthBy: "fill" }),
+        holder: element(300, 300, 200, 200, { frame: { mode: "" }, children: ["card"] }),
+        card: element(20, 20, 0, 0, { ...flow(["box"]), widthBy: "hug", heightBy: "hug" }),
+        box: element(0, 0, 80, 40, rectangle()),
+        pair: element(0, 0, 0, 0, { group: {}, children: ["note", "under"] }),
+        note: { ...note, x: 700 },
+        under: element(700, 130, 60, 40, rectangle()),
       },
-      ["shape", "group"],
+      ["shape", "group", "holder", "pair"],
     ),
   );
   const start = (id: string) => ({ selected: [id], resizable: [id] });
   assert.deepEqual(drag(document, [550, 150], [[570, 152]], start("shape")), { resize: { shape: { width: 70, height: 52, ...FIXED } } });
   const grouped = drag(document, [200, 200], [[202, 220]], start("group"));
   assert.deepEqual("resize" in grouped && grouped.resize.list, { x: 100, y: 100, width: 102, height: 120 }, "中に「内容に合わせる」がないグループ");
+  assert.deepEqual(drag(document, [500, 500], [[520, 502]], start("holder")), { resize: { holder: { width: 220, height: 202, ...FIXED } } }, "中に「内容に合わせる」がある、「固定」のフレーム");
+  const paired = drag(document, [760, 170], [[780, 172]], start("pair"));
+  assert.notEqual("resize" in paired && paired.resize.under!.height, undefined, "幅が自動の文字があるグループの高さ");
 });
 
 test("並んだ文字の角を縦へ引いても、何も送らない。文字の高さは、中身で決まる", () => {
