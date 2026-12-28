@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import CanvasKitInit from "canvaskit-wasm";
+import type { Element } from "../../render/document.ts";
 import { element, file, rectangle } from "../tools/sample.ts";
-import { componentsOf, dragBy, dragOn, placesLabel } from "./components.ts";
+import { laidOut } from "../../render/layout.ts";
+import { createEngine } from "../../render/painter.ts";
+import { partOf } from "../../render/scene.ts";
+import { componentsOf, dragBy, dragOn, holdsOwnText, ownSizes, placesLabel, textsIn } from "./components.ts";
 
 const instance = (component: string, hidden = false) => element(0, 0, 0, 0, { hidden, instance: { component, choice: null, texts: null } });
 const original = (id: string, component: string) => ({ id, name: component === "a" ? "ボタン" : "バッジ", mode: "", children: ["dot"], component });
@@ -16,6 +21,70 @@ test("部品ごとに、ファイルの中の置いた部品をすべて数え�
   const components = componentsOf(document);
   assert.deepEqual(components, [{ id: "a", original: "one", name: "ボタン", places: 3 }, { id: "b", original: "two", name: "バッジ", places: 0 }]);
   assert.deepEqual(components.map(({ places }) => placesLabel(places)), ["3か所", "未使用"]);
+});
+
+const words = (text: string, role = "", more: Partial<Element> = {}) =>
+  element(3, 4, 16, 24, { name: `${text}の名前`, text: { text, role, color: { direct: { r: 0, g: 0, b: 0, a: 255 } }, fontSize: { direct: 16 }, font: "", lineHeight: { direct: 24 }, align: "", autoWidth: true }, ...more });
+const placed = (component: string, texts: { [role: string]: string } | null) => element(0, 0, 0, 0, { instance: { component, choice: null, texts } });
+const withTexts = () =>
+  file(
+    {
+      first: placed("a", { title: "ログイン", secret: "見えない" }),
+      second: placed("a", null),
+      third: placed("b", { deep: "別の部品" }),
+      root: element(0, 0, 0, 0, { group: {}, children: ["back", "title", "box", "covered", "gone"] }),
+      back: element(0, 0, 9, 9, rectangle()),
+      title: words("題"),
+      box: element(0, 0, 9, 9, { frame: { mode: "" }, children: ["deep"] }),
+      deep: words("中", "label"),
+      covered: element(0, 0, 0, 0, { group: {}, hidden: true, children: ["secret"] }),
+      secret: words("秘"),
+      gone: words("消", "", { hidden: true }),
+      other: element(0, 0, 0, 0, { group: {}, children: ["deep2"] }),
+      deep2: words("別", "deep"),
+    },
+    ["first", "second", "third"],
+    { components: { a: [{ choice: null, root: "root" }], b: [{ choice: null, root: "other" }] } },
+  );
+
+test("置いた部品の文字は、原本の中の順に、個別の文字に替えて並べ、個別の文字か、非表示かを添える", () => {
+  const rows = (id: string) => textsIn(withTexts(), id).map(({ id, role, name, text, own, hidden }) => [id, role, name, text, own, hidden]);
+  assert.deepEqual(rows("first"), [
+    ["title", "title", "題の名前", "ログイン", true, false],
+    ["deep", "label", "中の名前", "中", false, false],
+    ["secret", "secret", "秘の名前", "見えない", true, true],
+    ["gone", "gone", "消の名前", "消", false, true],
+  ]);
+  assert.deepEqual(rows("second").map(([, , , text, own]) => [text, own]), [["題", false], ["中", false], ["秘", false], ["消", false]]);
+  assert.deepEqual(rows("third").map(([, , , text, own]) => [text, own]), [["別の部品", true]]);
+});
+
+test("解除のときは、個別の文字だけの、測った幅と高さを、非表示のものも送る", async () => {
+  const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
+  const document = withTexts();
+  document.elements!.box!.frame!.layout = { direction: "vertical", gap: { direct: 0 }, padding: { top: { direct: 0 }, right: { direct: 0 }, bottom: { direct: 0 }, left: { direct: 0 } } };
+  const laid = laidOut(document, engine);
+  assert.ok(laid.parts!.has(partOf("first", "deep")));
+  assert.deepEqual(ownSizes(laid, ["first", "second"]), { first: { title: { width: 64, height: 24 }, secret: { width: 64, height: 24 } }, second: {} });
+});
+
+test("原本から消す要素に、個別の文字がある文字が含まれるかを見分ける。同じ役割でも、ほかの部品のものは数えない", () => {
+  const document = withTexts();
+  const held = (component: string | undefined, ...ids: string[]) => holdsOwnText(document, component, ids);
+  assert.deepEqual([held("a", "title"), held("a", "back", "title"), held("a", "covered"), held("b", "deep2")], [true, true, true, true]);
+  assert.deepEqual([held("a", "back"), held("a", "box"), held("a", "gone"), held("a", "新しい文字"), held(undefined, "title"), held("a", "deep2")], [false, false, false, false, false, false]);
+});
+
+test("編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る。個別の文字がある原本の文字を消せなかったら、理由を出す", () => {
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /ownTexts[ =]|notDeleted|TEXT_IN_USE|ownSizes\(/), [
+    "const TEXT_IN_USE = {",
+    "const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsIn(file.document, instances[0]!) } : undefined;",
+    "const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => (holdsOwnText(file!.document, page?.component, ids) ? TEXT_IN_USE : failure);",
+    "writing.text.trim() ? NOT_CHANGED : notDeleted([writing.id], NOT_CHANGED),",
+    "change((revision) => sendDeletion(revision, ids), notDeleted(ids, NOT_DELETED)).catch(ignore);",
+    "return send(onLaid(({ document, revision }) => detachInstances(fileId, revision, ids, ownSizes(document, ids))));",
+    "ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}",
+  ]);
 });
 
 test("部品の行は、どの向きへも少し動かすとドラッグになる。ダイアログが出たか、部品がなくなったら、やめる", () => {
@@ -45,7 +114,7 @@ test("編集画面は、原本を除いてページを並べ、原本を出し�
     "drawn.instance && editingOriginal ? NOT_PLACED : NOT_CHANGED,",
     "addCopies(copied.current, send, editingOriginal ? NOT_PLACED : NOT_CHANGED);",
     "save: (name) => edits.edit((revision) => registerComponent(fileId, revision, ids[0]!, crypto.randomUUID(), crypto.randomUUID(), name)),",
-    "return send((revision) => detachInstances(fileId, revision, ids));",
+    "return send(onLaid(({ document, revision }) => detachInstances(fileId, revision, ids, ownSizes(document, ids))));",
     "setMenu({ ids: menuTargets(layers, ids), x, y });",
     "const ids = targetsIn(layers, selected);",
     "pages={listed}",

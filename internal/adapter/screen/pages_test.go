@@ -183,6 +183,9 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"登録", edit(func(d *screen.Documents) (int, error) {
 			return d.RegisterComponent("file", 0, "group", "card", "root", "カード")
 		}), pages{"page"}, pages{"page", "root"}},
+		{"個別の文字", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"twice on other": {Texts: map[document.TextRole]string{"words": "個別"}}}, nil)
+		}), pages{"other"}, pages{"other"}},
 		{"置いた部品の移動", edit(func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 0, ids{"button"}, 1, 1, nil, nil)
 		}), pages{"page"}, pages{"page"}},
@@ -192,7 +195,8 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		contents.Elements["unused"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"spare"}}
 		contents.Elements["spare"] = contents.Elements["part"]
 		contents.Components["twice"] = document.Component{Variants: []document.Variant{{Root: "twice"}}}
-		contents.Elements["twice"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"inside"}}
+		contents.Elements["twice"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"inside", "words"}}
+		contents.Elements["words"] = contents.Elements["text"]
 		contents.Elements["inside"] = contents.Elements["part"]
 		for i, id := range contents.Settings.PageOrder {
 			page, placed := contents.Pages[id], document.ElementID("twice on "+id)

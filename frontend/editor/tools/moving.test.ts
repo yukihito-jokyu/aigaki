@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../../render/document.ts";
 import { type LaidOut, laidOut } from "../../render/layout.ts";
+import { createEngine } from "../../render/painter.ts";
 import { type Node, type Rect, resolve } from "../../render/scene.ts";
+import { ownSizes } from "../panels/components.ts";
 import type { Arrangement } from "./alignment.ts";
 import { arranged, dragTo, positioned, pressAt, type Rects, release, withRects } from "./gestures.ts";
 import { detached, element, everyKind, file, layout, rectangle, registered } from "./sample.ts";
@@ -298,12 +303,13 @@ function withModes({ elements, ...rest }: Contents, { pick }: Random): LaidOut {
   return laidOut({ ...rest, elements: Object.fromEntries(varied), numbers: { gap: { light: 3, dark: 40 } } });
 }
 
+const drawn = (nodes: Node[]): unknown[] => nodes.map(({ id: _, locked: _locked, ...node }) => ({ ...node, ...("children" in node && { children: drawn(node.children) }) }));
+
 test("グループを登録しても、続けて連動を解除しても、描く内容と、右の欄の X と Y が変わらない", () => {
   const { button: _button, split: _split, ...inside } = WITH_LISTS;
   const random = randomFrom(SEED);
   const kindsIn = Object.keys(inside).map((kind) => `${kind} を入れて登録`);
   const untried = new Set([...kindsIn, "light のグループ", "dark のグループ", "自動配置の中のグループ", "自動配置の外のグループ"]);
-  const drawn = (nodes: Node[]): unknown[] => nodes.map(({ id: _, locked: _locked, ...node }) => ({ ...node, ...("children" in node && { children: drawn(node.children) }) }));
   for (let i = 0; i < TIMES / 4; i++) {
     const document = withModes(placed(random, inside), random);
     const looks = (document: LaidOut) => drawn(resolve(document, pageOf(document)));
@@ -318,6 +324,54 @@ test("グループを登録しても、続けて連動を解除しても、描�
         assert.deepEqual(placeOf(after), placeOf(document), how);
       }
       for (const [inner, path] of pathsIn(document)) if (path.includes(id)) untried.delete(`${kindOf(inner)} を入れて登録`);
+      untried.delete(`${within.map((above) => document.elements![above]!.frame?.mode).filter(Boolean).at(-1) ?? "light"} のグループ`);
+      untried.delete(`自動配置の${flows(document.elements![within.at(-1) ?? ""]) ? "中" : "外"}のグループ`);
+    }
+  }
+  assert.deepEqual([...untried], [], "1 回も試していない場合がある。直し方: TIMES を増やす");
+});
+
+test("個別の文字を付けた部品の連動を解除しても、描く内容と、右の欄の X と Y が変わらない", async () => {
+  const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
+  const { button: _button, split: _split, ...inside } = WITH_LISTS;
+  const letters = { text: "もとの文字", color: { direct: rectangle().rectangle.fill.direct }, role: "", font: "", align: "", autoWidth: false };
+  const random = randomFrom(SEED + 1);
+  const { pick, between } = random;
+  const WIDTHS = ["自動", "固定", "親に合わせる"];
+  const untried = new Set([...WIDTHS.flatMap((width) => ["短い", "長い", "複数行の"].map((own) => `幅が${width}の、${own}文字`)), "自動配置の中のグループ", "自動配置の外のグループ", "light のグループ", "dark のグループ", "非表示の文字", "個別の文字のない文字"]);
+  for (let i = 0; i < TIMES / 4; i++) {
+    const varied = withModes(placed(random, { ...inside, words: element(0, 0, 0, 0), more: element(0, 0, 0, 0) }), random);
+    const elements = { ...varied.elements };
+    for (const [id, within] of pathsIn(varied)) {
+      if (!["words", "more"].includes(kindOf(id))) continue;
+      const text = { ...letters, align: pick(["", "center", "right"]), autoWidth: pick([true, false]), fontSize: pick([{ direct: 16 }, { variable: "size" }]) };
+      const fills = flows(elements[within.at(-1) ?? ""]) && pick([true, false]);
+      elements[id] = { ...elements[id]!, text: { ...text, autoWidth: text.autoWidth && !fills }, ...(fills && { widthBy: "fill" }) };
+    }
+    const document = laidOut({ ...varied, elements, numbers: { ...varied.numbers, size: { light: 10, dark: 20 } } }, engine);
+    for (const [id, within] of pathsIn(document)) {
+      const texts = [...pathsIn(document)].filter(([inner, path]) => path.includes(id) && document.elements![inner]!.text).map(([inner]) => inner);
+      if (!document.elements![id]!.group || texts.length === 0) continue;
+      const own = Object.fromEntries(texts.filter(() => between(1, 4) > 1).map((inner) => [inner, pick(["字", "とても長い文字に変えたところ", "一行目\n二行目\n三行目"])]));
+      const made = registered(document, id);
+      const written = { ...made, elements: { ...made.elements, [id]: { ...made.elements![id]!, instance: { component: "made", choice: null, texts: own } } } };
+      const part = laidOut(written, engine);
+      const copied = detached(written, id, ownSizes(part, [id])[id]);
+      const apart = laidOut(copied, engine);
+      const looks = (document: LaidOut) => drawn(resolve(document, pageOf(document)));
+      const allShown = (document: Contents) => looks(laidOut({ ...document, elements: Object.fromEntries(Object.entries(document.elements!).map(([id, one]) => [id, { ...one!, hidden: false }])) }, engine));
+      const placeOf = (document: LaidOut) => chosenOf(document, pageOf(document), pieces(document), [id]).map(({ x, y, laid }) => ({ x, y, laid }));
+      const how = [`解除の後、${id} の見た目か位置が変わった。個別の文字は ${JSON.stringify(own)}`, "前:", ...listed(document), "後:", ...listed(apart)].join("\n");
+      assert.deepEqual(looks(apart), looks(part), how);
+      assert.deepEqual(allShown(copied), allShown(written), `すべて表示に戻すと違う。${how}`);
+      if (placeOf(part).length > 0) assert.deepEqual(placeOf(apart), placeOf(part), how);
+      for (const inner of texts) {
+        const { text, widthBy, hidden } = document.elements![inner]!;
+        const changed = own[inner];
+        if (changed === undefined) untried.delete("個別の文字のない文字");
+        else untried.delete(`幅が${widthBy === "fill" ? "親に合わせる" : text!.autoWidth ? "自動" : "固定"}の、${changed.includes("\n") ? "複数行の" : changed.length === 1 ? "短い" : "長い"}文字`);
+        if (changed !== undefined && hidden) untried.delete("非表示の文字");
+      }
       untried.delete(`${within.map((above) => document.elements![above]!.frame?.mode).filter(Boolean).at(-1) ?? "light"} のグループ`);
       untried.delete(`自動配置の${flows(document.elements![within.at(-1) ?? ""]) ? "中" : "外"}のグループ`);
     }
