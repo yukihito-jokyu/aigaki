@@ -99,45 +99,31 @@ func (d *draft) settle(id ElementID, sides ...Side) *Element {
 	return &row
 }
 
-func (d *draft) settleLayouts(frames []ElementID) {
-	beside := map[ElementID][]Side{}
-	hold := func(parent ElementID, side Side) {
-		for _, id := range d.elements[parent].Children {
-			if row := d.elements[id]; d.layout(parent).along() == side && row.sizing(side) == FillParent && !row.Hidden {
-				beside[id] = append(beside[id], side)
+func (d *draft) settleLayouts(freed []UpdateElement) {
+	for _, update := range freed {
+		var around, moving []ElementID
+		for id := d.places[update.ID].element; !update.OutsideStays && d.elements[id] != nil && laysOut(d.elements[id].Content); id = d.places[id].element {
+			around = append(around, id)
+			if layout := d.elements[id].Content.(Frame).Layout; layout.Wrap || d.followsContent(id, layout.along()) {
+				moving = around
 			}
 		}
-	}
-	for _, id := range frames {
-		near := d.places[id].element
-		for _, side := range []Side{Width, Height} {
-			for child := id; d.elements[child].sizing(side) == FillParent; child = d.places[child].element {
-				parent := d.places[child].element
-				if d.elements[parent] == nil || !laysOut(d.elements[parent].Content) {
-					break
-				}
-				if layout := d.layout(parent); layout.Wrap && layout.along() == side {
-					hold(parent, side)
-				} else if layout.Wrap || child == id && d.followsContent(near, side) {
-					hold(near, side)
+		for _, id := range moving {
+			side := d.elements[id].Content.(Frame).Layout.along()
+			for _, child := range d.elements[id].Children {
+				if row := d.elements[child]; row.sizing(side) == FillParent && !row.Hidden {
+					d.settle(child, side)
 				}
 			}
 		}
 	}
-	for id, sides := range beside {
-		d.settle(id, sides...)
-	}
-	for _, id := range frames {
-		frame := d.settle(id)
+	for _, update := range freed {
+		frame := d.settle(update.ID)
 		frame.WidthBy, frame.HeightBy = Fixed, Fixed
 		for _, child := range frame.Children {
 			d.settle(child, Width, Height)
 		}
 	}
-}
-
-func (d *draft) layout(id ElementID) *Layout {
-	return d.elements[id].Content.(Frame).Layout
 }
 
 func (d *draft) followsContent(id ElementID, side Side) bool {

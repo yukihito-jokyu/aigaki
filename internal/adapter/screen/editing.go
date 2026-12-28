@@ -53,6 +53,7 @@ type ElementChange struct {
 	HeightBy     *string             `json:"heightBy,omitempty"`
 	AddLayout    *Layout             `json:"addLayout,omitempty"`
 	NoLayout     bool                `json:"noLayout,omitempty"`
+	OutsideStays bool                `json:"outsideStays,omitempty"`
 	Direction    *string             `json:"direction,omitempty"`
 	Wrap         *bool               `json:"wrap,omitempty"`
 	Gap          *float64            `json:"gap,omitempty"`
@@ -195,7 +196,7 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 			if change.WidthBy != nil || change.HeightBy != nil {
 				to = laidAt(to, laid, element)
 			}
-			updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(to)})
+			updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(to), OutsideStays: change.OutsideStays})
 			if change.Into != nil {
 				into[element] = *change.Into
 			}

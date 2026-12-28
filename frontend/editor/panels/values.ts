@@ -20,6 +20,7 @@ export type ElementChange = Partial<Rect & Letters> & {
   heightBy?: string;
   addLayout?: Layout;
   noLayout?: boolean;
+  outsideStays?: boolean;
   direction?: string;
   wrap?: boolean;
   gap?: number;

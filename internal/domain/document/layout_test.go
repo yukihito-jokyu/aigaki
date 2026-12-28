@@ -297,111 +297,74 @@ func TestRemovingNestedLayoutsTogetherKeepsPlacesAndSizes(t *testing.T) {
 	}
 }
 
-func TestRemovingTheLayoutKeepsTheElementsBesideIt(t *testing.T) {
-	const fixed, fill, hug = document.Fixed, document.FillParent, document.HugContent
-	column, across := flow(document.Vertical), flow(document.Horizontal)
-	bar := func(content document.Content, width, height document.Sizing) document.Element {
-		return sized(content, width, height, "inner", "beside", "away")
-	}
-	hidden := sized(across, fill, fill)
-	hidden.Hidden = true
-	laid := document.LaidOut{"inner": {Width: 200, Height: 40}, "beside": {X: 200, Y: 40, Width: 201, Height: 41}}
-	for name, c := range map[string]struct {
-		parents       map[document.ElementID]document.Element
-		width, height document.Sizing
-	}{
-		"内容に合わせる行":         {map[document.ElementID]document.Element{"card": bar(across, hug, hug)}, fixed, fill},
-		"内容に合わせる列":         {map[document.ElementID]document.Element{"card": bar(column, hug, hug)}, fill, fixed},
-		"折り返す固定の行":         {map[document.ElementID]document.Element{"card": bar(wrapping(document.Horizontal), fixed, hug)}, fixed, fill},
-		"折り返す固定の列":         {map[document.ElementID]document.Element{"card": bar(wrapping(document.Vertical), hug, fixed)}, fill, fixed},
-		"固定の行":             {map[document.ElementID]document.Element{"card": bar(across, fixed, hug)}, fill, fill},
-		"内容に合わせる親に合わせる行":   {map[document.ElementID]document.Element{"card": sized(column, hug, "", "row"), "row": bar(across, fill, "")}, fixed, fill},
-		"固定の親に合わせる行":       {map[document.ElementID]document.Element{"card": sized(column, "", "", "row"), "row": bar(across, fill, "")}, fill, fill},
-		"自動配置でないフレームの中の行":  {map[document.ElementID]document.Element{"card": sized(document.Frame{}, "", "", "row"), "row": bar(across, hug, "")}, fixed, fill},
-		"内容に合わせる行と、その隣も外す": {map[document.ElementID]document.Element{"card": sized(across, hug, "", "row", "side"), "row": bar(across, fill, ""), "side": sized(across, fill, "")}, fixed, fill},
-	} {
-		c.parents["inner"], c.parents["beside"], c.parents["away"] = sized(column, fill, fill), sized(across, fill, fill), hidden
-		contents := within(c.parents, "card")
-		var remove document.UpdateElements
-		for _, id := range (ids{"inner", "side"}) {
-			if _, found := c.parents[id]; found {
-				remove = append(remove, document.UpdateElement{ID: id, Attributes: attributes(contents, id, func(a *document.Attributes) { a.Content = document.Frame{} })})
-			}
-		}
-		for range remove {
-			remove = append(remove[1:], remove[0])
-			got := apply(t, contents, laid, remove).Elements
-			want := sized(across, c.width, c.height)
-			if c.width == fixed || c.height == fixed {
-				want.X, want.Y, want.Width, want.Height = 200, 40, 201, 41
-			}
-			if !reflect.DeepEqual(got["beside"], want) {
-				t.Errorf("%s（%s から）: 隣 = %+v, want %+v", name, remove[0].ID, got["beside"].Attributes, want.Attributes)
-			}
-			if !reflect.DeepEqual(got["away"], hidden) {
-				t.Errorf("%s: 非表示の隣 = %+v, want 変わらない", name, got["away"].Attributes)
-			}
-			if !reflect.DeepEqual(got["card"], contents.Elements["card"]) {
-				t.Errorf("%s: 一番外の親 = %+v, want 変わらない", name, got["card"].Attributes)
-			}
-		}
-	}
-}
-
-func TestRemovingAnInnerLayoutKeepsTheWrappedCards(t *testing.T) {
+func TestRemovingTheLayoutFixesTheElementsAroundItOnlyWhenTheyWouldMove(t *testing.T) {
 	const fixed, fill = document.Fixed, document.FillParent
-	type elements = map[document.ElementID]document.Element
 	turned := map[document.Direction]document.Direction{document.Horizontal: document.Vertical, document.Vertical: document.Horizontal}
-	for _, along := range []document.Direction{document.Horizontal, document.Vertical} {
-		by := func(content document.Content, sizing document.Sizing, children ...document.ElementID) document.Element {
+	for along, across := range turned {
+		by := func(content document.Content, alongBy, acrossBy document.Sizing, children ...document.ElementID) document.Element {
 			if along == document.Horizontal {
-				return sized(content, sizing, fixed, children...)
+				return sized(content, alongBy, acrossBy, children...)
 			}
-			return sized(content, fixed, sizing, children...)
+			return sized(content, acrossBy, alongBy, children...)
 		}
-		across := turned[along]
-		hidden := by(document.Rectangle{}, fill)
-		hidden.Hidden = true
+		hidden, locked := by(document.Rectangle{}, fill, fixed), by(document.Rectangle{}, fill, fixed)
+		hidden.Hidden, locked.Locked = true, true
+		inside := map[document.ElementID]document.Element{
+			"main": by(flow(along), fill, fixed, "wrap", "distant"), "under": by(document.Rectangle{}, fixed, fill), "distant": by(document.Rectangle{}, fill, fixed),
+			"wrap": by(wrapping(along), fill, fixed, "card", "beside", "box", "hidden", "locked"),
+			"card": by(flow(across), fill, fixed, "row", "below"), "beside": by(flow(along), fill, fill), "box": by(document.Rectangle{}, fixed, fixed), "hidden": hidden, "locked": locked,
+			"row": by(flow(along), fill, fixed, "inner", "next"), "below": by(document.Rectangle{}, fixed, fill),
+			"inner": by(flow(across), fill, fill), "next": by(document.Rectangle{}, fill, fill),
+		}
+		around := map[document.ElementID][2]document.Sizing{"card": {}, "beside": {fixed, fill}, "locked": {}, "below": {}, "next": {fixed, fill}}
+		farther := maps.Clone(around)
+		farther["wrap"], farther["distant"] = [2]document.Sizing{}, [2]document.Sizing{}
 		for name, c := range map[string]struct {
-			outside elements
-			held    ids
+			outermost document.Sizing
+			freed     ids
+			stays     bool
+			want      map[document.ElementID][2]document.Sizing
 		}{
-			"折り返すフレームのカードの中":       {elements{"wrap": by(wrapping(along), fixed, "card", "beside", "box", "away"), "card": by(flow(across), fill, "inner"), "box": by(document.Rectangle{}, fixed)}, ids{"card", "beside"}},
-			"カードの中の行のさらに中":         {elements{"wrap": by(wrapping(along), fixed, "card", "beside"), "card": by(flow(across), fill, "row"), "row": by(flow(along), fill, "inner", "next"), "next": by(document.Rectangle{}, fill)}, ids{"card", "beside"}},
-			"折り返すフレームの中の、折り返すフレーム": {elements{"wrap": by(wrapping(along), fixed, "list", "beside"), "list": by(wrapping(along), fill, "card", "next"), "card": by(flow(across), fill, "inner"), "next": by(document.Rectangle{}, fill)}, ids{"list", "beside", "card", "next"}},
-			"直角の向きに折り返すフレームの中":     {elements{"wrap": by(wrapping(across), fixed, "card", "beside"), "card": by(flow(along), fill, "inner", "next"), "next": by(document.Rectangle{}, fill)}, ids{"next"}},
-			"カードの中の、固定の行の中":        {elements{"wrap": by(wrapping(along), fixed, "card", "beside"), "card": by(flow(across), fill, "row"), "row": by(flow(across), fixed, "inner")}, nil},
-			"折り返さないフレームのカードの中":     {elements{"wrap": by(flow(along), fixed, "card", "beside"), "card": by(flow(across), fill, "inner")}, nil},
+			"外側が動く":            {fixed, ids{"inner"}, false, around},
+			"外側が動かない":          {fixed, ids{"inner"}, true, map[document.ElementID][2]document.Sizing{}},
+			"外側が動き、カードも一緒に外す":  {fixed, ids{"inner", "beside"}, false, around},
+			"外側が動き、一番外も中身で決まる": {document.HugContent, ids{"inner"}, false, farther},
 		} {
-			c.outside["inner"], c.outside["beside"] = by(flow(along), fill), by(document.Rectangle{}, fill)
-			if slices.Contains(c.outside["wrap"].Children, "away") {
-				c.outside["away"] = hidden
-			}
-			contents, laid := within(c.outside, "wrap"), document.LaidOut{}
-			for i, id := range slices.Sorted(maps.Keys(c.outside)) {
+			elements := maps.Clone(inside)
+			elements["far"] = by(flow(across), c.outermost, fixed, "main", "under")
+			laid := document.LaidOut{}
+			for i, id := range slices.Sorted(maps.Keys(elements)) {
 				laid[id] = document.Rect{X: float64(i), Y: float64(i + 10), Width: float64(i + 100), Height: float64(i + 200)}
 			}
-			want := within(c.outside, "wrap")
-			for _, id := range append(c.held, "inner") {
+			contents, want := within(elements, "far"), within(elements, "far")
+			var remove document.UpdateElements
+			sizings := maps.Clone(c.want)
+			for _, id := range c.freed {
+				plain := attributes(contents, id, func(a *document.Attributes) { a.Content = document.Frame{} })
+				remove = append(remove, document.UpdateElement{ID: id, Attributes: plain, OutsideStays: c.stays})
+				want.Elements[id], sizings[id] = document.Element{Attributes: plain}, [2]document.Sizing{}
+			}
+			for id, sizing := range sizings {
 				row, at := want.Elements[id], laid[id]
-				row.X, row.Y, row.Width, row.Height, row.WidthBy, row.HeightBy = at.X, at.Y, at.Width, at.Height, fixed, fixed
+				row.X, row.Y, row.Width, row.Height = at.X, at.Y, at.Width, at.Height
+				is := by(nil, sizing[0], sizing[1])
+				row.WidthBy, row.HeightBy = is.WidthBy, is.HeightBy
 				want.Elements[id] = row
 			}
-			plain := func(a *document.Attributes) { a.Content = document.Frame{} }
-			inner := want.Elements["inner"]
-			plain(&inner.Attributes)
-			want.Elements["inner"] = inner
-			after, patch, err := open(t, contents).Apply(laid, document.UpdateElement{ID: "inner", Attributes: attributes(contents, "inner", plain)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			for id := range c.outside {
-				if got := after.Contents().Elements[id]; !reflect.DeepEqual(got, want.Elements[id]) {
-					t.Errorf("%s、%s: %s = %+v, want %+v", along, name, id, got.Attributes, want.Elements[id].Attributes)
+			for range remove {
+				remove = append(remove[1:], remove[0])
+				after, patch, err := open(t, contents).Apply(maps.Clone(laid), remove)
+				if err != nil {
+					t.Fatal(err)
 				}
-			}
-			if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), contents) {
-				t.Errorf("%s、%s: 1 回取り消した後 = %+v, %v, want 元の文書", along, name, undone.Contents(), err)
+				for id := range elements {
+					if got := after.Contents().Elements[id]; !reflect.DeepEqual(got, want.Elements[id]) {
+						t.Errorf("%s、%s（%s から）: %s = %+v, want %+v", along, name, remove[0].ID, id, got.Attributes, want.Elements[id].Attributes)
+					}
+				}
+				if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), contents) {
+					t.Errorf("%s、%s: 1 回取り消した後 = %+v, %v, want 元の文書", along, name, undone.Contents(), err)
+				}
 			}
 		}
 	}

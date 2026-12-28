@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
 import type { Contents } from "../render/document.ts";
-import { hasLayout, type LaidOut, laidOut, laidOutWithFonts, laidRects } from "../render/layout.ts";
+import { foreseen, hasLayout, type LaidOut, laidOut, laidOutWithFonts, laidRects } from "../render/layout.ts";
 import { loadEngine } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
 import { commandOfKey, elementCommand, isTyping, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
@@ -129,8 +129,9 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
   const lay = async (document: Contents) => (hasLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
+  const loadedAt = async (revision: number) => (loaded!.revision === revision ? loaded! : source.load());
   const laidAt = async (revision: number) => {
-    const { document } = loaded!.revision === revision ? loaded! : await source.load();
+    const { document } = await loadedAt(revision);
     return laidRects(document, await lay(document));
   };
   const onLaid = (send: (now: { document: LaidOut; revision: number }, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
@@ -156,7 +157,12 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   const leave = () => {
     if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
   };
-  const sendChanges = async (revision: number, changes: Changes) => changeElements(fileId, revision, changes, await laidAt(revision));
+  const sendChanges = async (revision: number, changes: Changes) => {
+    const { document } = await loadedAt(revision);
+    const laid = await lay(document);
+    const engine = hasLayout(document) ? await loadEngine() : undefined;
+    return changeElements(fileId, revision, foreseen(laid, changes, engine), laidRects(document, laid));
+  };
   const sendDeletion = async (revision: number, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
   const changeEach = (changes: Changes) =>
     change(async (revision) => {

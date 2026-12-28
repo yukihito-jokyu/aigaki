@@ -145,6 +145,22 @@ func TestLayoutIsAddedAndRemovedInOneChange(t *testing.T) {
 	}
 }
 
+func TestRemovingTheLayoutHearsWhetherTheOutsideStays(t *testing.T) {
+	for stays, want := range map[bool]document.Sizing{true: document.FillParent, false: document.Fixed} {
+		contents := laidOut()
+		nested, card, beside := contents.Elements["nested"], contents.Elements["card"], contents.Elements["card"]
+		card.Content, card.WidthBy, card.HeightBy = document.Frame{Layout: column()}, document.Fixed, document.FillParent
+		beside.Content, beside.WidthBy, beside.HeightBy = document.Rectangle{Opacity: 100}, document.Fixed, document.FillParent
+		nested.Children = ids{"card", "beside"}
+		contents.Elements["nested"], contents.Elements["card"], contents.Elements["beside"] = nested, card, beside
+		files, documents := openContents(t, contents)
+		must[int](t)(documents.ChangeElements("file", 0, changes{"card": {NoLayout: true, OutsideStays: stays}}, nil))
+		if got := contentsOf(t, files).Elements["beside"].HeightBy; got != want {
+			t.Errorf("外側が動かない = %v: 隣の高さの決め方 = %q, want %q", stays, got, want)
+		}
+	}
+}
+
 func TestChangesUseTheLaidOutPlaces(t *testing.T) {
 	cardLaid := rects{"nested": {X: 50, Y: 60, Width: 200, Height: 100}, "card": {X: 4, Y: 1, Width: 194, Height: 97}}
 	at := func(id document.ElementID) *document.ElementID { return &id }

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element, Layout, Value } from "./document.ts";
-import { laidOut, laidOutWithFonts, laidRects, withFonts } from "./layout.ts";
+import { foreseen, laidOut, laidOutWithFonts, laidRects, withFonts } from "./layout.ts";
 import { createEngine } from "./painter.ts";
 
 const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
@@ -546,20 +546,52 @@ test("高さを「親に合わせる」要素があり、高さを決める要�
   lined(lineBeside(row({ width: 40, height: "fill" }, [], [1, 1, 1, 1]), { rule: box(100, "fill") }), { card: [100, 170], fill: [60, 0, 40, 50], rule: [0, 60, 100, 50], b: [0, 120, 100, 50] }, "高さ 0 の線と、余白だけのカードの行");
 });
 
+const cardsOf = (width: number, by: Sizes["width"], inside: Element) => ({
+  card: wraps(row({ width, height: "hug" }, ["a", "b", "c"], [10, 10, 10, 10], 10)),
+  a: column({ width: by, height: "hug" }, ["inside"]),
+  inside,
+  long: box(208, 48),
+  b: column({ width: by, height: "hug" }, ["short"]),
+  short: box(48, 24),
+  c: column({ width: by === "fill" ? "fill" : 320, height: "hug" }, ["last"]),
+  last: box(48, 24),
+});
+const innerRow = row({ width: "fill", height: "hug" }, ["long"]);
+
 test("折り返した行のカードを、見えていた幅の固定にすると、奥の自動配置を外して自然な幅が変わっても、カードの位置と大きさが変わらない", () => {
-  const card = (width: Sizes["width"], inside: Element) => ({
-    card: wraps(row({ width: 340, height: "hug" }, ["a", "b", "c"], [10, 10, 10, 10], 10)),
-    a: column({ width, height: "hug" }, ["inside"]),
-    inside,
-    long: box(208, 48),
-    b: column({ width, height: "hug" }, ["short"]),
-    short: box(48, 24),
-    c: column({ width: width === "fill" ? "fill" : 320, height: "hug" }, ["last"]),
-    last: box(48, 24),
-  });
   const places = { card: [340, 102], a: [10, 10, 155, 48], b: [175, 10, 155, 24], c: [10, 68, 320, 24] };
-  lined(card("fill", row({ width: "fill", height: "hug" }, ["long"])), places, "外す前");
-  lined(card(155, element({ frame: { mode: "" }, children: ["long"] }, { width: 155, height: 48 })), places, "外した後");
+  lined(cardsOf(340, "fill", innerRow), places, "外す前");
+  lined(cardsOf(340, 155, element({ frame: { mode: "" }, children: ["long"] }, { width: 155, height: 48 })), places, "外した後");
+});
+
+test("自動配置を外す変更に、外した後も外側が動かないかを付ける", () => {
+  const told = (elements: Contents["elements"], ...ids: string[]) =>
+    [file(elements), turned(file(elements))].map((document) => foreseen(laidOut(document, engine), { ...Object.fromEntries(ids.map((id) => [id, { noLayout: true }])), short: { width: 1 } }, engine));
+  const both = (outsideStays: boolean, ...ids: string[]) => Array(2).fill({ ...Object.fromEntries(ids.map((id) => [id, { noLayout: true, outsideStays }])), short: { width: 1 } });
+  assert.deepEqual(told(cardsOf(340, "fill", innerRow), "inside"), both(false, "inside"), "カードが別の行へ移る");
+  assert.deepEqual(told(cardsOf(2000, "fill", innerRow), "inside"), both(true, "inside"), "幅が余っていて、動かない");
+  const nested = {
+    card: row({ width: 500, height: 120 }, ["list"]),
+    list: column({ width: 124, height: "hug" }, ["a", "b"]),
+    a: row({ width: "fill", height: "fill" }, ["tall"]),
+    tall: box(18, 93),
+    b: row({ width: "fill", height: "fill" }, ["low"]),
+    low: box(12, 56),
+  };
+  assert.deepEqual(told(nested, "card", "a"), both(false, "card", "a"), "一緒に外すフレームの中の、内容に合わせるフレームが縮む");
+  const thirds = { card: row({ width: 341, height: 100 }, ["a", "b", "c"]), a: column({ width: "fill", height: "fill" }, []), b: box("fill", "fill"), c: box("fill", "fill") };
+  assert.deepEqual(told(thirds, "a"), both(true, "a"), "割り切れない幅の、丸めの差だけがある");
+  const plain = { short: { width: 1 }, long: { noLayout: true } };
+  assert.equal(foreseen(laidOut(file(cardsOf(340, "fill", innerRow)), engine), plain, engine), plain, "外す自動配置がない");
+});
+
+test("編集画面は、変更を送る前に、外した後も外側が動かないかを付ける", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
+  assert.match(
+    editor.match(/const sendChanges = .*?\n {2}\};/s)?.[0] ?? "",
+    /changeElements\(fileId, revision, foreseen\(laid, changes, engine\), laidRects\(document, laid\)\)/,
+    "付けないと、動かないときも、外側の「親に合わせる」が「固定」に変わる。直し方: EditorScreen.tsx の sendChanges で、layout.ts の foreseen を通した変更を送る",
+  );
 });
 
 test("折り返すフレームの自然な幅は、1 行に並べた幅にする。中の行の数が、外の行の高さに届く", () => {
