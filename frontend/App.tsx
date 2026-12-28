@@ -20,7 +20,7 @@ const ignore = () => {};
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
-  const [{ whenLeaving, whenConfirmed, unlessRefused, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
+  const [{ whenLeaving, whenConfirmed, unlessRefused, dropQuit, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
   const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<number>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
@@ -136,13 +136,14 @@ export function App() {
             lost={lost.map(({ document }) => document.name)}
             chosen={chosen === failure.alert}
             onRetry={() => {
+              dropQuit();
               answered(failure);
               whenConfirmed(async () => {})()
                 .catch(ignore)
                 .then(() => documents.save(failure.document.id))
                 .catch(ignore);
             }}
-            onSaveAs={() => setCopying(failure)}
+            onSaveAs={() => dropQuit().then(() => setCopying(failure))}
             onReturn={() => {
               const shown = editing?.document.id === failure.document.id;
               returnTo(failure.document.id, documents, shown ? stay : edit).then(() => answered(failure), ignore);
