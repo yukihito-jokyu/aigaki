@@ -1,12 +1,9 @@
-import type { PointerEvent } from "react";
+import type { MouseEvent, PointerEvent } from "react";
 
 type Handle = (event: PointerEvent<HTMLElement>) => void;
 type Drag = { start: Handle; move: Handle; finish: Handle; cancel: () => void; hover?: Handle };
 
-const LATE = 100;
-
 let held: PointerEvent<HTMLElement> | undefined;
-let idleFrom: number | undefined;
 
 export function dragHandlers({ start, move, finish, cancel, hover }: Drag) {
   const release: Handle = (event) => {
@@ -22,7 +19,6 @@ export function dragHandlers({ start, move, finish, cancel, hover }: Drag) {
   const press: Handle = (event) => {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) return end(event);
     held = event.button === 0 ? { ...event } : undefined;
-    idleFrom = undefined;
     start(event);
   };
   const follow: Handle = (event) => {
@@ -30,20 +26,20 @@ export function dragHandlers({ start, move, finish, cancel, hover }: Drag) {
     if (event.button === 0 && event.buttons === 1 && !(held && held.button > 0)) return press(event);
     if (event.buttons & 1) {
       if (held) held = { ...event };
-      idleFrom = undefined;
       return move(event);
     }
-    // WebKit は、離す直前の動きを、離した後の buttons 0 で送ることがある。続く pointerup の位置で終えるために、少し待つ。
-    if (held && event.button < 0) {
-      idleFrom ??= performance.now();
-      if (performance.now() - idleFrom < LATE) return;
-    }
+    if (held && event.button < 0) return;
+    if (held && event.button === 0) held = { ...event };
     end(event);
     hover?.(event);
   };
   return {
     onPointerDown: press,
     onPointerMove: follow,
+    // WebKit は、離す直前の引く動きを、離した後の buttons 0 で送ることがある。引く動きと、ボタンのない動きは、mousemove の which（1 と 0）でしか見分けられない。
+    onMouseMove: ({ nativeEvent: { which, buttons } }: MouseEvent) => {
+      if (held && which === 0 && !(buttons & 1)) end(held);
+    },
     onPointerUp: release,
     onPointerCancel: () => {
       held = undefined;

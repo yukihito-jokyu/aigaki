@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import { dragHandlers } from "./drag.ts";
 
 const frontend = join(import.meta.dirname, "../..");
@@ -27,9 +27,6 @@ const sourcesWith = (pattern: RegExp) =>
 
 const LOST = "離した通知が届かないと、ボタンを押していないのにドラッグが続き、次に押した所で文書が変わる。直し方: ";
 
-let now = 0;
-mock.method(performance, "now", () => now);
-
 function dragging() {
   const calls: string[] = [];
   let captured = false;
@@ -51,53 +48,46 @@ function dragging() {
     cancel: () => void calls.push("やめる"),
     hover: note("重ねる"),
   });
-  const send = (type: keyof typeof on, button = -1, buttons = 0, clientX = 0, at = 0) => {
-    now = at;
+  const send = (type: "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel", button = -1, buttons = 0, clientX = 0) => {
     on[type]({ currentTarget, pointerId: 1, button, buttons, clientX } as never);
     return calls.splice(0).join("、");
   };
+  const moved = (button: number, buttons: number, which: number, clientX: number) => {
+    const before = send("onPointerMove", button, buttons, clientX);
+    on.onMouseMove({ nativeEvent: { which, buttons } } as never);
+    return [before, ...calls.splice(0)].filter(Boolean).join("、");
+  };
   send("onPointerCancel");
-  return send;
+  return { send, moved };
 }
 
 function pulled() {
-  const send = dragging();
-  assert.deepEqual([send("onPointerDown", 0, 1, 10), send("onPointerMove", -1, 1, 20)], ["始める 10", "動かす 20"]);
-  return send;
+  const on = dragging();
+  assert.deepEqual([on.send("onPointerDown", 0, 1, 10), on.moved(-1, 1, 1, 20)], ["始める 10", "動かす 20"]);
+  return on;
 }
 
-test("左のボタンを押していない動きが 100 ミリ秒続いたら、最後に押していた所で離したことにする。右のボタンも一緒に押していても続ける", () => {
-  const ended = "終える 20、カーソルを放す、やめる、重ねる 30";
-  const cases: [name: string, moves: [button: number, buttons: number, at?: number][], want: string][] = [
-    ["左を押したまま動く", [[-1, 1]], "動かす 30"],
-    ["左と右を押したまま動く", [[-1, 3]], "動かす 30"],
-    ["左を押したまま、右を押す", [[2, 3]], "動かす 30"],
-    ["左を押したまま、右を離す", [[2, 1]], "動かす 30"],
-    ["止まっていた後に、どのボタンも押さずに動く", [[-1, 0, 5000]], ""],
-    ["どのボタンも押さずに、99 ミリ秒動く", [[-1, 0, 5000], [-1, 0, 5050], [-1, 0, 5099]], ""],
-    ["どのボタンも押さずに、100 ミリ秒動く", [[-1, 0, 5000], [-1, 0, 5050], [-1, 0, 5100]], ended],
-    ["右だけを押して、100 ミリ秒動く", [[-1, 2, 5000], [-1, 2, 5100]], ended],
-    ["右を押したまま、左を離す", [[0, 2]], ended],
-    ["押していない動きの間に、押している動きが届く", [[-1, 0, 5000], [-1, 1, 5050], [-1, 0, 5100]], "動かす 30"],
-    ["離した通知が抜けた後に、右を押す", [[2, 2]], ended],
-    ["離した通知が抜けた後に、中央を押す", [[1, 4]], ended],
+test("どのボタンも押していない動きが届いたら、最後に押していた所で離したことにする。右のボタンも一緒に押していても続ける", () => {
+  const cases: [name: string, button: number, buttons: number, which: number, want: string][] = [
+    ["左を押したまま動く", -1, 1, 1, "動かす 30"],
+    ["左と右を押したまま動く", -1, 3, 1, "動かす 30"],
+    ["左を押したまま、右を押す", 2, 3, 3, "動かす 30"],
+    ["左を押したまま、右を離す", 2, 1, 3, "動かす 30"],
+    ["which がいつも 0 の環境で、左を押したまま動く", -1, 1, 0, "動かす 30"],
+    ["どのボタンも押さずに動く", -1, 0, 0, "終える 20、カーソルを放す、やめる"],
+    ["右だけを押して動く", -1, 2, 3, ""],
+    ["右を押したまま、左を離す", 0, 2, 1, "終える 30、カーソルを放す、やめる、重ねる 30"],
+    ["離した通知が抜けた後に、右を押す", 2, 2, 3, "終える 20、カーソルを放す、やめる、重ねる 30"],
+    ["離した通知が抜けた後に、中央を押す", 1, 4, 2, "終える 20、カーソルを放す、やめる、重ねる 30"],
   ];
-  const fix = `${LOST}frontend/editor/tools/drag.ts の dragHandlers で、左のボタンを押していない動きが 100 ミリ秒続いたら、最後に押していた所で finish を呼び、releasePointerCapture でカーソルを放す`;
-  for (const [name, moves, want] of cases) {
-    const send = pulled();
-    assert.equal(moves.map(([button, buttons, at]) => send("onPointerMove", button, buttons, 30, at)).join(""), want, `${name}。${fix}`);
-  }
-  assert.equal(dragging()("onPointerMove", -1, 0, 30), "やめる、重ねる 30", "ドラッグしていないのに、離したことにした");
+  const fix = `${LOST}frontend/editor/tools/drag.ts の dragHandlers で、どのボタンも押していない動き（mousemove の which が 0）が届いたら、最後に押していた所で finish を呼び、releasePointerCapture でカーソルを放す`;
+  for (const [name, button, buttons, which, want] of cases) assert.equal(pulled().moved(button, buttons, which, 30), want, `${name}。${fix}`);
+  assert.equal(dragging().moved(-1, 0, 0, 30), "やめる、重ねる 30", "ドラッグしていないのに、離したことにした");
 });
 
 test("離す直前の動きが、離した後に届いても、離した所で 1 回だけ終える", () => {
-  const soon = pulled();
-  assert.deepEqual([soon("onPointerMove", -1, 0, 30, 0), soon("onPointerMove", -1, 0, 35, 20), soon("onPointerUp", 0, 0, 40, 30)], ["", "", "終える 40"]);
-  const next = dragging();
-  assert.deepEqual([next("onPointerDown", 0, 1, 10, 5000), next("onPointerMove", -1, 0, 30, 5000)], ["始める 10", ""], "前のドラッグから、待つ時間を数えた");
-  const late = pulled();
-  for (const at of [0, 100]) late("onPointerMove", -1, 0, 30, at);
-  assert.equal(late("onPointerUp", 0, 0, 40, 110), "", "離したことにした後に、離した通知が届いた");
+  const { send, moved } = pulled();
+  assert.deepEqual([moved(-1, 0, 1, 30), moved(-1, 0, 1, 35), send("onPointerUp", 0, 0, 40), send("onPointerUp", 0, 0, 50)], ["", "", "終える 40", ""]);
 });
 
 test("離した通知が届かなかった後に押すと、前のドラッグを最後の所で終え、その次から新しく押したことにする", () => {
@@ -108,22 +98,22 @@ test("離した通知が届かなかった後に押すと、前のドラッグ�
     ["左（WebKit）", "onPointerMove", 0, 1],
   ] as const;
   for (const [name, type, button, buttons] of presses) {
-    const send = pulled();
+    const { send } = pulled();
     assert.equal(send(type, button, buttons, 30), "終える 20、カーソルを放す、やめる", `${name}: 前に押した要素に届いた押す通知`);
     assert.equal(send(type, button, buttons, 40), "始める 40", `${name}: カーソルの下の要素に届いた押す通知`);
   }
-  assert.equal(dragging()("onPointerMove", 0, 3, 30), "動かす 30", "右を押したまま、左を押す");
+  assert.equal(dragging().send("onPointerMove", 0, 3, 30), "動かす 30", "右を押したまま、左を押す");
 });
 
 test("引いている途中で、ほかのボタンを押して離しても、ドラッグを続ける", () => {
-  const send = pulled();
+  const { send } = pulled();
   const moves = ([[1, 5], [1, 1], [0, 1], [-1, 1]] as const).map(([button, buttons]) => send("onPointerMove", button, buttons, 30));
   assert.deepEqual([...moves, send("onPointerUp", 0, 0, 40)], ["動かす 30", "動かす 30", "動かす 30", "動かす 30", "終える 40"]);
 });
 
 test("ボタンを離したらドラッグを終え、macOS が操作を取り上げたらやめる", () => {
-  assert.equal(pulled()("onPointerUp", 0, 0, 40), "終える 40");
-  const send = pulled();
+  assert.equal(pulled().send("onPointerUp", 0, 0, 40), "終える 40");
+  const { send } = pulled();
   assert.deepEqual([send("onPointerCancel"), send("onPointerUp", 0, 0, 40)], ["やめる", ""]);
 });
 
