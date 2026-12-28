@@ -1679,6 +1679,19 @@ test("大きさが中身や親で決まらない向きは、角を引く間、4 
   assert.deepEqual("resize" in grouped && grouped.resize.list, { x: 100, y: 100, width: 102, height: 120 }, "中に「内容に合わせる」がないグループ");
 });
 
+test("並んだ文字の角を縦へ引いても、何も送らない。文字の高さは、中身で決まる", () => {
+  for (const [kind, words] of [["親に合わせる", { ...note, widthBy: "fill" }], ["自動", note]] as const) {
+    const document = laidOut(file({ list: element(100, 100, 300, 200, flow(["words"])), words }, ["list"]));
+    const { x, y, width, height } = boxOf(document, "words");
+    for (const corner of [{ x, y }, { x: x + width, y }, { x, y: y + height }, { x: x + width, y: y + height }]) {
+      for (const [dx, dy] of [[0, 30], [2, 30], [-2, -30]] as const) {
+        const released = drag(document, [corner.x, corner.y], [[corner.x + dx, corner.y + dy]], { selected: ["words"], resizable: ["words"] });
+        assert.deepEqual(released, { resize: { words: {} } }, `幅が「${kind}」、(${corner.x}, ${corner.y}) から (${dx}, ${dy})`);
+      }
+    }
+  }
+});
+
 test("角を引いて、元の所へ戻してから離すと、「内容に合わせる」のまま、何も送らない。引いている間に要素が消えても止まらない", () => {
   const document = laidOut(file({ card: element(100, 100, 9, 9, { widthBy: "hug", heightBy: "hug", ...flow(["box"]) }), box: element(0, 0, 80, 40, rectangle()) }, ["card"]));
   const start = { selected: ["card"], resizable: ["card"] };

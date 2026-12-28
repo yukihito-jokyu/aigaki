@@ -127,14 +127,14 @@ export function snapped(press: Press, stops: Stops | undefined, zoom: number, do
   return snap(stops, press.to.x - press.from.x, press.to.y - press.from.y, zoom);
 }
 
-function resized({ x, y, width, height }: Rect, { path }: Element, corner: Corner, dx: number, dy: number, least: Size): Partial<Rect> {
+function resized({ x, y, width, height }: Rect, { path, text }: Element, corner: Corner, dx: number, dy: number, least: Size): Partial<Rect> {
   const west = width === 0 ? dx < 0 : corner.includes("w");
   const north = height === 0 ? dy < 0 : corner.includes("n");
   const left = Math.min(dx, width - least.width);
   const top = Math.min(dy, height - least.height);
   return {
     ...(path && isFlat(path, "width") ? {} : dx === 0 ? {} : west ? { x: x + left, width: width - left } : { width: Math.max(least.width, width + dx) }),
-    ...(path && isFlat(path, "height") ? {} : dy === 0 ? {} : north ? { y: y + top, height: height - top } : { height: Math.max(least.height, height + dy) }),
+    ...(path && isFlat(path, "height") ? {} : text || dy === 0 ? {} : north ? { y: y + top, height: height - top } : { height: Math.max(least.height, height + dy) }),
   };
 }
 
