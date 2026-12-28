@@ -3,12 +3,13 @@ import type { Spacing } from "../../render/scene.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { Choice, Field } from "./Field.tsx";
-import { layOut } from "./sections.ts";
-import { common, type ElementChange, readLength } from "./values.ts";
+import { flowTo, layoutItemsOf, layOut } from "./sections.ts";
+import { common, type ElementChange, readColumns, readLength } from "./values.ts";
 
 const DIRECTIONS = [
   { direction: "vertical", name: "縦" },
   { direction: "horizontal", name: "横" },
+  { direction: "grid", name: "グリッド" },
 ];
 
 const WRAPS = [
@@ -28,6 +29,7 @@ type LayoutFieldsProps = { chosen: Chosen[]; edits: Editing; onChange: (changes:
 export function LayoutFields({ chosen, edits, onChange }: LayoutFieldsProps) {
   const spacings = chosen.flatMap(({ spacing }) => spacing ?? []);
   const direction = common(spacings.map(({ direction }) => direction));
+  const items = layoutItemsOf(chosen);
   const lengthOf = (item: Exclude<keyof Spacing, "direction" | "wrap">) => common(spacings.map((spacing) => spacing[item]));
   const save = (change: Parameters<typeof layOut>[1]) => onChange(layOut(chosen, change));
   const padding = common(spacings.flatMap(({ top, right, bottom, left }) => [top, right, bottom, left]));
@@ -36,14 +38,17 @@ export function LayoutFields({ chosen, edits, onChange }: LayoutFieldsProps) {
     <>
       <div className="text-aligns" role="group" aria-label="並べる向き">
         {DIRECTIONS.map((item) => (
-          <button key={item.direction} type="button" aria-pressed={item.direction === direction} onClick={() => save({ direction: item.direction }).catch(() => {})}>
+          <button key={item.direction} type="button" aria-pressed={item.direction === direction} onClick={() => onChange(flowTo(chosen, item.direction)).catch(() => {})}>
             {item.name}
           </button>
         ))}
       </div>
       <div className="two">
-        <Field label="間隔" value={lengthOf("gap")} edits={edits} read={readLength} onSave={(gap) => save({ gap })} />
+        {items.includes("columns") && <Field label="列数" value={lengthOf("columns")} edits={edits} read={readColumns} onSave={(columns) => save({ columns })} />}
+        {items.includes("gap") && <Field label="間隔" value={lengthOf("gap")} edits={edits} read={readLength} onSave={(gap) => save({ gap })} />}
         <Field label="余白" value={padding} edits={edits} read={readLength} onSave={(all) => save({ padTop: all, padRight: all, padBottom: all, padLeft: all })} />
+        {items.includes("columnGap") && <Field label="列間" value={lengthOf("gap")} edits={edits} read={readLength} onSave={(gap) => save({ gap })} />}
+        {items.includes("rowGap") && <Field label="行間" value={lengthOf("rowGap")} edits={edits} read={readLength} onSave={(rowGap) => save({ rowGap })} />}
         {apart &&
           PADDINGS.map(({ side, pad, label }) => (
             <Field key={side} label={label} value={lengthOf(side)} edits={edits} read={readLength} onSave={(length) => save({ [pad]: length })} />
@@ -52,12 +57,14 @@ export function LayoutFields({ chosen, edits, onChange }: LayoutFieldsProps) {
       <button type="button" className="button quiet" aria-expanded={apart} onClick={() => setApart(!apart)}>
         {apart ? "余白をまとめる" : "上下左右の余白を分ける"}
       </button>
-      <Choice
-        label="折り返し"
-        value={common(spacings.map(({ wrap }) => (wrap ? "yes" : "no")))}
-        options={WRAPS}
-        onChoose={(wrap) => save({ wrap: wrap === "yes" }).catch(() => {})}
-      />
+      {items.includes("wrap") && (
+        <Choice
+          label="折り返し"
+          value={common(spacings.map(({ wrap }) => (wrap ? "yes" : "no")))}
+          options={WRAPS}
+          onChoose={(wrap) => save({ wrap: wrap === "yes" }).catch(() => {})}
+        />
+      )}
     </>
   );
 }
