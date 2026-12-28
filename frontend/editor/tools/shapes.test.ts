@@ -4,7 +4,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import { commandOfKey } from "../../sync/commands.ts";
 import type { Tool } from "./frames.ts";
 import { draggedRects, dragTo, pressAt, release } from "./gestures.ts";
-import { element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
+import { drop, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
 import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, shapeShown, withDrawn } from "./shapes.ts";
 
@@ -174,7 +174,7 @@ test("図形の名前は種類で決め、ファイル全体で空いている�
   const named = (name: string, more: Partial<Element> = rectangle()) => element(0, 0, 10, 10, { ...more, name });
   const frame = (name: string, children: string[]) => element(100, 100, 100, 100, { frame: { mode: "" }, name, children });
   const alike = ["長方形 4", "長方形04", "長方形4a", "長方形９", "長方形9007199254740993"].map((name, i) => [`alike${i}`, named(name)] as const);
-  const elsewhere = { circle: named("楕円1", kinds.楕円), line: named("直線1", { line: { stroke, opacity: 100, rising: false } }), star: named("多角形1", kinds.多角形), ...Object.fromEntries(alike) };
+  const elsewhere = { path: named("パス1", { path: { opacity: 100, ...drop } }), circle: named("楕円1", kinds.楕円), line: named("直線1", { line: { stroke, opacity: 100, rising: false } }), star: named("多角形1", kinds.多角形), ...Object.fromEntries(alike) };
   const document = file(
     { frame: frame("画面1", ["inside"]), inside: named("長方形1"), top: named("長方形3"), other: frame("画面2", ["deep"]), deep: named("長方形2", { ...rectangle(), children: Object.keys(elsewhere) }), ...elsewhere },
     [],
@@ -188,6 +188,8 @@ test("図形の名前は種類で決め、ファイル全体で空いている�
   assert.deepEqual(names([10, 50], second), ["長方形4", "楕円2", "直線2", "多角形2", "画面1"], "別のページ");
   document.elements!.deep!.name = "見出し";
   assert.equal(names([10, 50])[0], "長方形2", "名前を変えて空いた番号");
+  const path = { x: 0, y: 0, width: 9, height: 9, path: { opacity: 100, ...drop } };
+  assert.equal(nameOfNew(document, document.pages![0]!, path), "パス2", "パス");
 });
 
 test("図形のメニューに出すキーは、その図形を選ぶキーと同じにする", () => {
@@ -198,7 +200,7 @@ test("図形のメニューに出すキーは、その図形を選ぶキーと�
 });
 
 test("4 種類とも、ドラッグで動かせて、フレームを動かすとついてくる", () => {
-  for (const id of ["shape", "circle", "falling", "rising", "star"]) {
+  for (const id of ["shape", "circle", "falling", "rising", "star", "drop"]) {
     const document = everyKind();
     const { x, y, width, height } = document.elements![id]!;
     const at = { x: 100 + x + width / 2, y: 100 + y + height / 2 };
