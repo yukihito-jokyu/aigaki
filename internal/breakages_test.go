@@ -3155,6 +3155,15 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"理由が替わったら、時間を始めから数える", label, "}, [stuck]);", "}, []);", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
 	{"動かせない理由を、読み上げで伝える", label, "<p role=\"alert\">", "<p>", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
 	{"解除のボタンに、名前を出したフレームを渡す", label, "onClick={() => onFree(frame)}", "onClick={onClose}", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"理由の文の左に、注意のアイコンを置く", label, "        <WarningIcon />\n", "", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"理由の裏を透かす", "frontend/app.css", "background: rgba(255, 255, 255, 0.6);", "background: rgba(255, 255, 255, 1);", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"黒い物の上でも、理由の文を読めるようにする", "frontend/app.css", "background: rgba(255, 255, 255, 0.6);", "background: rgba(255, 255, 255, 0.4);", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"理由の裏をぼかす", "frontend/app.css", "  backdrop-filter: blur(8px) saturate(1.6);\n", "", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"古い macOS でも、理由の裏をぼかす", "frontend/app.css", "  -webkit-backdrop-filter: blur(8px) saturate(1.6);\n", "", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"理由の縁に、明るい線を付ける", "frontend/app.css", "inset 0 0 0 1px rgba(255, 255, 255, 0.7), ", "", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"「透明度を下げる」では、理由の裏を透かさない", "frontend/app.css", "  .unmovable {\n    background: var(--surface);", "  .unmovable {\n    background: rgba(255, 255, 255, 0.6);", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"理由の文が折り返しても、注意のアイコンに重ねない", "frontend/app.css", "  padding-left: 26px;\n", "", "理由の注意のアイコンは、折り返しても文の左に置き、読み上げでは読まない"},
+	{"アイコンを、読み上げで読まない", "frontend/files/icons.tsx", " aria-hidden=\"true\"", "", "理由の注意のアイコンは、折り返しても文の左に置き、読み上げでは読まない"},
 	{"ツールを替えたら、動かせない理由を消す", frames, "({ stuck: _, ...now }: Working, chosen?: Tool)", "(now: Working, chosen?: Tool)", "動かせない理由を出しているときに、ツールかページを替えると、理由を消す"},
 }
 
@@ -3388,7 +3397,7 @@ func runBrokenNode(t *testing.T, path, file, broken string) string {
 		}
 	}
 	write(t, filepath.Join(dir, file), broken)
-	for _, name := range []string{"node_modules", "bindings", "fonts"} {
+	for _, name := range []string{"node_modules", "bindings", "fonts", "theme.css"} {
 		target, err := filepath.Abs(filepath.Join("../frontend", name))
 		if err != nil {
 			t.Fatal(err)

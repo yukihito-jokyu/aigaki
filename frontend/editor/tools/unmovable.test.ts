@@ -167,7 +167,7 @@ test("キャンバスは、動いた要素を送った後に、動かなかっ�
 });
 
 test("理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す", () => {
-  assert.deepEqual(linesOf("Unmovable.tsx", /labelAt|place\b|fading|onClose\(\)|EventListener|stop\(\)|stuck\]|role=|<button|contains/), [
+  assert.deepEqual(linesOf("Unmovable.tsx", /labelAt|place\b|fading|onClose\(\)|EventListener|stop\(\)|stuck\]|role=|Icon |<button|contains/), [
     "const place = () => {",
     "const at = labelAt(seen, { width: offsetWidth, height: offsetHeight }, { width: parentElement!.clientWidth, height: parentElement!.clientHeight }, stuck.dropped);",
     "place();",
@@ -182,6 +182,37 @@ test("理由は、離した所を避けて置き、ほかの所を押すと消�
     'removeEventListener("pointerdown", press, true);',
     "}, [stuck]);",
     '<p role="alert">',
+    "<WarningIcon />",
     '<button type="button" className="button" onClick={() => onFree(frame)}>',
   ]);
+});
+
+test("理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない", () => {
+  const read = (path: string) => readFileSync(join(import.meta.dirname, "../..", path), "utf8");
+  const css = read("app.css");
+  const [, rule] = css.match(/^\.unmovable \{([^}]*)\}/m)!;
+  for (const property of ["backdrop-filter", "-webkit-backdrop-filter"]) assert.match(rule!, new RegExp(`^  ${property}: blur\\(`, "m"));
+  assert.match(rule!, /^  box-shadow: inset 0 0 0 1px rgba\(255, 255, 255, /m);
+
+  const [red, green, blue, alpha] = rule!.match(/^  background: rgba\((.+)\);/m)![1]!.split(", ").map(Number) as [number, number, number, number];
+  assert.ok(alpha < 1);
+  const ink = read("theme.css").match(/--ink: #(..)(..)(..);/)!.slice(1).map((part) => parseInt(part, 16));
+  const luminance = (color: number[]) => {
+    const [r, g, b] = color.map((part) => (part / 255 <= 0.04045 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  for (const behind of [[0, 0, 0], [255, 255, 255], [128, 128, 128], [15, 28, 38], [30, 58, 138], [190, 18, 60]]) {
+    const seen = [red, green, blue].map((part, i) => part * alpha + behind[i]! * (1 - alpha));
+    const ratio = (luminance(seen) + 0.05) / (luminance(ink) + 0.05);
+    assert.ok(ratio >= 4.5, `${behind}: ${ratio}`);
+  }
+
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{\n  \.unmovable \{\n    background: var\(--surface\);\n/);
+});
+
+test("理由の注意のアイコンは、折り返しても文の左に置き、読み上げでは読まない", () => {
+  assert.equal(linesOf("../../files/icons.tsx", /<svg.* aria-hidden="true"/).length, 1);
+  const css = readFileSync(join(import.meta.dirname, "../../app.css"), "utf8");
+  assert.match(css, /^\.unmovable p \{\n  position: relative;\n[^}]*  padding-left: 26px;/m);
+  assert.match(css, /^\.unmovable p svg \{\n  position: absolute;\n[^}]*  left: 0;/m);
 });
