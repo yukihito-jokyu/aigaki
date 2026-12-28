@@ -47,7 +47,7 @@ test("行が入れ替わって焦点が外れたら、始める行に戻し、�
 
 test("欄に、いまの値の名前を出す", () => {
   assert.equal(shownOf([{ value: "HelveticaNeue-Bold", name: "Bold" }], "HelveticaNeue-Bold"), "Bold");
-  assert.equal(shownOf(rows, MIXED), "混在");
+  assert.equal(shownOf(rows, MIXED), "-");
   assert.equal(shownOf(rows, "Gone"), undefined);
 });
 
@@ -95,6 +95,7 @@ test("行を選ぶと閉じて値を渡し、いまの値なら渡さず、選�
   };
   assert.deepEqual(picked(row("Hei"), "Avenir"), ["閉じる", "Hei"]);
   assert.deepEqual(picked(row("Hei"), MIXED), ["閉じる", "Hei"], "混在");
+  assert.deepEqual(picked(row("-"), MIXED), ["閉じる", "-"], "混在のときに、「-」という名前の書体");
   assert.deepEqual(picked(row("Hei"), "Hei"), ["閉じる"], "いまの値");
   assert.deepEqual(picked(row("Gone", true), "Avenir"), [], "選べない行");
   assert.deepEqual(picked(row("Gone", true), "Gone"), ["閉じる"], "いまの値が、選べない行");

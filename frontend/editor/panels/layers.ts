@@ -1,7 +1,7 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
 import { around, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
-import { drawnIn, encloses, holds, isInSight, isScreen, movedBy, outermost, overlap, type Piece, type Point, showsIn } from "../tools/selection.ts";
+import { drawnIn, encloses, flows, holds, isInSight, isScreen, movedBy, outermost, overlap, type Piece, type Point, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -22,8 +22,8 @@ export type Layers = ReadonlyMap<string, Layer>;
 export function layersOf(document: Contents, page?: Page): Layers {
   const layers = new Map<string, Layer>();
   const visit = (ids: string[], within: string[], above: { locked: boolean; hidden: boolean }) => {
-    for (let index = ids.length - 1; index >= 0; index--) {
-      const id = ids[index]!;
+    const rows = ids.map((id, index) => ({ id, index }));
+    for (const { id, index } of flows(document.elements![within.at(-1) ?? ""]) ? rows : rows.reverse()) {
       const element = document.elements![id]!;
       const covered = above.locked || above.hidden;
       layers.set(id, {
@@ -121,8 +121,14 @@ export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string
   if (parents.some((above) => moved.has(above) || layers.get(above)!.element.locked)) return undefined;
   const holder = layers.get(holderIn(layers, parents) ?? "")?.element;
   if (holder && !holder.frame && moving.flatMap((id) => layers.get(id) ?? []).some((layer) => isScreen(layer.element, layer.within))) return undefined;
-  const before = enters ? undefined : staying(below ? id : front);
-  return { parent: parents.at(-1), before, row: below && !inside ? row + 1 : row, depth: parents.length, inside };
+  const parent = parents.at(-1);
+  const above = layers.get(parent ?? "")?.element;
+  const next = () => {
+    if (inside) return undefined;
+    if (flows(above)) return enters ? above!.children![0] : below ? front : id;
+    return enters ? undefined : below ? id : front;
+  };
+  return { parent, before: staying(next()), row: below && !inside ? row + 1 : row, depth: parents.length, inside };
 }
 
 const STEP = 16;
@@ -166,7 +172,7 @@ function mostOf<T>(some: T[], count: (one: T) => number): T[] {
 export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { parent, before }: Pick<Drop, "parent" | "before">): { [id: string]: Point } {
   const path = parent === undefined ? [] : [...layers.get(parent)!.within, parent];
   const { room, clip } = roomIn(layers, path);
-  if (!room) return {};
+  if (!room || flows(layers.get(parent!)!.element)) return {};
   const [drawn, whole] = [drawnIn(pieces), drawnIn(pieces, true)];
   const entering = outermost(pieces, ids).filter((id) => drawn.has(id) && holderIn(layers, layers.get(id)!.within) !== holderIn(layers, path));
   const isIn = ({ node, within }: Piece, id?: string) => id !== undefined && (node.id === id || within.includes(id));
