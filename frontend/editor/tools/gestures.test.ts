@@ -1597,6 +1597,33 @@ test("自動配置の要素を角のハンドルで変えると、変わった�
   assert.deepEqual(boxOf(laidOut(withRects(document, released.resize)), "short"), { x, y, width: width - 10, height: height + 20 }, "左上の角を引いても、並んだ位置は変わらない");
 });
 
+const wrapping = () =>
+  laidOut(
+    file(
+      {
+        card: element(100, 100, 320, 40, { heightBy: "hug", frame: { mode: "", layout: { ...layout("horizontal", [0, 0, 0, 0], 10), wrap: true } }, children: ["one", "two", "three"] }),
+        one: element(0, 0, 100, 40, rectangle()),
+        two: element(0, 0, 100, 40, rectangle()),
+        three: element(0, 0, 100, 40, rectangle()),
+      },
+      ["card"],
+    ),
+  );
+
+test("角を横に引いて、縦に少しずれただけなら、高さは「内容に合わせる」のまま残る。縦に 4 ポイント引くと「固定」にする", () => {
+  const document = wrapping();
+  for (const zoom of [0.25, 1, 4]) {
+    const pulled = (dx: number, dy: number) => drag(document, [420, 140], [[420 + dx / zoom, 140 + dy / zoom]], { selected: ["card"], resizable: ["card"], zoom });
+    const name = `倍率 ${zoom}`;
+    assert.deepEqual(pulled(100, 3), { resize: { card: { width: 320 + 100 / zoom, widthBy: "" } } }, name);
+    assert.deepEqual(pulled(100, -3), { resize: { card: { width: 320 + 100 / zoom, widthBy: "" } } }, name);
+    assert.deepEqual(pulled(100, 4), { resize: { card: { width: 320 + 100 / zoom, height: 40 + 4 / zoom, ...FIXED } } }, name);
+  }
+  const narrowed = drag(document, [420, 140], [[400, 141]], { selected: ["card"], resizable: ["card"] });
+  assert.ok("resize" in narrowed);
+  assert.deepEqual(settledRects(laidOut(withRects(document, narrowed.resize)), "card", "three"), [["card", 100, 100, 300, 90], ["three", 0, 50, 100, 40]], "次の行に移った要素が、切り取られない");
+});
+
 test("揃えるときは、自動配置に並んだ要素を動かさず、数にも入れない", () => {
   const document = flowing();
   const shown = pieces(document);
