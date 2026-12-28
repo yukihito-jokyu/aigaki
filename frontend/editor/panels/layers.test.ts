@@ -583,15 +583,28 @@ test("メニューには、選んだ要素に効く操作だけを出す", () =>
     assert.equal(actions(document, id), "rename duplicate group forward hide lock delete", id);
   }
   for (const id of ["label", "dot", "inner"]) {
-    assert.equal(actions(document, id), `rename duplicate group ${id === "inner" ? "ungroup " : ""}hide lock delete`, id);
+    assert.equal(actions(document, id), `rename duplicate group ${id === "inner" ? "ungroup register " : ""}hide lock delete`, id);
   }
   assert.equal(actions(document, "photo"), "rename duplicate group forward backward hide lock delete");
-  assert.equal(actions(document, "group"), "rename duplicate group ungroup forward backward hide lock delete");
+  assert.equal(actions(document, "group"), "rename duplicate group ungroup register forward backward hide lock delete");
   assert.equal(actions(document, "star"), "rename duplicate group backward hide lock delete");
   assert.equal(actions(document, "group", "front"), "duplicate group ungroup forward backward hide lock delete");
   assert.equal(actions(document, "rising", "star"), "duplicate group backward hide lock delete", "端に並んだ 2 つ");
   assert.equal(actions(document, "gone"), "");
   assert.equal(actions(document, "gone", "dot"), "rename duplicate group hide lock delete", "もうない要素は数えない");
+});
+
+test("「共通部品に登録」は、グループを 1 つだけ選び、中に共通部品がないときだけ出す", () => {
+  const document = nested();
+  const offered = (...ids: string[]) => actionsOf(layers(document), ids).includes("register");
+  const only = Object.keys(document.elements!).filter((id) => offered(id));
+  assert.deepEqual(only, Object.keys(document.elements!).filter((id) => layers(document).get(id)?.element.group), "グループだけ");
+  assert.equal(offered("group", "inner"), false, "2 つのグループ");
+  const instance = element(0, 0, 0, 0, { instance: { component: "button", choice: null, texts: null } });
+  for (const hidden of [false, true]) {
+    Object.assign(document.elements!, { dot: element(0, 0, 0, 0, { group: {}, children: ["deep"] }), deep: { ...instance, hidden } });
+    assert.deepEqual(["inner", "dot", "deep", "group"].map((id) => offered(id)), [false, false, false, true], "中の共通部品は、奥にあっても、非表示でも数える");
+  }
 });
 
 test("祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする", () => {

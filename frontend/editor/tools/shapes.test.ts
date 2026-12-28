@@ -7,7 +7,7 @@ import type { Tool } from "./frames.ts";
 import { draggedRects, dragTo, pressAt, release } from "./gestures.ts";
 import { drop, element, everyKind, file, kinds, picture, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
-import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, newFrame, type Placed, SHAPES, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
+import { type Drawn, droppedInstance, NEW_FILL, NEW_STROKE, nameOfNew, newFrame, type Placed, SHAPES, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 
@@ -90,6 +90,32 @@ test("図形は、押した所で一番手前のフレームの中に、その�
     }
   }
   assert.equal(draw("frame", nested(), [160, 170], [260, 270])!.parent, undefined, "フレームは、いつもページに置く");
+});
+
+test("部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする", () => {
+  const dropped = (document: Contents, x: number, y: number) => {
+    const page = document.pages![0]!;
+    const drawn = droppedInstance(document, "button", { x, y }, pieces(document));
+    const placed = withDrawn(document, page, { ...drawn, id: "new" });
+    const [outline] = outlinesOf(placed, pieces(placed), ["new"], false);
+    return { drawn, box: outline && [outline.x, outline.y, outline.width, outline.height], name: nameOfNew(document, page, drawn) };
+  };
+  const instance = { component: "button", choice: null, texts: null };
+  assert.deepEqual(dropped(nested(), 10, 20), { drawn: { x: -5, y: 5, width: 0, height: 0, instance }, box: [-5, 5, 30, 30], name: "button" });
+  const parents = ([[10, 10], [110, 120], [160, 170], [220, 220], [110, 310], [310, 320]] as const).map((at) => dropped(nested(), ...at).drawn.parent);
+  assert.deepEqual(parents, [undefined, "back", "cover", "inner", "back", "grouped"], "図形と同じ親");
+  assert.deepEqual(dropped(nested(), 170, 180).box, [155.5, 165.5, 30, 30], "親の中で、整数の位置");
+
+  const spread = nested();
+  Object.assign(spread.elements!.panel!, { x: 7.25, y: -300 });
+  assert.deepEqual(dropped(spread, 170, 180), { drawn: { parent: "cover", x: -2.25, y: 315, width: 0, height: 0, instance }, box: [155.5, 165.5, 30, 30], name: "button" }, "原本の中身が、離れた所にある");
+
+  const small = nested();
+  Object.assign(small.elements!.cover!, { width: 25, height: 25 });
+  assert.equal(dropped(small, 155, 155).drawn.parent, "inner", "部品より小さい長方形");
+  const unseen = nested();
+  unseen.elements!.panel!.hidden = true;
+  assert.deepEqual(dropped(unseen, 10, 20), { drawn: { x: 10, y: 20, width: 0, height: 0, instance }, box: undefined, name: "button" }, "中身がすべて非表示");
 });
 
 const onScreen = (look: Partial<Element>, more: { [id: string]: Element } = {}) =>

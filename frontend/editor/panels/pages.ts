@@ -3,6 +3,8 @@ import { SMALLEST_DRAG } from "../tools/frames.ts";
 
 const existing = (pages: Page[], opened: string[]) => opened.find((id) => pages.some((page) => page.id === id));
 
+export const withoutOriginals = (pages: Page[]) => pages.filter(({ component }) => component === undefined);
+
 export const openPage = (opened: string[], id: string) => [id, ...opened.filter((other) => other !== id)];
 
 export const openChanged = (opened: string[], changed: string[]) => {

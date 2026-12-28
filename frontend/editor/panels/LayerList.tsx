@@ -1,5 +1,5 @@
 import { memo, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LayerIcon } from "../../files/icons.tsx";
+import { COMPONENT, LayerIcon } from "../../files/icons.tsx";
 import type { Element } from "../../render/document.ts";
 import { toggled } from "../tools/selection.ts";
 import { ToolIcon } from "../tools/ToolBar.tsx";
@@ -16,14 +16,13 @@ const HIDDEN = "M4 4l16 16M10 6.200A9 9 0 0121 12a14 14 0 01-2.500 3.200M6 8a14 
 const LOCKED = "M7.500 11h9a2.500 2.500 0 012.500 2.500v4a2.500 2.500 0 01-2.500 2.500h-9A2.500 2.500 0 015 17.500v-4A2.500 2.500 0 017.500 11zM8.500 11V8a3.500 3.500 0 017 0v3";
 const PATH = "M5 19l2-8 7-5 4 4-5 7zM5 19l6-6";
 const IMAGE = "M6 5h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2zM5 17l5-4 3 2 3-3 4 4";
-const INSTANCE = "M12 4l8 8-8 8-8-8z";
 const GROUP = "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5";
 
 const DRAWN = ["frame", "rectangle", "ellipse", "line", "polygon", "text"] as const;
 
 function KindIcon({ element }: { element: Element }) {
   const tool = DRAWN.find((kind) => element[kind]);
-  return tool ? <ToolIcon tool={tool} size={14} /> : <LayerIcon path={element.path ? PATH : element.image ? IMAGE : element.instance ? INSTANCE : GROUP} />;
+  return tool ? <ToolIcon tool={tool} size={14} /> : <LayerIcon path={element.path ? PATH : element.image ? IMAGE : element.instance ? COMPONENT : GROUP} />;
 }
 
 type RowProps = { layer: Layer; opened: boolean; current: boolean; target: boolean };
@@ -68,7 +67,7 @@ type LayerListProps = {
 };
 
 export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace, onFix }: LayerListProps) {
-  const list = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLElement>(null);
   const dragged = useRef(false);
   const pressedOn = useRef<HTMLElement>(undefined);
   const cursor = useRef(0);
@@ -171,12 +170,10 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
   };
 
   return (
-    <nav className="sidebar layers" aria-label="レイヤー">
-      <div className="tabs">
-        <span>レイヤー</span>
-      </div>
-      <div
+    <>
+      <nav
         className="layer-rows"
+        aria-label="レイヤー"
         ref={list}
         onPointerDown={start}
         onPointerMove={move}
@@ -200,12 +197,12 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
           />
         ))}
         {drop && !drop.inside && <div className="drop-line" style={{ top: lineIn(list.current!.clientHeight, list.current!.scrollTop, drop.row), left: 12 + drop.depth * INDENT }} />}
-      </div>
+      </nav>
       {moving && ghost && (
         <Ghost at={ghost}>
           <Row layer={heldRow(layers, press)} opened={opened.has(press.id)} current target={false} />
         </Ghost>
       )}
-    </nav>
+    </>
   );
 }

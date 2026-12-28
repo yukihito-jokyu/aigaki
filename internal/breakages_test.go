@@ -131,6 +131,8 @@ const (
 	laying     = "internal/domain/document/layout.go"
 	sharing    = "internal/domain/document/components.go"
 	sharingAt  = "internal/adapter/screen/components.go"
+	partsList  = "frontend/editor/panels/components.ts"
+	partRows   = "frontend/editor/panels/ComponentList.tsx"
 )
 
 var breakages = []breakage{
@@ -1449,7 +1451,7 @@ func syncFolder(path string) error {
 	{"ずらした要素を、フレームの外へ出さない", layerList, "by === center || !clip || ", "by === center || !!clip || ", "一覧で移すと移した先のフレームの中に見えなくなる要素は、中の一番近い所へ寄せる。少しでも見えれば動かさない"},
 	{"一覧の行のしるしを、図形の種類ごとに分ける", layerRows, "DRAWN.find((kind) => element[kind])", "DRAWN.find((kind) => element[kind]) && \"rectangle\"", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
 	{"パスの行のしるしも分ける", layerRows, "element.path ? PATH : ", "", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
-	{"画像、共通部品、グループの行のしるしも分ける", layerRows, "element.image ? IMAGE : element.instance ? INSTANCE : GROUP", "GROUP", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
+	{"画像、共通部品、グループの行のしるしも分ける", layerRows, "element.image ? IMAGE : element.instance ? COMPONENT : GROUP", "GROUP", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
 	{"中に要素がある行には、しるしの代わりに、開け閉めの矢印を出す", layerRows, "holding ? <LayerIcon path={opened ? OPENED : CLOSED} /> : <KindIcon element={element} />", "<KindIcon element={element} />", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
 	{"ページの直下の長方形では、長方形からはみ出す所までずらす", layerList, "!clip || encloses(clip,", "encloses(clip ?? room,", "寄せる先でほかの要素を隠すか、ほかの要素に隠れるなら、寄せる向きへ 16 ずつずらす"},
 	{"楕円と多角形では、枠の角だけに重なる要素も寄せる", layerList, "isSeen(own, room, by) && (!isShown || moved(own, by).some(isShown))", "isSeen(own, room, by)", "一覧で楕円か多角形へ移した要素は、描かれる形の中に見える所まで寄せる"},
@@ -1655,7 +1657,7 @@ func syncFolder(path string) error {
 	{"Escape でドラッグをやめる", escaping, "    cancel();\n", "", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
 	{"Escape のほかのキーでは、ドラッグをやめない", escaping, "    if ((event as KeyboardEvent).key !== \"Escape\") return;\n", "", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
 	{"ドラッグをやめる Escape を、WebKit に渡さない", escaping, "    event.preventDefault();\n", "", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
-	{"離した後の Escape は、受け取らない", escaping, "page.removeEventListener(\"keydown\", press)", "undefined", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
+	{"離した後の Escape は、受け取らない", escaping, "page.removeEventListener(\"keydown\", press, first)", "undefined", "どのドラッグも、Escape を押したときだけやめる。ほかのキーと、離した後の Escape は、受け取らない"},
 	{"どの種類の要素も、外へ移す", gestures, "id, dx, dy, ...destination(id) })", "id, dx, dy, ...(element(id).instance ? { into: \"\", changes: false } : destination(id)) })", "どの種類の要素も、フレームの外で離すと、離した所に見えて押せる"},
 	{"仮の位置を当てる要素を、動かす要素ごとに文書の一覧から探さない", gestures, "filter(([id]) => document.elements?.[id])", "filter(([id]) => Object.keys(document.elements ?? {}).includes(id))", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"揃える相手を、要素ごとに、動かす要素の一覧から探さない", aligning, "some((id) => moved.has(id))", "some((id) => [...moved].includes(id))", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
@@ -2889,6 +2891,30 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"登録しても、右の欄の X と Y は変わらない", selecting, "  if (instance) return around(", "  if (instance && x > 1e9) return around(", "グループを登録しても、続けて連動を解除しても、描く内容と、右の欄の X と Y が変わらない"},
 	{"置いた部品の X と Y に、中身を囲む枠の左上を出す", selecting, "  if (instance) return around(", "  if (instance && x > 1e9) return around(", "置いた部品の X と Y は、グループと同じく、中身を囲む枠の左上にする。欄に入れた所へ、枠の左上が動く"},
 	{"右の欄に入れた所へ、置いた部品の枠の左上を動かす", gestures, "const box = boxOf(document, id, nodes.get(id)!);\n    const { x = shown.x", "const box = document.elements![id]!;\n    const { x = shown.x", "置いた部品の X と Y は、グループと同じく、中身を囲む枠の左上にする。欄に入れた所へ、枠の左上が動く"},
+	{"部品の見た目の中心を、離した所に置く", shapes, "x: at.x - box.width / 2", "x: at.x", "部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする"},
+	{"原本の中身が離れていても、離した所に置く", shapes, ", -box[axis]);", ", 0);", "部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする"},
+	{"置いた部品の枠の左上を、整数にする", shapes, "Math.round(placed[axis] - (parent?.[axis] ?? 0))", "placed[axis] - (parent?.[axis] ?? 0)", "部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする"},
+	{"置いた部品の位置を、親の座標にする", shapes, "placed[axis] - (parent?.[axis] ?? 0)", "placed[axis]", "部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする"},
+	{"部品より小さい長方形の中には置かない", shapes, "nodeOf(placed, {})", "nodeOf({ ...placed, width: 1, height: 1 }, {})", "部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする"},
+	{"中身がすべて非表示の部品も置ける", shapes, " ?? { x: 0, y: 0, width: 0, height: 0 };", "!;", "部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする"},
+	{"置いた部品に、部品の名前を付ける", shapes, "originalOf(document, drawn.instance.component).name", "\"\"", "部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする"},
+	{"グループのほかは、登録の項目を出さない", layerList, "first.element.group && ", "", "「共通部品に登録」は、グループを 1 つだけ選び、中に共通部品がないときだけ出す"},
+	{"2 つ以上を選んだら、登録の項目を出さない", layerList, "others.length === 0 && first.element.group", "first.element.group", "「共通部品に登録」は、グループを 1 つだけ選び、中に共通部品がないときだけ出す"},
+	{"中に共通部品があるグループには、登録の項目を出さない", layerList, " && !holdsInstance(layers, first.id)", "", "「共通部品に登録」は、グループを 1 つだけ選び、中に共通部品がないときだけ出す"},
+	{"奥にある共通部品も、グループの中に数える", layerList, "element.instance && within.includes(id)", "element.instance && within.at(-1) === id", "「共通部品に登録」は、グループを 1 つだけ選び、中に共通部品がないときだけ出す"},
+	{"使っている数に、非表示の部品も数える", partsList, "if (id !== undefined) places", "if (id !== undefined && !element!.hidden) places", "部品ごとに、ファイルの中の置いた部品をすべて数える。ほかのページ、フレームの中、非表示も数え、なければ「未使用」にする"},
+	{"使っていない部品に「未使用」と出す", partsList, "places === 0 ? \"未使用\" : ", "", "部品ごとに、ファイルの中の置いた部品をすべて数える。ほかのページ、フレームの中、非表示も数え、なければ「未使用」にする"},
+	{"横へ動かしても、部品のドラッグにする", partsList, "Math.hypot(clientX - drag.from.clientX, clientY - drag.from.clientY)", "Math.abs(clientY - drag.from.clientY)", "部品の行は、どの向きへも少し動かすとドラッグになる。ボタンを離したか、ダイアログが出たか、部品がなくなったら、やめる"},
+	{"部品のドラッグは、押した所に戻っても続ける", partsList, "drag.moved || Math.hypot", "Math.hypot", "部品の行は、どの向きへも少し動かすとドラッグになる。ボタンを離したか、ダイアログが出たか、部品がなくなったら、やめる"},
+	{"離した通知が来なければ、次の移動で部品のドラッグをやめる", partsList, "!drag || !(buttons & 1)", "!drag", "部品の行は、どの向きへも少し動かすとドラッグになる。ボタンを離したか、ダイアログが出たか、部品がなくなったら、やめる"},
+	{"ドラッグの途中でモーダルが出るか、部品がなくなると、ドラッグをやめる", partsList, "!covered && components.some(({ id }) => id === drag?.id)", "true", "部品の行は、どの向きへも少し動かすとドラッグになる。ボタンを離したか、ダイアログが出たか、部品がなくなったら、やめる"},
+	{"部品がなければ、登録の仕方を書く", partRows, "components.length > 0 ? ", "true ? ", "部品の一覧には、名前と使っている数を出し、置き方を書く。部品がなければ、登録の仕方を書く"},
+	{"ページの一覧に、原本を並べない", editor, "withoutOriginals(pages)", "pages", "編集画面は、原本を除いてページを並べ、レイヤーと部品をタブで切り替える。部品のドラッグ中の Escape は、ほかの処理より先に受ける"},
+	{"「部品」のタブを選んだら、部品の一覧を出す", editor, `{listing === "components" && (`, "{(", "編集画面は、原本を除いてページを並べ、レイヤーと部品をタブで切り替える。部品のドラッグ中の Escape は、ほかの処理より先に受ける"},
+	{"部品のドラッグ中の Escape は、ツールの処理より先に受ける", partRows, "setPressed(undefined), true)", "setPressed(undefined))", "編集画面は、原本を除いてページを並べ、レイヤーと部品をタブで切り替える。部品のドラッグ中の Escape は、ほかの処理より先に受ける"},
+	{"共通部品でない要素も選んだら、「連動を解除」を出さない", designing, "chosen.every(({ instance }) => instance)", "chosen.some(({ instance }) => instance)", "「連動を解除」は、置いた部品だけを選んだときに出し、解除するとどうなるかを書く"},
+	{"キャンバスの外で離した部品は置かない", canvas, "if (page && view && host.current!.contains(window.document.elementFromPoint(at.clientX, at.clientY)))", "if (page && view)", "部品をキャンバスの外で離したら、置かない"},
+	{"ページの一覧に、原本を出さない", pages, "pages.filter(({ component }) => component === undefined)", "pages", "ページの一覧には、共通部品の原本を出さない"},
 	{"共通部品を含むグループの登録を、窓口でも断る", check, "\tif c.owners[id] != \"\" {\n", "\tif c.owners[id] != \"\" && false {\n", "TestRefusedComponentEditsChangeNothing"},
 	{"付いている自動配置の設定を変えても、並べ替えない", layering, "\t\tif !laysOut(before.Content) && laysOut(update.Attributes.Content) {\n", "\t\tif laysOut(update.Attributes.Content) {\n", "TestOnlyAddingTheLayoutReordersElements"},
 	{"自動配置を付けるのと一緒に変えた位置も、並べ替えに使う", layering, "\t\t\tadded = append(added, update.ID)\n", "\t\t\tif err := d.orderAsSeen(update.ID); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", "TestOnlyAddingTheLayoutReordersElements"},
