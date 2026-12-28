@@ -626,6 +626,21 @@ func TestDamagedCopyStopsNothingElse(t *testing.T) {
 			}
 		})
 	}
+	t.Run("ファイルごとのフォルダを読めない", func(t *testing.T) {
+		folder := t.TempDir()
+		check(t, os.CopyFS(folder, os.DirFS(prepared.path)))
+		copies := filepath.Join(folder, "recovery", string(outsideID))
+		check(t, os.Chmod(copies, 0))
+		t.Cleanup(func() { os.Chmod(copies, 0o700) })
+		a := startSaving(t, folder)
+		if offered := a.Unsaved(); len(offered) != 1 {
+			t.Errorf("提案した復元 = %+v, want 読めるフォルダの 1 件だけ", offered)
+		}
+		check(t, os.Chmod(copies, 0o700))
+		if a = a.crash(t); len(a.Unsaved()) != 2 {
+			t.Errorf("フォルダを読めるようになった次の起動の提案 = %+v, want 2 件", a.Unsaved())
+		}
+	})
 }
 
 func TestCopyWithoutItsBody(t *testing.T) {

@@ -327,6 +327,45 @@ func TestQuittingAfterSavingLeavesNoCopy(t *testing.T) {
 	}
 }
 
+func TestCopyThatCannotBeRemovedHidesNothingFromQuitting(t *testing.T) {
+	a := startWithoutAutoSave(t)
+	id := a.imported(t, outsideID)
+	quits := func(when string) {
+		t.Helper()
+		if a.AllSaved() {
+			t.Errorf("%s、すぐに終了できると答えた", when)
+		}
+		if !a.SaveAll() || !a.AllSaved() {
+			t.Fatalf("%s、保存しても終了できない", when)
+		}
+	}
+	a.edit(t, id, "消せないコピーに入る編集")
+	a.tick()
+	check(t, a.Save(id))
+	a.writing.refuseCopies(nil, syscall.EACCES)
+	quits("消せないコピーが残っているとき")
+
+	a.edit(t, id, "消せないコピーの後の編集")
+	if a.AllSaved() {
+		t.Error("消せないコピーがあるだけで、保存していない編集を捨てて終了できると答えた")
+	}
+	a.tick()
+	a.writing.refuseCopies(nil, nil)
+	check(t, a.Save(id))
+	quits("消せなかったコピーを書き直した後に、消せるようになったとき")
+	if copies := a.copies(t); len(copies) != 0 {
+		t.Errorf("書き直したコピーを消せるのに残った: %d 件", len(copies))
+	}
+
+	a.edit(t, id, "閉じる前の編集")
+	a.tick()
+	check(t, a.CloseFile(id))
+	quits("閉じたファイルのコピーが残っているとき")
+	if copies := a.copies(t); len(copies) != 0 {
+		t.Errorf("閉じたファイルのコピーが残った: %d 件", len(copies))
+	}
+}
+
 func TestEditingAgainWhileTheCopyIsWrittenStopsQuitting(t *testing.T) {
 	a := startWithoutAutoSave(t)
 	id := a.imported(t, outsideID)
