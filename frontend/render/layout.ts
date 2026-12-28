@@ -141,8 +141,9 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     const most = (ids: string[]) => Math.max(0, ...ids.map(need));
     const heldBy = (ids: string[]) => ids.filter((id) => !fills(id));
     const thicknessOf = (rows: string[][]): number[] => {
-      const [thinnest = 0] = rows.filter((row) => row.some(decides)).map(most).filter(Boolean).sort((a, b) => a - b);
-      return rows.map((row) => (row.some(decides) ? most(row) : Math.max(most(row), thinnest)));
+      const known = (row: string[]) => row.some((id) => decides(id) && need(id));
+      const [thinnest = 0] = rows.filter(known).map(most).sort((a, b) => a - b);
+      return rows.map((row) => (known(row) || !row.some(fills) ? most(row) : Math.max(most(row), thinnest)));
     };
     const needInside = (id: string): number => {
       const { flows, inside, gapsOf, before, after } = layoutOf(id);
