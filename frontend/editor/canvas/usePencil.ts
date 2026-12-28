@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Page } from "../../render/document.ts";
 import { type Pen, pressedWith, type Step, type Target } from "../tools/pen.ts";
-import { begun, drawnTo, simplified, type Stroke, strokeOf, throughAll, traced } from "../tools/pencil.ts";
+import { begun, simplified, type Stroke, strokeOf, throughAll, traced } from "../tools/pencil.ts";
 import type { Piece, Point } from "../tools/selection.ts";
 import { toDocument, type View } from "./view.ts";
 
@@ -19,13 +19,11 @@ export function usePencil(pen: Pen | undefined, { target, page, pieces, view, on
     if (held()) onStep({ pen: {}, selected: [] });
     hold(undefined);
   };
-  const drag = (cursor: Point | undefined, pressing: boolean) => {
+  const drag = (cursor?: Point) => {
     const stroke = held();
-    const next = stroke && view && drawnTo(stroke, cursor ?? stroke.cursor, view, pressing);
-    if (next) hold(next);
-    else if (stroke) cancel();
+    if (stroke && view) hold(traced(stroke, cursor ?? stroke.cursor, view));
   };
-  useLayoutEffect(() => drag(undefined, true), [view]);
+  useLayoutEffect(() => drag(), [view]);
   const stroke = pressedWith(shown, pen, page?.id);
   const step = useMemo(() => (stroke && view ? strokeOf(target, stroke, view.zoom, throughAll) : undefined), [target, stroke, view]);
   return {
@@ -38,7 +36,7 @@ export function usePencil(pen: Pen | undefined, { target, page, pieces, view, on
     },
     drag,
     finish(cursor: Point): Step | undefined {
-      drag(cursor, true);
+      drag(cursor);
       const stroke = held();
       hold(undefined);
       return stroke && view && strokeOf(target, stroke, view.zoom, simplified);

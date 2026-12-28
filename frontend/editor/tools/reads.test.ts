@@ -8,10 +8,11 @@ import { createEngine } from "../../render/painter.ts";
 import type { Node } from "../../render/scene.ts";
 import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
+import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
 import { beyond, canClose, closing, commanded, distance, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
-import { begun, drawnTo, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
+import { begun, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
 import { cents, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
 import { drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
 import { asDrawn, boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holdersAt, holds, isAt, isCovered, isInSight, isScreen, laidIn, meets, menuTargets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, ratioOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
@@ -212,8 +213,9 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   isStarting: ({ target }) => isStarting(target),
   commanded: ({ target }) => commanded("delete", { ...target, point: 0 }, {}),
   pressedWith: ({ page, pieces, at, target }) => pressedWith({ press: penPressAt(target, pieces, at, 1, "new"), cursor: at, page: page.id }, {}, page.id),
-  pulledTo: ({ page, pieces, at, target }) => pulledTo({ press: penPressAt(target, pieces, at, 1, "new"), cursor: at, page: page.id }, at, true),
+  pulledTo: ({ page, pieces, at, target }) => pulledTo({ press: penPressAt(target, pieces, at, 1, "new"), cursor: at, page: page.id }, at),
   startOrder: () => startOrder(),
+  dragHandlers: () => dragHandlers({ start() {}, move() {}, finish() {}, cancel() {} }),
   leaving: ({ target }) => leaving(target),
   distance: () => distance(TRAIL[0]!, TRAIL[1]!),
   beyond: () => beyond(TRAIL[0]!, TRAIL[1]!, 1),
@@ -223,7 +225,6 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   traced: ({ at }) => traced(STROKE, at, { zoom: 1, x: 0, y: 0 }),
   strokeOf: ({ target }) => strokeOf(target, STROKE, 1, simplified),
   throughAll: () => throughAll(TRAIL, 1),
-  drawnTo: () => drawnTo(STROKE, TRAIL[0]!, { x: 0, y: 0, zoom: 1 }, true),
   whileDrawing: ({ document, page, drawns }) => whileDrawing(document, page, { pen: {}, create: { ...drawns[0]!, id: "new" } }),
   simplified: () => simplified(TRAIL, 1),
   savePath: ({ document }) => savePath("curve", EDIT, { change: async () => 1, remove: async () => 1 })({ document, revision: 0 }),
@@ -242,7 +243,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   heightIn: ({ rows }) => heightIn({ top: 0, height: rows.length }, 0, 1),
   lineIn: ({ rows }) => lineIn(rows.length, 0, 1),
   heldRow: ({ layers, row }) => heldRow(layers, row),
-  pulled: ({ row }) => pulled(row, { buttons: 1, clientY: 1 }, 1),
+  pulled: ({ row }) => pulled(row, 1, 1),
   dragOn: ({ row, rows }) => dragOn(row, [...rows], false),
   endsDrag: () => endsDrag(true, { detail: 1 }),
   dropAt: ({ layers, rows, opened, row }) => [0, 1.5, rows.length].map((at) => dropAt(layers, rows, opened, row.ids, at)),

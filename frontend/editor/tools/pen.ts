@@ -185,7 +185,7 @@ export type PenHeld = Held<PenPress> & { page: string; pen?: Pen };
 export const pressedWith = <P extends { page: string; pen?: Pen }>(pressed: P | undefined, pen: Pen | undefined, page: string | undefined) =>
   pen && pressed?.pen === pen ? pressOn(pressed, page) : undefined;
 
-export const pulledTo = (held: PenHeld, to: Point, pressing: boolean): PenHeld | undefined => (pressing ? { ...held, ...cursorTo(held, to) } : undefined);
+export const pulledTo = (held: PenHeld, to: Point): PenHeld => ({ ...held, ...cursorTo(held, to) });
 
 function vertexFrom(origin: Point, { from, to, moved }: PenPress, zoom: number): Vertex {
   const at = { x: Math.round(from.x - origin.x), y: Math.round(from.y - origin.y) };

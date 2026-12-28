@@ -8,6 +8,7 @@ import { onCommand, onFilesDropped } from "../../sync/documents.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { stopsOf } from "../tools/alignment.ts";
+import { dragHandlers } from "../tools/drag.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
@@ -214,14 +215,23 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   };
   const move = (event: PointerEvent) => {
     if (!view) return;
-    const at = pointed(event, view);
-    if (typing.drag(at, (event.buttons & 1) === 1)) return;
-    if (tool === "pen") return penning.drag(onCanvas(event), (event.buttons & 1) === 1);
-    if (tool === "pencil") return pencil.drag(onCanvas(event), (event.buttons & 1) === 1);
+    if (typing.drag(pointed(event, view))) return;
+    if (tool === "pen") return penning.drag(onCanvas(event));
+    if (tool === "pencil") return pencil.drag(onCanvas(event));
     if (held) setHeld({ ...held, ...cursorTo(held, onCanvas(event)) });
-    else setHovered(handleAt(pieces, outlines, at, view.zoom)?.corner);
+    else hover(event);
+  };
+  const hover = (event: PointerEvent) => {
+    if (view) setHovered(handleAt(pieces, outlines, pointed(event, view), view.zoom)?.corner);
+  };
+  const cancel = () => {
+    typing.release();
+    penning.cancel();
+    pencil.cancel();
+    setHeld(undefined);
   };
   const finish = (event: PointerEvent) => {
+    if (view) typing.drag(pointed(event, view));
     if (typing.release() || !view) return;
     const step = penning.finish(onCanvas(event)) ?? pencil.finish(onCanvas(event));
     if (step) return take(step);
@@ -248,6 +258,9 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     typing.pointAt(at);
   };
 
+  useLayoutEffect(() => {
+    if (covered) cancel();
+  }, [covered]);
   useEffect(() =>
     onCommand((command) => {
       const zoom = zoomToRun(command, covered);
@@ -263,18 +276,10 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
       data-file-drop-target
       data-corner={cornerShown(tool, press, hovered)}
       ref={host}
-      onPointerDown={start}
-      onPointerMove={move}
-      onPointerUp={finish}
-      onPointerCancel={() => {
-        typing.release();
-        penning.cancel();
-        pencil.cancel();
-        setHeld(undefined);
-      }}
+      {...dragHandlers({ start, move, finish, cancel, hover })}
       onMouseDown={(event) => {
         if (typing.typing && event.target instanceof HTMLCanvasElement) event.preventDefault();
-        if (held && view) setHeld({ ...held, press: pressedAgain(held.press, pieces, event, view.zoom)! });
+        if (view) setHeld((now) => now && { ...now, press: pressedAgain(now.press, pieces, event, view.zoom)! });
       }}
       onContextMenu={openMenu}
       onDoubleClick={editAt}

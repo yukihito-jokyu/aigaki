@@ -139,8 +139,8 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
       dragging.current = true;
       return true;
     },
-    drag(at: Point, pressed: boolean): boolean {
-      if (!pressed || !typing) dragging.current = false;
+    drag(at: Point): boolean {
+      if (!typing) dragging.current = false;
       if (!dragging.current) return false;
       const place = placeAt(at)!;
       select(open!.typed!.anchor, place.at, place.upstream);

@@ -20,12 +20,12 @@ export function usePen(pen: Pen | undefined, { document, page, pieces, selected,
     start(cursor: Point) {
       if (page && view) setHeld({ press: penPressAt(target, pieces, toDocument(view, cursor), view.zoom, crypto.randomUUID()), cursor, page: page.id, pen });
     },
-    drag(cursor: Point, pressing: boolean) {
-      if (held) setHeld(pulledTo(held, cursor, pressing));
+    drag(cursor: Point) {
+      if (held) setHeld(pulledTo(held, cursor));
     },
     finish(cursor: Point): Step | undefined {
       setHeld(undefined);
-      return stepAt(held && pulledTo(held, cursor, true));
+      return stepAt(held && pulledTo(held, cursor));
     },
     cancel: () => setHeld(undefined),
   };

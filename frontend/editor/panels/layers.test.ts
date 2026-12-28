@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
@@ -651,14 +653,28 @@ test("ドラッグの途中は、選んだ要素の親を開かない", () => {
   assert.deepEqual(opening(opened, ["group"], false), new Set(["screen", "group"]));
 });
 
-test("行のドラッグは、画面の上で 4 ポイント動いたら始め、ボタンを押していなければやめる", () => {
+test("行のドラッグは、画面の上で 4 ポイント動いたら始める", () => {
   const press = { id: "photo", ids: ["photo"], from: 200, at: 3, moved: false, rows: [] };
-  const held = (clientY: number, buttons = 1) => ({ clientY, buttons });
-  assert.deepEqual(pulled(press, held(203), 3.1), { ...press, at: 3.1 });
-  assert.deepEqual(pulled(press, held(201), 5), { ...press, at: 5 }, "押したまま一覧がスクロールした");
-  assert.deepEqual([pulled(press, held(204), 3.2)?.moved, pulled(press, held(196), 2.8)?.moved], [true, true]);
-  assert.equal(pulled({ ...press, moved: true }, held(200), 3)?.moved, true, "動き始めた後に戻した");
-  assert.deepEqual([pulled({ ...press, moved: true }, held(260, 0), 4), pulled(press, held(260, 2), 4)], [undefined, undefined]);
+  assert.deepEqual(pulled(press, 203, 3.1), { ...press, at: 3.1 });
+  assert.deepEqual(pulled(press, 201, 5), { ...press, at: 5 }, "押したまま一覧がスクロールした");
+  assert.deepEqual([pulled(press, 204, 3.2).moved, pulled(press, 196, 2.8).moved], [true, true]);
+  assert.equal(pulled({ ...press, moved: true }, 200, 3).moved, true, "動き始めた後に戻した");
+});
+
+test("レイヤーは、押してからの動きが届いていなくても、離した所へ移す", () => {
+  const list = readFileSync(join(import.meta.dirname, "LayerList.tsx"), "utf8");
+  assert.deepEqual(
+    list.match(/^ .*(?:\bfollow\(|\bdropAt\(|= press && pulled\(|onSelect\(next).*$/gm)?.map((line) => line.trim()),
+    [
+      "const drop = moving ? dropAt(layers, rows, opened, press.ids, press.at) : undefined;",
+      "const next = press && pulled(press, clientY, heightOf(clientY));",
+      "onSelect(next.ids);",
+      "const next = follow(event);",
+      "const next = follow(event);",
+      "const to = next?.moved && dropAt(layers, rows, opened, next.ids, next.at);",
+    ],
+    "画面の処理が止まると、押してからの動きは、離した後に届く。直し方: frontend/editor/panels/LayerList.tsx の finish で、離した位置を follow に渡し、返った moved と at で、移すかと、移す所を決める",
+  );
 });
 
 test("ドラッグの途中で行の並びが変わるか、モーダルが出ると、ドラッグをやめる", () => {
