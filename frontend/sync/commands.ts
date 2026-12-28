@@ -80,3 +80,24 @@ export function followConversion(page: EventTarget): () => boolean {
     });
   return () => converting;
 }
+
+export function dropStrayPresses(page: EventTarget) {
+  let pressed: Element | null = null;
+  let started: Element | null = null;
+  const press = (event: Event) => {
+    const { detail } = event as MouseEvent;
+    const button = (event.target as Element).closest("button");
+    if (detail === 1) pressed = button;
+    if (detail < 2 || button === pressed) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const hold = (event: Event) => {
+    const { key, code, ctrlKey, repeat } = event as KeyboardEvent;
+    const target = event.target as Element;
+    if (!repeat) started = target.closest("button") ? null : target;
+    else if ((key === "Enter" || code === "Space" || ctrlKey) && target !== started) event.preventDefault();
+  };
+  for (const type of ["click", "dblclick"]) page.addEventListener(type, press, true);
+  page.addEventListener("keydown", hold, true);
+}
