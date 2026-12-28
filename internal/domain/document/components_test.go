@@ -52,13 +52,14 @@ var register = document.RegisterComponent{ID: "kinds", Component: "card", Root: 
 
 func applyAndUndo(t *testing.T, contents document.Contents, operations ...document.Operation) document.Contents {
 	t.Helper()
-	before := open(t, contents)
-	after, patch, err := before.Apply(operations...)
+	doc := open(t, contents)
+	before := doc.Contents()
+	after, patch, err := doc.Apply(operations...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), before.Contents()) {
-		t.Errorf("1 回取り消した後 = %+v, %v, want %+v", undone.Contents(), err, before.Contents())
+	if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), before) {
+		t.Errorf("1 回取り消した後 = %+v, %v, want %+v", undone.Contents(), err, before)
 	}
 	return after.Contents()
 }
@@ -262,6 +263,14 @@ func TestDeletingOriginalTextsAlsoDeletesTheOwnTexts(t *testing.T) {
 	}
 	refuse(t, locked(placed, "flow"), document.ErrLocked, 0, erase("text")...)
 	refuse(t, placed, document.ErrStructure, 0, erase("root")...)
+	shaped := withTwoTexts(t)
+	label := shaped.Elements["grouped"]
+	label.Content = document.Text{Text: "図形の識別子と同じ役割の文字", Role: "ellipse"}
+	shaped.Elements["grouped"] = label
+	shaped = apply(t, shaped, document.ChangeTexts{ID: "kinds", Texts: texts{"ellipse": "保存"}})
+	if got := textsOf(applyAndUndo(t, shaped, erase("grouped")...), "kinds"); got != nil {
+		t.Errorf("図形の識別子と同じ役割の文字を消した後の、個別の文字 = %q", got)
+	}
 	if got := apply(t, sample(), erase("title")...); !reflect.DeepEqual(textsOf(got, "button"), texts{"label": "保存"}) {
 		t.Errorf("ページの文字を消した後の、個別の文字 = %q", textsOf(got, "button"))
 	}

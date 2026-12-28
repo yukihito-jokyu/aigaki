@@ -246,9 +246,9 @@ test("人が「保存失敗」を押して開いた画面、名前の入力、�
 test("原本の文字を消す前の確認は、中身が変わったら出し直し、もう一度待つ。送っている間は、答えも Escape も受けない。同じ名前のページも、1 行ずつ出す", (t) => {
   const closed: string[] = [];
   let finish = () => {};
-  const ask = (key: string) => createElement(ConfirmDialog, { ...erasing, key, run: () => new Promise<void>((done) => (finish = done)), onClose: () => closed.push(key) });
+  const ask = (key: string) => createElement(ConfirmDialog, { ...erasing, cancel: "閉じる", key, run: () => new Promise<void>((done) => (finish = done)), onClose: () => closed.push(key) });
   const { dialog, show, buttons, wait, press } = open(t, () => ask("前"));
-  assert.deepEqual(dialog()!.all("dt").map(({ textContent }) => textContent), ["設定", "設定"]);
+  assert.deepEqual(["dt", "button"].map((tag) => dialog()!.all(tag).map(({ textContent }) => textContent)), [["設定", "設定"], ["閉じる", "文字を消す"]]);
   wait(500);
   assert.deepEqual(buttons(), [true, true]);
   show(ask("後"));

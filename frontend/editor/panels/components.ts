@@ -51,7 +51,7 @@ export function placesIn(document: Contents, component: string): Places {
   return (document.pages ?? []).map(({ id, name, children }) => ({ id, name, ids: inside(children) })).filter(({ ids }) => ids.length > 0);
 }
 
-export class OwnTexts extends Error {
+export class LosesTexts extends Error {
   readonly component?: string;
   readonly ids: string[];
   readonly revision: number;
@@ -79,7 +79,7 @@ export function lostTexts(document: Contents, component: string | undefined, ids
 
 export function losesTexts({ document, revision }: Snapshot, component: string | undefined, ids: string[], seen?: string): boolean {
   const lost = lostTexts(document, component, ids);
-  if (lost.length > 0 && JSON.stringify(lost) !== seen) throw new OwnTexts(component, ids, revision);
+  if (lost.length > 0 && JSON.stringify(lost) !== seen) throw new LosesTexts(component, ids, revision);
   return lost.length > 0;
 }
 

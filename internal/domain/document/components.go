@@ -139,18 +139,15 @@ func (d *draft) dropLostTexts() {
 		var kept map[TextRole]string
 		for _, variant := range d.components[placed.Component].Variants {
 			for _, inside := range d.subtree(variant.Root) {
-				text, _ := d.elements[inside].Content.(Text)
+				text, ok := d.elements[inside].Content.(Text)
 				role := text.roleOf(inside)
-				if own, changed := placed.Texts[role]; changed {
+				if own, changed := placed.Texts[role]; ok && changed {
 					if kept == nil {
 						kept = map[TextRole]string{}
 					}
 					kept[role] = own
 				}
 			}
-		}
-		if len(kept) == len(placed.Texts) {
-			continue
 		}
 		placed.Texts = kept
 		changed := *row

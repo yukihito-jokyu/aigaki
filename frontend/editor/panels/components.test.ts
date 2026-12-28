@@ -9,7 +9,7 @@ import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { partOf } from "../../render/scene.ts";
 import { followConversion, leaveDraft, undoTarget } from "../../sync/commands.ts";
-import { componentsOf, dragBy, dragOn, erasing, losesTexts, lostTexts, OwnTexts, ownSizes, placesIn, placesLabel, removing, textsOf } from "./components.ts";
+import { componentsOf, dragBy, dragOn, erasing, losesTexts, LosesTexts, lostTexts, ownSizes, placesIn, placesLabel, removing, textsOf } from "./components.ts";
 
 const instance = (component: string, hidden = false) => element(0, 0, 0, 0, { hidden, instance: { component, choice: null, texts: null } });
 const original = (id: string, component: string) => ({ id, name: component === "a" ? "ボタン" : "バッジ", mode: "", children: ["dot"], component });
@@ -112,7 +112,7 @@ test("原本の文字を消す前に、個別の文字が消える所をペー�
 test("個別の文字が消えるなら、見せた中身と同じときだけ消す。見せていないか、変わっていたら、消さずに確かめる", () => {
   const document = everyPlace();
   const seen = JSON.stringify(lostTexts(document, "a", ["text"]));
-  const asks = (seen?: string) => (error: unknown) => error instanceof OwnTexts && assert.deepEqual([error.component, error.ids, error.revision], ["a", ["text"], 7], seen) === undefined;
+  const asks = (seen?: string) => (error: unknown) => error instanceof LosesTexts && assert.deepEqual([error.component, error.ids, error.revision], ["a", ["text"], 7], seen) === undefined;
   assert.throws(() => losesTexts({ document, revision: 7 }, "a", ["text"]), asks("見せていない"));
   assert.equal(losesTexts({ document, revision: 7 }, "a", ["text"], seen), true);
   document.elements!.twin!.instance!.texts!.text = "変えた";
@@ -145,22 +145,25 @@ test("編集画面は、置いた部品を 1 つだけ選んだときに文字�
 });
 
 test("編集画面は、原本の文字を削除したときも、空にして終えたときも、消える個別の文字を確かめる。中身が変わったら出し直し、前の答えで、新しい確認や知らせを閉じない", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /OwnTexts|lost\b|losesTexts|sendDeletion|refused\.|withTexts/), [
-    "import { componentsOf, erasing, losesTexts, lostTexts, OwnTexts, ownSizes, placesIn, removing, textsOf } from \"./panels/components.ts\";",
-    "const [refused, setRefused] = useState<typeof NOT_CHANGED | OwnTexts>();",
-    "const lost = loaded && refused instanceof OwnTexts ? lostTexts(loaded.document, refused.component, refused.ids) : undefined;",
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /[Ll]osesTexts|lost\b|loadedAt|sendDeletion|refused\.|withTexts/), [
+    "import { componentsOf, erasing, losesTexts, LosesTexts, lostTexts, ownSizes, placesIn, removing, textsOf } from \"./panels/components.ts\";",
+    "const [refused, setRefused] = useState<typeof NOT_CHANGED | LosesTexts>();",
+    "const lost = loaded && refused instanceof LosesTexts ? lostTexts(loaded.document, refused.component, refused.ids) : undefined;",
     "if (lost?.length === 0) setRefused(undefined);",
-    "if (error instanceof OwnTexts) return edits.whenShown(error.revision, () => setRefused((now) => (now && !(now instanceof OwnTexts) ? now : error)));",
+    "if (error instanceof LosesTexts) return edits.whenShown(error.revision, () => setRefused((now) => (now && !(now instanceof LosesTexts) ? now : error)));",
+    "const loadedAt = async (revision: number) => (loaded!.revision === revision ? loaded! : source.load());",
+    "const { document } = await loadedAt(revision);",
     "const sendDeletion = async (revision: number, ids: string[], component = page?.component, seen?: string) => {",
+    "const now = await loadedAt(revision);",
     "const withTexts = losesTexts(now, component, ids, seen);",
     "return deleteElements(fileId, revision, ids, laidRects(now.document, await lay(now.document)), withTexts);",
     "remove: sendDeletion,",
     "change((revision) => sendDeletion(revision, ids), NOT_DELETED).catch(ignore);",
-    "{lost && refused instanceof OwnTexts && (",
+    "{lost && refused instanceof LosesTexts && (",
     "key={JSON.stringify(lost)}",
     "{...erasing(lost)}",
     "run={() => change(onLatest(source.load, ({ revision }) => sendDeletion(revision, refused.ids, refused.component, JSON.stringify(lost))), NOT_DELETED).catch(ignore)}",
-    "{refused && !(refused instanceof OwnTexts) && (",
+    "{refused && !(refused instanceof LosesTexts) && (",
     "reason={kept.refused.length > 0 ? TYPED : refused.reason}",
     "typed={kept.refused.map(({ text }) => text)}",
   ]);
@@ -196,6 +199,8 @@ test("編集画面は、原本を出している間、「原本を削除」を�
     "seeing.current?.(ids);",
   ]);
   assert.match(source, /<ConfirmDialog\n\s+key=\{JSON\.stringify\(removal\)\}\n\s+arrived\n/, "出てから 0.5 秒は答えにしない");
+  assert.equal(linesOf("../EditorScreen.tsx", /^ +arrived$/).length, 2, "ページの削除は、人が自分で開くので、すぐに答えられる");
+  assert.equal(linesOf("../EditorScreen.tsx", /^ +onClose=\{\(\) => setDeleting\(undefined\)\}$/).length, 2);
   assert.deepEqual(linesOf("DesignPanel.tsx", /onClick=\{onRemove\}/), ['<button type="button" className="button quiet" onMouseDown={(event) => event.preventDefault()} onClick={onRemove}>'], "押し始めに、書いている文字が確定すると、欄が増えてボタンが動き、1 回目が効かない");
   assert.deepEqual(linesOf("../canvas/Canvas.tsx", /const seen = around|stage\?\.fit\(seen\)/), ["const seen = around(outlinesOf(document, shown, ids, false));", "if (seen) stage?.fit(seen);"]);
 });

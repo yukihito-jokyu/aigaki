@@ -73,8 +73,9 @@ func TestComponentEditsAreUndoneOnce(t *testing.T) {
 func TestOwnTextsAreDeletedOnlyWhenAllowed(t *testing.T) {
 	files, documents := openContents(t, everyKind())
 	must[int](t)(documents.RegisterComponent("file", 0, "group", "card", "root", "カード"))
-	before := must[session.Snapshot](t)(files.Apply("file", 1, document.ChangeTexts{ID: "group", Texts: map[document.TextRole]string{"text": "ログイン"}}))
-	if _, err := documents.DeleteElements("file", 2, ids{"text"}, nil, false); !errors.Is(err, document.ErrReference) || !reflect.DeepEqual(contentsOf(t, files), before.Document.Contents()) {
+	must[session.Snapshot](t)(files.Apply("file", 1, document.ChangeTexts{ID: "group", Texts: map[document.TextRole]string{"text": "ログイン"}}))
+	before := contentsOf(t, files)
+	if _, err := documents.DeleteElements("file", 2, ids{"text"}, nil, false); !errors.Is(err, document.ErrReference) || !reflect.DeepEqual(contentsOf(t, files), before) {
 		t.Errorf("許しのない削除 = %v, 文書 = %+v", err, contentsOf(t, files))
 	}
 	revision := must[int](t)(documents.DeleteElements("file", 2, ids{"text"}, nil, true))
@@ -83,8 +84,8 @@ func TestOwnTextsAreDeletedOnlyWhenAllowed(t *testing.T) {
 		t.Errorf("許しのある削除の後 = %+v", after.Elements)
 	}
 	must[screen.Step](t)(documents.Undo("file", revision))
-	if got := contentsOf(t, files); !reflect.DeepEqual(got, before.Document.Contents()) {
-		t.Errorf("1 回取り消した後 = %+v, want %+v", got, before.Document.Contents())
+	if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
+		t.Errorf("1 回取り消した後 = %+v, want %+v", got, before)
 	}
 }
 
