@@ -785,6 +785,10 @@ test("グループにするとき、内側から何段目までを固定にす�
   assert.deepEqual(told(cardsOf(340, "fill", innerRow), "inside"), [3, 3], "カードが別の行へ移る。カードを固定にすれば、動かない");
   assert.equal(staysFrom(laidOut(file(words), engine), ["long"], engine), 4, "文字を 1 つだけグループにすると、カードが別の行へ移る");
   assert.equal(staysFrom(laidOut(file(words), engine), ["long", "mark"], engine), 4, "隣とまとめても同じ");
+  const nested = { ...words, mark: element({ group: {}, children: ["dot"] }), dot: box(20, 24) };
+  assert.equal(staysFrom(laidOut(file(nested), engine), ["long", "mark"], engine), 4, "隣のグループとまとめても同じ");
+  const beside = { ...cardsOf(340, "fill", innerRow), long: box(100, 48), short: letters("あいうえおかきくけこさしす", { width: "fill", height: 24 }) };
+  assert.equal(staysFrom(laidOut(file(beside), engine), ["inside"], engine), 3, "まとめた図形の隣のカードにある、長い文字が次の行へ移る");
   assert.deepEqual(told(cardsOf(2000, "fill", innerRow), "inside"), [1, 1], "幅が余っていて、動かない");
   assert.deepEqual(told(cardsOf(340, "fill", innerRow), "long"), [1, 1], "「親に合わせる」でない要素だけ");
   const buttons = { ...cardsOf(340, "fill", row(hug, ["buy", "more"])), buy: row({ width: "fill", height: "hug" }, ["long"]), more: row({ width: "fill", height: "hug" }, ["mark"]), mark: box(20, 24) };

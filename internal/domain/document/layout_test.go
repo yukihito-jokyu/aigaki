@@ -740,6 +740,7 @@ func TestGroupingFixesTheElementsAroundItOnlyWhenTheyWouldMove(t *testing.T) {
 			fixed     ids
 		}{
 			"親の違う要素":          {document.GroupElements{IDs: ids{"first", "under"}}, nil},
+			"親の違う要素を、逆の順で選ぶ":  {document.GroupElements{IDs: ids{"under", "first"}}, nil},
 			"どこから動かないかがわからない": {document.GroupElements{IDs: together}, ids{"next", "card", "beside", "locked"}},
 			"1 段目から動かない":      {document.GroupElements{IDs: together, StaysFrom: 1}, nil},
 			"2 段目から動かない":      {document.GroupElements{IDs: together, StaysFrom: 2}, ids{"next"}},
