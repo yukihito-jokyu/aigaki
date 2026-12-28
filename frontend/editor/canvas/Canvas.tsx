@@ -212,7 +212,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   };
 
   const editAt = (event: MouseEvent) => {
-    if (!view || !page || tool !== "select" || typing.typing || !(event.target instanceof HTMLCanvasElement)) return;
+    if (!view || !page || tool !== "select" || typing.typing || !(window.document.elementFromPoint(event.clientX, event.clientY) instanceof HTMLCanvasElement)) return;
     const at = pointed(event, view);
     const path = pathAt(written, pieces, at, view.zoom, pressedUnit.current);
     if (path) return onEdit(path);
