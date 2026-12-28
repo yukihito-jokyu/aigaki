@@ -340,7 +340,7 @@ var breakages = []breakage{
 	{"保存を、取り消しとして扱わない", commands, "command !== \"undo\" && command !== \"redo\"", "!command", "保存は、取り消しとして扱わない"},
 	{"入力欄に入力中の複製と削除は、要素に行わない", commands, "!isTyping(page.activeElement) && ", "", "複製、コピー、貼り付け、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない"},
 	{"delete で要素を削除する", commands, "  [\"backspace\", \"delete\"],\n", "", "削除のキーは、修飾キーなしの delete だけにする"},
-	{"修飾キーを押した delete では、要素を削除しない", commands, "metaKey || ctrlKey", "ctrlKey", "削除のキーは、修飾キーなしの delete だけにする"},
+	{"修飾キーを押した delete では、要素を削除しない", commands, "(metaKey ? \"⌘\" : \"\") + key", "key", "削除のキーは、修飾キーなしの delete だけにする"},
 	{"入力欄に入力中のキーで、図形のツールに変えない", commands, "!isTyping(page.activeElement) && ", "", "R、O、L で図形のツールを選ぶ。大文字でも選び、修飾キーを押しているときと、文字の入力欄に入力中は選ばない"},
 	{"ダイアログが出ている間は、キャンバスのキーを効かせない", commands, " dialog,", "", "ダイアログが出ている間は、選んだ要素とツールのキーも、取り消しも効かせない"},
 	{"O で楕円のツールを選ぶ", commands, "[\"o\", \"ellipse\"]", "[\"e\", \"ellipse\"]", "R、O、L で図形のツールを選ぶ。大文字でも選び、修飾キーを押しているときと、文字の入力欄に入力中は選ばない"},
