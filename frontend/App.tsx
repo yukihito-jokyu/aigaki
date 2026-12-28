@@ -20,7 +20,7 @@ const ignore = () => {};
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
-  const [{ whenLeaving, whenConfirmed, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
+  const [{ whenLeaving, whenConfirmed, unlessRefused, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
   const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<number>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
@@ -147,7 +147,7 @@ export function App() {
               const shown = editing?.document.id === failure.document.id;
               returnTo(failure.document.id, documents, shown ? stay : edit).then(() => answered(failure), ignore);
             }}
-            onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
+            onQuit={() => unlessRefused(() => documents.quitWithoutSaving(lost.map(({ document }) => document.id))).catch(ignore)}
           />
         )
       )}

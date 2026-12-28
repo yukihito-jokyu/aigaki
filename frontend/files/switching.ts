@@ -47,6 +47,10 @@ export function leaving<Screen>(show: (screen: Screen) => void) {
         await Promise.race([confirm(), tooLate()]);
         return make(...args);
       },
+    async unlessRefused(quit: () => Promise<void>) {
+      await Promise.race([confirm(), new Promise((goOn) => setTimeout(goOn, PATIENCE))]);
+      await quit();
+    },
     stay: async () => void choose(),
   };
 }

@@ -242,7 +242,7 @@ test("画面を替える操作は、どれも確定を待つ", () => {
   const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
   assert.deepEqual(app.match(/.*setScreen.*/g)?.map((line) => line.trim()), [
     'const [screen, setScreen] = useState<Screen>({ name: "files" });',
-    "const [{ whenLeaving, whenConfirmed, choose, leaveFor, stay }] = useState(() => leaving(setScreen));",
+    "const [{ whenLeaving, whenConfirmed, unlessRefused, choose, leaveFor, stay }] = useState(() => leaving(setScreen));",
     "onMissing={(fonts) => setScreen(withMissing(screen.fileId, fonts))}",
   ]);
   assert.deepEqual(
@@ -260,6 +260,35 @@ test("「もう一度保存」は、欄に残した値を確定してから保�
     "answered(failure);whenConfirmed(async()=>{})().catch(ignore).then(()=>documents.save(failure.document.id)).catch(ignore);",
     "知らせが出ている間、打った値は欄に残っている。確定せずに保存すると、「保存済み」と出たのに、その値が入っていない。直し方: 確定を待ち、断られても documents.save を呼ぶ",
   );
+});
+
+test("「保存せずに終了」は、欄に残した値を確定してから終了する。断られたら終了せず、2 秒待っても届かなければ終了する", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { whenLeaving, unlessRefused } = leaving(() => {});
+  let settle = { accept: () => {}, refuse: (_: Error) => {} };
+  whenLeaving(() => new Promise<void>((accept, refuse) => (settle = { accept, refuse })));
+  const quits: string[] = [];
+  const quit = (name: string) => unlessRefused(async () => void quits.push(name));
+
+  const accepted = quit("届く");
+  await new Promise(setImmediate);
+  assert.deepEqual(quits, [], "先に終了を頼むと、閉じたファイルに値を送って断られ、終了が止まる");
+  settle.accept();
+  await accepted;
+
+  const refused = quit("断られる");
+  settle.refuse(new Error("ロック中"));
+  await assert.rejects(refused);
+  const late = quit("届かない");
+  t.mock.timers.tick(1999);
+  await new Promise(setImmediate);
+  assert.deepEqual(quits, ["届く"]);
+  t.mock.timers.tick(1);
+  await late;
+  assert.deepEqual(quits, ["届く", "届かない"]);
+
+  const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
+  assert.match(app, /onQuit=\{\(\) => unlessRefused\(\(\) => documents\.quitWithoutSaving\(/, "直し方: App.tsx の onQuit は、documents.quitWithoutSaving を unlessRefused に渡す");
 });
 
 test("編集画面の「<」は、先に確定を待たずに、画面を替える操作へつなぐ", () => {
