@@ -148,7 +148,7 @@ sequenceDiagram
 | 仮の決定 | 決め方 | 変える場所 |
 |---|---|---|
 | 個別の文字は、欄を空にするか、原本と同じ文字にすると捨てて、原本の文字に戻す。個別の文字がある欄のそばにだけ、「空にすると、原本の文字に戻ります。」と出す。ほかの欄でも、その行の場所は空けておく。前後に付けた空白は残す | 触る | `internal/domain/document/components.go` の `ChangeTexts`、`frontend/editor/panels/InstanceFields.tsx` |
-| 幅が「自動」の文字を長くすると、右へ伸びる。背景より長くなっても、背景は広がらない | 触る | `frontend/render/layout.ts` の `partsIn` |
+| 幅が「自動」の文字を長くすると、右へ伸びる。背景より長くなっても、背景は広がらない | 触る | `frontend/render/layout.ts` の `rectsIn` |
 | 個別の文字がある原本の文字は、断って消さない。影響を示して消せるようにするまでの形である（#33） | 触る | `internal/domain/document/check.go` の `instance` |
 | 原本の中身をすべて動かすと、自動配置の外に置いた部品は同じだけ動き、自動配置の中に置いた部品は動かない | 触る | `frontend/render/scene.ts` の `resolve` |
 | 部品を使っていないページを出しているときに、原本の変更を ⌘Z で戻すと、部品を置いたページのうち、最後に見ていたものに替わる。どこにも置いていなければ、原本に替わる | 触る | `internal/domain/document/patch.go` の `ChangedPages` |
