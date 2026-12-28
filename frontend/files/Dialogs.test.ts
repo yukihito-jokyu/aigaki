@@ -6,6 +6,7 @@ import { createElement, Fragment, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { createServer } from "vite";
+import { editing, onRefused } from "../sync/editing.ts";
 
 class FakeNode extends EventTarget {
   parentNode: FakeNode | null = null;
@@ -83,11 +84,19 @@ class FakeNode extends EventTarget {
   get disabled() {
     return this.around.some((node) => /^(button|fieldset)$/.test(node.nodeName) && node.attributes.has("disabled"));
   }
+  querySelector() {
+    return this.all("div").find(({ attributes }) => attributes.get("role") === "slider");
+  }
+  select() {}
   focus() {
-    if (body.contains(this)) page.activeElement = this;
+    const left = page.activeElement;
+    if (!body.contains(this) || left === this) return;
+    page.activeElement = this;
+    if (left) propsOf(left)?.onBlur?.();
   }
   showModal() {
     this.before = page.activeElement;
+    this.setAttribute("open", "");
     (this.all("button").find(({ disabled }) => !disabled) ?? this).focus();
   }
   // 本物の dialog と同じに、DOM から外した後に閉じても、焦点を戻さない
@@ -102,6 +111,7 @@ const page = Object.assign(new EventTarget(), {
   createElement: (name: string) => new FakeNode(name),
   createElementNS: (_: string, name: string) => new FakeNode(name),
   querySelector: (selector: string) => {
+    if (selector === "dialog[open]") return body.all("dialog").find(({ attributes }) => attributes.has("open")) ?? null;
     const wanted = [...selector.matchAll(/\[([\w-]+)=(\w+)\]/g)];
     return body.all("button").find(({ attributes }) => wanted.every(([, name, value]) => `${attributes.get(name!)}` === value)) ?? null;
   },
@@ -118,9 +128,10 @@ const { ConfirmDialog, FailureDialog, NameDialog } = await load("/files/Dialogs.
 const { SaveFailed } = await load("/files/SaveDialogs.tsx");
 const { RecoverDialog } = await load("/files/RecoverDialog.tsx");
 const { MissingFonts } = await load("/editor/panels/MissingFonts.tsx");
-const { Choice } = await load("/editor/panels/Field.tsx");
+const { Choice, ColorField, Field, LongField, SizeField } = await load("/editor/panels/Field.tsx");
 
-const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))![1] as { onClick: () => void; onCancel: (event: Event) => void };
+type Props = { onClick: () => void; onCancel: (event: Event) => void; onChange: (event: object) => void; onKeyDown: (event: object) => void; onBlur?: () => void };
+const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))?.[1] as Props;
 
 function open(t: { mock: { timers: { enable: (options: object) => void; tick: (ms: number) => void } } }, draw: (close: () => void) => ReactNode) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -197,6 +208,97 @@ test("右の欄の一覧を開いている間に出たら、一覧を閉じ、�
   press("Escape");
   assert.equal(dialog(), undefined);
   assert.ok(page.activeElement === field, "一覧を開いた欄に戻らない");
+});
+
+const typeInto = (name: string, value: string) => {
+  const field = body.all(name).at(-1)!;
+  field.focus();
+  propsOf(field).onChange({ target: { value } });
+  return field;
+};
+const openColors = () => flushSync(() => body.all("button")[0]!.click());
+const read = (text: string) => text;
+const shownIn = (node: FakeNode) => (node as { value?: string }).value ?? node.attributes.get("aria-valuetext");
+
+const typing: Record<string, { field: unknown; props: object; type: () => FakeNode; typed: string }> = {
+  "名前や数の欄": { field: Field, props: { value: "0", read }, type: () => typeInto("input", "120"), typed: "120" },
+  "幅と高さの欄": { field: SizeField, props: { value: "0", sizing: "", options: [], read, onSizing() {} }, type: () => typeInto("input", "120"), typed: "120" },
+  "文字の内容の欄": { field: LongField, props: { value: "元の文字" }, type: () => typeInto("textarea", "打った文字"), typed: "打った文字" },
+  "色の 16 進の欄": {
+    field: ColorField,
+    props: { value: "#000000" },
+    type: () => {
+      openColors();
+      return typeInto("input", "ff0000");
+    },
+    typed: "#ff0000",
+  },
+  "色の四角": {
+    field: ColorField,
+    props: { value: "#000000" },
+    type: () => {
+      openColors();
+      const square = page.activeElement;
+      propsOf(square).onKeyDown({ key: "ArrowUp", preventDefault() {} });
+      return square;
+    },
+    typed: "#030303",
+  },
+};
+
+function typeBeforeShown(t: Parameters<typeof open>[0], { field, props, type }: (typeof typing)[string], draw = arrived["保存失敗"]!) {
+  const edits = editing(async () => {});
+  const accepted: string[] = [];
+  const refused: string[] = [];
+  let revision = 6;
+  const send = (value: string) => async (base: number) => {
+    if (base !== revision) throw new Error("文書が変更されています");
+    accepted.push(value);
+    return ++revision;
+  };
+  const onSave = (value: string) => {
+    const sent = onRefused(edits.edit(send(value)), ({ message }) => refused.push(message));
+    sent.catch(() => {});
+    return sent;
+  };
+  const panel = (dialog: ReactNode) => createElement(Fragment, null, createElement(field as typeof Field, { label: "欄", edits, onSave, ...props }), dialog);
+  const { show, wait, press } = open(t, () => panel(null));
+  edits.shown(5);
+  const input = flushSync(type);
+  const typed = shownIn(input);
+  show(panel(draw(() => show(panel(null)))));
+  return { input, typed, accepted, refused, edits, show, wait, press };
+}
+
+test("右の欄に打っている途中に、ほかからの変更が表示されるより先に知らせが出ても、値を送らずに残す。閉じると続きから打て、欄を離れたときに送る", async (t) => {
+  const cases = Object.entries(typing).flatMap(([field, sample]) => Object.entries(arrived).map(([dialog, draw]) => ({ name: `${field}、${dialog}`, sample, draw })));
+  for (const { name, sample, draw } of cases) {
+    const { input, typed, accepted, refused, edits, wait, press } = typeBeforeShown(t, sample, draw);
+    await new Promise(setImmediate);
+    assert.deepEqual([accepted, refused], [[], []], `${name}: 知らせに焦点が移っただけで値を送った。画面がまだ知らない変更があると断られ、打った値が消える`);
+    edits.shown(6);
+    wait(500);
+    press("Escape");
+    assert.ok(page.activeElement === input, `${name}: カーソルが元の欄に戻らない`);
+    assert.ok(typed, `${name}: 打った値を読めない`);
+    assert.deepEqual([shownIn(input), accepted], [typed, []], `${name}: 知らせを閉じたら、打った値が欄に見えないか、欄を離れる前に送った`);
+    body.focus();
+    await new Promise(setImmediate);
+    assert.deepEqual([accepted, refused], [[sample.typed], []], `${name}: 欄を離れても、残した値を送らない`);
+    t.mock.timers.reset();
+  }
+});
+
+test("知らせが出ている間に、打っていた要素が画面から消えたら、待たずに値を送り、断られたら知らせる", async (t) => {
+  for (const [name, sample] of Object.entries(typing)) {
+    const dialog = saveFailed({});
+    const { refused, show } = typeBeforeShown(t, sample, () => dialog);
+    show(createElement(Fragment, null, null, dialog));
+    await new Promise(setImmediate);
+    assert.ok(page.querySelector("dialog[open]"), "知らせを出したまま、欄だけを消す");
+    assert.deepEqual(refused, ["文書が変更されています"], name);
+    t.mock.timers.reset();
+  }
 });
 
 test("ダイアログの名前は、見出しと同じにする", (t) => {
