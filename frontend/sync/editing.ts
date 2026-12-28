@@ -141,7 +141,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
         tell();
       };
       return {
-        confirm,
+        confirm: () => held && confirmAll(),
         hold(save: () => Sent | undefined, drop: () => void) {
           held = { save, drop };
           waiting.add(confirm);

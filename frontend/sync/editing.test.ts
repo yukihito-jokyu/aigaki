@@ -108,6 +108,25 @@ test("どの変更も、確定前の値の後に送り、値が断られても�
   assert.deepEqual(accepted, ["ページの追加"]);
 });
 
+test("2 つの欄に値を入れたら、どちらの欄から確定しても、入力した順に送る。値を入れていない欄を確定しても、ほかの欄の値は送らない", async () => {
+  const { accepted, change } = file(5);
+  const { shown, draft, edit } = editing();
+  shown(5);
+  const [first, second, empty] = [draft(), draft(), draft()];
+  const saved: string[] = [];
+  const save = (name: string) => () => (saved.push(name), edit(change(name)));
+
+  for (const confirmed of [first, second]) {
+    first.hold(save("幅"), () => {});
+    second.hold(save("色"), () => {});
+    empty.confirm();
+    assert.deepEqual(saved, []);
+    confirmed.confirm();
+    await edit(change("複製"));
+    assert.deepEqual([saved.splice(0).length, accepted.splice(0)], [2, ["幅", "色", "複製"]]);
+  }
+});
+
 test("取り消しは、値の確定を待つ間に始めた変更より先に送る。値が断られて取り消さなくても、その変更は送る", async () => {
   const { accepted, change } = file(5);
   const { shown, step, draft, edit } = editing();
