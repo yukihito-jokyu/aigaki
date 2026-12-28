@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { createElement, Fragment, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { createServer } from "vite";
 import { editing, onRefused } from "../sync/editing.ts";
 
@@ -97,17 +97,43 @@ class FakeNode extends EventTarget {
   showModal() {
     this.before = page.activeElement;
     this.setAttribute("open", "");
+    raised.push(this);
     (this.all("button").find(({ disabled }) => !disabled) ?? this).focus();
   }
   // 本物の dialog と同じに、DOM から外した後に閉じても、焦点を戻さない
   close() {
+    this.removeAttribute("open");
     if (body.contains(this)) this.before?.focus();
+  }
+}
+
+const raised: FakeNode[] = [];
+const topDialog = () => raised.findLast((dialog) => body.contains(dialog) && dialog.attributes.has("open"));
+let refusedBefore = false;
+
+// Chrome と新しい WebKit は、断られた次の Escape では、cancel を止めさせずに、いちばん上のダイアログを閉じる
+function closeByBrowser() {
+  const dialog = topDialog();
+  if (!dialog) return;
+  const cancel = new Event("cancel", { cancelable: !refusedBefore });
+  flushSync(() => propsOf(dialog).onCancel?.(cancel));
+  refusedBefore = cancel.defaultPrevented;
+  if (!refusedBefore) dialog.close();
+}
+
+// 本物と同じに、window が capture で受けるものは、document より先に呼ぶ
+const capturing = new EventTarget();
+class FakeWindow extends EventTarget {
+  HTMLIFrameElement = class {};
+  addEventListener(type: string, listener: EventListener, capture?: boolean) {
+    if (capture) capturing.addEventListener(type, listener);
+    else super.addEventListener(type, listener);
   }
 }
 
 const page = Object.assign(new EventTarget(), {
   nodeType: 9,
-  defaultView: Object.assign(new EventTarget(), { HTMLIFrameElement: class {} }),
+  defaultView: new FakeWindow(),
   createElement: (name: string) => new FakeNode(name),
   createElementNS: (_: string, name: string) => new FakeNode(name),
   querySelector: (selector: string) => {
@@ -115,6 +141,7 @@ const page = Object.assign(new EventTarget(), {
     const wanted = [...selector.matchAll(/\[([\w-]+)=(\w+)\]/g)];
     return body.all("button").find(({ attributes }) => wanted.every(([, name, value]) => `${attributes.get(name!)}` === value)) ?? null;
   },
+  elementFromPoint: () => topDialog() ?? body,
   createTextNode: (text: string) => Object.assign(new FakeNode("#text", 3), { nodeValue: text }),
   activeElement: undefined as unknown as FakeNode,
 });
@@ -127,19 +154,25 @@ const load = (path: string) => vite.ssrLoadModule(path);
 const { ConfirmDialog, FailureDialog, NameDialog } = await load("/files/Dialogs.tsx");
 const { SaveFailed } = await load("/files/SaveDialogs.tsx");
 const { RecoverDialog } = await load("/files/RecoverDialog.tsx");
-const { MissingFonts } = await load("/editor/panels/MissingFonts.tsx");
+const { MissingFonts, ReplaceFonts } = await load("/editor/panels/MissingFonts.tsx");
 const { Choice, ColorField, Field, LongField, SizeField } = await load("/editor/panels/Field.tsx");
 
-type Props = { onClick: () => void; onCancel: (event: Event) => void; onChange: (event: object) => void; onKeyDown: (event: object) => void; onBlur?: () => void };
+type Props = { onClick: () => void; onCancel?: (event: Event) => void; onSubmit: (event: object) => void; onChange: (event: object) => void; onKeyDown: (event: object) => void; onBlur?: () => void };
 const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))?.[1] as Props;
 
+const CONVERTING = 229;
+
+let shown: Root | undefined;
+
 function open(t: { mock: { timers: { enable: (options: object) => void; tick: (ms: number) => void } } }, draw: (close: () => void) => ReactNode) {
+  shown?.unmount();
+  refusedBefore = false;
   t.mock.timers.enable({ apis: ["setTimeout"] });
   body.childNodes = [];
   const field = body.appendChild(new FakeNode("input"));
   field.focus();
   const at = body.appendChild(new FakeNode("div"));
-  const root = createRoot(at as unknown as HTMLElement);
+  const root = (shown = createRoot(at as unknown as HTMLElement));
   const show = (dialog: ReactNode) => flushSync(() => root.render(dialog));
   const dialog = () => at.all("dialog")[0];
   show(draw(() => show(null)));
@@ -147,11 +180,15 @@ function open(t: { mock: { timers: { enable: (options: object) => void; tick: (m
     dialog,
     show,
     buttons: () => dialog()!.all("button").map(({ disabled }) => !disabled),
+    isOpen: () => !!dialog()?.attributes.has("open"),
     isBack: () => page.activeElement === field,
     wait: (ms: number) => flushSync(() => t.mock.timers.tick(ms)),
-    press(key: string) {
-      page.dispatchEvent(Object.assign(new Event("keydown"), { key }));
-      if (key === "Escape") flushSync(() => propsOf(dialog()!).onCancel(new Event("cancel", { cancelable: true })));
+    press(key: string, keyCode = 0) {
+      const event = Object.assign(new Event("keydown", { cancelable: true }), { key, keyCode });
+      flushSync(() => [capturing, page, page.defaultView].forEach((target) => target.dispatchEvent(event)));
+      if (key !== "Escape") refusedBefore = false;
+      if (event.defaultPrevented || keyCode === CONVERTING) return;
+      if (key === "Escape") closeByBrowser();
       else if (/^(Enter| )$/.test(key) && page.activeElement.nodeName === "button" && !page.activeElement.disabled) flushSync(() => page.activeElement.click());
     },
   };
@@ -190,7 +227,7 @@ for (const [name, draw] of Object.entries(arrived)) {
       assert.ok(dialog(), `何も選んでいない ${key} で閉じた`);
     }
     press("Escape");
-    assert.equal(dialog(), undefined);
+    assert.ok(!dialog(), "Escape で閉じない");
     assert.ok(isBack(), "カーソルが元の欄に戻らない");
   });
 }
@@ -206,8 +243,67 @@ test("右の欄の一覧を開いている間に出たら、一覧を閉じ、�
   assert.deepEqual([lists(), page.activeElement === dialog()], [0, true]);
   wait(500);
   press("Escape");
-  assert.equal(dialog(), undefined);
+  assert.ok(!dialog(), "Escape で閉じない");
   assert.ok(page.activeElement === field, "一覧を開いた欄に戻らない");
+});
+
+const never = () => new Promise<void>(() => {});
+const confirming = { title: "削除しますか？", text: "", action: "削除", run: never, onClose() {} };
+const pressLast = (dialog: FakeNode) => dialog.all("button").at(-1)!.click();
+
+const unanswerable: Record<string, { draw: (close: () => void) => ReactNode; ask?: (dialog: FakeNode) => void }> = {
+  ...Object.fromEntries(Object.entries(arrived).map(([name, draw]) => [`${name}が出た直後`, { draw }])),
+  書体の選び直しに進んだ直後: { draw: arrived["使えない書体"]!, ask: pressLast },
+  書体を変えている間: { draw: (close) => createElement(ReplaceFonts, { missing, answer: { step: "saving", fonts: {} }, onLeave: close, onChoose() {}, onReplace() {} }) },
+  復旧している間: { draw: (close) => createElement(RecoverDialog, { unsaved, recover: never, onClose: close }), ask: pressLast },
+  名前を送っている間: { draw: (close) => createElement(NameDialog, { ...naming, save: never, onClose: close }), ask: (dialog) => propsOf(dialog.all("form")[0]!).onSubmit({ preventDefault() {} }) },
+  削除している間: { draw: (close) => createElement(ConfirmDialog, { ...confirming, onClose: close }), ask: pressLast },
+  編集に戻れなかった保存失敗: { draw: () => saveFailed({ chosen: true, onReturn() {} }) },
+};
+
+test("どのダイアログも、答えを受けない間に Escape を続けて押しても、画面に出たままにする", (t) => {
+  for (const [name, { draw, ask }] of Object.entries(unanswerable)) {
+    const { dialog, isOpen, wait, press } = open(t, draw);
+    if (ask) {
+      wait(500);
+      flushSync(() => ask(dialog()!));
+    }
+    for (const time of [1, 2, 3]) {
+      press("Escape");
+      assert.ok(isOpen(), `${name}: ${time} 回目の Escape で、ダイアログが消えた`);
+    }
+    t.mock.timers.reset();
+  }
+});
+
+test("2 つのダイアログが重なったら、Escape は、上のダイアログだけに答える", (t) => {
+  const { show, wait, press } = open(t, () => null);
+  const left: string[] = [];
+  const drawn = () => createElement(Fragment, null, left.includes("上") ? null : above, left.includes("下") ? null : below);
+  const leave = (name: string) => () => {
+    left.push(name);
+    show(drawn());
+  };
+  const below = createElement(NameDialog, { ...naming, onClose: leave("下") });
+  const above = createElement(FailureDialog, { title: "", reason: "", onClose: leave("上") });
+  show(createElement(Fragment, null, null, below));
+  show(drawn());
+  wait(500);
+  press("Escape");
+  assert.deepEqual(left, ["上"]);
+  press("Escape");
+  assert.deepEqual(left, ["上", "下"]);
+});
+
+test("日本語の変換をやめる Escape と、ほかの操作をやめる Escape では、ダイアログを閉じない", (t) => {
+  const { dialog, isOpen, press } = open(t, (close) => createElement(NameDialog, { ...naming, onClose: close }));
+  press("Escape", CONVERTING);
+  assert.ok(isOpen(), "変換をやめる Escape で閉じた");
+  page.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
+  press("Escape");
+  assert.ok(isOpen(), "ほかの操作をやめる Escape で閉じた");
+  press("Escape");
+  assert.ok(!dialog(), "Escape で閉じない");
 });
 
 const typeInto = (name: string, value: string) => {
@@ -343,7 +439,6 @@ test("保存失敗から別名で保存に進み、やめて戻っても、カ�
 });
 
 test("人が「保存失敗」を押して開いた画面、名前の入力、削除の確認は、すぐに答えられる", (t) => {
-  const confirming = { title: "削除しますか？", text: "", action: "削除", run: async () => {}, onClose() {} };
   for (const dialog of [saveFailed({ chosen: true }), createElement(NameDialog, naming), createElement(ConfirmDialog, confirming)]) {
     const { buttons } = open(t, () => dialog);
     assert.deepEqual([buttons().includes(false), page.activeElement.nodeName], [false, "button"]);
@@ -369,7 +464,7 @@ test("書体の選び直しに進んでも、打っている途中のキーで�
   assert.notEqual(title(), "書体を選び直す");
   wait(500);
   press("Escape");
-  assert.deepEqual([dialog(), isBack()], [undefined, true]);
+  assert.deepEqual([!dialog(), isBack()], [true, true]);
 });
 
 test("復旧している間は、ボタンと Escape を受けない", (t) => {
