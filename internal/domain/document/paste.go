@@ -70,7 +70,9 @@ func (op PasteElements) apply(d *draft) error {
 	page, into := InPage(op.Page), InElement(op.Copied.Into)
 	chosen := d.takes(into, op.Page)
 	if chosen {
+		size := d.rect(into.element)
 		_, chosen = d.elements[into.element].Content.(Frame)
+		chosen = chosen && !slices.ContainsFunc(op.Copied.Roots, func(r CopiedRoot) bool { return r.InParent.Width >= size.Width && r.InParent.Height >= size.Height })
 	}
 	ids, pasted := []ElementID{}, map[ElementID]Parent{}
 	for _, root := range op.Copied.Roots {

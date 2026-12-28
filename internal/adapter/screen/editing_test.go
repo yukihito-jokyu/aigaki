@@ -628,7 +628,11 @@ func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 }
 
 func TestPasteFollowsTheSelectionAndTheLaidOutPlaces(t *testing.T) {
-	files, documents := openContents(t, everyKind())
+	contents := everyKind()
+	nested := contents.Elements["nested"]
+	nested.Width, nested.Height = 200, 100
+	contents.Elements["nested"] = nested
+	files, documents := openContents(t, contents)
 	revision := 0
 	paste := func(from, as, parent document.ElementID, laid map[document.ElementID]screen.Rect, selected ...document.ElementID) [2]float64 {
 		t.Helper()

@@ -160,12 +160,18 @@ func TestPasteGoesIntoTheSelectedFrame(t *testing.T) {
 		detail.Width, detail.Height = 40, 30
 		change(&detail.Attributes)
 		c.Elements["detail"] = detail
-		c.Elements["far"] = document.Element{Attributes: document.Attributes{Width: 10, Height: 10, Content: document.Frame{}}}
+		around := c.Elements["screen"]
+		around.Width, around.Height = 20, 20
+		c.Elements["screen"] = around
+		c.Elements["far"] = document.Element{Attributes: document.Attributes{Width: 40, Height: 30, Content: document.Frame{}}}
 		c.Elements["next"] = document.Element{Attributes: document.Attributes{X: 60, Y: 2.2, Width: 10, Height: 10, Content: document.Rectangle{}}}
 		c.Pages["other"] = document.Page{Children: ids{"far", "next"}}
 		return c
 	}
 	as, zero := func(*document.Attributes) {}, document.Direct(0.0)
+	sized := func(width, height float64) func(*document.Attributes) {
+		return func(a *document.Attributes) { a.Width, a.Height = width, height }
+	}
 	row := func(a *document.Attributes) {
 		a.Content = document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: zero, Padding: document.Padding{Top: zero, Right: zero, Bottom: zero, Left: zero}}}
 	}
@@ -190,8 +196,12 @@ func TestPasteGoesIntoTheSelectedFrame(t *testing.T) {
 		{"元の親のフレーム", wide(as), ids{"last"}, ids{"screen"}, "screen", ids{"first", "outer", "last", "last2", "detail"}, []document.Rect{at(23, 23)}},
 		{"コピーしたフレーム", wide(as), ids{"screen"}, ids{"screen"}, "page", ids{"back", "screen", "screen2", "front"}, []document.Rect{at(26.3, 36.7)}},
 		{"コピーしたフレームの中のフレーム", wide(as), ids{"screen"}, ids{"detail"}, "page", ids{"back", "screen", "screen2", "front"}, []document.Rect{at(26.3, 36.7)}},
-		{"図形", wide(as), ids{"front"}, ids{"back"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
-		{"グループ", wide(as), ids{"front"}, ids{"outer"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
+		{"図形", wide(func(a *document.Attributes) { a.Content = document.Rectangle{} }), ids{"front"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
+		{"貼る要素より広く、低いフレーム", wide(sized(40, 5)), ids{"back"}, ids{"detail"}, "detail", ids{"back2"}, []document.Rect{at(0.1, 0.2)}},
+		{"貼る要素より狭く、高いフレーム", wide(sized(5, 30)), ids{"back"}, ids{"detail"}, "detail", ids{"back2"}, []document.Rect{at(0.1, 0.2)}},
+		{"貼る要素と同じ大きさのフレーム", wide(sized(10, 10)), ids{"front"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
+		{"貼る要素の 1 つと同じ大きさのフレーム", wide(as), ids{"front", "far"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2", "far2"}, []document.Rect{at(-84, 116.9), at(16, 16)}},
+		{"グループ", wide(func(a *document.Attributes) { a.Content = document.Group{} }), ids{"front"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
 		{"2 つのフレーム", wide(as), ids{"front"}, ids{"detail", "screen"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
 		{"ロック中のフレーム", wide(func(a *document.Attributes) { a.Locked = true }), ids{"front"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
 		{"非表示のフレーム", wide(func(a *document.Attributes) { a.Hidden = true }), ids{"front"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
@@ -205,19 +215,23 @@ func TestPasteGoesIntoTheSelectedFrame(t *testing.T) {
 		got := apply(t, c.contents, paste(open(t, c.contents).Copy(c.copied, nil), "page", names, c.selected...))
 		checkChildren(t, c.name, got, map[document.ElementID]ids{c.parent: c.children})
 		for i, id := range c.copied {
-			if row := got.Elements[id+"2"]; math.Abs(row.X-c.rects[i].X) > 1e-6 || math.Abs(row.Y-c.rects[i].Y) > 1e-6 || row.Width != 10 || row.Height != 10 {
+			if row := got.Elements[id+"2"]; math.Abs(row.X-c.rects[i].X) > 1e-6 || math.Abs(row.Y-c.rects[i].Y) > 1e-6 || row.Width != c.contents.Elements[id].Width || row.Height != c.contents.Elements[id].Height {
 				t.Errorf("%s: 貼り付けた %s = %v, %v（%v × %v）, want %+v", c.name, id, row.X, row.Y, row.Width, row.Height, c.rects[i])
 			}
 		}
 	}
 
+	copied := open(t, wide(as)).Copy(ids{"screen"}, nil)
+	twins := apply(t, wide(as), document.DuplicateElements{As: copies{"screen": "twin"}, DX: 16, DY: 16})
+	checkChildren(t, "複製したフレーム", apply(t, twins, paste(copied, "page", copies{"screen": "new"}, "twin")), map[document.ElementID]ids{"page": {"back", "screen", "new", "twin", "front"}})
+
 	filled := wide(row)
 	filled.Elements["piece1"] = document.Element{Attributes: document.Attributes{WidthBy: document.FillParent, HeightBy: document.FillParent, Content: document.Rectangle{}}}
 	filled.Elements["detail"] = document.Element{Attributes: filled.Elements["detail"].Attributes, Children: ids{"piece1"}}
-	hug := document.Element{Attributes: document.Attributes{WidthBy: document.HugContent, HeightBy: document.HugContent, Content: filled.Elements["detail"].Content}}
+	hug := document.Element{Attributes: document.Attributes{Width: 50, Height: 40, WidthBy: document.HugContent, HeightBy: document.HugContent, Content: filled.Elements["detail"].Content}}
 	filled.Elements["hug"] = hug
 	filled.Pages["page"] = document.Page{Children: append(slices.Clone(filled.Pages["page"].Children), "hug")}
-	copied := open(t, filled).Copy(ids{"piece1"}, document.LaidOut{"piece1": {X: 1, Y: 2, Width: 40, Height: 30}})
+	copied = open(t, filled).Copy(ids{"piece1"}, document.LaidOut{"piece1": {X: 1, Y: 2, Width: 40, Height: 30}})
 	if row := apply(t, filled, paste(copied, "page", copies{"piece1": "new"}, "hug")).Elements["new"]; row.WidthBy != document.Fixed || row.HeightBy != document.Fixed || row.Width != 40 || row.Height != 30 {
 		t.Errorf("「内容に合わせる」フレームに貼り付けた要素 = %+v, want 並んでいたときの大きさの「固定」", row)
 	}
@@ -225,6 +239,9 @@ func TestPasteGoesIntoTheSelectedFrame(t *testing.T) {
 
 func TestRepeatedPasteStaysInTheSameFrame(t *testing.T) {
 	contents := layers()
+	detail := contents.Elements["detail"]
+	detail.Width, detail.Height = 40, 30
+	contents.Elements["detail"] = detail
 	copied := open(t, contents).Copy(ids{"back"}, nil)
 	put := func(as document.ElementID, selected ...document.ElementID) {
 		t.Helper()
