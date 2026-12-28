@@ -127,7 +127,7 @@ test("キャンバスは、描いている要素を右の欄に渡し、Escape �
     "const chosen = useMemo(() => chosenOf(seen, pageOf(seen, pageId), seen === written ? pieces : shown, selected), [seen, pageId, pieces, shown, selected]);",
     "useLayoutEffect(() => onFollow(chosen), [chosen]);",
     "useEffect(() => onEscape(held, window, () => setHeld(undefined)), [!!held]);",
-  ]);
+  ], "直し方: ドラッグは、いまのページと一緒に frontend/editor/tools/frames.ts の pressOn に渡し、戻った値だけを使う");
   assert.deepEqual(lines("../EditorScreen.tsx", /.*\bpanel\b.*/g), [
     "const panel = useRef<(drawn: Chosen[]) => void>(null);",
     "onFollow={(drawn) => panel.current?.(drawn)}",

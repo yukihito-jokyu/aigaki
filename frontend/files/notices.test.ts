@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { type ComponentProps, createElement } from "react";
@@ -17,7 +18,16 @@ const vite = await createServer({
 });
 after(() => vite.close());
 
+const jsx = createRequire(import.meta.url)("react/jsx-dev-runtime");
+const { jsxDEV } = jsx;
+const drawn: { type: any; props: any; key: unknown }[] = [];
+jsx.jsxDEV = (type: unknown, props: any, key: unknown, ...rest: unknown[]) => {
+  drawn.push({ type, props, key });
+  if (props["aria-label"]?.includes("できること") && !props["aria-expanded"]) props.onClick();
+  return jsxDEV(type, props, key, ...rest);
+};
 const parts = await vite.ssrLoadModule("/files/AccessNotices.tsx");
+const { AccessPage, PermissionRow } = await vite.ssrLoadModule("/files/AccessPage.tsx");
 
 const question = (source: string): Permission => ({ source, product: "Codex", file: { id: "a", name: "注文画面" }, place: ["店", "購入"], level: "" });
 
@@ -47,4 +57,19 @@ test("通知のボタンは、答えていない確認の数を出し、確認�
   assert.deepEqual(show(), { bell: false, count: undefined, answers: [], answersStyle: undefined });
   const shown = show(question("codex"), question("claude"));
   assert.deepEqual([shown.bell, shown.count], [true, "2"]);
+});
+
+test("AI 接続の行は、押した行の許可だけを変える。上の行が消えても、残った行のボタンを使い回さない", () => {
+  const [first, second] = ["claude", "codex"].map((source) => ({ ...question(source), level: "readOnly" }));
+  const keys = (...decided: Permission[]) => {
+    drawn.length = 0;
+    renderToStaticMarkup(createElement(AccessPage, { latest: { status: "ready", value: { questions: null, decided, sequence: 0 } } }));
+    return drawn.filter(({ type }) => type === PermissionRow).map(({ key }) => key);
+  };
+  assert.deepEqual(keys(second!), keys(first!, second!).slice(1));
+  const done: string[] = [];
+  drawn.length = 0;
+  renderToStaticMarkup(createElement(PermissionRow, { permission: first, onChange: (level: string) => done.push(level), onRevoke: () => done.push("解除") }));
+  for (const { props } of drawn) if (props.className === "row" || props.className === "button revoke") props.onClick();
+  assert.deepEqual(done.slice(-3), ["editable", "readOnly", "解除"]);
 });

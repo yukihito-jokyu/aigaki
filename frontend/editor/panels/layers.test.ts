@@ -636,6 +636,8 @@ test("祖先と子孫を一緒に選んだときのメニューは、キーの�
   assert.deepEqual(ungrouped(layers(document), targets("inner", "dot")), ["dot"], "グループと、その中の要素");
   change(document, "photo", { locked: true });
   assert.deepEqual([targets("photo", "front"), targets("photo")], [["front"], ["photo"]]);
+  const screen = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
+  assert.deepEqual(screen.match(/setMenu\(\{ ids\b[^(]*/g), ["setMenu({ ids: menuTargets"], "直し方: 選んだ要素のメニューには、menuTargets で祖先だけに絞ったものを渡す");
 });
 
 test("非表示かロック中の要素のメニューには、元に戻す操作だけを出す", () => {
