@@ -3,6 +3,7 @@ import type { Color } from "./document.ts";
 import { createFonts, type Read } from "./fonts.ts";
 import { decodeWith, type Pictures } from "./images.ts";
 import { type Engine, layOut } from "./paragraph.ts";
+import { sidesOf } from "./path.ts";
 import { around, grown, type Look, MITER_LIMIT, type Node, type Rect } from "./scene.ts";
 
 export type Mark = { reach: Rect; draw: (canvas: Canvas, visible: Rect) => void };
@@ -76,6 +77,12 @@ export function createPainter(engine: Engine, pictures: Pictures) {
     return { x: left!, y: top!, width: right! - left!, height: bottom! - top! };
   };
 
+  const traced = (node: Rect & Look, path: Path): Mark => {
+    paths.push(path);
+    const stroked = node.stroke && node.stroke.width > 0 ? strokedReach(path, node.stroke.width) : undefined;
+    return shape(node, stroked ?? node, (canvas) => canvas.drawPath(path, paint));
+  };
+
   const drawPicture = (canvas: Canvas, image: Image, rect: Float32Array) => {
     const whole = CK.XYWHRect(0, 0, image.width(), image.height());
     canvas.drawImageRectOptions(image, whole, rect, CK.FilterMode.Linear, CK.MipmapMode.Linear);
@@ -102,11 +109,17 @@ export function createPainter(engine: Engine, pictures: Pictures) {
             const [from, to] = node.ends;
             return shape(node, grown(node, node.stroke), (canvas) => canvas.drawLine(from.x, from.y, to.x, to.y, paint));
           }
-          case "polygon": {
-            const path = new CK.PathBuilder().addPolygon(node.corners.flatMap((at) => [at.x, at.y]), true).detachAndDelete();
-            paths.push(path);
-            const stroked = node.stroke && node.stroke.width > 0 ? strokedReach(path, node.stroke.width) : undefined;
-            return shape(node, stroked ?? node, (canvas) => canvas.drawPath(path, paint));
+          case "polygon":
+            return traced(node, new CK.PathBuilder().addPolygon(node.corners.flatMap((at) => [at.x, at.y]), true).detachAndDelete());
+          case "path": {
+            const builder = new CK.PathBuilder();
+            builder.moveTo(node.points[0]!.x, node.points[0]!.y);
+            for (const [, ...rest] of sidesOf(node)) {
+              if (rest.length === 1) builder.lineTo(rest[0].x, rest[0].y);
+              else builder.cubicTo(rest[0].x, rest[0].y, rest[1].x, rest[1].y, rest[2].x, rest[2].y);
+            }
+            if (node.closed) builder.close();
+            return traced(node, builder.detachAndDelete());
           }
           case "text": {
             const { color, fontSize, lineHeight, align, autoWidth } = node;

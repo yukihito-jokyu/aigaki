@@ -26,6 +26,8 @@ type Element struct {
 	Y         float64              `json:"y"`
 	Width     float64              `json:"width"`
 	Height    float64              `json:"height"`
+	WidthBy   string               `json:"widthBy,omitempty"`
+	HeightBy  string               `json:"heightBy,omitempty"`
 	Hidden    bool                 `json:"hidden"`
 	Locked    bool                 `json:"locked"`
 	Children  []document.ElementID `json:"children"`
@@ -34,6 +36,7 @@ type Element struct {
 	Ellipse   *Ellipse             `json:"ellipse,omitempty"`
 	Line      *Line                `json:"line,omitempty"`
 	Polygon   *Polygon             `json:"polygon,omitempty"`
+	Path      *Path                `json:"path,omitempty"`
 	Text      *Text                `json:"text,omitempty"`
 	Image     *Image               `json:"image,omitempty"`
 	Instance  *Instance            `json:"instance,omitempty"`
@@ -41,8 +44,22 @@ type Element struct {
 }
 
 type Frame struct {
-	Mode string        `json:"mode"`
-	Fill *Value[Color] `json:"fill,omitempty"`
+	Mode   string        `json:"mode"`
+	Fill   *Value[Color] `json:"fill,omitempty"`
+	Layout *Layout       `json:"layout,omitempty"`
+}
+
+type Layout struct {
+	Direction string         `json:"direction"`
+	Padding   Padding        `json:"padding"`
+	Gap       Value[float64] `json:"gap"`
+}
+
+type Padding struct {
+	Top    Value[float64] `json:"top"`
+	Right  Value[float64] `json:"right"`
+	Bottom Value[float64] `json:"bottom"`
+	Left   Value[float64] `json:"left"`
 }
 
 type Stroke struct {
@@ -74,6 +91,31 @@ type Polygon struct {
 	Stroke  *Stroke       `json:"stroke,omitempty"`
 	Opacity float64       `json:"opacity"`
 	Sides   int           `json:"sides"`
+}
+
+type Path struct {
+	Fill    *Value[Color] `json:"fill,omitempty"`
+	Stroke  *Stroke       `json:"stroke,omitempty"`
+	Opacity float64       `json:"opacity"`
+	PathShape
+}
+
+type PathShape struct {
+	Points []Vertex `json:"points"`
+	Closed bool     `json:"closed"`
+}
+
+type Vertex struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Before *Point  `json:"before,omitempty"`
+	After  *Point  `json:"after,omitempty"`
+	Smooth bool    `json:"smooth"`
+}
+
+type Point struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }
 
 type Text struct {
@@ -158,10 +200,10 @@ func contents(doc document.Document) Contents {
 }
 
 func element(row document.Element, assets map[document.AssetID]document.Asset) Element {
-	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, Hidden: row.Hidden, Locked: row.Locked, Children: row.Children}
+	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, WidthBy: string(row.WidthBy), HeightBy: string(row.HeightBy), Hidden: row.Hidden, Locked: row.Locked, Children: row.Children}
 	switch content := row.Content.(type) {
 	case document.Frame:
-		to.Frame = &Frame{string(content.Mode), fill(content.Fill)}
+		to.Frame = &Frame{string(content.Mode), fill(content.Fill), layout(content.Layout)}
 	case document.Rectangle:
 		to.Rectangle = &Rectangle{fill(content.Fill), stroke(content.Stroke), content.Opacity, number(content.CornerRadius)}
 	case document.Ellipse:
@@ -170,6 +212,11 @@ func element(row document.Element, assets map[document.AssetID]document.Asset) E
 		to.Line = &Line{*stroke(&content.Stroke), content.Opacity, content.Rising}
 	case document.Polygon:
 		to.Polygon = &Polygon{fill(content.Fill), stroke(content.Stroke), content.Opacity, content.Sides}
+	case document.Path:
+		to.Path = &Path{fill(content.Fill), stroke(content.Stroke), content.Opacity, PathShape{Closed: content.Closed}}
+		for _, at := range content.Points {
+			to.Path.Points = append(to.Path.Points, Vertex{at.X, at.Y, (*Point)(at.Before), (*Point)(at.After), at.Smooth})
+		}
 	case document.Text:
 		to.Text = &Text{
 			content.Text, content.Role, color(content.Color), number(content.FontSize),

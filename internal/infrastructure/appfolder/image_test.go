@@ -209,7 +209,7 @@ func (p placing) take(t testing.TB, paths ...string) (seen []screen.SeenImage) {
 
 func (p placing) place(t testing.TB, at screen.ImagePlace, paths ...string) []document.ElementID {
 	t.Helper()
-	return must[screen.PlacedImages](t)(p.screen.PlaceImages(outsideID, p.now(t).Revision, p.take(t, paths...), at)).Placed
+	return must[screen.PlacedImages](t)(p.screen.PlaceImages(outsideID, p.now(t).Revision, p.take(t, paths...), at, nil)).Placed
 }
 
 func (p placing) attributes(t testing.TB, id document.ElementID) document.Attributes {
@@ -271,9 +271,54 @@ func TestDroppedImagesAreCenteredAndShiftedInOneChange(t *testing.T) {
 	if got := contents.Elements[frame].Children; !slices.Equal(got, inside) {
 		t.Errorf("フレームの順番 = %v, want %v", got, inside)
 	}
-	must[int](t)(p.screen.Undo(outsideID, must[int](t)(p.screen.Undo(outsideID, p.now(t).Revision))))
+	must[screen.Step](t)(p.screen.Undo(outsideID, must[screen.Step](t)(p.screen.Undo(outsideID, p.now(t).Revision)).Revision))
 	if got := p.now(t).Document.Contents(); !reflect.DeepEqual(got, before) {
 		t.Errorf("置いた回数だけ取り消した後 = %+v, want %+v", got, before)
+	}
+}
+
+func TestImagesFitTheLaidOutSizeOfTheFrame(t *testing.T) {
+	const fixed, hug = document.Fixed, document.HugContent
+	type pads = document.Padding
+	px, variable := document.Direct[float64], document.FromVariable[float64]
+	for name, c := range map[string]struct {
+		width, height document.Sizing
+		padding       document.Padding
+		want          [2]float64
+	}{
+		"固定":       {fixed, fixed, pads{}, [2]float64{60, 40}},
+		"幅が内容に合う":  {hug, fixed, pads{}, [2]float64{75, 50}},
+		"高さが内容に合う": {fixed, hug, pads{}, [2]float64{60, 40}},
+		"両方が内容に合う": {hug, hug, pads{}, [2]float64{300, 200}},
+		"左の余白":     {fixed, hug, pads{Left: px(15)}, [2]float64{45, 30}},
+		"右の余白":     {fixed, hug, pads{Right: px(30)}, [2]float64{30, 20}},
+		"上の余白":     {hug, fixed, pads{Top: px(10)}, [2]float64{60, 40}},
+		"下の余白":     {hug, fixed, pads{Bottom: px(30)}, [2]float64{30, 20}},
+		"ライトの値が大きい変数の余白": {fixed, hug, pads{Left: variable("day")}, [2]float64{30, 20}},
+		"ダークの値が大きい変数の余白": {fixed, hug, pads{Left: variable("night")}, [2]float64{15, 10}},
+		"余白が幅より広い":       {fixed, fixed, pads{Left: px(40), Right: px(40)}, [2]float64{75, 50}},
+	} {
+		p := startPlacing(t)
+		frame := document.ElementID("frame")
+		must[session.Snapshot](t)(p.session.Apply(outsideID, p.now(t).Revision, document.CreateElement{
+			ID: frame, Parent: document.InPage("first"), Index: 1,
+			Attributes: document.Attributes{WidthBy: c.width, HeightBy: c.height, Content: document.Frame{Layout: &document.Layout{Direction: document.Vertical, Padding: c.padding}}},
+		}))
+		laid := map[document.ElementID]screen.Rect{frame: {Width: 60, Height: 50}}
+		placed := must[screen.PlacedImages](t)(p.screen.PlaceImages(outsideID, p.now(t).Revision, p.take(t, imageFile(t, "写真.png", pngOf(300, 200))), screen.ImagePlace{Page: "first", Parent: &frame}, laid)).Placed
+		if got := p.attributes(t, placed[0]); got.Width != c.want[0] || got.Height != c.want[1] {
+			t.Errorf("%s: 置いた画像 = %v × %v, want %v", name, got.Width, got.Height, c.want)
+		}
+	}
+}
+
+func TestImagesAreNotPlacedInElementsThatCannotHoldThem(t *testing.T) {
+	p := startPlacing(t)
+	seen, before := p.take(t, imageFile(t, "写真.png", pngOf(3, 2))), p.now(t)
+	for name, parent := range map[string]document.ElementID{"なくなったフレーム": "gone", "画像": "photo"} {
+		if _, err := p.screen.PlaceImages(outsideID, before.Revision, seen, screen.ImagePlace{Page: "first", Parent: &parent}, nil); err == nil || !reflect.DeepEqual(p.now(t), before) {
+			t.Errorf("%sに置いた結果 = %v, want 断って、文書を変えない", name, err)
+		}
 	}
 }
 
@@ -294,7 +339,7 @@ func TestRefusedFilesAreNamedWithReasons(t *testing.T) {
 	if len(taken.Images) != 1 || taken.Images[0] != (screen.Image{Asset: workspace.ImageID(jpegOf(3, 2)), Type: "jpeg", File: "写真.jpg", Width: 3, Height: 2}) {
 		t.Errorf("取り込めたファイル = %+v", taken.Images)
 	}
-	if _, err := p.screen.PlaceImages(outsideID, before.Revision, []screen.SeenImage{{Asset: "受け取っていない"}}, screen.ImagePlace{Page: "first"}); !errors.Is(err, document.ErrValue) || !reflect.DeepEqual(p.now(t), before) {
+	if _, err := p.screen.PlaceImages(outsideID, before.Revision, []screen.SeenImage{{Asset: "受け取っていない"}}, screen.ImagePlace{Page: "first"}, nil); !errors.Is(err, document.ErrValue) || !reflect.DeepEqual(p.now(t), before) {
 		t.Errorf("受け取っていない画像を置いた結果 = %v", err)
 	}
 }
@@ -311,7 +356,7 @@ func TestTurnedImagesArePlacedOnTheirSide(t *testing.T) {
 		row := p.now(t).Document.Contents().Assets[attributes.Content.(document.Image).Asset]
 		return [4]float64{attributes.Width, attributes.Height, float64(row.Width), float64(row.Height)}
 	}
-	placed := must[screen.PlacedImages](t)(p.screen.PlaceImages(outsideID, p.now(t).Revision, []screen.SeenImage{turned("横倒し.jpg", jpegOf(30, 20))}, screen.ImagePlace{Page: "first"}))
+	placed := must[screen.PlacedImages](t)(p.screen.PlaceImages(outsideID, p.now(t).Revision, []screen.SeenImage{turned("横倒し.jpg", jpegOf(30, 20))}, screen.ImagePlace{Page: "first"}, nil))
 	if got, want := size(placed.Placed[0]), ([4]float64{20, 30, 20, 30}); got != want {
 		t.Errorf("横倒しの画像 = %v, want %v", got, want)
 	}
@@ -375,7 +420,7 @@ func TestImageAlreadyInTheFileKeepsItsRow(t *testing.T) {
 	for _, image := range p.screen.TakeImages(id, p.receive(imageFile(t, "同じ.png", content), imageFile(t, "別.png", pngOf(5, 5)))).Images {
 		seen = append(seen, screen.SeenImage{Asset: image.Asset, File: image.File})
 	}
-	placed := must[screen.PlacedImages](t)(p.screen.PlaceImages(id, open.Revision, seen, screen.ImagePlace{Page: "first"})).Placed
+	placed := must[screen.PlacedImages](t)(p.screen.PlaceImages(id, open.Revision, seen, screen.ImagePlace{Page: "first"}, nil)).Placed
 	contents := must[session.Snapshot](t)(p.session.Get(id)).Document.Contents()
 	if same := contents.Elements[placed[0]]; len(placed) != 2 || same.Width != 2 || same.Height != 3 || contents.Assets[workspace.ImageID(content)] != row {
 		t.Errorf("行がある画像を置いた結果 = %+v", contents)
@@ -412,12 +457,12 @@ func TestDeletedImageReturnsUntilTheFileIsClosed(t *testing.T) {
 	images := map[string][]byte{"photo": picture("photo"), asset: content}
 	p.saves(t, outsideID, images)
 
-	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed, "photo"}))
+	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed, "photo"}, nil))
 	check(t, p.Save(outsideID))
-	must[int](t)(p.screen.Undo(outsideID, p.now(t).Revision))
+	must[screen.Step](t)(p.screen.Undo(outsideID, p.now(t).Revision))
 	p.saves(t, outsideID, images)
 
-	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}))
+	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil))
 	check(t, p.CloseFile(outsideID))
 	must[session.Snapshot](t)(p.OpenFile(outsideID))
 	must[session.Snapshot](t)(p.session.Apply(outsideID, p.now(t).Revision, document.RenameFile{Name: "消した後"}))
@@ -430,9 +475,9 @@ func TestImageIsSavedAgainAfterUndoAndRedo(t *testing.T) {
 	placed := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "写真.png", content))[0]
 	asset := p.assetOf(t, placed)
 	check(t, p.Save(outsideID))
-	must[int](t)(p.screen.Undo(outsideID, p.now(t).Revision))
+	must[screen.Step](t)(p.screen.Undo(outsideID, p.now(t).Revision))
 	p.saves(t, outsideID, map[string][]byte{"photo": picture("photo")})
-	must[int](t)(p.screen.Redo(outsideID, p.now(t).Revision))
+	must[screen.Step](t)(p.screen.Redo(outsideID, p.now(t).Revision))
 	p.saves(t, outsideID, map[string][]byte{"photo": picture("photo"), asset: content})
 }
 
@@ -441,10 +486,10 @@ func TestOriginalsLastUntilTheFileIsDeleted(t *testing.T) {
 	content := pngOf(3, 2)
 	placed := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "写真.png", content))[0]
 	asset := document.AssetID(p.assetOf(t, placed))
-	must[int](t)(p.screen.Undo(outsideID, p.now(t).Revision))
+	must[screen.Step](t)(p.screen.Undo(outsideID, p.now(t).Revision))
 	refused := errors.New("ゴミ箱に移せない")
 	refuses(t, "削除", p.DeleteFile(outsideID, func(document.FileID) error { return refused }), refused)
-	must[int](t)(p.screen.Redo(outsideID, p.now(t).Revision))
+	must[screen.Step](t)(p.screen.Redo(outsideID, p.now(t).Revision))
 	p.saves(t, outsideID, map[string][]byte{"photo": picture("photo"), string(asset): content})
 
 	check(t, p.DeleteFile(outsideID, p.trash))
@@ -500,7 +545,7 @@ func TestReplacedImageKeepsItsCornerAndWidth(t *testing.T) {
 	if got := p.attributes(t, "photo"); got != want || want.Content == before.Content {
 		t.Errorf("差し替えた画像 = %+v, want %+v", got, want)
 	}
-	must[int](t)(p.screen.Undo(outsideID, replaced))
+	must[screen.Step](t)(p.screen.Undo(outsideID, replaced))
 	if got := p.attributes(t, "photo"); got != before {
 		t.Errorf("取り消した画像 = %+v, want %+v", got, before)
 	}

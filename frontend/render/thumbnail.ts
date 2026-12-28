@@ -1,5 +1,6 @@
 import type { Snapshot } from "./document.ts";
 import { createPictures } from "./images.ts";
+import { laidOut } from "./layout.ts";
 import { createPainter } from "./painter.ts";
 import type { Engine } from "./paragraph.ts";
 import { drawPixels } from "./pixels.ts";
@@ -20,13 +21,13 @@ export function drawThumbnail(engine: Engine, snapshot: Snapshot, box: Box, want
 async function draw(engine: Engine, { document }: Snapshot, box: Box, wanted: () => boolean): Promise<Thumbnail | undefined> {
   const { CK } = engine;
   const page = document.pages?.[0];
-  const nodes = page ? resolve(document, page) : [];
-  await engine.fonts.prepare(textsIn(nodes));
+  const shownWith = () => (page ? resolve(laidOut(document, engine), page) : []);
+  await engine.fonts.prepare(textsIn(shownWith()));
   if (!wanted()) return undefined;
   const pictures = createPictures(engine.decode);
   const painter = createPainter(engine, pictures);
   try {
-    const content = painter.show(nodes);
+    const content = painter.show(shownWith());
     if (!content) return undefined;
     const scale = Math.min(1, box.width / content.width, box.height / content.height);
     const size = {

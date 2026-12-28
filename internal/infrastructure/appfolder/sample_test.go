@@ -146,7 +146,7 @@ func design(id document.FileID, name string) document.Contents {
 		},
 		Components: map[document.ComponentID]document.Component{},
 		Colors:     map[document.VariableID]document.Variable[document.Color]{},
-		Numbers:    map[document.VariableID]document.Variable[float64]{},
+		Numbers:    map[document.VariableID]document.Variable[float64]{"day": {Name: "day", Light: 30, Dark: 5}, "night": {Name: "night", Light: 5, Dark: 45}},
 		Assets: map[document.AssetID]document.Asset{
 			"photo": {Type: document.PNG, Width: 20, Height: 10},
 			"logo":  {Type: document.PNG, Width: 20, Height: 10},
