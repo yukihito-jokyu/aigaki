@@ -52,6 +52,24 @@ func TestOnlyTheFontAskedForIsSent(t *testing.T) {
 	}
 }
 
+func TestOnlyFontsThatCanBeDrawnAreFoundByName(t *testing.T) {
+	code, body := get(t, "/system-fonts?name=NoSuchFont-Regular&name=HiraginoSans-W6&name=.SFNS-Regular&name=Skia-Regular&name=%FF&name=Helvetica")
+	var faces []Face
+	if err := json.Unmarshal(body, &faces); code != http.StatusOK || err != nil {
+		t.Fatalf("名前で探した結果 = %d, %v", code, err)
+	}
+	var names []string
+	for _, f := range faces {
+		names = append(names, f.Name)
+	}
+	if want := []string{"HiraginoSans-W6", "Helvetica"}; !slices.Equal(names, want) {
+		t.Errorf("見つかった書体 = %q, want %q", names, want)
+	}
+	if code, body := get(t, "/system-fonts?name=NoSuchFont-Regular"); code != http.StatusOK || string(body) != "[]" {
+		t.Errorf("1 つもない = %d %s", code, body)
+	}
+}
+
 func TestVariableFontsAreNotSentEvenIfAFileNamesThem(t *testing.T) {
 	named("Skia-Regular", func(faces []face) {
 		if !slices.ContainsFunc(faces, func(f face) bool { return f.Name == "Skia-Regular" && slices.Contains(f.tables, "fvar") }) {

@@ -30,11 +30,17 @@ type UngroupElements struct {
 }
 
 func (op UpdateElements) apply(d *draft) error {
+	var freed []ElementID
 	for _, update := range op {
-		if err := update.apply(d); err != nil {
+		before := d.elements[update.ID]
+		if err := d.update(update); err != nil {
 			return err
 		}
+		if laysOut(before.Content) && !laysOut(update.Attributes.Content) {
+			freed = append(freed, update.ID)
+		}
 	}
+	d.settleLayouts(freed)
 	return nil
 }
 
@@ -138,8 +144,9 @@ type point struct{ x, y float64 }
 func (d *draft) origin(parent Parent) point {
 	var at point
 	for id := parent.element; d.elements[id] != nil; id = d.places[id].element {
-		at.x += d.elements[id].X
-		at.y += d.elements[id].Y
+		rect := d.rect(id)
+		at.x += rect.X
+		at.y += rect.Y
 	}
 	return at
 }
@@ -173,10 +180,11 @@ func (d *draft) move(ids []ElementID, parent Parent, to point, index int) error 
 		if err := d.remove(id); err != nil {
 			return err
 		}
-		row := *d.elements[id]
-		row.X = rebased(row.X, from[i].x, to.x)
-		row.Y = rebased(row.Y, from[i].y, to.y)
-		d.elements[id] = &row
+		if d.places[id] != parent {
+			row := d.settle(id, Width, Height)
+			row.X = tidy(row.X + from[i].x - to.x)
+			row.Y = tidy(row.Y + from[i].y - to.y)
+		}
 	}
 	for i, id := range ids {
 		if err := d.insert(parent, index+i, id); err != nil {
@@ -184,13 +192,6 @@ func (d *draft) move(ids []ElementID, parent Parent, to point, index int) error 
 		}
 	}
 	return nil
-}
-
-func rebased(value, from, to float64) float64 {
-	if from == to {
-		return value
-	}
-	return tidy(value + from - to)
 }
 
 func tidy(value float64) float64 {

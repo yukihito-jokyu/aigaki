@@ -1,5 +1,6 @@
-import type { InstalledFont as Face } from "../../render/load.ts";
+import type { InstalledFont as Face } from "../../render/installed.ts";
 import type { Option } from "./choosing.ts";
+import { common, MIXED } from "./values.ts";
 
 export type { Face };
 
@@ -23,6 +24,11 @@ export const stylesOf = (faces: Face[], family: string): Face[] => [BUNDLED, ...
 
 export const styleOptions = (styles: Face[]): Option[] =>
   styles.map(({ name, style }) => ({ value: name, name: styles.filter((other) => other.style === style).length > 1 ? `${style}（${name}）` : style }));
+
+export function weightOptions(faces: Face[], families: string[]): Option[] | undefined {
+  const family = common(families);
+  return family === MIXED ? undefined : styleOptions(stylesOf(faces, family));
+}
 
 export function nearest(faces: Face[], family: string, now: Face = BUNDLED): Face | undefined {
   const distance = (face: Face) => (face.italic === now.italic ? 0 : 10) + Math.abs(face.weight - now.weight);
