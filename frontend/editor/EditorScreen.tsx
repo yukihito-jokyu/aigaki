@@ -43,7 +43,7 @@ import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
 import { type Action, actionsOf, type Drop, editable, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
 import { PageList } from "./panels/PageList.tsx";
-import { openPage, shownPage, withShownPage } from "./panels/pages.ts";
+import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import { refusalOf } from "./panels/sizing.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, type Tool, toolOf, type Working, withTool, workingOn } from "./tools/frames.ts";
@@ -321,9 +321,10 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
           return revision;
         }
         const next = await (command === "undo" ? undo : redo)(fileId, revision);
-        if (command === "undo") starts.undone(revision, next);
+        edits.whenShown(next.revision, () => setOpened((now) => openChanged(now, next.changed ?? [])));
+        if (command === "undo") starts.undone(revision, next.revision);
         if (pen?.point) source.load().then(({ document }) => setWorking((now) => ({ ...now, pen: now.pen && pointKept(document, now.selected, now.pen) })), ignore);
-        return next;
+        return next.revision;
       };
       edits.step(step).catch(ignore);
     }),
