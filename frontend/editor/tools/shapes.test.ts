@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { commandOfKey } from "../../sync/commands.ts";
+import { onLatest } from "../../sync/editing.ts";
 import type { Tool } from "./frames.ts";
 import { draggedRects, dragTo, pressAt, release } from "./gestures.ts";
-import { drop, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
+import { drop, element, everyKind, file, kinds, picture, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
-import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, shapeShown, withDrawn } from "./shapes.ts";
+import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, newFrame, type Placed, SHAPES, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 
@@ -118,7 +119,7 @@ test("図形は、描き始めた所の長方形、楕円、多角形の中に�
 });
 
 test("描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない", () => {
-  const photo = element(200, 60, 50, 50, { image: {} });
+  const photo = element(200, 60, 50, 50, { image: picture(50, 50) });
   checkPlaced("手前の要素に重ならない", onScreen(rectangle(), { photo }), [250, 200], [280, 230], "card", [100, 50]);
   checkPlaced("手前の要素に重なる", onScreen(rectangle(), { photo }), [250, 200], [310, 208], "screen", [150, 100]);
   checkPlaced("手前のロック中の要素に重なる", onScreen(rectangle(), { photo: { ...photo, locked: true } }), [250, 220], [310, 200], "screen", [150, 100]);
@@ -135,7 +136,7 @@ test("描いた図形が、手前の要素の裏に隠れる所と、中に見�
   checkPlaced("手前の直線の枠だけに重なる", onScreen(rectangle(), { line }), [250, 200], [270, 210], "card", [100, 50]);
 
   const above = file(
-    { screen: element(100, 100, 400, 400, { frame: { mode: "" } }), card: element(150, 150, 200, 100, rectangle()), photo: element(300, 160, 50, 50, { image: {} }) },
+    { screen: element(100, 100, 400, 400, { frame: { mode: "" } }), card: element(150, 150, 200, 100, rectangle()), photo: element(300, 160, 50, 50, { image: picture(50, 50) }) },
     ["screen", "card", "photo"],
   );
   for (const { shape } of SHAPES) assert.equal(draw(shape, above, [250, 200], [310, 230])!.parent, "card", `置かないと、長方形の裏に回る: ${shape}`);
@@ -214,4 +215,35 @@ test("4 種類とも、ドラッグで動かせて、フレームを動かすと
     const [moved] = outlinesOf(document, pieces(document), [id], true);
     assert.deepEqual([moved!.x, moved!.width, moved!.height], [140 + x, width, height], id);
   }
+});
+
+test("続けて置いた要素は、文書に届くまで、どれも見せる。届いた要素は二重にせず、消えたページの要素は出さない", () => {
+  const placing = ["one", "two", "gone"].map((id) => ({ page: id === "gone" ? "other" : "page", drawn: { ...newFrame({ x: 0, y: 0, width: 9, height: 9 }), id } }));
+  const shown = (document: Contents, now: Placed[]) => withPlaced(document, now).pages![0]!.children;
+  assert.deepEqual(shown(file({}, []), placing), ["one", "two"]);
+  const arrived = withPlaced(file({}, []), placing.slice(0, 1));
+  assert.deepEqual(shown(arrived, placing), ["one", "two"]);
+  assert.deepEqual(shown(arrived, withoutPlaced(placing, placing[0]!)), ["one", "two"]);
+  assert.deepEqual(shown(file({}, []), withoutPlaced(placing, placing[0]!)), ["two"]);
+});
+
+test("続けて置いた要素の名前は、送る順番が来たときの最新の文書で決め、同じ名前にしない", async () => {
+  const at = { x: 0, y: 0, width: 9, height: 9 };
+  let latest = { document: file({}, []), revision: 1 };
+  const [page] = latest.document.pages!;
+  const names: string[] = [];
+  const line = { ...at, path: { opacity: 100, ...drop } };
+  const sends = [line, line, newFrame(at), newFrame(at)].map((look, i) => {
+    const id = `new${i}`;
+    const drawn = { ...look, id };
+    const create = async (revision: number, made: { id: string; page: string; name: string }) => {
+      names.push(made.name);
+      assert.deepEqual([made.page, made.id, revision], [page!.id, id, latest.revision]);
+      latest = { document: withDrawn(latest.document, page!, { ...drawn, name: made.name }), revision: revision + 1 };
+      return latest.revision;
+    };
+    return onLatest(async () => latest, saveDrawn(page!, drawn, create));
+  });
+  for (const send of sends) await send();
+  assert.deepEqual(names, ["パス1", "パス2", "画面1", "画面2"]);
 });

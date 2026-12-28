@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { common, hexOf, hintOf, MIXED, readLength, readName, readOpacity, readPosition, readSides, readSize, spokenOf, withHex } from "./values.ts";
 
@@ -52,6 +54,20 @@ test("混在の欄には「-」を出し、値がそろっていないことを�
 test("空白だけの名前は受け付けない", () => {
   for (const text of ["", " ", "　"]) assert.equal(readName(text), undefined, JSON.stringify(text));
   assert.equal(readName("詳細 画面"), "詳細 画面");
+});
+
+test("欄に入っていて、まだ何も打っていない間に値が替わったら、新しい値の全体を選ぶ。打ち始めた値は、そのまま残す", () => {
+  const field = readFileSync(join(import.meta.dirname, "Field.tsx"), "utf8");
+  const lines = field.slice(field.indexOf("function DraftInput"), field.indexOf("type SizeFieldProps")).split("\n").map((line) => line.trim());
+  const from = lines.indexOf("useLayoutEffect(() => {");
+  assert.deepEqual(
+    [lines.slice(from, from + 3), lines.filter((line) => /^(const shown|const input|ref|value)\b/.test(line))],
+    [
+      ["useLayoutEffect(() => {", "if (text === undefined && document.activeElement === input.current) input.current!.select();", "}, [shown]);"],
+      ['const shown = text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`);', "const input = useRef<HTMLInputElement>(null);", "ref={input}", "value={shown}"],
+    ],
+    "値が替わると、ブラウザーは選択を外す。X を入れて Tab で Y へ移り、300 と打つと、前の 110 の後ろに足されて 110300 になる",
+  );
 });
 
 test("色は、選んだ値のとおりに変わり、透明度は変わらない", () => {

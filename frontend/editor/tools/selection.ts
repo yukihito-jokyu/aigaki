@@ -363,6 +363,11 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
   });
 }
 
+export function asDrawn(chosen: Chosen[], drawn: Chosen[]): Chosen[] {
+  const elements = new Map(drawn.map((element) => [element.id, element]));
+  return chosen.map((element) => elements.get(element.id) ?? element);
+}
+
 export function boxOf({ x, y, width, height }: Element, node: Piece["node"]): Rect {
   if (node.type !== "group") return { x, y, width, height };
   return { x: x + node.x - node.origin.x, y: y + node.y - node.origin.y, width: node.width, height: node.height };
@@ -388,6 +393,11 @@ export function menuTargets(document: Contents, pieces: Piece[], ids: string[]):
 
 const insideOf = (document: Contents, id: string): string[] =>
   (document.elements![id]!.children ?? []).flatMap((child) => [child, ...insideOf(document, child)]);
+
+export function ratioOf(document: Contents, { id, type, width, height }: Piece["node"]): { width: number; height: number } | null | undefined {
+  if (type !== "group") return document.elements![id]!.image;
+  return width + height > 0 && insideOf(document, id).some((inner) => document.elements![inner]!.image) ? { width, height } : undefined;
+}
 
 function resizable(document: Contents, id: string, { width, height }: Rect): boolean {
   const { instance, group } = document.elements![id]!;

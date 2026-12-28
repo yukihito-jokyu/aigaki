@@ -24,14 +24,17 @@ import (
 var ErrOtherFile = errors.New("保存先が別のファイルになっています")
 
 func Write(path string, version session.Snapshot, original func(document.AssetID) (io.ReadCloser, error)) error {
-	return write(path, version, time.Now().UTC(), true, original)
+	return write(path, version, time.Now().UTC(), everyImage, original)
 }
 
-func WriteCopy(path string, version session.Snapshot, at time.Time) error {
-	return write(path, version, at.UTC(), false, nil)
+func WriteCopy(path string, version session.Snapshot, images map[document.AssetID][]byte, at time.Time) error {
+	held := func(id document.AssetID) bool { return images[id] != nil }
+	return write(path, version, at.UTC(), held, func(id document.AssetID) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(images[id])), nil
+	})
 }
 
-func write(path string, version session.Snapshot, savedAt time.Time, images bool, original func(document.AssetID) (io.ReadCloser, error)) (err error) {
+func write(path string, version session.Snapshot, savedAt time.Time, needed func(document.AssetID) bool, original func(document.AssetID) (io.ReadCloser, error)) (err error) {
 	items, err := encode(formatVersion, version, savedAt)
 	if err != nil {
 		return err
@@ -83,7 +86,7 @@ func write(path string, version session.Snapshot, savedAt time.Time, images bool
 
 	writer := zip.NewWriter(temporary)
 	for _, item := range items {
-		if item.json == nil && !images {
+		if item.json == nil && !needed(item.image) {
 			continue
 		}
 		if err := current.put(writer, item, savedAt, original); err != nil {
@@ -93,7 +96,7 @@ func write(path string, version session.Snapshot, savedAt time.Time, images bool
 	if err := writer.Close(); err != nil {
 		return err
 	}
-	written, err := read(temporary, images)
+	written, err := read(temporary, needed)
 	if err != nil {
 		return fmt.Errorf("書いた内容を確かめられません: %w", err)
 	}
