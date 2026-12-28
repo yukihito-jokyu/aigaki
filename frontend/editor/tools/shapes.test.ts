@@ -4,7 +4,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import { commandOfKey } from "../../sync/commands.ts";
 import type { Tool } from "./frames.ts";
 import { draggedRects, dragTo, pressAt, release } from "./gestures.ts";
-import { drop, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
+import { drop, element, everyKind, file, kinds, picture, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
 import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, shapeShown, withDrawn } from "./shapes.ts";
 
@@ -118,7 +118,7 @@ test("図形は、描き始めた所の長方形、楕円、多角形の中に�
 });
 
 test("描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない", () => {
-  const photo = element(200, 60, 50, 50, { image: {} });
+  const photo = element(200, 60, 50, 50, { image: picture(50, 50) });
   checkPlaced("手前の要素に重ならない", onScreen(rectangle(), { photo }), [250, 200], [280, 230], "card", [100, 50]);
   checkPlaced("手前の要素に重なる", onScreen(rectangle(), { photo }), [250, 200], [310, 208], "screen", [150, 100]);
   checkPlaced("手前のロック中の要素に重なる", onScreen(rectangle(), { photo: { ...photo, locked: true } }), [250, 220], [310, 200], "screen", [150, 100]);
@@ -135,7 +135,7 @@ test("描いた図形が、手前の要素の裏に隠れる所と、中に見�
   checkPlaced("手前の直線の枠だけに重なる", onScreen(rectangle(), { line }), [250, 200], [270, 210], "card", [100, 50]);
 
   const above = file(
-    { screen: element(100, 100, 400, 400, { frame: { mode: "" } }), card: element(150, 150, 200, 100, rectangle()), photo: element(300, 160, 50, 50, { image: {} }) },
+    { screen: element(100, 100, 400, 400, { frame: { mode: "" } }), card: element(150, 150, 200, 100, rectangle()), photo: element(300, 160, 50, 50, { image: picture(50, 50) }) },
     ["screen", "card", "photo"],
   );
   for (const { shape } of SHAPES) assert.equal(draw(shape, above, [250, 200], [310, 230])!.parent, "card", `置かないと、長方形の裏に回る: ${shape}`);
@@ -170,20 +170,26 @@ test("ドラッグの途中と置いた直後は、置く要素を加えた文�
   assert.equal(withDrawn(gone, gone.pages![0]!, drawn), gone, "置く先のフレームがなくなった");
 });
 
-test("図形の名前は種類で決め、同じ親の中で空いている最も小さい番号にする", () => {
-  const named = (name: string) => element(0, 0, 10, 10, { ...rectangle(), name });
+test("図形の名前は種類で決め、ファイル全体で空いている最も小さい番号にする", () => {
+  const named = (name: string, more: Partial<Element> = rectangle()) => element(0, 0, 10, 10, { ...more, name });
+  const frame = (name: string, children: string[]) => element(100, 100, 100, 100, { frame: { mode: "" }, name, children });
+  const alike = ["長方形 4", "長方形04", "長方形4a", "長方形９", "長方形9007199254740993"].map((name, i) => [`alike${i}`, named(name)] as const);
+  const elsewhere = { path: named("パス1", { path: { opacity: 100, ...drop } }), circle: named("楕円1", kinds.楕円), line: named("直線1", { line: { stroke, opacity: 100, rising: false } }), star: named("多角形1", kinds.多角形), ...Object.fromEntries(alike) };
   const document = file(
-    { frame: element(100, 100, 100, 100, { frame: { mode: "" }, children: ["one", "three"], name: "画面1" }), one: named("長方形1"), three: named("長方形3"), page: named("長方形1") },
-    ["frame", "page"],
+    { frame: frame("画面1", ["inside"]), inside: named("長方形1"), top: named("長方形3"), other: frame("画面2", ["deep"]), deep: named("長方形2", { ...rectangle(), children: Object.keys(elsewhere) }), ...elsewhere },
+    [],
+    { pages: [{ id: "page", name: "", mode: "", children: ["frame", "top"] }, { id: "second", name: "", mode: "", children: ["other"] }] },
   );
-  const names = (at: [number, number]) =>
-    (["rectangle", "ellipse", "line", "polygon", "frame"] as const).map((tool) => nameOfNew(document, document.pages![0]!, draw(tool, document, at, [at[0] + 20, at[1] + 20])!));
-  assert.deepEqual(names([10, 50]), ["長方形2", "楕円1", "直線1", "多角形1", "画面2"]);
-  assert.deepEqual(names([150, 150]), ["長方形2", "楕円1", "直線1", "多角形1", "画面2"]);
-  document.elements!.page!.name = "長方形2";
-  assert.deepEqual([names([10, 50])[0], names([150, 150])[0]], ["長方形1", "長方形2"]);
+  const [page, second] = document.pages!;
+  const names = (at: [number, number], shown = page!) =>
+    (["rectangle", "ellipse", "line", "polygon", "frame"] as const).map((tool) => nameOfNew(document, shown, draw(tool, document, at, [at[0] + 20, at[1] + 20])!));
+  assert.deepEqual(names([10, 50]), ["長方形4", "楕円2", "直線2", "多角形2", "画面2"], "ページの直下");
+  assert.deepEqual(names([150, 150]), ["長方形4", "楕円2", "直線2", "多角形2", "画面2"], "画面の中");
+  assert.deepEqual(names([10, 50], second), ["長方形4", "楕円2", "直線2", "多角形2", "画面1"], "別のページ");
+  document.elements!.deep!.name = "見出し";
+  assert.equal(names([10, 50])[0], "長方形2", "名前を変えて空いた番号");
   const path = { x: 0, y: 0, width: 9, height: 9, path: { opacity: 100, ...drop } };
-  assert.equal(nameOfNew(document, document.pages![0]!, path), "パス1");
+  assert.equal(nameOfNew(document, document.pages![0]!, path), "パス2", "パス");
 });
 
 test("図形のメニューに出すキーは、その図形を選ぶキーと同じにする", () => {

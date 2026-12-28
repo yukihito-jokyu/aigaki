@@ -89,6 +89,7 @@ button {
 }
 
 .header .access {
+  margin-right: 44px;
   margin-left: auto;
 }
 
@@ -163,8 +164,9 @@ button {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 24px var(--scrollbar) 16px 12px;
+  padding: 24px var(--scrollbar) 0 12px;
   overflow-y: auto;
+  scroll-padding: 4px 0 56px;
   scrollbar-gutter: stable;
   border-right: 1px solid var(--line);
   background: var(--surface);
@@ -203,7 +205,6 @@ button {
 
 .folder > .row {
   padding-right: 32px;
-  scroll-margin: 4px 0 56px;
 }
 
 .folder > .more {
@@ -265,13 +266,11 @@ button {
   font-weight: 700;
 }
 
-.row.access {
+.sidebar .access {
   position: sticky;
   bottom: 0;
-  margin-top: auto;
-}
-
-.row.access:not(:hover, [aria-current="true"]) {
+  margin: auto calc(-1 * var(--scrollbar)) 0 -12px;
+  padding: 0 var(--scrollbar) 16px 12px;
   background: var(--surface);
 }
 
@@ -289,6 +288,31 @@ button {
 
 .icon:hover {
   background: var(--bg-soft);
+}
+
+.bell {
+  position: fixed;
+  top: 40px;
+  right: 16px;
+}
+
+.bell:disabled {
+  background: transparent;
+  opacity: 0.5;
+  cursor: default;
+}
+
+.bell b {
+  position: absolute;
+  top: 1px;
+  left: 18px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+  line-height: 16px;
 }
 
 .page {
@@ -400,6 +424,7 @@ button {
 }
 
 .level .menu {
+  z-index: 3;
   top: 36px;
   right: auto;
   left: 0;
@@ -411,7 +436,7 @@ button {
 .notice {
   position: fixed;
   z-index: 4;
-  top: 48px;
+  top: 89px;
   right: 16px;
   width: 384px;
   max-width: calc(100% - 32px);
@@ -424,10 +449,6 @@ button {
   border-radius: 28px;
   background: var(--surface);
   box-shadow: var(--shadow-stage);
-}
-
-.header ~ .notice {
-  top: 89px;
 }
 
 .notice h2 {
@@ -597,7 +618,7 @@ button {
 
 .menu {
   position: absolute;
-  z-index: 3;
+  z-index: 5;
   top: 44px;
   right: 0;
   width: 208px;
@@ -671,6 +692,8 @@ button {
 
 .left-column .sidebar {
   width: auto;
+  padding-bottom: 16px;
+  scroll-padding-bottom: 0;
   border-right: 0;
 }
 
@@ -1182,6 +1205,36 @@ button {
   font-weight: 700;
 }
 
+.settings p {
+  word-break: normal;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 24px;
+  background: var(--bg-soft);
+}
+
+.facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.facts dt {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .settings h2.closed {
   font-weight: 400;
 }
@@ -1395,7 +1448,7 @@ label.field {
 
 .picker {
   position: fixed;
-  z-index: 3;
+  z-index: 5;
   width: 256px;
   display: flex;
   flex-direction: column;
@@ -1465,6 +1518,53 @@ label.field {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.missing-fonts {
+  max-height: 40vh;
+  margin: 18px -2px -2px;
+  padding: 2px;
+  overflow: auto;
+}
+
+.missing-fonts .times:first-child {
+  margin-top: 0;
+}
+
+.missing-fonts dt {
+  flex: none;
+}
+
+.missing-fonts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.missing-fonts fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.missing-fonts fieldset + fieldset {
+  margin-top: 20px;
+}
+
+.missing-fonts legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.missing-fonts .soft {
+  margin: 0;
+}
+
+.missing-fonts .two + .soft {
+  margin-top: 8px;
 }
 
 .times {
@@ -1570,6 +1670,7 @@ label.field {
   padding: 32px;
   border: 0;
   border-radius: 30.4px;
+  outline: none;
   background: var(--surface);
   color: var(--ink);
   font-size: 15.2px;
@@ -1594,8 +1695,14 @@ label.field {
 }
 
 .modal p {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
   margin: 20px 0 0;
   text-wrap: pretty;
+}
+
+.modal p span {
+  white-space: nowrap;
 }
 
 .modal .soft {
@@ -1612,6 +1719,10 @@ label.field {
   background: var(--bg-soft);
   font: inherit;
   color: inherit;
+}
+
+.answers-lock {
+  display: contents;
 }
 
 .actions {

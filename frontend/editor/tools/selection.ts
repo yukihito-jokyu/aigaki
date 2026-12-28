@@ -1,7 +1,7 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import type { Letters } from "../../render/paragraph.ts";
-import { besides, crosses, encircles, inkedAt, nearestOn, placed } from "../../render/path.ts";
+import { besides, crosses, encircles, inkedAt, isDeepIn, nearestOn, placed } from "../../render/path.ts";
 import { around, endsOf, grown, type Look, MITER_LIMIT, type Node, type Point, type Rect, resolve, type Spacing } from "../../render/scene.ts";
 
 export type { Point };
@@ -149,13 +149,27 @@ function outlined(points: Point[], by: number): Point[] {
   });
 }
 
-const everyEdge = (corners: Point[], inward: (depthOf: (at: Point) => number) => boolean) =>
-  corners.every((from, i) => {
+const edgesOf = (corners: Point[]) =>
+  corners.map((from, i) => {
     const to = corners[(i + 1) % corners.length]!;
-    return inward((at) => (to.x - from.x) * (at.y - from.y) - (to.y - from.y) * (at.x - from.x));
+    return (at: Point) => ((to.x - from.x) * (at.y - from.y) - (to.y - from.y) * (at.x - from.x)) / Math.hypot(to.x - from.x, to.y - from.y);
   });
 
-const holdsPoint = (corners: Point[], at: Point) => everyEdge(corners, (depthOf) => depthOf(at) >= 0);
+const holdsPoint = (corners: Point[], at: Point) => edgesOf(corners).every((depthOf) => depthOf(at) >= 0);
+
+function trimmed(area: Point[], corners: Point[], inset: number): Point[] {
+  return edgesOf(corners).reduce(
+    (left, depthOf) =>
+      left.flatMap((at, i) => {
+        const next = left[(i + 1) % left.length]!;
+        const [here, there] = [depthOf(at) - inset, depthOf(next) - inset];
+        const share = here / (here - there);
+        const crossing = here > 0 === there > 0 ? [] : [{ x: at.x + (next.x - at.x) * share, y: at.y + (next.y - at.y) * share }];
+        return here > 0 ? [at, ...crossing] : crossing;
+      }),
+    area,
+  );
+}
 
 function fromEllipse(x: number, y: number, width: number, height: number): number {
   const distance = (angle: number) => Math.hypot(Math.abs(x) - width * Math.cos(angle), Math.abs(y) - height * Math.sin(angle));
@@ -168,10 +182,12 @@ function fromEllipse(x: number, y: number, width: number, height: number): numbe
   return distance(low);
 }
 
-function covers(node: Node, at: Point, zoom: number): boolean {
+const strokeOf = (node: Node) => ("stroke" in node && node.opacity > 0 && node.stroke?.color.a ? node.stroke : undefined);
+
+function covers(node: Node, at: Point, zoom: number, inset = 0): boolean {
   const { x, y, width, height } = node;
-  const stroke = "stroke" in node && node.opacity > 0 && node.stroke?.color.a ? node.stroke : undefined;
-  const outside = (stroke?.width ?? 0) / 2;
+  const stroke = strokeOf(node);
+  const outside = (stroke?.width ?? 0) / 2 - inset;
   if (node.type === "path") {
     const reach = Math.max(LINE_REACH / zoom, outside * MITER_LIMIT);
     if (at.x < x - reach || at.y < y - reach || at.x > x + width + reach || at.y > y + height + reach) return false;
@@ -188,34 +204,38 @@ function covers(node: Node, at: Point, zoom: number): boolean {
   if (!contains(grown(node, stroke), at)) return false;
   if (node.type === "ellipse") {
     const [dx, dy] = [at.x - x - width / 2, at.y - y - height / 2];
-    return Math.hypot(dx / (width / 2), dy / (height / 2)) <= 1 || fromEllipse(dx, dy, width / 2, height / 2) <= outside;
+    const inside = Math.hypot(dx / (width / 2), dy / (height / 2)) <= 1;
+    return fromEllipse(dx, dy, width / 2, height / 2) * (inside ? -1 : 1) <= outside;
   }
   const rounded = node.type === "rectangle" ? Math.min(node.radius, width / 2, height / 2) : 0;
   const dx = Math.max(x + rounded - at.x, at.x - (x + width - rounded), 0);
   const dy = Math.max(y + rounded - at.y, at.y - (y + height - rounded), 0);
-  return rounded === 0 || Math.hypot(dx, dy) <= rounded + outside;
+  return rounded === 0 || Math.hypot(dx, dy) <= Math.max(0, rounded + outside);
 }
 
-function reaches(range: Rect, node: Node): boolean {
+function reaches(range: Rect, node: Node, inset = 0): boolean {
   if (Math.min(node.width, node.height) < THINNEST) return true;
   if (node.type === "path") {
+    const { closed, fill } = node;
+    if (!closed && !fill) return crosses(node, range);
+    const depth = inset - (strokeOf(node)?.width ?? 0) / 2;
     const center = { x: range.x + range.width / 2, y: range.y + range.height / 2 };
-    return crosses(node, range) || (!!(node.closed || node.fill) && encircles(node, center));
+    if (depth <= 0) return crosses(node, range) || encircles(node, center);
+    return isDeepIn(node, range, depth) || (crosses(node, range) && !isDeepIn(node, node, depth));
   }
-  if (node.type === "line" || node.type === "polygon") {
-    const { x, y, width, height } = range;
-    const corners = [{ x, y }, { x: x + width, y }, { x, y: y + height }, { x: x + width, y: y + height }];
-    return everyEdge(node.type === "line" ? node.ends : node.corners, (depthOf) => corners.some((corner) => depthOf(corner) > 0));
-  }
+  const { x, y, width, height } = range;
+  const area = [{ x, y }, { x: x + width, y }, { x: x + width, y: y + height }, { x, y: y + height }];
+  if (node.type === "line") return edgesOf(node.ends).every((depthOf) => area.some((at) => depthOf(at) > 0));
+  if (node.type === "polygon") return trimmed(area, node.corners, Math.max(0, inset - (strokeOf(node)?.width ?? 0) / 2)).length > 0;
   const seen = overlap(node, range);
   const nearest = (start: number, length: number, center: number) => center - Math.abs(Math.min(Math.max(center, start), start + length) - center);
   const at = { x: nearest(seen.x, seen.width, node.x + node.width / 2), y: nearest(seen.y, seen.height, node.y + node.height / 2) };
-  return covers(node, at, 1);
+  return covers(node, at, 1, inset);
 }
 
 export function showsIn(range: Rect, node: Node): boolean {
   const seen = overlap(node, range);
-  return seen.width >= Math.min(node.width, 1) / 2 && seen.height >= Math.min(node.height, 1) / 2 && reaches(range, node);
+  return seen.width >= Math.min(node.width, 1) / 2 && seen.height >= Math.min(node.height, 1) / 2 && reaches(range, node, Math.min(node.width, node.height, 2) / 4);
 }
 
 export const isAt = ({ node, clip }: Piece, at: Point, zoom = Infinity): boolean =>
@@ -368,6 +388,11 @@ export function menuTargets(document: Contents, pieces: Piece[], ids: string[]):
 
 const insideOf = (document: Contents, id: string): string[] =>
   (document.elements![id]!.children ?? []).flatMap((child) => [child, ...insideOf(document, child)]);
+
+export function ratioOf(document: Contents, { id, type, width, height }: Piece["node"]): { width: number; height: number } | null | undefined {
+  if (type !== "group") return document.elements![id]!.image;
+  return width + height > 0 && insideOf(document, id).some((inner) => document.elements![inner]!.image) ? { width, height } : undefined;
+}
 
 function resizable(document: Contents, id: string, { width, height }: Rect): boolean {
   const { instance, group } = document.elements![id]!;

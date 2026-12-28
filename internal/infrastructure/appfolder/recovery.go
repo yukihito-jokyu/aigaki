@@ -1,7 +1,9 @@
 package appfolder
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"log"
 	"os"
@@ -66,15 +68,29 @@ func (f *Folder) readCopy(name workspace.CopyName) workspace.Copy {
 	if err == nil && version.Document.ID() != name.File {
 		err = designfile.ErrOtherFile
 	}
-	return workspace.Copy{CopyName: name, Snapshot: version, SavedAt: at, Failure: err}
+	held := map[document.AssetID]bool{}
+	for id, asset := range version.Document.Contents().Assets {
+		held[id] = designfile.Holds(opened, id, asset.Type)
+	}
+	return workspace.Copy{CopyName: name, Snapshot: version, SavedAt: at, Held: held, Failure: err}
 }
 
-func (f *Folder) SaveCopy(name workspace.CopyName, version session.Snapshot, at time.Time) error {
+func (f *Folder) CopyImage(name workspace.CopyName, id document.AssetID, kind document.AssetType) (io.ReadCloser, error) {
+	opened, err := designfile.Open(f.copyPath(name))
+	if err != nil {
+		return nil, err
+	}
+	defer opened.Close()
+	content, err := designfile.ReadImage(opened, id, kind)
+	return io.NopCloser(bytes.NewReader(content)), err
+}
+
+func (f *Folder) SaveCopy(name workspace.CopyName, version session.Snapshot, images map[document.AssetID][]byte, at time.Time) error {
 	path := f.copyPath(name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return designfile.WriteCopy(path, version, at)
+	return designfile.WriteCopy(path, version, images, at)
 }
 
 func (f *Folder) KeepCopy(name workspace.CopyName) error {
