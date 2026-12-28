@@ -626,7 +626,7 @@ test("グループが文書に戻ったら、選んでいた中の要素の代�
 
 test("グループにした後、文書に届く前に解除しても、中の要素を選び、続けてグループにできる", () => {
   const made = new Map([["new", ["label", "dot"]], ["inner", ["dot"]], ["group", ["gone"]]]);
-  assert.deepEqual(ungrouped(layers(nested()), ["new", "front", "group"], made), ["label", "dot", "front", "label"]);
+  assert.deepEqual(ungrouped(layers(nested()), ["new", "front", "group"], made), ["label", "dot", "front", "label"], "直し方: ungrouped は、文書にまだないグループの中身を made から決める");
 
   const grouped = layers(nested());
   const selected = ["dot", "front"];
@@ -642,7 +642,7 @@ test("グループにした後、文書に届く前に解除しても、中の�
     "const inside = ungrouped(layers, ids, made);",
     "flushSync(() => setSelected(inside));",
     "made.clear();",
-  ]);
+  ], "まだ届いていない文書から次の選択を決めると、選択が外れる。直し方: EditorScreen.tsx で、グループにした要素を made に覚え、ungrouped と regrouped に渡す");
 });
 
 test("選択に選べない要素が残っていても、ドラッグの線と結果は、動く要素だけで決まる", () => {

@@ -135,7 +135,7 @@ test("取り消しは、値の確定を待つ間に始めた変更より先に�
 
   hold(() => edit(change("色")), () => {});
   await Promise.all([step(change("取り消し")), edit(change("移動")), step(change("やり直し"))]);
-  assert.deepEqual(accepted.splice(0), ["色", "取り消し", "移動", "やり直し"]);
+  assert.deepEqual(accepted.splice(0), ["色", "取り消し", "移動", "やり直し"], "取り消しが、後から始めた変更に追い越された。直し方: sync/editing.ts の step は、確定の応答を待つ前に edit を呼び、待つのは edit に渡す処理の中にする");
 
   hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
   const [undone] = await Promise.allSettled([step(change("取り消し")), edit(change("移動"))]);
@@ -146,12 +146,12 @@ test("編集の順番を通さずに送るか、値を送る処理が edit を�
   const folder = mkdtempSync(join(tmpdir(), "aigaki-hold-"));
   t.after(() => rmSync(folder, { recursive: true }));
   const holding = (save: string) => `draft().hold(${save}, () => {});`;
-  const accepted = [...["() => edit(send)", "() => onRefused(edit(send), () => {})", "() => undefined"].map(holding), 'edit((revision) => undo("a", revision).then(() => 0));'];
-  const wrong = [...["async () => { await null; return edit(send); }", "() => Promise.resolve().then(() => edit(send))"].map(holding), 'undo("a", 5);'];
+  const accepted = [...["() => edit(send)", "() => onRefused(edit(send), () => {})", "() => undefined"].map(holding), 'edit((revision) => undo("a", revision).then(() => 0));', 'edit(onLatest(load, ({ revision }) => movePage("a", revision, "p", 1)));'];
+  const wrong = [...["async () => { await null; return edit(send); }", "() => Promise.resolve().then(() => edit(send))"].map(holding), 'undo("a", 5);', 'movePage("a", 5, "p", 1);', 'onLatest(load, ({ revision }) => movePage("a", revision, "p", 1))(5);', "queuedLoad(load, 5);", '({} as FromQueue<(id: string, name: string, revision: number) => void>)("a", "名前", 5);'];
   const lines = [
-    `import { editing, onRefused } from ${JSON.stringify(join(import.meta.dirname, "editing.ts"))};`,
-    `import { undo } from ${JSON.stringify(join(import.meta.dirname, "documents.ts"))};`,
-    "const { draft, edit } = editing(async () => {}), send = async (revision: number) => revision;",
+    `import { editing, onLatest, onRefused, queuedLoad } from ${JSON.stringify(join(import.meta.dirname, "editing.ts"))};`,
+    `import { type FromQueue, movePage, undo } from ${JSON.stringify(join(import.meta.dirname, "documents.ts"))};`,
+    "const { draft, edit } = editing(async () => {}), send = async (revision: number) => revision, load = async () => ({ revision: 5 });",
     ...accepted,
     ...wrong,
   ];
@@ -161,6 +161,20 @@ test("編集の順番を通さずに送るか、値を送る処理が edit を�
 
   const refused = [...stdout.matchAll(/^hold\.ts\((\d+),/gm)].map(([, line]) => lines[Number(line) - 1]);
   assert.deepEqual(refused, wrong, stdout);
+});
+
+const EDITOR = "../editor/EditorScreen.tsx";
+
+test("前の操作を追い越したことのある所は、順番を待つ処理を呼ぶ", () => {
+  for (const [path, call, fix] of [
+    [EDITOR, 'if (command === "confirm" || command === "saveAs") {\n        leave();\n        edits.confirm()', "⌘Q と別名で保存では、edits.confirm で、確定前の値を送る"],
+    [EDITOR, "edits.save(() => saveFile(fileId))", "⌘S は、edits.save を通して、確定前の値が届いてから保存する"],
+    [EDITOR, "kept.arriving.reduce(withText, loaded.document)", "まだ届いていない文字を文書に重ねてから、描き、編集を始める"],
+    [EDITOR, "const giveUp = () => setSelected(selectionBefore(copies, selected));", "複製できなかったときの選択は、selectionBefore で決める"],
+    ["../editor/canvas/Canvas.tsx", "layered(settling, rects)", "仮の位置と大きさは、layered で、届く前のものに重ねる"],
+    ["../editor/panels/Field.tsx", "draft={draft} read={readHex}", "16 進の欄は、四角と帯と同じ draft を使う"],
+  ] as const)
+    assert.ok(readFileSync(join(import.meta.dirname, path), "utf8").includes(call), `続けた操作が、前の操作を追い越す。直し方: ${path} で、${fix}`);
 });
 
 test("確定前の値が断られたら、その前の変更を取り消さない", async () => {
@@ -222,7 +236,7 @@ test("画面を離れるのを待つ間に始めた入力と変更も、届く�
   };
 
   await leaveWhile(() => hold(() => edit(change("文字")), () => {}));
-  assert.deepEqual(accepted.splice(0), ["複製", "文字"]);
+  assert.deepEqual(accepted.splice(0), ["複製", "文字"], "画面を離れるのを待つ間に打った文字が消える。直し方: sync/editing.ts の finish は、待つ間に始まった入力と変更がなくなるまで、くり返し待つ");
   await assert.rejects(leaveWhile(() => hold(() => edit(lock), () => {})), "入力");
   await assert.rejects(leaveWhile(() => void edit(lock).catch(() => {})), "変更");
 });

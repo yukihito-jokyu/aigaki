@@ -12,9 +12,7 @@ export const onRefused = (sent: Sent, run: (error: Error) => void) =>
 
 export type Editing = ReturnType<typeof editing>;
 
-declare const useRevisionGivenByEditOrStep: unique symbol;
-
-export type QueuedRevision = number & { [useRevisionGivenByEditOrStep]: true };
+export type QueuedRevision = number & { 直し方: "sync/editing.ts の edit か step に渡した処理が受け取る番号を使う。文書を読み直すなら queuedLoad を通す" };
 
 export type Send = (revision: QueuedRevision) => Promise<number>;
 

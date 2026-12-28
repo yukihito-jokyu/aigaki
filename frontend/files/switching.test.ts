@@ -75,6 +75,8 @@ test("編集画面を離れる前に確定を待ち、断られたら離れな�
   assert.deepEqual(shown, ["編集", "一覧", "次の編集"]);
 });
 
+const WAITS_FOR_OPENING = "開く途中の操作を追い越した。直し方: files/switching.ts の switching で、alone でなく afterOthers に渡して始める";
+
 const wait = () => new Promise<void>((done) => setImmediate(done));
 
 const setUpScreens = () => {
@@ -195,7 +197,7 @@ test("「編集に戻る」は、終了をすぐに取りやめ、画面が替�
   };
   const accepted = await back(() => new Promise((done) => setImmediate(done)));
   await accepted.returned;
-  assert.deepEqual(accepted.calls, ["keepEditing", "確定を待つ a", "画面が替わる", "show a"]);
+  assert.deepEqual(accepted.calls, ["keepEditing", "確定を待つ a", "画面が替わる", "show a"], "画面が替わる前に、AI の現在のファイルを替えた。直し方: files/switching.ts の returnTo で、edit を待ってから show を呼ぶ");
 
   const refused = await back(() => Promise.reject(new Error("ロック中")));
   await assert.rejects(refused.returned);
@@ -246,9 +248,9 @@ test("画面を替える操作は、どれも確定を待つ", () => {
     "onMissing={(fonts) => setScreen(withMissing(screen.fileId, fonts))}",
   ]);
   assert.deepEqual(
-    app.match(/\w+\(documents\.saveAs\b|documents\.saveAs\b/g),
+    app.match(/\w+\(documents\.saveAs\b|documents\.(?:saveAs|openFile|closeOthers|createFile|recover)\b/g),
     ["whenConfirmed(documents.saveAs"],
-    "コピーを作ると元のファイルは閉じるので、後から断られた文字が消える。直し方: documents.saveAs は whenConfirmed を通して switching に渡す",
+    "コピーを作ると元のファイルは閉じるので、後から断られた文字が消える。ファイルを直接開くと、途中のほかの操作を追い越す。直し方: documents.saveAs は whenConfirmed を通して switching に渡す。ファイルを替える操作は、どれも switching が返す関数を使う",
   );
 });
 
@@ -381,7 +383,7 @@ test("別名で保存する処理は、開く処理が終わるのを待つ。�
   const { calls, open, saveAs } = setUp();
   const copied = "saveAs c c コピー, closeOthers copy, show copy c";
   await Promise.all([open("b"), saveAs("c", "c コピー")]);
-  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, 現在のファイル b, ${copied}`);
+  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, 現在のファイル b, ${copied}`, WAITS_FOR_OPENING);
 
   calls.length = 0;
   await Promise.all([saveAs("c", "c コピー"), open("b")]);
@@ -392,7 +394,7 @@ test("復元する処理は、開く処理が終わるのを待つ。その間�
   const { calls, open, recover } = setUp();
   const restored = "recover copy, openFile restored, closeOthers restored, show restored, 現在のファイル restored";
   await Promise.all([open("b"), recover("copy")]);
-  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, 現在のファイル b, ${restored}`);
+  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, 現在のファイル b, ${restored}`, WAITS_FOR_OPENING);
 
   calls.length = 0;
   await Promise.all([recover("copy"), open("b")]);

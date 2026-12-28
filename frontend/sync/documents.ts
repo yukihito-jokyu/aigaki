@@ -41,8 +41,10 @@ export const onCommand = (run: (command: string) => void) => Events.On(CommandCh
 export const onFilesDropped = (run: (drop: { received: string; x: number; y: number }) => void) =>
   Events.On(FilesDropped, ({ data }) => run(data));
 
-type FromQueue<F extends (...args: never) => unknown> =
-  Parameters<F> extends [infer Id, number, ...infer Rest] ? (id: Id, revision: QueuedRevision, ...rest: Rest) => ReturnType<F> : F;
+export type FromQueue<F extends (...args: never) => unknown> =
+  Parameters<F> extends [infer Id, number, ...infer Rest] ? (id: Id, revision: QueuedRevision, ...rest: Rest) => ReturnType<F>
+  : number extends Parameters<F>[number] ? { 直し方: "Go の関数の引数を、id、revision の順で始める" }
+  : F;
 
 export const {
   Save: save,
