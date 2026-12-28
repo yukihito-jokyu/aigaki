@@ -133,6 +133,8 @@ const (
 	sharingAt  = "internal/adapter/screen/components.go"
 	partsList  = "frontend/editor/panels/components.ts"
 	partRows   = "frontend/editor/panels/ComponentList.tsx"
+	menuRows   = "frontend/editor/panels/LayerMenu.tsx"
+	partFields = "frontend/editor/panels/InstanceFields.tsx"
 )
 
 var breakages = []breakage{
@@ -2925,6 +2927,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"共通部品でない要素も選んだら、「連動を解除」を出さない", layerList, "chosen.every((id) => layers.get(id)!.element.instance) ? chosen : []", "chosen.filter((id) => layers.get(id)!.element.instance)", "「連動を解除」は、置いた部品だけを選んだときに出し、中身がすべて非表示の部品も、一緒に解除する"},
 	{"ロック中の部品には、「連動を解除」を出さない", layerList, "  const chosen = editable(layers, ids);\n", "  const chosen = ids.filter((id) => layers.has(id));\n", "「連動を解除」は、置いた部品だけを選んだときに出し、中身がすべて非表示の部品も、一緒に解除する"},
 	{"右クリックのメニューに、「連動を解除」を出す", layerList, "...(detachable(layers, ids).length > 0 ? ([\"detach\"] as const) : []),", "", "「連動を解除」は、置いた部品だけを選んだときに出し、中身がすべて非表示の部品も、一緒に解除する"},
+	{"右クリックのメニューの項目に、「連動を解除」の文字がある", menuRows, "  { action: \"detach\", label: \"連動を解除\" },\n", "", "編集画面は、原本を除いてページを並べ、レイヤーと部品をタブで切り替える。打った名前で登録し、選んだ部品をまとめて解除する"},
+	{"右の欄の「連動を解除」を押すと、解除する", partFields, " onClick={onDetach}", "", "編集画面は、原本を除いてページを並べ、レイヤーと部品をタブで切り替える。打った名前で登録し、選んだ部品をまとめて解除する"},
 	{"解除できないときは、右の欄に「連動を解除」を出さない", designing, "{onDetach && <InstanceFields", "{<InstanceFields", "右の欄は、解除できるときに「連動を解除」を出し、中身を変えるには解除が要ることを書く"},
 	{"キャンバスの外で離した部品は置かない", canvas, "if (page && view && host.current!.contains(window.document.elementFromPoint(at.clientX, at.clientY)))", "if (page && view)", "部品をキャンバスの外で離したら、置かない"},
 	{"ページの一覧に、原本を出さない", pages, "pages.filter(({ component }) => component === undefined)", "pages", "ページの一覧には、共通部品の原本を出さない"},
