@@ -2331,7 +2331,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"自動配置でないフレームの中身を、大きさを決める子に数えない", flowing, "(frame?.layout && decided(id))", "(frame && decided(id))", "大きさを決める子が見えない「内容に合わせる」は、消えずに、文書の大きさになる"},
 	{"中身の見えない行だけの「内容に合わせる」を、消さない", flowing, "(frame?.layout && decided(id))", "frame?.layout", "大きさを決める子が見えない「内容に合わせる」は、消えずに、文書の大きさになる"},
 	{"固定の子があれば、それに合わせる", flowing, "!fills(id) || text", "text", "大きさを決める子が 1 つでも見えれば、「内容に合わせる」は、それに合わせる"},
-	{"親に合わせる文字があれば、それに合わせる", flowing, "!fills(id) || text ||", "!fills(child) ||", "大きさを決める子が 1 つでも見えれば、「内容に合わせる」は、それに合わせる"},
+	{"親に合わせる文字があれば、それに合わせる", flowing, "!fills(id) || text ||", "!fills(id) ||", "大きさを決める子が 1 つでも見えれば、「内容に合わせる」は、それに合わせる"},
 	{"親に合わせる行の中に決まる子があれば、それに合わせる", flowing, " || (frame?.layout && decided(id))", "", "大きさを決める子が 1 つでも見えれば、「内容に合わせる」は、それに合わせる"},
 	{"大きさを決める子がなくても、余白と間隔より小さくしない", flowing, "Math.max(needInside(id), element[size])", "element[size]", "大きさを決める子が見えない「内容に合わせる」も、余白と間隔より小さくしない"},
 	{"見える中身がなくなったフレームに、見えていた幅を残す", laying, "\t\t\trow.Width = at.Width\n", "", "TestEmptiedFrameKeepsItsLaidOutSize"},
