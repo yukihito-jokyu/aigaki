@@ -45,23 +45,25 @@ function dragging() {
       captured = false;
     },
   };
-  const on = dragHandlers({
-    start(event) {
-      note("始める")(event);
-      captured = event.button === 0;
-    },
-    move: note("動かす"),
-    finish: note("終える"),
-    cancel: () => void calls.push("やめる"),
-    hover: note("重ねる"),
-  });
+  // 部品は、描き直すたびに dragHandlers を呼ぶ。
+  const on = () =>
+    dragHandlers({
+      start(event) {
+        note("始める")(event);
+        captured = event.button === 0;
+      },
+      move: note("動かす"),
+      finish: note("終える"),
+      cancel: () => void calls.push("やめる"),
+      hover: note("重ねる"),
+    });
   const send = (type: "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel", button = -1, buttons = 0, clientX = 0) => {
-    on[type]({ currentTarget, pointerId: 1, button, buttons, clientX } as never);
+    on()[type]({ currentTarget, pointerId: 1, button, buttons, clientX } as never);
     return calls.splice(0).join("、");
   };
   const moved = (button: number, buttons: number, which: number, clientX: number) => {
     const before = send("onPointerMove", button, buttons, clientX);
-    on.onMouseMove({ nativeEvent: { which, buttons } } as never);
+    on().onMouseMove({ nativeEvent: { which, buttons } } as never);
     return [before, ...calls.splice(0)].filter(Boolean).join("、");
   };
   send("onPointerCancel");
@@ -110,6 +112,8 @@ test("離した通知が届かなかった後に押すと、前のドラッグ�
     assert.equal(send(type, button, buttons, 40), "始める 40", `${name}: カーソルの下の要素に届いた押す通知`);
   }
   assert.equal(dragging().send("onPointerMove", 0, 3, 30), "動かす 30", "右を押したまま、左を押す");
+  const on = dragging();
+  assert.deepEqual([on.send("onPointerDown", 2, 2, 5), on.send("onPointerMove", 0, 1, 10)], ["始める 5", "始める 10"], "右を離した通知が抜けた後に、動かさずに左を押す（WebKit）");
 });
 
 test("引いている途中で、ほかのボタンを押して離しても、ドラッグを続ける", () => {
@@ -130,6 +134,10 @@ test("文字、ペン、ページ、色は、最後の動きの所ではなく�
     [],
     "画面の処理が止まると、最後の動きが届く前に、離した通知が届く。直し方: 挙がったファイルの finish で、離した通知の位置まで動かしてから確定する。書き方だけを変えたなら、frontend/editor/tools/drag.test.ts の LANDS を直す",
   );
+});
+
+test("キャンバスは、ボタンを押していない動きで、カーソルの形を決め直す", () => {
+  assert.match(read("editor/canvas/Canvas.tsx"), /\bdragHandlers\(\{[^}]*\bhover\b/);
 });
 
 test("ドラッグは、どれも drag.ts の dragHandlers を通す", () => {
