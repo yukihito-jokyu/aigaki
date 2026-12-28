@@ -2,7 +2,7 @@ import type { Contents, Element } from "./document.ts";
 import type { Lettering } from "./fonts.ts";
 import { type Engine, type Letters, sizeOf } from "./paragraph.ts";
 import { tidy } from "./path.ts";
-import { around, lettersOf, originalOf, partOf, type Rect, spacingOf } from "./scene.ts";
+import { around, lettersOf, originalOf, ownText, partOf, type Rect, spacingOf } from "./scene.ts";
 
 declare const laid: unique symbol;
 
@@ -17,10 +17,11 @@ type Axis = keyof typeof AXES;
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
-export const hasLayout = ({ elements }: Contents) => Object.values(elements ?? {}).some((element) => element?.frame?.layout);
+export const needsLayout = ({ elements }: Contents) =>
+  Object.values(elements ?? {}).some((element) => element?.frame?.layout || Object.keys(element?.instance?.texts ?? {}).length > 0);
 
 export function laidOut(document: Contents, engine?: Engine): LaidOut {
-  if (!hasLayout(document)) return document as LaidOut;
+  if (!needsLayout(document)) return document as LaidOut;
   try {
     const rects = rectsIn(document, engine);
     const elements = Object.entries(document.elements!).map(([id, element]) => {
@@ -35,7 +36,7 @@ export function laidOut(document: Contents, engine?: Engine): LaidOut {
 }
 
 export async function laidOutWithFonts(engine: Engine, document: Contents): Promise<LaidOut> {
-  if (hasLayout(document)) await engine.fonts.prepare(Object.values(document.elements!).flatMap((element) => element!.text ?? []));
+  if (needsLayout(document)) await engine.fonts.prepare([...Object.values(document.elements!), ...partsIn(document).parts.values()].flatMap((element) => element!.text ?? []));
   return laidOut(document, engine);
 }
 
@@ -55,19 +56,23 @@ const rectOf = ({ x, y, width, height }: Rect): Rect => ({ x, y, width, height }
 
 let sizes = new Map<string, ReturnType<typeof sizeOf>>();
 
-function partsIn(document: Contents): Map<string, Element> {
+function partsIn(document: Contents) {
   const parts = new Map<string, Element>();
+  const written: string[] = [];
   for (const [id, element] of Object.entries(document.elements!)) {
     const { instance } = element!;
     if (!instance) continue;
     const copy = (from: string): string => {
       const part = document.elements![from]!;
-      parts.set(partOf(id, from), { ...part, children: (part.children ?? []).map(copy) });
+      const own = part.text ? ownText(instance.texts, from, part.text) : undefined;
+      if (own !== undefined) written.push(partOf(id, from));
+      const text = own === undefined ? part.text : { ...part.text!, text: own };
+      parts.set(partOf(id, from), { ...part, text, children: (part.children ?? []).map(copy) });
       return partOf(id, from);
     };
     parts.set(id, { ...element!, children: (document.elements![originalOf(document, instance)]!.children ?? []).map(copy) });
   }
-  return parts;
+  return { parts, written };
 }
 
 function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Rect> {
@@ -79,7 +84,7 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     sizes.set(key, size);
     return size;
   };
-  const parts = partsIn(document);
+  const { parts, written } = partsIn(document);
   const elementOf = (id: string): Element => parts.get(id) ?? document.elements![id]!;
   const wraps = (id: string) => elementOf(id).group || elementOf(id).instance;
   const shown = (ids: string[] | null): string[] =>
@@ -100,6 +105,14 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     if (!rects.has(id)) rects.set(id, rectOf(elementOf(id)));
     return rects.get(id)!;
   };
+  for (const id of written) {
+    const part = parts.get(id)!;
+    if (engine) {
+      const { width, height } = measured(engine, lettersOf(document, part.text!, modes.get(id)!), Math.max(1, part.width));
+      parts.set(id, { ...part, width: tidy(width), height });
+    }
+    at(id);
+  }
   const boxOf = (id: string): Rect => (wraps(id) ? wholeOf(id) : { ...at(id), x: 0, y: 0 });
 
   const wholeOf = (id: string): Rect => {

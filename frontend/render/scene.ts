@@ -24,7 +24,9 @@ export type Node = Rect & { id: string; locked: boolean } &
     | { type: "image"; picture: Picture }
   );
 
-type Place = { x: number; y: number; mode: string; texts: { [role: string]: string | undefined }; locked: boolean; instance?: string };
+type Texts = { [role: string]: string | undefined };
+
+type Place = { x: number; y: number; mode: string; texts: Texts; locked: boolean; instance?: string };
 
 export function pick<T>(value: Value<T>, table: { [id: string]: Modes<T> | undefined } | null, mode: string): T {
   const variable = value.variable == null ? undefined : table![value.variable]!;
@@ -48,6 +50,11 @@ export function spacingOf({ numbers }: Contents, { direction, gap, padding }: La
 
 export const originalOf = ({ components }: Contents, { component, choice }: NonNullable<Element["instance"]>): string =>
   components![component]!.find((variant) => (choice ?? []).every((option, axis) => option === variant.choice![axis]))!.root;
+
+export const roleOf = (id: string, { role }: Text): string => role || id;
+
+export const ownText = (texts: Texts | null | undefined, id: string, text: Text): string | undefined =>
+  texts && Object.hasOwn(texts, roleOf(id, text)) ? texts[roleOf(id, text)] : undefined;
 
 export const partOf = (instance: string, id: string) => `${instance}/${id}`;
 
@@ -94,7 +101,7 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
           ...box,
           type: "text",
           ...lettersOf(document, text, place.mode),
-          text: Object.hasOwn(place.texts, text.role) ? place.texts[text.role]! : text.text,
+          text: ownText(place.texts, id, text) ?? text.text,
           color: pick(text.color, document.colors, place.mode),
         },
       ];

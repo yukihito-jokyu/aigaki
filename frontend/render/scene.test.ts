@@ -150,17 +150,18 @@ test("図形の塗りと線の色の変数も、モードの値になり、形�
   ]);
 });
 
-test("共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える。原本の一番上の位置と表示は使わない", () => {
+test("共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える。役割のない文字は、要素の識別子で引く。原本の一番上の位置と表示は使わない", () => {
   const nodes = listed(
     file(
       ["placed"],
       {
-        placed: element({ x: 200, y: 100, instance: { component: "button", choice: ["無効"], texts: { label: "保存" } } }),
+        placed: element({ x: 200, y: 100, instance: { component: "button", choice: ["無効"], texts: { label: "保存", plain: "役割のない文字" } } }),
         normal: element({ group: {} }),
         disabled: element({ x: 900, y: 900, hidden: true, group: {}, children: ["panel"] }),
-        panel: element({ frame: { mode: "" }, children: ["label", "note"] }),
-        label: text("label", { x: 8, y: 9 }),
+        panel: element({ frame: { mode: "" }, children: ["words", "note", "plain"] }),
+        words: text("label", { x: 8, y: 9 }),
         note: text("constructor"),
+        plain: text(""),
       },
       {
         components: {
@@ -179,6 +180,7 @@ test("共通部品は、選んだ組み合わせの原本を配置先の位置�
       [200, 100, "frame"],
       [208, 109, "保存"],
       [200, 100, "原本の文字"],
+      [200, 100, "役割のない文字"],
     ],
   );
 });
