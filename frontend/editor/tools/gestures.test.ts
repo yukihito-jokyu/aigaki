@@ -1489,6 +1489,7 @@ test("動かした親の中で残すのは、少しでも見える要素、前�
     ["親がフレーム", { card: card(["title", "button"], { frame: { mode: "" } }) }, { button: "" }],
     ["並んだ要素", { card: card(["title", "panel"], list), title: element(0, 0, 150, 40, rectangle()), panel: row(50), button: button(5) }, {}],
     ["並んだ要素の中の要素", { card: card(["panel"], list), panel: row(200), button: button(150) }, { button: "" }],
+    ["図形の中の一覧に並んだ行の中の要素", { card: card(["rows"]), rows: element(0, 0, 200, 40, { ...list, children: ["panel"] }), panel: row(200), button: button(150) }, { button: "" }],
   ];
   for (const [name, changes, into] of cases) {
     const document = carrying(changes);
@@ -1523,6 +1524,50 @@ test("動かした親の外へ出す要素は、まだ重なる外側の図形�
   const full = drag(carrying({ far: short }), [110, 190], [[110 + 590, 10]]);
   assert.ok("move" in full);
   assert.deepEqual(newParents(full.rects), { card: "far" }, "入った自動配置で切り取られる");
+});
+
+test("ページの直下の画面を動かしたときは、中の要素が見えなくなっても、画面の中に残す。離したときに別の画面の中へ入っても同じ", () => {
+  const document = carrying({
+    screen: element(0, 0, 400, 400, { frame: { mode: "" }, children: ["card", "mark"] }),
+    far: element(600, 0, 300, 300, { frame: { mode: "" } }),
+  });
+  const entering = drag(document, [20, 20], [[620, 20]], { selected: ["screen"] });
+  assert.ok("move" in entering);
+  assert.deepEqual(newParents(entering.rects), { screen: "far" });
+  assert.equal(boxOf(withRects(document, entering.rects), "mark").x, 940, "far の右の端 900 より外");
+});
+
+test("動かした親の外へ、中の要素と、その隣の要素の中の要素が一緒に出るときも、文書の順で重ねる", () => {
+  const document = carrying({
+    screen: element(0, 0, 500, 400, { frame: { mode: "" }, children: ["inner"] }),
+    inner: element(0, 0, 400, 400, { frame: { mode: "" }, children: ["card"] }),
+    card: element(50, 50, 50, 50, { ...rectangle(), children: ["title", "panel"] }),
+    title: element(200, 0, 40, 40, rectangle()),
+    panel: element(150, 0, 20, 20, { ...rectangle(), children: ["button"] }),
+    button: element(60, 0, 40, 40, rectangle()),
+  });
+  const { rects } = drag(document, [52, 98], [[302, 98]]) as { rects: Rects };
+  assert.deepEqual(newParents(rects), { title: "", panel: "screen", button: "" });
+  assert.deepEqual(withRects(document, rects).pages![0]!.children!.slice(-2), ["title", "button"]);
+});
+
+test("自動配置に並んだフレームの中から、動かした親の外へ出す要素は、並びの最後へ、文書の順で入れる。並びが一杯なら、切れて見えない", () => {
+  const into = (height: number) => {
+    const document = carrying({
+      screen: element(0, 0, 400, height, { frame: { mode: "", layout: layout("vertical", [0, 0, 0, 0], 0) }, children: ["inner"] }),
+      inner: element(0, 0, 200, 100, { frame: { mode: "" }, children: ["card"] }),
+      card: element(20, 10, 100, 80, { ...rectangle(), children: ["title", "panel"] }),
+      title: element(60, 10, 40, 40, rectangle()),
+      panel: element(60, 20, 40, 40, { ...rectangle(), children: ["button"] }),
+      button: element(0, 20, 10, 10, rectangle()),
+    });
+    const rects = typed(document, ["card"], { x: 145 });
+    assert.deepEqual(newParents(rects), { title: "screen", panel: "screen" }, `高さ ${height}`);
+    const after = laidOut(withRects(document, rects));
+    assert.deepEqual(after.elements!.screen!.children, ["inner", "title", "panel"]);
+    assert.deepEqual([boxOf(after, "title"), boxOf(after, "panel")], [{ x: 0, y: 100, width: 40, height: 40 }, { x: 0, y: 140, width: 40, height: 40 }]);
+  };
+  for (const height of [400, 150, 100]) into(height);
 });
 
 test("角を引いてから、つかんだ所へ戻して離したら、図形と離れていた要素でも、何も変えない", () => {

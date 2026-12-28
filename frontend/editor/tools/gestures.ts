@@ -392,27 +392,45 @@ function placesIn(pieces: Piece[]) {
   };
 }
 
+function piecesAround(document: LaidOut, page: number, ids: Set<string>): Piece[] {
+  const ways: Contents["elements"] = {};
+  const leading = (children: string[] | null): string[] =>
+    (children ?? []).filter((id) => {
+      if (ids.has(id)) return true;
+      const inside = leading(document.elements![id]!.children);
+      if (inside.length > 0) ways[id] = { ...document.elements![id]!, children: inside };
+      return inside.length > 0;
+    });
+  const { children, ...rest } = document.pages![page]!;
+  const roots = leading(children);
+  return piecesOf({ ...document, elements: { ...document.elements, ...ways } }, { ...rest, children: roots });
+}
+
 function withLost(document: LaidOut, pieces: Piece[], rects: Rects, after = (rects: Rects): LaidOut => laidOut(withRects(document, rects))): Rects {
   const element = (id: string) => document.elements![id]!;
   const parents = parentsIn(document);
-  const isCarrying = (id: string) => {
+  const isCarrying = ({ node: { id }, within }: Piece) => {
     const parent = rects[id] && (rects[id].into ?? parents.get(id));
-    return !!parent && !flows(element(parent)) && !!element(id).children?.length;
+    return !!parent && !flows(element(parent)) && !isScreen(element(id), within) && !!element(id).children?.length;
   };
-  const moved = new Set(pieces.map(({ node }) => node.id).filter(isCarrying));
+  const moved = new Set(pieces.filter(isCarrying).map(({ node }) => node.id));
   if (moved.size === 0) return rects;
   const next = after(rects);
   const page = document.pages!.findIndex(({ children }) => children?.includes(pieces[0]!.node.id));
-  const shown = piecesOf(next, next.pages![page]);
-  const [before, now] = [placesIn(pieces), placesIn(shown)];
+  const changed = new Set(Object.keys(rects));
+  const shown = piecesAround(next, page, changed);
+  const [before, now] = [placesIn(piecesAround(document, page, changed)), placesIn(shown)];
   const lostIn = (parent: string): string[] =>
     (element(parent).children ?? []).flatMap((id) => {
+      if (moved.has(id) || rects[id]?.into !== undefined) return [];
       if (!before.isShown(id) || now.isShown(id)) return lostIn(id);
-      return rects[id]?.into !== undefined || element(parent).group || flows(element(parent)) ? [] : [id];
+      return element(parent).group || flows(element(parent)) ? [] : [id];
     });
-  const out = (id: string) => (moved.has(id) ? movedRects(next, shown, lostIn(id).map((id) => ({ id, dx: 0, dy: 0, ...now.kept(id) }))) : {});
+  const lost = new Map([...moved].map((id) => [id, lostIn(id)] as const).filter(([, ids]) => ids.length > 0));
+  if (lost.size === 0) return rects;
+  const out = (id: string) => (lost.has(id) ? movedRects(next, shown, lost.get(id)!.map((id) => ({ id, dx: 0, dy: 0, ...now.kept(id) }))) : {});
   const found: Rects = Object.fromEntries(Object.entries(rects).flatMap(([id, rect]) => [[id, rect], ...Object.entries(out(id))]));
-  const isFull = Object.keys(found).some((id) => !rects[id] && element(id).children?.length);
+  const isFull = Object.keys(found).some((id) => !rects[id] && found[id]!.into && element(id).children?.length);
   return isFull ? withLost(document, pieces, found, after) : found;
 }
 

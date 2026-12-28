@@ -221,10 +221,11 @@ function compare(document: LaidOut, before: Iterable<string>, { after, resized =
   const moved = [...from.keys()].filter((id) => id === resized || (!from.get(id)!.includes(resized) && placeIn(document, from, id) !== placeIn(after, to, id)));
   const [wasFaint, isFaint] = [faintIn(document, from), faintIn(after, to)];
   const staysTogether = (id: string, moved: string) =>
-    [...to.get(id)!, id].some((inner, index, path) => index > path.indexOf(moved) && isFaint(inner) && (after.elements![path[index - 1]!]!.group || flows(after.elements![path[index - 1]!])));
+    [...to.get(id)!, id].some((inner, index, path) => index > path.indexOf(moved) && isFaint(inner) && !isFaint(path[index - 1]!) && (after.elements![path[index - 1]!]!.group || flows(after.elements![path[index - 1]!])));
+  const wasScreen = (id: string) => from.get(id)!.length === 0 && !!document.elements![id]!.frame;
   const comesBackWithParent = (id: string) =>
     !moved.includes(id) &&
-    to.get(id)?.some((parent) => moved.includes(parent) && (parent === resized || wasFaint(id) || staysTogether(id, parent)) && [...now.keys()].some((other) => other === parent || to.get(other)!.includes(parent)));
+    to.get(id)?.some((parent) => moved.includes(parent) && (parent === resized || wasScreen(parent) || wasFaint(id) || staysTogether(id, parent)) && [...now.keys()].some((other) => other === parent || to.get(other)!.includes(parent)));
   const isRelaid = relaid(document, after, resized);
   return { moved, lost: [...before].filter((id) => !now.has(id) && !comesBackWithParent(id) && !isRelaid(id)) };
 }
