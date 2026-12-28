@@ -532,7 +532,7 @@ test("行の高さは、その行で一番高い要素に合わせ、高さを�
   lined(squeezed(30), { high: [50, 0, 40, 30], low: [0, 40, 40, 0] }, "残りがなければ 0 にする");
 });
 
-test("高さの決まる要素がない行は、一番低い行と同じ高さとして数える。高さが 0 の行は見ない。余白だけのカードは、余白より低くしない", () => {
+test("高さを「親に合わせる」要素があり、高さを決める要素がない行は、一番低い行と同じ高さとして数える。高さが 0 の要素は、決める要素に数えない。余白だけのカードは、余白より低くしない", () => {
   const card = (rule: Element, more: Contents["elements"] = {}, height: Sizes["height"] = "hug") => ({ card: wraps(row({ width: 100, height }, ["a", "b", "rule"], none, 10)), a: box(40, 30), b: box(100, 50), rule, ...more });
   const line = box(1, "fill");
   lined(card(line), { card: [100, 130], a: [0, 0, 40, 30], b: [0, 40, 100, 50], rule: [0, 100, 1, 30] }, "仕切り線だけの行");
@@ -542,6 +542,9 @@ test("高さの決まる要素がない行は、一番低い行と同じ高さ�
   lined(card(row({ width: 40, height: "fill" }, [], [1, 1, 1, 1])), { card: [100, 130], rule: [0, 100, 40, 30] }, "余白だけのカードの行");
   lined(card(row({ width: 40, height: "fill" }, [], [20, 1, 20, 1])), { card: [100, 140], rule: [0, 100, 40, 40] }, "余白が高いカードの行");
   lined(card(box(100, "fill"), { a: box(100, "fill"), b: box(100, "fill") }, 110), { a: [0, 0, 100, 30], b: [0, 40, 100, 30], rule: [0, 80, 100, 30] }, "どの行も決まらない");
+  const lineBeside = (fill: Element, more: Contents["elements"] = {}) => ({ card: wraps(row({ width: 100, height: "hug" }, ["flat", "fill", ...Object.keys(more!), "b"], none, 10)), flat: box(50, 0), fill, ...more, b: box(100, 50) });
+  lined(lineBeside(box(40, "fill")), { card: [100, 110], flat: [0, 0, 50, 0], fill: [60, 0, 40, 50], b: [0, 60, 100, 50] }, "高さ 0 の線と、図形の行");
+  lined(lineBeside(row({ width: 40, height: "fill" }, [], [1, 1, 1, 1]), { rule: box(100, "fill") }), { card: [100, 170], fill: [60, 0, 40, 50], rule: [0, 60, 100, 50], b: [0, 120, 100, 50] }, "高さ 0 の線と、余白だけのカードの行");
 });
 
 test("折り返すフレームの自然な幅は、1 行に並べた幅にする。中の行の数が、外の行の高さに届く", () => {
