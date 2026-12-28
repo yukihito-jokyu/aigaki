@@ -66,10 +66,9 @@ export function createFonts(CK: CanvasKit, bundled: ArrayBuffer, read: Read, mos
       }
       return runs;
     },
-    async prepare(texts: Lettering[]): Promise<boolean> {
-      const before = registered.size;
+    async prepare(texts: Lettering[]): Promise<number> {
       await Promise.all([...new Set(texts.flatMap(fontsFor))].map(readOnce));
-      return registered.size > before;
+      return registered.size;
     },
   };
 }
