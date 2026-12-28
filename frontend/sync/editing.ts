@@ -55,6 +55,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   };
 
   const edit = (send: (revision: number) => Promise<number>): Sent => {
+    confirmAll();
     const sent = before.then(() => send(revision)).then(learn);
     unanswered.add(sent);
     tell();
@@ -69,7 +70,8 @@ export function editing(report: (state: DraftState) => Promise<void>) {
     return sent as Sent;
   };
   const confirmAll = () => {
-    for (const confirmOne of [...waiting]) confirmOne();
+    // edit は、残りの値を先に確定する。後から入力した値から始めると、入力した順に並ぶ。
+    for (const confirmOne of [...waiting].reverse()) confirmOne();
   };
   const confirm = async () => {
     confirmAll();
@@ -94,10 +96,6 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       learn(known);
       displayed = known;
       actOnSeen();
-    },
-    confirmThenEdit(send: (revision: number) => Promise<number>) {
-      confirm().catch(() => {});
-      return edit(send);
     },
     step(send: (revision: number) => Promise<number>) {
       const confirmed = confirm();

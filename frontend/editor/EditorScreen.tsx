@@ -139,7 +139,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
-    onRefused(edits.confirmThenEdit(send), (error) => {
+    onRefused(edits.edit(send), (error) => {
       const refusal = error instanceof Unfit ? { ...failure, reason: error.message } : failure;
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
@@ -196,7 +196,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const sendChanges = async (revision: number, changes: Changes) => changeElements(fileId, revision, changes, await laidAt(revision));
   const sendDeletion = async (revision: number, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
   const replaceFonts = async (fonts: Replacing) => {
-    await edits.confirmThenEdit(async () => saveReplaced(await loadEngine(), source.load, fonts, sendChanges));
+    await edits.edit(async () => saveReplaced(await loadEngine(), source.load, fonts, sendChanges));
     onMissing([]);
   };
   const changeEach = (changes: Changes) =>
@@ -281,7 +281,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       case "rename": {
         const { id, element } = layers.get(ids[0]!)!;
         return onNaming(
-          renaming(element.name, (name) => edits.confirmThenEdit((revision) => changeElements(fileId, revision, { [id]: { name } }, null))),
+          renaming(element.name, (name) => edits.edit((revision) => changeElements(fileId, revision, { [id]: { name } }, null))),
         );
       }
       case "duplicate":

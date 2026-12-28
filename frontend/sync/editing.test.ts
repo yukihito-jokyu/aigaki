@@ -93,18 +93,18 @@ test("取り消しは、確定前の値を確定してから、続けて選ん�
   assert.deepEqual(accepted, ["色", "取り消し", "2 回目の取り消し", "やり直し"]);
 });
 
-test("ページの変更は、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る", async () => {
+test("どの変更も、確定前の値の後に送り、値が断られても送る。続く取り消しは、その後に送る", async () => {
   const { accepted, change } = file(5);
-  const { shown, step, confirmThenEdit, draft, edit } = editing();
+  const { shown, step, draft, edit } = editing();
   shown(5);
   const { hold } = draft();
 
   hold(() => edit(change("色")), () => {});
-  await Promise.all([confirmThenEdit(change("ページの削除")), step(change("取り消し"))]);
+  await Promise.all([edit(change("ページの削除")), step(change("取り消し"))]);
   assert.deepEqual(accepted.splice(0), ["色", "ページの削除", "取り消し"]);
 
   hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
-  await confirmThenEdit(change("ページの追加"));
+  await edit(change("ページの追加"));
   assert.deepEqual(accepted, ["ページの追加"]);
 });
 
@@ -356,28 +356,15 @@ test("取り消した後にすることは、その番号の文書が表示さ�
   assert.deepEqual(done, ["1 回目", "2 回目", "3 回目", "文書が先に届いた"]);
 });
 
-test("要素への操作は、確定前の値を先に確定してから送る。値を断られても送る", async () => {
-  const { accepted, change } = file(5);
-  const { shown, draft, edit, confirmThenEdit } = editing();
-  shown(5);
-
-  draft(1000).hold(() => edit(change("色")), () => {});
-  await confirmThenEdit(change("複製"));
-  draft().hold(() => edit(async () => Promise.reject(new Error("断る"))), () => {});
-  await confirmThenEdit(change("削除"));
-
-  assert.deepEqual(accepted, ["色", "複製", "削除"]);
-});
-
 test("最新の文書から作る変更は、前の変更が届いてから文書を読み、読んだ文書の番号で送る", async () => {
   const { accepted, change } = file(5);
-  const { shown, draft, edit, confirmThenEdit } = editing();
+  const { shown, draft, edit } = editing();
   shown(5);
   const load = async () => ({ document: [...accepted], revision: 5 + accepted.length });
   const align = onLatest(load, ({ document, revision }) => change(`${document} の後に揃える`)(revision));
 
   draft().hold(() => edit(change("幅")), () => {});
-  await Promise.allSettled([confirmThenEdit(align), confirmThenEdit(align)]);
+  await Promise.allSettled([edit(align), edit(align)]);
 
   assert.deepEqual(accepted, ["幅", "幅 の後に揃える", "幅,幅 の後に揃える の後に揃える"]);
 });
