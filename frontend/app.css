@@ -424,6 +424,7 @@ button {
 }
 
 .level .menu {
+  z-index: 3;
   top: 36px;
   right: auto;
   left: 0;
@@ -617,7 +618,7 @@ button {
 
 .menu {
   position: absolute;
-  z-index: 3;
+  z-index: 5;
   top: 44px;
   right: 0;
   width: 208px;
@@ -1417,7 +1418,7 @@ label.field {
 
 .picker {
   position: fixed;
-  z-index: 3;
+  z-index: 5;
   width: 256px;
   display: flex;
   flex-direction: column;

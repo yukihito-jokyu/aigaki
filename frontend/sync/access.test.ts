@@ -97,7 +97,7 @@ test("出たばかりと、答えを送っている間は、答えることも�
   assert.deepEqual([true, false].map((open) => stowsQuestion(open, { closest: () => null })), [true, false]);
 });
 
-test("「解除」は、続けて押した 2 回目から受け付けない", () => {
+test("「解除」と確認の答えは、続けて押した 2 回目から受け付けない", () => {
   assert.deepEqual([0, 1, 2, 3].map((detail) => firstPress({ detail })), [true, true, false, false]);
 });
 
