@@ -1951,7 +1951,7 @@ func syncFolder(path string) error {
 	{"最後に保存できた日時を、画面に渡す", managing, "	return file.SavedAt\n", "	file.SavedAt = time.Now()\n	return file.SavedAt\n", "TestScreenReceivesWhyAndWhatIsStillSaved"},
 	{"開くか取り込むのに失敗した理由を、画面に渡す", saves, "json.Marshal(reason(failure))", "json.Marshal(failure.Error())", "TestScreenReceivesWhyAFileCannotBeUsed"},
 	{"最後に保存できた日時がわからなければ、日時を渡さない", offering, "at.IsZero()", "false", "TestScreenReceivesWhyAndWhatIsStillSaved"},
-	{"消し残したコピーがあれば、すぐに終了しない", managing, "		if !copied.stuck {\n			return false\n", "		if !copied.stuck {\n			continue\n", "TestQuittingAfterSavingLeavesNoCopy"},
+	{"まだ消していないコピーがあれば、すぐに終了しない", managing, "		if !copied.stuck {\n			return false\n", "		if !copied.stuck {\n			continue\n", "TestQuittingAfterSavingLeavesNoCopy"},
 	{"終了のための保存の後に、追い付いたコピーを消す", managing, "		w.protect(w.failedAndNotTried)\n		ok =", "		ok =", "TestQuittingAfterSavingLeavesNoCopy"},
 	{"コピーを待つ間に編集へ戻ったら、終了しない", managing, "		w.protect(w.failedAndNotTried)\n		ok = ok && quit == w.session.AskToQuit()\n", "		ok = ok && quit == w.session.AskToQuit()\n		w.protect(w.failedAndNotTried)\n", "TestEditingAgainWhileTheCopyIsWrittenStopsQuitting"},
 	{"消せないコピーがあっても、保存していない編集を捨てて終了しない", managing, "		if !copied.stuck {\n			return false\n		}\n", "		return copied.stuck\n", "TestCopyThatCannotBeRemovedHidesNothingFromQuitting"},

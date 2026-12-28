@@ -432,7 +432,7 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 			a.screen().Discard([]document.FileID{outsideID})
 			return a, nil
 		}},
-		{"前から印のあるコピーと同じ内容を、保存し直す", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
+		{"前の起動のコピーと同じ内容を、保存し直す", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			a.failToSave(t, outsideID, "同じ編集")
 			a = a.crash(t)
 			must[session.Snapshot](t)(a.OpenFile(outsideID))
