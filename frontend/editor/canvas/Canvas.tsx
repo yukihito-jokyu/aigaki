@@ -109,7 +109,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   const fit = (rects: Rects) => (engine ? (fitted(engine, written, rects) as Rects) : rects);
   const landing = press && landingOf(press, written, pieces);
   const stops = useMemo(() => landing && stopsOf(pieces, landing.ids, landing.into), [pieces, JSON.stringify(landing)]);
-  const travel = useMemo(() => (press && zoom ? snapped(press, stops, zoom) : undefined), [press, stops, zoom]);
+  const travel = useMemo(() => (press && zoom ? snapped(press, stops, zoom, written) : undefined), [press, stops, zoom, written]);
   const document = useMemo(() => {
     if (page && drawn) return laidOut(withDrawn(written, page, drawn), engine);
     if (page && penning.step) return laidOut(stepped(written, page, penning.target, penning.step), engine);

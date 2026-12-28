@@ -110,8 +110,20 @@ export const dragInView = <P extends Drag>({ press, cursor }: Held<P>, view: Vie
 
 const distanceOf = ({ from, to }: Press): Distance => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
 
-export function snapped(press: Press, stops: Stops | undefined, zoom: number): Snapped {
-  if (!stops || !press.moved) return { ...distanceOf(press), guides: [] };
+function follows({ elements }: Contents, id: string, by: "widthBy" | "heightBy"): boolean {
+  const hugs = (element: Element | undefined) => element?.[by] === "hug" || (by === "widthBy" && !!element?.text?.autoWidth);
+  const holdsHug = (element: Element): boolean => (element.children ?? []).some((child) => hugs(elements![child]) || holdsHug(elements![child]!));
+  const element = elements?.[id];
+  return element?.group ? holdsHug(element) : hugs(element) || element?.[by] === "fill";
+}
+
+export function snapped(press: Press, stops: Stops | undefined, zoom: number, document: Contents): Snapped {
+  const { dx, dy } = distanceOf(press);
+  if (press.kind === "resize") {
+    const isStill = (axis: "x" | "y", by: "widthBy" | "heightBy") => Math.abs(press.to[axis] - press.from[axis]) * zoom < SMALLEST_DRAG && follows(document, press.id, by);
+    return { dx: isStill("x", "widthBy") ? 0 : dx, dy: isStill("y", "heightBy") ? 0 : dy, guides: [] };
+  }
+  if (!stops || !press.moved) return { dx, dy, guides: [] };
   return snap(stops, press.to.x - press.from.x, press.to.y - press.from.y, zoom);
 }
 
@@ -121,8 +133,8 @@ function resized({ x, y, width, height }: Rect, { path }: Element, corner: Corne
   const left = Math.min(dx, width - least.width);
   const top = Math.min(dy, height - least.height);
   return {
-    ...(path && isFlat(path, "width") ? {} : west ? { x: x + left, width: width - left } : { width: Math.max(least.width, width + dx) }),
-    ...(path && isFlat(path, "height") ? {} : north ? { y: y + top, height: height - top } : { height: Math.max(least.height, height + dy) }),
+    ...(path && isFlat(path, "width") ? {} : dx === 0 ? {} : west ? { x: x + left, width: width - left } : { width: Math.max(least.width, width + dx) }),
+    ...(path && isFlat(path, "height") ? {} : dy === 0 ? {} : north ? { y: y + top, height: height - top } : { height: Math.max(least.height, height + dy) }),
   };
 }
 
@@ -135,7 +147,7 @@ function stretched(start: number, size: number, fromStart: boolean, by: number) 
 function relined({ x, y, width, height }: Rect, rising: boolean, corner: Corner, dx: number, dy: number) {
   const across = stretched(x, width, corner.includes("w"), dx);
   const down = stretched(y, height, corner.includes("n"), dy);
-  return { x: across.start, width: across.size, y: down.start, height: down.size, rising: rising !== (across.over !== down.over) };
+  return { ...(dx !== 0 && { x: across.start, width: across.size }), ...(dy !== 0 && { y: down.start, height: down.size }), rising: rising !== (across.over !== down.over) };
 }
 
 type Size = Pick<Rect, "width" | "height">;
@@ -381,10 +393,10 @@ export function release(press: Press, zoom: number, document: LaidOut, pieces: P
   if (press.kind === "place") return { place: drawnElement(press, zoom, pieces) };
   if (press.kind === "write") return { write: press.from };
   if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press), unitsIn(pieces, press.kept))])] };
-  if (press.kind === "resize") return { resize: draggedRects(press, document, pieces) };
+  if (press.kind === "resize") return { resize: draggedRects(press, document, pieces, snapped(press, undefined, zoom, document)) };
   if (!press.moved) return { select: press.clicked };
   const { ids: moving, into } = landingOf(press, document, pieces)!;
-  const { dx, dy } = snapped(press, stopsOf(pieces, moving, into), zoom);
+  const { dx, dy } = snapped(press, stopsOf(pieces, moving, into), zoom, document);
   const rects = draggedRects(press, document, pieces, { dx, dy });
   const flowing = laidIn(document);
   const ids = targetsOf(document, pieces, press.ids).filter((id) => rects[id] || !flowing.has(id));
