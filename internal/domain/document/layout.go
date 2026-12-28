@@ -83,6 +83,10 @@ func laysOut(content Content) bool {
 	return ok && frame.Layout != nil
 }
 
+func inGrid(content Content) bool {
+	return laysOut(content) && content.(Frame).Layout.Direction == Grid
+}
+
 func (d *draft) rect(id ElementID) Rect {
 	if laid, ok := d.laid[id]; ok {
 		return laid
@@ -140,6 +144,40 @@ func (d *draft) followsContent(id ElementID, side Side) bool {
 		id = d.places[id].element
 	}
 	return d.elements[id] != nil && d.elements[id].sizing(side) == HugContent
+}
+
+func (d *draft) fillColumns(grid ElementID) {
+	if d.widthFromContent(grid) {
+		return
+	}
+	for _, id := range d.elements[grid].Children {
+		row := *d.elements[id]
+		if row.Locked || row.WidthBy != Fixed {
+			continue
+		}
+		switch content := row.Content.(type) {
+		case Frame, Rectangle:
+		case Text:
+			content.AutoWidth = false
+			row.Content = content
+		default:
+			continue
+		}
+		row.WidthBy = FillParent
+		d.elements[id] = &row
+	}
+}
+
+func (d *draft) widthFromContent(id ElementID) bool {
+	for d.elements[id] != nil && d.elements[id].WidthBy == FillParent {
+		id = d.places[id].element
+		if parent := d.elements[id]; parent != nil && laysOut(parent.Content) {
+			if layout := parent.Content.(Frame).Layout; layout.Wrap && layout.along() == Width {
+				return true
+			}
+		}
+	}
+	return d.followsContent(id, Width)
 }
 
 func (d *draft) keepUndecided(before tables) {

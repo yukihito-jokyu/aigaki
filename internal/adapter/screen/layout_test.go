@@ -108,6 +108,31 @@ func TestLayoutSettingsChangeOneByOne(t *testing.T) {
 	}
 }
 
+func TestTurningIntoAGridFillsTheColumnsInOneChange(t *testing.T) {
+	contents, two, twelve, horizontal, grid := withCard(), 2, 12.0, "horizontal", "grid"
+	nested, card := contents.Elements["nested"], contents.Elements["card"]
+	nested.Content = document.Frame{Layout: column()}
+	contents.Elements["nested"] = nested
+	files, documents := openContents(t, contents)
+	revision := must[int](t)(documents.ChangeElements("file", 0, changes{"nested": {Direction: &grid, Columns: &two, RowGap: &twelve}}, nil))
+	want := column()
+	want.Direction, want.Columns, want.RowGap = document.Grid, 2, document.Direct(12.0)
+	card.WidthBy = document.FillParent
+	got := contentsOf(t, files)
+	if !reflect.DeepEqual(got.Elements["nested"].Content, document.Frame{Layout: want}) || !reflect.DeepEqual(got.Elements["card"], card) {
+		t.Errorf("グリッドにした後 = %+v、中の文字 = %+v, want %+v と %+v", got.Elements["nested"], got.Elements["card"], want, card)
+	}
+	back := must[int](t)(documents.ChangeElements("file", revision, changes{"nested": {Direction: &horizontal}}, nil))
+	if got := contentsOf(t, files); !reflect.DeepEqual(got.Elements["card"], card) {
+		t.Errorf("横へ戻した後の、中の文字 = %+v, want %+v", got.Elements["card"], card)
+	}
+	revision = must[int](t)(documents.Undo("file", back))
+	must[int](t)(documents.Undo("file", revision))
+	if got := contentsOf(t, files); !reflect.DeepEqual(got, contents) {
+		t.Errorf("取り消した後 = %+v, want 元の文書", got.Elements)
+	}
+}
+
 func TestWrappingTurnsOffAndOn(t *testing.T) {
 	files, documents := openContents(t, laidOut())
 	want, revision := laidOut(), 0

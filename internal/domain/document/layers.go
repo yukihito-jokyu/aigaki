@@ -30,7 +30,7 @@ type UngroupElements struct {
 }
 
 func (op UpdateElements) apply(d *draft) error {
-	var freed []ElementID
+	var freed, gridded []ElementID
 	for _, update := range op {
 		before := d.elements[update.ID]
 		if err := d.update(update); err != nil {
@@ -39,8 +39,14 @@ func (op UpdateElements) apply(d *draft) error {
 		if laysOut(before.Content) && !laysOut(update.Attributes.Content) {
 			freed = append(freed, update.ID)
 		}
+		if !inGrid(before.Content) && inGrid(update.Attributes.Content) {
+			gridded = append(gridded, update.ID)
+		}
 	}
 	d.settleLayouts(freed)
+	for _, id := range gridded {
+		d.fillColumns(id)
+	}
 	return nil
 }
 
