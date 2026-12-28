@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../../render/document.ts";
 import { type LaidOut, laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { type Node, type Rect, resolve } from "../../render/scene.ts";
 import { ownSizes } from "../panels/components.ts";
-import type { Arrangement } from "./alignment.ts";
-import { arranged, dragTo, positioned, pressAt, type Rects, release, withRects } from "./gestures.ts";
+import { type Arrangement, stopsOf } from "./alignment.ts";
+import { arranged, draggedRects, dragTo, holdersOf, landingOf, positioned, type Press, pressAt, type Rects, release, snapped, withRects } from "./gestures.ts";
 import { detached, element, everyKind, file, layout, rectangle, registered } from "./sample.ts";
 import { chosenOf, drawnIn, flows, meets, outlinesOf, piecesAt, piecesOf, type Point } from "./selection.ts";
 
@@ -147,13 +148,19 @@ function pathsIn(document: Contents): Map<string, string[]> {
   return paths;
 }
 
-function drag({ document, before, chosen }: Start, { between, pick }: Random): Moved {
+function pull({ document, before, chosen }: Start, { between, pick }: Random) {
   const at = before.get(chosen[0]!)!;
   const zoom = pick([0.5, 1, 2]);
   const to = pick([{ x: at.x + between(-250, 250), y: at.y + between(-250, 250) }, pick([...before.values()])]);
   const press = dragTo(pressAt("select", at, pieces(document), chosen, false, undefined, zoom), to, zoom);
+  return { press, zoom, how: `x ${at.x}、y ${at.y} を押し、x ${to.x}、y ${to.y} で離す。倍率 ${zoom}` };
+}
+
+function drag(start: Start, random: Random): Moved {
+  const { document } = start;
+  const { press, zoom, how } = pull(start, random);
   const released = release(press, zoom, document, pieces(document));
-  return { how: `x ${at.x}、y ${at.y} を押し、x ${to.x}、y ${to.y} で離す。倍率 ${zoom}`, after: laidOut(withRects(document, "move" in released ? released.rects : {})) };
+  return { how, after: laidOut(withRects(document, "move" in released ? released.rects : {})) };
 }
 
 const arrange =
@@ -377,4 +384,66 @@ test("個別の文字を付けた部品の連動を解除しても、描く内�
     }
   }
   assert.deepEqual([...untried], [], "1 回も試していない場合がある。直し方: TIMES を増やす");
+});
+
+function drawnWhile(press: Press, zoom: number, document: LaidOut, snaps = true): LaidOut {
+  const shown = pieces(document);
+  const landing = landingOf(press, document, shown);
+  const travel = landing && snaps ? snapped(press, stopsOf(shown, landing.ids, landing.into), zoom, document) : undefined;
+  return laidOut(withRects(document, draggedRects(press, document, shown, travel)));
+}
+
+const idsOf = (nodes: { id: string }[]) => nodes.map(({ id }) => id).sort();
+
+function holdersIn(document: Contents, moved: string[]): string[] {
+  const paths = pathsIn(document);
+  const outer = moved.filter((id) => !paths.get(id)!.some((above) => moved.includes(above)));
+  return [...new Set(outer.flatMap((id) => paths.get(id)!.filter((above) => !document.elements![above]!.group).slice(-1)))].sort();
+}
+
+test("ドラッグの途中に囲む所は、離した後に、動かした要素が入っている所と、いつも同じ", () => {
+  const random = randomFrom(SEED);
+  const kinds = [...HOLDERS.filter((kind) => kind !== "group"), "list"];
+  const untried = new Set([...kinds.flatMap((kind) => [`${kind} へ入る`, `${kind} に残る`]), "ページに置く", "グループの中に残る", "2 つ以上に分かれる", "合わせて置くと、入る所が変わる"]);
+  for (let i = 0; i < TIMES / 4; i++) {
+    const document = placed(random, WITH_LISTS);
+    const before = pressableIfUncovered(document);
+    if (before.size === 0) continue;
+    const { press, zoom, how } = pull({ document, before, chosen: random.some([...before.keys()]) }, random);
+    if (press.kind !== "move" || !press.moved) continue;
+    const marked = holdersOf(press, pieces(drawnWhile(press, zoom, document)));
+    const released = release(press, zoom, document, pieces(document));
+    const after = laidOut(withRects(document, "move" in released ? released.rects : {}));
+    const [was, now] = [holdersIn(document, press.ids), holdersIn(after, press.ids)];
+    const boxes = new Map(pieces(after).map(({ node }) => [node.id, node]));
+    assert.deepEqual(
+      [idsOf(marked), marked],
+      [now, marked.map(({ id }) => boxes.get(id))],
+      "ドラッグの途中に囲んだ所と、離した後に入っている所か、その大きさが違う。直し方: frontend/editor/tools/gestures.ts の holdersOf で、入る先を計算し直さず、Canvas.tsx が描いている文書の要素の一覧から、動かした要素のすぐ外のフレームか図形を読む\n" +
+        [`動かした要素: ${press.ids.join("、")}`, how, `囲んだ所: ${idsOf(marked).join("、")}`, "前:", ...listed(document), "後:", ...listed(after)].join("\n"),
+    );
+    for (const id of now) untried.delete(`${kindOf(id)} ${was.includes(id) ? "に残る" : "へ入る"}`);
+    if (now.length === 0) untried.delete("ページに置く");
+    if (now.length > 1) untried.delete("2 つ以上に分かれる");
+    if (now.length > 0 && press.ids.some((id) => pathsIn(after).get(id)!.at(-1)?.startsWith("group"))) untried.delete("グループの中に残る");
+    if (!isDeepStrictEqual(now, holdersIn(drawnWhile(press, zoom, document, false), press.ids))) untried.delete("合わせて置くと、入る所が変わる");
+  }
+  assert.deepEqual([...untried], [], "囲む所が違う場合のうち、1 回も試していないものがある。直し方: moving.test.ts の placed で、位置と大きさの範囲を変えるか、TIMES を増やす");
+});
+
+test("押しただけのときと、動かすほかのドラッグと、やめた後は、どこも囲まない", () => {
+  const document = laidOut(file({ screen: element(0, 0, 200, 200, { frame: { mode: "" }, children: ["shape"] }), shape: element(20, 20, 40, 40, rectangle()) }, ["screen"]));
+  const [from, to] = [{ x: 30, y: 30 }, { x: 60, y: 60 }];
+  const press = (tool: Parameters<typeof pressAt>[0], at = from, handle?: Parameters<typeof pressAt>[5]) => pressAt(tool, at, pieces(document), [], false, handle, 1);
+  const marked = (now?: Press) => idsOf(holdersOf(now, pieces(document)));
+  assert.deepEqual(marked(dragTo(press("select"), to, 1)), ["screen"]);
+  const others: { [name: string]: Press | undefined } = {
+    やめた後: undefined,
+    押しただけ: press("select"),
+    大きさを変える: dragTo(press("select", from, { id: "shape", corner: "se" }), to, 1),
+    範囲で選ぶ: dragTo(press("select", { x: 300, y: 300 }), to, 1),
+    置く: dragTo(press("rectangle"), to, 1),
+    文字を置く: dragTo(press("text"), to, 1),
+  };
+  for (const [name, now] of Object.entries(others)) assert.deepEqual(marked(now), [], name);
 });

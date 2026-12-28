@@ -38,3 +38,29 @@ test("Canvas.tsx のダブルクリックの処理は、カーソルの下が ca
     "カーソルを外側の要素が捕まえるので、dblclick の届く要素は WebKit の版で変わる。届いた要素で決めると、文字の書き直しが始まらないか、キャンバスの外で離しても始まる。直し方: onDoubleClick に渡す関数の 1 行目で、カーソルの下が canvas でなければ return する",
   );
 });
+
+test("キャンバスは、いま描いている文書の一覧から、離すと入る所を求めて囲む", () => {
+  const lines = (path: string, about: RegExp) => readFileSync(join(import.meta.dirname, path), "utf8").match(about)?.map((line) => line.trim());
+  assert.deepEqual(lines("../tools/Frames.tsx", /.*\bholders?\b.*/g)?.slice(-2), ["{holders.map((holder) => (", '<div key={holder.id} className="holder" style={place(holder)} />']);
+  assert.deepEqual(
+    lines("Canvas.tsx", /.*(?:holdersOf\(|\bshown = |holders=).*/g),
+    [
+      "const shown = useMemo(() => (document === written ? pieces : piecesOf(document, shownPage)), [document, written, pieces, shownPage]);",
+      "const holders = useMemo(() => holdersOf(press, shown), [press, shown]);",
+      "holders={holders}",
+    ],
+    "動かす前の一覧から求めると、いまの入れ物を囲み、離した後に入る所と違う。直し方: holdersOf に、描いている文書（document）の一覧の shown を渡す",
+  );
+  assert.match(
+    readFileSync(join(import.meta.dirname, "../../app.css"), "utf8"),
+    /^\.holder \{\n {2}outline: 2px solid var\(--accent\);\n\}/m,
+    "選んだ要素の枠と重なるか、見分けられない。直し方: app.css の .holder の枠を、border ではなく outline で、囲む所の外側に引く",
+  );
+});
+
+test("ドラッグの途中に修飾キーを押しても、離すと入る所と囲む所を変えない", () => {
+  const source = readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8");
+  const dragging = source.slice(source.indexOf("  const move = "), source.indexOf("  const editAt = "));
+  assert.match(dragging, /\bcursorTo\(held[^]*\brelease\(/);
+  assert.doesNotMatch(dragging, /\b(?:meta|alt|ctrl|shift)Key\b/, "動かすときか離すときの片方だけでキーを見ると、囲んだ所と、離して入る所が違う。直し方: キーで入る所を変えるなら、両方が使う press に入れて、editing.md の「離すと入る所を囲む」も変える");
+});
