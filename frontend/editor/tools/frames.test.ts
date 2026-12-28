@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { drawnFrame, fallbacks, framesOf, nextName, pressOn, SIZES, toolOf, type Working, workingOn } from "./frames.ts";
+import { drawnFrame, fallbacks, framesOf, nextName, pressOn, SIZES, toolOf, type Working, withTool, workingOn } from "./frames.ts";
 
 const element = (name: string, x: number, y: number, more: Partial<Element> = { frame: { mode: "" } }): Element => ({
   name,
@@ -96,10 +96,17 @@ test("最初の画面は、スマホ、Webサイト、正方形の大きさか�
 });
 
 test("出しているページが替わると、選択を外し、ツールを初めのものに戻す。替わらなければ変えない", () => {
-  const working: Working = { page: "a", selected: ["frame"], chosen: "frame" };
+  const working: Working = { page: "a", selected: ["frame"], chosen: "frame", pen: {} };
   assert.equal(workingOn(working, "a"), working);
   assert.deepEqual(workingOn(working, "b"), { page: "b", selected: [] });
   assert.deepEqual(workingOn(workingOn(working, "b"), "a"), { page: "a", selected: [] });
+});
+
+test("もう選んであるペンを押しても、描いている途中のままにする。ほかのツールに替えると、描くのを終える", () => {
+  const start = { x: 10, y: 10, smooth: false };
+  const working = { page: "a", selected: ["path"], chosen: "pen", pen: { drawing: { id: "path", start } } } as const;
+  assert.deepEqual(withTool(working, "pen"), working);
+  assert.deepEqual(withTool(working, "select"), { ...working, chosen: "select", pen: undefined });
 });
 
 test("ドラッグの途中で出しているページが替わると、ドラッグをやめる。文書だけが変わったら続ける", () => {

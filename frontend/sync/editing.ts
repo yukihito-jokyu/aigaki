@@ -27,7 +27,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   let reported: DraftState = "none";
   let reporting = Promise.resolve();
   let refused = false;
-  let unseen: { at: number; drop: () => void }[] = [];
+  let unseen: { at: number; act: () => void }[] = [];
   const waiting = new Set<() => void>();
   const sending = new Set<Promise<void>>();
   const unanswered = new Set<Promise<void>>();
@@ -44,10 +44,14 @@ export function editing(report: (state: DraftState) => Promise<void>) {
     reported = state;
     reporting = reporting.then(() => report(state)).catch(() => {});
   };
-  const dropSeen = () => {
+  const actOnSeen = () => {
     const seen = unseen.filter(({ at }) => at <= displayed);
     unseen = unseen.filter(({ at }) => at > displayed);
-    for (const { drop } of seen) drop();
+    for (const { act } of seen) act();
+  };
+  const whenShown = (at: number, act: () => void) => {
+    unseen.push({ at, act });
+    actOnSeen();
   };
 
   const edit = (send: (revision: number) => Promise<number>): Sent => {
@@ -85,10 +89,11 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   return {
     edit,
     confirm,
+    whenShown,
     shown(known: number) {
       learn(known);
       displayed = known;
-      dropSeen();
+      actOnSeen();
     },
     confirmThenEdit(send: (revision: number) => Promise<number>) {
       confirm().catch(() => {});
@@ -122,10 +127,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
         if (sent) {
           sending.add(sent);
           sent
-            .then(() => {
-              unseen.push({ at: revision, drop });
-              dropSeen();
-            }, drop)
+            .then(() => whenShown(revision, drop), drop)
             .then(() => void sending.delete(sent));
         } else drop();
         tell();

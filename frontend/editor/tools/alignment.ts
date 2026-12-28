@@ -1,5 +1,6 @@
+import { tidy } from "../../render/path.ts";
 import { around, type Rect } from "../../render/scene.ts";
-import { boxesOf, isInSight, outermost, type Piece, tidy, unitsIn } from "./selection.ts";
+import { boxesOf, isInSight, type Piece, unitsIn } from "./selection.ts";
 
 const LENGTHS = { x: "width", y: "height" } as const;
 export type Axis = keyof typeof LENGTHS;
@@ -29,7 +30,7 @@ const linesOf = (box: Rect, axis: Axis) => {
 
 export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {
   const boxes = boxesOf(pieces);
-  const moved = new Set(outermost(pieces, ids));
+  const moved = new Set(ids);
   const paths = new Map(pieces.map(({ node, within }) => [node.id, [...within, node.id]]));
   const frames = new Set(pieces.filter(({ node }) => node.type === "frame").map(({ node }) => node.id));
   const frameOf = (path: string[]) => path.filter((id) => frames.has(id)).at(-1) ?? "";
@@ -100,7 +101,7 @@ function spread(boxes: Box[], axis: Axis) {
 
 export function distancesOf(pieces: Piece[], selected: string[], { axis, to }: Arrangement): (Distance & { id: string })[] {
   const known = boxesOf(pieces);
-  const boxes = outermost(pieces, selected).map((id) => ({ ...known.get(id)!, id }));
+  const boxes = selected.map((id) => ({ ...known.get(id)!, id }));
   if (boxes.length < 2) return [];
   const whole = around(boxes)!;
   const length = LENGTHS[axis];
