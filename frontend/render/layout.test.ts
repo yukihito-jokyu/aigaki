@@ -288,6 +288,23 @@ test("グループと共通部品は、見えている中身の枠で並べる",
   ], "左の端の要素を外側へ動かすと、その要素の代わりに、ほかの要素が右へ動く");
 });
 
+test("原本は、ファイルの基本のモードの間隔と色で出す", () => {
+  const elements = {
+    root: element({ group: {}, children: ["row"] }),
+    row: element({ x: 0, y: 0, frame: { mode: "", layout: flow("horizontal", [0, 0, 0, 0], { variable: "gap" }) }, children: ["dot", "last"] }, { width: 72, height: 10 }),
+    dot: shape({ width: 20, height: 10 }),
+    last: shape({ width: 5, height: 5 }, { rectangle: { opacity: 100, cornerRadius: px(0), fill: { variable: "ink" } } }),
+  };
+  const [light, dark] = [{ r: 1, g: 1, b: 1, a: 255 }, { r: 2, g: 2, b: 2, a: 255 }];
+  const lastIn = (mode: string) => {
+    const document = file(elements, { mode, colors: { ink: { light, dark } }, pages: [{ id: "root", name: "カード", mode: "", children: ["row"], component: "card" }], components: { card: [{ choice: null, root: "root" }] } });
+    const [row] = resolve(laidOut(document, engine), document.pages![0]!);
+    const last = row!.type === "frame" && row!.children[1]!;
+    return last && last.type === "rectangle" && [last.x, last.fill];
+  };
+  assert.deepEqual([lastIn("light"), lastIn("dark")], [[24, light], [40, dark]]);
+});
+
 test("原本の中身をすべて動かすと、自動配置の外に置いた部品は同じだけ動き、自動配置の中に置いた部品と、次の要素は動かない", () => {
   const instance = { instance: { component: "card", choice: null, texts: null } };
   const document = file(

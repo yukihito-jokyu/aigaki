@@ -2413,6 +2413,15 @@ test("揃えるときは、自動配置に並んだ要素を動かさず、数�
   assert.deepEqual(arranged(document, shown, ["short", "front", "other"], { axis: "x", to: "start" }), { other: { x: 400, y: 100 } });
 });
 
+test("原本の直下のフレームも、ページの直下のフレームと同じく、大きい長方形の上で離しても、中へ入らない", () => {
+  const document = file({ big: element(0, 0, 400, 400, rectangle()), small: element(600, 0, 100, 100, { frame: { mode: "", fill: { direct: color(2) } } }) }, ["big", "small"]);
+  for (const from of [document, asOriginal(document)]) {
+    const released = drag(from, [650, 50], [[200, 200]], {});
+    assert.ok("move" in released);
+    assert.deepEqual(newParents(released.rects), {}, from.pages![0]!.component);
+  }
+});
+
 test("原本の要素も、ページの要素と同じ所へ動き、同じ入れ物に入り、同じ形に描く。外へ出るときも同じで、入る先は原本の一番外側になる", () => {
   const document = everyKind();
   const movedBy = (from: [number, number], to: [number, number]) => (document: Contents) => {
