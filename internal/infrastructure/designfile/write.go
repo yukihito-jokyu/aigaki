@@ -179,10 +179,6 @@ func RemoveSocket(path string) error {
 	return os.Remove(path)
 }
 
-func KeepCopy(path, kept string) error {
-	return os.Rename(path, kept)
-}
-
 func RemoveCopy(path string) error {
 	err := os.Remove(path)
 	if errors.Is(err, fs.ErrNotExist) {

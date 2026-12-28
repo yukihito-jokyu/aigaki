@@ -326,12 +326,12 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 			return a, nil
 		}},
 		{"続きの編集まで保存できた後、コピーを消す前に止まる", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
-			a.failToSave(t, outsideID, "失敗した編集")
+			copied := a.failToSave(t, outsideID, "失敗した編集")
 			a.writing.refuseCopies(noSpace, keepCopy)
 			a.writing.intercept(nil)
 			a.edit(t, outsideID, "続きの編集")
 			a.until(t, outsideID, "保存済み", saved)
-			return a, nil
+			return a, &copied
 		}},
 		{"コピーより古い版だけを保存できて止まる", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			started, release := a.writing.hold(t)
@@ -354,6 +354,12 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 		{"起動のときにコピーのフォルダを調べられず、その後に、コピーより大きい番号を保存する", later(3, recovery, 0)},
 		{"起動のときにファイルごとのフォルダを調べられず、その後に、コピーより大きい番号を保存する", later(3, copies, 0)},
 		{"起動のときにファイルごとのフォルダに書けず、その後に、コピーより大きい番号を保存する", later(3, copies, 0o500)},
+		{"前の版のアプリが、名前に印を付けたコピーが残っている", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
+			last := a.failToSave(t, outsideID, "復元したい編集")
+			path := onlyCopy(a)
+			check(t, os.Rename(path, strings.TrimSuffix(path, ".aigaki")+".kept.aigaki"))
+			return a, &last
+		}},
 		{"「保存せずに終了」を選ぶ", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			a.failToSave(t, outsideID, "捨てる編集")
 			a.screen().Discard([]document.FileID{outsideID})
@@ -649,14 +655,14 @@ func TestStartGoesOnWhenCopiesCannotBeHandled(t *testing.T) {
 		return a, slices.Clone(faults.calls)
 	}
 	_, calls := startFailing(0)
-	for call, offers := range map[string]int{"Copies": 0, "Load": 0, "KeepCopy": 1} {
+	for _, call := range []string{"Copies", "Load"} {
 		at := slices.Index(calls, call) + 1
 		if at == 0 {
 			t.Fatalf("起動の呼び出し = %v, want %s がある", calls, call)
 		}
 		a, _ := startFailing(at)
-		if offered := a.Unsaved(); len(offered) != offers {
-			t.Errorf("%s が失敗した起動の提案 = %+v, want %d 件", call, offered, offers)
+		if offered := a.Unsaved(); len(offered) != 0 {
+			t.Errorf("%s が失敗した起動の提案 = %+v, want 0 件", call, offered)
 		}
 		if again := a.restart(t); len(again.Unsaved()) != 1 {
 			t.Errorf("%s が失敗した次の起動の提案 = %+v, want 1 件", call, again.Unsaved())

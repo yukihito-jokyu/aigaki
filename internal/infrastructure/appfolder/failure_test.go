@@ -159,10 +159,6 @@ func (f *faulty) SaveCopy(name workspace.CopyName, version session.Snapshot, at 
 	return f.try("SaveCopy", func() error { return f.Folder.SaveCopy(name, version, at) })
 }
 
-func (f *faulty) KeepCopy(name workspace.CopyName) error {
-	return f.try("KeepCopy", func() error { return f.Folder.KeepCopy(name) })
-}
-
 func (f *faulty) RemoveCopy(name workspace.CopyName) error {
 	return f.try("RemoveCopy", func() error { return f.Folder.RemoveCopy(name) })
 }

@@ -311,6 +311,9 @@ func TestQuittingAfterSavingLeavesNoCopy(t *testing.T) {
 			if copies := a.copies(t); len(copies) != c.left {
 				t.Errorf("保存して終了した後に残ったコピー = %d 件, want %d 件", len(copies), c.left)
 			}
+			if a = a.crash(t); len(a.Unsaved()) != c.left {
+				t.Errorf("保存して終了した次の起動の提案 = %+v, want %d 件", a.Unsaved(), c.left)
+			}
 		})
 	}
 }

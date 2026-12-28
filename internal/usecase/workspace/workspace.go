@@ -92,7 +92,6 @@ type Storage interface {
 
 	Copies() ([]Copy, error)
 	SaveCopy(CopyName, session.Snapshot, time.Time) error
-	KeepCopy(CopyName) error
 	RemoveCopy(CopyName) error
 }
 

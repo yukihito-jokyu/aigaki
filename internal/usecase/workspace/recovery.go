@@ -19,7 +19,6 @@ type CopyID string
 type CopyName struct {
 	File document.FileID
 	ID   CopyID
-	Kept bool
 }
 
 type Copy struct {
@@ -105,7 +104,7 @@ func (w *Workspace) findUnsaved() {
 			if err == nil {
 				saved = body.Document.Contents()
 			}
-			if err == nil && (reflect.DeepEqual(contents, saved) || !copied.Kept && body.Revision > copied.Revision) {
+			if err == nil && reflect.DeepEqual(contents, saved) {
 				if err := w.storage.RemoveCopy(copied.CopyName); err != nil {
 					log.Printf("ファイル %s の復旧用コピーを消せません: %v", copied.File, err)
 				}
@@ -113,13 +112,6 @@ func (w *Workspace) findUnsaved() {
 			}
 			if !hasImages(saved, contents) {
 				failure = errors.Join(errors.New("本体に画像がありません"), err)
-			}
-		}
-		if !copied.Kept {
-			if err := w.storage.KeepCopy(copied.CopyName); err != nil {
-				log.Printf("ファイル %s の復旧用コピーに印を付けられません: %v", copied.File, err)
-			} else {
-				copied.Kept = true
 			}
 		}
 		if failure != nil {

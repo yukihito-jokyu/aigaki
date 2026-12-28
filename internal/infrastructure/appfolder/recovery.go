@@ -15,14 +15,8 @@ import (
 	"aigaki/internal/usecase/workspace"
 )
 
-const kept = ".kept"
-
 func (f *Folder) copyPath(name workspace.CopyName) string {
-	mark := ""
-	if name.Kept {
-		mark = kept
-	}
-	return filepath.Join(f.recovery, string(name.File), string(name.ID)+mark+extension)
+	return filepath.Join(f.recovery, string(name.File), string(name.ID)+extension)
 }
 
 func (f *Folder) Copies() ([]workspace.Copy, error) {
@@ -45,12 +39,9 @@ func (f *Folder) Copies() ([]workspace.Copy, error) {
 			log.Printf("%s を調べられません: %v", path, err)
 		}
 		for _, entry := range entries {
-			name, found := strings.CutSuffix(entry.Name(), extension)
-			if !found {
-				continue
+			if id, found := strings.CutSuffix(entry.Name(), extension); found {
+				copies = append(copies, f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id)}))
 			}
-			id, marked := strings.CutSuffix(name, kept)
-			copies = append(copies, f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id), Kept: marked}))
 		}
 	}
 	return copies, nil
@@ -75,12 +66,6 @@ func (f *Folder) SaveCopy(name workspace.CopyName, version session.Snapshot, at 
 		return err
 	}
 	return designfile.WriteCopy(path, version, at)
-}
-
-func (f *Folder) KeepCopy(name workspace.CopyName) error {
-	marked := name
-	marked.Kept = true
-	return designfile.KeepCopy(f.copyPath(name), f.copyPath(marked))
 }
 
 func (f *Folder) RemoveCopy(name workspace.CopyName) error {
