@@ -121,9 +121,19 @@ function closeByBrowser() {
   if (!refusedBefore) dialog.close();
 }
 
+// 本物と同じに、window が capture で受けるものは、document より先に呼ぶ
+const capturing = new EventTarget();
+class FakeWindow extends EventTarget {
+  HTMLIFrameElement = class {};
+  addEventListener(type: string, listener: EventListener, capture?: boolean) {
+    if (capture) capturing.addEventListener(type, listener);
+    else super.addEventListener(type, listener);
+  }
+}
+
 const page = Object.assign(new EventTarget(), {
   nodeType: 9,
-  defaultView: Object.assign(new EventTarget(), { HTMLIFrameElement: class {} }),
+  defaultView: new FakeWindow(),
   createElement: (name: string) => new FakeNode(name),
   createElementNS: (_: string, name: string) => new FakeNode(name),
   querySelector: (selector: string) => {
@@ -156,6 +166,7 @@ let shown: Root | undefined;
 
 function open(t: { mock: { timers: { enable: (options: object) => void; tick: (ms: number) => void } } }, draw: (close: () => void) => ReactNode) {
   shown?.unmount();
+  refusedBefore = false;
   t.mock.timers.enable({ apis: ["setTimeout"] });
   body.childNodes = [];
   const field = body.appendChild(new FakeNode("input"));
@@ -174,7 +185,7 @@ function open(t: { mock: { timers: { enable: (options: object) => void; tick: (m
     wait: (ms: number) => flushSync(() => t.mock.timers.tick(ms)),
     press(key: string, keyCode = 0) {
       const event = Object.assign(new Event("keydown", { cancelable: true }), { key, keyCode });
-      flushSync(() => [page, page.defaultView].forEach((target) => target.dispatchEvent(event)));
+      flushSync(() => [capturing, page, page.defaultView].forEach((target) => target.dispatchEvent(event)));
       if (key !== "Escape") refusedBefore = false;
       if (event.defaultPrevented || keyCode === CONVERTING) return;
       if (key === "Escape") closeByBrowser();
@@ -243,10 +254,10 @@ const pressLast = (dialog: FakeNode) => dialog.all("button").at(-1)!.click();
 const unanswerable: Record<string, { draw: (close: () => void) => ReactNode; ask?: (dialog: FakeNode) => void }> = {
   ...Object.fromEntries(Object.entries(arrived).map(([name, draw]) => [`${name}が出た直後`, { draw }])),
   書体の選び直しに進んだ直後: { draw: arrived["使えない書体"]!, ask: pressLast },
-  書体を変えている間: { draw: () => createElement(ReplaceFonts, { missing, answer: { step: "saving", fonts: {} }, onLeave() {}, onChoose() {}, onReplace() {} }) },
+  書体を変えている間: { draw: (close) => createElement(ReplaceFonts, { missing, answer: { step: "saving", fonts: {} }, onLeave: close, onChoose() {}, onReplace() {} }) },
   復旧している間: { draw: (close) => createElement(RecoverDialog, { unsaved, recover: never, onClose: close }), ask: pressLast },
-  名前を送っている間: { draw: () => createElement(NameDialog, { ...naming, save: never }), ask: (dialog) => propsOf(dialog.all("form")[0]!).onSubmit({ preventDefault() {} }) },
-  削除している間: { draw: () => createElement(ConfirmDialog, confirming), ask: pressLast },
+  名前を送っている間: { draw: (close) => createElement(NameDialog, { ...naming, save: never, onClose: close }), ask: (dialog) => propsOf(dialog.all("form")[0]!).onSubmit({ preventDefault() {} }) },
+  削除している間: { draw: (close) => createElement(ConfirmDialog, { ...confirming, onClose: close }), ask: pressLast },
   編集に戻れなかった保存失敗: { draw: () => saveFailed({ chosen: true, onReturn() {} }) },
 };
 
@@ -259,7 +270,7 @@ test("どのダイアログも、答えを受けない間に Escape を続けて
     }
     for (const time of [1, 2, 3]) {
       press("Escape");
-      assert.ok(isOpen(), `${name}: ${time} 回目の Escape で、ダイアログだけが消えた。画面はまだ出ているとみなし、操作を受けない`);
+      assert.ok(isOpen(), `${name}: ${time} 回目の Escape で、ダイアログが消えた`);
     }
     t.mock.timers.reset();
   }
