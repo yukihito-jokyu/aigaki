@@ -19,8 +19,10 @@ func column() *document.Layout {
 	return &document.Layout{
 		Direction: document.Vertical,
 		Wrap:      true,
+		Columns:   3,
 		Padding:   document.Padding{Top: document.Direct(1.0), Right: document.Direct(2.0), Bottom: document.Direct(3.0), Left: document.Direct(4.0)},
 		Gap:       document.Direct(5.0),
+		RowGap:    document.Direct(6.0),
 	}
 }
 
@@ -48,7 +50,7 @@ func laidOut() document.Contents {
 }
 
 func TestLayoutSettingsChangeOneByOne(t *testing.T) {
-	horizontal, hug, fill, fixed, length := "horizontal", "hug", "fill", "", 12.5
+	horizontal, grid, hug, fill, fixed, columns, length := "horizontal", "grid", "hug", "fill", "", 2, 12.5
 	twelve := document.Direct(12.5)
 	layout := func(change func(*document.Layout)) func(*document.Element) {
 		return func(row *document.Element) {
@@ -64,6 +66,9 @@ func TestLayoutSettingsChangeOneByOne(t *testing.T) {
 		want   func(*document.Element)
 	}{
 		"向き":           {screen.ElementChange{Direction: &horizontal}, "nested", layout(func(to *document.Layout) { to.Direction = document.Horizontal })},
+		"グリッド":         {screen.ElementChange{Direction: &grid}, "nested", layout(func(to *document.Layout) { to.Direction = document.Grid })},
+		"列数":           {screen.ElementChange{Columns: &columns}, "nested", layout(func(to *document.Layout) { to.Columns = 2 })},
+		"行間":           {screen.ElementChange{RowGap: &length}, "nested", layout(func(to *document.Layout) { to.RowGap = twelve })},
 		"間隔":           {screen.ElementChange{Gap: &length}, "nested", layout(func(to *document.Layout) { to.Gap = twelve })},
 		"上の余白":         {screen.ElementChange{PadTop: &length}, "nested", layout(func(to *document.Layout) { to.Padding.Top = twelve })},
 		"右の余白":         {screen.ElementChange{PadRight: &length}, "nested", layout(func(to *document.Layout) { to.Padding.Right = twelve })},
@@ -116,7 +121,7 @@ func TestWrappingTurnsOffAndOn(t *testing.T) {
 }
 
 func TestLayoutIsAddedAndRemovedInOneChange(t *testing.T) {
-	added := &screen.Layout{Direction: "vertical", Wrap: true, Padding: screen.Padding{Top: direct(1), Right: direct(2), Bottom: direct(3), Left: direct(4)}, Gap: direct(5)}
+	added := &screen.Layout{Direction: "vertical", Wrap: true, Columns: 3, Padding: screen.Padding{Top: direct(1), Right: direct(2), Bottom: direct(3), Left: direct(4)}, Gap: direct(5), RowGap: direct(6)}
 	files, documents := openContents(t, withCard())
 	revision := must[int](t)(documents.ChangeElements("file", 0, changes{"nested": {AddLayout: added}}, nil))
 	want := withCard()

@@ -34,7 +34,7 @@ export const drop = {
 
 export const layout = (direction: string, [top, right, bottom, left]: number[], gap: number): Layout => {
   const px = (direct: number | undefined) => ({ direct: direct! });
-  return { direction, padding: { top: px(top), right: px(right), bottom: px(bottom), left: px(left) }, gap: px(gap) };
+  return { direction, padding: { top: px(top), right: px(right), bottom: px(bottom), left: px(left) }, gap: px(gap), rowGap: px(0) };
 };
 
 type EveryValue<T> = { [Item in keyof T]-?: T[Item][] };

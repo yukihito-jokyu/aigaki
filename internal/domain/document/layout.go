@@ -8,8 +8,10 @@ import (
 type Layout struct {
 	Direction Direction
 	Wrap      bool
+	Columns   int
 	Padding   Padding
 	Gap       Value[float64]
+	RowGap    Value[float64]
 }
 
 type Direction string
@@ -17,13 +19,17 @@ type Direction string
 const (
 	Vertical   Direction = "vertical"
 	Horizontal Direction = "horizontal"
+	Grid       Direction = "grid"
 )
 
 func (l Layout) along() Side {
-	if l.Direction == Horizontal {
+	switch l.Direction {
+	case Horizontal:
 		return Width
+	case Vertical:
+		return Height
 	}
-	return Height
+	return ""
 }
 
 type Padding struct {
@@ -108,7 +114,7 @@ func (d *draft) settleLayouts(frames []ElementID) {
 		}
 		layout := d.elements[parent].Content.(Frame).Layout
 		side := layout.along()
-		if d.elements[id].sizing(side) != FillParent || !layout.Wrap && !d.followsContent(parent, side) {
+		if side == "" || d.elements[id].sizing(side) != FillParent || !layout.Wrap && !d.followsContent(parent, side) {
 			continue
 		}
 		for _, sibling := range d.elements[parent].Children {
@@ -185,10 +191,13 @@ func (c *checker) layout(layout *Layout) error {
 	if layout == nil {
 		return nil
 	}
-	if layout.Direction != Vertical && layout.Direction != Horizontal {
+	if !slices.Contains([]Direction{Vertical, Horizontal, Grid}, layout.Direction) {
 		return fmt.Errorf("並べる向き %q: %w", layout.Direction, ErrValue)
 	}
-	for _, length := range []Value[float64]{layout.Padding.Top, layout.Padding.Right, layout.Padding.Bottom, layout.Padding.Left, layout.Gap} {
+	if layout.Columns < 0 || layout.Direction == Grid && layout.Columns == 0 {
+		return fmt.Errorf("列数 %d: %w", layout.Columns, ErrValue)
+	}
+	for _, length := range []Value[float64]{layout.Padding.Top, layout.Padding.Right, layout.Padding.Bottom, layout.Padding.Left, layout.Gap, layout.RowGap} {
 		if err := c.length(length); err != nil {
 			return err
 		}
