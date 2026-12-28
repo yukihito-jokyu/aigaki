@@ -3,6 +3,7 @@ package document_test
 import (
 	"errors"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"testing"
@@ -126,6 +127,147 @@ func TestDetachingCopiesTheOriginalIntoTheInstances(t *testing.T) {
 	}
 }
 
+type texts = map[document.TextRole]string
+
+func textsOf(contents document.Contents, id document.ElementID) texts {
+	return contents.Elements[id].Content.(document.Instance).Texts
+}
+
+func withTwoTexts(t *testing.T) document.Contents {
+	contents := everyKind()
+	label := contents.Elements["grouped"]
+	label.Content = document.Text{Text: "役割のある文字", Role: "label"}
+	contents.Elements["grouped"] = label
+	return apply(t, contents, register, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"kinds": "again"}, DX: 100})
+}
+
+func TestTextsAreChangedPerInstance(t *testing.T) {
+	placed := withTwoTexts(t)
+	original := placed.Elements["text"].Content.(document.Text).Text
+	own := apply(t, placed, document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン", "label": "保存"}})
+	for name, c := range map[string]struct {
+		from   document.Contents
+		change texts
+		want   texts
+	}{
+		"初めて変える":            {placed, texts{"text": "ログイン"}, texts{"text": "ログイン"}},
+		"もう一度変える":           {own, texts{"text": "登録"}, texts{"text": "登録", "label": "保存"}},
+		"別の文字を変える":          {own, texts{"label": "閉じる"}, texts{"text": "ログイン", "label": "閉じる"}},
+		"前後に空白のある文字にする":     {own, texts{"text": " 登録　"}, texts{"text": " 登録　", "label": "保存"}},
+		"改行のある文字にする":        {own, texts{"text": "一行目\n二行目"}, texts{"text": "一行目\n二行目", "label": "保存"}},
+		"空にする":              {own, texts{"text": ""}, texts{"label": "保存"}},
+		"空白と改行だけにする":        {own, texts{"text": " \n　"}, texts{"label": "保存"}},
+		"原本と同じにする":          {own, texts{"text": original}, texts{"label": "保存"}},
+		"役割のある文字を原本と同じにする":  {own, texts{"label": "役割のある文字"}, texts{"text": "ログイン"}},
+		"すべて元に戻す":           {own, texts{"text": "", "label": ""}, nil},
+		"変えていない文字を空にする":     {placed, texts{"text": ""}, nil},
+		"変えていない文字を原本と同じにする": {placed, texts{"text": original}, nil},
+	} {
+		change := document.ChangeTexts{ID: "kinds", Texts: c.change}
+		if _, patch, _ := open(t, c.from).Apply(change); patch.Empty() != reflect.DeepEqual(textsOf(c.from, "kinds"), c.want) {
+			t.Errorf("%s: 変更がない = %t", name, patch.Empty())
+		}
+		got := applyAndUndo(t, c.from, change)
+		want := c.from
+		want.Elements = maps.Clone(c.from.Elements)
+		row := want.Elements["kinds"]
+		row.Content = document.Instance{Component: "card", Texts: c.want}
+		want.Elements["kinds"] = row
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: 個別の文字 = %q, want %q", name, textsOf(got, "kinds"), c.want)
+		}
+	}
+}
+
+func TestOwnTextsStayWhenTheOriginalChanges(t *testing.T) {
+	own := apply(t, withTwoTexts(t), document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン", "label": "保存"}})
+	want := texts{"text": "ログイン", "label": "保存"}
+	rewritten := attributes(own, "text", func(a *document.Attributes) {
+		a.Content = document.Text{Text: "ログイン", FontSize: document.Direct(30.0)}
+	})
+	for name, operation := range map[string]document.Operation{
+		"原本の文字を同じ内容にして、大きさも変える": document.UpdateElement{ID: "text", Attributes: rewritten},
+		"文字をグループに入れる":           document.GroupElements{IDs: ids{"text", "image"}, As: "new", Name: "組"},
+		"文字のあるグループを解除する":        document.UngroupElements{IDs: ids{"group"}},
+		"文字をフレームへ移す":            document.MoveElements{IDs: ids{"text"}, Parent: document.InElement("flow")},
+		"文字の順番を変える":             document.StepElements{IDs: ids{"text"}},
+		"文字を複製する":               document.DuplicateElements{As: map[document.ElementID]document.ElementID{"text": "copied", "grouped": "labelled"}},
+		"文字を隠す":                 document.UpdateElement{ID: "text", Attributes: attributes(own, "text", func(a *document.Attributes) { a.Hidden = true })},
+		"ほかの要素を消す":              document.DeleteElement{ID: "ellipse"},
+	} {
+		if got := applyAndUndo(t, own, operation); !reflect.DeepEqual(textsOf(got, "kinds"), want) || textsOf(got, "again") != nil {
+			t.Errorf("%s: 個別の文字 = %q と %q, want %q となし", name, textsOf(got, "kinds"), textsOf(got, "again"), want)
+		}
+	}
+	copied := apply(t, own, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"text": "copied", "grouped": "labelled"}})
+	if plain, labelled := copied.Elements["copied"].Content.(document.Text).Role, copied.Elements["labelled"].Content.(document.Text).Role; plain != "" || labelled != "label" {
+		t.Errorf("複製した文字の役割 = %q と %q", plain, labelled)
+	}
+	framed := apply(t, own, document.MoveElements{IDs: ids{"text"}, Parent: document.InElement("flow")})
+	for name, id := range map[string]document.ElementID{"文字": "text", "役割のある文字": "grouped", "文字を入れたグループ": "group", "文字を入れたフレーム": "flow"} {
+		t.Run(name+"を消す", func(t *testing.T) { refuse(t, framed, document.ErrReference, 0, document.DeleteElement{ID: id}) })
+	}
+	cleared := apply(t, own, document.ChangeTexts{ID: "kinds", Texts: texts{"text": ""}}, document.DeleteElement{ID: "text"})
+	if got := textsOf(cleared, "kinds"); !reflect.DeepEqual(got, texts{"label": "保存"}) {
+		t.Errorf("元に戻してから原本の文字を消した後の、個別の文字 = %q", got)
+	}
+}
+
+func TestCopiesKeepTheirOwnTexts(t *testing.T) {
+	own := apply(t, withTwoTexts(t), document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン"}})
+	copied := apply(t, own,
+		document.DuplicateElements{As: map[document.ElementID]document.ElementID{"kinds": "copy"}},
+		document.DuplicatePage{ID: "other", As: "copied", Name: "写し"},
+		document.ChangeTexts{ID: "copy", Texts: texts{"text": "登録"}},
+	)
+	var got []texts
+	for _, id := range copied.Pages["copied"].Children {
+		got = append(got, textsOf(copied, id))
+	}
+	if want := []texts{{"text": "ログイン"}, {"text": "ログイン"}, nil}; !reflect.DeepEqual(got, want) {
+		t.Errorf("ページの写しの、個別の文字 = %q, want %q", got, want)
+	}
+	if first, second := textsOf(copied, "kinds"), textsOf(copied, "copy"); !reflect.DeepEqual(first, texts{"text": "ログイン"}) || !reflect.DeepEqual(second, texts{"text": "登録"}) {
+		t.Errorf("写しを変えた後の、個別の文字 = %q と %q", first, second)
+	}
+}
+
+func TestDetachingWritesTheOwnTexts(t *testing.T) {
+	own := apply(t, withTwoTexts(t),
+		document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン", "label": "保存"}},
+		document.ChangeTexts{ID: "again", Texts: texts{"text": "設定"}},
+	)
+	got := applyAndUndo(t, own, document.DetachInstances{IDs: ids{"kinds", "again"}, Sizes: map[document.ElementID]map[document.ElementID]document.Size{
+		"kinds": {"text": {Width: 64, Height: 25}, "grouped": {Width: 32, Height: 26}, "image": {Width: 1, Height: 1}},
+	}})
+	find := func(instance document.ElementID, path ...int) document.Attributes {
+		id := instance
+		for _, i := range path {
+			id = got.Elements[id].Children[i]
+		}
+		return got.Elements[id].Attributes
+	}
+	changed := func(from document.ElementID, text string, width, height float64) document.Attributes {
+		return attributes(own, from, func(a *document.Attributes) {
+			content := a.Content.(document.Text)
+			content.Text = text
+			a.Content, a.Width, a.Height = content, width, height
+		})
+	}
+	for name, c := range map[string]struct{ got, want document.Attributes }{
+		"測った大きさの文字":       {find("kinds", 6), changed("text", "ログイン", 64, 25)},
+		"グループの中の、役割のある文字": {find("kinds", 8, 0), changed("grouped", "保存", 32, 26)},
+		"画像":         {find("kinds", 7), own.Elements["image"].Attributes},
+		"大きさが届かない文字": {find("again", 6), changed("text", "設定", 30, 20)},
+		"変えていない文字":   {find("again", 8, 0), own.Elements["grouped"].Attributes},
+		"原本の文字":      {got.Elements["text"].Attributes, own.Elements["text"].Attributes},
+	} {
+		if !reflect.DeepEqual(c.got, c.want) {
+			t.Errorf("%s = %+v, want %+v", name, c.got, c.want)
+		}
+	}
+}
+
 func TestComponentOperationsRefuseInvalidTargets(t *testing.T) {
 	change := func(change func(*document.RegisterComponent)) document.Operation {
 		operation := register
@@ -143,6 +285,7 @@ func TestComponentOperationsRefuseInvalidTargets(t *testing.T) {
 	screen.Children = slices.DeleteFunc(screen.Children, func(id document.ElementID) bool { return id == "last" })
 	holding.Elements["screen"] = screen
 	registered := apply(t, everyKind(), register)
+	written := apply(t, registered, document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン"}})
 	for name, c := range map[string]struct {
 		contents  document.Contents
 		operation document.Operation
@@ -169,6 +312,15 @@ func TestComponentOperationsRefuseInvalidTargets(t *testing.T) {
 		"同じ部品を 2 回解除":     {registered, document.DetachInstances{IDs: ids{"kinds", "kinds"}}, document.ErrType},
 		"ロック中の部品の解除":      {locked(registered, "kinds"), document.DetachInstances{IDs: ids{"kinds"}}, document.ErrLocked},
 		"親がロック中の部品の解除":    {locked(registered, "screen"), document.DetachInstances{IDs: ids{"last"}}, document.ErrLocked},
+		"数でない大きさの解除":      {written, document.DetachInstances{IDs: ids{"kinds"}, Sizes: map[document.ElementID]map[document.ElementID]document.Size{"kinds": {"text": {Width: math.NaN()}}}}, document.ErrValue},
+		"ない部品の文字の変更":      {registered, document.ChangeTexts{ID: "missing", Texts: texts{"text": "a"}}, document.ErrNotFound},
+		"文字の要素の文字の変更":     {registered, document.ChangeTexts{ID: "text", Texts: texts{"text": "a"}}, document.ErrType},
+		"原本にない文字の変更":      {registered, document.ChangeTexts{ID: "kinds", Texts: texts{"none": "a"}}, document.ErrReference},
+		"文字でない要素の文字の変更":   {registered, document.ChangeTexts{ID: "kinds", Texts: texts{"image": "a"}}, document.ErrReference},
+		"別の部品の文字の変更":      {registered, document.ChangeTexts{ID: "last", Texts: texts{"text": "a"}}, document.ErrReference},
+		"役割のある文字の識別子での変更": {withTwoTexts(t), document.ChangeTexts{ID: "kinds", Texts: texts{"grouped": "a"}}, document.ErrReference},
+		"ロック中の部品の文字の変更":   {locked(registered, "kinds"), document.ChangeTexts{ID: "kinds", Texts: texts{"text": "a"}}, document.ErrLocked},
+		"親がロック中の部品の文字の変更": {locked(registered, "screen"), document.ChangeTexts{ID: "last", Texts: texts{"piece": "a"}}, document.ErrLocked},
 	} {
 		t.Run(name, func(t *testing.T) { refuse(t, c.contents, c.reason, 0, c.operation) })
 	}
