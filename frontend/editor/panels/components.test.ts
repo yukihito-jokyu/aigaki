@@ -177,7 +177,7 @@ test("編集画面は、原本を出している間、「原本を削除」を�
     "const removal = places && removing(deleting!.name, places);",
     "seeing.current?.(ids);",
     "seeing={seeing}",
-    "onRemove={editingOriginal && (() => setDeleting(editingOriginal.original))}",
+    "onRemove={editingOriginal && (() => (leave(), setDeleting(editingOriginal.original)))}",
     "{removal && (",
     "key={JSON.stringify(removal)}",
     "{...removal}",
@@ -196,6 +196,7 @@ test("編集画面は、原本を出している間、「原本を削除」を�
     "seeing.current?.(ids);",
   ]);
   assert.match(source, /<ConfirmDialog\n\s+key=\{JSON\.stringify\(removal\)\}\n\s+arrived\n/, "出てから 0.5 秒は答えにしない");
+  assert.deepEqual(linesOf("DesignPanel.tsx", /onClick=\{onRemove\}/), ['<button type="button" className="button quiet" onMouseDown={(event) => event.preventDefault()} onClick={onRemove}>'], "押し始めに、書いている文字が確定すると、欄が増えてボタンが動き、1 回目が効かない");
   assert.deepEqual(linesOf("../canvas/Canvas.tsx", /const seen = around|stage\?\.fit\(seen\)/), ["const seen = around(outlinesOf(document, shown, ids, false));", "if (seen) stage?.fit(seen);"]);
 });
 
@@ -238,7 +239,7 @@ test("編集画面は、原本を除いてページを並べ、原本を出し�
     "{editingOriginal && <OriginalBar {...editingOriginal} onDone={() => open(home!.id)} />}",
     "original={original && { name: original.name, onEdit: () => open(original.id) }}",
     'onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}',
-    "onRemove={editingOriginal && (() => setDeleting(editingOriginal.original))}",
+    "onRemove={editingOriginal && (() => (leave(), setDeleting(editingOriginal.original)))}",
   ]);
   assert.deepEqual(linesOf("LayerMenu.tsx", /"(register|detach)"/), ['{ action: "register", label: "共通部品に登録" },', '{ action: "detach", label: "連動を解除" },']);
   assert.deepEqual(linesOf("InstanceFields.tsx", /onClick=/), ['<button type="button" className="button quiet" onClick={onEdit}>', '<button type="button" className="button quiet" onMouseDown={(event) => event.preventDefault()} onClick={onDetach}>']);

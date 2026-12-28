@@ -577,7 +577,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           original={original && { name: original.name, onEdit: () => open(original.id) }}
           ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
-          onRemove={editingOriginal && (() => setDeleting(editingOriginal.original))}
+          onRemove={editingOriginal && (() => (leave(), setDeleting(editingOriginal.original)))}
         />
       </div>
       {menu && actions.length > 0 && (

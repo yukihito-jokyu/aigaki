@@ -53,7 +53,7 @@ export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(dr
       )}
       {onRemove && (
         <div className="settings">
-          <button type="button" className="button quiet" onClick={onRemove}>
+          <button type="button" className="button quiet" onMouseDown={(event) => event.preventDefault()} onClick={onRemove}>
             原本を削除
           </button>
         </div>
