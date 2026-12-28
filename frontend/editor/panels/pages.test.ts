@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowed, clickOpens, dragOn, dragTo, openChanged, openPage, pressPage, shownPage, withShownPage } from "./pages.ts";
+import { allowed, clickOpens, dragOn, dragTo, openChanged, openPage, pressPage, shownPage, withoutOriginals, withShownPage } from "./pages.ts";
 
 const inOrder = (ids: string[]) => ids.map((id) => ({ id, name: "", mode: "", children: null }));
 
@@ -18,6 +18,11 @@ const follow = (steps: (string | string[])[]) => {
 
 test("ファイルを開くと先頭のページを出し、選ぶとそのページに変わる", () => {
   assert.deepEqual(follow([[], ["a", "b", "c"], "c", "a", "b"]), [undefined, "a", "c", "a", "b"]);
+});
+
+test("ページの一覧には、共通部品の原本を出さない", () => {
+  const pages = [...inOrder(["a", "b"]), { id: "root", name: "ボタン", mode: "", children: null, component: "button" }];
+  assert.deepEqual(withoutOriginals(pages), inOrder(["a", "b"]));
 });
 
 test("ページを並べ替えても、出しているページは変わらない", () => {
