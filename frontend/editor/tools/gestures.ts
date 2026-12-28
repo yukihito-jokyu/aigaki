@@ -331,8 +331,7 @@ export function holdersOf(press: Press | undefined, drawn: Piece[]): Piece["node
   if (press?.kind !== "move" || !press.moved) return [];
   const moved = new Set(outermost(drawn, press.ids));
   const holders = new Map(drawn.filter(({ holds }) => holds).map(({ node }) => [node.id, node]));
-  const into = new Set(drawn.flatMap(({ node, within }) => (moved.has(node.id) ? within.filter((id) => holders.has(id)).slice(-1) : [])));
-  return [...into].map((id) => holders.get(id)!);
+  return [...new Set(drawn.flatMap(({ node, within }) => (moved.has(node.id) ? within.flatMap((id) => holders.get(id) ?? []).slice(-1) : [])))];
 }
 
 function keptIn(pieces: Piece[]) {

@@ -43,14 +43,18 @@ test("キャンバスは、いま描いている文書の一覧から、離す�
   const lines = (path: string, about: RegExp) => readFileSync(join(import.meta.dirname, path), "utf8").match(about)?.map((line) => line.trim());
   assert.deepEqual(lines("../tools/Frames.tsx", /.*\bholders?\b.*/g)?.slice(-2), ["{holders.map((holder) => (", '<div key={holder.id} className="holder" style={place(holder)} />']);
   assert.deepEqual(
-    lines("Canvas.tsx", /.*(?:holdersOf\(|\bshown = |holders=).*/g),
+    lines("Canvas.tsx", /.*(?:holdersOf\(|\bdraggedRects\(|\bshown = |holders=).*/g),
     [
+      "return after(draggedRects(press, written, pieces, travel, after));",
       "const shown = useMemo(() => (document === written ? pieces : piecesOf(document, shownPage)), [document, written, pieces, shownPage]);",
       "const holders = useMemo(() => holdersOf(press, shown), [press, shown]);",
       "holders={holders}",
     ],
-    "動かす前の一覧から求めると、いまの入れ物を囲み、離した後に入る所と違う。直し方: holdersOf に、描いている文書（document）の一覧の shown を渡す",
+    "描いている文書を、離したときと違う計算で作るか、動かす前の一覧から求めると、囲んだ所と、離した後に入る所が違う。直し方: draggedRects に、ガイドに合わせた travel を渡し、holdersOf に、描いている文書（document）の一覧の shown を渡す",
   );
+});
+
+test("離すと入る所の枠を、囲む所の外側に、青で引く", () => {
   assert.match(
     readFileSync(join(import.meta.dirname, "../../app.css"), "utf8"),
     /^\.holder \{\n {2}outline: 2px solid var\(--accent\);\n\}/m,
@@ -58,9 +62,10 @@ test("キャンバスは、いま描いている文書の一覧から、離す�
   );
 });
 
-test("ドラッグの途中に修飾キーを押しても、離すと入る所と囲む所を変えない", () => {
-  const source = readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8");
-  const dragging = source.slice(source.indexOf("  const move = "), source.indexOf("  const editAt = "));
-  assert.match(dragging, /\bcursorTo\(held[^]*\brelease\(/);
-  assert.doesNotMatch(dragging, /\b(?:meta|alt|ctrl|shift)Key\b/, "動かすときか離すときの片方だけでキーを見ると、囲んだ所と、離して入る所が違う。直し方: キーで入る所を変えるなら、両方が使う press に入れて、editing.md の「離すと入る所を囲む」も変える");
+test("離したら、ドラッグを終えて、囲む枠を消す", () => {
+  assert.match(
+    readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8"),
+    /\bfinish = \([^]*?\n {4}setHeld\(undefined\);\n {4}const released = release\(/,
+    "離した後もドラッグが残り、枠が出たままになる。直し方: Canvas.tsx の finish で、release を呼ぶ前に setHeld(undefined) を呼ぶ",
+  );
 });
