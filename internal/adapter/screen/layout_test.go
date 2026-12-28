@@ -145,8 +145,8 @@ func TestLayoutIsAddedAndRemovedInOneChange(t *testing.T) {
 	}
 }
 
-func TestRemovingTheLayoutHearsWhetherTheOutsideStays(t *testing.T) {
-	for stays, want := range map[bool]document.Sizing{true: document.FillParent, false: document.Fixed} {
+func TestRemovingTheLayoutHearsWhereTheOutsideStays(t *testing.T) {
+	for from, want := range map[int]document.Sizing{0: document.Fixed, 1: document.FillParent, 2: document.Fixed} {
 		contents := laidOut()
 		nested, card, beside := contents.Elements["nested"], contents.Elements["card"], contents.Elements["card"]
 		card.Content, card.WidthBy, card.HeightBy = document.Frame{Layout: column()}, document.Fixed, document.FillParent
@@ -154,9 +154,9 @@ func TestRemovingTheLayoutHearsWhetherTheOutsideStays(t *testing.T) {
 		nested.Children = ids{"card", "beside"}
 		contents.Elements["nested"], contents.Elements["card"], contents.Elements["beside"] = nested, card, beside
 		files, documents := openContents(t, contents)
-		must[int](t)(documents.ChangeElements("file", 0, changes{"card": {NoLayout: true, OutsideStays: stays}}, nil))
+		must[int](t)(documents.ChangeElements("file", 0, changes{"card": {NoLayout: true, StaysFrom: from}}, nil))
 		if got := contentsOf(t, files).Elements["beside"].HeightBy; got != want {
-			t.Errorf("外側が動かない = %v: 隣の高さの決め方 = %q, want %q", stays, got, want)
+			t.Errorf("%d 段目から動かない: 隣の高さの決め方 = %q, want %q", from, got, want)
 		}
 	}
 }

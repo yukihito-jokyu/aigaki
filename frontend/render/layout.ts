@@ -54,21 +54,28 @@ export function laidRects({ elements }: Contents, laid: LaidOut): { [id: string]
 
 const rectOf = ({ x, y, width, height }: Rect): Rect => ({ x, y, width, height });
 
-type Change = { noLayout?: boolean; outsideStays?: boolean };
+type Change = { noLayout?: boolean; staysFrom?: number };
 
 export function foreseen<C extends Change>(laid: LaidOut, changes: { [id: string]: C }, engine?: Engine): { [id: string]: C } {
   const elements = { ...laid.elements };
   const freed = Object.keys(changes).filter((id) => changes[id]!.noLayout && elements[id]?.frame?.layout);
   if (freed.length === 0) return changes;
-  const settled = (by?: string) => (by === "fill" ? "" : by);
   for (const id of freed) elements[id] = { ...elements[id]!, widthBy: "", heightBy: "", frame: { ...elements[id]!.frame!, layout: null } };
-  for (const id of freed.flatMap((id) => elements[id]!.children ?? [])) {
-    elements[id] = { ...elements[id]!, widthBy: settled(elements[id]!.widthBy), heightBy: settled(elements[id]!.heightBy) };
-  }
-  const after = laidOut({ ...laid, elements }, engine).elements!;
   const near = (a: Rect, b: Rect) => (["x", "y", "width", "height"] as const).every((side) => Math.abs(a[side] - b[side]) <= SLACK);
-  const outsideStays = Object.keys(elements).every((id) => near(after[id]!, elements[id]!));
-  return { ...changes, ...Object.fromEntries(freed.map((id) => [id, { ...changes[id]!, outsideStays }])) };
+  const stays = () => {
+    const after = laidOut({ ...laid, elements }, engine).elements!;
+    return Object.keys(elements).every((id) => near(after[id]!, elements[id]!));
+  };
+  const staysFrom = (level: number, inside: string[]): number => {
+    if (stays()) return level;
+    const around = Object.keys(elements).filter((id) => elements[id]!.frame?.layout && elements[id]!.children?.some((child) => inside.includes(child)));
+    for (const { by, direction } of Object.values(AXES))
+      for (const id of around.flatMap((id) => (elements[id]!.frame!.layout!.direction === direction ? elements[id]!.children! : [])))
+        if (elements[id]![by] === "fill") elements[id] = { ...elements[id]!, [by]: "" };
+    return around.length > 0 ? staysFrom(level + 1, around) : 0;
+  };
+  const from = staysFrom(1, freed);
+  return { ...changes, ...Object.fromEntries(freed.map((id) => [id, { ...changes[id]!, staysFrom: from }])) };
 }
 
 let sizes = new Map<string, ReturnType<typeof sizeOf>>();

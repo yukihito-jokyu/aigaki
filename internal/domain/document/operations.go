@@ -32,9 +32,9 @@ type CreateElement struct {
 }
 
 type UpdateElement struct {
-	ID           ElementID
-	Attributes   Attributes
-	OutsideStays bool
+	ID         ElementID
+	Attributes Attributes
+	StaysFrom  int
 }
 
 type DeleteElement struct {

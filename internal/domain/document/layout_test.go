@@ -319,16 +319,23 @@ func TestRemovingTheLayoutFixesTheElementsAroundItOnlyWhenTheyWouldMove(t *testi
 		around := map[document.ElementID][2]document.Sizing{"card": {}, "beside": {fixed, fill}, "locked": {}, "below": {}, "next": {fixed, fill}}
 		farther := maps.Clone(around)
 		farther["wrap"], farther["distant"] = [2]document.Sizing{}, [2]document.Sizing{}
+		farthest := maps.Clone(farther)
+		farthest["under"] = [2]document.Sizing{}
+		nearer := maps.Clone(around)
+		nearer["wrap"], nearer["distant"] = [2]document.Sizing{}, [2]document.Sizing{}
 		for name, c := range map[string]struct {
 			outermost document.Sizing
 			freed     ids
-			stays     bool
+			from      int
 			want      map[document.ElementID][2]document.Sizing
 		}{
-			"外側が動く":            {fixed, ids{"inner"}, false, around},
-			"外側が動かない":          {fixed, ids{"inner"}, true, map[document.ElementID][2]document.Sizing{}},
-			"外側が動き、カードも一緒に外す":  {fixed, ids{"inner", "beside"}, false, around},
-			"外側が動き、一番外も中身で決まる": {document.HugContent, ids{"inner"}, false, farther},
+			"どこから動かないかがわからない":           {fixed, ids{"inner"}, 0, around},
+			"わからないまま、カードも一緒に外す":         {fixed, ids{"inner", "beside"}, 0, around},
+			"わからず、一番外も中身で決まる":           {document.HugContent, ids{"inner"}, 0, farther},
+			"1 段目から動かない":                {fixed, ids{"inner"}, 1, map[document.ElementID][2]document.Sizing{}},
+			"2 段目から動かない":                {fixed, ids{"inner"}, 2, map[document.ElementID][2]document.Sizing{"next": {fixed, fill}}},
+			"3 段目から動かない。隣のカードは、自分から数える": {fixed, ids{"inner", "beside"}, 3, nearer},
+			"一番外より外の段から動かない":            {fixed, ids{"inner"}, 9, farthest},
 		} {
 			elements := maps.Clone(inside)
 			elements["far"] = by(flow(across), c.outermost, fixed, "main", "under")
@@ -341,7 +348,7 @@ func TestRemovingTheLayoutFixesTheElementsAroundItOnlyWhenTheyWouldMove(t *testi
 			sizings := maps.Clone(c.want)
 			for _, id := range c.freed {
 				plain := attributes(contents, id, func(a *document.Attributes) { a.Content = document.Frame{} })
-				remove = append(remove, document.UpdateElement{ID: id, Attributes: plain, OutsideStays: c.stays})
+				remove = append(remove, document.UpdateElement{ID: id, Attributes: plain, StaysFrom: c.from})
 				want.Elements[id], sizings[id] = document.Element{Attributes: plain}, [2]document.Sizing{}
 			}
 			for id, sizing := range sizings {
@@ -366,6 +373,29 @@ func TestRemovingTheLayoutFixesTheElementsAroundItOnlyWhenTheyWouldMove(t *testi
 					t.Errorf("%s、%s: 1 回取り消した後 = %+v, %v, want 元の文書", along, name, undone.Contents(), err)
 				}
 			}
+		}
+	}
+}
+
+func TestRemovingTheLayoutFixesTheElementBesideItWhenTheParentHugsThem(t *testing.T) {
+	const fill, hug = document.FillParent, document.HugContent
+	for along, by := range map[document.Direction]func(width, height document.Sizing) (document.Sizing, document.Sizing){
+		document.Horizontal: func(width, height document.Sizing) (document.Sizing, document.Sizing) { return width, height },
+		document.Vertical:   func(width, height document.Sizing) (document.Sizing, document.Sizing) { return height, width },
+	} {
+		width, height := by(fill, "")
+		child, parent := sized(flow(along), width, height), sized(flow(along), hug, hug, "inner", "beside")
+		contents := within(map[document.ElementID]document.Element{"card": parent, "inner": child, "beside": child}, "card")
+		remove := document.UpdateElement{ID: "inner", Attributes: attributes(contents, "inner", func(a *document.Attributes) { a.Content = document.Frame{} })}
+		at := document.Rect{X: 200, Y: 3, Width: 201, Height: 41}
+		after, _, err := open(t, contents).Apply(document.LaidOut{"beside": at}, document.UpdateElements{remove})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := child
+		want.X, want.Y, want.Width, want.Height, want.WidthBy, want.HeightBy = at.X, at.Y, at.Width, at.Height, document.Fixed, document.Fixed
+		if got := after.Contents().Elements["beside"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: 隣 = %+v, want 見えていた大きさの固定 %+v", along, got.Attributes, want.Attributes)
 		}
 	}
 }

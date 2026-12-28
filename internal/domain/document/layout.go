@@ -102,9 +102,9 @@ func (d *draft) settle(id ElementID, sides ...Side) *Element {
 func (d *draft) settleLayouts(freed []UpdateElement) {
 	for _, update := range freed {
 		var around, moving []ElementID
-		for id := d.places[update.ID].element; !update.OutsideStays && d.elements[id] != nil && laysOut(d.elements[id].Content); id = d.places[id].element {
+		for id := d.places[update.ID].element; len(around)+1 != update.StaysFrom && d.elements[id] != nil && laysOut(d.elements[id].Content); id = d.places[id].element {
 			around = append(around, id)
-			if layout := d.elements[id].Content.(Frame).Layout; layout.Wrap || d.followsContent(id, layout.along()) {
+			if layout := d.elements[id].Content.(Frame).Layout; update.StaysFrom > 0 || layout.Wrap || d.followsContent(id, layout.along()) {
 				moving = around
 			}
 		}
