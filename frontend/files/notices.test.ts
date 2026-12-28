@@ -27,9 +27,10 @@ jsx.jsxDEV = (type: unknown, props: any, key: unknown, ...rest: unknown[]) => {
   return jsxDEV(type, props, key, ...rest);
 };
 const parts = await vite.ssrLoadModule("/files/AccessNotices.tsx");
+const { AccessQuestion } = await vite.ssrLoadModule("/files/AccessQuestion.tsx");
 const { AccessPage, PermissionRow } = await vite.ssrLoadModule("/files/AccessPage.tsx");
 
-const question = (source: string): Permission => ({ source, product: "Codex", file: { id: "a", name: "注文画面" }, place: ["店", "購入"], level: "" });
+const question = (source: string, id = "a"): Permission => ({ source, product: "Codex", file: { id, name: "注文画面" }, place: ["店", "購入"], level: "" });
 
 function show(...questions: Permission[]) {
   const props: ComponentProps<typeof AccessNotices> = { permissions: { questions, decided: null, sequence: 0 }, onAllowed() {}, onShow() {} };
@@ -59,6 +60,17 @@ test("答えのボタンは、続けて押した 2 回目を受け取らない",
   assert.deepEqual(stopped, [false, false, true, true]);
 });
 
+test("次の確認に替わったら、前の確認のボタンを使い回さない", () => {
+  const questions = [question("claude"), question("claude", "b"), question("codex")];
+  const key = (...shown: Permission[]) => {
+    drawn.length = 0;
+    show(...shown);
+    return drawn.find(({ type }) => type === AccessQuestion)!.key;
+  };
+  assert.equal(key(...questions), key(questions[0]!), "後に届いた確認が増えても、出ている確認は作り直さない");
+  assert.equal(new Set(questions.map((one) => key(one))).size, 3);
+});
+
 test("開いたメニューと、色を選ぶ画面は、確認より手前に出し、AI 接続の「できること」のメニューは後ろに出す", () => {
   const css = readFileSync(join(import.meta.dirname, "../app.css"), "utf8");
   const height = (name: string) => Number(css.match(new RegExp(`^\\.${name} {[^}]*z-index: (\\d+);`, "m"))?.[1]);
@@ -71,7 +83,7 @@ test("通知のボタンは、答えていない確認の数を出し、確認�
   assert.deepEqual([shown.bell, shown.count], [true, "2"]);
 });
 
-test("AI 接続の行は、押した行の許可だけを変える。上の行が消えても、残った行のボタンを使い回さない", () => {
+test("AI 接続の行は、選んだ値と「解除」を渡す。上の行が消えても、残った行のボタンを使い回さない", () => {
   const [first, second] = ["claude", "codex"].map((source) => ({ ...question(source), level: "readOnly" }));
   const keys = (...decided: Permission[]) => {
     drawn.length = 0;
