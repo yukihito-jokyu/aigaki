@@ -2495,6 +2495,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"列の幅を、1 より細くしない", flowing, "Math.max(1, (room", "Math.max(0.5, (room", "列数が多すぎるか、フレームが狭すぎても、列の幅は 1 より細くしない"},
 	{"幅 0 の要素だけに合わせるグリッドも、列の幅を 1 より細くしない", flowing, "Math.max(1, most(inside))", "most(inside)", "列数が多すぎるか、フレームが狭すぎても、列の幅は 1 より細くしない"},
 	{"グリッドの行に分ける余りから、行間を引く", flowing, "leveled(rows, room - gapsOf(rows))", "leveled(rows, room)", "グリッドの行の高さは、同じ行に分かれる折り返しと同じになる"},
+	{"グリッドで、高さ 0 の線と同じ行の、親に合わせる箱を消さない", flowing, "decides(id) && need(id)", "decides(id)", "グリッドで、横にまっすぐな線と同じ行の箱を、高さを「親に合わせる」にしても、ほかの行と同じ高さで残る"},
 	{"グリッドの中で、中身から高さの決まるフレームを、行の高さに使う", flowing, "return !fills(id) || text || (frame?.layout && decided(id));", "return !fills(id) || text;", "グリッドの中のフレームの自動配置を外しても、列も行も変わらない。余白だけのフレームのほかに高さを決めるものがなければ、ほかの行がその高さまで広がる"},
 	{"グリッドの文字の高さを、列の幅で測る", flowing, "Math.max(1, at(id).width)).height", "Math.max(1, element.width)).height", "グリッドの文字は、列の幅で折り返した後の高さを、行の高さに使う"},
 	{"グリッドでも、非表示の要素に場所を空けない", flowing, "const inside = shown(children);\n      const grid", "const inside = children ?? [];\n      const grid", "グリッドでも、非表示の要素と見える中身のないグループは場所を空けず、ロック中の要素は並べる。グループと共通部品は、見える大きさで置く"},

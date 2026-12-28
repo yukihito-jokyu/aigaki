@@ -601,7 +601,7 @@ test("縦の折り返しが 2 列になっても、ほかの画面は計算し�
 
 const grid = (sizes: Sizes, children: string[], columns: number, padding = none, [gap, rowGap] = [0, 0], more: Partial<Element> = {}) =>
   element({ frame: { mode: "", layout: { ...flow("grid", padding, px(gap!)), columns, rowGap: px(rowGap!) } }, children, ...more }, sizes);
-const gridded = (elements: Contents["elements"], expected: { [id: string]: number[] }, message?: string, more: Partial<Contents> = {}) =>
+const gridded = (elements: Contents["elements"], expected: { [id: string]: number[] }, message = "グリッド", more: Partial<Contents> = {}) =>
   assert.deepEqual(Object.fromEntries(placed(file(elements, more), ...Object.keys(expected)).map(([id, ...rect]) => [id, id === "card" ? rect.slice(2) : rect])), expected, message);
 
 test("幅 340、左右の余白 10、列間 10 の 3 列に 5 個置くと、列の幅が 100 になり、3 個と 2 個の 2 行になる。2 列に変えると 155 になり、5 個目が 3 行目に移る", () => {
@@ -707,6 +707,11 @@ test("グリッドの行の高さは、同じ行に分かれる折り返しと�
       assert.deepEqual(of(grid({ width: 90, height }, Object.keys(cells), 2, [1, 0, 2, 0], [10, 10])), of(wraps(row({ width: 90, height }, Object.keys(cells), [1, 0, 2, 0], 10))), `${name}、高さ ${height}`);
     }
   gridded({ card: grid({ width: 90, height: 200 }, ["a", "b", "c", "d"], 2, none, [10, 20]), a: box(40, 30), b: box(40, "fill"), c: box(40, 50), d: box(40, "fill") }, { b: [50, 0, 40, 90], c: [0, 110, 40, 50], d: [50, 110, 40, 90] }, "余りは、行間を引いてから分ける");
+});
+
+test("グリッドで、横にまっすぐな線と同じ行の箱を、高さを「親に合わせる」にしても、ほかの行と同じ高さで残る", () => {
+  const rule = element({ line: { stroke: { color: black, width: 1 }, opacity: 100, rising: false } }, { width: 100, height: 0 });
+  gridded({ card: grid({ width: 210, height: "hug" }, ["a", "rule", "b"], 2, none, [10, 10]), a: box(100, "fill"), rule, b: box(100, 40) }, { card: [210, 90], a: [0, 0, 100, 40], rule: [110, 0, 100, 0], b: [0, 50, 100, 40] });
 });
 
 test("グリッドの中のフレームの自動配置を外しても、列も行も変わらない。余白だけのフレームのほかに高さを決めるものがなければ、ほかの行がその高さまで広がる", () => {
