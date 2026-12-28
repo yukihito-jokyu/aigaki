@@ -51,7 +51,7 @@ export type Element = {
   group?: object | null;
 };
 
-export type Page = { id: string; name: string; mode: string; children: string[] | null };
+export type Page = { id: string; name: string; mode: string; children: string[] | null; component?: string };
 
 export type Contents = {
   id: string;
