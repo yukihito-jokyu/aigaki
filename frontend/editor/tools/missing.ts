@@ -2,6 +2,7 @@ import type { Snapshot } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import type { Engine } from "../../render/paragraph.ts";
 import { everyText } from "../../render/scene.ts";
+import type { Queued, QueuedRevision } from "../../sync/editing.ts";
 import { type Changes, saveChanges, Unfit } from "./texts.ts";
 
 export type Missing = { font: string; places: number; locked: number };
@@ -40,7 +41,7 @@ export const replaced = (document: LaidOut, fonts: Replacing): Changes =>
       .map(({ id, font }) => [id, { font: fonts[font] }]),
   );
 
-export function saveReplaced(engine: Engine, load: () => Promise<Snapshot>, fonts: Replacing, change: (revision: number, changes: Changes) => Promise<number>) {
+export function saveReplaced(engine: Engine, load: () => Promise<Queued<Snapshot>>, fonts: Replacing, change: (revision: QueuedRevision, changes: Changes) => Promise<number>) {
   const changesOf = (document: LaidOut) => {
     const changes = replaced(document, fonts);
     if (Object.keys(changes).length === 0) throw new Unfit("書体を変えられませんでした。選び直した文字は、消えたか、ロック中です。");

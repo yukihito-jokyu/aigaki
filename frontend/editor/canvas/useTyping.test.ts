@@ -68,7 +68,7 @@ test("ページが替わったら、変換の途中の文字も確定し、書�
   show("前のページ");
   assert.deepEqual([written, field.removed], [[], false]);
   show("次のページ");
-  assert.deepEqual([written.map(({ page, text }) => [page, text]), field.removed], [[["前のページ", "へんかん"]], true]);
+  assert.deepEqual([written.map(({ page, text }) => [page, text]), field.removed], [[["前のページ", "へんかん"]], true], "前のページの文字が、次のページの上に開いたまま残る。直し方: useTyping.ts で、pageId が替わったら confirm を呼ぶ");
 });
 
 test("打っている途中にダイアログが出たら、確定し、閉じた後に、同じ範囲を選んだ所から打てる。人が先に編集を終えていたら、書き始めない", () => {

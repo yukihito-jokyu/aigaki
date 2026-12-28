@@ -6,7 +6,7 @@ import CanvasKitInit from "canvaskit-wasm";
 import { laidOut, laidRects } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import type { Node } from "../../render/scene.ts";
-import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
+import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
@@ -252,6 +252,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   editable: ({ layers, selected }) => editable(layers, selected),
   clickedRow: () => clickedRow({ pressed: "list", under: "list" }),
   menuRow: () => menuRow({ pressed: "list", under: "list" }),
+  forgetArrived: ({ layers, selected }) => forgetArrived(new Map(selected.map((id) => [id, []])), layers),
   regrouped: ({ layers, selected }) => regrouped(new Map(), layers, selected),
   ungrouped: ({ layers, selected }) => ungrouped(layers, selected),
   draggedInVain: ({ flowing, flowingPieces, selected }) => draggedInVain(flowing, flowingPieces, selected, "item0"),
