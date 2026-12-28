@@ -8,7 +8,7 @@ import { laidOut } from "../../render/layout.ts";
 import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
 import { type Node, resolve } from "../../render/scene.ts";
 import { drawnFrame } from "./frames.ts";
-import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, release, type Released, reshaped, withRects } from "./gestures.ts";
+import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, type Rects, release, type Released, reshaped, withRects } from "./gestures.ts";
 import { color, corner, drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
 import { chosenOf, contains, type Corner, elementAt, movable, outlinesOf, piecesOf, type Point, unitsIn } from "./selection.ts";
 
@@ -1428,6 +1428,101 @@ test("角を引いて図形と重ならなくなった要素とグループは�
   assert.deepEqual(pulled("chip", 70, 160), [{ chip: "card" }, { x: 160, y: 70, width: 30, height: 20 }]);
   assert.deepEqual(pulled("pack", 100, 155), [{ pack: "card" }, { x: 155, y: 100, width: 25, height: 20 }]);
   assert.deepEqual(pulled("pack", 100, 140), [{}, { x: 140, y: 100, width: 40, height: 20 }], "中の 1 つが、まだ重なる");
+});
+
+const carrying = (changes: { [id: string]: Element } = {}) =>
+  laidOut(
+    file(
+      {
+        screen: element(0, 0, 400, 400, { frame: { mode: "" }, children: ["card", "mark"] }),
+        card: element(100, 100, 200, 100, { ...rectangle(), children: ["title", "button"] }),
+        title: element(10, 10, 40, 20, rectangle()),
+        button: element(150, 30, 40, 40, rectangle()),
+        mark: element(340, 300, 20, 20, rectangle()),
+        near: element(0, 500, 20, 20, rectangle()),
+        edge: element(440, 500, 20, 20, rectangle()),
+        far: element(680, 500, 20, 20, rectangle()),
+        ...changes,
+      },
+      ["screen", "near", "edge", "far"],
+    ),
+  );
+
+test("動かした親の中の要素が、フレームに切り取られて見えなくなったら、離した所に見えるまま、親の外へ移す。ドラッグ、揃える、等間隔、X と Y の欄のどれでも同じ", () => {
+  const document = carrying();
+  const dragged = (to: number) => {
+    const released = drag(document, [110, 190], [[110 + to, 190]]);
+    assert.ok("move" in released);
+    assert.deepEqual(released.move.ids, ["card"]);
+    return released.rects;
+  };
+  const cases: [string, Rects, number, object][] = [
+    ["ドラッグ", dragged(150), 150, { button: "" }],
+    ["ドラッグで、少し見える", dragged(140), 140, {}],
+    ["X の欄", typed(document, ["card"], { x: 260 }), 160, { button: "" }],
+    ["X の欄で、少し見える", typed(document, ["card"], { x: 230 }), 130, {}],
+    ["揃える", arranged(document, pieces(document), ["card", "edge"], { axis: "x", to: "end" }), 160, { button: "" }],
+    ["等間隔", arranged(document, pieces(document), ["near", "card", "far"], { axis: "x", to: "even" }), 150, { button: "" }],
+  ];
+  for (const [name, rects, by, into] of cases) {
+    assert.deepEqual(newParents(rects), into, name);
+    const after = withRects(document, rects);
+    assert.deepEqual(boxOf(after, "button"), { x: 250 + by, y: 130, width: 40, height: 40 }, name);
+  }
+});
+
+test("動かした親の中で残すのは、少しでも見える要素、前から見えなかった要素、ロック中の要素、グループの中の要素、自動配置に並んだ要素にする", () => {
+  const group = (children: string[]) => element(0, 0, 0, 0, { group: {}, children });
+  const card = (children: string[], look: Partial<Element> = rectangle()) => element(100, 100, 200, 100, { ...look, children });
+  const row = (width: number) => element(0, 0, width, 40, { ...rectangle(), children: ["button"] });
+  const list = { frame: { mode: "", layout: layout("horizontal", [0, 0, 0, 0], 0) } };
+  const button = (x: number) => element(x, 0, 40, 40, rectangle());
+  const cases: [string, { [id: string]: Element }, object][] = [
+    ["孫だけが見えない", { card: card(["panel"]), panel: row(200), button: button(150) }, { button: "" }],
+    ["子ごと見えない。孫は付いてくる", { card: card(["panel"]), panel: element(150, 0, 50, 50, { ...rectangle(), children: ["button"] }), button: button(5) }, { panel: "" }],
+    ["前から見えない", { button: element(320, 0, 40, 40, rectangle()) }, {}],
+    ["親と重ならないが、見える", { button: element(-60, 0, 40, 40, rectangle()) }, {}],
+    ["ロック中", { button: element(150, 30, 40, 40, { ...rectangle(), locked: true }) }, {}],
+    ["グループの一部が見えない", { card: card(["pair"]), pair: group(["title", "button"]) }, {}],
+    ["グループがどこも見えない", { card: card(["pair"]), pair: group(["button"]) }, { pair: "" }],
+    ["グループの中のカードの子", { card: card(["pair"]), pair: group(["panel"]), panel: row(200), button: button(150) }, { button: "" }],
+    ["親がフレーム", { card: card(["title", "button"], { frame: { mode: "" } }) }, { button: "" }],
+    ["並んだ要素", { card: card(["title", "panel"], list), title: element(0, 0, 150, 40, rectangle()), panel: row(50), button: button(5) }, {}],
+    ["並んだ要素の中の要素", { card: card(["panel"], list), panel: row(200), button: button(150) }, { button: "" }],
+  ];
+  for (const [name, changes, into] of cases) {
+    const document = carrying(changes);
+    assert.deepEqual(newParents(typed(document, ["card"], { x: 260 })), into, name);
+  }
+});
+
+test("動かした親の外へ出す要素は、まだ重なる外側の図形へ、文書の順で手前に置く。親ごと外へ出るときと、親が自動配置に並んだときは、親の中に残す", () => {
+  const plate = { plate: element(0, 0, 900, 900, { ...rectangle(), children: ["screen"] }) };
+  const nested = file({ ...carrying({ title: element(150, 5, 40, 20, rectangle()) }).elements, ...plate } as { [id: string]: Element }, ["plate"]);
+  const after = withRects(nested, typed(nested, ["card"], { x: 260 }));
+  assert.deepEqual([after.elements!.plate!.children, after.elements!.card!.children], [["screen", "title", "button"], []]);
+
+  const curved = carrying({
+    screen: element(0, 0, 400, 400, { frame: { mode: "" }, children: ["panel"] }),
+    panel: element(0, 0, 100, 400, { frame: { mode: "" }, children: ["card"] }),
+    card: element(95, 250, 200, 140, { ellipse: rectangle().rectangle!, children: ["button"] }),
+    button: element(0, 60, 20, 20, rectangle()),
+  });
+  assert.deepEqual(newParents(typed(curved, ["panel"], { y: 110 })), { card: "screen", button: "" }, "移した先のフレームでも見えない中身");
+  assert.deepEqual(newParents(typed(carrying(), ["card"], { x: 500 })), { card: "" }, "親ごと外へ出る");
+  const together = carrying({ button: element(260, 30, 40, 40, rectangle()) });
+  assert.deepEqual(newParents(typed(together, ["card", "button"], { x: 260 })), { button: "" }, "一緒に選んだが、値が変わらない子");
+
+  const other = element(600, 0, 300, 300, { frame: { mode: "" } });
+  const beside = carrying({ screen: element(0, 0, 400, 400, { frame: { mode: "" }, children: ["card", "mark"] }), far: other });
+  const entering = drag(beside, [110, 190], [[110 + 700, 190]]);
+  assert.ok("move" in entering);
+  assert.deepEqual(newParents(entering.rects), { card: "far", button: "" }, "入った先のフレームで切り取られる");
+
+  const short = { ...other, height: 25, frame: { mode: "", layout: layout("vertical", [0, 0, 0, 0], 0) } };
+  const full = drag(carrying({ far: short }), [110, 190], [[110 + 590, 10]]);
+  assert.ok("move" in full);
+  assert.deepEqual(newParents(full.rects), { card: "far" }, "入った自動配置で切り取られる");
 });
 
 test("角を引いてから、つかんだ所へ戻して離したら、図形と離れていた要素でも、何も変えない", () => {

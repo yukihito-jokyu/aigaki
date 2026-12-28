@@ -381,14 +381,52 @@ function movedRects(document: Contents, pieces: Piece[], moves: (Distance & Dest
 
 const unstretched = ({ widthBy, heightBy }: Element) => ({ ...(widthBy === "fill" && { widthBy: "" }), ...(heightBy === "fill" && { heightBy: "" }) });
 
+function placesIn(pieces: Piece[]) {
+  const drawn = drawnIn(pieces);
+  const known = new Map(pieces.map((piece) => [piece.node.id, piece]));
+  const innermost = keptIn(pieces);
+  const shows = (id: string) => (holder: Piece) => !drawn.has(id) || drawn.get(id)!.some((node) => meets(holder, node));
+  return {
+    isShown: (id: string) => drawn.has(id) && known.get(id)!.within.flatMap((holder) => known.get(holder) ?? []).filter(isFrame).every(shows(id)),
+    kept: (id: string) => innermost(id, shows(id)),
+  };
+}
+
+function withLost(document: LaidOut, pieces: Piece[], rects: Rects, after = (rects: Rects): LaidOut => laidOut(withRects(document, rects))): Rects {
+  const element = (id: string) => document.elements![id]!;
+  const parents = parentsIn(document);
+  const isCarrying = (id: string) => {
+    const parent = rects[id] && (rects[id].into ?? parents.get(id));
+    return !!parent && !flows(element(parent)) && !!element(id).children?.length;
+  };
+  const moved = new Set(pieces.map(({ node }) => node.id).filter(isCarrying));
+  if (moved.size === 0) return rects;
+  const next = after(rects);
+  const page = document.pages!.findIndex(({ children }) => children?.includes(pieces[0]!.node.id));
+  const shown = piecesOf(next, next.pages![page]);
+  const [before, now] = [placesIn(pieces), placesIn(shown)];
+  const lostIn = (parent: string): string[] =>
+    (element(parent).children ?? []).flatMap((id) => {
+      if (!before.isShown(id) || now.isShown(id)) return lostIn(id);
+      return rects[id]?.into !== undefined || element(parent).group || flows(element(parent)) ? [] : [id];
+    });
+  const out = (id: string) => (moved.has(id) ? movedRects(next, shown, lostIn(id).map((id) => ({ id, dx: 0, dy: 0, ...now.kept(id) }))) : {});
+  const found: Rects = Object.fromEntries(Object.entries(rects).flatMap(([id, rect]) => [[id, rect], ...Object.entries(out(id))]));
+  const isFull = Object.keys(found).some((id) => !rects[id] && element(id).children?.length);
+  return isFull ? withLost(document, pieces, found, after) : found;
+}
+
 export function arranged(document: LaidOut, pieces: Piece[], selected: string[], arrangement: Arrangement): Rects {
   const destination = destinationsInSight(pieces);
   const ids = movable(document, pieces, selected);
   const moves = new Map(distancesOf(pieces, ids, arrangement).map((move) => [move.id, { ...move, ...destination(move.id, move) }]));
-  return movedRects(document, pieces, ids.map((id) => moves.get(id) ?? { id, dx: 0, dy: 0, into: "", changes: false }));
+  return withLost(document, pieces, movedRects(document, pieces, ids.map((id) => moves.get(id) ?? { id, dx: 0, dy: 0, into: "", changes: false })));
 }
 
-export function positioned(document: LaidOut, pageId: string | undefined, changes: Rects): Rects {
+export const positioned = (document: LaidOut, pageId: string | undefined, changes: Rects): Rects =>
+  withLost(document, piecesOf(document, pageOf(document, pageId)), placedAt(document, pageId, changes));
+
+function placedAt(document: LaidOut, pageId: string | undefined, changes: Rects): Rects {
   const page = pageOf(document, pageId);
   const pieces = piecesOf(document, page);
   const flowing = laidIn(document);
@@ -407,7 +445,7 @@ export function positioned(document: LaidOut, pageId: string | undefined, change
   });
   const rects = movedRects(document, pieces, moves);
   const inner = ids.filter((id) => !outer.has(id));
-  return inner.length === 0 ? rects : { ...rects, ...positioned(laidOut(withRects(document, rects)), pageId, changesOf(inner)) };
+  return inner.length === 0 ? rects : { ...rects, ...placedAt(laidOut(withRects(document, rects)), pageId, changesOf(inner)) };
 }
 
 export function draggedRects(
@@ -421,7 +459,8 @@ export function draggedRects(
   const element = (id: string) => document.elements![id]!;
   if (press.kind === "move") {
     const destination = destinationsAfter(press, { dx, dy }, document, pieces);
-    return movedRects(document, pieces, outermost(pieces, press.ids).map((id) => ({ id, dx, dy, ...destination(id) })));
+    const rects = movedRects(document, pieces, outermost(pieces, press.ids).map((id) => ({ id, dx, dy, ...destination(id) })));
+    return withLost(document, pieces, rects, after);
   }
   const node = press.kind === "resize" && pieces.find(({ node }) => node.id === press.id)?.node;
   if (!node) return {};
@@ -438,8 +477,7 @@ function leavingHolders(document: LaidOut, pieces: Piece[], id: string): Rects {
   const root = pieces.find(({ node }) => node.id === id)!.within[0] ?? id;
   const page = document.pages!.find(({ children }) => children?.includes(root))!;
   const shown = piecesOf(document, { ...page, children: [root] });
-  const drawn = drawnIn(shown).get(id);
-  const destination = keptIn(shown)(id, (holder) => !drawn || drawn.some((node) => meets(holder, node)));
+  const destination = placesIn(shown).kept(id);
   return destination.changes ? movedRects(document, pieces, [{ id, dx: 0, dy: 0, ...destination }]) : {};
 }
 
@@ -458,7 +496,7 @@ export function release(press: Press, zoom: number, document: LaidOut, pieces: P
   if (!press.moved) return { select: press.clicked };
   const { ids: moving, into } = landingOf(press, document, pieces)!;
   const { dx, dy } = snapped(press, stopsOf(pieces, moving, into), zoom);
-  const rects = draggedRects(press, document, pieces, { dx, dy });
+  const rects = draggedRects(press, document, pieces, { dx, dy }, after);
   const flowing = laidIn(document);
   const ids = targetsOf(document, pieces, press.ids).filter((id) => rects[id] || !flowing.has(id));
   const still = outermost(pieces, press.ids).filter((id) => rects[id]?.into === undefined);
