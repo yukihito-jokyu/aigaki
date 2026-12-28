@@ -267,7 +267,7 @@ function typeBeforeShown(t: Parameters<typeof open>[0], { field, props, type }: 
   const input = flushSync(type);
   const typed = shownIn(input);
   show(panel(draw(() => show(panel(null)))));
-  return { input, typed, accepted, refused, edits, show, wait, press };
+  return { input, typed, accepted, refused, edits, send, show, wait, press };
 }
 
 test("右の欄に打っている途中に、ほかからの変更が表示されるより先に知らせが出ても、値を送らずに残す。閉じると続きから打て、欄を離れたときに送る", async (t) => {
@@ -285,6 +285,24 @@ test("右の欄に打っている途中に、ほかからの変更が表示さ�
     body.focus();
     await new Promise(setImmediate);
     assert.deepEqual([accepted, refused], [[sample.typed], []], `${name}: 欄を離れても、残した値を送らない`);
+    t.mock.timers.reset();
+  }
+});
+
+test("知らせが出ている間に欄に残した値は、その知らせから始めた変更より先に送り、後から欄を離れても、もう一度送らない", async (t) => {
+  for (const [name, sample] of Object.entries(typing)) {
+    const { accepted, refused, edits, send, wait, press } = typeBeforeShown(t, sample, arrived["使えない書体"]!);
+    edits.shown(6);
+    await new Promise(setImmediate);
+    assert.deepEqual(accepted, [], `${name}: 知らせに焦点が移っただけで値を送った`);
+    await edits.edit(send("書体の選び直し"));
+    const sent = [sample.typed, "書体の選び直し"];
+    assert.deepEqual([accepted, refused], [sent, []], `${name}: 残した値を後から送ると、⌘Z が、先に入れた値を取り消す`);
+    wait(500);
+    press("Escape");
+    body.focus();
+    await new Promise(setImmediate);
+    assert.deepEqual(accepted, sent, `${name}: 同じ値をもう一度送った`);
     t.mock.timers.reset();
   }
 });
