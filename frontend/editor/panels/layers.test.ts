@@ -630,7 +630,7 @@ test("グループにした後、文書に届く前に解除しても、中の�
 
   const grouped = layers(nested());
   const selected = ["dot", "front"];
-  assert.equal(regrouped(new Map([...grouped].filter(([id]) => id !== "inner")), grouped, selected, made), selected, "解除した後に届いた、解除する前の文書");
+  assert.equal(regrouped(new Map([...grouped].filter(([id]) => id !== "inner")), grouped, selected, made), selected, "解除した後に、解除する前の文書が届くと、選択が外れる。直し方: regrouped は、made にあるグループを選び直さない");
 
   const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
   assert.deepEqual(editor.match(/.*(?:\bmade\b|flushSync\(\(\) => setSelected).*/g)?.map((line) => line.trim()), [

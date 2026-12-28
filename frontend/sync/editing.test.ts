@@ -223,6 +223,7 @@ test("画面を離れる前に、確定前の値も、送っているほかの�
 });
 
 test("画面を離れるのを待つ間に始めた入力と変更も、届くまで待ち、断られたら知らせる", async () => {
+  const LEFT_BEHIND = "画面を離れるのを待つ間に始めた操作が、消えるか、断られても知らされない。直し方: sync/editing.ts の finish は、待つ間に始まった入力と変更がなくなるまで、くり返し待つ";
   const { accepted, change } = file(5);
   const { shown, finish, draft, edit } = editing();
   shown(5);
@@ -236,9 +237,9 @@ test("画面を離れるのを待つ間に始めた入力と変更も、届く�
   };
 
   await leaveWhile(() => hold(() => edit(change("文字")), () => {}));
-  assert.deepEqual(accepted.splice(0), ["複製", "文字"], "画面を離れるのを待つ間に打った文字が消える。直し方: sync/editing.ts の finish は、待つ間に始まった入力と変更がなくなるまで、くり返し待つ");
-  await assert.rejects(leaveWhile(() => hold(() => edit(lock), () => {})), "入力");
-  await assert.rejects(leaveWhile(() => void edit(lock).catch(() => {})), "変更");
+  assert.deepEqual(accepted.splice(0), ["複製", "文字"], LEFT_BEHIND);
+  await assert.rejects(leaveWhile(() => hold(() => edit(lock), () => {})), `入力: ${LEFT_BEHIND}`);
+  await assert.rejects(leaveWhile(() => void edit(lock).catch(() => {})), `変更: ${LEFT_BEHIND}`);
 });
 
 test("値を断られたら、離れるのが断られる前でも後でも、知らせを閉じるまで、ページを替えず、編集画面も離れない", async () => {
