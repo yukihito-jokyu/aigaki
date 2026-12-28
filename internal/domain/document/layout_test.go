@@ -231,7 +231,7 @@ func TestAddingTheLayoutKeepsTheOrderOnScreen(t *testing.T) {
 		"1 px 重なり、上下にもずれた横一列":        {elements{"a": placed(shape, 0, 12, 40, 40), "b": placed(shape, 39, 10, 40, 40), "c": placed(shape, 78, 11, 40, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
 		"すき間のない格子の 1 つが、1 px 下がっている": {elements{"a": placed(shape, 10, 11, 50, 40), "b": placed(shape, 60, 10, 50, 40), "c": placed(shape, 10, 50, 50, 40), "d": placed(shape, 60, 50, 50, 40)}, ids{"d", "c", "b", "a"}, ids{"a", "b", "c", "d"}},
 		"2 px 重なる印は、題と説明の間に入れない":     {elements{"a": placed(shape, 10, 22, 24, 24), "b": placed(shape, 50, 0, 90, 24), "c": placed(shape, 50, 28, 90, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
-		"共通部品は、原本の大きさで比べる":           {elements{"a": placed(shape, 0, 100, 40, 40), "b": placed(button, 60, 0, 0, 0)}, ids{"b", "a"}, ids{"a", "b"}},
+		"共通部品は、見えている中身の枠で比べる":        {elements{"a": placed(shape, 0, 100, 40, 40), "b": placed(button, 60, 0, 0, 0)}, ids{"b", "a"}, ids{"a", "b"}},
 		"小数の位置で、ちょうど 1 px 重なる要素":     {elements{"a": placed(shape, 60, 0.1, 40, 2.2), "b": placed(shape, 0, 1.3, 40, 40)}, ids{"b", "a"}, ids{"a", "b"}},
 		"非表示とロック中の要素":                {elements{"a": placed(shape, 0, 0, 40, 40), "b": away(placed(shape, 0, 60, 40, 40)), "c": fixed(placed(shape, 0, 120, 40, 40)), "d": placed(shape, 0, 180, 40, 40)}, ids{"c", "d", "b", "a"}, ids{"a", "b", "c", "d"}},
 		"グループは、中身を囲む枠で比べる": {elements{
@@ -255,6 +255,9 @@ func TestAddingTheLayoutKeepsTheOrderOnScreen(t *testing.T) {
 		}, ids{"b", "a"}, ids{"a", "b"}},
 		"中身がすべて非表示のグループは、グループの位置で比べる": {elements{
 			"a": placed(shape, 0, 0, 40, 40), "b": placed(group, 0, 60, 0, 0, "gone"), "gone": away(placed(shape, 0, 0, 40, 40)), "c": placed(shape, 0, 120, 40, 40),
+		}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"中身がすべて非表示の共通部品は、部品の位置で比べる": {elements{
+			"a": placed(shape, 0, 0, 40, 40), "b": placed(button, 0, 60, 0, 0), "root": placed(group, 0, 0, 0, 0, "panel"), "panel": away(sample().Elements["panel"]), "c": placed(shape, 0, 120, 40, 40),
 		}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
 		"小数の位置が同じグループと要素は、重なり順": {elements{
 			"a": placed(group, 0, 0.1, 0, 0, "part"), "part": placed(shape, 0, 0.2, 40, 40), "b": placed(shape, 0, 0.3, 40, 40),

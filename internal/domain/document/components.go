@@ -24,7 +24,7 @@ func (op RegisterComponent) apply(d *draft) error {
 	if _, group := placed.Content.(Group); !group {
 		return ErrType
 	}
-	d.elements[op.Root] = &Element{Attributes: Attributes{Name: op.Name, Content: Group{}}, Children: placed.Children}
+	d.elements[op.Root] = &Element{Attributes: Attributes{Content: Group{}}, Children: placed.Children}
 	d.components[op.Component] = &Component{Name: op.Name, Variants: []Variant{{Root: op.Root}}}
 	placed.Content, placed.Children = Instance{Component: op.Component}, nil
 	d.elements[op.ID] = &placed

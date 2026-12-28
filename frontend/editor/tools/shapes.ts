@@ -58,10 +58,10 @@ export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Po
   return { ...rect, ...(parent && { parent: parent.id }), ...look };
 }
 
-const originalOf = ({ pages }: Contents, component: string) => pages!.find((page) => page.component === component)!;
+const originalPageOf = ({ pages }: Contents, component: string) => pages!.find((page) => page.component === component)!;
 
 export function droppedInstance(document: LaidOut, component: string, at: Point, pieces: Piece[]): Drawn {
-  const box = around(resolve(document, originalOf(document, component))) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const box = around(resolve(document, originalPageOf(document, component))) ?? { x: 0, y: 0, width: 0, height: 0 };
   const placed = { ...box, x: at.x - box.width / 2, y: at.y - box.height / 2 };
   const parent = holderAt(pieces, at, nodeOf(placed, {}));
   const inside = (axis: "x" | "y") => shifted(Math.round(placed[axis] - (parent?.[axis] ?? 0)), -box[axis]);
@@ -69,7 +69,7 @@ export function droppedInstance(document: LaidOut, component: string, at: Point,
 }
 
 export function nameOfNew(document: Contents, page: Page, drawn: Drawn): string {
-  if (drawn.instance) return originalOf(document, drawn.instance.component).name;
+  if (drawn.instance) return originalPageOf(document, drawn.instance.component).name;
   const name = drawn.path ? "パス" : SHAPES.find(({ shape }) => drawn[shape])?.name;
   return name ? numbered(name, Object.values(document.elements ?? {}).map((element) => element!.name)) : nextName(document, page);
 }

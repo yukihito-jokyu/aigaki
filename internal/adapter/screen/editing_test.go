@@ -87,7 +87,7 @@ func TestNewShapesKeepTheirLookAndEnterTheirParent(t *testing.T) {
 		{"楕円", screen.NewElement{Ellipse: &screen.Ellipse{Fill: shown, Stroke: line, Opacity: 50}}, document.Ellipse{Fill: &red, Stroke: drawn, Opacity: 50}},
 		{"直線", screen.NewElement{Line: &screen.Line{Stroke: *line, Opacity: 50, Rising: true}}, document.Line{Stroke: *drawn, Opacity: 50, Rising: true}},
 		{"多角形", screen.NewElement{Polygon: &screen.Polygon{Fill: shown, Stroke: line, Opacity: 50, Sides: 7}}, document.Polygon{Fill: &red, Stroke: drawn, Opacity: 50, Sides: 7}},
-		{"共通部品", screen.NewElement{Instance: &screen.Instance{Component: "button"}}, document.Instance{Component: "button"}},
+		{"共通部品", screen.NewElement{Instance: &screen.NewInstance{Component: "button"}}, document.Instance{Component: "button"}},
 		{"パス", screen.NewElement{Path: &screen.Path{Fill: shown, Stroke: line, Opacity: 50, PathShape: sentShape}}, document.Path{Fill: &red, Stroke: drawn, Opacity: 50, Points: curved, Closed: true}},
 	} {
 		c.shape.ID, c.shape.Page, c.shape.Name, c.shape.X, c.shape.Y, c.shape.Width, c.shape.Height = "new", "page", "図形1", -1, 2, 30, 0

@@ -25,7 +25,7 @@ func TestComponentEditsAreUndoneOnce(t *testing.T) {
 			return reflect.DeepEqual(now.Elements["group"].Content, document.Instance{Component: "card"}) && slices.Equal(now.Elements["root"].Children, ids{"text"})
 		}},
 		{"配置", func(revision int) (int, error) {
-			return documents.CreateElement("file", revision, screen.NewElement{ID: "placed", Page: "page", Parent: &parent, Name: "カード", Instance: &screen.Instance{Component: "card"}})
+			return documents.CreateElement("file", revision, screen.NewElement{ID: "placed", Page: "page", Parent: &parent, Name: "カード", Instance: &screen.NewInstance{Component: "card"}})
 		}, func(now document.Contents) bool {
 			return reflect.DeepEqual(now.Elements["placed"].Content, document.Instance{Component: "card"}) && slices.Equal(now.Elements[parent].Children, ids{"photo", "placed"})
 		}},
@@ -77,8 +77,12 @@ func TestRefusedComponentEditsChangeNothing(t *testing.T) {
 		"もうないグループを登録する": {func(d *screen.Documents) (int, error) {
 			return d.RegisterComponent("file", 1, "none", "card", "root", "カード")
 		}, document.ErrNotFound},
+		"原本の中へ部品を置く": {func(d *screen.Documents) (int, error) {
+			into := document.ElementID("part")
+			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page", Parent: &into, Instance: &screen.NewInstance{Component: "button"}})
+		}, document.ErrStructure},
 		"もうない部品を置く": {func(d *screen.Documents) (int, error) {
-			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page", Instance: &screen.Instance{Component: "none"}})
+			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page", Instance: &screen.NewInstance{Component: "none"}})
 		}, document.ErrReference},
 		"古い番号で解除する":   {func(d *screen.Documents) (int, error) { return d.DetachInstances("file", 0, ids{"button"}) }, session.ErrRevisionConflict},
 		"グループも解除する":   {func(d *screen.Documents) (int, error) { return d.DetachInstances("file", 1, ids{"button", "group"}) }, document.ErrType},

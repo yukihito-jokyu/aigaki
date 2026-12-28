@@ -23,7 +23,11 @@ type NewElement struct {
 	Line      *Line               `json:"line,omitempty"`
 	Polygon   *Polygon            `json:"polygon,omitempty"`
 	Path      *Path               `json:"path,omitempty"`
-	Instance  *Instance           `json:"instance,omitempty"`
+	Instance  *NewInstance        `json:"instance,omitempty"`
+}
+
+type NewInstance struct {
+	Component document.ComponentID `json:"component"`
 }
 
 type ElementChange struct {
@@ -110,7 +114,7 @@ func (e NewElement) content() document.Content {
 	case e.Path != nil:
 		return document.Path{Fill: fillOf(e.Path.Fill), Stroke: strokeOf(e.Path.Stroke), Opacity: e.Path.Opacity, Points: pointsOf(e.Path.Points), Closed: e.Path.Closed}
 	case e.Instance != nil:
-		return document.Instance{Component: e.Instance.Component, Choice: e.Instance.Choice, Texts: e.Instance.Texts}
+		return document.Instance{Component: e.Instance.Component}
 	}
 	return nil
 }
