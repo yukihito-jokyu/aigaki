@@ -293,6 +293,9 @@ func TestQuittingAfterSavingLeavesNoCopy(t *testing.T) {
 			copying := make(chan struct{})
 			storage.refuseCopies(func(session.Snapshot) error { close(copying); time.Sleep(c.slow); return nil }, c.removing)
 			a.edit(t, id, "コピーに入る編集")
+			if a.AllSaved() {
+				t.Error("保存もコピーもしていない編集があるのに、すぐに終了できると答えた")
+			}
 			copied := make(chan struct{})
 			go func() { defer close(copied); a.tick() }()
 			<-copying

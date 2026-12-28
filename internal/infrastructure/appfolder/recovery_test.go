@@ -267,6 +267,22 @@ func TestCopyIsRemovedOnceTheEditsAreSaved(t *testing.T) {
 		t.Errorf("保存できた後に残ったコピー = %d 件", len(copies))
 	}
 
+	for _, name := range []string{"消せないコピーに入る編集", "同じコピーに書き直す編集"} {
+		a.writing.refuseCopies(nil, syscall.EACCES)
+		a.failToSave(t, id, name)
+		a.writing.intercept(nil)
+		check(t, a.Save(id))
+		a.tick()
+		if copies := a.copies(t); len(copies) != 1 {
+			t.Errorf("保存できたが消せないコピー = %d 件, want 同じ起動の間は 1 件のまま", len(copies))
+		}
+		a.writing.refuseCopies(nil, nil)
+	}
+	a.tick()
+	if copies := a.copies(t); len(copies) != 0 {
+		t.Errorf("消せるようになった後に残ったコピー = %d 件", len(copies))
+	}
+
 	a.failToSave(t, id, "別名で保存する編集")
 	a.writing.intercept(nil)
 	must[session.Snapshot](t)(a.SaveAs(id, "別名"))

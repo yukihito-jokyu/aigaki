@@ -444,8 +444,13 @@ func (w *Workspace) AllSaved() bool {
 		return false
 	}
 	defer w.copying.Unlock()
+	for _, copied := range w.copies {
+		if !copied.stuck {
+			return false
+		}
+	}
 	files, _ := w.session.Saves()
-	return len(w.copies) == 0 && !slices.ContainsFunc(files, func(f session.Save) bool { return f.Saved != f.Revision })
+	return !slices.ContainsFunc(files, func(f session.Save) bool { return f.Saved != f.Revision })
 }
 
 func (w *Workspace) Discard(ids []document.FileID) {

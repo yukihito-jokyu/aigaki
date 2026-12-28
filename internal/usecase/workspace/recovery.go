@@ -31,6 +31,7 @@ type Copy struct {
 type written struct {
 	CopyName
 	revision int
+	stuck    bool
 }
 
 type Unsaved struct {
@@ -70,6 +71,9 @@ func (w *Workspace) protect(due func(session.Save) bool) {
 		}
 		if err := w.storage.RemoveCopy(copied.CopyName); err != nil {
 			log.Printf("ファイル %s の復旧用コピーを消せません: %v", id, err)
+			copied.stuck = true
+			w.copies[id] = copied
+			continue
 		}
 		delete(w.copies, id)
 	}
@@ -81,7 +85,7 @@ func (w *Workspace) copy(version session.Snapshot) {
 	if !found {
 		copied.CopyName = CopyName{File: id, ID: document.NewID[CopyID]()}
 	}
-	copied.revision = version.Revision
+	copied.revision, copied.stuck = version.Revision, false
 	w.copies[id] = copied
 	at := time.Now()
 	err := w.storage.SaveCopy(copied.CopyName, version, at)
