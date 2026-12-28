@@ -624,6 +624,27 @@ test("グループが文書に戻ったら、選んでいた中の要素の代�
   assert.equal(regrouped(new Map([...grouped].filter(([id]) => id !== "detail")), grouped, selected), selected, "戻ったのがフレーム");
 });
 
+test("グループにした後、文書に届く前に解除しても、中の要素を選び、続けてグループにできる", () => {
+  const made = new Map([["new", ["label", "dot"]], ["inner", ["dot"]], ["group", ["gone"]]]);
+  assert.deepEqual(ungrouped(layers(nested()), ["new", "front", "group"], made), ["label", "dot", "front", "label"]);
+
+  const grouped = layers(nested());
+  const selected = ["dot", "front"];
+  assert.equal(regrouped(new Map([...grouped].filter(([id]) => id !== "inner")), grouped, selected, made), selected, "解除した後に届いた、解除する前の文書");
+
+  const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
+  assert.deepEqual(editor.match(/.*(?:\bmade\b|flushSync\(\(\) => setSelected).*/g)?.map((line) => line.trim()), [
+    "const [made] = useState(() => new Map<string, string[]>());",
+    "setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected, made) }));",
+    "flushSync(() => setSelected(copies));",
+    "made.set(as, ids);",
+    "flushSync(() => setSelected(grouped));",
+    "const inside = ungrouped(layers, ids, made);",
+    "flushSync(() => setSelected(inside));",
+    "made.clear();",
+  ]);
+});
+
 test("選択に選べない要素が残っていても、ドラッグの線と結果は、動く要素だけで決まる", () => {
   for (const state of [{ hidden: true }, { locked: true }]) {
     const document = change(nested(), "photo", state);

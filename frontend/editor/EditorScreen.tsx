@@ -110,6 +110,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [opened, setOpened] = useState<string[]>([]);
   const drawnPath = useRef<() => Target | undefined>(null);
   const [starts] = useState(startOrder);
+  const [made] = useState(() => new Map<string, string[]>());
   const middle = useRef<() => Point | undefined>(null);
 
   const pages = file?.document.pages ?? [];
@@ -132,7 +133,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [shown, setShown] = useState(layers);
   if (shown !== layers) {
     setShown(layers);
-    setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected) }));
+    setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected, made) }));
   }
   const path = file && pen && tool === "pen" && targetOf(file.document, pieces, selected, pen);
   const unusable = file && missing.length > 0 ? placesOf(file.document, missing) : [];
@@ -260,14 +261,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const group = (ids: string[]) => {
     const as = crypto.randomUUID();
     const grouped = [as];
+    made.set(as, ids);
     const name = numbered("グループ", [...layers.values()].map(({ element }) => element.name));
     const giveUp = () => setSelected(selectionBefore(grouped, selected));
     flushSync(() => setSelected(grouped));
     change(whenUnchanged(async (revision) => groupElements(fileId, revision, ids, as, name, await laidAt(revision)), giveUp)).catch(giveUp);
   };
   const ungroup = (ids: string[]) => {
-    const inside = ungrouped(layers, ids);
-    setSelected(inside);
+    const inside = ungrouped(layers, ids, made);
+    flushSync(() => setSelected(inside));
     change(async (revision) => ungroupElements(fileId, revision, ids, await laidAt(revision)), NOT_UNGROUPED).catch(() => setSelected(selectionBefore(inside, selected)));
   };
   const placeLayers = (ids: string[], { parent, before }: Drop) => {
@@ -361,6 +363,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       }
       editSelected(command);
       if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;
+      // 取り消しとやり直しで届くグループは、自分で作ったものでも選び直す。
+      made.clear();
       const step: Send = async (revision) => {
         if (command === "undo" && pen && starts.isLast(pen, revision)) {
           setSelected([]);
