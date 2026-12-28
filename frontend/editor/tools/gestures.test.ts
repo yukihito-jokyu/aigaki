@@ -534,6 +534,23 @@ test("カーソルがフレームの中にあっても、フレームの中に�
   const line = (rising: boolean) => ({ line: { stroke, opacity: 100, rising } });
   const triangle = { polygon: { opacity: 100, sides: 3 } };
   const cup = { points: [corner(0, 0), { ...corner(0, 40), after: { x: 0, y: 60 } }, { ...corner(60, 40), before: { x: 60, y: 60 } }, corner(60, 0)] };
+  const ellipse = { ellipse: { opacity: 100 } };
+  const [filled, near, far] = [{ fill: { direct: color(1) }, opacity: 100 }, 35 * (1 - 0.5523), 35 * (1 + 0.5523)];
+  const disc = {
+    closed: true,
+    points: [
+      { x: 35, y: 0, before: { x: near, y: 0 }, after: { x: far, y: 0 }, smooth: true },
+      { x: 70, y: 35, before: { x: 70, y: near }, after: { x: 70, y: far }, smooth: true },
+      { x: 35, y: 70, before: { x: far, y: 70 }, after: { x: near, y: 70 }, smooth: true },
+      { x: 0, y: 35, before: { x: 0, y: far }, after: { x: 0, y: near }, smooth: true },
+    ],
+  };
+  const backward = { closed: true, points: disc.points.toReversed().map(({ before, after, ...at }) => ({ ...at, before: after, after: before })) };
+  const half = { closed: false, points: [corner(60, 0), corner(60, 60), corner(0, 60)] };
+  const tip = { closed: true, points: [corner(2, 0), corner(4, 100), corner(0, 100)] };
+  const splinter = { closed: true, points: [corner(0, 0), corner(60, 60), corner(60, 59)] };
+  const lined = (kind: typeof triangle | typeof ellipse | Pick<Element, "path">, width: number, a = 255): Partial<Element> =>
+    Object.fromEntries(Object.entries(kind).map(([type, look]) => [type, { ...look, stroke: { color: { direct: { ...color(4), a } }, width } }]));
   const cases: [string, ReturnType<typeof element>, boolean][] = [
     ["一部が見える", element(60, 40, 30, 30, rectangle()), false],
     ["端に接する", element(70, 40, 30, 30, rectangle()), true],
@@ -557,12 +574,47 @@ test("カーソルがフレームの中にあっても、フレームの中に�
     ["閉じたパスの内側だけが重なる", element(-200, -200, 600, 600, { path: { opacity: 100, ...cup, closed: true } }), false],
     ["開いたパスの内側だけが重なる", element(-200, -200, 600, 600, { path: { stroke, opacity: 100, points: [corner(0, 60), corner(0, 0), corner(60, 0), corner(60, 60)], closed: false } }), true],
     ["塗りのある開いたパスの内側だけが重なる", element(-200, -200, 600, 600, { path: { fill: { direct: color(1) }, opacity: 100, points: [corner(0, 60), corner(0, 0), corner(60, 0), corner(60, 60)], closed: false } }), false],
+    ["角丸の縁が、フレームの角に 1 点で接する", element(68, 86, 20, 30, rectangle(10)), true],
+    ["角丸が、フレームの角に 0.3 だけ残る", element(59.54, 79.54, 70, 70, rectangle(35)), true],
+    ["角丸が、フレームの角に 0.6 残る", element(59.32, 79.32, 70, 70, rectangle(35)), false],
+    ["楕円が、フレームの角に 0.3 だけ残る", element(59.54, 79.54, 70, 70, ellipse), true],
+    ["楕円が、フレームの角に 0.6 残る", element(59.32, 79.32, 70, 70, ellipse), false],
+    ["三角形の先が、幅も高さも 1 だけ残る", element(20, 89, 40, 40, triangle), true],
+    ["三角形の先が、幅も高さも 1.4 残る", element(20, 88.6, 40, 40, triangle), false],
+    ["細長い三角形の先が、高さ 5、幅 0.2 残る", element(20, 85, 4, 100, triangle), true],
+    ["楕円の塗りは角に 0.3 だけ残り、線は見える", element(59.54, 79.54, 70, 70, lined(ellipse, 2)), false],
+    ["楕円の塗りが角に 0.3 だけ残り、線は透明", element(59.54, 79.54, 70, 70, lined(ellipse, 2, 0)), true],
+    ["三角形の塗りの先は幅 0.2 だけ残り、線は見える", element(20, 85, 4, 100, lined(triangle, 2)), false],
+    ["三角形の塗りの先が幅 0.2 だけ残り、線は透明", element(20, 85, 4, 100, lined(triangle, 2, 0)), true],
+    ["三角形の塗りは残らず、太い線だけが見える", element(50, 80, 60, 60, lined(triangle, 40)), true],
+    ["丸いパスが、フレームの角に 0.3 だけ残る", element(59.54, 79.54, 70, 70, { path: { ...filled, ...disc } }), true],
+    ["丸いパスが、フレームの角に 0.6 残る", element(59.32, 79.32, 70, 70, { path: { ...filled, ...disc } }), false],
+    ["逆の順に点を置いた丸いパスが、フレームの角に 0.6 残る", element(59.32, 79.32, 70, 70, { path: { ...filled, ...backward } }), false],
+    ["丸いパスの塗りは角に 0.3 だけ残り、線は見える", element(59.54, 79.54, 70, 70, lined({ path: { ...filled, ...disc } }, 2)), false],
+    ["丸いパスの塗りが角に 0.3 だけ残り、線は透明", element(59.54, 79.54, 70, 70, lined({ path: { ...filled, ...disc } }, 2, 0)), true],
+    ["丸いパスの塗りは角から 5 離れ、太い線の外側だけが見える", element(63.28, 83.28, 70, 70, lined({ path: { ...filled, ...disc } }, 20)), true],
+    ["細長いパスの先が、高さ 5、幅 0.2 残る", element(20, 85, 4, 100, { path: { ...filled, ...tip } }), true],
+    ["どこも細いパスの、途中までが見える", element(40, 60, 60, 60, { path: { ...filled, ...splinter } }), false],
+    ["塗りのある開いたパスの、両端を結んだ縁が、角に 0.2 だけ残る", element(39.85, 59.86, 60, 60, { path: { ...filled, ...half } }), true],
+    ["塗りのある開いたパスの、両端を結んだ縁が、角に 5 残る", element(36, 57, 60, 60, { path: { ...filled, ...half } }), false],
+    ["角丸の小さい長方形が中にある", element(10, 10, 30, 30, rectangle(0.3)), false],
+    ["幅が 1.2 の楕円が中にある", element(10, 10, 1.2, 30, ellipse), false],
+    ["幅と高さが 1.2 の三角形が中にある", element(10, 10, 1.2, 1.2, triangle), false],
   ];
   for (const [name, other, out] of cases) {
     const document = twoFrames({ grabbed, other });
     assert.deepEqual(changedParents(document, [50, 10], [80, 20], ["grabbed", "other"]), out ? { other: "" } : {}, name);
   }
   assert.deepEqual(changedParents(nested(), [160, 130], [460, 130], ["icon", "item"]), { item: "" }, "外側のフレームに切り取られた所へ出る");
+
+  const round = file(
+    { screen: element(0, 0, 200, 200, { frame: { mode: "" }, children: ["circle"] }), circle: element(30, 30, 140, 140, rectangle(70)), note: element(-260, 230, 90, 60, rectangle()) },
+    ["screen", "note"],
+  );
+  const released = drag(round, [-215, 260], [[-60, 117]], { selected: ["circle", "note"] });
+  assert.ok("move" in released);
+  const after = withRects(round, released.rects);
+  assert.deepEqual([newParents(released.rects), elementAt(pieces(after), { x: 255, y: -43 }, 1)], [{ circle: "" }, "circle"], "フレームの角に 0.19 だけ残る丸");
 });
 
 const stacked = (over: Partial<Element> = {}, more: { [id: string]: Element } = {}) =>
