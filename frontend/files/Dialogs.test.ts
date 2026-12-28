@@ -218,6 +218,7 @@ const typeInto = (name: string, value: string) => {
 };
 const openColors = () => flushSync(() => body.all("button")[0]!.click());
 const read = (text: string) => text;
+const shownIn = (node: FakeNode) => (node as { value?: string }).value ?? node.attributes.get("aria-valuetext");
 
 const typing: Record<string, { field: unknown; props: object; type: () => FakeNode; typed: string }> = {
   "名前や数の欄": { field: Field, props: { value: "0", read }, type: () => typeInto("input", "120"), typed: "120" },
@@ -264,20 +265,23 @@ function typeBeforeShown(t: Parameters<typeof open>[0], { field, props, type }: 
   const { show, wait, press } = open(t, () => panel(null));
   edits.shown(5);
   const input = flushSync(type);
+  const typed = shownIn(input);
   show(panel(draw(() => show(panel(null)))));
-  return { input, accepted, refused, edits, show, wait, press };
+  return { input, typed, accepted, refused, edits, show, wait, press };
 }
 
 test("右の欄に打っている途中に、ほかからの変更が表示されるより先に知らせが出ても、値を送らずに残す。閉じると続きから打て、欄を離れたときに送る", async (t) => {
   const cases = Object.entries(typing).flatMap(([field, sample]) => Object.entries(arrived).map(([dialog, draw]) => ({ name: `${field}、${dialog}`, sample, draw })));
   for (const { name, sample, draw } of cases) {
-    const { input, accepted, refused, edits, wait, press } = typeBeforeShown(t, sample, draw);
+    const { input, typed, accepted, refused, edits, wait, press } = typeBeforeShown(t, sample, draw);
     await new Promise(setImmediate);
     assert.deepEqual([accepted, refused], [[], []], `${name}: 知らせに焦点が移っただけで値を送った。画面がまだ知らない変更があると断られ、打った値が消える`);
     edits.shown(6);
     wait(500);
     press("Escape");
     assert.ok(page.activeElement === input, `${name}: カーソルが元の欄に戻らない`);
+    assert.ok(typed, `${name}: 打った値を読めない`);
+    assert.deepEqual([shownIn(input), accepted], [typed, []], `${name}: 知らせを閉じたら、打った値が欄に見えないか、欄を離れる前に送った`);
     body.focus();
     await new Promise(setImmediate);
     assert.deepEqual([accepted, refused], [[sample.typed], []], `${name}: 欄を離れても、残した値を送らない`);
@@ -287,9 +291,11 @@ test("右の欄に打っている途中に、ほかからの変更が表示さ�
 
 test("知らせが出ている間に、打っていた要素が画面から消えたら、待たずに値を送り、断られたら知らせる", async (t) => {
   for (const [name, sample] of Object.entries(typing)) {
-    const { refused, show } = typeBeforeShown(t, sample);
-    show(saveFailed({}));
+    const dialog = saveFailed({});
+    const { refused, show } = typeBeforeShown(t, sample, () => dialog);
+    show(createElement(Fragment, null, null, dialog));
     await new Promise(setImmediate);
+    assert.ok(page.querySelector("dialog[open]"), "知らせを出したまま、欄だけを消す");
     assert.deepEqual(refused, ["文書が変更されています"], name);
     t.mock.timers.reset();
   }
