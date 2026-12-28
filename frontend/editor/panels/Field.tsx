@@ -17,7 +17,10 @@ function useDraft(edits: Editing) {
     setText(next);
     hold(save, () => setText((now) => (now === next ? undefined : now)));
   };
-  return { text, change, confirm };
+  const leaveField = () => {
+    if (!document.querySelector("dialog[open]")) confirm();
+  };
+  return { text, change, confirm: leaveField };
 }
 
 type FieldProps<T> = {
