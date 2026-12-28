@@ -144,6 +144,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   const seen = panelDocument(press, written, document);
   const chosen = useMemo(() => chosenOf(seen, pageOf(seen, pageId), seen === written ? pieces : shown, selected), [seen, pageId, pieces, shown, selected]);
 
+  useLayoutEffect(() => stage?.measure(), [stage, pageId]);
   useLayoutEffect(() => stage?.show({ document }, shownPage), [stage, document, shownPage, engine]);
   useLayoutEffect(() => onFollow(chosen), [chosen]);
 
@@ -191,7 +192,11 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     if (view && isOutOfView(outlines, view, host.current!)) stage?.fit();
   });
   useImperativeHandle(dropping, () => (component, at) => {
-    if (page && view && host.current!.contains(window.document.elementFromPoint(at.clientX, at.clientY))) placeNew(droppedInstance(written, component, pointed(at, view), pieces));
+    if (!page || !view || !host.current!.contains(window.document.elementFromPoint(at.clientX, at.clientY))) return;
+    const dropped = droppedInstance(written, component, pointed(at, view), pieces);
+    // 原本の中に同じ部品を仮に置くと、配置の計算が終わらない。
+    if (page.component === undefined) placeNew(dropped);
+    else onPlace({ ...dropped, id: crypto.randomUUID() }).catch(() => {});
   });
   useEffect(() =>
     onFilesDropped(({ received, x, y }) => {

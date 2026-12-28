@@ -9,7 +9,7 @@ import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from 
 import { type Node, resolve } from "../../render/scene.ts";
 import { drawnFrame } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, isOutOfView, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, type Rects, release, type Released, reshaped, withRects } from "./gestures.ts";
-import { color, corner, drop, element, everyKind, file, kinds, layout, picture, rectangle, registered, stroke } from "./sample.ts";
+import { asOriginal, color, corner, drop, element, everyKind, file, kinds, layout, picture, rectangle, registered, stroke } from "./sample.ts";
 import { chosenOf, contains, type Corner, elementAt, movable, outlinesOf, piecesOf, type Point, unitsIn } from "./selection.ts";
 
 type Start = { selected?: string[]; shift?: boolean; zoom?: number; resizable?: string[] };
@@ -2411,4 +2411,34 @@ test("揃えるときは、自動配置に並んだ要素を動かさず、数�
   assert.deepEqual(movable(document, shown, ["short", "front", "wide", "other", "screen"]), ["screen", "front", "other"]);
   assert.deepEqual(movable(document, shown, ["short", "front", "dot"]), ["dot", "front"]);
   assert.deepEqual(arranged(document, shown, ["short", "front", "other"], { axis: "x", to: "start" }), { other: { x: 400, y: 100 } });
+});
+
+test("原本の要素も、ページの要素と同じ所へ動き、同じ入れ物に入り、同じ形に描く。外へ出るときも同じで、入る先は原本の一番外側になる", () => {
+  const document = everyKind();
+  const movedBy = (from: [number, number], to: [number, number]) => (document: Contents) => {
+    const released = drag(document, from, [to], {});
+    assert.ok("move" in released, String(from));
+    return released.rects;
+  };
+  type Edit = [string, (document: Contents) => ReturnType<typeof positioned>, { [id: string]: string }];
+  const edits: Edit[] = document.elements!.screen!.children!.flatMap((id): Edit[] => {
+    const { x, y, width, height } = boxOf(document, id);
+    const spot = document.elements![id]!.path?.points?.[0] ?? { x: Math.min(width / 2, 20), y: Math.min(height / 2, 20) };
+    const from: [number, number] = id === "button" ? [175, 215] : [x + spot.x, y + spot.y];
+    return [
+      [`${id} をフレームの外へドラッグ`, movedBy(from, [from[0] - 300, from[1]]), { [id]: "" }],
+      [`${id} をフレームの中でドラッグ`, movedBy(from, [from[0] + 1, from[1] + 5]), {}],
+      [`${id} の X`, (document) => typed(document, [id], { x: 250 }), { [id]: "" }],
+    ];
+  });
+  edits.push(["front をフレームの中へドラッグ", movedBy([425, 125], [275, 215]), { front: "screen" }], ["左にそろえる", (document) => arranged(document, pieces(document), ["screen", "front"], { axis: "x", to: "start" }), {}]);
+  for (const [name, edit, into] of edits) {
+    const [onPage, onOriginal] = [document, asOriginal(document)].map((from) => {
+      const rects = edit(from);
+      const after = withRects(from, rects);
+      return { rects, children: after.pages![0]!.children, drawn: resolve(after, after.pages![0]!) };
+    });
+    assert.deepEqual([Object.keys(onPage!.rects).length > 0, newParents(onPage!.rects)], [true, into], name);
+    assert.deepEqual(onOriginal, onPage, name);
+  }
 });

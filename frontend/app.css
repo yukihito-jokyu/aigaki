@@ -860,6 +860,8 @@ button {
   flex: 1;
   min-width: 0;
   position: relative;
+  display: flex;
+  flex-direction: column;
   background: var(--bg-soft);
 }
 
@@ -872,9 +874,46 @@ button {
   margin: 0;
 }
 
+.original-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 24px 24px 0;
+  padding: 10px 10px 10px 20px;
+  border-radius: 26px;
+  background: var(--surface);
+}
+
+.original-bar p {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  margin: 0;
+}
+
+.original-bar b {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.original-bar span {
+  color: var(--ink-soft);
+}
+
+.original-bar .button {
+  flex: none;
+}
+
 .canvas {
-  position: absolute;
-  inset: 0;
+  flex: 1;
+  min-height: 0;
+  position: relative;
   overflow: hidden;
 }
 
@@ -1239,6 +1278,18 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.section-head h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section-head .button {
+  flex: none;
 }
 
 .settings h2 {

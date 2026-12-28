@@ -288,6 +288,29 @@ test("グループと共通部品は、見えている中身の枠で並べる",
   ], "左の端の要素を外側へ動かすと、その要素の代わりに、ほかの要素が右へ動く");
 });
 
+test("原本の中身をすべて動かすと、自動配置の外に置いた部品は同じだけ動き、自動配置の中に置いた部品と、次の要素は動かない", () => {
+  const instance = { instance: { component: "card", choice: null, texts: null } };
+  const document = file(
+    {
+      free: element({ ...instance, x: 100, y: 200 }),
+      flowing: column({ width: "hug", height: "hug" }, ["inside", "last"], [0, 0, 0, 0], 5),
+      inside: element(instance),
+      last: shape({ width: 6, height: 6 }),
+      root: element({ group: {}, children: ["back", "mark"] }),
+      back: shape({ width: 50, height: 20 }, { x: 0, y: 0 }),
+      mark: shape({ width: 5, height: 5 }, { x: 10, y: 10 }),
+    },
+    { pages: [{ id: "page", name: "", mode: "", children: ["free", "flowing"] }], components: { card: [{ choice: null, root: "root" }] } },
+  );
+  const corners = () => {
+    const nodes = resolve(laidOut(document, engine), document.pages![0]!);
+    return nodes.flatMap((node) => (node.type === "frame" ? node.children : [node])).map(({ x, y }) => [x, y]);
+  };
+  assert.deepEqual(corners(), [[100, 200], [110, 210], [900, 900], [910, 910], [900, 925]]);
+  for (const id of ["back", "mark"]) Object.assign(document.elements![id]!, { x: document.elements![id]!.x + 30, y: document.elements![id]!.y - 7 });
+  assert.deepEqual(corners(), [[130, 193], [140, 203], [900, 900], [910, 910], [900, 925]]);
+});
+
 test("置いた部品の中の自動配置は、置いた所ごとに、そのモードの値で並べ、文字も折り返し直す。ほかの所と、原本の大きさは変えない", () => {
   const document = file(
     {
