@@ -286,6 +286,9 @@ test("寄せる先でほかの要素を隠すか、ほかの要素に隠れる�
     assert.deepEqual(landed(squares, ["c"], "phone"), [["c", 256, 356]], `${name}の直線がある所`);
   }
 
+  const slim = file({ slim: element(0, 0, 0, 100, { frame: { mode: "" }, children: ["other"] }), other: element(0, 72, 0, 28, falling), rule: element(0, 430, 0, 28, falling) }, ["slim", "rule"]);
+  assert.deepEqual(landed(slim, ["rule"], "slim"), [["rule", 0, 56]], "幅 0 のフレームの、垂直の直線がある所");
+
   squares.elements!.phone!.children = ["glass"];
   assert.deepEqual(landed(squares, ["c"], "phone"), [["c", 272, 372]], "大きい要素の手前");
   assert.deepEqual(landed(squares, ["c"], "phone", "glass"), [["c", 224, 324]], "大きい要素の裏");

@@ -5,6 +5,7 @@ import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import { laidOut, laidRects } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
+import type { Element } from "../../render/document.ts";
 import type { Node } from "../../render/scene.ts";
 import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, shiftsInto, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
@@ -272,23 +273,32 @@ test("すべてを選んだまま要素を 2 倍にしても、カーソルの�
   );
 });
 
+function readsMoving(count: number, sample: (number: number) => [Element, Element], height: number) {
+  const numbers = Array.from({ length: count }, (_, number) => number);
+  const elements = numbers.flatMap((number) => sample(number).map((element, index) => [`${["moved", "other"][index]}${number}`, element]));
+  const moving = numbers.map((number) => `moved${number}`);
+  const screen = element(5000, 0, 390, height, { frame: { mode: "" }, children: numbers.map((number) => `other${number}`) });
+  const document = file({ ...Object.fromEntries(elements), screen }, ["screen", ...moving]);
+  const [layers, pieces] = [layersOf(document, document.pages![0]), piecesOf(document, document.pages![0])];
+  return readsIn(() => shiftsInto(layers, pieces, moving, { parent: "screen" }));
+}
+
 test("一覧で移す要素と、移した先の要素が 2 倍になっても、読む回数は 2.5 倍を超えない", () => {
-  const reads = (count: number, size: number) => {
-    const numbers = Array.from({ length: count }, (_, number) => number);
-    const elements = numbers.flatMap((number) => [
-      [`moved${number}`, element(number % 7, number % 5, 40, 40, rectangle())],
-      [`other${number}`, element((number % 8) * 48, Math.floor(number / 8) * 48, size, size, rectangle())],
-    ]);
-    const moving = numbers.map((number) => `moved${number}`);
-    const screen = element(5000, 0, 390, count * 6, { frame: { mode: "" }, children: numbers.map((number) => `other${number}`) });
-    const document = file({ ...Object.fromEntries(elements), screen }, ["screen", ...moving]);
-    const [layers, pieces] = [layersOf(document, document.pages![0]), piecesOf(document, document.pages![0])];
-    return readsIn(() => shiftsInto(layers, pieces, moving, { parent: "screen", before: `other${count / 2}` }));
+  const grid = (number: number) => [(number % 8) * 48, Math.floor(number / 8) * 48] as const;
+  const samples: { [name: string]: (number: number) => [Element, Element] } = {
+    "小さい要素を隠す": (number) => [element(number % 7, number % 5, 40, 40, rectangle()), element(...grid(number), 8, 8, rectangle())],
+    "大きい要素に隠れる": (number) => [element(number % 7, number % 5, 40, 40, rectangle()), element(...grid(number), 60, 60, rectangle())],
+    "何も隠さず、半分は 1 個ずつ寄せる": (number) => [element((number % 2) * 2000, Math.floor(number / 2) * 12, 40, 10, rectangle()), element(grid(number)[0] + 42, grid(number)[1] + 42, 4, 4, rectangle())],
   };
-  for (const size of [8, 60]) {
-    const [few, many] = [reads(100, size), reads(200, size)];
-    assert.ok(many <= few * 2.5, `大きさ ${size} の要素がある所へ移すと、100 個で ${few} 回、200 個で ${many} 回読む。直し方: 移す要素ごとに、ほかの要素を全部は調べず、近くにあるものだけを調べる`);
+  for (const [name, sample] of Object.entries(samples)) {
+    const [few, many] = [200, 400].map((count) => readsMoving(count, sample, count * 6));
+    assert.ok(many! <= few! * 2.5, `${name}: 200 個で ${few} 回、400 個で ${many} 回読む。直し方: 移す要素ごとに、ほかの要素を全部は調べず、近くにあるものだけを調べる`);
   }
+});
+
+test("一覧で、画面とほぼ同じ大きさの要素を移しても、同じ要素を何度も調べない", () => {
+  const reads = readsMoving(100, (number) => [element(number % 7, number % 5, 380, 830, rectangle()), element(number % 9, (number * 3) % 11, 385 - (number % 4), 836 - (number % 3), rectangle())], 844);
+  assert.ok(reads <= 100_000, `100 個を、100 個ある画面へ移すと、${reads} 回読む。直し方: 多くの升にかかる要素は、升ごとではなく、1 つの一覧で 1 回だけ調べる`);
 });
 
 const NOT_WHILE_MOVING = ["shiftsInto", "Unfit", "fit", "saveChanges", "save", "keeping", "finishing", "fontsIn", "checkingOnce", "placesOf", "choosable", "replaced", "saveReplaced", "lookAt"];
