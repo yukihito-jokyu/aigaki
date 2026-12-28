@@ -38,14 +38,14 @@ func TestComponentEditsAreUndoneOnce(t *testing.T) {
 			return now.Elements["group"].X == x && reflect.DeepEqual(now.Elements["group"].Content, document.Instance{Component: "card", Texts: own}) && now.Elements["placed"].Content.(document.Instance).Texts["text"] == "登録"
 		}},
 		{"連動の解除", func(revision int) (int, error) {
-			return documents.DetachInstances("file", revision, ids{"group", "placed"}, map[document.ElementID]map[document.ElementID]screen.Size{"group": {"text": {Width: 64, Height: 25}}})
+			return documents.DetachInstances("file", revision, ids{"group", "placed"}, map[document.ElementID]map[document.ElementID]screen.Size{"group": {"text": {Width: 64, Height: 25}}, "placed": {"text": {Width: 32, Height: 26}}})
 		}, func(now document.Contents) bool {
 			group, placed := now.Elements["group"].Children, now.Elements["placed"].Children
 			if len(group) != 1 || len(placed) != 1 || !slices.Equal(now.Elements["root"].Children, ids{"text"}) {
 				return false
 			}
 			first, second := now.Elements[group[0]], now.Elements[placed[0]]
-			return first.Content.(document.Text).Text == "ログイン" && first.Width == 64 && first.Height == 25 && second.Content.(document.Text).Text == "登録" && second.Width == now.Elements["text"].Width
+			return first.Content.(document.Text).Text == "ログイン" && first.Width == 64 && first.Height == 25 && second.Content.(document.Text).Text == "登録" && second.Width == 32 && second.Height == 26
 		}},
 	} {
 		before := must[session.Snapshot](t)(files.Get("file"))

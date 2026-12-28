@@ -394,8 +394,8 @@ test("個別の文字は、原本の設定と、置いた所のモードで測�
   );
   const laid = laidOut(document, engine);
   const sizeOf = (id: string) => {
-    const { x, y, width, height } = laid.parts!.get(id)!;
-    return [x, y, width, height];
+    const part = laid.parts?.get(id);
+    return part && [part.x, part.y, part.width, part.height];
   };
   for (const [id, sized] of Object.entries({ one: 30, two: 60 })) {
     assert.deepEqual(sizeOf(`${id}/auto`), [3, 4, 48, 24], "幅が自動");
@@ -410,6 +410,17 @@ test("個別の文字は、原本の設定と、置いた所のモードで測�
   assert.deepEqual(textsIn(0).filter(([id]) => id === "one"), [["one", "あいう", 48], ["one", "あいう", 32], ["one", "あいう", 30]]);
   assert.deepEqual(laid.elements, document.elements, "文書の要素は変えない");
   assert.deepEqual([...laidOut(document).parts!].filter(([id]) => id.endsWith("/auto")).map(([, { width, height }]) => [width, height]), [[16, 24], [16, 24]], "文字を測れない間は、原本の大きさにする");
+});
+
+test("個別の文字は、原本の書体と揃えで測り、原本の書体で描く", () => {
+  const words = written("あ", true, { width: 16, height: 24 });
+  const document = withOriginal({ one: instance({ words: "あいう" }), words: { ...words, text: { ...words.text!, font: "Late", align: "center" } } }, ["one"], ["words"]);
+  const fonts = new Set<string>();
+  const watched = { ...engine, fonts: { ...engine.fonts, runsOf: (letters: Parameters<typeof engine.fonts.runsOf>[0]) => (fonts.add(letters.font), engine.fonts.runsOf(letters)) } };
+  const laid = laidOut(document, watched);
+  assert.equal(laid.parts?.get("one/words")?.width, 48);
+  assert.deepEqual([...fonts], ["Late"]);
+  assert.match(JSON.stringify(resolve(laid, laid.pages![0]!)), /"font":"Late"/);
 });
 
 test("自動配置の中の個別の文字を測り直すと、その部品の中と、部品を置いた自動配置を並べ直す", () => {
