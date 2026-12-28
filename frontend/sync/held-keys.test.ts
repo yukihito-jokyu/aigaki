@@ -150,6 +150,7 @@ test("1 回目が別のボタンか行に当たったときは、続けて押し
     ["何もない所を押したら、ボタンが来た", canvas, next],
     ["何もない所を押したら、選択肢が来た", canvas, label],
     ["ダイアログのボタンが消え、後ろのキャンバスが来た", first, canvas],
+    ["確認の選択肢が消え、後ろのキャンバスが来た", label, canvas],
   ];
   for (const [name, from, to] of swaps) {
     assert.deepEqual(press(from, 1), passes, name);
