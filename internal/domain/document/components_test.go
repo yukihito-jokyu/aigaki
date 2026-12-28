@@ -192,4 +192,5 @@ func TestLockOnTheOriginalIsIgnored(t *testing.T) {
 	if slices.Contains(got.Elements["original"].Children, "ellipse") {
 		t.Errorf("原本の一番上がロック中だと、中の要素を消せない: %v", got.Elements["original"].Children)
 	}
+	refuse(t, locked(registered, "ellipse"), document.ErrLocked, 0, document.MoveElements{IDs: ids{"ellipse"}, Parent: document.InElement("original")})
 }
