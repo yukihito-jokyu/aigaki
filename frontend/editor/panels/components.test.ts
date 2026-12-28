@@ -8,6 +8,7 @@ import { element, file, layout, rectangle } from "../tools/sample.ts";
 import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { partOf } from "../../render/scene.ts";
+import { followConversion, leaveDraft, undoTarget } from "../../sync/commands.ts";
 import { componentsOf, dragBy, dragOn, ownSizes, placesLabel, textInUse, textsOf } from "./components.ts";
 
 const instance = (component: string, hidden = false) => element(0, 0, 0, 0, { hidden, instance: { component, choice: null, texts: null } });
@@ -140,11 +141,30 @@ test("編集画面は、原本を除いてページを並べ、原本を出し�
     "<ComponentList components={components} shown={page?.id} covered={covered || !!refused} onOpen={open} onDrop={(id, at) => dropping.current?.(id, at)} />",
     "{editingOriginal && <OriginalBar {...editingOriginal} onDone={() => open(home!.id)} />}",
     "original={original && { name: original.name, onEdit: () => open(original.id) }}",
-    'onDetach={instances.length > 0 ? () => act("detach", instances) : undefined}',
+    'onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}',
   ]);
   assert.deepEqual(linesOf("LayerMenu.tsx", /"(register|detach)"/), ['{ action: "register", label: "共通部品に登録" },', '{ action: "detach", label: "連動を解除" },']);
   assert.deepEqual(linesOf("InstanceFields.tsx", /onClick=/), ['<button type="button" className="button quiet" onClick={onEdit}>', '<button type="button" className="button quiet" onMouseDown={(event) => event.preventDefault()} onClick={onDetach}>']);
   assert.deepEqual(linesOf("OriginalBar.tsx", /onClick=/), ['<button type="button" className="button" onClick={onDone}>']);
+});
+
+test("右の欄の「連動を解除」は、欄から出てから解除する。変換の途中でも、続けた ⌘Z は解除を戻す", () => {
+  const did: string[] = [];
+  const page = new EventTarget();
+  const converting = followConversion(page);
+  const field = {
+    matches: (selector: string) => selector.startsWith("input"),
+    blur() {
+      did.push("欄から出る");
+      focused = null;
+      page.dispatchEvent(new Event("focusout"));
+    },
+  };
+  let focused: typeof field | null = field;
+  page.dispatchEvent(new Event("compositionstart"));
+  const [pressed] = linesOf("../EditorScreen.tsx", /onDetach=/).map((line) => line.match(/\? \(\) => (.+) : undefined\}$/)![1]!);
+  new Function("leave", "act", "instances", pressed!)(() => leaveDraft(focused), () => did.push("解除する"), ["a"]);
+  assert.deepEqual([did, undoTarget("undo", focused), converting()], [["欄から出る", "解除する"], "file", false]);
 });
 
 test("部品のドラッグは、左ボタンだけで始め、離した所に置く。ドラッグ中の Escape は、ほかの処理より先に受ける", () => {

@@ -3116,6 +3116,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"空にした文字も送り、原本の文字に戻す", partFields, "onSave={(text) => onText(role, text)}", "onSave={(text) => (text ? onText(role, text) : undefined)}", "文字の欄は、空にした文字も、役割と一緒に送り、送り終わるまでの約束を返す"},
 	{"打った文字を、役割と一緒に送る", partFields, "onText(role, text)", "onText(id, text)", "文字の欄は、空にした文字も、役割と一緒に送り、送り終わるまでの約束を返す"},
 	{"送り終わるまで、打った文字を欄に残す", partFields, "onSave={(text) => onText(role, text)}", "onSave={(text) => void onText(role, text)}", "文字の欄は、空にした文字も、役割と一緒に送り、送り終わるまでの約束を返す"},
+	{"右の欄の「連動を解除」を押したら、欄から出てから解除する", editor, "() => (leave(), act(\"detach\", instances))", "() => act(\"detach\", instances)", "右の欄の「連動を解除」は、欄から出てから解除する。変換の途中でも、続けた ⌘Z は解除を戻す"},
 	{"「連動を解除」を押し始めても、文字の欄から離れない", partFields, "onMouseDown={(event) => event.preventDefault()}", "onMouseDown={() => {}}", "「連動を解除」を押し始めても、文字の欄から離れない。欄の行が増減してボタンが動いても、1 回で解除できる"},
 	{"文字の要素の欄は、空にしても送らない", "frontend/editor/panels/TextFields.tsx", "if (readName(text)) onText(", "onText(", "編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る。個別の文字がある原本の文字を消せなかったら、理由を出す"},
 	{"解除のときは、文字を測ってから大きさを送る", editor, "laidOutWithFonts(await loadEngine(), document) : laidOut(document));", "laidOut(document) : laidOut(document));", "編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る。個別の文字がある原本の文字を消せなかったら、理由を出す"},
