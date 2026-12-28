@@ -13,6 +13,14 @@ type checker struct {
 	roles  map[ComponentID]map[TextRole]bool
 }
 
+func checkAll(t tables) (map[ElementID]Parent, error) {
+	places, err := check(t)
+	if err != nil {
+		return nil, err
+	}
+	return places, checkSizes(t)
+}
+
 func check(t tables) (map[ElementID]Parent, error) {
 	c := checker{
 		tables: t,
@@ -20,7 +28,7 @@ func check(t tables) (map[ElementID]Parent, error) {
 		owners: map[ElementID]ComponentID{},
 		roles:  map[ComponentID]map[TextRole]bool{},
 	}
-	for _, step := range []func() error{c.pageOrder, c.structure, c.definitions, c.contents} {
+	for _, step := range []func() error{c.pageOrder, c.structure, c.definitions, c.each(c.element), c.each(c.sizing)} {
 		if err := step(); err != nil {
 			return nil, err
 		}
@@ -144,13 +152,15 @@ func offers(variants []Variant, choice []string) bool {
 	return slices.ContainsFunc(variants, func(v Variant) bool { return slices.Equal(v.Choice, choice) })
 }
 
-func (c *checker) contents() error {
-	for id, row := range c.elements {
-		if err := c.element(id, row); err != nil {
-			return fmt.Errorf("要素 %q: %w", id, err)
+func (c *checker) each(check func(ElementID, *Element) error) func() error {
+	return func() error {
+		for id, row := range c.elements {
+			if err := check(id, row); err != nil {
+				return fmt.Errorf("要素 %q: %w", id, err)
+			}
 		}
+		return nil
 	}
-	return nil
 }
 
 func (c *checker) element(id ElementID, row *Element) error {
@@ -168,6 +178,9 @@ func (c *checker) element(id ElementID, row *Element) error {
 		if err := mode(content.Mode); err != nil {
 			return err
 		}
+		if err := c.layout(content.Layout); err != nil {
+			return err
+		}
 		return c.fill(content.Fill)
 	case Group:
 		return nil
@@ -183,6 +196,18 @@ func (c *checker) element(id ElementID, row *Element) error {
 	case Polygon:
 		if content.Sides < 3 || content.Sides > 60 {
 			return ErrValue
+		}
+		return c.look(content.Fill, content.Stroke, content.Opacity)
+	case Path:
+		if len(content.Points) < 2 {
+			return ErrValue
+		}
+		for _, at := range content.Points {
+			for _, point := range []*Point{{at.X, at.Y}, at.Before, at.After} {
+				if point != nil && !finite(point.X, point.Y) {
+					return ErrValue
+				}
+			}
 		}
 		return c.look(content.Fill, content.Stroke, content.Opacity)
 	case Text:

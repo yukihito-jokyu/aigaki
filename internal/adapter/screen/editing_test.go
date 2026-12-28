@@ -87,6 +87,7 @@ func TestNewShapesKeepTheirLookAndEnterTheirParent(t *testing.T) {
 		{"楕円", screen.NewElement{Ellipse: &screen.Ellipse{Fill: shown, Stroke: line, Opacity: 50}}, document.Ellipse{Fill: &red, Stroke: drawn, Opacity: 50}},
 		{"直線", screen.NewElement{Line: &screen.Line{Stroke: *line, Opacity: 50, Rising: true}}, document.Line{Stroke: *drawn, Opacity: 50, Rising: true}},
 		{"多角形", screen.NewElement{Polygon: &screen.Polygon{Fill: shown, Stroke: line, Opacity: 50, Sides: 7}}, document.Polygon{Fill: &red, Stroke: drawn, Opacity: 50, Sides: 7}},
+		{"パス", screen.NewElement{Path: &screen.Path{Fill: shown, Stroke: line, Opacity: 50, PathShape: sentShape}}, document.Path{Fill: &red, Stroke: drawn, Opacity: 50, Points: curved, Closed: true}},
 	} {
 		c.shape.ID, c.shape.Page, c.shape.Name, c.shape.X, c.shape.Y, c.shape.Width, c.shape.Height = "new", "page", "図形1", -1, 2, 30, 0
 		want := document.Element{Attributes: document.Attributes{Name: "図形1", X: -1, Y: 2, Width: 30, Content: c.want}}
@@ -114,6 +115,11 @@ type (
 
 var red = document.Direct(document.Color{R: 255, A: 128})
 
+var (
+	curved    = []document.Vertex{{X: 1, Y: -2, Smooth: true}, {X: 3, Before: &document.Point{X: 4.5}, After: &document.Point{Y: 6}}}
+	sentShape = screen.PathShape{Points: []screen.Vertex{{X: 1, Y: -2, Smooth: true}, {X: 3, Before: &screen.Point{X: 4.5}, After: &screen.Point{Y: 6}}}, Closed: true}
+)
+
 func goTo(frame document.ElementID) document.Action {
 	return document.GoTo{Frame: frame, Transition: document.Transition{Effect: document.Instant}}
 }
@@ -129,13 +135,14 @@ func everyKind() document.Contents {
 		Settings: document.Settings{Mode: document.Light, PageOrder: []document.PageID{"page", "other"}},
 		Pages: map[document.PageID]document.Page{
 			"page":  {Children: ids{"screen", "detail", "front"}},
-			"other": {Children: ids{"far"}},
+			"other": {Children: ids{"far", "logo"}},
 		},
 		Elements: map[document.ElementID]document.Element{
 			"screen":   {Attributes: place(-100, 200, document.Frame{Fill: &red}, nil), Children: ids{"linked", "group", "nested", "circle", "rule", "star"}},
 			"circle":   {Attributes: place(11, 12, document.Ellipse{Fill: &red, Opacity: 100}, nil)},
 			"rule":     {Attributes: place(13, 14, document.Line{Stroke: bound, Opacity: 100}, nil)},
 			"star":     {Attributes: place(15, 16, document.Polygon{Stroke: &bound, Opacity: 100, Sides: 5}, nil)},
+			"logo":     {Attributes: place(17, 18, document.Path{Stroke: &bound, Opacity: 100, Points: make([]document.Vertex, 2)}, nil)},
 			"linked":   {Attributes: place(8, 9, document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 60, CornerRadius: document.Direct(4.0)}, goTo("detail"))},
 			"group":    {Attributes: place(10, 20, document.Group{}, nil), Children: ids{"text"}},
 			"text":     {Attributes: place(1, 2, document.Text{Text: "注文", Color: red, FontSize: document.Direct(16.0)}, nil)},
@@ -210,10 +217,13 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 			},
 			"front": func(a *document.Attributes) { a.Content = document.Rectangle{Fill: &fill} },
 		}},
-		{"楕円と多角形の塗り", changes{"circle": {Fill: color}, "star": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
+		{"楕円、多角形、パスの塗り", changes{"circle": {Fill: color}, "star": {Fill: color}, "logo": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
 			"circle": func(a *document.Attributes) { a.Content = document.Ellipse{Fill: &fill, Opacity: 100} },
 			"star": func(a *document.Attributes) {
 				a.Content = document.Polygon{Fill: &fill, Stroke: &bound, Opacity: 100, Sides: 5}
+			},
+			"logo": func(a *document.Attributes) {
+				a.Content = document.Path{Fill: &fill, Stroke: &bound, Opacity: 100, Points: make([]document.Vertex, 2)}
 			},
 		}},
 		{"塗りを外す", changes{"linked": {NoFill: true}, "circle": {NoFill: true}, "star": {NoFill: true}}, map[document.ElementID]func(*document.Attributes){
@@ -241,31 +251,47 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 				a.Content = document.Line{Stroke: document.Stroke{Color: bound.Color, Width: 12.5}, Opacity: 100}
 			},
 		}},
-		{"線の色だけ", changes{"star": {StrokeColor: color}}, map[document.ElementID]func(*document.Attributes){
+		{"線の色だけ", changes{"star": {StrokeColor: color}, "logo": {StrokeColor: color}}, map[document.ElementID]func(*document.Attributes){
 			"star": func(a *document.Attributes) {
 				a.Content = document.Polygon{Stroke: &document.Stroke{Color: fill, Width: 1}, Opacity: 100, Sides: 5}
 			},
+			"logo": func(a *document.Attributes) {
+				a.Content = document.Path{Stroke: &document.Stroke{Color: fill, Width: 1}, Opacity: 100, Points: make([]document.Vertex, 2)}
+			},
 		}},
-		{"線を外す", changes{"linked": {NoStroke: true}, "star": {NoStroke: true}, "circle": {NoStroke: true}}, map[document.ElementID]func(*document.Attributes){
+		{"線を外す", changes{"linked": {NoStroke: true}, "star": {NoStroke: true}, "circle": {NoStroke: true}, "logo": {NoStroke: true}}, map[document.ElementID]func(*document.Attributes){
 			"linked": func(a *document.Attributes) {
 				a.Content = document.Rectangle{Fill: &red, Opacity: 60, CornerRadius: document.Direct(4.0)}
 			},
-			"star":   func(a *document.Attributes) { a.Content = document.Polygon{Opacity: 100, Sides: 5} },
+			"star": func(a *document.Attributes) { a.Content = document.Polygon{Opacity: 100, Sides: 5} },
+			"logo": func(a *document.Attributes) {
+				a.Content = document.Path{Opacity: 100, Points: make([]document.Vertex, 2)}
+			},
 			"circle": func(*document.Attributes) {},
 		}},
-		{"不透明度", changes{"linked": {Opacity: &height}, "circle": {Opacity: &height}, "rule": {Opacity: &height}, "star": {Opacity: &height}}, map[document.ElementID]func(*document.Attributes){
+		{"不透明度", changes{"linked": {Opacity: &height}, "circle": {Opacity: &height}, "rule": {Opacity: &height}, "star": {Opacity: &height}, "logo": {Opacity: &height}}, map[document.ElementID]func(*document.Attributes){
 			"linked": func(a *document.Attributes) {
 				a.Content = document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 12.5, CornerRadius: document.Direct(4.0)}
 			},
 			"circle": func(a *document.Attributes) { a.Content = document.Ellipse{Fill: &red, Opacity: 12.5} },
 			"rule":   func(a *document.Attributes) { a.Content = document.Line{Stroke: bound, Opacity: 12.5} },
 			"star":   func(a *document.Attributes) { a.Content = document.Polygon{Stroke: &bound, Opacity: 12.5, Sides: 5} },
+			"logo": func(a *document.Attributes) {
+				a.Content = document.Path{Stroke: &bound, Opacity: 12.5, Points: make([]document.Vertex, 2)}
+			},
 		}},
 		{"角丸", changes{"linked": {CornerRadius: &height}}, map[document.ElementID]func(*document.Attributes){"linked": func(a *document.Attributes) {
 			a.Content = document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 60, CornerRadius: document.Direct(12.5)}
 		}}},
 		{"角の数", changes{"star": {Sides: &sides}}, map[document.ElementID]func(*document.Attributes){"star": func(a *document.Attributes) { a.Content = document.Polygon{Stroke: &bound, Opacity: 100, Sides: 8} }}},
 		{"直線の向き", changes{"rule": {Rising: &rising}}, map[document.ElementID]func(*document.Attributes){"rule": func(a *document.Attributes) { a.Content = document.Line{Stroke: bound, Opacity: 100, Rising: true} }}},
+		{"パスの点と枠", changes{"logo": {X: &x, Width: &height, Path: &sentShape}}, map[document.ElementID]func(*document.Attributes){"logo": func(a *document.Attributes) {
+			a.X, a.Width = -1.5, 12.5
+			a.Content = document.Path{Stroke: &bound, Opacity: 100, Points: curved, Closed: true}
+		}}},
+		{"パスを開く", changes{"logo": {Path: &screen.PathShape{Points: sentShape.Points}}}, map[document.ElementID]func(*document.Attributes){"logo": func(a *document.Attributes) {
+			a.Content = document.Path{Stroke: &bound, Opacity: 100, Points: curved}
+		}}},
 		{"文字の色", changes{"text": {Fill: color}}, texts(func(text *document.Text) { text.Color = fill })},
 		{"文字の内容", changes{"text": {Text: &name}}, texts(func(text *document.Text) { text.Text = "後" })},
 		{"文字の書体", changes{"text": {Font: &name}}, texts(func(text *document.Text) { text.Font = "後" })},
@@ -275,7 +301,7 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 		{"文字の幅の種類", changes{"text": {AutoWidth: &auto}}, texts(func(text *document.Text) { text.AutoWidth = true })},
 	} {
 		checkEdit(t, c.item,
-			func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 0, c.changes) },
+			func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 0, c.changes, nil) },
 			func(elements map[document.ElementID]document.Element, _ map[document.PageID]document.Page) {
 				for id, change := range c.want {
 					row := elements[id]
@@ -331,7 +357,7 @@ func TestMoveAddsTheSameDistanceOnceToEachElement(t *testing.T) {
 		{"もうない要素", ids{"none", "front"}, ids{"front"}},
 	} {
 		checkEdit(t, c.name,
-			func(d *screen.Documents) (int, error) { return d.MoveElements("file", 0, c.elements, -20, 7, nil) },
+			func(d *screen.Documents) (int, error) { return d.MoveElements("file", 0, c.elements, -20, 7, nil, nil) },
 			func(elements map[document.ElementID]document.Element, _ map[document.PageID]document.Page) {
 				for _, id := range c.moved {
 					row := elements[id]
@@ -347,7 +373,7 @@ func TestMoveLeavesNoCalculationError(t *testing.T) {
 	files, documents := openPage(t, map[document.ElementID]document.Element{
 		"shape": {Attributes: document.Attributes{X: 10.1, Y: 10.1, Content: document.Rectangle{CornerRadius: document.Direct(0.0)}}},
 	}, "shape")
-	must[int](t)(documents.MoveElements("file", 0, []document.ElementID{"shape"}, 35.2, 35.2, nil))
+	must[int](t)(documents.MoveElements("file", 0, []document.ElementID{"shape"}, 35.2, 35.2, nil, nil))
 	if got := contentsOf(t, files).Elements["shape"]; got.X != 45.3 || got.Y != 45.3 {
 		t.Errorf("動かした位置 = %v, %v, want 45.3, 45.3", got.X, got.Y)
 	}
@@ -357,11 +383,11 @@ func TestMoveKeepsTheDirectionThatDidNotMove(t *testing.T) {
 	files, documents := openPage(t, map[document.ElementID]document.Element{
 		"shape": {Attributes: document.Attributes{X: 0.1234567, Y: 0.7654321, Content: document.Rectangle{CornerRadius: document.Direct(0.0)}}},
 	}, "shape")
-	revision := must[int](t)(documents.MoveElements("file", 0, []document.ElementID{"shape"}, 20, 0, nil))
+	revision := must[int](t)(documents.MoveElements("file", 0, []document.ElementID{"shape"}, 20, 0, nil, nil))
 	if got := contentsOf(t, files).Elements["shape"]; got.X != 20.123457 || got.Y != 0.7654321 {
 		t.Errorf("横に動かした位置 = %v, %v, want 20.123457, 0.7654321", got.X, got.Y)
 	}
-	if again := must[int](t)(documents.MoveElements("file", revision, []document.ElementID{"shape"}, 0, 0, nil)); again != revision {
+	if again := must[int](t)(documents.MoveElements("file", revision, []document.ElementID{"shape"}, 0, 0, nil, nil)); again != revision {
 		t.Errorf("動かしていないのに、番号が %d から %d になった", revision, again)
 	}
 }
@@ -437,7 +463,7 @@ func TestOnlyFramesAndShapesWithAreaTakeMovedElements(t *testing.T) {
 		"button": document.ErrNotFound,
 	} {
 		_, documents := openContents(t, everyKind())
-		if _, err := documents.MoveElements("file", 0, ids{"front"}, 1, 1, copies{"front": into}); !errors.Is(err, want) {
+		if _, err := documents.MoveElements("file", 0, ids{"front"}, 1, 1, copies{"front": into}, nil); !errors.Is(err, want) {
 			t.Errorf("%s へ移した結果 = %v, want %v", into, err, want)
 		}
 	}
@@ -447,7 +473,9 @@ func checkReparenting(t *testing.T, cases []reparenting) {
 	t.Helper()
 	for _, c := range cases {
 		checkEdit(t, c.name,
-			func(d *screen.Documents) (int, error) { return d.MoveElements("file", 0, c.elements, 0.5, 7, c.into) },
+			func(d *screen.Documents) (int, error) {
+				return d.MoveElements("file", 0, c.elements, 0.5, 7, c.into, nil)
+			},
 			func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
 				for id, at := range c.positions {
 					row := elements[id]
@@ -475,7 +503,7 @@ func TestArrangedElementsLeaveTheirFramesInOneChange(t *testing.T) {
 			return d.ChangeElements("file", 0, changes{
 				"button": placed(500.25, 6, &outside), "text": placed(500.25, 222, &outside), "linked": placed(500.25, 209, &outside),
 				"photo": placed(80, 44.5, &inOuter), "front": placed(500.25, 0.25, nil),
-			})
+			}, nil)
 		},
 		func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
 			for id, at := range positions {
@@ -502,7 +530,7 @@ func TestElementLeavesAFrameAtTheGuideInOneChange(t *testing.T) {
 	}, "screen")
 	before := contentsOf(t, files)
 
-	revision := must[int](t)(documents.MoveElements("file", 0, ids{"mover"}, 770.2, 35.2, copies{"mover": ""}))
+	revision := must[int](t)(documents.MoveElements("file", 0, ids{"mover"}, 770.2, 35.2, copies{"mover": ""}, nil))
 	got := contentsOf(t, files)
 	if row := got.Elements["mover"]; row.X != 800.4 || row.Y != 65.5 || !slices.Equal(got.Pages["page"].Children, ids{"screen", "mover"}) {
 		t.Errorf("位置 = %v, %v、ページの子 = %v, want 800.4, 65.5, [screen mover]", row.X, row.Y, got.Pages["page"].Children)
@@ -520,7 +548,7 @@ func TestFrameKeepsItsIncomingLinksWhenItLeaves(t *testing.T) {
 	contents.Elements["front"] = row
 	files, documents := openContents(t, contents)
 
-	must[int](t)(documents.MoveElements("file", 0, ids{"nested"}, 500, 0, copies{"nested": ""}))
+	must[int](t)(documents.MoveElements("file", 0, ids{"nested"}, 500, 0, copies{"nested": ""}, nil))
 
 	got := contentsOf(t, files)
 	if want := (ids{"screen", "detail", "front", "nested"}); !slices.Equal(got.Pages["page"].Children, want) || !reflect.DeepEqual(got.Elements["front"], row) {
@@ -536,7 +564,7 @@ func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 	if want := (ids{"screen", "screen2", "detail", "detail2", "front"}); !slices.Equal(got.Pages["page"].Children, want) {
 		t.Errorf("重なりの順 = %v, want %v", got.Pages["page"].Children, want)
 	}
-	if want := (ids{"far", "far2"}); !slices.Equal(got.Pages["other"].Children, want) {
+	if want := (ids{"far", "far2", "logo"}); !slices.Equal(got.Pages["other"].Children, want) {
 		t.Errorf("ほかのページの重なりの順 = %v, want %v", got.Pages["other"].Children, want)
 	}
 	if want := len(original.Elements) + 9 + 2 + 1; len(got.Elements) != want {
@@ -577,7 +605,7 @@ func TestChangingManyElementsIsOneOperation(t *testing.T) {
 	_, documents := openContents(t, contents)
 	x := 1.0
 	for range 50 {
-		_, err := documents.ChangeElements("file", 0, changes{"far": {X: &x}, "front": {X: &x}, "nested": {X: &x}})
+		_, err := documents.ChangeElements("file", 0, changes{"far": {X: &x}, "front": {X: &x}, "nested": {X: &x}}, nil)
 		if failed, ok := errors.AsType[*document.OperationError](err); !ok || failed.Index != 0 {
 			t.Fatalf("ロック中の要素を含む変更 = %v, want 0 番の操作の失敗", err)
 		}
@@ -595,7 +623,7 @@ func TestDeleteRemovesElementsWithTheirLinks(t *testing.T) {
 		{"もうない要素", ids{"none", "front"}, ids{"front"}, ids{"screen", "detail"}},
 	} {
 		checkEdit(t, c.name,
-			func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, c.elements) },
+			func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, c.elements, nil) },
 			func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
 				for _, id := range c.removed {
 					delete(elements, id)
@@ -609,10 +637,10 @@ func TestNothingLeftToEditIsNotAChange(t *testing.T) {
 	files, documents := openContents(t, everyKind())
 	for name, run := range map[string]func() (int, error){
 		"移動": func() (int, error) {
-			return documents.MoveElements("file", 0, ids{"none"}, 1, 1, copies{"none": "screen"})
+			return documents.MoveElements("file", 0, ids{"none"}, 1, 1, copies{"none": "screen"}, nil)
 		},
 		"複製": func() (int, error) { return documents.DuplicateElements("file", 0, copies{"none": "new"}, 16, 16) },
-		"削除": func() (int, error) { return documents.DeleteElements("file", 0, ids{"none"}) },
+		"削除": func() (int, error) { return documents.DeleteElements("file", 0, ids{"none"}, nil) },
 	} {
 		if revision, err := run(); revision != 0 || err != nil {
 			t.Errorf("もうない要素の%s = %d, %v, want 0, nil", name, revision, err)
@@ -632,7 +660,7 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 	}
 	name, negative, one, sides, rising, nested := "後", -1.0, 1.0, 5, true, document.ElementID("nested")
 	refused := func(changes changes) func(*screen.Documents) (int, error) {
-		return func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, changes) }
+		return func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, changes, nil) }
 	}
 	rename := func(id document.ElementID) changes { return changes{"front": {Name: &name}, id: {Name: &name}} }
 	for _, c := range []struct {
@@ -640,52 +668,52 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		run    func(*screen.Documents) (int, error)
 		want   error
 	}{
-		{"古い番号で変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 0, rename("far")) }, session.ErrRevisionConflict},
+		{"古い番号で変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 0, rename("far"), nil) }, session.ErrRevisionConflict},
 		{"古い番号で置く", func(d *screen.Documents) (int, error) {
 			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "page", Frame: &screen.Frame{}})
 		}, session.ErrRevisionConflict},
-		{"古い番号で動かす", func(d *screen.Documents) (int, error) { return d.MoveElements("file", 0, ids{"far"}, 1, 1, nil) }, session.ErrRevisionConflict},
+		{"古い番号で動かす", func(d *screen.Documents) (int, error) { return d.MoveElements("file", 0, ids{"far"}, 1, 1, nil, nil) }, session.ErrRevisionConflict},
 		{"古い番号で複製する", func(d *screen.Documents) (int, error) {
 			return d.DuplicateElements("file", 0, copies{"far": "new"}, 1, 1)
 		}, session.ErrRevisionConflict},
-		{"古い番号で削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, ids{"far"}) }, session.ErrRevisionConflict},
-		{"ロック中の親の中を変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("photo")) }, document.ErrLocked},
+		{"古い番号で削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, ids{"far"}, nil) }, session.ErrRevisionConflict},
+		{"ロック中の親の中を変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("photo"), nil) }, document.ErrLocked},
 		{"ロック中の要素も動かす", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"far", "nested"}, 1, 1, nil)
+			return d.MoveElements("file", 1, ids{"far", "nested"}, 1, 1, nil, nil)
 		}, document.ErrLocked},
 		{"ロック中のフレームから外へ出す", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"linked", "photo"}, 1, 1, copies{"linked": "", "photo": "screen"})
+			return d.MoveElements("file", 1, ids{"linked", "photo"}, 1, 1, copies{"linked": "", "photo": "screen"}, nil)
 		}, document.ErrLocked},
 		{"もうないフレームへ移す", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "none"})
+			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "none"}, nil)
 		}, document.ErrNotFound},
 		{"共通部品の原本へ移す", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "original"})
+			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "original"}, nil)
 		}, document.ErrNotFound},
 		{"ほかのページのフレームへ移す", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"front", "far"}, 1, 1, copies{"far": "detail"})
+			return d.MoveElements("file", 1, ids{"front", "far"}, 1, 1, copies{"far": "detail"}, nil)
 		}, document.ErrNotFound},
 		{"ロック中のフレームへ入れる", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"far", "front"}, 1, 1, copies{"front": "nested"})
+			return d.MoveElements("file", 1, ids{"far", "front"}, 1, 1, copies{"front": "nested"}, nil)
 		}, document.ErrLocked},
 		{"フレームを、自分の中へ入れる", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"far", "detail"}, 1, 1, copies{"detail": "detail"})
+			return d.MoveElements("file", 1, ids{"far", "detail"}, 1, 1, copies{"detail": "detail"}, nil)
 		}, document.ErrStructure},
 		{"フレームを、自分の中のフレームへ入れる", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"screen", "detail"}, 1, 1, copies{"screen": "detail", "detail": "screen"})
+			return d.MoveElements("file", 1, ids{"screen", "detail"}, 1, 1, copies{"screen": "detail", "detail": "screen"}, nil)
 		}, document.ErrStructure},
 		{"ロック中の親の中で複製する", func(d *screen.Documents) (int, error) {
 			return d.DuplicateElements("file", 1, copies{"far": "new", "photo": "new2"}, 1, 1)
 		}, document.ErrLocked},
 		{"ロック中の子孫も削除する", func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 1, ids{"far", "screen", "detail"})
+			return d.DeleteElements("file", 1, ids{"far", "screen", "detail"}, nil)
 		}, document.ErrLocked},
-		{"残る要素の行き先を削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 1, ids{"far", "detail"}) }, document.ErrReference},
+		{"残る要素の行き先を削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 1, ids{"far", "detail"}, nil) }, document.ErrReference},
 		{"塗りのない種類に塗りを付ける", func(d *screen.Documents) (int, error) {
-			return d.ChangeElements("file", 1, changes{"photo": {Fill: &screen.Color{}}})
+			return d.ChangeElements("file", 1, changes{"photo": {Fill: &screen.Color{}}}, nil)
 		}, document.ErrType},
 		{"文字ではない種類の文字を変える", func(d *screen.Documents) (int, error) {
-			return d.ChangeElements("file", 1, changes{"far": {Text: new(string)}})
+			return d.ChangeElements("file", 1, changes{"far": {Text: new(string)}}, nil)
 		}, document.ErrType},
 		{"直線に塗りを付ける", refused(changes{"rule": {Fill: &screen.Color{}}}), document.ErrType},
 		{"文字の色を外す", refused(changes{"text": {NoFill: true}}), document.ErrType},
@@ -701,11 +729,11 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"ロック中のフレームに置く", func(d *screen.Documents) (int, error) {
 			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page", Parent: &nested, Ellipse: &screen.Ellipse{}})
 		}, document.ErrLocked},
-		{"要素がない", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("none")) }, document.ErrNotFound},
+		{"要素がない", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("none"), nil) }, document.ErrNotFound},
 		{"大きさが負である", func(d *screen.Documents) (int, error) {
-			return d.ChangeElements("file", 1, changes{"far": {Width: &negative}})
+			return d.ChangeElements("file", 1, changes{"far": {Width: &negative}}, nil)
 		}, document.ErrValue},
-		{"ファイルを開いていない", func(d *screen.Documents) (int, error) { return d.ChangeElements("closed", 1, rename("far")) }, session.ErrNotOpen},
+		{"ファイルを開いていない", func(d *screen.Documents) (int, error) { return d.ChangeElements("closed", 1, rename("far"), nil) }, session.ErrNotOpen},
 	} {
 		files, documents := openContents(t, lock(everyKind(), "nested"))
 		must[session.Snapshot](t)(files.Apply("file", 0, document.RenameFile{Name: "進めた"}))

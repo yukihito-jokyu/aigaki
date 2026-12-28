@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -270,6 +270,15 @@ test("欄を通らない変更も、送っている間は確定前の値があ�
   await assert.rejects(edit(() => Promise.reject(new Error("ロック中"))));
   await settled();
   assert.deepEqual(reports, ["held", "refused"]);
+});
+
+test("画面を読み込んだら、描く前に、前の画面が残した確定前の値の印を消す", () => {
+  const main = readFileSync(join(import.meta.dirname, "../main.tsx"), "utf8");
+  assert.deepEqual(
+    main.match(/^(?:setDraft\(.*?\)|createRoot)/gm),
+    ['setDraft("none")', "createRoot"],
+    '印が残ると、読み込み直した後に、ファイルを開くことも、別名で保存することもできない。直し方: main.tsx で、createRoot より前に setDraft("none") を 1 回呼ぶ',
+  );
 });
 
 test("確定した値は、その変更より後の文書が表示されるまで欄に残し、断られたらすぐに捨てる", async () => {

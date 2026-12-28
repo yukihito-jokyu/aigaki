@@ -17,8 +17,8 @@ type Shift struct {
 	Y float64 `json:"y"`
 }
 
-func (d *Documents) PlaceElements(id document.FileID, revision int, elements []document.ElementID, to Place, by map[document.ElementID]Shift) (int, error) {
-	return d.edit(id, revision, func(now document.Contents) []document.Operation {
+func (d *Documents) PlaceElements(id document.FileID, revision int, elements []document.ElementID, to Place, by map[document.ElementID]Shift, laid map[document.ElementID]Rect) (int, error) {
+	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		moving := outermost(now, elements)
 		parent, children := document.InPage(to.Page), now.Pages[to.Page].Children
 		if to.Parent != nil {
@@ -32,8 +32,11 @@ func (d *Documents) PlaceElements(id document.FileID, revision int, elements []d
 		var shifted document.UpdateElements
 		for _, element := range moving {
 			row := now.Elements[element].Attributes
-			row.X += by[element].X
-			row.Y += by[element].Y
+			if shift := by[element]; shift != (Shift{}) {
+				row = laidAt(row, laid, element)
+				row.X += shift.X
+				row.Y += shift.Y
+			}
 			shifted = append(shifted, document.UpdateElement{ID: element, Attributes: row})
 		}
 		return []document.Operation{shifted, document.MoveElements{IDs: moving, Parent: parent, Index: index}}
@@ -46,8 +49,8 @@ func (d *Documents) StepElements(id document.FileID, revision int, elements []do
 	})
 }
 
-func (d *Documents) GroupElements(id document.FileID, revision int, elements []document.ElementID, as document.ElementID, name string) (int, error) {
-	return d.edit(id, revision, func(now document.Contents) []document.Operation {
+func (d *Documents) GroupElements(id document.FileID, revision int, elements []document.ElementID, as document.ElementID, name string, laid map[document.ElementID]Rect) (int, error) {
+	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		grouped := outermost(now, elements)
 		if len(grouped) == 0 {
 			return nil
@@ -56,8 +59,8 @@ func (d *Documents) GroupElements(id document.FileID, revision int, elements []d
 	})
 }
 
-func (d *Documents) UngroupElements(id document.FileID, revision int, elements []document.ElementID) (int, error) {
-	return d.edit(id, revision, func(now document.Contents) []document.Operation {
+func (d *Documents) UngroupElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect) (int, error) {
+	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		groups := slices.DeleteFunc(outermost(now, elements), func(id document.ElementID) bool {
 			_, group := now.Elements[id].Content.(document.Group)
 			return !group
@@ -66,8 +69,10 @@ func (d *Documents) UngroupElements(id document.FileID, revision int, elements [
 	})
 }
 
-func (d *Documents) HideElements(id document.FileID, revision int, elements []document.ElementID, hidden bool) (int, error) {
-	return d.update(id, revision, elements, func(to *document.Attributes) { to.Hidden = hidden })
+func (d *Documents) HideElements(id document.FileID, revision int, elements []document.ElementID, hidden bool, laid map[document.ElementID]Rect) (int, error) {
+	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
+		return []document.Operation{updated(now, outermost(now, elements), func(to *document.Attributes) { to.Hidden = hidden })}
+	})
 }
 
 func (d *Documents) LockElements(id document.FileID, revision int, elements []document.ElementID, locked bool) (int, error) {

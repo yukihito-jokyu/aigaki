@@ -4,12 +4,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Page } from "../../render/document.ts";
+import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { resolve, textsIn } from "../../render/scene.ts";
 import { undoTarget } from "../../sync/commands.ts";
 import { editing } from "../../sync/editing.ts";
 import { pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
-import { element, everyKind, file, rectangle } from "./sample.ts";
+import { element, everyKind, file, layout, rectangle } from "./sample.ts";
 import { elementAt, piecesOf, unitsIn } from "./selection.ts";
 import {
   type Changes,
@@ -141,6 +142,34 @@ test("書いている途中の文字は、置く場所に、打った文字の�
   assert.equal(document.elements![writing.id], undefined, "文書は変えない");
   const again = withWriting(engine, document, { ...open(document, "label"), text: "あいうえおかきく" });
   assert.deepEqual([nodeOf(again, "label").width, nodeOf(again, "label").height > 40], [60, true], "固定幅は、幅を変えずに高さだけを変える");
+});
+
+test("自動配置の中の文字を書くと、打った文字に合わせて、下の要素とフレームの高さが変わる", async () => {
+  const document = everyKind();
+  const { screen, label } = document.elements!;
+  document.elements!.screen = { ...screen!, heightBy: "hug", frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 8) }, children: ["label", "shape"] };
+  document.elements!.label = { ...label!, widthBy: "fill" };
+  document.elements!.group!.children = [];
+  const laid = laidOut(document, engine);
+  const placed = (document: Contents, id: string) => {
+    const { x, y, width, height } = document.elements![id]!;
+    return [x, y, width, height];
+  };
+  const line = placed(laid, "label")[3]!;
+  assert.deepEqual([placed(laid, "label"), placed(laid, "shape"), placed(laid, "screen")], [[10, 10, 180, line], [10, 18 + line, 50, 50], [100, 100, 200, 78 + line]]);
+
+  const typed = withWriting(engine, laid, { ...open(laid, "label"), text: "1\n2\n3" });
+  assert.deepEqual([placed(typed, "label"), placed(typed, "shape"), placed(typed, "screen")], [[10, 10, 180, line * 3], [10, 18 + line * 3, 50, 50], [100, 100, 200, 78 + line * 3]]);
+
+  const fixed = laidOut({ ...document, elements: { ...document.elements, label: { ...label!, height: line } } }, engine);
+  const taller = withWriting(engine, fixed, { ...open(fixed, "label"), text: "1\n2\n3" });
+  assert.deepEqual([placed(taller, "shape"), placed(taller, "screen")], [[10, 18 + line * 3, 50, 50], [100, 100, 200, 78 + line * 3]], "固定の幅の文字");
+
+  const added = withWriting(engine, laid, { ...place(laid, 120, 110), id: "new", text: "あ" });
+  assert.deepEqual([added.elements!.screen!.children, placed(added, "new")], [["label", "shape", "new"], [10, 76 + line, 16, 24]], "書いている新しい文字は、最後に並べる");
+
+  const { label: sent } = await fit(engine, laid, { label: { fontSize: 32 } });
+  assert.deepEqual([sent!.width, sent!.autoWidth, sent!.widthBy], [180, false, undefined], "親に合わせたまま、いまの幅で測る");
 });
 
 test("描く一覧を作れない文書でも、止まらずに文字を書ける", () => {
