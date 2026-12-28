@@ -104,13 +104,22 @@ test("要素を選び直したら、画面の文字の選択を外す。欄で�
 });
 
 const part = (kind: string) => {
-  const one = { closest: (kinds: string) => (kinds.split(", ").includes(kind) ? one : null) };
+  const one = { matches: (selector: string) => selector === kind, closest: (kinds: string) => (kinds.split(", ").includes(kind) ? one : null) };
   return one;
 };
-const inside = (outer: object) => ({ closest: () => outer });
+const inside = (outer: object) => ({ matches: () => false, closest: () => outer });
 
-const page = new EventTarget();
-dropStrayPresses(page);
+// 部品より先に受け取る登録（capture）だけを残す。
+class Page extends EventTarget {
+  documentElement = this;
+  seen: object[] = [];
+  elementsFromPoint = () => this.seen;
+  override addEventListener(type: string, handle: EventListener, capture?: boolean) {
+    if (capture === true) super.addEventListener(type, handle);
+  }
+}
+const page = new Page();
+dropStrayPresses(page as unknown as Document);
 
 function reaches(type: string, target: object, pressed: object, on = page) {
   const event = new Event(type, { cancelable: true });
@@ -118,30 +127,50 @@ function reaches(type: string, target: object, pressed: object, on = page) {
   on.dispatchEvent(event);
   return { does: !event.defaultPrevented, arrives: !event.cancelBubble };
 }
+
+let now = 0;
+const start = (target: object, gap = 900, on = page) => reaches("pointerdown", target, { timeStamp: (now += gap) }, on);
+function press(target: object, detail: number, gap?: number, on = page) {
+  start(target, gap, on);
+  return reaches("click", target, { detail }, on);
+}
+
 const passes = { does: true, arrives: true };
 const dropped = { does: false, arrives: false };
 const fix =
   "2 回目の押下が、替わった先に効いた。直し方: 部品ごとに 2 回目を断らず、frontend/sync/commands.ts の dropStrayPresses で止める。frontend/App.tsx が 1 回呼び、どの画面のボタンにも効く";
+const [first, next, option, label, canvas] = [part("button"), part("button"), part("[role=option]"), part("label"), part("canvas")];
 
-test("続けて押した 2 回目からは、1 回目と同じボタンに当たったときだけ届ける", () => {
-  const press = (target: object, detail: number, type = "click") => reaches(type, target, { detail });
-  const [first, next, option, label, canvas] = [part("button"), part("button"), part("[role=option]"), part("label"), part("canvas")];
+test("1 回目が別のボタンか行に当たったときは、続けて押した 2 回目からを捨てる", () => {
   const swaps: [string, object, object][] = [
     ["「解除」で行が消え、次の行の「解除」が来た", first, next],
     ["一覧の行を選んで一覧が消え、後ろのボタンが来た", option, next],
-    ["ボタンが消え、後ろの選択肢が来た", first, label],
+    ["一覧の行を選んで一覧が消え、後ろの選択肢が来た", option, label],
+    ["一覧の行を選んで一覧が消え、後ろのキャンバスが来た", option, canvas],
     ["何もない所を押したら、ボタンが来た", canvas, next],
+    ["何もない所を押したら、選択肢が来た", canvas, label],
     ["ダイアログのボタンが消え、後ろのキャンバスが来た", first, canvas],
   ];
   for (const [name, from, to] of swaps) {
     assert.deepEqual(press(from, 1), passes, name);
-    assert.deepEqual([press(to, 2), press(to, 2, "dblclick"), press(to, 3)], [dropped, dropped, dropped], `${name}。${fix}`);
+    assert.deepEqual([press(to, 2), reaches("dblclick", to, { detail: 2 }), press(to, 3)], [dropped, dropped, dropped], `${name}。${fix}`);
     assert.deepEqual(press(to, 1), passes, `${name}後に、改めて押した`);
   }
-  for (const [name, from, to] of [["同じボタンの中の、別の絵", inside(first), inside(first)], ["キャンバス", canvas, canvas]] as const) {
-    assert.deepEqual([press(from, 1), press(to, 2), press(to, 2, "dblclick"), press(to, 3)], [passes, passes, passes, passes], name);
-  }
-  assert.deepEqual([press(first, 1), press(next, 0)], [passes, passes], "キーボードで、別のボタンを押した");
+});
+
+test("1 回目が同じボタンに当たったか、どこに当たったかわからないときは、続けて押した 2 回目からも届ける", () => {
+  const again = (target: object) => [press(target, 2), reaches("dblclick", target, { detail: 2 }), press(target, 3)];
+  const all = [passes, passes, passes];
+  assert.deepEqual([press(inside(first), 1), ...again(inside(first))], [passes, ...all], "同じボタンの中の、別の絵");
+  assert.deepEqual([press(canvas, 1), ...again(canvas)], [passes, ...all], "キャンバス");
+  assert.deepEqual([press(first, 1), start(next), ...again(next)], [passes, passes, ...all], "まだ押せないボタンの上で、1 回目を押した");
+  assert.deepEqual([press(first, 1), press(next, 2, 1000), press(next, 3)], [passes, passes, passes], "後ろのウィンドウを押し、1 回目が画面に届かなかった");
+  page.seen = [part(".menu-outside"), next];
+  const outside = page.seen[0]!;
+  assert.deepEqual([press(outside, 1), ...again(next)], [passes, ...all], "メニューを開いたまま、見えている別のボタンを押した");
+  assert.deepEqual([press(next, 1), ...again(outside)], [passes, ...all], "メニューを開いたボタンで、メニューを閉じる");
+  start(first);
+  assert.deepEqual(reaches("click", canvas, { detail: 1 }), passes, "押した所と離した所が違う 1 回目");
 });
 
 test("押し続けている Enter と空白は、押し始めた欄にだけ効かせ、ボタンは 1 回だけ押す。ほかのキーは押し続けられる", () => {
@@ -160,9 +189,9 @@ test("押し続けている Enter と空白は、押し始めた欄にだけ効�
 });
 
 test("アプリを読み込むと、どの画面のボタンでも、替わった先に当たった 2 回目を止める", async () => {
-  const app = new EventTarget();
-  Object.assign(globalThis, { document: Object.assign(app, { documentElement: app }) });
+  const app = new Page();
+  Object.assign(globalThis, { document: app });
   await vite.ssrLoadModule("/App.tsx");
   Reflect.deleteProperty(globalThis, "document");
-  assert.deepEqual([reaches("click", part("button"), { detail: 1 }, app), reaches("click", part("button"), { detail: 2 }, app)], [passes, dropped], fix);
+  assert.deepEqual([press(first, 1, 900, app), press(next, 2, 900, app)], [passes, dropped], fix);
 });

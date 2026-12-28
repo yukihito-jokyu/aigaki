@@ -81,14 +81,26 @@ export function followConversion(page: EventTarget): () => boolean {
   return () => converting;
 }
 
-export function dropStrayPresses(page: EventTarget) {
-  let pressed: Element | null = null;
+const PRESSED_TOGETHER = 1000;
+
+export function dropStrayPresses(page: Document) {
+  let presses: (Element | null | undefined)[] = [];
+  let last = 0;
   let started: Element | null = null;
+  const pressedOn = (event: Event) => {
+    const { clientX, clientY } = event as MouseEvent;
+    const target = event.target as Element;
+    const shown = target.matches(".menu-outside") ? page.elementsFromPoint(clientX, clientY)[1] : target;
+    return shown?.closest("button, label, [role=option]");
+  };
+  const remember = (event: Event) => {
+    presses = [pressedOn(event), ...(event.timeStamp - last < PRESSED_TOGETHER ? presses : [])];
+    last = event.timeStamp;
+  };
   const press = (event: Event) => {
     const { detail } = event as MouseEvent;
-    const button = (event.target as Element).closest("button");
-    if (detail === 1) pressed = button;
-    if (detail < 2 || button === pressed) return;
+    const first = presses[detail - 1];
+    if (detail < 2 || first === undefined || pressedOn(event) === first) return;
     event.preventDefault();
     event.stopPropagation();
   };
@@ -98,6 +110,7 @@ export function dropStrayPresses(page: EventTarget) {
     if (!repeat) started = target.closest("button") ? null : target;
     else if ((key === "Enter" || code === "Space" || ctrlKey) && target !== started) event.preventDefault();
   };
+  page.addEventListener("pointerdown", remember, true);
   for (const type of ["click", "dblclick"]) page.addEventListener(type, press, true);
   page.addEventListener("keydown", hold, true);
 }
