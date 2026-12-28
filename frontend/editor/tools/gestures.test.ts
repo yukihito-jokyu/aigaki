@@ -1414,22 +1414,34 @@ test("角を引いて図形と重ならなくなった要素とグループは�
   assert.deepEqual(pulled("pack", 100, 140), [{}, { x: 140, y: 100, width: 40, height: 20 }], "中の 1 つが、まだ重なる");
 });
 
-test("一覧に並んだ図形の中の要素は、角を引いて図形と重ならなくなっても、一覧に入れず、引いた所に残す", () => {
+test("角を引いてから、つかんだ所へ戻して離したら、図形と離れていた要素でも、何も変えない", () => {
+  const document = file({ card: element(0, 0, 100, 100, { ...rectangle(), children: ["away"] }), away: element(200, 0, 60, 60, rectangle()) }, ["card"]);
+  assert.deepEqual(drag(document, [260, 60], [[300, 100], [260, 60]], { selected: ["away"], resizable: ["away"] }), { resize: {} });
+});
+
+test("一覧に並んだ図形の中の要素は、角を引いて図形と重ならなくなっても、一覧に入れず、引いた所に残す。図形の中のフレームから出たときも、図形の中に置く", () => {
   const document = laidOut(
     file(
       {
         list: element(0, 0, 300, 200, { frame: { mode: "", layout: layout("vertical", [0, 0, 0, 0], 0) }, children: ["row", "last"] }),
-        row: element(0, 0, 100, 60, { ...rectangle(), children: ["square"] }),
+        row: element(0, 0, 100, 60, { ...rectangle(), children: ["square", "photo"] }),
         square: element(60, 10, 100, 30, rectangle()),
+        photo: element(40, 0, 60, 60, { frame: { mode: "" }, children: ["tag"] }),
+        tag: element(20, 10, 100, 30, rectangle()),
         last: element(0, 0, 100, 40, rectangle()),
       },
       ["list"],
     ),
   );
-  const released = drag(document, [60, 10], [[120, 10]], { selected: ["square"], resizable: ["square"] });
-  assert.ok("resize" in released);
-  const after = laidOut(withRects(document, released.resize));
-  assert.deepEqual([newParents(released.resize), boxOf(after, "square")], [{}, { x: 120, y: 10, width: 40, height: 30 }]);
+  for (const [id, into] of [
+    ["square", {}],
+    ["tag", { tag: "row" }],
+  ] as const) {
+    const released = drag(document, [60, 10], [[120, 10]], { selected: [id], resizable: [id] });
+    assert.ok("resize" in released);
+    const after = laidOut(withRects(document, released.resize));
+    assert.deepEqual([newParents(released.resize), boxOf(after, id)], [into, { x: 120, y: 10, width: 40, height: 30 }]);
+  }
 });
 
 test("並んだフレームの中の要素は、角を引いて見えなくなったら、一覧の最後へ入る。一覧が一杯なら、切れて見えない", () => {

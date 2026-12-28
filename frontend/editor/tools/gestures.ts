@@ -317,9 +317,9 @@ function keptIn(pieces: Piece[]) {
   return (id: string, stays: (holder: Piece) => boolean): Destination => {
     const holders = known.get(id)!.within.flatMap((id) => (known.get(id)?.holds ? known.get(id)! : []));
     const cut = holders.findIndex((holder) => isFrame(holder) && !stays(holder));
-    const kept = (cut < 0 ? holders : holders.slice(0, cut)).filter(stays).at(-1);
-    const left = holders.slice(holders.indexOf(kept!) + 1);
-    const into = kept?.flows && !left.some(isFrame) ? holders.at(-1) : kept;
+    const uncut = cut < 0 ? holders : holders.slice(0, cut);
+    const kept = uncut.filter(stays).at(-1);
+    const into = kept?.flows ? uncut.at(-1) : kept;
     return { into: into?.node.id ?? "", changes: into !== holders.at(-1) };
   };
 }
@@ -401,10 +401,9 @@ export function draggedRects(
   { dx, dy } = distanceOf(press),
   after = (rects: Rects): LaidOut => laidOut(withRects(document, rects)),
 ): Rects {
-  if (!press.moved) return {};
+  if (!press.moved || (dx === 0 && dy === 0)) return {};
   const element = (id: string) => document.elements![id]!;
   if (press.kind === "move") {
-    if (dx === 0 && dy === 0) return {};
     const destination = destinationsAfter(press, { dx, dy }, document, pieces);
     return movedRects(document, outermost(pieces, press.ids).map((id) => ({ id, dx, dy, ...destination(id) })));
   }
