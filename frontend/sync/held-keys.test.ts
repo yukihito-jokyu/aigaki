@@ -112,6 +112,7 @@ const inside = (outer: object) => ({ matches: () => false, closest: () => outer 
 // 部品より先に受け取る登録（capture）だけを残す。
 class Page extends EventTarget {
   documentElement = this;
+  defaultView = new EventTarget();
   seen: object[] = [];
   elementsFromPoint = () => this.seen;
   override addEventListener(type: string, handle: EventListener, capture?: boolean) {
@@ -129,9 +130,9 @@ function reaches(type: string, target: object, pressed: object, on = page) {
 }
 
 let now = 0;
-const start = (target: object, gap = 900, on = page) => reaches("pointerdown", target, { timeStamp: (now += gap) }, on);
-function press(target: object, detail: number, gap?: number, on = page) {
-  start(target, gap, on);
+const start = (target: object, on = page) => reaches("pointerdown", target, { timeStamp: (now += 4000) }, on);
+function press(target: object, detail: number, on = page) {
+  start(target, on);
   return reaches("click", target, { detail }, on);
 }
 
@@ -165,7 +166,9 @@ test("1 回目が同じボタンに当たったか、どこに当たったかわ
   assert.deepEqual([press(inside(first), 1), ...again(inside(first))], [passes, ...all], "同じボタンの中の、別の絵");
   assert.deepEqual([press(canvas, 1), ...again(canvas)], [passes, ...all], "キャンバス");
   assert.deepEqual([press(first, 1), start(next), ...again(next)], [passes, passes, ...all], "まだ押せないボタンの上で、1 回目を押した");
-  assert.deepEqual([press(first, 1), press(next, 2, 1000), press(next, 3)], [passes, passes, passes], "後ろのウィンドウを押し、1 回目が画面に届かなかった");
+  press(first, 1);
+  page.defaultView.dispatchEvent(new Event("blur"));
+  assert.deepEqual([...again(next), press(first, 4)], [...all, dropped], "後ろのウィンドウを押し、1 回目が画面に届かなかった");
   page.seen = [part(".menu-outside"), next];
   const outside = page.seen[0]!;
   assert.deepEqual([press(outside, 1), ...again(next)], [passes, ...all], "メニューを開いたまま、見えている別のボタンを押した");
@@ -194,5 +197,5 @@ test("アプリを読み込むと、どの画面のボタンでも、替わっ�
   Object.assign(globalThis, { document: app });
   await vite.ssrLoadModule("/App.tsx");
   Reflect.deleteProperty(globalThis, "document");
-  assert.deepEqual([press(first, 1, 900, app), press(next, 2, 900, app)], [passes, dropped], fix);
+  assert.deepEqual([press(first, 1, app), press(next, 2, app)], [passes, dropped], fix);
 });

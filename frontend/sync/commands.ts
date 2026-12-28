@@ -81,11 +81,8 @@ export function followConversion(page: EventTarget): () => boolean {
   return () => converting;
 }
 
-const PRESSED_TOGETHER = 1000;
-
 export function dropStrayPresses(page: Document) {
   let presses: (Element | null | undefined)[] = [];
-  let last = 0;
   let started: Element | null = null;
   const pressedOn = (event: Event) => {
     const { clientX, clientY } = event as MouseEvent;
@@ -94,13 +91,13 @@ export function dropStrayPresses(page: Document) {
     return shown?.closest("button, label, [role=option]");
   };
   const remember = (event: Event) => {
-    presses = [pressedOn(event), ...(event.timeStamp - last < PRESSED_TOGETHER ? presses : [])];
-    last = event.timeStamp;
+    presses = [pressedOn(event), ...presses];
   };
   const press = (event: Event) => {
     const { detail } = event as MouseEvent;
-    const first = presses[detail - 1];
-    if (detail < 2 || first === undefined || pressedOn(event) === first) return;
+    const first = presses[Math.min(detail, presses.length) - 1];
+    if (detail === 1) presses = presses.slice(0, 1);
+    if (detail < 2 || pressedOn(event) === first) return;
     event.preventDefault();
     event.stopPropagation();
   };
@@ -111,6 +108,9 @@ export function dropStrayPresses(page: Document) {
     else if ((key === "Enter" || code === "Space" || ctrlKey) && target !== started) event.preventDefault();
   };
   page.addEventListener("pointerdown", remember, true);
+  page.defaultView!.addEventListener("blur", () => {
+    presses = [];
+  });
   for (const type of ["click", "dblclick"]) page.addEventListener(type, press, true);
   page.addEventListener("keydown", hold, true);
 }

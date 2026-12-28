@@ -47,6 +47,18 @@ test("答えられない間にマウスで押し始めても、答えのボタ�
   assert.equal(show(question("codex")).answersStyle, ' style="pointer-events:none"');
 });
 
+test("答えのボタンは、続けて押した 2 回目を受け取らない", () => {
+  drawn.length = 0;
+  show(question("codex"));
+  const answers = drawn.find(({ props }) => props.className === "answers")!.props;
+  const stopped = [0, 1, 2, 3].map((detail) => {
+    let stops = false;
+    answers.onClickCapture({ detail, stopPropagation: () => (stops = true) });
+    return stops;
+  });
+  assert.deepEqual(stopped, [false, false, true, true]);
+});
+
 test("開いたメニューと、色を選ぶ画面は、確認より手前に出し、AI 接続の「できること」のメニューは後ろに出す", () => {
   const css = readFileSync(join(import.meta.dirname, "../app.css"), "utf8");
   const height = (name: string) => Number(css.match(new RegExp(`^\\.${name} {[^}]*z-index: (\\d+);`, "m"))?.[1]);

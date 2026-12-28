@@ -68,7 +68,7 @@ export function AccessQuestion({ question, level, onLevel, onStow, onAnswered }:
       </div>
       <p>読み取った文字や画像は、AIの設定により外部へ<span>送られることがあります。</span></p>
       {state === "failed" && <p role="alert">許可を変えられませんでした。もう一度試してください。</p>}
-      <div className="answers" style={{ pointerEvents: open ? undefined : "none" }}>
+      <div className="answers" style={{ pointerEvents: open ? undefined : "none" }} onClickCapture={(press) => press.detail > 1 && press.stopPropagation()}>
         <button type="button" className="button quiet" tabIndex={0} disabled={!open} onClick={() => answer("denied")}>
           許可しない
         </button>
