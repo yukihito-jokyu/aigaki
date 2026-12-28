@@ -16,6 +16,7 @@ type DesignPanelProps = {
   movable: number;
   edits: Editing;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
+  onPosition: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
   onReplace: (image: string) => void;
   onText: (id: string, text: string) => void;
@@ -50,7 +51,7 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, movable, edits, onChange, onArrange, onReplace, onText, path, onStep, onDone }: DesignPanelProps) {
+function Settings({ chosen, movable, edits, onChange, onPosition, onArrange, onReplace, onText, path, onStep, onDone }: DesignPanelProps) {
   const name = path ? undefined : nameOf(chosen);
   const picture = pictureOf(chosen);
   return (
@@ -103,7 +104,7 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onReplace, onTe
               {items.map((item) => {
                 const value = common(chosen.map((element) => valueOf(element, item)));
                 const field = { ...FIELDS[item], edits };
-                if (item !== "width" && item !== "height") return <Field key={item} {...field} value={value} onSave={(value) => onChange(lengthAll(chosen, item, value))} />;
+                if (item !== "width" && item !== "height") return <Field key={item} {...field} value={value} onSave={(value) => (item === "x" || item === "y" ? onPosition : onChange)(lengthAll(chosen, item, value))} />;
                 const save = (length: number) => onChange(resizeAll(chosen, item, length));
                 const options = sizingsOf(chosen, item);
                 if (options.length === 1) return <Field key={item} {...field} value={value} onSave={save} />;

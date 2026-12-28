@@ -9,7 +9,7 @@ import type { Node } from "../../render/scene.ts";
 import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
-import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, landingOf, layered, newParents, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
 import { canClose, closing, commanded, edited, isStarting, leaving, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
 import { cents, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
 import { drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
@@ -138,6 +138,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
       arranged(flowing, flowingPieces, selected, arrangement),
       arranged(document, pieces, presses.flatMap((press) => (press.kind === "move" && press.grabbed === "item0" ? press.ids : [])), arrangement),
     ]),
+  positioned: ({ document, page, rects }) => positioned(document, page.id, rects),
   laidIn: ({ flowing }) => laidIn(flowing),
   flows: ({ flowing }) => Object.values(flowing.elements!).map(flows),
   movable: ({ flowing, flowingPieces, selected }) => movable(flowing, flowingPieces, selected),

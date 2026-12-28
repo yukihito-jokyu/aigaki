@@ -51,6 +51,11 @@ const leave = (event: FormEvent<HTMLFormElement>) => {
 
 function DraftInput<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftFieldProps<T>) {
   const { text, change, confirm } = draft;
+  const shown = text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`);
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (text === undefined && document.activeElement === input.current) input.current!.select();
+  }, [shown]);
   const type = (text: string) =>
     change(text, () => {
       const next = read(text);
@@ -58,8 +63,9 @@ function DraftInput<T extends string | number>({ label, value, unit = "", draft,
     });
   return (
     <input
+      ref={input}
       aria-label={spokenOf(label, value)}
-      value={text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`)}
+      value={shown}
       placeholder={hintOf(value)}
       onChange={(event) => type(event.target.value)}
       onBlur={confirm}

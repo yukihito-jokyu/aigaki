@@ -97,6 +97,8 @@ const (
 	pages      = "frontend/editor/panels/pages.ts"
 	hues       = "frontend/editor/panels/color.ts"
 	picker     = "frontend/editor/panels/picker.ts"
+	designing  = "frontend/editor/panels/DesignPanel.tsx"
+	fields     = "frontend/editor/panels/Field.tsx"
 	sections   = "frontend/editor/panels/sections.ts"
 	layerList  = "frontend/editor/panels/layers.ts"
 	grabbing   = "frontend/editor/panels/grab.ts"
@@ -975,7 +977,7 @@ func syncFolder(path string) error {
 	{"長方形の塗りを変えても、角丸を残す", framing, "\tcase document.Rectangle:\n\t\tcontent.Fill = fill\n", "\tcase document.Rectangle:\n\t\tcontent = document.Rectangle{Fill: fill}\n", "TestChangeKeepsEverythingElse"},
 	{"要素を変えても、画面に渡していない項目を残す", framing, "to document.Attributes) document.Attributes {\n", "to document.Attributes) document.Attributes {\n\tto.Click = nil\n", "TestChangeKeepsEverythingElse"},
 	{"消す要素の遷移を外すことと、削除を、1 件の変更にする", framing, "\tchanged, err := d.session.Apply(id, revision, change(file.Document.Contents())...)\n\treturn changed.Revision, err\n", "\tfor _, operation := range change(file.Document.Contents()) {\n\t\tchanged, err := d.session.Apply(id, revision, operation)\n\t\tif err != nil {\n\t\t\treturn 0, err\n\t\t}\n\t\trevision = changed.Revision\n\t}\n\treturn revision, nil\n", "TestDeleteRemovesElementsWithTheirLinks"},
-	{"まとめての変更を、1 つの操作にする", framing, "return append(reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into), updates)", "operations := reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into)\n\t\tfor _, update := range updates {\n\t\t\toperations = append(operations, update)\n\t\t}\n\t\treturn operations", "TestChangingManyElementsIsOneOperation"},
+	{"まとめての変更を、1 つの操作にする", framing, "return append(reparent(now, leaving, into), updates)", "operations := reparent(now, leaving, into)\n\t\tfor _, update := range updates {\n\t\t\toperations = append(operations, update)\n\t\t}\n\t\treturn operations", "TestChangingManyElementsIsOneOperation"},
 	{"フレームの大きさを変えても、中の要素を変えない", framing, "updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(to)})", "updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(to)})\n\t\t\tfor _, inside := range now.Elements[element].Children {\n\t\t\t\tif _, listed := changes[inside]; !listed {\n\t\t\t\t\trow := now.Elements[inside].Attributes\n\t\t\t\t\trow.Width *= 2\n\t\t\t\t\tupdates = append(updates, document.UpdateElement{ID: inside, Attributes: row})\n\t\t\t\t}\n\t\t\t}", "TestChangeKeepsEverythingElse"},
 	{"選んだ要素を、1 件の変更で変える", framing, "\tchanged, err := d.session.Apply(id, revision, change(file.Document.Contents())...)\n\treturn changed.Revision, err\n", "\tfor _, operation := range change(file.Document.Contents()) {\n\t\tchanged, err := d.session.Apply(id, revision, operation)\n\t\tif err != nil {\n\t\t\treturn 0, err\n\t\t}\n\t\trevision = changed.Revision\n\t}\n\treturn revision, nil\n", "TestArrangedElementsLeaveTheirFramesInOneChange"},
 	{"動かす前の位置に、動かした量を足す", framing, "shifted(to.X, dx)", "shifted(0, dx)", "TestMoveAddsTheSameDistanceOnceToEachElement"},
@@ -987,8 +989,10 @@ func syncFolder(path string) error {
 	{"内側のフレームから出した要素を、外側のフレームに残す", framing, "to := destinationOf(now, element, holder)", "to := destinationOf(now, element, holder[:0])", "TestElementsLeavingAFrameComeToTheFront"},
 	{"外へ出しても、動かした量を足す", framing, "return append([]document.Operation{update}, reparent(now, moved, into)...)", "return append([]document.Operation{slices.DeleteFunc(update, func(update document.UpdateElement) bool {\n\t\t\t_, changing := into[update.ID]\n\t\t\treturn changing\n\t\t})}, reparent(now, moved, into)...)", "TestElementsLeavingAFrameComeToTheFront"},
 	{"揃えた要素も、フレームの外へ移す", framing, "into[element] = *change.Into", "_ = *change.Into", "TestArrangedElementsLeaveTheirFramesInOneChange"},
-	{"揃えて外へ移した要素を、画面が決めた位置に置く", framing, "append(reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into), updates)", "append([]document.Operation{updates}, reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into)...)", "TestArrangedElementsLeaveTheirFramesInOneChange"},
+	{"揃えて外へ移した要素を、画面が決めた位置に置く", framing, "append(reparent(now, leaving, into), updates)", "append([]document.Operation{updates}, reparent(now, leaving, into)...)", "TestArrangedElementsLeaveTheirFramesInOneChange"},
 	{"揃えて外へ移した複数の要素の、重なり順を保つ", framing, "outermost(now, slices.Collect(maps.Keys(into)))", "slices.Sorted(maps.Keys(into))", "TestArrangedElementsLeaveTheirFramesInOneChange"},
+	{"外へ移す入れ物の中から、一緒に外へ出る要素も移す", framing, "\t\t\tleaving = slices.Insert(leaving, i+1, now.Elements[leaving[i]].Children...)\n", "", "TestParentAndChildLeaveTheirFramesInOneChange"},
+	{"入れ物と中の要素を一緒に外へ移しても、重なり順を保つ", framing, "slices.Insert(leaving, i+1, now", "append(leaving, now", "TestParentAndChildLeaveTheirFramesInOneChange"},
 	{"ほかのページのフレームへ移す依頼を断る", framing, " || pageOf(now, holder) != page {", " {", "TestRefusedEditChangesNothing"},
 	{"中に入れない種類の要素へ移す依頼を断る", framing, "!document.Holds(now.Elements[holder].Content) || ", "", "TestOnlyFramesAndShapesWithAreaTakeMovedElements"},
 	{"どのフレームにも、ページから入れられる", framing, "|| pageOf(now, holder) != page {", "|| pageOf(now, holder) != page || placeOf(now, id) == page {", "TestElementsEnteringAnotherElementComeToTheFront"},
@@ -1283,6 +1287,24 @@ func syncFolder(path string) error {
 	{"グループの位置だけを変えるとき、中の要素を送らない", gestures, "      if (ratio === 1) continue;\n", "", "右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない"},
 	{"グループの名前を変えられる", gestures, "    add(id, rest);\n", "", "右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない"},
 	{"グループと中の要素を一緒に変えるとき、中の要素の、割合で変えた位置を残す", gestures, "rects[id] = { ...rects[id], ...rect };", "rects[id] = rect;", "右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない"},
+	{"右の欄の X と Y で中心が外へ出た要素を、外へ移す", gestures, "...by, ...destination(id, by) }", "...by, into: \"\", changes: false }", "右の欄の X か Y で、中心がフレームか図形の外へ出た要素は、どの種類でも、その外へ移る。入れた値の所に見えて押せ、入れ物を動かしても付いてこない"},
+	{"右の欄の Y で中心が外へ出た要素も、外へ移す", gestures, "const { x = shown.x, y = shown.y } = changes[id]!;", "const { x = shown.x } = changes[id]!;\n    const { y } = shown;", "右の欄の X か Y で、中心がフレームか図形の外へ出た要素は、どの種類でも、その外へ移る。入れた値の所に見えて押せ、入れ物を動かしても付いてこない"},
+	{"右の欄の X と Y で見えなくなる要素を、外へ移す", gestures, "...by, ...destination(id, by) }", "...by, into: \"\", changes: false }", "動かす前に見えて押せた要素は、動かした後にも、見えて押せる"},
+	{"欄に出ている、丸めた数をそのまま入れた要素を、動かさない", gestures, "dx: x === shown.x ? 0 : shifted(", "dx: shifted(", "右の欄の X か Y を変えても、中心が、中かちょうど端にあるか、初めから外にあって重なっている要素は、親を変えない。欄に出ている数をそのまま入れた要素は、見えなくても、何も変えない"},
+	{"右の欄に同じ値を入れただけの要素を、外へ移さない", gestures, "moves.filter(({ dx, dy }) => dx !== 0 || dy !== 0)", "moves", "右の欄の X か Y を変えても、中心が、中かちょうど端にあるか、初めから外にあって重なっている要素は、親を変えない。欄に出ている数をそのまま入れた要素は、見えなくても、何も変えない"},
+	{"複数を選んで右の欄の X と Y を変えたとき、外へ出た要素をすべて移す", gestures, "pieces, [...outer]).map((shown)", "pieces, [...outer].slice(0, 1)).map((shown)", "複数を選んで右の欄の X を変えると、要素ごとに外へ移すかを決め、重なり順を保つ"},
+	{"右の欄で外へ移したグループの、枠の左上を、入れた値の所に置く", gestures, "const box = boxOf(document.elements![id]!, nodes.get(id)!);\n    const { x = shown.x", "const box = document.elements![id]!;\n    const { x = shown.x", "右の欄でグループの X を変えると、枠の中心で決め、グループごと外へ移す。グループの中の要素が、グループを入れているフレームか図形の外へ出たら、グループからも出す"},
+	{"右の欄で内側の入れ物から出た要素を、外側の入れ物に残す", gestures, "...by, ...destination(id, by) }", "...by, ...destination(id, by), into: \"\" }", "右の欄の X で内側の入れ物だけから出た要素は、外側の入れ物に入り、欄には外側の左上からの値が出る。続けて入れた Y は、その値として読む"},
+	{"右の欄で入れ物と一緒に変えた中の要素も、外へ移す", gestures, "...positioned(laidOut(withRects(document, rects)), pageId, changesOf(inner)) };", "...changesOf(inner) };", "入れ物と、その中の要素を一緒に選んで右の欄の X を変えると、選んだ順によらず、外側から順に決める"},
+	{"右の欄で一緒に変えた中の要素が外へ出るかは、入れ物を動かした後の位置で決める", gestures, "positioned(laidOut(withRects(document, rects)), pageId", "positioned(document, pageId", "入れ物と、その中の要素を一緒に選んで右の欄の X を変えると、選んだ順によらず、外側から順に決める"},
+	{"届く前にロックされた要素への値を、黙って捨てない", gestures, "if (outer.size === 0) return changesOf(ids);", "if (outer.size === 0) return {};", "右の欄に値を入れた要素が、届く前にロックされるか、隠されるか、消えていたら、親を変えず、入れた値をそのまま送る"},
+	{"自動配置に並んだ要素を、右の欄の X と Y で並びから出さない", gestures, "Object.keys(changes).filter((id) => !flowing.has(id))", "Object.keys(changes)", "自動配置に並んだ要素は、右の欄に値が届いても動かさない。並んだ図形の中の要素は、並びの中では図形に残し、並びの外へ出たら外へ移す。並んだフレームからは、並びの中へ移す"},
+	{"並びの中へ移した要素の中の要素は、並べ直した位置で、移す先を決める", gestures, "positioned(laidOut(withRects(document, rects)), pageId", "positioned(withRects(document, rects) as LaidOut, pageId", "自動配置に並んだ要素は、右の欄に値が届いても動かさない。並んだ図形の中の要素は、並びの中では図形に残し、並びの外へ出たら外へ移す。並んだフレームからは、並びの中へ移す"},
+	{"自動配置のフレームも、右の欄の X と Y で外へ移す", gestures, "const { x = shown.x, y = shown.y } = changes[id]!;", "const { x = shown.x, y = shown.y } = shown.spacing ? shown : changes[id]!;", "自動配置のフレームを、右の欄の X で外へ移しても、大きさと、中の並びは変わらない"},
+	{"右の欄の X と Y を、画面の古い文書で計算しない", editor, "positioned(document,", "positioned(file!.document,", "右の欄の X と Y は、送る順番が来てから読んだ文書で計算して送る"},
+	{"Tab で移った欄の値が替わっても、全体を選んだままにする", fields, " input.current!.select();", "", "欄に入っていて、まだ何も打っていない間に値が替わったら、新しい値の全体を選ぶ。打ち始めた値は、そのまま残す"},
+	{"欄に打ち始めた値を、続けて打った字で消さない", fields, "if (text === undefined && document", "if (document", "欄に入っていて、まだ何も打っていない間に値が替わったら、新しい値の全体を選ぶ。打ち始めた値は、そのまま残す"},
+	{"右の欄の Y も、外へ移すかを決める処理へつなぐ", designing, " || item === \"y\"", "", "右の欄の X と Y は、送る順番が来てから読んだ文書で計算して送る"},
 	{"グループの角にある小さい要素の内側からも、グループの大きさを変えられる", gestures, "pieces.find(({ node }) => node.type === \"group\" && node.id === unitOf(piece)) ?? piece", "piece", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},
 	{"選んだ小さいグループの内側を押したら、大きさを変えない", gestures, "[...touched.map(unitOf), ", "[...touched.map(({ node }) => node.id), ", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},
 	{"選んだ小さいグループのすき間を押したら、大きさを変えない", gestures, "[...touched.map(unitOf), groupAround(pieces, at, outlines.map(({ id }) => id), zoom)]", "touched.map(unitOf)", "選んだグループの内側を押すと、中の要素が小さくても、グループを動かすか、グループの角で大きさを変える"},

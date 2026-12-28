@@ -53,7 +53,7 @@ import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.
 import { refusalOf } from "./panels/sizing.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
-import { arranged, reshaped } from "./tools/gestures.ts";
+import { arranged, positioned, reshaped } from "./tools/gestures.ts";
 import { checkingOnce, placesOf, type Replacing, saveReplaced } from "./tools/missing.ts";
 import { commanded, isStarting, leaving, type Pen, pointKept, savePath, startOrder, type Step, type Target, targetOf } from "./tools/pen.ts";
 import { lookAt, notTaken, type Seen, type Spot, spotOfTool } from "./tools/pictures.ts";
@@ -251,6 +251,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     });
     change(send).catch(ignore);
   };
+  const position = (changes: Changes) =>
+    change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)));
   const remove = (ids: string[]) => {
     change((revision) => sendDeletion(revision, ids), NOT_DELETED).catch(ignore);
   };
@@ -481,6 +483,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           movable={file ? movable(file.document, pieces, selected).length : 0}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
+          onPosition={position}
           onArrange={arrange}
           onReplace={(image) => replace(image).catch(ignore)}
           onText={writeInPanel}

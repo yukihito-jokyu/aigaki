@@ -4,7 +4,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import { type LaidOut, laidOut } from "../../render/layout.ts";
 import { type Node, type Rect, resolve } from "../../render/scene.ts";
 import type { Arrangement } from "./alignment.ts";
-import { arranged, dragTo, pressAt, release, withRects } from "./gestures.ts";
+import { arranged, dragTo, positioned, pressAt, release, withRects } from "./gestures.ts";
 import { element, everyKind, file, layout, rectangle } from "./sample.ts";
 import { flows, piecesAt, piecesOf, type Point } from "./selection.ts";
 
@@ -157,10 +157,17 @@ const arrange =
     return { how: JSON.stringify(arrangement), after: laidOut(withRects(document, arranged(document, pieces(document), chosen, arrangement))) };
   };
 
+function type({ document, chosen }: Start, { between, pick }: Random): Moved {
+  const [item, value] = [pick(["x", "y"]), between(-150, 250)];
+  const changes = Object.fromEntries(chosen.map((id) => [id, { [item]: value }]));
+  return { how: `${item} の欄に ${value} を入れる`, after: laidOut(withRects(document, positioned(document, pageOf(document).id, changes))) };
+}
+
 const OPERATIONS: { [name: string]: (start: Start, random: Random) => Moved } = {
   ドラッグ: drag,
   揃える: arrange("start", "center", "end"),
   等間隔: arrange("even"),
+  "X と Y の欄": type,
 };
 
 function relaid(document: LaidOut, after: LaidOut): (id: string) => boolean {
@@ -203,7 +210,7 @@ function checkEveryOperation(kinds: { [kind: string]: Element }, times: number, 
         assert.fail(
           `「${name}」の後、${lost.join("、")} が、フレームに切り取られるか、文書からなくなり、キャンバスで押せなくなった。` +
             "直し方: 位置だけでなく、入れ物も決める。フレームの中に見える部分がなくなる要素は、フレームの外へ移す。" +
-            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationsInSight（揃える、等間隔）で、見えるかは、selection.ts の showsIn で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
+            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationsInSight（揃える、等間隔、X と Y の欄）で、見えるかは、selection.ts の showsIn で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
             [`選んでおいた要素: ${chosen.join("、")}`, `操作: ${how}`, `動いた要素: ${moved.join("、")}`, "前:", ...listed(document), "後:", ...listed(after)].join("\n"),
         );
       }

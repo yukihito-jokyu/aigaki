@@ -1,12 +1,12 @@
 import type { Contents, Element } from "../../render/document.ts";
-import type { LaidOut } from "../../render/layout.ts";
+import { type LaidOut, laidOut } from "../../render/layout.ts";
 import { isFlat, type PathShape, tidy } from "../../render/path.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
-import { SMALLEST_DRAG, type Tool } from "./frames.ts";
+import { pageOf, SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { cents, sized } from "./pictures.ts";
-import { boxesOf, boxOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, type Point, ratioOf, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
+import { boxesOf, boxOf, chosenOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, ratioOf, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 import { applied } from "./texts.ts";
 
@@ -364,6 +364,28 @@ const unstretched = ({ widthBy, heightBy }: Element) => ({ ...(widthBy === "fill
 export function arranged(document: LaidOut, pieces: Piece[], selected: string[], arrangement: Arrangement): Rects {
   const destination = destinationsInSight(pieces);
   return movedRects(document, distancesOf(pieces, movable(document, pieces, selected), arrangement).map((move) => ({ ...move, ...destination(move.id, move) })));
+}
+
+export function positioned(document: LaidOut, pageId: string | undefined, changes: Rects): Rects {
+  const page = pageOf(document, pageId);
+  const pieces = piecesOf(document, page);
+  const flowing = laidIn(document);
+  const ids = Object.keys(changes).filter((id) => !flowing.has(id));
+  const changesOf = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, changes[id]!]));
+  const outer = new Set(outermost(pieces, ids));
+  if (outer.size === 0) return changesOf(ids);
+  const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
+  const destination = destinationsInSight(pieces);
+  const moves = chosenOf(document, page, pieces, [...outer]).map((shown) => {
+    const { id } = shown;
+    const box = boxOf(document.elements![id]!, nodes.get(id)!);
+    const { x = shown.x, y = shown.y } = changes[id]!;
+    const by = { dx: x === shown.x ? 0 : shifted(0, x - box.x), dy: y === shown.y ? 0 : shifted(0, y - box.y) };
+    return { id, ...by, ...destination(id, by) };
+  });
+  const rects = movedRects(document, moves.filter(({ dx, dy }) => dx !== 0 || dy !== 0));
+  const inner = ids.filter((id) => !outer.has(id));
+  return inner.length === 0 ? rects : { ...rects, ...positioned(laidOut(withRects(document, rects)), pageId, changesOf(inner)) };
 }
 
 export function draggedRects(press: Press, document: LaidOut, pieces: Piece[], { dx, dy } = distanceOf(press)): Rects {
