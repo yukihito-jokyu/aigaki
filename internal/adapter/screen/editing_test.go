@@ -425,6 +425,9 @@ func TestElementsLeavingAFrameComeToTheFront(t *testing.T) {
 		{"同じフレームから出る、親が違う要素", ids{"text", "linked"}, copies{"linked": "", "text": ""},
 			map[document.ElementID]ids{"screen": {"group", "nested", "circle", "rule", "star"}, "group": nil}, ids{"screen", "detail", "front", "linked", "text"},
 			map[document.ElementID][2]float64{"linked": {-91.5, 216}, "text": {-88.5, 229}}},
+		{"出る要素と、初めからその親にいて、手前に置き直す要素", ids{"photo", "circle"}, copies{"photo": "screen", "circle": "screen"},
+			map[document.ElementID]ids{"screen": {"linked", "group", "nested", "rule", "star", "photo", "circle"}, "nested": nil}, ids{"screen", "detail", "front"},
+			map[document.ElementID][2]float64{"photo": {33.5, 51}, "circle": {11.5, 19}}},
 		{"親が違う複数の要素", ids{"front", "button", "photo", "text", "linked"}, copies{"linked": "", "text": "", "photo": "screen", "button": ""},
 			map[document.ElementID]ids{"screen": {"group", "nested", "circle", "rule", "star", "photo"}, "group": nil, "nested": nil, "detail": nil}, ids{"screen", "detail", "front", "linked", "text", "button"},
 			map[document.ElementID][2]float64{"linked": {-91.5, 216}, "text": {-88.5, 229}, "photo": {33.5, 51}, "button": {5.5, 13}, "front": {1, 7.25}}},
@@ -564,6 +567,33 @@ func TestElementLeavesAFrameAtTheGuideInOneChange(t *testing.T) {
 	got := contentsOf(t, files)
 	if row := got.Elements["mover"]; row.X != 800.4 || row.Y != 65.5 || !slices.Equal(got.Pages["page"].Children, ids{"screen", "mover"}) {
 		t.Errorf("位置 = %v, %v、ページの子 = %v, want 800.4, 65.5, [screen mover]", row.X, row.Y, got.Pages["page"].Children)
+	}
+	must[screen.Step](t)(documents.Undo("file", revision))
+	if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
+		t.Errorf("1 回取り消した後が %+v, want %+v", got, before)
+	}
+}
+
+func TestChildrenLeaveTheParentThatMoves(t *testing.T) {
+	at := func(x, y float64, content document.Content, children ...document.ElementID) document.Element {
+		return document.Element{Attributes: document.Attributes{X: x, Y: y, Content: content}, Children: children}
+	}
+	files, documents := openPage(t, map[document.ElementID]document.Element{
+		"screen": at(0, 0, document.Frame{}, "card"),
+		"card":   at(100, 100, document.Rectangle{CornerRadius: document.Direct(0.0)}, "title", "button", "mark"),
+		"title":  at(10, 10, document.Rectangle{CornerRadius: document.Direct(0.0)}),
+		"button": at(150, 30, document.Rectangle{CornerRadius: document.Direct(0.0)}),
+		"mark":   at(160, 40, document.Rectangle{CornerRadius: document.Direct(0.0)}),
+	}, "screen")
+	before := contentsOf(t, files)
+
+	revision := must[int](t)(documents.MoveElements("file", 0, ids{"card"}, 150, 0, copies{"mark": "", "button": ""}, nil))
+	got := contentsOf(t, files)
+	if want := (ids{"screen", "button", "mark"}); !slices.Equal(got.Pages["page"].Children, want) || !slices.Equal(got.Elements["card"].Children, ids{"title"}) {
+		t.Errorf("ページの子 = %v, want %v。親の子 = %v, want [title]", got.Pages["page"].Children, want, got.Elements["card"].Children)
+	}
+	if card, button := got.Elements["card"], got.Elements["button"]; card.X != 250 || button.X != 400 || button.Y != 130 {
+		t.Errorf("親の X = %v, want 250。外へ出した要素 = %v, %v, want 400, 130", card.X, button.X, button.Y)
 	}
 	must[screen.Step](t)(documents.Undo("file", revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {

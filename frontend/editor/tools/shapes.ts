@@ -1,5 +1,6 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
 import { cornersOf, endsOf, type Node, type Rect } from "../../render/scene.ts";
+import type { Queued, QueuedRevision } from "../../sync/editing.ts";
 import { drawnFrame, nextName, numbered, pageOf, type Tool } from "./frames.ts";
 import { holderAt, type Piece, type Point } from "./selection.ts";
 
@@ -80,7 +81,7 @@ export function withPlaced(document: Contents, placing: Placed[]): Contents {
 
 export const withoutPlaced = (placing: Placed[], arrived: Placed) => placing.filter((one) => one !== arrived);
 
-type Create = (revision: number, element: Placed["drawn"] & { page: string; name: string }) => Promise<number>;
+type Create = (revision: QueuedRevision, element: Placed["drawn"] & { page: string; name: string }) => Promise<number>;
 
-export const saveDrawn = (page: Page, drawn: Placed["drawn"], create: Create) => ({ document, revision }: { document: Contents; revision: number }) =>
+export const saveDrawn = (page: Page, drawn: Placed["drawn"], create: Create) => ({ document, revision }: Queued<{ document: Contents }>) =>
   create(revision, { ...drawn, page: page.id, name: nameOfNew(document, pageOf(document, page.id) ?? page, drawn) });

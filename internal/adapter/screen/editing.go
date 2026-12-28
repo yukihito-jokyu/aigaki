@@ -200,11 +200,7 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 				into[element] = *change.Into
 			}
 		}
-		leaving := outermost(now, slices.Collect(maps.Keys(into)))
-		for i := 0; i < len(leaving); i++ {
-			leaving = slices.Insert(leaving, i+1, now.Elements[leaving[i]].Children...)
-		}
-		return append(reparent(now, leaving, into), updates)
+		return append(reparent(now, into), updates)
 	})
 }
 
@@ -226,7 +222,7 @@ func (d *Documents) MoveElements(id document.FileID, revision int, elements []do
 			to.X = shifted(to.X, dx)
 			to.Y = shifted(to.Y, dy)
 		})
-		return append([]document.Operation{update}, reparent(now, moved, into)...)
+		return append([]document.Operation{update}, reparent(now, into)...)
 	})
 }
 
@@ -242,7 +238,11 @@ func inLayouts(now document.Contents) map[document.ElementID]bool {
 	return found
 }
 
-func reparent(now document.Contents, elements []document.ElementID, into map[document.ElementID]document.ElementID) []document.Operation {
+func reparent(now document.Contents, into map[document.ElementID]document.ElementID) []document.Operation {
+	elements := outermost(now, slices.Collect(maps.Keys(into)))
+	for i := 0; i < len(elements); i++ {
+		elements = slices.Insert(elements, i+1, now.Elements[elements[i]].Children...)
+	}
 	var operations []document.Operation
 	added := map[document.Parent]int{}
 	for _, element := range elements {

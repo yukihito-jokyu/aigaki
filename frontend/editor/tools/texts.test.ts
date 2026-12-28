@@ -79,7 +79,7 @@ function openFile(document: Contents, using = engine) {
   };
   const load = async () => now;
   const checked = async (revision: number, ids: string[], act: () => number) => {
-    if (revision !== now.revision) throw new Error("変更番号が違う");
+    if (revision !== now.revision) throw new Error("変更番号が違うので、打った文字が残らない。直し方: tools/texts.ts の sendLatest で、書体を読む間に番号が変わったら、文書を読み直す");
     if (ids.some((id) => now.document.elements![id]!.locked)) throw new Error("ロック中");
     return act();
   };
@@ -376,6 +376,24 @@ test("文字の上の辺は動かさない。位置だけを変えるなら、�
   assert.deepEqual(await fit(engine, document, { label: { x: 1, y: 2 } }), { label: { x: 1, y: 2 } });
   assert.equal(touchesText(document, { label: { x: 1 }, shape: { width: 1 } }), false);
   assert.equal(touchesText(document, { label: { fontSize: 1 } }), true);
+});
+
+test("文字の角を引いて、フレームの中に見える行がなくなったら、文字をフレームの外へ移す", async () => {
+  const document = file(
+    {
+      screen: element(100, 100, 200, 200, { frame: { mode: "" }, children: ["note"] }),
+      note: element(10, -30, 32, 48, { text: { ...everyKind().elements!.label!.text!, text: "確認する", lineHeight: { direct: 24 }, autoWidth: false } }),
+    },
+    ["screen"],
+  );
+  const shown = piecesOf(document, pageOf(document));
+  const from = { x: 142, y: 118 };
+  const pulled = (dx: number) =>
+    release({ kind: "resize", id: "note", corner: "se", moved: true, from, to: { x: from.x + dx, y: from.y + 50 } }, 1, document, shown, (rects) => laidOut(withRects(document, fitted(engine, document, rects) as typeof rects), engine));
+  assert.deepEqual(pulled(20), { resize: { note: { width: 52, widthBy: "" } } }, "2 行のままなら、下の行が見える");
+  const released = pulled(100);
+  assert.ok("resize" in released);
+  assert.deepEqual(await fit(engine, document, released.resize), { note: { x: 110, y: 70, width: 132, height: 24, autoWidth: false, widthBy: "", into: "" } }, "1 行になると、フレームの上に出る");
 });
 
 test("グループの大きさを変えると、中の文字は、非表示でも、位置と幅だけが同じ割合で変わる。高さは中身に合わせ、文字の大きさは変えない", () => {
