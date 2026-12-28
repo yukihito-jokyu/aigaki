@@ -1689,7 +1689,7 @@ test("大きさが中身や親で決まらない向きは、角を引く間、4 
 });
 
 test("並んだ文字の角を縦へ引いても、何も送らない。文字の高さは、中身で決まる", () => {
-  for (const [kind, words] of [["親に合わせる", { ...note, widthBy: "fill" }], ["自動", note]] as const) {
+  for (const [kind, words] of [["親に合わせる", { ...note, widthBy: "fill", text: { ...note.text!, autoWidth: false } }], ["自動", note]] as const) {
     const document = laidOut(file({ list: element(100, 100, 300, 200, flow(["words"])), words }, ["list"]));
     const { x, y, width, height } = boxOf(document, "words");
     for (const corner of [{ x, y }, { x: x + width, y }, { x, y: y + height }, { x: x + width, y: y + height }]) {
