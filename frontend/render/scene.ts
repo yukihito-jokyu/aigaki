@@ -8,7 +8,7 @@ export type Rect = { x: number; y: number; width: number; height: number };
 
 export type { Point };
 
-export type Spacing = { direction: string; gap: number; top: number; right: number; bottom: number; left: number };
+export type Spacing = { direction: string; wrap: boolean; gap: number; top: number; right: number; bottom: number; left: number };
 
 export type Look = { fill?: Color; stroke?: { color: Color; width: number }; opacity: number };
 
@@ -41,9 +41,9 @@ export const lettersOf = ({ numbers }: Contents, { text, font, fontSize, lineHei
   autoWidth,
 });
 
-export function spacingOf({ numbers }: Contents, { direction, gap, padding }: Layout, mode: string): Spacing {
+export function spacingOf({ numbers }: Contents, { direction, wrap = false, gap, padding }: Layout, mode: string): Spacing {
   const lengthOf = (value: Value<number>) => pick(value, numbers, mode);
-  return { direction, gap: lengthOf(gap), top: lengthOf(padding.top), right: lengthOf(padding.right), bottom: lengthOf(padding.bottom), left: lengthOf(padding.left) };
+  return { direction, wrap, gap: lengthOf(gap), top: lengthOf(padding.top), right: lengthOf(padding.right), bottom: lengthOf(padding.bottom), left: lengthOf(padding.left) };
 }
 
 export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[] {

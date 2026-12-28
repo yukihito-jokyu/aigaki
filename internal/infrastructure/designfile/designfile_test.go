@@ -192,6 +192,19 @@ func TestFilesOfTheThirdVersionWithOnlyPathsOpenAndKeepTheVersion(t *testing.T) 
 	savesInTheNewVersion(t, path, 3, contents, originals)
 }
 
+func TestFilesOfTheThirdVersionWithoutWrappingOpenAndKeepTheVersion(t *testing.T) {
+	contents, originals := sample()
+	contents.Elements["settings"].Content.(document.Frame).Layout.Wrap = false
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 3), originals)
+	for _, e := range unpack(t, path) {
+		if strings.Contains(string(e.content), `"wrap":`) {
+			t.Errorf("%s に、折り返さないときは省くはずの wrap がある", e.header.Name)
+		}
+	}
+	savesInTheNewVersion(t, path, 3, contents, originals)
+}
+
 func savesInTheNewVersion(t *testing.T, path string, version int, contents document.Contents, originals images) {
 	t.Helper()
 	pack(t, path, replaceIn("manifest.json", `"formatVersion":3`, fmt.Sprintf(`"formatVersion":%d`, version))(unpack(t, path)))

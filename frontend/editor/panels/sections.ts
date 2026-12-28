@@ -67,7 +67,7 @@ export const widenAll = (chosen: Chosen[], strokeWidth: number) => changeAll(cho
 const NONE = { direct: 0 };
 const NEW_LAYOUT: Layout = { direction: "vertical", padding: { top: NONE, right: NONE, bottom: NONE, left: NONE }, gap: { direct: 16 } };
 
-export const layOut = (chosen: Chosen[], change: Pick<ElementChange, "direction" | "gap" | "padTop" | "padRight" | "padBottom" | "padLeft">) =>
+export const layOut = (chosen: Chosen[], change: Pick<ElementChange, "direction" | "wrap" | "gap" | "padTop" | "padRight" | "padBottom" | "padLeft">) =>
   changeAll(chosen.filter(({ spacing }) => spacing), () => change);
 
 const ADDED: { [part in Part]: ElementChange } = { fill: { fill: NEW_FILL.direct }, stroke: { addStroke: NEW_STROKE }, layout: { addLayout: NEW_LAYOUT } };
