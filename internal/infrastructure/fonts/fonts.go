@@ -22,13 +22,20 @@ var excluded = []string{"hvgl", "fvar"}
 
 func Handler() http.Handler {
 	routes := http.NewServeMux()
-	routes.HandleFunc("GET /system-fonts", func(w http.ResponseWriter, _ *http.Request) {
+	routes.HandleFunc("GET /system-fonts", func(w http.ResponseWriter, r *http.Request) {
 		var list []Face
-		installed(func(faces []face) {
+		add := func(faces []face) {
 			for _, face := range usable(faces) {
 				list = append(list, face.Face)
 			}
-		})
+		}
+		if names := r.URL.Query()["name"]; len(names) > 0 {
+			for _, name := range names {
+				named(name, add)
+			}
+		} else {
+			installed(add)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.MarshalWrite(w, list)
 	})

@@ -2,10 +2,10 @@ import type { Contents, Element, Page, Snapshot, Text } from "../../render/docum
 import { type LaidOut, laidOut, laidOutWithFonts } from "../../render/layout.ts";
 import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
 import type { PathShape } from "../../render/path.ts";
-import { type Rect, textsOf } from "../../render/scene.ts";
+import { everyText, type Rect } from "../../render/scene.ts";
 import { type Editing, onRefused, type Sent } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
-import { nextName } from "./frames.ts";
+import { numbered } from "./frames.ts";
 import { frameAt, type Piece, piecesAt, type Point } from "./selection.ts";
 
 export type Changes = { [id: string]: ElementChange };
@@ -40,7 +40,7 @@ export const touchesText = ({ elements }: Contents, changes: Changes) =>
 function rewritten(document: LaidOut, changes: Changes) {
   const wanted = Object.entries(changes).filter(([id, change]) => document.elements?.[id]?.text && resizes(change));
   if (wanted.length === 0) return [];
-  const nodes = new Map((document.pages ?? []).flatMap((page) => textsOf(document, page, true)).map((node) => [node.id, node]));
+  const nodes = new Map(everyText(document).map((node) => [node.id, node]));
   return wanted.flatMap(([id, change]) => {
     const node = nodes.get(id);
     if (!node) return [];
@@ -64,7 +64,7 @@ export async function fit(engine: Engine, document: LaidOut, changes: Changes): 
   await engine.fonts.prepare(rewritten(document, changes).map(({ letters }) => letters));
   const sized = fitted(engine, document, changes);
   for (const [id, { font = "", fontSize, lineHeight }] of Object.entries(changes)) {
-    if (!engine.fonts.has(font)) throw new Unfit("書体を読み込めませんでした。");
+    if (!engine.fonts.has(font)) throw new Unfit(`「${font}」の書体を読み込めませんでした。`);
     const { height } = sized[id]!;
     if ((fontSize ?? lineHeight) !== undefined && height !== undefined && !(height > 0 && height < Infinity)) throw new Unfit("この値では、文字を表示できません。");
   }
@@ -89,7 +89,7 @@ export function writeAt(document: Contents, page: Page, pieces: Piece[], at: Poi
   const origin = frame ? { x: frame.x, y: frame.y } : { x: 0, y: 0 };
   const holder: Pick<Page, "children"> = frame ? document.elements![frame.id]! : page;
   const element = {
-    name: nextName(document, holder, "文字"),
+    name: numbered("文字", (holder.children ?? []).map((id) => document.elements![id]!.name)),
     x: Math.round(at.x - origin.x),
     y: Math.round(at.y - origin.y - LINE_HEIGHT / 2),
     width: 0,
@@ -197,9 +197,9 @@ async function sendLatest(engine: Engine, load: Load, prepare: (document: LaidOu
   }
 }
 
-export const saveChanges = (engine: Engine, load: Load, changes: Changes, change: Send["change"]) =>
+export const saveChanges = (engine: Engine, load: Load, changesOf: (document: LaidOut) => Changes, change: Send["change"]) =>
   sendLatest(engine, load, async (document, revision) => {
-    const sized = await fit(engine, document, changes);
+    const sized = await fit(engine, document, changesOf(document));
     return () => change(revision, sized);
   });
 
