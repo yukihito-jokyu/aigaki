@@ -2,7 +2,9 @@ package document_test
 
 import (
 	"errors"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 
 	"aigaki/internal/domain/document"
@@ -341,6 +343,65 @@ func TestRemovingTheLayoutKeepsTheElementsBesideIt(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got["card"], contents.Elements["card"]) {
 				t.Errorf("%s: 一番外の親 = %+v, want 変わらない", name, got["card"].Attributes)
+			}
+		}
+	}
+}
+
+func TestRemovingAnInnerLayoutKeepsTheWrappedCards(t *testing.T) {
+	const fixed, fill = document.Fixed, document.FillParent
+	type elements = map[document.ElementID]document.Element
+	turned := map[document.Direction]document.Direction{document.Horizontal: document.Vertical, document.Vertical: document.Horizontal}
+	for _, along := range []document.Direction{document.Horizontal, document.Vertical} {
+		by := func(content document.Content, sizing document.Sizing, children ...document.ElementID) document.Element {
+			if along == document.Horizontal {
+				return sized(content, sizing, fixed, children...)
+			}
+			return sized(content, fixed, sizing, children...)
+		}
+		across := turned[along]
+		hidden := by(document.Rectangle{}, fill)
+		hidden.Hidden = true
+		for name, c := range map[string]struct {
+			outside elements
+			held    ids
+		}{
+			"折り返すフレームのカードの中":       {elements{"wrap": by(wrapping(along), fixed, "card", "beside", "box", "away"), "card": by(flow(across), fill, "inner"), "box": by(document.Rectangle{}, fixed)}, ids{"card", "beside"}},
+			"カードの中の行のさらに中":         {elements{"wrap": by(wrapping(along), fixed, "card", "beside"), "card": by(flow(across), fill, "row"), "row": by(flow(along), fill, "inner", "next"), "next": by(document.Rectangle{}, fill)}, ids{"card", "beside"}},
+			"折り返すフレームの中の、折り返すフレーム": {elements{"wrap": by(wrapping(along), fixed, "list", "beside"), "list": by(wrapping(along), fill, "card", "next"), "card": by(flow(across), fill, "inner"), "next": by(document.Rectangle{}, fill)}, ids{"list", "beside", "card", "next"}},
+			"直角の向きに折り返すフレームの中":     {elements{"wrap": by(wrapping(across), fixed, "card", "beside"), "card": by(flow(along), fill, "inner", "next"), "next": by(document.Rectangle{}, fill)}, ids{"next"}},
+			"カードの中の、固定の行の中":        {elements{"wrap": by(wrapping(along), fixed, "card", "beside"), "card": by(flow(across), fill, "row"), "row": by(flow(across), fixed, "inner")}, nil},
+			"折り返さないフレームのカードの中":     {elements{"wrap": by(flow(along), fixed, "card", "beside"), "card": by(flow(across), fill, "inner")}, nil},
+		} {
+			c.outside["inner"], c.outside["beside"] = by(flow(along), fill), by(document.Rectangle{}, fill)
+			if slices.Contains(c.outside["wrap"].Children, "away") {
+				c.outside["away"] = hidden
+			}
+			contents, laid := within(c.outside, "wrap"), document.LaidOut{}
+			for i, id := range slices.Sorted(maps.Keys(c.outside)) {
+				laid[id] = document.Rect{X: float64(i), Y: float64(i + 10), Width: float64(i + 100), Height: float64(i + 200)}
+			}
+			want := within(c.outside, "wrap")
+			for _, id := range append(c.held, "inner") {
+				row, at := want.Elements[id], laid[id]
+				row.X, row.Y, row.Width, row.Height, row.WidthBy, row.HeightBy = at.X, at.Y, at.Width, at.Height, fixed, fixed
+				want.Elements[id] = row
+			}
+			plain := func(a *document.Attributes) { a.Content = document.Frame{} }
+			inner := want.Elements["inner"]
+			plain(&inner.Attributes)
+			want.Elements["inner"] = inner
+			after, patch, err := open(t, contents).Apply(laid, document.UpdateElement{ID: "inner", Attributes: attributes(contents, "inner", plain)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for id := range c.outside {
+				if got := after.Contents().Elements[id]; !reflect.DeepEqual(got, want.Elements[id]) {
+					t.Errorf("%s、%s: %s = %+v, want %+v", along, name, id, got.Attributes, want.Elements[id].Attributes)
+				}
+			}
+			if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), contents) {
+				t.Errorf("%s、%s: 1 回取り消した後 = %+v, %v, want 元の文書", along, name, undone.Contents(), err)
 			}
 		}
 	}
