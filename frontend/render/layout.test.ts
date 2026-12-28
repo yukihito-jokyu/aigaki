@@ -705,6 +705,20 @@ test("グリッドの行の高さは、同じ行に分かれる折り返しと�
   gridded({ card: grid({ width: 90, height: 200 }, ["a", "b", "c", "d"], 2, none, [10, 20]), a: box(40, 30), b: box(40, "fill"), c: box(40, 50), d: box(40, "fill") }, { b: [50, 0, 40, 90], c: [0, 110, 40, 50], d: [50, 110, 40, 90] }, "余りは、行間を引いてから分ける");
 });
 
+test("グリッドの中のフレームの自動配置を外しても、列も行も変わらない。余白だけのフレームのほかに高さを決めるものがなければ、ほかの行がその高さまで広がる", () => {
+  const around = (inner: Element, a: Element, height: Sizes["height"]) => ({ card: grid({ width: 210, height }, ["a", "b", "inner"], 2, none, [10, 10]), a, b: box("fill", "fill"), inner, dot: box(20, 20) });
+  const fills = { width: "fill", height: "fill" } as const;
+  const bare = (height: number) => element({ frame: { mode: "" }, children: ["dot"] }, { width: 100, height });
+  for (const [height, first, inside] of [["hug", 50, 20], [150, 70, 70]] as const) {
+    const expected = { card: [210, first + 10 + inside], a: [0, 0, 100, 50], b: [110, 0, 100, first], inner: [0, first + 10, 100, inside] };
+    gridded(around(column(fills, ["dot"]), box("fill", 50), height), expected, `外す前 ${height}`);
+    gridded(around(bare(inside), box("fill", 50), height), expected, `外した後 ${height}`);
+  }
+  const line = { a: [0, 0, 100, 0], b: [110, 0, 100, 0], inner: [0, 10, 100, 9] };
+  gridded(around(column(fills, [], [0, 0, 9, 0]), box("fill", "fill"), "hug"), { card: [210, 19], ...line }, "余白だけのフレームを外す前");
+  gridded(around(bare(9), box("fill", "fill"), "hug"), { card: [210, 28], a: [0, 0, 100, 9], b: [110, 0, 100, 9], inner: [0, 19, 100, 9] }, "余白だけのフレームを外した後");
+});
+
 test("グリッドの文字は、列の幅で折り返した後の高さを、行の高さに使う", () => {
   const card = (columns: number) => file({ card: grid({ width: 210, height: "hug" }, ["words", "a", "b"], columns, none, [10, 5]), words: letters("あいうえおかきくけこ", { width: "fill", height: 1 }), a: box("fill", "fill"), b: box("fill", 20) });
   assert.deepEqual(placed(card(2), "card", "words", "a", "b"), [["card", 900, 900, 210, 73], ["words", 0, 0, 100, 48], ["a", 110, 0, 100, 48], ["b", 0, 53, 100, 20]]);
