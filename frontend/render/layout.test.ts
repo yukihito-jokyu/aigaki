@@ -546,6 +546,22 @@ test("高さを「親に合わせる」要素があり、高さを決める要�
   lined(lineBeside(row({ width: 40, height: "fill" }, [], [1, 1, 1, 1]), { rule: box(100, "fill") }), { card: [100, 170], fill: [60, 0, 40, 50], rule: [0, 60, 100, 50], b: [0, 120, 100, 50] }, "高さ 0 の線と、余白だけのカードの行");
 });
 
+test("折り返した行のカードを、見えていた幅の固定にすると、奥の自動配置を外して自然な幅が変わっても、カードの位置と大きさが変わらない", () => {
+  const card = (width: Sizes["width"], inside: Element) => ({
+    card: wraps(row({ width: 340, height: "hug" }, ["a", "b", "c"], [10, 10, 10, 10], 10)),
+    a: column({ width, height: "hug" }, ["inside"]),
+    inside,
+    long: box(208, 48),
+    b: column({ width, height: "hug" }, ["short"]),
+    short: box(48, 24),
+    c: column({ width: width === "fill" ? "fill" : 320, height: "hug" }, ["last"]),
+    last: box(48, 24),
+  });
+  const places = { card: [340, 102], a: [10, 10, 155, 48], b: [175, 10, 155, 24], c: [10, 68, 320, 24] };
+  lined(card("fill", row({ width: "fill", height: "hug" }, ["long"])), places, "外す前");
+  lined(card(155, element({ frame: { mode: "" }, children: ["long"] }, { width: 155, height: 48 })), places, "外した後");
+});
+
 test("折り返すフレームの自然な幅は、1 行に並べた幅にする。中の行の数が、外の行の高さに届く", () => {
   const inner = { a: box(40, 20), b: box(40, 20) };
   lined({ card: column(hug, ["list"], [5, 5, 5, 5]), list: wraps(row({ width: "fill", height: "hug" }, ["a", "b"], none, 10)), ...inner }, { card: [100, 30], list: [5, 5, 90, 20], b: [50, 0, 40, 20] }, "内容に合わせる親");

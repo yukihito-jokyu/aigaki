@@ -100,25 +100,32 @@ func (d *draft) settle(id ElementID, sides ...Side) *Element {
 }
 
 func (d *draft) settleLayouts(frames []ElementID) {
-	beside := map[ElementID]Side{}
-	for _, id := range frames {
-		parent := d.places[id].element
-		if d.elements[parent] == nil || !laysOut(d.elements[parent].Content) {
-			continue
-		}
-		layout := d.elements[parent].Content.(Frame).Layout
-		side := layout.along()
-		if d.elements[id].sizing(side) != FillParent || !layout.Wrap && !d.followsContent(parent, side) {
-			continue
-		}
-		for _, sibling := range d.elements[parent].Children {
-			if row := d.elements[sibling]; row.sizing(side) == FillParent && !row.Hidden {
-				beside[sibling] = side
+	beside := map[ElementID][]Side{}
+	hold := func(parent ElementID, side Side) {
+		for _, id := range d.elements[parent].Children {
+			if row := d.elements[id]; d.layout(parent).along() == side && row.sizing(side) == FillParent && !row.Hidden {
+				beside[id] = append(beside[id], side)
 			}
 		}
 	}
-	for id, side := range beside {
-		d.settle(id, side)
+	for _, id := range frames {
+		near := d.places[id].element
+		for _, side := range []Side{Width, Height} {
+			for child := id; d.elements[child].sizing(side) == FillParent; child = d.places[child].element {
+				parent := d.places[child].element
+				if d.elements[parent] == nil || !laysOut(d.elements[parent].Content) {
+					break
+				}
+				if layout := d.layout(parent); layout.Wrap && layout.along() == side {
+					hold(parent, side)
+				} else if layout.Wrap || child == id && d.followsContent(near, side) {
+					hold(near, side)
+				}
+			}
+		}
+	}
+	for id, sides := range beside {
+		d.settle(id, sides...)
 	}
 	for _, id := range frames {
 		frame := d.settle(id)
@@ -127,6 +134,10 @@ func (d *draft) settleLayouts(frames []ElementID) {
 			d.settle(child, Width, Height)
 		}
 	}
+}
+
+func (d *draft) layout(id ElementID) *Layout {
+	return d.elements[id].Content.(Frame).Layout
 }
 
 func (d *draft) followsContent(id ElementID, side Side) bool {
