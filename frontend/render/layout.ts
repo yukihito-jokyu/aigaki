@@ -19,6 +19,8 @@ const SLACK = 0.01;
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
+const chunked = <T>(items: T[], count: number): T[][] => Array.from({ length: Math.ceil(items.length / count) }, (_, at) => items.slice(at * count, (at + 1) * count));
+
 export const hasLayout = ({ elements }: Contents) => Object.values(elements ?? {}).some((element) => element?.frame?.layout);
 
 export function laidOut(document: Contents, engine?: Engine): LaidOut {
@@ -109,10 +111,14 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
       const { frame, children, [by]: sizing } = elementOf(id);
       const spacing = spacingOf(document, frame!.layout!, modes.get(id)!);
       const inside = shown(children);
-      const flows = spacing.direction === direction;
+      const grid = spacing.direction === "grid";
+      const columns = grid && axis === "x" ? spacing.columns : 0;
+      const flows = spacing.direction === direction || columns > 0;
       const wraps = spacing.wrap && flows && sizing !== "hug";
-      const gapsOf = (items: unknown[]) => spacing.gap * Math.max(0, items.length - 1);
-      return { flows, wraps, inside, gap: spacing.gap, gapsOf, before: spacing[before], after: spacing[after] };
+      const gap = grid && axis === "y" ? spacing.rowGap : spacing.gap;
+      const gapsOf = (items: { length: number }) => gap * Math.max(0, items.length - 1);
+      const rowsOf = () => (grid ? chunked(inside, spacing.columns) : (lines.get(id) ?? [inside]));
+      return { flows, wraps, columns, inside, rowsOf, gap, gapsOf, before: spacing[before], after: spacing[after] };
     };
 
     const decides = (id: string) => {
@@ -145,8 +151,9 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
       return rows.map((row) => (row.some(decides) ? most(row) : Math.max(most(row), thinnest)));
     };
     const needInside = (id: string): number => {
-      const { flows, inside, gapsOf, before, after } = layoutOf(id);
-      const rows = lines.get(id) ?? [inside];
+      const { flows, columns, inside, rowsOf, gapsOf, before, after } = layoutOf(id);
+      if (columns) return before + after + columns * Math.max(1, most(inside)) + gapsOf({ length: columns });
+      const rows = rowsOf();
       const widest = most(inside.filter(fills));
       const lengths = inside.map((child) => (fills(child) ? widest : need(child)));
       return before + after + (flows ? sum(lengths) + gapsOf(inside) : sum(thicknessOf(rows)) + gapsOf(rows));
@@ -184,25 +191,26 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     };
 
     const place = (id: string) => {
-      const { flows, wraps, inside, gap, gapsOf, before, after } = layoutOf(id);
+      const { flows, wraps, columns, inside, rowsOf, gap, gapsOf, before, after } = layoutOf(id);
       const room = at(id)[size] - before - after;
       if (wraps && !(axis === "y" && lines.has(id))) {
         lines.set(id, wrapped(inside, room, gap));
         inColumns ||= axis === "y" && lines.get(id)!.length > 1;
       }
-      const rows = lines.get(id) ?? [inside];
+      const rows = rowsOf();
+      const column = columns && Math.max(1, (room - gapsOf({ length: columns })) / columns);
       const thick = flows ? [] : leveled(rows, room - gapsOf(rows));
       let start = before;
       for (const [index, row] of rows.entries()) {
         const rest = room - gapsOf(row) - sum(heldBy(row).map(need));
-        const share = Math.max(0, flows ? rest / row.filter(fills).length : thick[index]!);
+        const share = column || Math.max(0, flows ? rest / row.filter(fills).length : thick[index]!);
         let next = start;
         for (const child of row) {
           const { group, instance } = elementOf(child);
           const length = fills(child) ? share : need(child);
           if (!group && !instance) at(child)[size] = tidy(length);
           at(child)[axis] = tidy(group ? next - boxOf(child)[axis] : next);
-          if (flows) next += length + gap;
+          if (flows) next += (column || length) + gap;
         }
         if (!flows) start += thick[index]! + gap;
       }
