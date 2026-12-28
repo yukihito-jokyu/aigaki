@@ -494,39 +494,45 @@ func TestFilesSharingTheSameDataAreRefused(t *testing.T) {
 func TestDamagedBytesNeverChangeTheDocument(t *testing.T) {
 	t.Parallel()
 	contents, originals := sample()
-	folder := t.TempDir()
-	path, broken := filepath.Join(folder, "file.aigaki"), filepath.Join(folder, "broken.aigaki")
+	path := filepath.Join(t.TempDir(), "file.aigaki")
 	version := snapshot(t, contents, 7)
 	write(t, path, version, originals)
 	whole, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	put := func(content []byte) error {
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	put := func(at int, content ...byte) {
 		t.Helper()
-		if err := os.WriteFile(broken, content, 0o600); err != nil {
+		if _, err := file.WriteAt(content, int64(at)); err != nil {
 			t.Fatal(err)
 		}
-		_, err := opened(broken, designfile.Read)
-		return err
 	}
-	for size := range len(whole) {
-		if put(whole[:size]) == nil {
+	for size := len(whole) - 1; size >= 0; size-- {
+		if err := file.Truncate(int64(size)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := opened(path, designfile.Read); err == nil {
 			t.Fatalf("%d バイトのうち %d バイトで切れたファイルを読めた", len(whole), size)
 		}
 	}
+	put(0, whole...)
 	refused := 0
-	for i := range whole {
-		changed := bytes.Clone(whole)
-		changed[i] ^= 0xff
-		if put(changed) != nil {
+	for i, original := range whole {
+		put(i, original^0xff)
+		if _, err := opened(path, designfile.Read); err != nil {
 			refused++
-			continue
+		} else {
+			holds(t, path, version, originals)
 		}
-		holds(t, broken, version, originals)
+		put(i, original)
 	}
-	if refused < len(whole)/2 {
-		t.Errorf("1 バイトの違いを %d / %d しか拒んでいない", refused, len(whole))
+	if refused < len(whole)/2 || refused == len(whole) {
+		t.Errorf("1 バイト変えた %d 個のうち、%d 個を拒んだ。半分より少なければ違いを見逃し、全部なら壊したファイルを元に戻していない", len(whole), refused)
 	}
 	t.Logf("1 バイト変えた %d 個のうち、%d 個を拒み、残りは中身が同じだった", len(whole), refused)
 }

@@ -345,7 +345,7 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		}
 	})
 	if t.Failed() {
-		t.Error(leftoverFix)
+		t.Fatal(leftoverFix)
 	}
 
 	for _, usecase := range []reflect.Type{reflect.TypeFor[*workspace.Workspace](), reflect.TypeFor[*access.Access]()} {
