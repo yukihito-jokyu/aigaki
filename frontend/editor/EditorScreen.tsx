@@ -4,7 +4,7 @@ import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Di
 import { deletion } from "../files/library.ts";
 import type { Contents } from "../render/document.ts";
 import { sizeSeen, sourceOf } from "../render/images.ts";
-import { hasLayout, type LaidOut, laidOut, laidOutWithFonts, laidRects } from "../render/layout.ts";
+import { type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
 import { originalOf } from "../render/scene.ts";
@@ -170,7 +170,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
   };
-  const lay = async (document: Contents) => (hasLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
+  const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
   const laidAt = async (revision: number) => {
     const { document } = loaded!.revision === revision ? loaded! : await source.load();
     return laidRects(document, await lay(document));
