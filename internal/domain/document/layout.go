@@ -2,6 +2,7 @@ package document
 
 import (
 	"fmt"
+	"math"
 	"slices"
 )
 
@@ -156,7 +157,7 @@ func (d *draft) keepUndecided(before tables) {
 func (t tables) decided(id ElementID, side Side) bool {
 	row := t.elements[id]
 	return laysOut(row.Content) && slices.ContainsFunc(row.Children, func(child ElementID) bool {
-		if !t.shown(child) {
+		if !t.shown(child) || t.flat(child, side, false) {
 			return false
 		}
 		_, text := t.elements[child].Content.(Text)
@@ -196,19 +197,28 @@ func (c *checker) layout(layout *Layout) error {
 	return nil
 }
 
-func checkSizes(t tables) error {
-	c := checker{tables: t}
-	for id, row := range c.elements {
+func checkSizes(before, after tables) error {
+	for id, row := range after.elements {
 		for _, side := range []Side{Width, Height} {
 			if row.sizing(side) != HugContent {
 				continue
 			}
-			if child := c.unsized(row, side); child != "" {
+			child := after.unsized(row, side, false)
+			if child != "" && before.leftUnsized(id, side) {
+				child = after.unsized(row, side, true)
+			}
+			if child != "" {
 				return &UnsizedError{id, child, side}
 			}
 		}
 	}
 	return nil
+}
+
+// 長さが 0 の要素も数えていた版のファイルには、いまの決まりでは断る形が残っている。
+func (t tables) leftUnsized(id ElementID, side Side) bool {
+	row := t.elements[id]
+	return row == nil || row.sizing(side) == HugContent && t.unsized(row, side, false) != ""
 }
 
 func (c *checker) sizing(id ElementID, row *Element) error {
@@ -256,11 +266,14 @@ func (p Path) straight(side Side) bool {
 	})
 }
 
-func (c *checker) unsized(row *Element, side Side) ElementID {
+func (t tables) unsized(row *Element, side Side, countFlat bool) ElementID {
 	flows := row.Content.(Frame).Layout.along() == side
 	var first ElementID
 	for _, id := range row.Children {
-		lacking := c.lacking(id, side)
+		if !countFlat && t.flat(id, side, true) {
+			continue
+		}
+		lacking := t.lacking(id, side, countFlat)
 		if lacking == "" && !flows {
 			return ""
 		}
@@ -271,8 +284,8 @@ func (c *checker) unsized(row *Element, side Side) ElementID {
 	return first
 }
 
-func (c *checker) lacking(id ElementID, side Side) ElementID {
-	row := c.elements[id]
+func (t tables) lacking(id ElementID, side Side, countFlat bool) ElementID {
+	row := t.elements[id]
 	if row.sizing(side) != FillParent {
 		return ""
 	}
@@ -282,5 +295,35 @@ func (c *checker) lacking(id ElementID, side Side) ElementID {
 	if !laysOut(row.Content) {
 		return id
 	}
-	return c.unsized(row, side)
+	return t.unsized(row, side, countFlat)
+}
+
+func (t tables) flat(id ElementID, side Side, countHidden bool) bool {
+	start, end := t.span(id, side, countHidden)
+	return end <= start
+}
+
+func (t tables) span(id ElementID, side Side, countHidden bool) (start, end float64) {
+	row := t.elements[id]
+	at, length := row.X, row.Width
+	if side == Height {
+		at, length = row.Y, row.Height
+	}
+	switch row.Content.(type) {
+	case Group:
+		start, end = math.Inf(1), math.Inf(-1)
+		for _, child := range row.Children {
+			if countHidden || t.shown(child) {
+				from, to := t.span(child, side, countHidden)
+				start, end = min(start, at+from), max(end, at+to)
+			}
+		}
+		return start, end
+	case Text, Instance:
+		length = 1
+	}
+	if row.sizing(side) != Fixed {
+		length = 1
+	}
+	return at, at + length
 }

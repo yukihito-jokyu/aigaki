@@ -194,8 +194,8 @@ func TestElementsWithoutLengthDoNotDecideTheSize(t *testing.T) {
 			}
 			return row
 		}
-		apart, hidden := by(line, fixed, 0), by(shape, fixed, 10)
-		apart.X, apart.Y, hidden.Hidden = 20, 20, true
+		apart, far, hidden := by(line, fixed, 0), by(group, fixed, 0, "deep"), by(shape, fixed, 10)
+		apart.X, apart.Y, far.X, far.Y, hidden.Hidden = 20, 20, 20, 20, true
 		for name, c := range map[string]struct {
 			beside elements
 			want   float64
@@ -213,11 +213,12 @@ func TestElementsWithoutLengthDoNotDecideTheSize(t *testing.T) {
 			"線と図形のグループ":     {elements{"line": by(group, fixed, 0, "part", "last"), "part": apart, "last": by(shape, fixed, 10)}, decided},
 			"離れた線のグループ":     {elements{"line": by(group, fixed, 0, "part", "last"), "part": apart, "last": by(line, fixed, 0)}, decided},
 			"共通部品のグループ":     {elements{"line": by(group, fixed, 0, "part"), "part": by(button, fixed, 0)}, decided},
+			"線と、離れたグループの線":  {elements{"line": by(group, fixed, 0, "part", "last"), "part": by(line, fixed, 0), "last": far, "deep": by(line, fixed, 0)}, decided},
 		} {
 			for _, wrap := range []bool{false, true} {
 				contentsWith := func(sizing document.Sizing, children ...document.ElementID) document.Contents {
 					frame := document.Frame{Layout: &document.Layout{Direction: direction, Wrap: wrap}}
-					rows := elements{"card": by(frame, sizing, decided, append(children, "line", "rest")...), "rest": by(shape, fill, 10)}
+					rows := elements{"card": by(frame, sizing, decided, append(children, "line", "rest")...), "rest": by(shape, fill, 0)}
 					for _, child := range children {
 						rows[child] = by(shape, fixed, 10)
 					}
@@ -235,7 +236,7 @@ func TestElementsWithoutLengthDoNotDecideTheSize(t *testing.T) {
 						return
 					}
 					if err != nil {
-						t.Errorf("%sの隣で%s（折り返し %v）: 親の %s = %v, want 断らない", name, action, wrap, side, err)
+						t.Errorf("%sの隣で%s（折り返し %v）= %v, want 断らない", name, action, wrap, err)
 						return
 					}
 					card := after.Contents().Elements["card"]
@@ -267,7 +268,7 @@ func TestFileWithOnlyLinesBesideStretchedShapesStaysEditable(t *testing.T) {
 	line, shape := sized(document.Line{}, "", ""), sized(document.Rectangle{}, "", fill)
 	line.Height = 0
 	contents := within(map[document.ElementID]document.Element{
-		"card": sized(flow(document.Horizontal), "", hug, "row", "line"), "row": sized(flow(document.Horizontal), "", fill, "rule", "a", "b"), "line": line, "rule": line, "a": shape, "b": shape,
+		"card": sized(flow(document.Horizontal), "", hug, "row", "line"), "row": sized(flow(document.Horizontal), "", fill, "thin", "a", "b"), "line": line, "thin": line, "a": shape, "b": shape,
 		"list": sized(flow(document.Horizontal), "", hug, "post", "c", "d"), "post": line, "c": sized(document.Rectangle{}, "", ""), "d": shape,
 	}, "card", "list")
 	fix := document.UpdateElement{ID: "a", Attributes: attributes(contents, "a", func(a *document.Attributes) { a.HeightBy = fixed })}
@@ -291,7 +292,7 @@ func TestFileWithOnlyLinesBesideStretchedShapesStaysEditable(t *testing.T) {
 		want       document.UnsizedError
 	}{
 		"ほかのフレーム": {[]document.Operation{document.DeleteElement{ID: "c"}}, document.UnsizedError{Parent: "list", Child: "d", Side: document.Height}},
-		"線も消す":    {[]document.Operation{document.DeleteElement{ID: "line"}, document.DeleteElement{ID: "rule"}}, document.UnsizedError{Parent: "card", Child: "a", Side: document.Height}},
+		"線も消す":    {[]document.Operation{document.DeleteElement{ID: "line"}, document.DeleteElement{ID: "thin"}}, document.UnsizedError{Parent: "card", Child: "a", Side: document.Height}},
 	} {
 		_, _, err := open(t, contents).Apply(c.operations...)
 		var got *document.UnsizedError
@@ -567,6 +568,7 @@ func TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt(t *testing.T) {
 		"行の中身を外へ出す":         {inRow, out, 300, 200},
 		"中の空の行を、親に合わせる":     {elements{"card": sized(flow(document.Vertical), hug, hug, "row"), "row": sized(row, fixed, fixed)}, change("row", func(a *document.Attributes) { a.WidthBy = fill }), 300, 10},
 		"前から空":              {elements{"card": sized(flow(document.Vertical), hug, hug, "a"), "a": hidden}, drop, 10, 10},
+		"前から中身が見えないグループを消す": {elements{"card": sized(flow(document.Vertical), hug, hug, "a"), "a": sized(document.Group{}, "", "", "b"), "b": hidden}, drop, 10, 10},
 		"前からある空の行を消す":       {emptyRow, drop, 300, 200},
 		"前からある空の行を隠す":       {emptyRow, hide, 300, 200},
 		"前からある空の行を外へ出す":     {emptyRow, out, 300, 200},

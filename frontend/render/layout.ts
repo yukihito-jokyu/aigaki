@@ -117,6 +117,7 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
 
     const decides = (id: string) => {
       const { text, frame } = elementOf(id);
+      if (!fills(id) && !text && !need(id)) return false;
       return !fills(id) || text || (frame?.layout && decided(id));
     };
     const decided = (id: string): boolean => shown(elementOf(id).children).some(decides);

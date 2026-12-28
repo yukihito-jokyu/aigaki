@@ -435,7 +435,7 @@ test("幅か高さが 0 の要素は、その向きの大きさを決める子�
   lined({ card: card(["line"]), ...grouped(5, 25) }, { card: [200, 20] }, "離れた線のグループ");
   lined({ card: card(["inner"]), inner: row(fill, ["line"], [2, 2, 2, 2]), line }, { card: [200, 100], inner: [0, 0, 200, 100] }, "線だけの行");
   for (const width of [0, "fill"] as const) {
-    const typing = file({ card: row(hug, ["text"], [4, 4, 4, 4], 0, seen), text: letters("", { width, height: 24 }) });
+    const typing = file({ card: row(hug, ["inner"], [4, 4, 4, 4], 0, seen), inner: row(fill, ["text"]), text: letters("", { width, height: 24 }) });
     assert.deepEqual(placed(typing, "card"), [["card", 900, 900, 8, 32]], `空の文字 ${width}`);
   }
 });
@@ -562,6 +562,8 @@ test("高さを「親に合わせる」要素があり、高さを決める要�
   lined(card(box(100, "fill"), { a: box(100, "fill"), b: box(100, "fill") }, 110), { a: [0, 0, 100, 30], b: [0, 40, 100, 30], rule: [0, 80, 100, 30] }, "どの行も決まらない");
   const lineBeside = (fill: Element, more: Contents["elements"] = {}) => ({ card: wraps(row({ width: 100, height: "hug" }, ["flat", "fill", ...Object.keys(more!), "b"], none, 10)), flat: box(50, 0), fill, ...more, b: box(100, 50) });
   lined(lineBeside(box(40, "fill")), { card: [100, 110], flat: [0, 0, 50, 0], fill: [60, 0, 40, 50], b: [0, 60, 100, 50] }, "高さ 0 の線と、図形の行");
+  const typing = file({ card: wraps(column({ width: "hug", height: 100 }, ["text", "rule", "b"], none, 10)), text: letters("", { width: 0, height: 24 }), rule: box("fill", 80), b: box(50, 80) });
+  assert.deepEqual(placed(typing, "rule"), [["rule", 10, 0, 50, 80]], "空の文字だけの列");
   lined(lineBeside(row({ width: 40, height: "fill" }, [], [1, 1, 1, 1]), { rule: box(100, "fill") }), { card: [100, 170], fill: [60, 0, 40, 50], rule: [0, 60, 100, 50], b: [0, 120, 100, 50] }, "高さ 0 の線と、余白だけのカードの行");
 });
 
