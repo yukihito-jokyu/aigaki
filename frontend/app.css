@@ -960,6 +960,7 @@ button {
 }
 
 .frame,
+.holder,
 .outline,
 .area {
   position: absolute;
@@ -974,6 +975,10 @@ button {
   color: var(--ink-soft);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.holder {
+  outline: 2px solid var(--accent);
 }
 
 .outline {

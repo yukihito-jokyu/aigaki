@@ -12,7 +12,7 @@ import { dragHandlers } from "../tools/drag.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
-import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, isOutOfView, landingOf, layered, newParents, panelDocument, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, holdersOf, isOutOfView, landingOf, layered, newParents, panelDocument, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "../tools/pen.ts";
 import { PenMarks } from "../tools/PenMarks.tsx";
 import { whileDrawing } from "../tools/pencil.ts";
@@ -141,6 +141,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     [document, shown, selected, pen, tool, penning.step],
   );
 
+  const holders = useMemo(() => holdersOf(press, shown), [press, shown]);
   const seen = panelDocument(press, written, document);
   const chosen = useMemo(() => chosenOf(seen, pageOf(seen, pageId), seen === written ? pieces : shown, selected), [seen, pageId, pieces, shown, selected]);
 
@@ -317,6 +318,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
           outlines={outlines}
           area={press?.kind === "area" ? areaOf(press) : undefined}
           guides={travel?.guides ?? []}
+          holders={holders}
         />
       )}
       {view && typing.marks && <Marks marks={typing.marks} view={view} />}
