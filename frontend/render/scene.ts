@@ -137,6 +137,12 @@ export function textsOf(document: LaidOut, page: Page, hiddenToo = false): (Node
   }
 }
 
+export function everyText(document: LaidOut): (Node & { type: "text" })[] {
+  const originals = Object.values(document.components ?? {}).flatMap((variants) => (variants ?? []).map(({ root }) => root));
+  const pages = [...(document.pages ?? []), { id: "", name: "", mode: "", children: originals }];
+  return pages.flatMap((page) => textsOf(document, page, true)).filter(({ id }) => document.elements![id]!.text);
+}
+
 export function around(rects: Rect[]): Rect | undefined {
   if (rects.length === 0) return undefined;
   const x = Math.min(...rects.map((rect) => rect.x));

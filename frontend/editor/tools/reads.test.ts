@@ -237,7 +237,7 @@ test("すべてを選んだまま要素を 2 倍にしても、カーソルの�
   );
 });
 
-const NOT_WHILE_MOVING = ["shiftsInto", "Unfit", "fit", "saveChanges", "save", "keeping", "finishing"];
+const NOT_WHILE_MOVING = ["shiftsInto", "Unfit", "fit", "saveChanges", "save", "keeping", "finishing", "fontsIn", "checkingOnce", "placesOf", "choosable", "replaced", "saveReplaced"];
 
 test("frontend/editor/tools と、レイヤーの一覧の関数は、すべて読む回数の見本に入れる", async () => {
   const sources = [...globSync("*.ts", { cwd: import.meta.dirname, exclude: ["*.test.ts", "sample.ts"] }), "../panels/layers.ts"];

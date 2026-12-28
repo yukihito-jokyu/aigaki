@@ -1490,6 +1490,53 @@ label.field {
   gap: 12px;
 }
 
+.missing-fonts {
+  max-height: 40vh;
+  margin: 18px -2px -2px;
+  padding: 2px;
+  overflow: auto;
+}
+
+.missing-fonts .times:first-child {
+  margin-top: 0;
+}
+
+.missing-fonts dt {
+  flex: none;
+}
+
+.missing-fonts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.missing-fonts fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.missing-fonts fieldset + fieldset {
+  margin-top: 20px;
+}
+
+.missing-fonts legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.missing-fonts .soft {
+  margin: 0;
+}
+
+.missing-fonts .two + .soft {
+  margin-top: 8px;
+}
+
 .times {
   display: grid;
   gap: 8px;
@@ -1592,6 +1639,7 @@ label.field {
   max-width: calc(100% - 64px);
   padding: 32px;
   border: 0;
+  outline: none;
   border-radius: 30.4px;
   background: var(--surface);
   color: var(--ink);
@@ -1619,6 +1667,10 @@ label.field {
 .modal p {
   margin: 20px 0 0;
   text-wrap: pretty;
+}
+
+.modal p span {
+  white-space: nowrap;
 }
 
 .modal .soft {

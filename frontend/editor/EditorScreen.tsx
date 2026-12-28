@@ -4,7 +4,7 @@ import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Di
 import { deletion } from "../files/library.ts";
 import type { Contents } from "../render/document.ts";
 import { hasLayout, type LaidOut, laidOut, laidOutWithFonts, laidRects } from "../render/layout.ts";
-import { loadEngine } from "../render/load.ts";
+import { loadEngine, missingFonts } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
 import { commandOfKey, elementCommand, isTyping, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
@@ -42,12 +42,14 @@ import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
 import { type Action, actionsOf, type Drop, editable, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
+import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import { refusalOf } from "./panels/sizing.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, type Tool, toolOf, type Working, withTool, workingOn } from "./tools/frames.ts";
 import { arranged, reshaped } from "./tools/gestures.ts";
+import { checkingOnce, placesOf, type Replacing, saveReplaced } from "./tools/missing.ts";
 import { commanded, isStarting, leaving, type Pen, pointKept, savePath, startOrder, type Step, type Target, targetOf } from "./tools/pen.ts";
 import { chosenOf, menuTargets, movable, piecesOf, targetsOf } from "./tools/selection.ts";
 import { type Drawn, nameOfNew } from "./tools/shapes.ts";
@@ -72,6 +74,9 @@ type EditorScreenProps = {
   fileId: string;
   save?: Save;
   covered: boolean;
+  missing: string[];
+  waiting: boolean;
+  onMissing: (fonts: string[]) => void;
   access: ReactNode;
   onNaming: (naming: Naming) => void;
   onAsking: (asking: boolean) => void;
@@ -80,7 +85,7 @@ type EditorScreenProps = {
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking, onFailure, whenLeaving, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, save, covered, missing, waiting, onMissing, access, onNaming, onAsking, onFailure, whenLeaving, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const loaded = latest.status === "loading" ? undefined : latest.value;
@@ -91,6 +96,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   const file = useMemo(() => loaded && { ...loaded, document: laidOut(kept.arriving.reduce(withText, loaded.document), engine) }, [loaded, kept.arriving, engine]);
   const [working, setWorking] = useState<Working>({ selected: [] });
   const [selectionBefore] = useState(fallbacks);
+  const [check] = useState(() => checkingOnce(missingFonts, onMissing));
   const [refused, setRefused] = useState<typeof NOT_CHANGED>();
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
   const [deletingId, setDeleting] = useState<string>();
@@ -121,6 +127,7 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
     setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected) }));
   }
   const path = file && pen && targetOf(file.document, pieces, selected, pen);
+  const unusable = file && missing.length > 0 ? placesOf(file.document, missing) : [];
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
@@ -158,10 +165,14 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   };
   const sendChanges = async (revision: number, changes: Changes) => changeElements(fileId, revision, changes, await laidAt(revision));
   const sendDeletion = async (revision: number, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
+  const replaceFonts = async (fonts: Replacing) => {
+    await edits.confirmThenEdit(async () => saveReplaced(await loadEngine(), source.load, fonts, sendChanges));
+    onMissing([]);
+  };
   const changeEach = (changes: Changes) =>
     change(async (revision) => {
       if (!touchesText(file!.document, changes)) return sendChanges(revision, changes);
-      return saveChanges(await loadEngine(), source.load, changes, sendChanges);
+      return saveChanges(await loadEngine(), source.load, () => changes, sendChanges);
     });
   const write = (writing: Writing) =>
     keep(writing, () =>
@@ -296,6 +307,8 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
   useEffect(() => {
     if (loaded) edits.shown(loaded.revision);
   }, [edits, loaded]);
+
+  useEffect(() => check(file?.document, missing), [check, file, missing]);
 
   const asking = !!deleting;
   useEffect(() => {
@@ -452,6 +465,9 @@ export function EditorScreen({ fileId, save, covered, access, onNaming, onAsking
           run={() => changePages((revision) => deletePage(fileId, revision, deleting.id))}
           onClose={() => setDeleting(undefined)}
         />
+      )}
+      {unusable.length > 0 && (
+        <MissingFonts missing={unusable} waiting={waiting || !!refused} onContinue={() => onMissing([])} onReplace={replaceFonts} />
       )}
       {refused && (
         <FailureDialog

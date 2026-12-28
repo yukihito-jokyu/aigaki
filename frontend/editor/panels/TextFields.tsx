@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { installedFonts } from "../../render/load.ts";
+import { installedFonts } from "../../render/installed.ts";
 import type { Align } from "../../render/paragraph.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
@@ -22,7 +22,7 @@ const WIDTHS = [
 ];
 const FILL = { value: "fill", name: "親に合わせる" };
 
-function useFaces(): Face[] | undefined {
+export function useFaces(): Face[] | undefined {
   const [faces, setFaces] = useState<Face[]>();
   useEffect(() => {
     let closed = false;

@@ -250,6 +250,26 @@ func TestImagesOutliveTheirOriginals(t *testing.T) {
 	holds(t, moved, version, originals)
 }
 
+func TestFontsAreKeptOnlyByName(t *testing.T) {
+	contents, originals := sample()
+	title := contents.Elements["title2"]
+	title.Content = document.Text{Text: "設定", FontSize: document.Direct(16.0), Font: "NoSuchFont-Regular"}
+	contents.Elements["title2"] = title
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	version := snapshot(t, contents, 1)
+	write(t, path, version, originals)
+	holds(t, path, version, originals)
+
+	var names []string
+	for _, e := range unpack(t, path) {
+		names = append(names, e.header.Name)
+	}
+	slices.Sort(names)
+	if want := []string{"assets/jpeg.jpeg", "assets/png.png", "components.json", "document.json", "manifest.json", "pages/page1.json", "pages/page2.json", "variables.json"}; !slices.Equal(names, want) {
+		t.Errorf("ZIP に入ったファイル = %q, want %q", names, want)
+	}
+}
+
 func replaceIn(name, old, new string) func([]entry) []entry {
 	return func(entries []entry) []entry {
 		for i, e := range entries {
