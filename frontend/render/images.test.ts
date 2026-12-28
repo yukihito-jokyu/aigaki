@@ -97,14 +97,26 @@ test("復号できない画像は、1 回だけ試してあきらめ、ほかの
   assert.deepEqual(decoded, ["broken 10×10", "good 10×10"]);
 });
 
-test("元データが届かなかった画像は覚えず、次に描くときにもう一度試す。ほかの画像は待たせない", async () => {
+test("元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
   const unreached = new Set(["late"]);
   const { pictures, show, decoded } = recorded(undefined, [], unreached);
   const both: Parameters<typeof show>[0] = { late: [10, 10, 1], good: [10, 10, 1] };
-  assert.deepEqual(await show(both), [undefined, "good 10×10"]);
+  const asked = async (at: number) => {
+    now = at;
+    const shown = await show(both);
+    return [shown, decoded.filter((name) => name === "late 10×10").length];
+  };
+  const waiting = [undefined, "good 10×10"];
+  assert.deepEqual(await asked(0), [waiting, 1]);
+  assert.deepEqual(await asked(1000), [waiting, 1], "1 秒たつ前に、取り直した");
+  assert.deepEqual(await asked(1001), [waiting, 2]);
   unreached.clear();
-  assert.deepEqual(await show(both), ["late 10×10", "good 10×10"]);
-  assert.deepEqual(decoded, ["late 10×10", "good 10×10", "late 10×10", "late 10×10"]);
+  assert.deepEqual(await asked(2001), [waiting, 2], "最後に失敗したときから数えていない");
+  now = 2002;
+  assert.deepEqual([await pictures.load(), decoded.length], [false, 3], "描いていないのに、取り直した");
+  assert.deepEqual(await asked(2002), [["late 10×10", "good 10×10"], 3]);
 });
 
 test("画像を続けて頼まれても、同時に復号するのは 1 枚だけである", async () => {

@@ -3,6 +3,7 @@ package screen
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -175,8 +176,12 @@ func (d *Documents) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	image, err := d.workspace.Image(file, document.AssetID(asked.Get("asset")), kind)
-	if err != nil {
+	if errors.Is(err, workspace.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer image.Close()
