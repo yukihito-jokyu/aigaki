@@ -694,7 +694,7 @@ test("選択に選べない要素が残っていても、ドラッグの線と�
   for (const state of [{ hidden: true }, { locked: true }]) {
     const document = change(nested(), "photo", state);
     const moving = picked(layers(document), ["photo", "button"], "button", false);
-    assert.deepEqual(moving, ["button"]);
+    assert.deepEqual(moving, ["button"], "直し方: 一覧で動かす要素は、frontend/editor/panels/layers.ts の picked で、いま動かせるものだけに絞る");
     assert.deepEqual(drop(document, moving, "photo", 0.9), { parent: "screen", before: "photo" });
     assert.deepEqual(picked(layers(document), ["photo", "button"], "shape", true), ["button", "shape"]);
     assert.deepEqual(picked(layers(document), ["photo", "button"], "shape", false), ["shape"]);

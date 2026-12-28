@@ -3510,6 +3510,9 @@ func TestPastSaveMistakesExplainTheFix(t *testing.T) {
 		"書体を選び直すボタンに、標準の設定のまま Tab で移れる":      "直し方: 挙げた button か input に tabIndex={0} を付ける。",
 		"書体や太さを選ぶ欄に、標準の設定のまま Tab で移れる":       "直し方: 挙げた button か input に tabIndex={0} を付ける。",
 		"どの画面のボタンでも、替わった先に当たった 2 回目を止める":     "直し方: 部品ごとに 2 回目を断らず、frontend/sync/commands.ts の dropStrayPresses で止める。",
+		"ドラッグの途中でページが替わると、ドラッグをやめる":          "直し方: 始めたときのページをドラッグに持たせ、frontend/editor/tools/frames.ts の pressOn に、いまのページと一緒に渡す",
+		"選べなくなった要素を、移動の対象にしない":               "直し方: 選んだ要素を文書に送る前に、frontend/editor/tools/selection.ts の targetsOf で、いま動かせるものだけに絞る",
+		"一覧のドラッグでは、選べない要素を動かさない":             "直し方: 一覧で動かす要素は、frontend/editor/panels/layers.ts の picked で、いま動かせるものだけに絞る",
 	} {
 		t.Run(behavior, func(t *testing.T) {
 			t.Parallel()

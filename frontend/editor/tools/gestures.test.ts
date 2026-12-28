@@ -1971,17 +1971,18 @@ test("要素が並ぶか重なっていても、小さい要素の内側でな�
 });
 
 test("動かすときも、選べなくなった要素と、祖先も選んでいる要素は送らない", () => {
+  const fix = "直し方: 選んだ要素を文書に送る前に、frontend/editor/tools/selection.ts の targetsOf で、いま動かせるものだけに絞る";
   for (const state of [{ hidden: true }, { locked: true }]) {
     const document = everyKind();
     document.elements!.shape = { ...document.elements!.shape!, ...state };
     assert.deepEqual(drag(document, [420, 120], [[450, 120]], { selected: ["shape", "photo", "screen", "front"] }), {
       move: { ids: ["screen", "front"], dx: 30, dy: 0 },
       rects: { screen: { x: 130, y: 100 }, front: { x: 430, y: 100 } },
-    }, JSON.stringify(state));
+    }, `${JSON.stringify(state)}。${fix}`);
     assert.deepEqual(drag(document, [420, 120], [[450, 120]], { selected: ["shape", "front"] }), {
       move: { ids: ["front"], dx: 30, dy: 0 },
       rects: { front: { x: 430, y: 100 } },
-    }, JSON.stringify(state));
+    }, `${JSON.stringify(state)}。${fix}`);
   }
 });
 

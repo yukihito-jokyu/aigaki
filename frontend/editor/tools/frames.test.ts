@@ -125,6 +125,6 @@ test("動かせない理由を出しているときに、ツールかページ�
 test("ドラッグの途中で出しているページが替わるか、モーダルに覆われてページを渡されないと、ドラッグをやめる。文書だけが変わったら続ける", () => {
   const press = { page: "a", from: { x: 10, y: 20 }, to: { x: 110, y: 120 } };
   assert.equal(pressOn(press, "a"), press);
-  assert.equal(pressOn(press, "b"), undefined);
+  assert.equal(pressOn(press, "b"), undefined, "前のページで始めたドラッグが、替わったページに効く。直し方: 始めたときのページをドラッグに持たせ、frontend/editor/tools/frames.ts の pressOn に、いまのページと一緒に渡す");
   assert.equal(pressOn(press, undefined), undefined);
 });
