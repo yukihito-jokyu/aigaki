@@ -1922,6 +1922,7 @@ func syncFolder(path string) error {
 	{"値を断られたら、ファイルを替えない", drafts, "!held.settles() || held.refused", "!held.settles()", "TestFilesAreNotSwitchedUntilTheValueIsConfirmed"},
 	{"ファイルを替えられない理由が、確定していない値だと画面に伝える", saves, "\tcase errors.Is(failure, workspace.ErrDraft):\n\t\treturn \"draft\"\n", "", "TestFilesAreNotSwitchedUntilTheValueIsConfirmed"},
 	{"ファイルを替えられなかった後も、確定前の値があると覚えておく", drafts, "!held.settles() || held.refused", "(!held.settles() && func() bool { w.SetDraft(NoDraft); return true }()) || held.refused", "TestFilesAreNotSwitchedUntilTheValueIsConfirmed"},
+	{"画面を読み込み直したら、前の画面が残した、確定前の値があるという印を消す", "frontend/main.tsx", "setDraft(\"none\").catch(() => {});\n", "", "画面を読み込んだら、描く前に、前の画面が残した確定前の値の印を消す"},
 	{"別名保存の間は、閉じる処理を待たせる", managing, "func (w *Workspace) CloseFile(id document.FileID) error {\n	w.mu.Lock()\n	defer w.mu.Unlock()\n", "func (w *Workspace) CloseFile(id document.FileID) error {\n", "TestClosingWaitsForSaveAs"},
 	{"本体を書けたら、索引を書けなくても保存済みにする", managing, "	files.FinishSave(id, asked, err)\n", "	if err == nil {\n		err = w.storage.Record(Present, saved)\n	}\n	files.FinishSave(id, asked, err)\n", "TestSavedBodyCountsEvenIfTheIndexFails"},
 	{"名前の変更での保存の失敗は、必ず知らせる", managing, "		return w.save(files, id, true)\n", "		return w.save(files, id, false)\n", "TestFailureWhileRenamingIsAlwaysReported"},
