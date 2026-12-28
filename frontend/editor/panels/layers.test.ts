@@ -339,6 +339,7 @@ test("寄せる先で隠すか隠れるかを決めるとき、非表示かロ�
   for (const state of [{ hidden: true }, { locked: true }]) {
     assert.deepEqual(moved({ bar: state }, "seal"), { x: -240, y: 0 }, "数えない帯には、隠れてもよい");
     assert.deepEqual(moved({ seal: state }, "seal"), { x: -240, y: 0 }, "すぐ手前の行を数えない");
+    assert.deepEqual(moved({ seal: state, bar: { x: 220, y: 215, width: 20, height: 20 } }, "seal"), { x: -304, y: 0 }, "すぐ手前の行を数えないときも、ほかの要素を隠さない");
     assert.deepEqual(moved({ badge: state }), { x: -200, y: 0 }, "数えない子は、枠に入れない");
   }
 });
