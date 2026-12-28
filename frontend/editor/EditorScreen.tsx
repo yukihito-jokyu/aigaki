@@ -133,7 +133,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   if (known !== opened) setOpened(known);
   const page = shownPage(known, pages);
   const listed = withoutOriginals(pages);
-  const home = shownPage(withShownPage(known, listed), listed);
+  const home = shownPage(known, listed) ?? listed[0];
   const deleting = pages.find(({ id }) => id === deletingId);
   if (deletingId && !deleting) setDeleting(undefined);
   const { selected, chosen, stuck } = workingOn(working, page?.id);
@@ -526,10 +526,10 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           </div>
         </div>
         <main className="editor" aria-label="キャンバス">
+          {editingOriginal && <OriginalBar {...editingOriginal} onDone={() => open(home!.id)} />}
           {latest.status === "failed" && (
             <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
           )}
-          {editingOriginal && <OriginalBar {...editingOriginal} onDone={() => open(home!.id)} />}
           {file && (
             <Canvas
               snapshot={file}

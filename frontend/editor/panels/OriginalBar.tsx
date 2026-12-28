@@ -8,7 +8,7 @@ export function OriginalBar({ name, places, onDone }: Pick<Component, "name" | "
         <span>{places === 0 ? "まだ、どこにも置いていません" : `変えると、使っている${places}か所に反映されます`}</span>
       </p>
       <button type="button" className="button" onClick={onDone}>
-        編集を終える
+        原本の編集を終える
       </button>
     </section>
   );

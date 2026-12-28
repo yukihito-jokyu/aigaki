@@ -26,8 +26,8 @@ test("部品の一覧には、名前と使っている数、置き方、原本�
 
 test("原本の編集中は、部品の名前、変わる所の数、終えるボタンを出す", () => {
   const shown = (places: number) => words(renderToStaticMarkup(createElement(OriginalBar, { name: "ボタン", places })));
-  assert.deepEqual(shown(8), ["原本を編集中：ボタン", "変えると、使っている8か所に反映されます", "編集を終える"]);
-  assert.deepEqual(shown(0), ["原本を編集中：ボタン", "まだ、どこにも置いていません", "編集を終える"]);
+  assert.deepEqual(shown(8), ["原本を編集中：ボタン", "変えると、使っている8か所に反映されます", "原本の編集を終える"]);
+  assert.deepEqual(shown(0), ["原本を編集中：ボタン", "まだ、どこにも置いていません", "原本の編集を終える"]);
 });
 
 test("右の欄は、置いた部品を選ぶと「原本を編集」と「連動を解除」を出し、解除するとどうなるかを書く", () => {
@@ -38,4 +38,6 @@ test("右の欄は、置いた部品を選ぶと「原本を編集」と「連�
   const linked = shown({ original: { name: "ボタンの部品", onEdit() {} }, onDetach() {} });
   assert.deepEqual([linked.slice(1, 4), linked.slice(-2)], [["名前", "ボタンの部品", "原本を編集"], ["連動を解除", "解除すると、原本を変えても変わりません。"]]);
   assert.deepEqual(shown({}).filter((text) => linked.slice(2, 4).includes(text) || linked.slice(-2).includes(text)), []);
+  assert.deepEqual(shown({ chosen: [], original: { name: "ボタンの部品", onEdit() {} }, onDetach() {} }), ["デザイン", "ボタンの部品", "原本を編集", "連動を解除", "解除すると、原本を変えても変わりません。"], "中身が見えない部品だけを選んだとき");
+  assert.deepEqual(shown({ chosen: [] }), ["デザイン", "画面や要素を選ぶと、ここに設定が出ます。"]);
 });

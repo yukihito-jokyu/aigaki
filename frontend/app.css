@@ -838,11 +838,13 @@ button {
 }
 
 .component {
+  padding-block: 6px;
   cursor: grab;
 }
 
 .places,
 .menu .row span {
+  flex: none;
   margin-left: auto;
   color: var(--ink-soft);
 }
@@ -894,7 +896,8 @@ button {
   margin: 0;
 }
 
-.original-bar b {
+.original-bar b,
+.component .name {
   display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -908,6 +911,11 @@ button {
 
 .original-bar .button {
   flex: none;
+}
+
+.original-bar + .refresh-failed {
+  position: static;
+  margin: 24px 24px 0;
 }
 
 .canvas {
