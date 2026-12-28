@@ -421,6 +421,25 @@ const lined = (elements: Contents["elements"], expected: { [id: string]: number[
 const box = (width: Sizes["width"], height: Sizes["height"]) => shape({ width, height });
 const none = [0, 0, 0, 0];
 
+test("幅か高さが 0 の要素は、その向きの大きさを決める子に数えない。文字は、空でも数える", () => {
+  const line = box(80, 0);
+  const card = (children: string[], wrap = false) => wraps(row({ width: 200, height: "hug" }, children, none, 0, { height: 100 }), wrap);
+  const grouped = (...places: number[]) => ({ line: element({ group: {}, children: places.map(String) }), ...Object.fromEntries(places.map((y) => [y, { ...line, x: 0, y }])) });
+  for (const wrap of [false, true]) {
+    const both = { line, box: box(50, "fill") };
+    lined({ card: card(["line", "box"], wrap), ...both }, { card: [200, 100], line: [0, 0, 80, 0], box: [80, 0, 50, 100] }, `線と、親に合わせる図形（折り返し ${wrap}）`);
+    lined({ card: card(["line", "box", "other"], wrap), ...both, other: box(9, 40) }, { card: [200, 40], box: [80, 0, 50, 40] }, `ほかに決まる図形がある（折り返し ${wrap}）`);
+  }
+  lined({ card: card(["line"]), line }, { card: [200, 100], line: [0, 0, 80, 0] }, "線だけ");
+  lined({ card: card(["line"]), ...grouped(5) }, { card: [200, 100] }, "線だけのグループ");
+  lined({ card: card(["line"]), ...grouped(5, 25) }, { card: [200, 20] }, "離れた線のグループ");
+  lined({ card: card(["inner"]), inner: row(fill, ["line"], [2, 2, 2, 2]), line }, { card: [200, 100], inner: [0, 0, 200, 100] }, "線だけの行");
+  for (const width of [0, "fill"] as const) {
+    const typing = file({ card: row(hug, ["text"], [4, 4, 4, 4], 0, seen), text: letters("", { width, height: 24 }) });
+    assert.deepEqual(placed(typing, "card"), [["card", 900, 900, 8, 32]], `空の文字 ${width}`);
+  }
+});
+
 test("幅 100 の要素を 3 つ、間隔 10 で折り返すと、幅 320 で 1 行、319 で 3 つ目だけが次の行に移る。切ると 1 行に戻る。縦では次の列に移る", () => {
   const three = { a: box(100, 40), b: box(100, 40), c: box(100, 40) };
   const card = (width: number, wrap: boolean) => ({ card: wraps(row({ width, height: "hug" }, ["a", "b", "c"], none, 10), wrap), ...three });
