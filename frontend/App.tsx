@@ -137,7 +137,10 @@ export function App() {
             chosen={chosen === failure.alert}
             onRetry={() => {
               answered(failure);
-              documents.save(failure.document.id).catch(ignore);
+              whenConfirmed(async () => {})()
+                .catch(ignore)
+                .then(() => documents.save(failure.document.id))
+                .catch(ignore);
             }}
             onSaveAs={() => setCopying(failure)}
             onReturn={() => {

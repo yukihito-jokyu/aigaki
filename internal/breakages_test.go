@@ -826,6 +826,8 @@ var breakages = []breakage{
 	{"知らせに焦点が移っただけでは、右の欄の値を送らない", fields, "if (!document.querySelector(\"dialog[open]\")) confirm();", "confirm();", "右の欄に打っている途中に、ほかからの変更が表示されるより先に知らせが出ても、値を送らずに残す。閉じると続きから打て、欄を離れたときに送る"},
 	{"知らせを閉じてから欄を離れたら、残した値を送る", fields, "if (!document.querySelector(\"dialog[open]\")) confirm();", "", "右の欄に打っている途中に、ほかからの変更が表示されるより先に知らせが出ても、値を送らずに残す。閉じると続きから打て、欄を離れたときに送る"},
 	{"知らせが出ている間に、打っていた要素が消えたら、値を送る", fields, "  useEffect(() => confirm, [confirm]);\n", "", "知らせが出ている間に、打っていた要素が画面から消えたら、待たずに値を送り、断られたら知らせる"},
+	{"「もう一度保存」の前に、欄に残した値を確定する", "frontend/App.tsx", "whenConfirmed(async () => {})()\n                .catch(ignore)\n                .then(() => documents.save(failure.document.id))", "documents.save(failure.document.id)", "「もう一度保存」は、欄に残した値を確定してから保存する。断られても、2 秒待っても届かなくても、保存する"},
+	{"欄に残した値を断られても、もう一度保存する", "frontend/App.tsx", "whenConfirmed(async () => {})()\n                .catch(ignore)\n", "whenConfirmed(async () => {})()\n", "「もう一度保存」は、欄に残した値を確定してから保存する。断られても、2 秒待っても届かなくても、保存する"},
 	{"文書が名指しした可変書体を、渡さない", systemFont, "if faces = usable(faces); len(faces) == 0 {", "if len(faces) == 0 {", "TestVariableFontsAreNotSentEvenIfAFileNamesThem"},
 	{"CanvasKit で読めない hvgl の書体を、一覧に入れない", systemFont, "\"hvgl\", ", "", "TestUnreadableFontsAreNotOffered"},
 	{"可変書体を、一覧に入れない", systemFont, ", \"fvar\"", "", "TestUnreadableFontsAreNotOffered"},

@@ -252,6 +252,16 @@ test("画面を替える操作は、どれも確定を待つ", () => {
   );
 });
 
+test("「もう一度保存」は、欄に残した値を確定してから保存する。断られても、2 秒待っても届かなくても、保存する", () => {
+  const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
+  const retry = app.match(/onRetry=\{\(\) => \{([^]*?)\n {12}\}\}/)?.[1]?.replace(/\s/g, "");
+  assert.equal(
+    retry,
+    "answered(failure);whenConfirmed(async()=>{})().catch(ignore).then(()=>documents.save(failure.document.id)).catch(ignore);",
+    "知らせが出ている間、打った値は欄に残っている。確定せずに保存すると、「保存済み」と出たのに、その値が入っていない。直し方: 確定を待ち、断られても documents.save を呼ぶ",
+  );
+});
+
 test("編集画面の「<」は、先に確定を待たずに、画面を替える操作へつなぐ", () => {
   const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
   const back = editor.match(/className="back".*onClick=\{(.*)\}>/)?.[1];
