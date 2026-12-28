@@ -139,9 +139,10 @@ func sample() (document.Contents, images) {
 			"button":   element("ボタン", document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存"}}),
 			"settings": settings,
 			"title2":   title2,
-			"normal":   element("原本", document.Frame{}, "label"),
+			"normal":   element("原本", document.Group{}, "panel"),
+			"panel":    element("面", document.Frame{}, "label"),
 			"label":    element("文言", document.Text{Text: "ボタン", Role: "label", Color: brand}),
-			"disabled": element("原本", document.Frame{}),
+			"disabled": element("原本", document.Group{}),
 		},
 		Components: map[document.ComponentID]document.Component{"button": {
 			Name:     "ボタン",
@@ -363,11 +364,13 @@ func random(seed uint64) (document.Contents, images) {
 		id := document.ComponentID(m.id())
 		root, label := document.ElementID(m.id()), document.ElementID(m.id())
 		m.Elements[label] = document.Element{Attributes: document.Attributes{Content: document.Text{Role: "文言"}}}
-		m.Elements[root] = document.Element{Attributes: document.Attributes{Content: document.Frame{}}, Children: append(m.children(m.IntN(3), 1, id), label)}
+		m.Elements[root] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: append(m.children(m.IntN(3), 1, id), label)}
 		component := document.Component{Name: m.text(), Variants: []document.Variant{{Root: root}}}
 		if m.IntN(2) == 0 {
 			component.Axes = []document.Axis{{Name: m.text(), Options: []string{"", "\x00", "b"}}, {Name: "空", Options: []string{"x"}}}
-			component.Variants = []document.Variant{{Choice: []string{"", "x"}, Root: root}, {Choice: []string{"\x00", "x"}, Root: m.element(1, id)}}
+			other := document.ElementID(m.id())
+			m.Elements[other] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: m.children(1, 1, id)}
+			component.Variants = []document.Variant{{Choice: []string{"", "x"}, Root: root}, {Choice: []string{"\x00", "x"}, Root: other}}
 		}
 		m.Components[id] = component
 	}

@@ -215,7 +215,7 @@ func (d *draft) box(id ElementID) Rect {
 		return d.rect(id)
 	}
 	box := drawn[0]
-	if _, group := d.elements[id].Content.(Group); group {
+	if _, wraps := d.held(d.elements[id]); wraps {
 		for _, one := range drawn {
 			box = box.with(one)
 		}
@@ -225,19 +225,14 @@ func (d *draft) box(id ElementID) Rect {
 
 func (d *draft) drawn(id ElementID) (found []Rect) {
 	at, row := d.rect(id), d.elements[id]
-	if instance, ok := row.Content.(Instance); ok {
-		variants := d.components[instance.Component].Variants
-		chosen := slices.IndexFunc(variants, func(variant Variant) bool { return slices.Equal(variant.Choice, instance.Choice) })
-		root := d.elements[variants[chosen].Root]
-		at.Width, at.Height = root.Width, root.Height
-	}
-	if _, group := row.Content.(Group); !group {
+	children, wraps := d.held(row)
+	if !wraps {
 		found = append(found, at)
 	}
 	if _, frame := row.Content.(Frame); frame {
 		return found
 	}
-	for _, child := range row.Children {
+	for _, child := range children {
 		if !d.shown(child) {
 			continue
 		}
@@ -297,8 +292,8 @@ func (t tables) inside(id ElementID) (found []ElementID) {
 
 func (t tables) shown(id ElementID) bool {
 	row := t.elements[id]
-	_, group := row.Content.(Group)
-	return !row.Hidden && (!group || slices.ContainsFunc(row.Children, t.shown))
+	children, wraps := t.held(row)
+	return !row.Hidden && (!wraps || slices.ContainsFunc(children, t.shown))
 }
 
 func (c *checker) layout(layout *Layout) error {
