@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { createElement, Fragment, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { createServer } from "vite";
 import { editing, onRefused } from "../sync/editing.ts";
 
@@ -152,13 +152,16 @@ const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.sta
 
 const CONVERTING = 229;
 
+let shown: Root | undefined;
+
 function open(t: { mock: { timers: { enable: (options: object) => void; tick: (ms: number) => void } } }, draw: (close: () => void) => ReactNode) {
+  shown?.unmount();
   t.mock.timers.enable({ apis: ["setTimeout"] });
   body.childNodes = [];
   const field = body.appendChild(new FakeNode("input"));
   field.focus();
   const at = body.appendChild(new FakeNode("div"));
-  const root = createRoot(at as unknown as HTMLElement);
+  const root = (shown = createRoot(at as unknown as HTMLElement));
   const show = (dialog: ReactNode) => flushSync(() => root.render(dialog));
   const dialog = () => at.all("dialog")[0];
   show(draw(() => show(null)));
@@ -213,7 +216,7 @@ for (const [name, draw] of Object.entries(arrived)) {
       assert.ok(dialog(), `何も選んでいない ${key} で閉じた`);
     }
     press("Escape");
-    assert.equal(dialog(), undefined);
+    assert.ok(!dialog(), "Escape で閉じない");
     assert.ok(isBack(), "カーソルが元の欄に戻らない");
   });
 }
@@ -229,7 +232,7 @@ test("右の欄の一覧を開いている間に出たら、一覧を閉じ、�
   assert.deepEqual([lists(), page.activeElement === dialog()], [0, true]);
   wait(500);
   press("Escape");
-  assert.equal(dialog(), undefined);
+  assert.ok(!dialog(), "Escape で閉じない");
   assert.ok(page.activeElement === field, "一覧を開いた欄に戻らない");
 });
 
@@ -289,7 +292,7 @@ test("日本語の変換をやめる Escape と、ほかの操作をやめる Es
   press("Escape");
   assert.ok(isOpen(), "ほかの操作をやめる Escape で閉じた");
   press("Escape");
-  assert.equal(dialog(), undefined);
+  assert.ok(!dialog(), "Escape で閉じない");
 });
 
 const typeInto = (name: string, value: string) => {
@@ -450,7 +453,7 @@ test("書体の選び直しに進んでも、打っている途中のキーで�
   assert.notEqual(title(), "書体を選び直す");
   wait(500);
   press("Escape");
-  assert.deepEqual([dialog(), isBack()], [undefined, true]);
+  assert.deepEqual([!dialog(), isBack()], [true, true]);
 });
 
 test("復旧している間は、ボタンと Escape を受けない", (t) => {

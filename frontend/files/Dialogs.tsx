@@ -12,16 +12,19 @@ function Modal({ title, returnsFocus, onCancel, children }: ModalProps) {
     const opened = dialog.current!;
     return returnsFocus ? () => opened.close() : undefined;
   }, [returnsFocus]);
+  useEffect(() => {
+    const answer = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.keyCode === 229 || event.defaultPrevented) return;
+      // ダイアログの背景は画面全体を覆うので、左上の点には、いちばん上のダイアログがある。
+      if (!dialog.current?.contains(document.elementFromPoint(0, 0))) return;
+      event.preventDefault();
+      onCancel?.();
+    };
+    window.addEventListener("keydown", answer);
+    return () => window.removeEventListener("keydown", answer);
+  });
   return (
-    <dialog
-      ref={dialog}
-      className="modal"
-      aria-labelledby={heading}
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel?.();
-      }}
-    >
+    <dialog ref={dialog} className="modal" aria-labelledby={heading}>
       <h2 id={heading}>{title}</h2>
       {children}
     </dialog>
