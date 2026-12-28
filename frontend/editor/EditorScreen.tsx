@@ -47,7 +47,7 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { ComponentList } from "./panels/ComponentList.tsx";
-import { componentsOf, holdsOwnText, ownSizes, textsIn } from "./panels/components.ts";
+import { componentsOf, ownSizes, textInUse, textsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
@@ -81,10 +81,6 @@ const TYPED = "打った文字は、まだファイルに入っていません�
 const NOT_DELETED = {
   title: "削除できませんでした",
   reason: "ほかの要素の移動先になっているか、中にロックした要素があります。",
-};
-const TEXT_IN_USE = {
-  title: "削除できませんでした",
-  reason: "置いた部品の中に、この文字を変えた所があります。そこを空にして原本の文字に戻すと、削除できます。",
 };
 const NOT_UNGROUPED = { title: "グループを解除できませんでした", reason: "中にロックした要素があります。" };
 
@@ -157,7 +153,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const instances = detachable(layers, selected);
   const [root, ...others] = new Set(instances.map((id) => originalOf(file!.document, layers.get(id)!.element.instance!)));
   const original = others.length === 0 && file ? pageOf(file.document, root) : undefined;
-  const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsIn(file.document, instances[0]!) } : undefined;
+  const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;
   const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);
   const editingOriginal = components.find(({ original }) => original === page?.id);
 
@@ -232,7 +228,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       if (!touchesText(file!.document, changes)) return sendChanges(revision, changes);
       return saveChanges(await loadEngine(), source.load, () => changes, sendChanges);
     });
-  const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => (holdsOwnText(file!.document, page?.component, ids) ? TEXT_IN_USE : failure);
+  const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => textInUse(file!.document, page?.component, ids) ?? failure;
   const write = (writing: Writing) =>
     keep(writing, () =>
       change(
