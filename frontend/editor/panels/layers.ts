@@ -304,7 +304,7 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
   return Object.fromEntries(entering.map((id) => [id, together.has(id) ? by : place([id], by).by]));
 }
 
-export type Action = "rename" | "duplicate" | "group" | "ungroup" | "register" | "forward" | "backward" | "hide" | "lock" | "delete" | Fix;
+export type Action = "rename" | "duplicate" | "group" | "ungroup" | "register" | "detach" | "forward" | "backward" | "hide" | "lock" | "delete" | Fix;
 
 const holdsInstance = (layers: Layers, id: string) => [...layers.values()].some(({ element, within }) => element.instance && within.includes(id));
 
@@ -321,6 +321,7 @@ export function actionsOf(layers: Layers, ids: string[]): Action[] {
     "group",
     ...(chosen.some(({ element }) => element.group) ? (["ungroup"] as const) : []),
     ...(others.length === 0 && first.element.group && !holdsInstance(layers, first.id) ? (["register"] as const) : []),
+    ...(detachable(layers, ids).length > 0 ? (["detach"] as const) : []),
     ...(movable("front") ? (["forward"] as const) : []),
     ...(movable("behind") ? (["backward"] as const) : []),
     "hide",
@@ -330,6 +331,11 @@ export function actionsOf(layers: Layers, ids: string[]): Action[] {
 }
 
 export const editable = (layers: Layers, ids: string[]): string[] => ids.filter((id) => layers.get(id)?.fixed === false);
+
+export function detachable(layers: Layers, ids: string[]): string[] {
+  const chosen = editable(layers, ids);
+  return chosen.every((id) => layers.get(id)!.element.instance) ? chosen : [];
+}
 
 type Made = ReadonlyMap<string, string[]>;
 

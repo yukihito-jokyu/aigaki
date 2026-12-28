@@ -34,14 +34,27 @@ const linesOf = (path: string, wanted: RegExp) =>
     .filter((line) => wanted.test(line))
     .map((line) => line.trim());
 
-test("編集画面は、原本を除いてページを並べ、レイヤーと部品をタブで切り替える。部品のドラッグ中の Escape は、ほかの処理より先に受ける", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /pages=|listing [=&]|onDrop=/), [
+test("編集画面は、原本を除いてページを並べ、レイヤーと部品をタブで切り替える。打った名前で登録し、選んだ部品をまとめて解除する", () => {
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /pages=|listing [=&]|onDrop=|registerComponent\(|detachInstances\(|detachable\(|setMenu\(\{|onDetach=/), [
+    "const instances = detachable(layers, selected);",
+    "save: (name) => edits.edit((revision) => registerComponent(fileId, revision, ids[0]!, crypto.randomUUID(), crypto.randomUUID(), name)),",
+    "return send((revision) => detachInstances(fileId, revision, ids));",
+    "const linked = detachable(layers, ids);",
+    "setMenu({ ids: linked.length > 0 ? linked : menuTargets(file!.document, pieces, ids), x, y });",
     "pages={withoutOriginals(pages)}",
     '<button type="button" aria-pressed={listing === "layers"} onClick={() => setListing("layers")}>',
     '<button type="button" aria-pressed={listing === "components"} onClick={() => setListing("components")}>',
     '<Activity mode={listing === "layers" ? "visible" : "hidden"}>',
     '{listing === "components" && (',
     "<ComponentList components={file ? componentsOf(file.document) : []} covered={covered || !!refused} onDrop={(id, at) => dropping.current?.(id, at)} />",
+    "onDetach={instances.length > 0 ? () => act(\"detach\", instances) : undefined}",
   ]);
-  assert.deepEqual(linesOf("ComponentList.tsx", /onEscape\(/), ["useEffect(() => onEscape(moving, window, () => setPressed(undefined), true), [moving]);"]);
+});
+
+test("部品のドラッグは、左ボタンだけで始め、離した所に置く。ドラッグ中の Escape は、ほかの処理より先に受ける", () => {
+  assert.deepEqual(linesOf("ComponentList.tsx", /onEscape\(|event\.button|onDrop\(/), [
+    "useEffect(() => onEscape(moving, window, () => setPressed(undefined), true), [moving]);",
+    "if (event.button !== 0 || event.ctrlKey) return;",
+    "if (drag) onDrop(drag.id, event);",
+  ]);
 });

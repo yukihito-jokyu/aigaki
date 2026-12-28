@@ -4,7 +4,11 @@ export function InstanceFields({ onDetach }: { onDetach: () => void }) {
       <button type="button" className="button quiet" onClick={onDetach}>
         連動を解除
       </button>
-      <p>解除すると、原本を変えても変わりません。</p>
+      <p>
+        中身を変えるには、連動を解除します。
+        <br />
+        ふつうのグループに戻ります。
+      </p>
     </section>
   );
 }
