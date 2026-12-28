@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandOfKey, elementCommand, followConversion, toolCommand, undoInField, undoTarget } from "./commands.ts";
+import { commandOfKey, elementCommand, followConversion, leavesPen, toolCommand, undoInField, undoTarget } from "./commands.ts";
 
 const textarea = { matches: (selector: string) => /(^|, )textarea/.test(selector) };
 const focused = (type: "button" | "text" | "radio") => ({
@@ -48,6 +48,20 @@ test("R、O、L で図形のツールを選ぶ。大文字でも選び、修飾�
     assert.equal(key(name, page("text")), undefined, name);
     assert.ok(key(name, page("radio")) && key(name, page("button")), name);
     for (const held of ["metaKey", "ctrlKey", "altKey", "shiftKey"]) assert.equal(key(name, page(), { [held]: true }), undefined, `${held} と ${name}`);
+  }
+});
+
+test("ペンの Escape と Enter は、押したままの繰り返し、変換中、文字の入力欄に入力中、修飾キーを押しているとき、メニューが開いているとき、ほかの画面が受け取ったときには効かせない。Enter は、ボタンの上でも効かせない", () => {
+  const body = { matches: (selector: string) => selector === "body" };
+  const leaves = (key: string, on: Parameters<typeof leavesPen>[1], more = {}, menu = false) =>
+    leavesPen({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, keyCode: 0, isComposing: false, defaultPrevented: false, repeat: false, ...more }, on, menu);
+  assert.deepEqual(["Escape", "Enter", "a"].map((key) => leaves(key, body)), [true, true, false]);
+  assert.deepEqual(["Escape", "Enter"].map((key) => leaves(key, null)), [true, true]);
+  assert.deepEqual(["Escape", "Enter"].map((key) => leaves(key, focused("button"))), [true, false]);
+  assert.deepEqual(["Escape", "Enter"].map((key) => leaves(key, body, {}, true)), [false, false]);
+  for (const key of ["Escape", "Enter"]) {
+    for (const field of [focused("text"), textarea]) assert.equal(leaves(key, field), false, key);
+    for (const more of [{ repeat: true }, { keyCode: 229 }, { isComposing: true }, { defaultPrevented: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }]) assert.equal(leaves(key, body, more), false, `${key} ${JSON.stringify(more)}`);
   }
 });
 
