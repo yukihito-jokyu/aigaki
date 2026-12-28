@@ -35,7 +35,7 @@ const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regu
 const engine = createEngine(await CanvasKitInit(), new Uint8Array(font).buffer, async () => undefined);
 const { CK } = engine;
 
-const host = { prepend() {}, clientWidth: 200, clientHeight: 100 } as unknown as HTMLElement;
+const host = Object.assign(new EventTarget(), { prepend() {}, clientWidth: 200, clientHeight: 100 }) as unknown as HTMLElement;
 const red = { r: 255, g: 0, b: 0, a: 255 };
 const square = { x: 0, y: 0, width: 50, height: 50, hidden: false, children: null, rectangle: { fill: { direct: red }, cornerRadius: { direct: 0 } } };
 const pages = [{ id: "page", name: "", mode: "", children: ["square"] }];
@@ -114,7 +114,7 @@ test("⌘ を押しながらホイールを回すと、カーソルの下を動�
   let now = 0;
   const turn = (deltaY: number, metaKey: boolean, after = 201) => {
     const event = Object.assign(new Event("wheel"), { deltaX: 0, deltaY, metaKey, clientX: 60, clientY: 98 });
-    canvas.dispatchEvent(Object.defineProperty(event, "timeStamp", { value: (now += after) }));
+    host.dispatchEvent(Object.defineProperty(event, "timeStamp", { value: (now += after) }));
   };
   const under = () => [remembered.x + 50 / remembered.zoom, remembered.y + 20 / remembered.zoom].map((at) => Math.round(at * 1000) / 1000);
   const zoomed = (deltaY: number) => {

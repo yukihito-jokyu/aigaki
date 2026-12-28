@@ -199,7 +199,11 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 				into[element] = *change.Into
 			}
 		}
-		return append(reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into), updates)
+		leaving := outermost(now, slices.Collect(maps.Keys(into)))
+		for i := 0; i < len(leaving); i++ {
+			leaving = slices.Insert(leaving, i+1, now.Elements[leaving[i]].Children...)
+		}
+		return append(reparent(now, leaving, into), updates)
 	})
 }
 

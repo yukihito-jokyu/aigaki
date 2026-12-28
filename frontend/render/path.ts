@@ -16,9 +16,9 @@ export const cents = (value: number) => Math.round(Math.round(value * 1e6) / 1e4
 
 const between = (from: Point, to: Point, t: number): Point => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t });
 
-const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
+export const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
 
-const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+export const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
 
 const cross = (a: Point, b: Point) => a.x * b.y - a.y * b.x;
 

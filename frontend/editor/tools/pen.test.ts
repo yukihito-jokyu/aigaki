@@ -329,6 +329,10 @@ test("点を引いている途中で、ボタンを離した通知が届かな�
   assert.equal(pulledTo(held, { x: 10, y: 0 }, false), undefined, "ボタンを押していない動き");
   assert.equal(pressedWith(held, pen, "a"), held);
   assert.equal(pressedWith(held, pen, "b"), undefined, "別のページ");
+  assert.equal(pressedWith(held, pen, undefined), undefined, "モーダルに覆われて、ページを渡されない");
+  const handle = { ...held, press: penPressAt(target, [], { x: 190, y: 160 }, 1, "new") };
+  assert.deepEqual(handle.press.grab, { on: "handle", index: 1, side: "after" });
+  assert.deepEqual([pressedWith(handle, pen, "a"), pressedWith(handle, pen, undefined)], [handle, undefined], "引いている制御点も、モーダルに覆われたらやめる");
   assert.equal(pressedWith(held, undefined, "a"), undefined, "選択のツールに戻った");
   const live = drawing(empty()).press([10, 10]).press([60, 10]);
   const pulling = { ...held, pen: live.now().pen };
