@@ -10,6 +10,7 @@ const ICONS: { [tool in Tool]: ReactNode } = {
   line: <path d="M5 19L19 5" />,
   polygon: <path d="M12 4l8 5.800-3 9.200H7L4 9.800z" />,
   pen: <path d="M5 19l2-8 7-5 4 4-5 7zM5 19l6-6" />,
+  pencil: <path d="M7 14.500L16.500 5l3 3L10 17.500l-4 1zM3 21c3-2.500 5 1 8-.500s4-1.500 7 0" />,
   text: <path d="M6 8V5h12v3M12 5v14M9.500 19h5" />,
 };
 
@@ -25,6 +26,7 @@ export function ToolBar({ tool: current, onChoose, onImage }: { tool: Tool; onCh
         {menu && <ShapeMenu current={current} onChoose={onChoose} onClose={() => setMenu(false)} />}
       </div>
       <ToolButton name="ペン" tool="pen" pressed={current === "pen"} onClick={() => onChoose("pen")} />
+      <ToolButton name="鉛筆" tool="pencil" pressed={current === "pencil"} onClick={() => onChoose("pencil")} />
       <ToolButton name="文字" tool="text" pressed={current === "text"} onClick={() => onChoose("text")} />
       <button type="button" className="tool" aria-label="画像" title="画像" onClick={onImage}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

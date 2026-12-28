@@ -10,11 +10,12 @@ import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag,
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
-import { canClose, closing, commanded, edited, isStarting, leaving, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
+import { beyond, canClose, closing, commanded, distance, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
+import { begun, drawnTo, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
 import { cents, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
 import { drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
 import { boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holdersAt, holds, isAt, isCovered, isInSight, isScreen, laidIn, meets, menuTargets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, ratioOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
-import { type Drawn, drawnElement, nameOfNew, newFrame, shapeShown, withDrawn } from "./shapes.ts";
+import { type Drawn, drawnElement, nameOfNew, newFrame, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
 import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
 
 const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
@@ -89,6 +90,8 @@ function everythingSelected(screens: number) {
 
 const ARRANGEMENTS: Arrangement[] = [{ axis: "x", to: "end" }, { axis: "x", to: "even" }];
 const EDIT: PathEdit = { at: "last", move: { x: 1 } };
+const TRAIL = [{ x: 0, y: 0 }, { x: 20, y: 30 }, { x: 60, y: 0 }];
+const STROKE = { points: TRAIL, cursor: TRAIL[2]!, page: "page", pen: { drawing: { id: "new", start: { ...TRAIL[0]!, smooth: false } } } };
 
 type Sample = ReturnType<typeof everythingSelected>;
 
@@ -165,6 +168,9 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   newFrame: ({ outlines }) => outlines.map(newFrame),
   nameOfNew: ({ document, page, drawns }) => drawns.map((drawn) => nameOfNew(document, page, drawn)),
   withDrawn: ({ document, page, drawns }) => drawns.map((drawn) => withDrawn(document, page, { ...drawn, id: "new" })),
+  withPlaced: ({ document, page, drawns }) => withPlaced(document, drawns.map((drawn, i) => ({ page: page.id, drawn: { ...drawn, id: `new${i}` } }))),
+  withoutPlaced: ({ page, drawns }) => withoutPlaced(drawns.map((drawn) => ({ page: page.id, drawn: { ...drawn, id: "new" } })), { page: page.id, drawn: { ...drawns[0]!, id: "other" } }),
+  saveDrawn: ({ document, page, drawns }) => saveDrawn(page, { ...drawns[0]!, id: "new" }, async () => 1)({ document, revision: 1 }),
   frameAt: ({ pieces, at }) => frameAt(pieces, at),
   writeAt: ({ document, page, pieces, at }) => writeAt(document, page, pieces, at),
   rewrite: ({ document, page, pieces }) => rewrite(document, page, pieces.findLast(({ node }) => node.type === "text")!.node),
@@ -204,6 +210,17 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   pulledTo: ({ page, pieces, at, target }) => pulledTo({ press: penPressAt(target, pieces, at, 1, "new"), cursor: at, page: page.id }, at, true),
   startOrder: () => startOrder(),
   leaving: ({ target }) => leaving(target),
+  distance: () => distance(TRAIL[0]!, TRAIL[1]!),
+  beyond: () => beyond(TRAIL[0]!, TRAIL[1]!, 1),
+  smoothed: ({ target }) => smoothed(target.shape, 0),
+  newPath: ({ target }) => newPath(STROKE.pen.drawing, target.shape),
+  begun: ({ pieces, at }) => begun(pieces, at, "new"),
+  traced: ({ at }) => traced(STROKE, at, { zoom: 1, x: 0, y: 0 }),
+  strokeOf: ({ target }) => strokeOf(target, STROKE, 1, simplified),
+  throughAll: () => throughAll(TRAIL, 1),
+  drawnTo: () => drawnTo(STROKE, TRAIL[0]!, { x: 0, y: 0, zoom: 1 }, true),
+  whileDrawing: ({ document, page, drawns }) => whileDrawing(document, page, { pen: {}, create: { ...drawns[0]!, id: "new" } }),
+  simplified: () => simplified(TRAIL, 1),
   savePath: ({ document }) => savePath("curve", EDIT, { change: async () => 1, remove: async () => 1 })({ document, revision: 0 }),
   withTool: ({ selected }) => withTool({ selected }, "pen"),
   numbered: ({ selected }) => numbered("画面", selected),

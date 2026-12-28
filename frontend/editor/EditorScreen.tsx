@@ -58,7 +58,7 @@ import { checkingOnce, placesOf, type Replacing, saveReplaced } from "./tools/mi
 import { commanded, isStarting, leaving, type Pen, pointKept, savePath, startOrder, type Step, type Target, targetOf } from "./tools/pen.ts";
 import { lookAt, notTaken, type Seen, type Spot, spotOfTool } from "./tools/pictures.ts";
 import { chosenOf, menuTargets, movable, piecesOf, type Point, targetsOf } from "./tools/selection.ts";
-import { type Drawn, nameOfNew } from "./tools/shapes.ts";
+import { type Drawn, nameOfNew, saveDrawn } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 
@@ -123,7 +123,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     setWorking((now) => ({ ...now, selected: typeof next === "function" ? next(now.selected) : next, pen: undefined }));
   const setChosen = (chosen?: Tool) => setWorking((now) => withTool(now, chosen));
   const tool = toolOf(chosen, page);
-  const pen = tool === "pen" ? (working.pen ?? NO_PEN) : undefined;
+  const pen = tool === "pen" || tool === "pencil" ? (working.pen ?? NO_PEN) : undefined;
   const pieces = useMemo(() => (file ? piecesOf(file.document, page) : []), [file, page]);
   const layers = useMemo(() => (file ? layersOf(file.document, page) : new Map()), [file, page]);
   const actions = menu ? actionsOf(layers, menu.ids) : [];
@@ -133,7 +133,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     setShown(layers);
     setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected) }));
   }
-  const path = file && pen && targetOf(file.document, pieces, selected, pen);
+  const path = file && pen && tool === "pen" && targetOf(file.document, pieces, selected, pen);
   const unusable = file && missing.length > 0 ? placesOf(file.document, missing) : [];
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
@@ -225,7 +225,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         return revision;
       });
     }
-    if (create) return change((revision) => createElement(fileId, revision, { ...create, page: page!.id, name: nameOfNew(file!.document, page!, create) }));
+    if (create) return change(onLatest(source.load, saveDrawn(page!, create, (revision, element) => createElement(fileId, revision, element))));
     if (!edit) return undefined;
     const send = onLaid((now, rects) =>
       savePath(selected[0]!, edit, {
@@ -487,7 +487,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           onArrange={arrange}
           onReplace={(image) => replace(image).catch(ignore)}
           onText={writeInPanel}
-          path={path && pen && !isStarting(path) ? { target: path, pen } : undefined}
+          path={path && !isStarting(path) ? { target: path, pen } : undefined}
           onStep={draw}
           onDone={() => setChosen("select")}
         />
