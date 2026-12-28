@@ -12,13 +12,23 @@ export const onRefused = (sent: Sent, run: (error: Error) => void) =>
 
 export type Editing = ReturnType<typeof editing>;
 
-export const whenUnchanged = (send: (revision: number) => Promise<number>, act: () => void) => async (revision: number) => {
+declare const useRevisionGivenByEditOrStep: unique symbol;
+
+export type QueuedRevision = number & { [useRevisionGivenByEditOrStep]: true };
+
+export type Send = (revision: QueuedRevision) => Promise<number>;
+
+export type Queued<T> = T & { revision: QueuedRevision };
+
+export const queuedLoad = <T>(load: () => Promise<T>, _revision: QueuedRevision) => load as () => Promise<Queued<T>>;
+
+export const whenUnchanged = (send: Send, act: () => void): Send => async (revision) => {
   const next = await send(revision);
   if (next === revision) act();
   return next;
 };
 
-export const onLatest = <T>(load: () => Promise<T>, send: (now: T) => Promise<number>) => async () => send(await load());
+export const onLatest = <T>(load: () => Promise<T>, send: (now: Queued<T>) => Promise<number>): Send => async (revision) => send(await queuedLoad(load, revision)());
 
 export function editing(report: (state: DraftState) => Promise<void>) {
   let revision = 0;
@@ -54,9 +64,9 @@ export function editing(report: (state: DraftState) => Promise<void>) {
     actOnSeen();
   };
 
-  const edit = (send: (revision: number) => Promise<number>): Sent => {
+  const edit = (send: Send): Sent => {
     confirmAll();
-    const sent = before.then(() => send(revision)).then(learn);
+    const sent = before.then(() => send(revision as QueuedRevision)).then(learn);
     unanswered.add(sent);
     tell();
     before = sent
@@ -97,7 +107,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       displayed = known;
       actOnSeen();
     },
-    step(send: (revision: number) => Promise<number>) {
+    step(send: Send) {
       const confirmed = confirm();
       confirmed.catch(() => {});
       return edit(async (revision) => {

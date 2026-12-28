@@ -123,22 +123,25 @@ test("取り消しは、値の確定を待つ間に始めた変更より先に�
   assert.deepEqual([undone.status, accepted], ["rejected", ["移動"]]);
 });
 
-test("値を送る処理が、edit を呼ぶ前に待つと、型の検査で止まる", (t) => {
+test("編集の順番を通さずに送るか、値を送る処理が edit を呼ぶ前に待つと、型の検査で止まる", (t) => {
   const folder = mkdtempSync(join(tmpdir(), "aigaki-hold-"));
   t.after(() => rmSync(folder, { recursive: true }));
-  const accepted = ["() => edit(send)", "() => onRefused(edit(send), () => {})", "() => undefined"];
-  const late = ["async () => { await null; return edit(send); }", "() => Promise.resolve().then(() => edit(send))"];
+  const holding = (save: string) => `draft().hold(${save}, () => {});`;
+  const accepted = [...["() => edit(send)", "() => onRefused(edit(send), () => {})", "() => undefined"].map(holding), 'edit((revision) => undo("a", revision).then(() => 0));'];
+  const wrong = [...["async () => { await null; return edit(send); }", "() => Promise.resolve().then(() => edit(send))"].map(holding), 'undo("a", 5);'];
   const lines = [
     `import { editing, onRefused } from ${JSON.stringify(join(import.meta.dirname, "editing.ts"))};`,
+    `import { undo } from ${JSON.stringify(join(import.meta.dirname, "documents.ts"))};`,
     "const { draft, edit } = editing(async () => {}), send = async (revision: number) => revision;",
-    ...[...accepted, ...late].map((save) => `draft().hold(${save}, () => {});`),
+    ...accepted,
+    ...wrong,
   ];
   writeFileSync(join(folder, "hold.ts"), lines.join("\n"));
   const options = "--ignoreConfig --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --allowImportingTsExtensions";
   const { stdout } = spawnSync(join(import.meta.dirname, "../node_modules/.bin/tsc"), [...options.split(" "), "hold.ts"], { cwd: folder, encoding: "utf8" });
 
   const refused = [...stdout.matchAll(/^hold\.ts\((\d+),/gm)].map(([, line]) => lines[Number(line) - 1]);
-  assert.deepEqual(refused, lines.slice(-late.length), stdout);
+  assert.deepEqual(refused, wrong, stdout);
 });
 
 test("確定前の値が断られたら、その前の変更を取り消さない", async () => {

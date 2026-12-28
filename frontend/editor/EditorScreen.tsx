@@ -38,7 +38,7 @@ import {
   undo,
   ungroupElements,
 } from "../sync/documents.ts";
-import { editing, onLatest, onRefused, type Sent, whenUnchanged } from "../sync/editing.ts";
+import { editing, onLatest, onRefused, type Queued, queuedLoad, type QueuedRevision, type Send, type Sent, whenUnchanged } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
@@ -138,7 +138,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const unusable = file && missing.length > 0 ? placesOf(file.document, missing) : [];
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
 
-  const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) =>
+  const change = (send: Send, failure = NOT_CHANGED) =>
     onRefused(edits.edit(send), (error) => {
       const refusal = error instanceof Unfit ? { ...failure, reason: error.message } : failure;
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
@@ -148,7 +148,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const { document } = loaded!.revision === revision ? loaded! : await source.load();
     return laidRects(document, await lay(document));
   };
-  const onLaid = (send: (now: { document: LaidOut; revision: number }, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
+  const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
     onLatest(source.load, async ({ document, revision }) => {
       const laid = await lay(document);
       return send({ document: laid, revision }, laidRects(document, laid));
@@ -161,7 +161,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       () => setSelected(selectionBefore(placed, selected)),
     );
   };
-  const take = (received: string, send: (revision: number, seen: Seen[]) => Promise<number>) => {
+  const take = (received: string, send: (revision: QueuedRevision, seen: Seen[]) => Promise<number>) => {
     change(async (revision) => {
       const taken = await takeImages(fileId, received);
       const { seen, refused } = await lookAt(taken.images ?? [], (image) => sizeSeen(sourceOf(fileId, image)));
@@ -186,28 +186,28 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     if (received) take(received, (revision, [seen]) => replaceImage(fileId, revision, seen!, image));
   };
   const open = (id: string) => void edits.turnPage().then(() => setOpened((opened) => openPage(opened, id)), ignore);
-  const changePages = (send: (revision: number) => Promise<number>) => change(send).catch(ignore);
-  const addPage = (create: (revision: number, id: string) => Promise<number>) => {
+  const changePages = (send: Send) => change(send).catch(ignore);
+  const addPage = (create: (revision: QueuedRevision, id: string) => Promise<number>) => {
     const id = crypto.randomUUID();
     changePages((revision) => create(revision, id));
     open(id);
   };
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
-  const sendChanges = async (revision: number, changes: Changes) => changeElements(fileId, revision, changes, await laidAt(revision));
-  const sendDeletion = async (revision: number, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
+  const sendChanges = async (revision: QueuedRevision, changes: Changes) => changeElements(fileId, revision, changes, await laidAt(revision));
+  const sendDeletion = async (revision: QueuedRevision, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
   const replaceFonts = async (fonts: Replacing) => {
-    await edits.edit(async () => saveReplaced(await loadEngine(), source.load, fonts, sendChanges));
+    await edits.edit(async (revision) => saveReplaced(await loadEngine(), queuedLoad(source.load, revision), fonts, sendChanges));
     onMissing([]);
   };
   const changeEach = (changes: Changes) =>
     change(async (revision) => {
       if (!touchesText(file!.document, changes)) return sendChanges(revision, changes);
-      return saveChanges(await loadEngine(), source.load, () => changes, sendChanges);
+      return saveChanges(await loadEngine(), queuedLoad(source.load, revision), () => changes, sendChanges);
     });
   const write = (writing: Writing) =>
     keep(writing, () =>
-      change(async () =>
-        saveWriting(await loadEngine(), source.load, writing, {
+      change(async (revision) =>
+        saveWriting(await loadEngine(), queuedLoad(source.load, revision), writing, {
           create: (revision, text) => createText(fileId, revision, text),
           change: sendChanges,
           remove: sendDeletion,
@@ -276,7 +276,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision))).catch(ignore);
   };
   const act = (action: Action, ids: string[]) => {
-    const send = (edit: (revision: number) => Promise<number>) => void change(edit).catch(ignore);
+    const send = (edit: Send) => void change(edit).catch(ignore);
     switch (action) {
       case "rename": {
         const { id, element } = layers.get(ids[0]!)!;
@@ -361,7 +361,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       }
       editSelected(command);
       if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;
-      const step = async (revision: number) => {
+      const step: Send = async (revision) => {
         if (command === "undo" && pen && starts.isLast(pen, revision)) {
           setSelected([]);
           return revision;

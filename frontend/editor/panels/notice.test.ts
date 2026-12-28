@@ -122,7 +122,7 @@ test("編集画面は、開いた文書の書体を調べ、使えない書体�
   assert.deepEqual(linesOf("../EditorScreen.tsx", /onMissing\(|checkingOnce\(|check\(file|<MissingFonts|unusable|saveReplaced\(/), [
     "const [check] = useState(() => checkingOnce(missingFonts, onMissing));",
     "const unusable = file && missing.length > 0 ? placesOf(file.document, missing) : [];",
-    "await edits.edit(async () => saveReplaced(await loadEngine(), source.load, fonts, sendChanges));",
+    "await edits.edit(async (revision) => saveReplaced(await loadEngine(), queuedLoad(source.load, revision), fonts, sendChanges));",
     "onMissing([]);",
     "useEffect(() => check(file?.document, missing), [check, file, missing]);",
     "{unusable.length > 0 && (",

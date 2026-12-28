@@ -3,6 +3,7 @@ import { Access, Documents, type Library, type Saves } from "../bindings/aigaki/
 import { AccessChanged, CommandChosen, DocumentChanged, FilesDropped } from "../bindings/events";
 import type * as render from "../render/document.ts";
 import type { Permissions } from "./access.ts";
+import type { QueuedRevision } from "./editing.ts";
 import type { Source } from "./follow.ts";
 
 const subscribe: Source<unknown>["subscribe"] = (onChange) =>
@@ -39,6 +40,9 @@ export const onCommand = (run: (command: string) => void) => Events.On(CommandCh
 
 export const onFilesDropped = (run: (drop: { received: string; x: number; y: number }) => void) =>
   Events.On(FilesDropped, ({ data }) => run(data));
+
+type FromQueue<F extends (...args: never) => unknown> =
+  Parameters<F> extends [infer Id, number, ...infer Rest] ? (id: Id, revision: QueuedRevision, ...rest: Rest) => ReturnType<F> : F;
 
 export const {
   Save: save,
@@ -87,7 +91,7 @@ export const {
   RevealFile: revealFile,
   Unsaved: unsavedCopies,
   Recover: recover,
-} = Documents;
+} = Documents as { [Name in keyof typeof Documents]: FromQueue<(typeof Documents)[Name]> };
 
 export const quitWithoutSaving = async (lost: string[]) => {
   await Documents.Discard(lost);
