@@ -2178,6 +2178,8 @@ func syncFolder(path string) error {
 	{"強制終了の前に作ったコピーから、編集を取り戻す", recovering, "err := w.storage.SaveCopy(copied.CopyName, version, at)", "err := error(nil)", "TestKilledAfterTheCopy"},
 	{"コピーを作れなかったら、前に作った日時を出さない", saveLabels, "if (copyFailed) return", "if (copyFailed && !copiedAt) return", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
 	{"まだ作っていないコピーを、作れなかったと書かない", saveLabels, "\"作成中\"", "\"作成できません\"", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
+	{"同じ分のうちでも、元のファイルのほうが新しければ、そう書く", saveLabels, "return savedAt > copiedAt", "return savedAt > copiedAt + 60_000", "復元の案内は、元のファイルがコピーより後に保存されていれば、保存が終わらなかったと書かない"},
+	{"コピーのほうが新しければ、保存が終わらなかったと書く", saveLabels, "return savedAt > copiedAt", "return savedAt > 0", "復元の案内は、元のファイルがコピーより後に保存されていれば、保存が終わらなかったと書かない"},
 	{"復元したファイルを開いてから、編集画面に移る", switching, "change(await recover(copyId), turn)", "turn.show(await recover(copyId))", "復元したら、新しいファイルの編集画面に移る"},
 	{"復元する処理は、開く処理を待つ", switching, "afterOthers(async (turn) => change(await recover(copyId), turn))", "alone(async (turn) => change(await recover(copyId), turn))", "復元する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない"},
 	{"復元できないことを、呼び出し側に伝える", switching, "change(await recover(copyId), turn)", "recover(copyId).then((id) => change(id, turn), ignore)", "復元できなければ、失敗を返し、何も開かない"},

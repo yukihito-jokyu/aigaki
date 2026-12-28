@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failureReason, failureToShow, indexWrites, lastCopied, lastSaved, lostByQuitting, modalToShow, type Save, saveLabel } from "./saves.ts";
+import { failureReason, failureToShow, indexWrites, lastCopied, lastSaved, lostByQuitting, modalToShow, recoveryReason, type Save, saveLabel } from "./saves.ts";
 
 const save = (changed: Partial<Save>): Save => ({
   document: { id: "a", name: "注文画面" },
@@ -83,6 +83,18 @@ test("最後に保存できた日時は、今日なら日付を書かず、別�
   assert.equal(at(2026, 0, 1, 23, 59), "1月1日 23:59");
   assert.equal(at(2025, 11, 18, 14, 32), "2025年12月18日 14:32");
   assert.equal(lastSaved(save({}), now), "確かめられません");
+});
+
+test("復元の案内は、元のファイルがコピーより後に保存されていれば、保存が終わらなかったと書かない", () => {
+  const copiedAt = new Date(2026, 11, 28, 11, 32, 10).getTime();
+  const offered = (savedAt: number) => recoveryReason({ name: "旅のしおり", savedAt, copiedAt });
+  const older = { reason: "「旅のしおり」は前回、保存が終わる前に閉じられました。", newer: "copied" };
+  assert.deepEqual(offered(copiedAt - 141), older);
+  assert.deepEqual(offered(0), older);
+  assert.deepEqual(offered(copiedAt + 141), {
+    reason: "「旅のしおり」は、この編集の後にも保存されています。",
+    newer: "saved",
+  });
 });
 
 test("保存せずに終了は、終了を止めた失敗があるときだけ、失うファイルをすべて挙げて出す", () => {

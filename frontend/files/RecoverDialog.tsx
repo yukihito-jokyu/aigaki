@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { failureReason, lastSaved } from "../sync/saves.ts";
+import { failureReason, lastSaved, recoveryReason } from "../sync/saves.ts";
 import { Modal, Times } from "./Dialogs.tsx";
 
 export type Unsaved = { id: string; name: string; restoredName: string; savedAt: number; copiedAt: number };
@@ -9,15 +9,20 @@ type RecoverDialogProps = { unsaved: Unsaved; recover: () => Promise<void>; onCl
 export function RecoverDialog({ unsaved, recover, onClose }: RecoverDialogProps) {
   const [state, setState] = useState<"ready" | "recovering" | { failure: string }>("ready");
   const recovering = state === "recovering";
+  const { reason, newer } = recoveryReason(unsaved);
   const now = new Date();
+  const time = (savedAt: number, bold: boolean) => {
+    const written = lastSaved({ savedAt }, now);
+    return bold ? <b>{written}</b> : written;
+  };
   return (
     <Modal onCancel={recovering ? undefined : onClose}>
       <h2>保存前の編集が残っています</h2>
-      <p>「{unsaved.name}」は前回、保存が終わる前に閉じられました。</p>
+      <p>{reason}</p>
       <Times
         rows={[
-          ["保存済みのファイル", lastSaved(unsaved, now)],
-          ["復旧できる内容", <b>{lastSaved({ savedAt: unsaved.copiedAt }, now)}</b>],
+          ["保存済みのファイル", time(unsaved.savedAt, newer === "saved")],
+          ["復旧できる内容", time(unsaved.copiedAt, newer === "copied")],
         ]}
       />
       <p className="soft">「{unsaved.restoredName}」という別のファイルで開きます。元のファイルは変わりません。</p>

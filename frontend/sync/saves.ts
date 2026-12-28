@@ -56,6 +56,14 @@ export function lastCopied({ copiedAt, copyFailed }: Pick<Save, "copiedAt" | "co
   return copiedAt ? lastSaved({ savedAt: copiedAt }, now) : "作成中";
 }
 
+type Offered = { name: string; savedAt: number; copiedAt: number };
+
+export function recoveryReason({ name, savedAt, copiedAt }: Offered): { reason: string; newer: "saved" | "copied" } {
+  return savedAt > copiedAt
+    ? { reason: `「${name}」は、この編集の後にも保存されています。`, newer: "saved" }
+    : { reason: `「${name}」は前回、保存が終わる前に閉じられました。`, newer: "copied" };
+}
+
 export function lostByQuitting(files: Save[]): Save[] {
   return files.some(({ stoppedQuit }) => stoppedQuit) ? files.filter(({ alert }) => alert > 0) : [];
 }
