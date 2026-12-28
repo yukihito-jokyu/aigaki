@@ -242,7 +242,7 @@ function checkEveryOperation(kinds: { [kind: string]: Element }, times: number, 
         assert.fail(
           `「${name}」の後、${lost.join("、")} が、フレームに切り取られるか、文書からなくなり、キャンバスで押せなくなった。` +
             "直し方: 位置だけでなく、入れ物も決める。フレームの中に見える部分がなくなる要素は、フレームの外へ移す。" +
-            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationsInSight（揃える、等間隔、X と Y の欄）か leavingFrames（大きさの変更）で、見えるかは、selection.ts の showsIn で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
+            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationsInSight（揃える、等間隔、X と Y の欄）か leavingHolders（大きさの変更）で、見えるかは、selection.ts の showsIn で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
             [`選んでおいた要素: ${chosen.join("、")}`, `操作: ${how}`, `動いた要素: ${moved.join("、")}`, "前:", ...listed(document), "後:", ...listed(after)].join("\n"),
         );
       }

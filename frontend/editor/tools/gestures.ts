@@ -415,16 +415,16 @@ export function draggedRects(
   const rect = line ? relined(box, line.rising, press.corner, dx, dy) : resized(box, element(press.id), press.corner, dx, dy, node, ratioOf(document, node));
   const { y: _y, height: _height, ...across } = rect;
   const rects = reshaped(document, pieces, { [press.id]: text ? across : rect });
-  const leaving = leavingFrames(after(rects), pieces, press.id);
+  const leaving = leavingHolders(after(rects), pieces, press.id);
   return leaving[press.id] ? layered(rects, leaving) : rects;
 }
 
-function leavingFrames(document: LaidOut, pieces: Piece[], id: string): Rects {
+function leavingHolders(document: LaidOut, pieces: Piece[], id: string): Rects {
   const root = pieces.find(({ node }) => node.id === id)!.within[0] ?? id;
   const page = document.pages!.find(({ children }) => children?.includes(root))!;
   const shown = piecesOf(document, { ...page, children: [root] });
   const drawn = drawnIn(shown).get(id);
-  const destination = keptIn(shown)(id, (holder) => !isFrame(holder) || !drawn || drawn.some((node) => meets(holder, node)));
+  const destination = keptIn(shown)(id, (holder) => !drawn || drawn.some((node) => meets(holder, node)));
   return destination.changes ? movedRects(document, [{ id, dx: 0, dy: 0, ...destination }]) : {};
 }
 
