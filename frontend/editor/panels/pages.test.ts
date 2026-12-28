@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { allowed, clickOpens, dragOn, dragTo, openChanged, openPage, pressPage, shownPage, withShownPage } from "./pages.ts";
 
@@ -26,6 +28,19 @@ test("ページを並べ替えても、出しているページは変わらな�
 
 test("追加したページは、文書に入ったときから出し、取り消すと前に見ていたページに戻り、やり直すとまた出す", () => {
   assert.deepEqual(follow([["a", "b", "c"], "b", "new", ["a", "b", "c", "new"], ["a", "b", "c"], ["a", "b", "c", "new"]]), ["a", "b", "b", "new", "b", "new"]);
+});
+
+test("ページを追加か複製したら、新しいページが届く前に選択を外す。確定できないか、ページを替えられなければ、前の選択に戻し、描いている途中の線も続けられる", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
+  assert.deepEqual(editor.match(/.*(?:\baddPage\b|\bcleared\b|const select\b).*/g)?.map((line) => line.trim()), [
+    "const addPage = (create: (revision: QueuedRevision, id: string) => Promise<number>) => {",
+    "const cleared: string[] = [];",
+    "const select = (next: (now: string[]) => string[]) => setWorking((now) => ({ ...now, selected: next(now.selected) }));",
+    "select(() => cleared);",
+    "Promise.all([change((revision) => create(revision, id)), open(id)]).catch(() => select(selectionBefore(cleared, selected)));",
+    "onAdd={() => addPage((revision, id) => createPage(fileId, revision, id))}",
+    "onDuplicate={(original) => addPage((revision, id) => duplicatePage(fileId, revision, original, id))}",
+  ], "新しいページが届くまでの間の操作が、前のページの要素を変える。直し方: EditorScreen.tsx で、ページの追加と複製は addPage を通し、押したときに選択だけを空にする。setSelected を使うと、断られた後に、ペンで描いている途中の線を続けられない");
 });
 
 test("出しているページを削除すると前に見ていたページを出し、取り消すと削除したページに戻る", () => {

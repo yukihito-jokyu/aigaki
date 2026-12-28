@@ -232,7 +232,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const received = await chooseImage();
     if (received) take(received, (revision, [seen]) => replaceImage(fileId, revision, seen!, image));
   };
-  const open = (id: string) => void edits.turnPage().then(() => setOpened((opened) => openPage(opened, id)), ignore);
+  const open = (id: string) => edits.turnPage().then(() => setOpened((opened) => openPage(opened, id)));
   const showIn = (id: string, ids: string[]) => {
     const layers = layersOf(file!.document, pageOf(file!.document, id));
     const fixed = ids.filter((id) => layers.get(id)?.fixed);
@@ -256,8 +256,10 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const changePages = (send: Send, failure = NOT_CHANGED) => change(send, failure).catch(ignore);
   const addPage = (create: (revision: QueuedRevision, id: string) => Promise<number>) => {
     const id = crypto.randomUUID();
-    changePages((revision) => create(revision, id));
-    open(id);
+    const cleared: string[] = [];
+    const select = (next: (now: string[]) => string[]) => setWorking((now) => ({ ...now, selected: next(now.selected) }));
+    select(() => cleared);
+    Promise.all([change((revision) => create(revision, id)), open(id)]).catch(() => select(selectionBefore(cleared, selected)));
   };
   const showVariable = (id: string) => {
     setSelected([]);
@@ -606,7 +608,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
             pages={pages}
             shown={page}
             covered={covered || !!refused}
-            onOpen={open}
+            onOpen={(id) => open(id).catch(ignore)}
             onAdd={() => addPage((revision, id) => createPage(fileId, revision, id))}
             onRename={({ id, name }) =>
               onNaming(renaming(name, (name) => edits.edit((revision) => renamePage(fileId, revision, id, name))))
