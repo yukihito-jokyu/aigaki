@@ -11,14 +11,15 @@ import { stopsOf } from "../tools/alignment.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
-import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, landingOf, layered, newParents, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, landingOf, layered, newParents, panelDocument, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "../tools/pen.ts";
 import { PenMarks } from "../tools/PenMarks.tsx";
 import { whileDrawing } from "../tools/pencil.ts";
 import { type Spot, spotAt } from "../tools/pictures.ts";
-import { type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
+import { type Chosen, chosenOf, type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, type Placed, withDrawn, withoutPlaced, withPlaced } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
+import { onEscape } from "./escape.ts";
 import { Marks } from "./Marks.tsx";
 import { openStage, type Stage } from "./stage.ts";
 import { usePen } from "./usePen.ts";
@@ -50,6 +51,7 @@ type CanvasProps = {
   onEdit: (id: string) => void;
   onSelect: (ids: string[]) => void;
   onMove: (ids: string[], dx: number, dy: number, into: { [id: string]: string }) => Sent;
+  onFollow: (drawn: Chosen[]) => void;
   onChange: (changes: Rects) => Sent;
   onImages: (received: string, spot: Spot) => void;
   onMenu: (ids: string[], x: number, y: number) => void;
@@ -58,7 +60,7 @@ type CanvasProps = {
   onWrite: (writing: Writing) => void;
 };
 
-export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, onPlace, onStep, onEdit, onSelect, onMove, onChange, onImages, onMenu, onWriting, arriving, onWrite }: CanvasProps) {
+export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -99,12 +101,12 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   const written = typing.shown;
   const page = pageOf(written, pageId);
   const pieces = useMemo(() => piecesOf(written, page), [written, page]);
-  const held = pressOn(started, pageId);
+  const held = pressOn(started, covered ? undefined : pageId);
   if (held !== started) setHeld(held);
   const press = useMemo(() => (held && view ? dragInView(held, view) : undefined), [held, view]);
   const pressedUnit = useRef<string>(undefined);
   const zoom = view?.zoom;
-  const penning = usePen(pen, { document: written, page, pieces, selected: tool === "pencil" ? NOTHING : selected, view });
+  const penning = usePen(pen, { document: written, page: covered ? undefined : page, pieces, selected: tool === "pencil" ? NOTHING : selected, view });
   const pencil = usePencil(pen, { target: penning.target, page, pieces, view, onStep });
   const drawn = useMemo(() => {
     const drawing = press?.kind === "place" && zoom ? drawnElement(press, zoom, pieces) : undefined;
@@ -129,7 +131,13 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     [document, shown, selected, pen, tool, penning.step],
   );
 
+  const seen = panelDocument(press, written, document);
+  const chosen = useMemo(() => chosenOf(seen, pageOf(seen, pageId), seen === written ? pieces : shown, selected), [seen, pageId, pieces, shown, selected]);
+
   useLayoutEffect(() => stage?.show({ document }, shownPage), [stage, document, shownPage, engine]);
+  useLayoutEffect(() => onFollow(chosen), [chosen]);
+
+  useEffect(() => onEscape(held, window, () => setHeld(undefined)), [!!held]);
 
   useEffect(() => {
     if (!engine || !page) return;

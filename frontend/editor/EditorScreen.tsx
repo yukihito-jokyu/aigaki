@@ -57,7 +57,7 @@ import { arranged, positioned, reshaped } from "./tools/gestures.ts";
 import { checkingOnce, placesOf, type Replacing, saveReplaced } from "./tools/missing.ts";
 import { commanded, isStarting, leaving, type Pen, pointKept, savePath, startOrder, type Step, type Target, targetOf } from "./tools/pen.ts";
 import { lookAt, notTaken, type Seen, type Spot, spotOfTool } from "./tools/pictures.ts";
-import { chosenOf, menuTargets, movable, piecesOf, type Point, targetsOf } from "./tools/selection.ts";
+import { type Chosen, chosenOf, menuTargets, movable, piecesOf, type Point, targetsOf } from "./tools/selection.ts";
 import { type Drawn, nameOfNew, saveDrawn } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
@@ -96,6 +96,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const latest = useLatest(source);
   const loaded = latest.status === "loading" ? undefined : latest.value;
   const [edits] = useState(() => editing(setDraft));
+  const panel = useRef<(drawn: Chosen[]) => void>(null);
   const [kept, setKept] = useState(NONE_KEPT);
   const [{ keep, discard }] = useState(() => keeping(edits, setKept));
   const [engine, setEngine] = useState<Engine>();
@@ -466,6 +467,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               }}
               onSelect={setSelected}
               onMove={move}
+              onFollow={(drawn) => panel.current?.(drawn)}
               onChange={changeEach}
               onImages={placeDropped}
               onWriting={(id) => {
@@ -479,6 +481,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           )}
         </main>
         <DesignPanel
+          ref={panel}
           chosen={chosenElements}
           movable={file ? movable(file.document, pieces, selected).length : 0}
           edits={edits}

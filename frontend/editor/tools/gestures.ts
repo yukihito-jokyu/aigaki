@@ -432,6 +432,8 @@ export function layered(below: Rects, above: Rects): Rects {
   return { ...Object.fromEntries(kept), ...Object.fromEntries(Object.entries(above).map(([id, rect]) => [id, { ...below[id], ...rect }])) };
 }
 
+export const panelDocument = (press: Press | undefined, written: Contents, drawn: Contents): Contents => (press?.kind === "move" ? drawn : written);
+
 export const newParents = (rects: Rects): { [id: string]: string } =>
   Object.fromEntries(Object.entries(rects).flatMap(([id, { into }]) => (into === undefined ? [] : [[id, into]])));
 
