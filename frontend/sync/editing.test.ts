@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { type DraftState, editing as start, onLatest, whenUnchanged } from "./editing.ts";
+import { type DraftState, editing as start, onLatest, onRefused, whenUnchanged } from "./editing.ts";
 
 const editing = (report: (state: DraftState) => void = () => {}) => start(async (state) => report(state));
 
@@ -203,6 +203,31 @@ test("画面を離れるのを待つ間に始めた入力と変更も、届く�
   assert.deepEqual(accepted.splice(0), ["複製", "文字"]);
   await assert.rejects(leaveWhile(() => hold(() => edit(lock), () => {})), "入力");
   await assert.rejects(leaveWhile(() => void edit(lock).catch(() => {})), "変更");
+});
+
+test("値を断られたら、離れるのが断られる前でも後でも、知らせを閉じるまで、ページを替えず、編集画面も離れない", async () => {
+  const lock = () => Promise.reject(new Error("ロック中"));
+  for (const way of ["turnPage", "finish"] as const) {
+    const { change } = file(5);
+    const { shown, draft, edit, noticing, ...ways } = editing();
+    shown(5);
+    const { hold, confirm } = draft();
+    const refuse = () => onRefused(edit(lock), () => noticing(true));
+
+    hold(refuse, () => {});
+    await assert.rejects(ways[way](), `${way}: 断られる前`);
+    noticing(false);
+
+    hold(refuse, () => {});
+    confirm();
+    await settled();
+    await assert.rejects(ways[way](), `${way}: 断られた後`);
+    await assert.rejects(ways[way](), `${way}: もう一度`);
+
+    noticing(false);
+    hold(() => edit(change("文字")), () => {});
+    await ways[way]();
+  }
 });
 
 test("保存は、確定前の値が届いてから行い、断られても行う", async () => {

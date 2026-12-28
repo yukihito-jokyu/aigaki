@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandOfKey, elementCommand, followConversion, leavesPen, toolCommand, undoInField, undoTarget } from "./commands.ts";
+import { commandOfKey, elementCommand, followConversion, leaveDraft, leavesPen, toolCommand, undoInField, undoTarget } from "./commands.ts";
 
 const textarea = { matches: (selector: string) => /(^|, )textarea/.test(selector) };
 const focused = (type: "button" | "text" | "radio") => ({
@@ -174,4 +174,14 @@ test("変換中かどうかは、変換の始まりから、終わるか欄を�
   assert.equal(converting(), false);
   assert.deepEqual([after("compositionstart"), after("compositionend")], [true, false]);
   assert.deepEqual([after("compositionstart"), after("focusout")], [true, false], "変換の途中で欄を離れた");
+});
+
+test("編集画面の値を確定するとき、入力中の欄からは焦点を外し、手前のダイアログの欄には残す", () => {
+  const left = (type: "button" | "text", inDialog: boolean) => {
+    let done = false;
+    const matches = (selector: string) => (selector === "dialog *" ? inDialog : focused(type).matches(selector));
+    leaveDraft({ matches, blur: () => (done = true) });
+    return done;
+  };
+  assert.deepEqual([left("text", false), left("text", true), left("button", false)], [true, false, false]);
 });

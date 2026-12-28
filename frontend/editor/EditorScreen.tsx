@@ -6,7 +6,7 @@ import type { Contents } from "../render/document.ts";
 import { hasLayout, type LaidOut, laidOut, laidOutWithFonts, laidRects } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
-import { commandOfKey, elementCommand, isTyping, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
+import { commandOfKey, elementCommand, leaveDraft, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
   createElement,
@@ -153,16 +153,14 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       () => setSelected(selectionBefore(placed, selected)),
     );
   };
-  const open = (id: string) => void edits.confirm().then(() => setOpened((opened) => openPage(opened, id)), ignore);
+  const open = (id: string) => void edits.turnPage().then(() => setOpened((opened) => openPage(opened, id)), ignore);
   const changePages = (send: (revision: number) => Promise<number>) => change(send).catch(ignore);
   const addPage = (create: (revision: number, id: string) => Promise<number>) => {
     const id = crypto.randomUUID();
     changePages((revision) => create(revision, id));
     open(id);
   };
-  const leave = () => {
-    if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur();
-  };
+  const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const sendChanges = async (revision: number, changes: Changes) => changeElements(fileId, revision, changes, await laidAt(revision));
   const sendDeletion = async (revision: number, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
   const replaceFonts = async (fonts: Replacing) => {
@@ -309,8 +307,9 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   }, [edits, loaded]);
 
   useEffect(() => check(file?.document, missing), [check, file, missing]);
+  useEffect(() => edits.noticing(!!refused), [edits, refused]);
 
-  const asking = !!deleting;
+  const asking = !!deleting || !!refused;
   useEffect(() => {
     onAsking(asking);
     return () => onAsking(false);
@@ -322,7 +321,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         leave();
         edits.confirm().catch(ignore);
       }
-      if (command === "save" && !covered) {
+      if (command === "save" && (!covered || refused)) {
         leave();
         edits.save(() => saveFile(fileId)).catch(ignore);
       }

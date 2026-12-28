@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { unconfirmed } from "./library.ts";
 import { editorOf, leaving, noticeOf, returnTo, type Screen, switching, withMissing } from "./switching.ts";
 
 const setUp = (failing: "closeOthers" | "openFile" | "recover" | "" = "", cause = "unknown") => {
@@ -210,13 +211,45 @@ test("一覧へ戻るのを待つ間に、表示中のファイルの「編集�
   assert.deepEqual(shown, []);
 });
 
+test("別名で保存は、確定が済んでからコピーを作る。断られるか、2 秒待っても済まなければ、作らない。待ち切れなかったときだけ、まだ入れている途中だと返す", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const copied: string[] = [];
+  const { whenLeaving, whenConfirmed } = leaving(() => {});
+  const saveAs = whenConfirmed(async (id: string, name: string) => {
+    copied.push(`${id} ${name}`);
+    return "copy";
+  });
+  assert.equal(await saveAs("一覧から", "コピー"), "copy");
+
+  let settle = { accept: () => {}, refuse: (_: Error) => {} };
+  whenLeaving(() => new Promise<void>((accept, refuse) => (settle = { accept, refuse })));
+  const accepted = saveAs("届く", "コピー");
+  await new Promise(setImmediate);
+  assert.deepEqual(copied, ["一覧から コピー"], "まだ届いていない");
+  settle.accept();
+  await accepted;
+
+  const refused = saveAs("断られる", "コピー");
+  settle.refuse(new Error("ロック中"));
+  await assert.rejects(refused, (error: Error) => unconfirmed(error) === "");
+  const late = saveAs("届かない", "コピー");
+  t.mock.timers.tick(2000);
+  await assert.rejects(late, (error: Error) => unconfirmed(error) !== "");
+  assert.deepEqual(copied, ["一覧から コピー", "届く コピー"]);
+});
+
 test("画面を替える操作は、どれも確定を待つ", () => {
   const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
   assert.deepEqual(app.match(/.*setScreen.*/g)?.map((line) => line.trim()), [
     'const [screen, setScreen] = useState<Screen>({ name: "files" });',
-    "const [{ whenLeaving, choose, leaveFor, stay }] = useState(() => leaving(setScreen));",
+    "const [{ whenLeaving, whenConfirmed, choose, leaveFor, stay }] = useState(() => leaving(setScreen));",
     "onMissing={(fonts) => setScreen(withMissing(screen.fileId, fonts))}",
   ]);
+  assert.deepEqual(
+    app.match(/\w+\(documents\.saveAs\b|documents\.saveAs\b/g),
+    ["whenConfirmed(documents.saveAs"],
+    "コピーを作ると元のファイルは閉じるので、後から断られた文字が消える。直し方: documents.saveAs は whenConfirmed を通して switching に渡す",
+  );
 });
 
 test("編集画面の「<」は、先に確定を待たずに、画面を替える操作へつなぐ", () => {
@@ -227,6 +260,16 @@ test("編集画面の「<」は、先に確定を待たずに、画面を替え�
     [back, waiting],
     ["onBack", ["return edits.finish();"]],
     "先に待つと、待つ間に押した AI接続や「編集に戻る」より、「<」が後に押したことになる。直し方: EditorScreen.tsx の「<」は onBack だけを呼び、確定は whenLeaving で待つ",
+  );
+});
+
+test("断られた知らせが出ている間は、ページの切り替えにも、別名で保存と保存失敗の画面にも、知らせがあることを伝える。⌘S は受け付ける", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
+  const found = [/const open = .*?edits\.(\w+)\(\)/, /edits\.noticing\((.*?)\)[,;]/, /const asking = (.*);/, /command === "save" && (.*)\) \{/].map((line) => editor.match(line)?.[1]);
+  assert.deepEqual(
+    found,
+    ["turnPage", "!!refused", "!!deleting || !!refused", "(!covered || refused)"],
+    "断られた文字は知らせの中にしか残っていないので、離れると消える。直し方: ページは edits.turnPage を通して替え、refused を edits.noticing と onAsking の両方に伝える。⌘S は離れないので、知らせの間も保存する",
   );
 });
 
