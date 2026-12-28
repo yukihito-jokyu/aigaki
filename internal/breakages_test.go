@@ -1471,6 +1471,8 @@ func syncFolder(path string) error {
 	{"別に寄せても隠れる要素は、並びに残す", layerList, "[beside ?? still, ...spots]", "[still, ...spots]", "まとめて移した要素の並びは、崩さないと見えない要素だけを、別に寄せる"},
 	{"一部だけが隠れる要素は、並びから外さない", layerList, ".every(isCovered)", ".some(isCovered)", "まとめて移した要素の並びは、崩さないと見えない要素だけを、別に寄せる"},
 	{"長方形に重ねると必ず隠すなら、見えている要素は動かさない", layerList, "[beside ?? still, ...spots]", "[...(beside ? [beside] : []), ...spots]", "一覧で長方形へ移した要素は、長方形と少しも重ならなければ、重なる所まで寄せる。見えない長方形なら、外のフレームの中へ寄せる"},
+	{"寄せる先を決めるとき、移す要素ごとに、ほかの要素を全部は調べない", layerList, "const SIDE = 16;", "const SIDE = 1;", "一覧で移す要素と、移した先の要素が 2 倍になっても、読む回数は 2.5 倍を超えない"},
+	{"移す要素を除くとき、要素ごとに、移す要素を全部は調べない", layerList, "![node.id, ...within].some((id) => orders.has(id))", "!entering.some((id) => node.id === id || within.includes(id))", "一覧で移す要素と、移した先の要素が 2 倍になっても、読む回数は 2.5 倍を超えない"},
 	{"寄せる向きへずらす量は、16 ずつにする", layerList, "const STEP = 16;", "const STEP = 8;", "寄せる先でほかの要素を隠すか、ほかの要素に隠れるなら、寄せる向きへ 16 ずつずらす"},
 	{"ずらした要素を、フレームの外へ出さない", layerList, "by === center || !clip || ", "by === center || !!clip || ", "一覧で移すと移した先のフレームの中に見えなくなる要素は、中の一番近い所へ寄せる。少しでも見えれば動かさない"},
 	{"一覧の行のしるしを、図形の種類ごとに分ける", layerRows, "DRAWN.find((kind) => element[kind])", "DRAWN.find((kind) => element[kind]) && \"rectangle\"", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},

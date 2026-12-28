@@ -6,7 +6,7 @@ import CanvasKitInit from "canvaskit-wasm";
 import { laidOut, laidRects } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import type { Node } from "../../render/scene.ts";
-import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, ungrouped } from "../panels/layers.ts";
+import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, shiftsInto, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
@@ -270,6 +270,25 @@ test("すべてを選んだまま要素を 2 倍にしても、カーソルの�
       "直し方: 一覧は、選んだ要素の繰り返しの外で 1 回だけ読み、識別子から引ける Map か Set にして、繰り返しの中では get か has で引く。" +
       "例は、frontend/editor/tools/selection.ts の outlinesOf と outermost である",
   );
+});
+
+test("一覧で移す要素と、移した先の要素が 2 倍になっても、読む回数は 2.5 倍を超えない", () => {
+  const reads = (count: number, size: number) => {
+    const numbers = Array.from({ length: count }, (_, number) => number);
+    const elements = numbers.flatMap((number) => [
+      [`moved${number}`, element(number % 7, number % 5, 40, 40, rectangle())],
+      [`other${number}`, element((number % 8) * 48, Math.floor(number / 8) * 48, size, size, rectangle())],
+    ]);
+    const moving = numbers.map((number) => `moved${number}`);
+    const screen = element(5000, 0, 390, count * 6, { frame: { mode: "" }, children: numbers.map((number) => `other${number}`) });
+    const document = file({ ...Object.fromEntries(elements), screen }, ["screen", ...moving]);
+    const [layers, pieces] = [layersOf(document, document.pages![0]), piecesOf(document, document.pages![0])];
+    return readsIn(() => shiftsInto(layers, pieces, moving, { parent: "screen", before: `other${count / 2}` }));
+  };
+  for (const size of [8, 60]) {
+    const [few, many] = [reads(100, size), reads(200, size)];
+    assert.ok(many <= few * 2.5, `大きさ ${size} の要素がある所へ移すと、100 個で ${few} 回、200 個で ${many} 回読む。直し方: 移す要素ごとに、ほかの要素を全部は調べず、近くにあるものだけを調べる`);
+  }
 });
 
 const NOT_WHILE_MOVING = ["shiftsInto", "Unfit", "fit", "saveChanges", "save", "keeping", "finishing", "fontsIn", "checkingOnce", "placesOf", "choosable", "replaced", "saveReplaced", "lookAt"];
