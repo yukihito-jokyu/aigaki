@@ -71,7 +71,6 @@ func (w *Workspace) protect(due func(session.Save) bool) {
 		}
 		if err := w.storage.RemoveCopy(copied.CopyName); err != nil {
 			log.Printf("ファイル %s の復旧用コピーを消せません: %v", id, err)
-			continue
 		}
 		delete(w.copies, id)
 	}

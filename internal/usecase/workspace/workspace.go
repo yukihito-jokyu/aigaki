@@ -418,6 +418,7 @@ func (w *Workspace) AskToQuit() (quit int) {
 }
 
 func (w *Workspace) SaveAll(quit int) (ok bool) {
+	defer w.protect(w.failedAndNotTried)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	defer w.session.StopQuitting()
@@ -440,8 +441,12 @@ func (w *Workspace) AllSaved() bool {
 		return false
 	}
 	defer w.mu.Unlock()
+	if !w.copying.TryLock() {
+		return false
+	}
+	defer w.copying.Unlock()
 	files, _ := w.session.Saves()
-	return !slices.ContainsFunc(files, func(f session.Save) bool { return f.Saved != f.Revision })
+	return len(w.copies) == 0 && !slices.ContainsFunc(files, func(f session.Save) bool { return f.Saved != f.Revision })
 }
 
 func (w *Workspace) Discard(ids []document.FileID) {

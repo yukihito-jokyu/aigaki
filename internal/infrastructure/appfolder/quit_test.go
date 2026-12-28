@@ -14,6 +14,7 @@ import (
 
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/appfolder"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -272,6 +273,46 @@ func TestQuittingWithoutSavingKeepsFilesNotShown(t *testing.T) {
 		t.Error("残りのファイルを保存しても、終了できない")
 	}
 	holds(t, a.body(quitOtherID), last.Document.Contents())
+}
+
+func TestQuittingAfterSavingLeavesNoCopy(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		slow     time.Duration
+		removing error
+		left     int
+	}{
+		{"コピーを書き終えている", 0, nil, 0},
+		{"コピーを書いている途中である", 100 * time.Millisecond, nil, 0},
+		{"コピーを消せない", 0, syscall.EACCES, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			storage := &writing{written: map[document.FileID][]int{}}
+			a := autosaved{app: startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { storage.Folder = f; return storage }), writing: storage}
+			id := a.imported(t, outsideID)
+			copying := make(chan struct{})
+			storage.refuseCopies(func(session.Snapshot) error { close(copying); time.Sleep(c.slow); return nil }, c.removing)
+			a.edit(t, id, "コピーに入る編集")
+			copied := make(chan struct{})
+			go func() { defer close(copied); a.tick() }()
+			<-copying
+			if c.slow == 0 {
+				<-copied
+			}
+			a.edit(t, id, "続きの編集")
+			check(t, a.Save(id))
+
+			if a.AllSaved() {
+				t.Error("コピーが残っているのに、すぐに終了できると答えた")
+			}
+			if !a.SaveAll() || !a.AllSaved() {
+				t.Error("終了のための保存が終わっても、終了できない")
+			}
+			if copies := a.copies(t); len(copies) != c.left {
+				t.Errorf("保存して終了した後に残ったコピー = %d 件, want %d 件", len(copies), c.left)
+			}
+		})
+	}
 }
 
 func TestQuittingWithoutSavingWaitsForTheRetry(t *testing.T) {
