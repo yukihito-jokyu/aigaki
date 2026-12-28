@@ -136,15 +136,19 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
     carry.current = grab({ left, top, width }, event);
     setPressed({ id: layer.id, ids, from: event.clientY, at: heightOf(event.clientY), moved: false, rows });
   };
-  const move = (event: PointerEvent) => {
-    if (!press) return;
-    cursor.current = event.clientY;
-    const next = pulled(press, event.clientY, heightOf(event.clientY));
-    if (next.moved && !press.moved) {
+  const follow = ({ clientY }: PointerEvent) => {
+    const next = press && pulled(press, clientY, heightOf(clientY));
+    if (next?.moved && !press!.moved) {
       dragged.current = true;
-      list.current!.setPointerCapture(event.pointerId);
-      onSelect(press.ids);
+      onSelect(next.ids);
     }
+    return next;
+  };
+  const move = (event: PointerEvent) => {
+    const next = follow(event);
+    if (!next) return;
+    cursor.current = event.clientY;
+    if (next.moved && !moving) list.current!.setPointerCapture(event.pointerId);
     setPressed(next);
     setGhost(carry.current!(event));
   };
@@ -154,9 +158,9 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
   };
   const finish = (event: PointerEvent) => {
     setPressed(undefined);
-    if (!press?.moved) return;
-    const to = dropAt(layers, rows, opened, press.ids, heightOf(event.clientY));
-    if (to) onPlace(press.ids, to);
+    const next = follow(event);
+    const to = next?.moved && dropAt(layers, rows, opened, next.ids, next.at);
+    if (to) onPlace(next.ids, to);
   };
   const click = (event: MouseEvent) => {
     const button = (event.target as HTMLElement).closest("button");

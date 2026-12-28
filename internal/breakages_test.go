@@ -1247,6 +1247,8 @@ func syncFolder(path string) error {
 	{"ロック中の要素だけのメニューでも、対象を失わない", selecting, "return targets.length > 0 ? targets : ids;", "return targets;", "祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする"},
 	{"一覧がスクロールしただけでは、行を動かさない", layerList, "Math.abs(clientY - press.from) >= SMALLEST_DRAG", "at !== press.at", "行のドラッグは、画面の上で 4 ポイント動いたら始める"},
 	{"動き始めた行は、近くに戻しても動かす", layerList, "press.moved || Math", "Math", "行のドラッグは、画面の上で 4 ポイント動いたら始める"},
+	{"動きが 1 つも届かないうちに離しても、レイヤーを移す", "frontend/editor/panels/LayerList.tsx", "    const next = follow(event);\n    const to =", "    const next = press;\n    const to =", "レイヤーは、押してからの動きが届いていなくても、離した所へ移す"},
+	{"動きが 1 つも届かないうちに離しても、移したレイヤーを選ぶ", "frontend/editor/panels/LayerList.tsx", "      onSelect(next.ids);\n", "", "レイヤーは、押してからの動きが届いていなくても、離した所へ移す"},
 	{"ドラッグの直後も、キーボードで行を選べる", layerList, "dragged && detail > 0", "dragged", "ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける"},
 	{"ドラッグの終わりのクリックで、行を選び直さない", layerList, "dragged && detail > 0", "false", "ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける"},
 	{"入れ子が深すぎる文書でも、一覧の処理で止まらない", layerList, "  } catch {\n    return new Map();\n  }", "  } catch (error) {\n    throw error;\n  }", "一覧を作れない文書でも、画面を止めない"},
