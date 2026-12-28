@@ -7,10 +7,11 @@ const styles = readFileSync(join(import.meta.dirname, "../app.css"), "utf8");
 
 test("「AI接続」の帯は、左の列を横にスクロールさせずに、右の空きも覆う", () => {
   const style = styles.split("\n.sidebar .access {\n")[1]?.split("}")[0] ?? "";
-  assert.match(
+  assert.notEqual(style, "", "frontend/app.css に .sidebar .access がない。直し方: セレクターを変えたなら、この試験の名前も変える");
+  assert.doesNotMatch(
     style,
-    /^  margin: \S+ 0 /m,
-    "WebKit は、負の余白で右へ広げた帯の外側に、列の右の空きをもう一度足す。その分だけ横にはみ出し、横のスクロールバーが出る。Chrome では出ないので気付けない。直し方: frontend/app.css の .sidebar .access の右の余白を 0 にする",
+    /^  margin(: \S+|-right:) (calc\()?-/m,
+    "WebKit は、負の余白で右へ広げた帯の外側に、列の右の空きをもう一度足す。その分だけ横にはみ出し、横のスクロールバーが出る。Chrome では出ないので気付けない。直し方: frontend/app.css の .sidebar .access の右の余白を、負にしない",
   );
   assert.match(
     style,
