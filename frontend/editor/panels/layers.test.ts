@@ -4,8 +4,8 @@ import type { Contents, Element } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
 import { element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
 import { withRects } from "../tools/gestures.ts";
-import { chosenOf, menuTargets, outlinesOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
+import { chosenOf, outlinesOf, piecesOf } from "../tools/selection.ts";
+import { type Action, actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, menuTargets, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, targetsIn, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -623,12 +623,24 @@ test("「連動を解除」は、置いた部品だけを選んだときに出�
 
 test("祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする", () => {
   const document = nested();
-  const targets = (...ids: string[]) => menuTargets(document, piecesOf(document, document.pages![0]), ids);
+  const targets = (...ids: string[]) => menuTargets(layers(document), ids);
   assert.deepEqual(targets("screen", "group", "front"), ["screen", "front"]);
   assert.equal(actions(document, ...targets("detail", "inner")), "rename duplicate group backward hide lock delete", "解除できないグループ");
   assert.deepEqual(ungrouped(layers(document), targets("inner", "dot")), ["dot"], "グループと、その中の要素");
   change(document, "photo", { locked: true });
   assert.deepEqual([targets("photo", "front"), targets("photo")], [["front"], ["photo"]]);
+});
+
+test("メニューとキーは、同じ要素を対象にする。中身がすべて非表示の部品とグループ、まだ文書が届いていない複製も入れ、選べなくなった要素は入れない", () => {
+  const document = nested();
+  Object.assign(document.elements!, { front: element(0, 0, 0, 0, { instance: { component: "button", choice: null, texts: null } }) });
+  change(document, "panel", { hidden: true });
+  change(document, "photo", { locked: true });
+  for (const id of document.elements!.inner!.children!) change(document, id, { hidden: true });
+  assert.deepEqual(chosenOf(laidOut(document), document.pages![0], piecesOf(document, document.pages![0]), ["front"]), [], "部品は、キャンバスに出ない");
+  const ids = ["front", "inner", "shape", "photo", "copy"];
+  assert.deepEqual([targetsIn(layers(document), ids), menuTargets(layers(document), ids)], [ids.filter((id) => id !== "photo"), ids.filter((id) => id !== "photo")]);
+  assert.deepEqual([targetsIn(layers(document), ["photo"]), menuTargets(layers(document), ["photo"])], [[], ["photo"]], "ロック中の要素だけなら、キーは何もせず、メニューはロックの解除を出す");
 });
 
 test("非表示かロック中の要素のメニューには、元に戻す操作だけを出す", () => {

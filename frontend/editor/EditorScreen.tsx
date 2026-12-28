@@ -50,7 +50,7 @@ import { componentsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
-import { type Action, actionsOf, detachable, type Drop, editable, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
+import { type Action, actionsOf, detachable, type Drop, editable, layersOf, menuTargets, regrouped, shiftsInto, targetsIn, ungrouped } from "./panels/layers.ts";
 import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withoutOriginals, withShownPage } from "./panels/pages.ts";
@@ -61,7 +61,7 @@ import { arranged, positioned, reshaped } from "./tools/gestures.ts";
 import { checkingOnce, placesOf, type Replacing, saveReplaced } from "./tools/missing.ts";
 import { commanded, isStarting, leaving, type Pen, pointKept, savePath, startOrder, type Step, type Target, targetOf } from "./tools/pen.ts";
 import { lookAt, notTaken, type Seen, type Spot, spotOfTool } from "./tools/pictures.ts";
-import { type Chosen, chosenOf, menuTargets, outermost, piecesOf, type Point, targetsOf } from "./tools/selection.ts";
+import { type Chosen, chosenOf, outermost, piecesOf, type Point } from "./tools/selection.ts";
 import { type Drawn, nameOfNew, saveDrawn } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
@@ -327,8 +327,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const openMenu = (ids: string[], x: number, y: number) => {
     if (editable(layers, ids).length > 0) setSelected(ids);
-    const linked = detachable(layers, ids);
-    setMenu({ ids: linked.length > 0 ? linked : menuTargets(file!.document, pieces, ids), x, y });
+    setMenu({ ids: menuTargets(layers, ids), x, y });
   };
   const editSelected = (command: string | undefined) => {
     if (!file) return false;
@@ -338,7 +337,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       draw(step)?.catch(ignore);
       return true;
     }
-    const ids = targetsOf(file.document, pieces, selected);
+    const ids = targetsIn(layers, selected);
     if (!chosenCommand || ids.length === 0) return false;
     act(chosenCommand, ids);
     return true;
