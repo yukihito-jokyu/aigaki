@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { installedFonts } from "../../render/load.ts";
+import { installedFonts } from "../../render/installed.ts";
 import type { Align } from "../../render/paragraph.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
@@ -22,7 +22,7 @@ const WIDTHS = [
 ];
 const FILL = { value: "fill", name: "親に合わせる" };
 
-function useFaces(): Face[] | undefined {
+export function useFaces(): Face[] | undefined {
   const [faces, setFaces] = useState<Face[]>();
   useEffect(() => {
     let closed = false;
@@ -81,7 +81,7 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
         </div>
         <div className="text-aligns" role="group" aria-label="揃え">
           {ALIGNS.map((item) => (
-            <button key={item.align} type="button" aria-pressed={item.align === align} onClick={() => choose({ align: item.align })}>
+            <button key={item.align} type="button" tabIndex={0} aria-pressed={item.align === align} onClick={() => choose({ align: item.align })}>
               {item.name}
             </button>
           ))}

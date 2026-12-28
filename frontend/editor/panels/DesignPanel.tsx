@@ -5,7 +5,7 @@ import type { Arrangement } from "../tools/alignment.ts";
 import { Arrange } from "./Arrange.tsx";
 import { ColorField, Field, SizeField } from "./Field.tsx";
 import { LayoutFields } from "./LayoutFields.tsx";
-import { addPart, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPart, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 import { PathFields } from "./PathFields.tsx";
 import { resizeAll, sizeBy, sizingOf, sizingsOf } from "./sizing.ts";
 import { TextFields } from "./TextFields.tsx";
@@ -16,7 +16,9 @@ type DesignPanelProps = {
   movable: number;
   edits: Editing;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
+  onPosition: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
+  onReplace: (image: string) => void;
   onText: (id: string, text: string) => void;
   path?: { target: Target; pen: Pen };
   onStep: (step: Step) => Sent | undefined;
@@ -49,8 +51,9 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, movable, edits, onChange, onArrange, onText, path, onStep, onDone }: DesignPanelProps) {
+function Settings({ chosen, movable, edits, onChange, onPosition, onArrange, onReplace, onText, path, onStep, onDone }: DesignPanelProps) {
   const name = path ? undefined : nameOf(chosen);
+  const picture = pictureOf(chosen);
   return (
     <div className="settings">
       {name !== undefined && (
@@ -58,6 +61,26 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText, path, o
       )}
       {movable > 1 && <Arrange movable={movable} onArrange={onArrange} />}
       {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
+      {picture && (
+        <section>
+          <h2>画像</h2>
+          <dl className="facts">
+            <div>
+              <dt>名前</dt>
+              <dd>{picture.file}</dd>
+            </div>
+            <div>
+              <dt>元の大きさ</dt>
+              <dd>
+                {picture.width} × {picture.height}
+              </dd>
+            </div>
+          </dl>
+          <button type="button" className="button quiet" onClick={() => onReplace(chosen[0]!.id)}>
+            画像を差し替える
+          </button>
+        </section>
+      )}
       {path && <PathFields {...path} edits={edits} onStep={onStep} />}
       {(path ? paintsOf(chosen) : sectionsOf(chosen)).map(({ title, items, part, open, removable }) => (
         <section key={title}>
@@ -81,7 +104,7 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText, path, o
               {items.map((item) => {
                 const value = common(chosen.map((element) => valueOf(element, item)));
                 const field = { ...FIELDS[item], edits };
-                if (item !== "width" && item !== "height") return <Field key={item} {...field} value={value} onSave={(value) => onChange(lengthAll(chosen, item, value))} />;
+                if (item !== "width" && item !== "height") return <Field key={item} {...field} value={value} onSave={(value) => (item === "x" || item === "y" ? onPosition : onChange)(lengthAll(chosen, item, value))} />;
                 const save = (length: number) => onChange(resizeAll(chosen, item, length));
                 const options = sizingsOf(chosen, item);
                 if (options.length === 1) return <Field key={item} {...field} value={value} onSave={save} />;
@@ -139,6 +162,7 @@ function Settings({ chosen, movable, edits, onChange, onArrange, onText, path, o
           編集を終える
         </button>
       )}
+      {picture && <p>画像はファイルの中に入ります。元の画像を動かしても消えません。</p>}
     </div>
   );
 }
