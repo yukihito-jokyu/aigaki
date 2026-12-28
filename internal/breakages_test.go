@@ -44,6 +44,9 @@ const (
 	copying    = "internal/infrastructure/appfolder/recovery.go"
 	offering   = "internal/adapter/screen/recovery.go"
 	drafts     = "internal/usecase/workspace/draft.go"
+	pictures   = "internal/usecase/workspace/images.go"
+	taking     = "internal/adapter/screen/images.go"
+	measuring  = "internal/infrastructure/appfolder/image.go"
 	appFolder  = "internal/infrastructure/appfolder/folder.go"
 	systemFont = "internal/infrastructure/fonts/fonts.go"
 	coreText   = "internal/infrastructure/fonts/coretext.go"
@@ -54,6 +57,7 @@ const (
 	scene      = "frontend/render/scene.ts"
 	painter    = "frontend/render/painter.ts"
 	curves     = "frontend/render/path.ts"
+	holding    = "frontend/render/images.ts"
 	commands   = "frontend/sync/commands.ts"
 	edits      = "frontend/sync/editing.ts"
 	thumbnail  = "frontend/render/thumbnail.ts"
@@ -87,6 +91,7 @@ const (
 	gestures   = "frontend/editor/tools/gestures.ts"
 	penning    = "frontend/editor/tools/pen.ts"
 	aligning   = "frontend/editor/tools/alignment.ts"
+	spots      = "frontend/editor/tools/pictures.ts"
 	shapes     = "frontend/editor/tools/shapes.ts"
 	values     = "frontend/editor/panels/values.ts"
 	pages      = "frontend/editor/panels/pages.ts"
@@ -108,6 +113,7 @@ const (
 	agents     = "internal/adapter/agent/agent.go"
 	helper     = "internal/infrastructure/agentsocket/client.go"
 	receiving  = "internal/infrastructure/agentsocket/server.go"
+	windowing  = "internal/infrastructure/wails/app.go"
 	tools      = "internal/infrastructure/mcpserver/server.go"
 	permitting = "internal/usecase/access/access.go"
 	identity   = "internal/infrastructure/agentsocket/source.go"
@@ -245,11 +251,13 @@ var breakages = []breakage{
 	}
 `, "TestConcurrentChangesAreAppliedInOrder"},
 	{"どの順に編集しても、取り消しで前の文書に戻る", patch, "return p.write(d, false)", "return p.write(d, true)", "TestRandomEditsStaySoundAndReversible"},
+	{"画像を置くのを取り消すと、足した画像の行も戻す", patch, "put(t.assets, p.assets, forward)", "put(t.assets, p.assets, true)", "TestRandomEditsStaySoundAndReversible"},
 
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
 
 	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, page.Name, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, page.Name, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
 
+	{"要らなくなった一覧の見た目のために、画像を復号しない", thumbnail, "wanted() ? draw(engine, snapshot, box, wanted) : undefined", "draw(engine, snapshot, box, () => true)", "順番を待つ間に要らなくなった一覧の見た目は、画像を復号せずに飛ばす"},
 	{"一覧の見た目は、最初のページを描く", thumbnail, "document.pages?.[0]", "document.pages?.at(-1)", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
 	{"一覧の見た目は、ページの全体を枠に収める", thumbnail, "box.width / content.width, ", "", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
 	{"読む権限がないことを、開けない理由に出す", fileList, "(error.cause === \"permission\"", "(error.cause === \"\"", "開けない理由を、読む権限がないときと、そのほかに分けて書く"},
@@ -350,18 +358,20 @@ var breakages = []breakage{
 	{"描く途中で例外が出ても、面を片付ける", pixels, "  try {\n    paint(canvas);\n", "  paint(canvas);\n  try {\n", "描く途中で例外が出ても、面のメモリを残さない"},
 	{"整数でない大きさの面を作らない", pixels, "!Number.isInteger(width) || !Number.isInteger(height)", "!Number.isInteger(height)", "整数でない大きさは、面を作る前に断る"},
 	{"整数でない高さの面も作らない", pixels, "!Number.isInteger(width) || !Number.isInteger(height)", "!Number.isInteger(width)", "整数でない大きさは、面を作る前に断る"},
-	{"メモリに描く面を、ほかのファイルで作らせない", thumbnail, "    return { ...size, pixels: drawPixels(CK, size, (canvas) => painter.draw(canvas, CK.TRANSPARENT, content, scale, size)) };\n", `    const surface = CK.MakeSurface(size.width, size.height)!;
-    painter.draw(surface.getCanvas(), CK.TRANSPARENT, content, scale, size);
-    const image = surface.makeImageSnapshot();
-    const pixels = image.readPixels(0, 0, {
-      ...size,
-      colorType: CK.ColorType.RGBA_8888,
-      alphaType: CK.AlphaType.Unpremul,
-      colorSpace: CK.ColorSpace.SRGB,
-    })!;
-    image.delete();
-    surface.delete();
-    return { ...size, pixels: new Uint8ClampedArray(pixels) };
+	{"メモリに描く面を、ほかのファイルで作らせない", thumbnail, "    const paint = () => drawPixels(CK, size, (canvas) => painter.draw(canvas, CK.TRANSPARENT, content, scale, size));\n", `    const paint = () => {
+      const surface = CK.MakeSurface(size.width, size.height)!;
+      painter.draw(surface.getCanvas(), CK.TRANSPARENT, content, scale, size);
+      const image = surface.makeImageSnapshot();
+      const pixels = image.readPixels(0, 0, {
+        ...size,
+        colorType: CK.ColorType.RGBA_8888,
+        alphaType: CK.AlphaType.Unpremul,
+        colorSpace: CK.ColorSpace.SRGB,
+      })!;
+      image.delete();
+      surface.delete();
+      return new Uint8ClampedArray(pixels);
+    };
 `, "メモリに描く面を作るのは render/pixels.ts だけ"},
 	{"小さいデザインを、一覧の見た目で引き伸ばさない", thumbnail, "Math.min(1, ", "Math.min(", "小さいデザインは、一覧の見た目で引き伸ばさない"},
 	{"何も置いていないファイルの見た目を空にする", thumbnail, "if (!content) return undefined;", "if (!content) return { width: 1, height: 1, pixels: new Uint8ClampedArray(4) };", "何も置いていないファイルの見た目は、空にする"},
@@ -439,9 +449,9 @@ var breakages = []breakage{
 	{"1 つの書体を、2 回読み込まない", fonts, "    reading.set(name, started);\n", "", "1 つの書体は 1 回だけ読み込む"},
 	{"絵文字がなければ、絵文字の書体を読み込まない", fonts, "emoji.test(text) ? [EMOJI] : []", "true ? [EMOJI] : []", "絵文字の書体は、絵文字を使った文字があるときだけ読み込む"},
 	{"普通の文字に絵文字の印を付けたものも、絵文字の書体で描く", fonts, "|\\p{Emoji}\\uFE0F/u", "/u", "絵文字だけを、絵文字の書体で描く"},
-	{"一覧を離れた後は、書体を読み込まない", thumbnail, "  if (closed()) return undefined;\n  const { CK }", "  const { CK }", "一覧の見た目は、文字の書体を読み込んでから描く。一覧を離れたら、書体の読み込みも描画も始めない"},
-	{"書体を読み込む間に一覧を離れたら、描かない", thumbnail, "  if (closed()) return undefined;\n  const painter", "  const painter", "一覧の見た目は、文字の書体を読み込んでから描く。一覧を離れたら、書体の読み込みも描画も始めない"},
 	{"一覧の見た目は、書体を待って描く", thumbnail, "  await engine.fonts.prepare(textsIn(shownWith()));\n", "", "一覧の見た目は、文字の書体を読み込んでから描く。一覧を離れたら、書体の読み込みも描画も始めない"},
+	{"一覧を離れた後は、書体を読み込まない", thumbnail, "wanted() ? draw(engine, snapshot, box, wanted) : undefined", "draw(engine, snapshot, box, wanted)", "一覧の見た目は、文字の書体を読み込んでから描く。一覧を離れたら、書体の読み込みも描画も始めない"},
+	{"書体を読み込む間に一覧を離れたら、描かない", thumbnail, "  if (!wanted()) return undefined;\n", "", "一覧の見た目は、文字の書体を読み込んでから描く。一覧を離れたら、書体の読み込みも描画も始めない"},
 	{"文字のツールで押した所に、文字を置く", gestures, "  if (press.kind === \"write\") return { write: press.from };\n", "", "文字のツールで押すと、押した高さを行の中央にして、その場所から文字を書き始める"},
 	{"押した高さを、行の中央にする", texts, " - LINE_HEIGHT / 2", "", "文字のツールで押すと、押した高さを行の中央にして、その場所から文字を書き始める"},
 	{"新しい文字を、いちばん手前のフレームに置く", selecting, "isCovered(holder, at))\n    .at(-1)", "isCovered(holder, at))\n    .at(0)", "新しい文字は、いちばん手前のフレームに置く。長方形には置かず、ロック中の要素の裏に隠れるフレームにも置かない"},
@@ -660,7 +670,7 @@ var breakages = []breakage{
 	{"開き直せない番号になる変更を拒む", files, "		if edited.Revision >= maxRevision {\n			return Snapshot{}, ErrRevision\n		}\n", "", "TestRevisionsStopWhereFilesCanStillBeOpened"},
 	{"番号の上限で拒んだ変更は、履歴を変えない", files, "			return Snapshot{}, ErrRevision\n", "			file.undo, file.redo = edited.undo, edited.redo\n			return Snapshot{}, ErrRevision\n", "TestRevisionsStopWhereFilesCanStillBeOpened"},
 
-	{"保存して開き直しても、ページの順序は変わらない", reading, "	return from.archive.read(true)\n", `	version, err := from.archive.read(true)
+	{"保存して開き直しても、ページの順序は変わらない", reading, "	return from.archive.read(everyImage)\n", `	version, err := from.archive.read(everyImage)
 	if err != nil {
 		return version, err
 	}
@@ -852,7 +862,7 @@ var breakages = []breakage{
 	{"形式にないファイルが入っていれば拒む", reading, "!expected[name]", "false && !expected[name]", "TestBrokenFilesAreRefused"},
 	{"同じページが並んでも、2 度は展開しない", reading, "if listed[id] {", "if false && listed[id] {", "TestRepeatedPagesAreNotUnpackedRepeatedly"},
 	{"中身の大きさの合計がファイルの大きさを超えれば拒む", reading, "file.CompressedSize64 > left", "false && file.CompressedSize64 > left", "TestFilesSharingTheSameDataAreRefused"},
-	{"どの 1 バイトが変わっても、違う中身としては開かない", reading, "	return version, a.matches(version, images)", "	return version, nil", "TestDamagedBytesNeverChangeTheDocument"},
+	{"どの 1 バイトが変わっても、違う中身としては開かない", reading, "	return version, a.matches(version, needed)", "	return version, nil", "TestDamagedBytesNeverChangeTheDocument"},
 	{"CRC が 0 の項目も、中身の CRC を確かめる", reading, "err == nil && sum.Sum32() != file.CRC32", "err == nil && file.CRC32 != 0 && sum.Sum32() != file.CRC32", "TestDamageHiddenByZeroCRCIsFound"},
 
 	{"別のファイルになった本体を上書きしない", saving, "current.manifest.FileID != version.Document.ID()", "false", "TestFailedSavesKeepTheLastFile"},
@@ -1012,9 +1022,9 @@ func syncFolder(path string) error {
 	{"ロック中の要素は、画面からの操作でも隠せない", operations, "} else if err := d.writable(op.ID); err != nil {", "} else if err := d.writable(op.ID); err != nil && !op.Attributes.Hidden {", "TestRefusedLayerEditsChangeNothing"},
 	{"画面は、グループかどうかを受け取る", drawn, "		to.Group = &Group{}\n", "", "TestScreenReceivesEverythingItDraws"},
 	{"画面は、ロック中かどうかを受け取る", drawn, "Locked: row.Locked, ", "", "TestScreenReceivesEverythingItDraws"},
-	{"フレームの名前が、開き直しても残る", managing, "\treturn w.session.Open(version.Document.Contents(), version.Revision)\n", "\tcontents := version.Document.Contents()\n\tfor id, row := range contents.Elements {\n\t\trow.Name = \"\"\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
-	{"フレームの大きさが、開き直しても残る", managing, "\treturn w.session.Open(version.Document.Contents(), version.Revision)\n", "\tcontents := version.Document.Contents()\n\tfor id, row := range contents.Elements {\n\t\trow.Width, row.Height = 0, 0\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
-	{"フレームの背景色が、開き直しても残る", managing, "\treturn w.session.Open(version.Document.Contents(), version.Revision)\n", "\tcontents := version.Document.Contents()\n\tfor id, row := range contents.Elements {\n\t\trow.Content = document.Frame{}\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
+	{"フレームの名前が、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tfor id, row := range contents.Elements {\n\t\trow.Name = \"\"\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
+	{"フレームの大きさが、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tfor id, row := range contents.Elements {\n\t\trow.Width, row.Height = 0, 0\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
+	{"フレームの背景色が、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tfor id, row := range contents.Elements {\n\t\trow.Content = document.Frame{}\n\t\tcontents.Elements[id] = row\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestFramesSurviveReopening"},
 	{"前の変更の応答を待ってから、次の変更を送る", edits, "before.then(() => send(revision))", "send(revision)", "続けて送った変更は、画面の更新を待たずに、順番どおりにすべて確定する"},
 	{"次の変更に、前の変更で進んだ番号を付ける", edits, "send(revision)).then(learn)", "send(revision)).then(() => {})", "続けて送った変更は、画面の更新を待たずに、順番どおりにすべて確定する"},
 	{"知っている番号を、古い番号に戻さない", edits, "Math.max(revision, known)", "known", "取り消しなどで進んだ番号を表示した後は、その番号で変更する"},
@@ -1265,8 +1275,8 @@ func syncFolder(path string) error {
 	{"グループの大きさを変えても、枠の左上を動かさない", gestures, "scale(id, offset)", "scale(id, 0)", "グループの角を引くと、中の要素の位置と大きさが、どの種類でも、同じ割合で変わる。文字の高さは、中身に合わせるので変えない。向かい側の角は動かない"},
 	{"グループの大きさを 0 にしない", gestures, "type === \"group\" ? { width: Math.min(1, width), height: Math.min(1, height) } :", "type === \"group\" ? { width: 0, height: 0 } :", "グループの大きさは 1 で止まり、裏返らない。もう一度引くと、割合を保って戻る"},
 	{"もとから 1 より小さいグループは、その大きさで止める", gestures, "{ width: Math.min(1, width), height: Math.min(1, height) }", "{ width: 1, height: 1 }", "グループの大きさは 1 で止まり、裏返らない。もう一度引くと、割合を保って戻る"},
-	{"幅がなくなったグループの、割合を求めない", gestures, " || node[side] === 0", "", "グループの幅がなくなっていたら、つかんだまま動かしても、中の要素を変えない"},
-	{"右の欄でも、グループの大きさを 0 にしない", gestures, "Math.max(leastOf(node)[side], change[side])", "change[side]", "右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない"},
+	{"幅がなくなったグループの、割合を求めない", gestures, "change[side] !== undefined && node[side] !== 0", "change[side] !== undefined", "グループの幅がなくなっていたら、つかんだまま動かしても、中の要素を変えない"},
+	{"右の欄でも、グループの大きさを 0 にしない", gestures, "Math.max(leastOf(node)[side], length)", "length", "右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない"},
 	{"グループの X に値を入れると、枠の左上をその値にする", gestures, "tidy(change[start] - offset)", "tidy(change[start])", "右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない"},
 	{"グループの幅だけを変えたとき、グループの X を送らない", gestures, "if (change[start] !== undefined) add(id, { [start]: tidy(change[start] - offset) });", "add(id, { [start]: tidy((change[start] ?? boxOf(document.elements![id]!, node)[start]) - offset) });", "右の欄の値を、画面に届く前に続けて入れても、どちらも残る"},
 	{"グループと中の要素を一緒に変えるとき、選んだ順で結果を変えない", gestures, "for (const [id, node] of nodes) {\n    const change = changes[id];\n    if (!change) continue;", "for (const [id, change] of Object.entries(changes)) {\n    const node = nodes.get(id)!;", "右の欄の値は、グループでは、枠の位置と大きさとして当てる。名前か位置だけなら、中の要素を変えない"},
@@ -1892,9 +1902,9 @@ func syncFolder(path string) error {
 	{"複製したページの名前に「コピー」を付ける", paging, ".Name + \" コピー\"", ".Name", "TestNewPagesTakeTheSmallestUnusedName"},
 	{"ページも、画面が知っている番号で変更する", paging, "by int) (int, error) {\n", "by int) (int, error) {\n	if now, err := d.session.Get(id); err == nil {\n		revision = now.Revision\n	}\n", "TestRefusedPageEditChangesNothing"},
 	{"画面は、ページの名前を受け取る", drawn, "page.Name, string", "\"\", string", "TestScreenReceivesEverythingItDraws"},
-	{"ページの名前が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	for id, page := range contents.Pages {\n		page.Name = \"\"\n		contents.Pages[id] = page\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
-	{"ページの順番が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	if order := contents.Settings.PageOrder; len(order) == 2 {\n		order[0], order[1] = order[1], order[0]\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
-	{"追加や複製をしたページと要素が、開き直しても残る", managing, "	return w.session.Open(version.Document.Contents(), version.Revision)\n", "	contents := version.Document.Contents()\n	if order := contents.Settings.PageOrder; len(order) == 2 {\n		contents.Settings.PageOrder = order[:1]\n		for _, id := range contents.Pages[order[1]].Children {\n			delete(contents.Elements, id)\n		}\n		delete(contents.Pages, order[1])\n	}\n	return w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"ページの名前が、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tfor id, page := range contents.Pages {\n\t\tpage.Name = \"\"\n\t\tcontents.Pages[id] = page\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"ページの順番が、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tif order := contents.Settings.PageOrder; len(order) == 2 {\n\t\torder[0], order[1] = order[1], order[0]\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
+	{"追加や複製をしたページと要素が、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tif order := contents.Settings.PageOrder; len(order) == 2 {\n\t\tcontents.Settings.PageOrder = order[:1]\n\t\tfor _, id := range contents.Pages[order[1]].Children {\n\t\t\tdelete(contents.Elements, id)\n\t\t}\n\t\tdelete(contents.Pages, order[1])\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
 	{"選んだページを出す", pages, "opened.find((id) => pages.some((page) => page.id === id))", "pages.find(({ id }) => opened.includes(id))?.id", "ファイルを開くと先頭のページを出し、選ぶとそのページに変わる"},
 	{"最初に出したページも、並べ替えで変えない", pages, "pages.find(({ id }) => id === existing(pages, opened))", "opened.length > 1 ? pages.find(({ id }) => id === existing(pages, opened)) : pages[0]", "ページを並べ替えても、出しているページは変わらない"},
 	{"ページの追加を取り消すと、前に見ていたページに戻る", pages, "[id, ...opened.filter((other) => other !== id)]", "[id]", "追加したページは、文書に入ったときから出し、取り消すと前に見ていたページに戻り、やり直すとまた出す"},
@@ -1947,9 +1957,9 @@ func syncFolder(path string) error {
 
 	{"新規ファイルを、指定したフォルダに置く", managing, "w.storage.Place(contents.ID, folder)", "w.storage.Place(contents.ID, \"\")", "TestCreatedFileIsSavedWithoutAskingWhere"},
 	{"新規ファイルは、最初のページを持つ", managing, "{Name: \"ページ1\"}", "{}", "TestCreatedFileIsSavedWithoutAskingWhere"},
-	{"名前を変えても、識別子は変わらない", managing, "		return w.save(files, id, true)\n", "		renamed, err := files.Get(id)\n		if err != nil {\n			return err\n		}\n		contents := renamed.Document.Contents()\n		contents.ID = document.NewID[document.FileID]()\n		return w.register(contents, \"\", w.storage.Images(renamed.Document))\n", "TestRenamingAndMovingKeepTheID"},
+	{"名前を変えても、識別子は変わらない", managing, "		return w.save(files, id, true)\n", "		renamed, err := files.Get(id)\n		if err != nil {\n			return err\n		}\n		contents := renamed.Document.Contents()\n		contents.ID = document.NewID[document.FileID]()\n		return w.register(contents, \"\", w.images(renamed.Document))\n", "TestRenamingAndMovingKeepTheID"},
 	{"ファイルの移動が、起動し直しても残る", managing, "	return w.storage.Place(id, to)\n", "	return nil\n", "TestRenamingAndMovingKeepTheID"},
-	{"名前の変更は、番号を進める", managing, "		return w.save(files, id, true)\n", "		renamed, err := files.Get(id)\n		if err != nil {\n			return err\n		}\n		renamed.Revision = current.Revision\n		_, err = w.storage.Save(renamed, w.storage.Images(renamed.Document))\n		return err\n", "TestRenamingAdvancesTheRevision"},
+	{"名前の変更は、番号を進める", managing, "		return w.save(files, id, true)\n", "		renamed, err := files.Get(id)\n		if err != nil {\n			return err\n		}\n		renamed.Revision = current.Revision\n		_, err = w.storage.Save(renamed, w.images(renamed.Document))\n		return err\n", "TestRenamingAdvancesTheRevision"},
 	{"開いているファイルの名前の変更は、編集中の文書にも入る", managing, "		files := w.session\n		if !open {", "		files := w.session\n		if open = false; !open {", "TestRenamingAnOpenFileIsAnEdit"},
 	{"別名保存の途中の編集は、保存済みに数えない", files, "		opened.Revision++\n", "", "TestEditDuringSaveAsMovesToTheCopy"},
 	{"別名保存は、コピーを書き直さない", managing, "	return w.session.Switch(id, current.Revision, contents)\n", `	for {
@@ -1960,13 +1970,13 @@ func syncFolder(path string) error {
 		as := contents.ID
 		current, contents = newer, newer.Document.Contents()
 		contents.ID, contents.Settings.Name = as, name
-		if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {
+		if err := w.register(contents, file.Folder, w.images(current.Document)); err != nil {
 			return session.Snapshot{}, err
 		}
 	}
 `, "TestFailuresLeaveNothingBehind"},
 	{"別名保存の途中で元のファイルが閉じても、コピーを開く", files, "	edited := err == nil && ", "	if err != nil {\n		return Snapshot{}, err\n	}\n	edited := err == nil && ", "TestFailuresLeaveNothingBehind"},
-	{"索引を書けなかった別名保存も、元のファイルを書き換えない", managing, "		return session.Snapshot{}, err\n	}\n	return w.session.Switch(", "		w.storage.Save(current, w.storage.Images(current.Document))\n		return session.Snapshot{}, err\n	}\n	return w.session.Switch(", "TestFailuresLeaveNothingBehind"},
+	{"索引を書けなかった別名保存も、元のファイルを書き換えない", managing, "		return session.Snapshot{}, err\n	}\n	defer w.dropClosedOriginals()\n", "		w.storage.Save(current, w.images(current.Document))\n		return session.Snapshot{}, err\n	}\n	defer w.dropClosedOriginals()\n", "TestFailuresLeaveNothingBehind"},
 	{"新しい処理を、途中の失敗を調べる一覧に入れ忘れたら止める", managing, "func checkName(", "func (w *Workspace) Forgotten() error {\n	return nil\n}\n\nfunc checkName(", "TestFailuresLeaveNothingBehind"},
 	{"保存先の処理を、失敗させる一覧に入れ忘れたら止める", failures, "func (f *faulty) Place(", "func (f *faulty) forgotten(", "TestFailuresLeaveNothingBehind"},
 	{"失敗を返した処理は、開いているファイルの並びを変えない", files, "at := slices.Index(s.files, closing)", "at := len(s.files)", "TestFailuresLeaveNothingBehind"},
@@ -1978,7 +1988,7 @@ func syncFolder(path string) error {
 	{"保存に失敗しても、ほかのファイルを保存失敗にしない", managing, "	files.FinishSave(id, asked, err)\n", "	files.FinishSave(id, asked, err)\n	for _, other := range files.List() {\n		files.FinishSave(other.Document.ID(), asked, err)\n	}\n", "TestFailuresLeaveNothingBehind"},
 	{"別名保存は、まだ保存していない編集も写す", managing, "		return editing, true, nil\n", "		version, err = w.storage.Load(id)\n		version.Revision = editing.Revision\n		return version, true, err\n", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存の後は、元のファイルを閉じる", files, "	s.close(from, closing)\n", "", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
-	{"別名保存は、元のファイルを書き換えない", managing, "	return w.session.Switch(", "	w.storage.Save(current, w.storage.Images(current.Document))\n	return w.session.Switch(", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
+	{"別名保存は、元のファイルを書き換えない", managing, "	return w.session.Switch(", "	w.storage.Save(current, w.images(current.Document))\n	return w.session.Switch(", "TestSaveAsEditsTheCopyAndKeepsTheOriginal"},
 	{"別名保存の途中の編集を失わない", files, "closing.Revision != base", "false", "TestEditDuringSaveAsMovesToTheCopy"},
 	{"取り込みは、文書と画像を同じファイルから読む", appFolder, "		content, err := designfile.ReadImage(source, ", "		again, err := designfile.Open(path)\n		if err != nil {\n			return nil, err\n		}\n		defer again.Close()\n		content, err := designfile.ReadImage(again, ", "TestImportReadsOneVersion"},
 	{"取り込みの途中で上書きされたファイルを拒む", reading, "	return from.archive.content(imageName(id, kind))\n", "	a, err := open(from.file)\n	if err != nil {\n		return nil, err\n	}\n	return a.content(imageName(id, kind))\n", "TestImportReadsOneVersion"},
@@ -2118,9 +2128,9 @@ func syncFolder(path string) error {
 	{"閉じる間に確定した変更も保存する", managing, "		if failure != nil {\n			return nil, failure\n		}\n", "		return nil, errors.Join(failure, err)\n", "TestChangeMadeWhileClosingIsSaved"},
 	{"保存に失敗したファイルがあれば、終了できると答えない", managing, "return f.Saved != f.Revision", "return false", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
 	{"保存に失敗したファイルを、別名で保存できる", managing, "	contents := current.Document.Contents()\n", "	if err := w.save(w.session, id, true); err != nil {\n		return session.Snapshot{}, err\n	}\n	contents := current.Document.Contents()\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
-	{"本体を書けなかった別名保存は、編集中のファイルを替えない", managing, "	if err := w.register(contents, file.Folder, w.storage.Images(current.Document)); err != nil {\n		return session.Snapshot{}, err\n	}\n", "	w.register(contents, file.Folder, w.storage.Images(current.Document))\n", "TestSaveAsRefusesToDropUnreadableImages"},
-	{"別名で保存するとき、画像を読めない失敗を捨てない", appFolder, "			return designfile.ReadImage(body, id, from.Contents().Assets[id].Type)\n", "			content, _ := designfile.ReadImage(body, id, from.Contents().Assets[id].Type)\n			return content, nil\n", "TestSaveAsRefusesToDropUnreadableImages"},
-	{"別名で保存するとき、画像を取り違えない", appFolder, "	return func(id document.AssetID) (io.ReadCloser, error) {\n", "	return func(id document.AssetID) (io.ReadCloser, error) {\n		for other := range from.Contents().Assets {\n			id = min(id, other)\n		}\n", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
+	{"本体を書けなかった別名保存は、編集中のファイルを替えない", managing, "	if err := w.register(contents, file.Folder, w.images(current.Document)); err != nil {\n		return session.Snapshot{}, err\n	}\n", "	w.register(contents, file.Folder, w.images(current.Document))\n", "TestSaveAsRefusesToDropUnreadableImages"},
+	{"別名で保存するとき、画像を読めない失敗を捨てない", appFolder, "		return designfile.ReadImage(body, id, kind)\n", "		content, _ := designfile.ReadImage(body, id, kind)\n		return content, nil\n", "TestSaveAsRefusesToDropUnreadableImages"},
+	{"別名で保存するとき、画像を取り違えない", pictures, "	return func(id document.AssetID) (io.ReadCloser, error) {\n", "	return func(id document.AssetID) (io.ReadCloser, error) {\n		for other := range assets {\n			id = min(id, other)\n		}\n", "TestImagePlacedBeforeSavingIsInTheCopy"},
 	{"別名で保存した後に元のファイルを開き直すと、保存できなかった編集は出ない", managing, "	return err\n}\n\nfunc (w *Workspace) SavedAt(", "	if err != nil {\n		w.storage = tried{w.storage, version}\n	}\n	return err\n}\n\ntype tried struct {\n	Storage\n	version session.Snapshot\n}\n\nfunc (t tried) Load(id document.FileID) (session.Snapshot, error) {\n	if id == t.version.Document.ID() {\n		return t.version, nil\n	}\n	return t.Storage.Load(id)\n}\n\nfunc (w *Workspace) SavedAt(", "TestFailedSaveKeepsTheBodyAndCanBeSavedAs"},
 	{"頼まれた保存は、失敗した番号をもう一度書く", managing, "	return w.save(w.session, id, true)\n", "	return w.save(w.session, id, false)\n", "TestSaveRequestRetriesAFailure"},
 	{"終了の前に、すべてのファイルを保存する", managing, "		w.save(w.session, file.Document.ID(), true)\n", "		_ = file\n", "TestOneFailureDoesNotStopOtherFiles"},
@@ -2169,11 +2179,11 @@ func syncFolder(path string) error {
 	{"開くか取り込むのに失敗した理由を、画面に渡す", saves, "json.Marshal(reason(failure))", "json.Marshal(failure.Error())", "TestScreenReceivesWhyAFileCannotBeUsed"},
 	{"最後に保存できた日時がわからなければ、日時を渡さない", offering, "at.IsZero()", "false", "TestScreenReceivesWhyAndWhatIsStillSaved"},
 	{"保存せずに終了を選んだら、終了できる", managing, "	w.session.Discard(ids)\n", "", "TestQuittingWithoutSavingKeepsTheBodies"},
-	{"保存せずに終了を選んだら、本体を変えない", managing, "	w.session.Discard(ids)\n", "	for _, id := range ids {\n		if version, err := w.session.Get(id); err == nil {\n			w.storage.Save(version, w.storage.Images(version.Document))\n		}\n	}\n	w.session.Discard(ids)\n", "TestQuittingWithoutSavingKeepsTheBodies"},
+	{"保存せずに終了を選んだら、本体を変えない", managing, "	w.session.Discard(ids)\n", "	for _, id := range ids {\n		if version, err := w.session.Get(id); err == nil {\n			w.storage.Save(version, w.images(version.Document))\n		}\n	}\n	w.session.Discard(ids)\n", "TestQuittingWithoutSavingKeepsTheBodies"},
 	{"保存せずに終了を選んだ後に開き直すと、捨てた編集は出ない", files, "	s.files = append(s.files, &file{Save: Save{Snapshot: opened, State: Idle, Saved: opened.Revision, attempted: opened.Revision}})\n	return opened, nil\n}\n", "	if left := last[[2]any{s, doc.ID()}]; left != nil {\n		opened.Document = left.Document\n	}\n	s.files = append(s.files, &file{Save: Save{Snapshot: opened, State: Idle, Saved: opened.Revision, attempted: opened.Revision}})\n	last[[2]any{s, doc.ID()}] = s.files[len(s.files)-1]\n	return opened, nil\n}\n\nvar last = map[[2]any]*file{}\n", "TestQuittingWithoutSavingKeepsTheBodies"},
 	{"保存せずに終了を選んでも、画面に出していないファイルは捨てない", saves, "	d.workspace.Discard(ids)\n", "	for _, file := range d.session.List() {\n		ids = append(ids, file.Document.ID())\n	}\n	d.workspace.Discard(ids)\n", "TestQuittingWithoutSavingKeepsFilesNotShown"},
 	{"保存せずに終了を選ぶ間に保存できたファイルは、その後の編集も捨てない", files, "err == nil && file.State == Failed", "err == nil", "TestQuittingWithoutSavingWaitsForTheRetry"},
-	{"保存せずに終了を選んだら、書いている途中の保存を待ってから捨てる", managing, "	w.mu.Lock()\n	w.session.Discard(ids)\n	w.mu.Unlock()\n", "	w.session.Discard(ids)\n", "TestQuittingWithoutSavingWaitsForTheRetry"},
+	{"保存せずに終了を選んだら、書いている途中の保存を待ってから捨てる", managing, "\tw.mu.Lock()\n\tw.session.Discard(ids)\n\tw.dropClosedOriginals()\n\tw.mu.Unlock()\n", "\tw.session.Discard(ids)\n\tw.dropClosedOriginals()\n", "TestQuittingWithoutSavingWaitsForTheRetry"},
 	{"画面の取り消しは、画面が知らない変更を取り消さない", saves, "write(id, revision)", "write(id, before.Revision)", "TestScreenUndoesOnlyWhatItShows"},
 	{"取り消した後と、やり直した後の番号を、画面に返す", saves, "Step{after.Revision,", "Step{after.Revision - 1,", "TestScreenUndoesOnlyWhatItShows"},
 	{"深い要素の変更も、その要素があるページの変更とする", patch, "for d.places[id].element != \"\" {", "for false {", "TestStepsTellWhichPagesChanged"},
@@ -2345,9 +2355,11 @@ func syncFolder(path string) error {
 	{"JSON でない入力を、送る前に断る", agents, "&struct{}{}); err != nil", "&struct{}{}); err != nil && input.IsValid()", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"入力の要らない操作に、入力を書いた依頼を断る", agents, "&struct{}{}", "&map[string]any{}", "TestFailuresBeforeSendingAreNotExecuted"},
 	{"ソケットでないものは消さない", saving, "info.Mode().Type() != fs.ModeSocket", "info == nil", "TestOnlyTheSocketIsRemoved"},
-	{"復旧用コピーに画像を入れない", saving, "		if item.json == nil && !images {\n			continue\n", "		if item.json == nil && !images {\n			original = func(document.AssetID) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(nil)), nil }\n", "TestCopyHoldsEverythingButImages"},
-	{"画像の足りないファイルは、本体として開かない", reading, "			if !images {\n", "			if true {\n", "TestCopyHoldsEverythingButImages"},
-	{"復旧用コピーの日時は、版を読んだ時刻にする", saving, "write(path, version, at.UTC(), false, nil)", "write(path, version, time.Now().UTC(), false, nil)", "TestCopyHoldsEverythingButImages"},
+	{"復旧用コピーには、渡した画像だけを入れる", saving, "item.json == nil && !needed(item.image)", "false", "TestCopyHoldsOnlyTheGivenImages"},
+	{"復旧用コピーに、渡した画像を入れる", saving, "return images[id] != nil", "return false", "TestCopyHoldsOnlyTheGivenImages"},
+	{"画像の足りないファイルは、本体として開かない", reading, "a.files[item.name] == nil && !needed(item.image)", "a.files[item.name] == nil", "TestCopyHoldsOnlyTheGivenImages"},
+	{"復旧用コピーの中の画像が壊れていたら、読まない", reading, "a.files[item.name] == nil && !needed(item.image)", "!needed(item.image)", "TestCopyHoldsOnlyTheGivenImages"},
+	{"復旧用コピーの日時は、版を読んだ時刻にする", saving, "write(path, version, at.UTC(), held,", "write(path, version, time.Now().UTC(), held,", "TestCopyHoldsOnlyTheGivenImages"},
 	{"印を付けたコピーは、元の名前では残らない", saving, "return os.Rename(path, kept)", "return os.Link(path, kept)", "TestOnlyTheNamedCopyIsMarkedOrRemoved"},
 	{"もうないコピーを消しても、失敗にしない", saving, "	err := os.Remove(path)\n	if errors.Is(err, fs.ErrNotExist) {\n		return nil\n	}\n	return err\n", "	return os.Remove(path)\n", "TestOnlyTheNamedCopyIsMarkedOrRemoved"},
 	{"コピーを消せなければ、失敗を返す", saving, "	err := os.Remove(path)\n	if errors.Is(err, fs.ErrNotExist) {\n		return nil\n	}\n	return err\n", "	os.Remove(path)\n	return nil\n", "TestOnlyTheNamedCopyIsMarkedOrRemoved"},
@@ -2395,10 +2407,19 @@ func syncFolder(path string) error {
 	{"壊れたコピーがあっても、ほかのコピーを提案する", copying, "			copies = append(copies, f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id), Kept: marked}))\n", "			copied := f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id), Kept: marked})\n			if copied.Failure != nil {\n				return nil, copied.Failure\n			}\n			copies = append(copies, copied)\n", "TestDamagedCopyStopsNothingElse"},
 	{"別のファイルのコピーを、復元に使わない", copying, "err == nil && version.Document.ID() != name.File", "false", "TestDamagedCopyStopsNothingElse"},
 	{"書きかけのコピーを、次の起動で消す", copying, "errors.Join(err, designfile.RemoveUnfinished(path))", "err", "TestDamagedCopyStopsNothingElse"},
-	{"本体にない画像を使うコピーは、提案しない", recovering, "if !hasImages(saved, contents) {", "if false {", "TestCopyWithoutItsBody"},
+	{"本体にもコピーにもない画像を使うコピーは、提案しない", recovering, "if !copied.hasImages(saved) {", "if false {", "TestCopyWithoutItsBody"},
+	{"コピーに入れた画像は、本体になくても復元できる", recovering, " && !c.Held[id]", "", "TestRecoveredFileHoldsItsImagesAndPages"},
+	{"本体にない画像は、コピーから復元する", recovering, "		if copied.Held[id] {\n", "		if false {\n", "TestRecoveredFileHoldsItsImagesAndPages"},
+	{"本体にある画像は、コピーに入れない", pictures, "; taken && !held {", "; taken && !(held && false) {", "TestRecoveredFileHoldsItsImagesAndPages"},
+	{"保存できた画像は、本体にあるとみなす", pictures, "		file.inBody = body.Contents().Assets\n", "", "TestRecoveredFileHoldsItsImagesAndPages"},
+	{"取り消した版を書き始めたら、その版にない画像は、本体にあるとみなさない", pictures, "			return !kept\n", "			return false && !kept\n", "TestRecoveredFileHoldsItsImagesAndPages"},
+	{"書いている版にも残る画像は、本体にあるとみなしたままにする", pictures, "			return !kept\n", "			return true || !kept\n", "TestRecoveredFileHoldsItsImagesAndPages"},
+	{"別名で保存した本体に入った画像は、新しいファイルのコピーに入れない", pictures, "&taken{o.files[from].images, inBody}", "&taken{o.files[from].images, nil}", "TestRecoveredFileHoldsItsImagesAndPages"},
+	{"復元を待つコピーが使う画像は、使っていなくても本体から消さない", managing, "	w.keepForCopies(id, contents.Assets, held)\n", "	_ = held\n", "TestRecoveredFileHoldsItsImagesAndPages"},
+	{"復元を待つコピーがあっても、コピーが使わない画像は本体から消す", managing, "	contents.DropUnusedAssets()\n", "	if len(w.unsaved) == 0 {\n		contents.DropUnusedAssets()\n	}\n", "TestOnlyEditsMissingFromTheBodyAreOffered"},
 	{"本体がなくなっても、画像を使わないコピーは提案する", recovering, "if err == nil && (reflect", "if err != nil || (reflect", "TestCopyWithoutItsBody"},
 	{"コピーに印を付けられなくても、復元を提案する", recovering, "の復旧用コピーに印を付けられません: %v\", copied.File, err)\n", "の復旧用コピーに印を付けられません: %v\", copied.File, err)\n				continue\n", "TestStartGoesOnWhenCopiesCannotBeHandled"},
-	{"強制終了の前に作ったコピーから、編集を取り戻す", recovering, "err := w.storage.SaveCopy(copied.CopyName, version, at)", "err := error(nil)", "TestKilledAfterTheCopy"},
+	{"強制終了の前に作ったコピーから、編集を取り戻す", recovering, "err := w.storage.SaveCopy(copied.CopyName, version, w.originals.unsaved(version.Document), at)", "err := error(nil)", "TestKilledAfterTheCopy"},
 	{"コピーを作れなかったら、前に作った日時を出さない", saveLabels, "if (copyFailed) return", "if (copyFailed && !copiedAt) return", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
 	{"まだ作っていないコピーを、作れなかったと書かない", saveLabels, "\"作成中\"", "\"作成できません\"", "復旧用のコピーは、作った日時、作れなかったこと、まだ作っていないことを分けて書く"},
 	{"復元したファイルを開いてから、編集画面に移る", switching, "change(await recover(copyId), turn)", "turn.show(await recover(copyId))", "復元したら、新しいファイルの編集画面に移る"},
@@ -2427,6 +2448,8 @@ func syncFolder(path string) error {
 	{"確認がしまってあっても、ある場所を AI に返す", agents, "右上の通知に、確認があります。", "右上に、確認を出しています。", "TestOnlyAllowedRequestsAreExecuted"},
 	{"操作ごとに、要る権限で確かめる", agents, "a.Permissions.Check(source, id, operation.needs)", "a.Permissions.Check(source, id, access.ReadOnly)", "TestOnlyAllowedRequestsAreExecuted"},
 	{"許可を待つ間に別のファイルを開いても、対象は変わらない", agents, "\treturn operation.run(a, id)\n", "\tif target.Current {\n\t\tid, _ = a.Files.CurrentFile()\n\t}\n\treturn operation.run(a, id)\n", "TestFirstRequestWaitsForThePerson"},
+	{"許可は、ファイルごとに分ける", permitting, "slices.IndexFunc(permissions, func(p Permission) bool { return p.Question == q })", "slices.IndexFunc(permissions, func(p Permission) bool { return p.Source == q.Source })", "TestPermissionStaysWithTheFile"},
+	{"ファイルを編集して保存しても、許可は残る", catalog, "\t\t\t\tb.ID, state, b.Name, b.Revision, stamp(b.SavedAt))\n", "\t\t\t\tb.ID, state, b.Name, b.Revision, stamp(b.SavedAt))\n\t\t\ttx.Exec(\"DELETE FROM permissions WHERE file = ?\", b.ID)\n", "TestPermissionStaysWithTheFile"},
 	{"許可は、接続元ごとに分ける", permitting, "answered, err := a.check(Question{source, file}, need)", "answered, err := a.check(Question{Products[0].Source(), file}, need)", "TestPermissionBelongsToTheProductAndTheFile"},
 	{"識別子が重なる取り込みは、元のファイルの許可を引き継がない", managing, "f.State != Pending })", "f.State == Present })", "TestImportedCopyHasNoPermission"},
 	{"索引を作り直した後の取り込みに、前の許可を付けない", permitting, "\t\treturn nil, permissions[i].Level.allow(need)\n\t}\n", "\t\treturn nil, permissions[i].Level.allow(need)\n\t}\n\tif len(permissions) == 0 {\n\t\treturn nil, nil\n\t}\n", "TestMovedFileHasNoPermissionAfterTheIndexIsLost"},
@@ -2669,8 +2692,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"選んだすべての要素で選べる決め方だけを出す", sizing, "chosen.every((element) => canBe(element, side, value))", "chosen.some((element) => canBe(element, side, value))", "大きさの決め方は、選んだすべての要素で選べるものだけを出す"},
 	{"幅と高さの決め方を、欄で取り違えない", sizing, "{ width: \"widthBy\", height: \"heightBy\" } as const", "{ width: \"heightBy\", height: \"widthBy\" } as const", "幅と高さの決め方は、別々に出し、別々に送る"},
 	{"文字を親に合わせたら、幅で折り返す", sizing, "...(text && sizing === \"fill\" && { autoWidth: false })", "...(text && sizing === \"\" && { autoWidth: false })", "幅と高さの決め方は、別々に出し、別々に送る"},
-	{"大きさの欄に数を入れたら、固定にする", sizing, "[side]: length, [BY[side]]: \"\"", "[side]: length", "大きさの欄に数を入れたら、いまと同じ数でも、入れた向きを固定にする"},
-	{"大きさの欄にいまと同じ数を入れても、固定にする", sizing, "[side]: length, [BY[side]]: \"\"", "[side]: length, ...(element[side] !== length && { [BY[side]]: \"\" })", "大きさの欄に数を入れたら、いまと同じ数でも、入れた向きを固定にする"},
+	{"大きさの欄に数を入れたら、固定にする", sizing, "...sized(element.image, side, length), [BY[side]]: \"\"", "...sized(element.image, side, length)", "大きさの欄に数を入れたら、いまと同じ数でも、入れた向きを固定にする"},
+	{"大きさの欄にいまと同じ数を入れても、固定にする", sizing, "...sized(element.image, side, length), [BY[side]]: \"\"", "...sized(element.image, side, length), ...(element[side] !== length && { [BY[side]]: \"\" })", "大きさの欄に数を入れたら、いまと同じ数でも、入れた向きを固定にする"},
 	{"文字の幅の欄に、親に合わせるを出す", sizing, "(widthBy === \"fill\" ? \"fill\" : text!", "(widthBy === \"\" ? \"fill\" : text!", "文字の幅は、自動、固定、親に合わせるの 1 つを出し、ほかを選ぶと外す"},
 	{"文字の幅を自動か固定に変えたら、親に合わせるのをやめる", sizing, "widthBy: to === \"fill\" ? \"fill\" : \"\"", "widthBy: \"fill\"", "文字の幅は、自動、固定、親に合わせるの 1 つを出し、ほかを選ぶと外す"},
 	{"大きさが決まらない組の、親と子を取り違えない", sizing, "${nameOf(parent)}の", "${nameOf(child)}の", "大きさが決まらない組は、題を変えずに、親と子の名前と、幅か高さかを示して知らせる"},
@@ -2725,6 +2748,140 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"並んだ要素を一覧で移して寄せるときは、見えていた所から寄せる", arranging, "\t\t\t\trow = laidAt(row, laid, element)\n", "", "TestChangesUseTheLaidOutPlaces"},
 	{"枠のないグループの中から動かしても、止まらない", gestures, "!!parts.get(parent)?.[0]!.flows", "!!holder(parent).flows", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
 	{"自動配置の外へ出す要素は、ガイドの枠に入れる", gestures, "changes || !flowing.has(id)", "!flowing.has(id)", "自動配置の外へ出した要素も、出た先のガイドに合わせる"},
+	{"版 1 にない項目は、値がなければ書かない", format, "`json:\"file,omitzero\"`", "`json:\"file\"`", "TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne"},
+	{"種類は、拡張子ではなく先頭のバイトで決める", measuring, "\tif _, _, err := kindOf(content.Bytes()); err != nil {", "\tif _, _, err := kindOf(content.Bytes()); err != nil || path[len(path)-4:] == \".pdf\" {", "TestImagesAreReadByTheirContents"},
+	{"PNG と JPEG のほかの種類は断る", measuring, "\treturn \"\", nil, workspace.ErrImageType\n", "\treturn document.PNG, func([]byte) (uint32, uint32, bool) { return 1, 1, true }, nil\n", "TestImagesAreReadByTheirContents"},
+	{"1 億画素までの画像は断らない", measuring, "> mostPixels", ">= mostPixels", "TestImagesAreReadByTheirContents"},
+	{"1 億画素を超える画像は断る", measuring, "uint64(width)*uint64(height) > mostPixels", "width*height > mostPixels", "TestImagesAreReadByTheirContents"},
+	{"寸法が 0 の画像は断る", measuring, " || width == 0 || height == 0", "", "TestImagesAreReadByTheirContents"},
+	{"絵のデータがない PNG は断る", measuring, "return width, height, drawn\n\t\t}\n\t\trest = sum[4:]", "return width, height, drawn || true\n\t\t}\n\t\trest = sum[4:]", "TestImagesAreReadByTheirContents"},
+	{"256 MB を超えるファイルは、読まずに断る", measuring, "info.Size() > designfile.MostImageBytes", "info.Size() > designfile.MostImageBytes+1", "TestImagesAreReadByTheirContents"},
+	{"寸法が 2 つある JPEG は断る", measuring, "if sized || len(body) < 5", "if false && sized || len(body) < 5", "TestImagesAreReadByTheirContents"},
+	{"寸法の区切りの長さが違う PNG は断る", measuring, "length != 13 || ", "", "TestImagesAreReadByTheirContents"},
+	{"寸法の区切りが先頭にない PNG と、2 つある PNG は断る", measuring, " || len(rest) != len(first)", " || false && len(rest) != len(first)", "TestImagesAreReadByTheirContents"},
+	{"順に細かくなる JPEG の寸法も読む", measuring, "0xc0, 0xc1, 0xc2:", "0xc0, 0xc1:", "TestImagesAreReadByTheirContents"},
+	{"PNG の中身を CRC で確かめる", measuring, "crc32.ChecksumIEEE(named) != binary.BigEndian.Uint32(sum)", "false && crc32.ChecksumIEEE(named) != binary.BigEndian.Uint32(sum)", "TestImagesCutAnywhereAreRefused"},
+	{"終わりの印がない PNG は断る", measuring, "\t\trest = sum[4:]\n\t}\n\treturn 0, 0, false\n", "\t\trest = sum[4:]\n\t}\n\treturn width, height, drawn\n", "TestImagesCutAnywhereAreRefused"},
+	{"終わりの印がない JPEG は断る", measuring, "mark+1 == len(rest) {\n\t\t\treturn 0, 0, false", "mark+1 == len(rest) {\n\t\t\treturn width, height, drawn", "TestImagesCutAnywhereAreRefused"},
+	{"256 MB までの画像は断らない", reading, "file.CompressedSize64 > MostImageBytes", "file.CompressedSize64 >= MostImageBytes", "TestLargeImageIsNotRead"},
+	{"画像 1 枚が 256 MB を超えるデザインファイルは、画像を読まずに断る", reading, "file.CompressedSize64 > MostImageBytes", "file.CompressedSize64 > MostImageBytes+1", "TestLargeImageIsNotRead"},
+	{"アプリの付けた形でない画像の識別子は、中身と比べない", measuring, "hash.MatchString(string(id)) && id != ", "id != ", "TestImportedImagesAreCheckedLikePlacedOnes"},
+	{"画像の識別子がアプリの付けた形なら、中身と合うことを確かめる", measuring, "hash.MatchString(string(id)) && id != ", "false && id != ", "TestImportedImagesAreCheckedLikePlacedOnes"},
+	{"取り込んだ画像の行は、縦横が入れ替わっていてもよい", measuring, "row != asset && row != asset.Turned()", "row != asset", "TestImportedImagesAreCheckedLikePlacedOnes"},
+	{"取り込んだ画像の種類と寸法が、文書の行と違えば断る", measuring, "row != asset && row != asset.Turned()", "false && row != asset", "TestImportedImagesAreCheckedLikePlacedOnes"},
+	{"取り込んだファイルの中の画像も、置くときと同じように確かめる", appFolder, "\t\tif err == nil {\n\t\t\terr = checkImage(id, row, content)", "\t\tif err == nil && len(content) == 0 {\n\t\t\terr = checkImage(id, row, content)", "TestImportedImagesAreCheckedLikePlacedOnes"},
+	{"落とした所が画像の中央になる", taking, "math.Round(at.X-width/2)", "math.Round(at.X)", "TestDroppedImagesAreCenteredAndShiftedInOneChange"},
+	{"複数を落とすと、右と下へずらす", taking, "Y: math.Round(at.Y-height/2) + float64(apart*i)", "Y: math.Round(at.Y-height/2)", "TestDroppedImagesAreCenteredAndShiftedInOneChange"},
+	{"親のフレームの幅に収まるまで縮める", taking, "min(1, room.Width/width, room.Height/height)", "min(1, room.Height/height)", "TestDroppedImagesAreCenteredAndShiftedInOneChange"},
+	{"親のフレームの高さに収まるまで縮める", taking, "min(1, room.Width/width, room.Height/height)", "min(1, room.Width/width)", "TestDroppedImagesAreCenteredAndShiftedInOneChange"},
+	{"親のフレームより小さい画像は、元の大きさで置く", taking, "min(1, room.Width/width, room.Height/height)", "min(room.Width/width, room.Height/height)", "TestDroppedImagesAreCenteredAndShiftedInOneChange"},
+	{"置いた画像の名前は、ファイル名から拡張子だけを除いたものにする", taking, "\tif name := strings.TrimSuffix(file, filepath.Ext(file)); name != \"\" {", "\tif name, _, _ := strings.Cut(file, \".\"); name != \"\" {", "TestDroppedImagesAreCenteredAndShiftedInOneChange"},
+	{"拡張子だけの名前のファイルも、名前を空にしない", taking, "name != \"\" {\n\t\treturn name", "true {\n\t\treturn name", "TestDroppedImagesAreCenteredAndShiftedInOneChange"},
+	{"置いた画像は、親の一番手前に、渡した順に並ぶ", taking, "len(siblings) + i", "len(siblings)", "TestDroppedImagesAreCenteredAndShiftedInOneChange"},
+	{"縮めた大きさは、小数第 2 位に丸める", taking, "cents(width*scale), cents(height*scale)", "width*scale, height*scale", "TestDroppedImagesAreCenteredAndShiftedInOneChange"},
+	{"一部を取り込めなくても、読める分を置く", taking, "RefusedImage{file, refusal(err)})\n\t\t\tcontinue\n", "RefusedImage{file, refusal(err)})\n\t\t\treturn taken\n", "TestRefusedFilesAreNamedWithReasons"},
+	{"取り込めない理由を、種類ごとに返す", taking, "\t\treturn \"broken\"\n", "\t\treturn \"type\"\n", "TestRefusedFilesAreNamedWithReasons"},
+	{"大きすぎる画像の理由を返す", taking, "\t\treturn \"large\"\n", "\t\treturn \"broken\"\n", "TestRefusedFilesAreNamedWithReasons"},
+	{"読めないファイルの理由を返す", taking, "\treturn \"unreadable\"\n", "\treturn \"type\"\n", "TestRefusedFilesAreNamedWithReasons"},
+	{"受け取った番号は、1 回使ったら捨てる", windowing, "a.received.LoadAndDelete(received)", "a.received.Load(received)", "TestReceivedFilesAreHandedOverOnce"},
+	{"もう行がある画像を置くときは、その行の寸法に合わせる", taking, "; held {", "; false && held {", "TestImageAlreadyInTheFileKeepsItsRow"},
+	{"画面で横倒しに見えた画像は、寸法の縦と横を入れ替える", taking, "if image.Turned {", "if false && image.Turned {", "TestTurnedImagesArePlacedOnTheirSide"},
+	{"受け取っていない画像は置かない", taking, "\tasset := d.workspace.Taken(file, image.Asset)\n", "\tasset := d.workspace.Taken(file, image.Asset)\n\tif asset.Width == 0 {\n\t\tasset = document.Asset{Type: document.PNG, Width: 1, Height: 1}\n\t}\n", "TestRefusedFilesAreNamedWithReasons"},
+	{"同じ画像を何か所に置いても、元データは 1 つになる", pictures, "id := ImageID(content)", "id := ImageID([]byte(path))", "TestSameImageIsStoredOnce"},
+	{"同じ画像でも、置いた要素ごとにファイルの名前を残す", taking, "\t\t\t\t\tContent: document.Image{Asset: image.Asset, File: image.File},", "\t\t\t\t\tContent: document.Image{Asset: image.Asset, File: images[0].File},", "TestSameImageIsStoredOnce"},
+	{"消した画像を、閉じるまで本体に残す", managing, "\tsaved, err := w.storage.Save(version, ", "\tcontents := version.Document.Contents()\n\tcontents.DropUnusedAssets()\n\tversion.Document, err = document.New(contents)\n\tsaved, err := w.storage.Save(version, ", "TestDeletedImageReturnsUntilTheFileIsClosed"},
+	{"使っていない画像は、次に開くときに除く", managing, "\tcontents.DropUnusedAssets()\n", "", "TestDeletedImageReturnsUntilTheFileIsClosed"},
+	{"使っている画像の行は、開くときに除かない", contents, "return !used[id]", "return true || !used[id]", "TestSameImageIsStoredOnce"},
+	{"置いて取り消した画像も、やり直して保存できる", pictures, "\tif image, taken := w.originals.find(from, id); taken {\n\t\treturn io.NopCloser(bytes.NewReader(image.content)), nil\n\t}\n", "\tif image, taken := w.originals.find(from, id); taken {\n\t\tw.originals.mu.Lock()\n\t\tdelete(w.originals.files[from].images, id)\n\t\tw.originals.mu.Unlock()\n\t\treturn io.NopCloser(bytes.NewReader(image.content)), nil\n\t}\n", "TestImageIsSavedAgainAfterUndoAndRedo"},
+	{"削除したファイルの元データを、メモリに残さない", managing, "	defer w.dropClosedOriginals()\n	reopen, err := w.close(id)\n", "	reopen, err := w.close(id)\n", "TestOriginalsLastUntilTheFileIsDeleted"},
+	{"ゴミ箱に移せなかったファイルの元データは、メモリに残す", managing, "	if err := w.moveToTrash(id, trash); err != nil {\n", "	w.dropClosedOriginals()\n	if err := w.moveToTrash(id, trash); err != nil {\n", "TestOriginalsLastUntilTheFileIsDeleted"},
+	{"置いた画像は、保存する前に別名で保存しても、コピーに入る", managing, "w.register(contents, file.Folder, w.images(current.Document))", "w.register(contents, file.Folder, func(id document.AssetID) (io.ReadCloser, error) {\n\t\treturn w.storage.Image(current.Document.ID(), id, contents.Assets[id].Type)\n\t})", "TestImagePlacedBeforeSavingIsInTheCopy"},
+	{"別名で保存する途中に置いた画像も、コピーに入る", pictures, "&taken{o.files[from].images, inBody}", "&taken{map[document.AssetID]original{}, inBody}", "TestImagePlacedWhileSavingAsMovesToTheCopy"},
+	{"差し替えると、新しい画像の比に高さを合わせる", taking, "\t\tto.Height = cents(to.Width * float64(asset.Height) / float64(asset.Width))\n", "", "TestReplacedImageKeepsItsCornerAndWidth"},
+	{"差し替えても、名前は変えない", taking, "\t\tto.Content = document.Image", "\t\tto.Name = layerName(image.File)\n\t\tto.Content = document.Image", "TestReplacedImageKeepsItsCornerAndWidth"},
+	{"まだ保存していない画像も、画面に渡す", pictures, "; taken {", "; taken && false {", "TestScreenReceivesTheOriginalOfAnImage"},
+	{"ない画像を頼まれたら、ないと答える", taking, "\tif err != nil {\n\t\thttp.NotFound(w, r)\n", "\tif err != nil {\n", "TestScreenReceivesTheOriginalOfAnImage"},
+	{"PNG と JPEG のほかの種類の画像は返さない", taking, " || kind != document.PNG && kind != document.JPEG", "", "TestScreenReceivesTheOriginalOfAnImage"},
+	{"アプリが作った形でない識別子のファイルから、画像を読まない", taking, "!document.IsGenerated(file) || ", "", "TestScreenReceivesTheOriginalOfAnImage"},
+	{"画像の元データを、付けた種類と違うものとして読ませない", taking, "\tw.Header().Set(\"X-Content-Type-Options\", \"nosniff\")\n", "", "TestScreenReceivesTheOriginalOfAnImage"},
+	{"画像の元データに、種類を付けて返す", taking, "\tw.Header().Set(\"Content-Type\", \"image/\"+string(kind))\n", "", "TestScreenReceivesTheOriginalOfAnImage"},
+	{"内容に合わせるフレームに置く画像は、その向きに縮めない", taking, "by == document.HugContent || length <= 0", "length <= 0", "TestImagesFitTheLaidOutSizeOfTheFrame"},
+	{"内容に合わせるフレームに置く画像は、幅と高さの決め方を取り違えない", taking, "room.Height, room.HeightBy, pad", "room.Height, room.WidthBy, pad", "TestImagesFitTheLaidOutSizeOfTheFrame"},
+	{"自動配置のフレームに置く画像は、左右の余白を引いた幅に収める", taking, "pad.Left, pad.Right)", "pad.Left)", "TestImagesFitTheLaidOutSizeOfTheFrame"},
+	{"自動配置のフレームに置く画像は、上下の余白を引いた高さに収める", taking, "pad.Top, pad.Bottom)", "pad.Bottom)", "TestImagesFitTheLaidOutSizeOfTheFrame"},
+	{"変数の余白は、ライトの値が大きければそれを引く", taking, "max(now.Numbers[id].Light, now.Numbers[id].Dark)", "now.Numbers[id].Dark", "TestImagesFitTheLaidOutSizeOfTheFrame"},
+	{"変数の余白は、ダークの値が大きければそれを引く", taking, "max(now.Numbers[id].Light, now.Numbers[id].Dark)", "now.Numbers[id].Light", "TestImagesFitTheLaidOutSizeOfTheFrame"},
+	{"余白を引くと何も残らない向きでは、画像を縮めない", taking, "by == document.HugContent || length <= 0", "by == document.HugContent", "TestImagesFitTheLaidOutSizeOfTheFrame"},
+	{"なくなったフレームに画像を置いても、止まらずに断る", taking, "content, ok := frame.Content.(document.Frame); ok && content", "content := frame.Content.(document.Frame); content", "TestImagesAreNotPlacedInElementsThatCannotHoldThem"},
+	{"画像は、画面が並べたフレームの大きさに収める", taking, "laidAt(frame.Attributes, laid, *at.Parent)", "frame.Attributes", "TestImagesFitTheLaidOutSizeOfTheFrame"},
+	{"画像の場所には、文書と画像の識別子と種類を入れる", holding, "new URLSearchParams({ file, asset, type })", "new URLSearchParams({ file, asset })", "画像は、元データの場所と、元の大きさを持つ"},
+	{"画像の元の大きさを、表示の大きさと取り違えない", scene, "width: image.width, height: image.height", "width: box.width, height: box.height", "画像は、元データの場所と、元の大きさを持つ"},
+	{"届いた画像を、要素の大きさに合わせて描く", painter, "if (image) return drawPicture(canvas, image, rect);", "if (image) return drawPicture(canvas, image, CK.XYWHRect(x, y, image.width(), image.height()));", "画像は、届くまで灰色の枠を描き、届いたら要素の大きさに合わせて描く"},
+	{"届いた画像は、灰色の枠に替えて描く", painter, "if (image) return drawPicture(canvas, image, rect);", "if (image) drawPicture(canvas, image, rect);", "画像は、届くまで灰色の枠を描き、届いたら要素の大きさに合わせて描く"},
+	{"画像は、表示の倍率に足りる大きさで持つ", painter, "pictures.use(picture, shown * Math.max", "pictures.use(picture, 0.5 * Math.max", "画像は、届くまで灰色の枠を描き、届いたら要素の大きさに合わせて描く"},
+	{"表示に足りる一番小さい大きさで復号する", holding, "const enough = 2 ** Math.max(0, Math.floor(Math.log2(1 / scale)));", "const enough = 1;", "画像は、表示に足りる一番小さい大きさで持ち、足りなくなったときだけ復号し直す"},
+	{"表示に足りない大きさまでは縮めない", holding, "Math.floor(Math.log2(1 / scale))", "Math.ceil(Math.log2(1 / scale))", "画像は、表示に足りる一番小さい大きさで持ち、足りなくなったときだけ復号し直す"},
+	{"大きく持っている画像を、縮小しただけで復号し直さない", holding, "parts <= parts)", "parts === parts)", "画像は、表示に足りる一番小さい大きさで持ち、足りなくなったときだけ復号し直す"},
+	{"同じ画像は、描く中で一番大きいほうの大きさで持つ", holding, "Math.max(scale, used.get(picture.source)?.scale ?? 0)", "scale", "同じ画像を違う大きさで何か所に描いても、大きいほうを 1 つだけ持つ"},
+	{"持つ画像の合計を、上限までにする", holding, "      makeRoom(bytesOf(size), wanted);\n", "", "持つ画像の合計は上限を超えず、見えていない画像から、古い順に放す"},
+	{"上限を超えない間は、見えていない画像を放さない", holding, "if (total() > limit) drop(source)", "drop(source)", "持つ画像の合計は上限を超えず、見えていない画像から、古い順に放す"},
+	{"見えている画像より先に、見えていない画像を放す", holding, "filter((source) => !wanted.has(source))", "filter(() => true)", "持つ画像の合計は上限を超えず、見えていない画像から、古い順に放す"},
+	{"見えている画像だけで上限を超えるなら、すべてを小さくする", holding, "  while (total() > limit) for (const [source, part] of parts) parts.set(source, part * 2);\n", "", "見えている画像だけで上限を超えるときは、すべてを小さくして、どれも描く"},
+	{"必要より大きく持っている画像を放して、上限に収める", holding, "[...hidden, ...larger]", "hidden", "見えている画像だけで上限を超えるときは、すべてを小さくして、どれも描く"},
+	{"長い辺を、WebGL のテクスチャの上限に収める", holding, "Math.max(enough, fitting)", "enough", "1 億画素の画像も、細長い画像も、上限に収まる大きさで持つ"},
+	{"縮めた画像の短い辺も、1 画素は残す", holding, "height: Math.max(1, Math.round(height / parts))", "height: Math.round(height / parts)", "1 億画素の画像も、細長い画像も、上限に収まる大きさで持つ"},
+	{"復号に失敗した画像を、何度も復号しない", holding, "{ bytes: 0, ...held.get(source), parts: 0 }", "{ bytes: 0, ...held.get(source), parts: Infinity }", "復号できない画像は、1 回だけ試してあきらめ、ほかの画像は描く"},
+	{"片付けた後に届いた画像を放す", holding, "        image?.delete();\n        return false;", "        return false;", "片付けた後に届いた画像も放す"},
+	{"画像は 1 枚ずつ復号する", holding, "if (loading || closed || !next)", "if (closed || !next)", "画像を続けて頼まれても、同時に復号するのは 1 枚だけである"},
+	{"PNG と JPEG のほかの種類を、WebKit に渡さない", holding, "  if (!isPicture(new Uint8Array(await original.slice(0, 8).arrayBuffer()))) return undefined;\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
+	{"届かなかった元データを、WebKit に渡さない", holding, "  if (!response.ok) throw new Error(`画像を読み込めません: ${response.status}`);\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
+	{"届かなかった画像があっても、ほかの画像を待たせない", holding, "if (missed.has(source)) return this.load();", "if (missed.has(source)) return false;", "元データが届かなかった画像は覚えず、次に描くときにもう一度試す。ほかの画像は待たせない"},
+	{"届かなかった画像を、次に描くときにもう一度試す", holding, "      missed.clear();\n", "", "元データが届かなかった画像は覚えず、次に描くときにもう一度試す。ほかの画像は待たせない"},
+	{"ない画像を、描くたびに取り直さない", holding, "  if (response.status === 404) return undefined;\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
+	{"復号できない画像を、届かなかった画像と区別する", holding, "createImageBitmap(original, options).catch(() => undefined)", "createImageBitmap(original, options)", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
+	{"透明な画素に、色の不透明度を掛けてから描く", holding, "    premultiply(data);\n", "", "透明な部分がある画像を拡大、縮小しても、縁の色が変わらない"},
+	{"半透明の色に、不透明度を 2 回掛けない", holding, "alphaType: CK.AlphaType.Premul", "alphaType: CK.AlphaType.Unpremul", "透明な部分がある画像を拡大、縮小しても、縁の色が変わらない"},
+	{"CanvasKit の中の、画像を読むライブラリを使わない", holding, "    const { data } = context.getImageData", "    CK.MakeImageFromEncoded(new Uint8Array());\n    const { data } = context.getImageData", "CanvasKit の中の復号を使わない"},
+	{"一覧の見た目は、画像がそろってから描く", thumbnail, "      while (await pictures.load());\n", "", "一覧の見た目には、画像がそろってから描いた絵を使う。画像の復号は 1 枚ずつ行う"},
+	{"一覧の見た目は、1 ファイルずつ描く", thumbnail, "const drawn = before.then(() => (wanted() ? draw(engine, snapshot, box, wanted) : undefined));", "const drawn = Promise.resolve(wanted() ? draw(engine, snapshot, box, wanted) : undefined);", "一覧の見た目には、画像がそろってから描いた絵を使う。画像の復号は 1 枚ずつ行う"},
+	{"画像の比は、いまの幅と高さではなく、元の画像から求める", gestures, "sized(ratio, side, free[side], round)", "sized({ width, height }, side, free[side], round)", "画像は、どの角を何度ドラッグしても、元の画像の縦横比を保ち、向かい側の角を動かさない"},
+	{"画像の大きさは、小数第 2 位に丸める", spots, "round((length * ratio[other]) / ratio[side])", "(length * ratio[other]) / ratio[side]", "画像の幅か高さを決めると、もう一方を元の画像の比に合わせる。ほかの要素では変えない"},
+	{"画像でない要素は、もう一方の辺を変えない", spots, "  if (!ratio) return { [side]: length };\n", "  if (!ratio) return { width: length, height: length };\n", "画像の幅か高さを決めると、もう一方を元の画像の比に合わせる。ほかの要素では変えない"},
+	{"画像の角をドラッグしても、縦横比を保つ", gestures, "  if (ratio) {\n", "  if (ratio && dx === dy) {\n", "画像は、どの角を何度ドラッグしても、元の画像の縦横比を保ち、向かい側の角を動かさない"},
+	{"画像の角のドラッグは、倍率が大きいほうの辺に合わせる", gestures, "times(\"width\") > times(\"height\") ? \"width\" : \"height\"", "free.width > free.height ? \"width\" : \"height\"", "画像は、どの角を何度ドラッグしても、元の画像の縦横比を保ち、向かい側の角を動かさない"},
+	{"画像の左の角をドラッグしても、右の辺が動かない", gestures, "...(west && { x: round(x + width - size.width) }), ", "", "画像は、どの角を何度ドラッグしても、元の画像の縦横比を保ち、向かい側の角を動かさない"},
+	{"画像の上の角をドラッグしても、下の辺が動かない", gestures, "...(north && { y: round(y + height - size.height) }) ", "", "画像は、どの角を何度ドラッグしても、元の画像の縦横比を保ち、向かい側の角を動かさない"},
+	{"画像は、一番手前のフレームに置く", selecting, "    .filter((holder) => holder.node.type === \"frame\" && !isCovered(holder, at))\n    .at(-1)?.node;", "    .filter((holder) => holder.node.type === \"frame\" && !isCovered(holder, at))\n    .at(0)?.node;", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
+	{"画像を、ロック中の要素の裏に隠れるフレームに置かない", selecting, " && !isCovered(holder, at)", "", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
+	{"画像を、長方形の中に置かない", selecting, "holder.node.type === \"frame\" && ", "", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
+	{"画像を、楕円の中に置かない", selecting, "holder.node.type === \"frame\" && ", "(holder.node.type === \"frame\" || holder.node.type === \"ellipse\") && ", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
+	{"画像を置く所を決めるとき、選んだ要素ごとに全要素から探さない", spots, "known.has(id)", "pieces.some(({ node }) => node.id === id)", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
+	{"画像を、多角形の中に置かない", selecting, "holder.node.type === \"frame\" && ", "(holder.node.type === \"frame\" || holder.node.type === \"polygon\") && ", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
+	{"画像の位置は、置くフレームの中の座標にする", spots, "x: at.x - frame.x, y: at.y - frame.y", "x: at.x, y: at.y", "落とした所で一番手前のフレームに、そのフレームの中の位置で置く。フレームがなければ、ページに置く"},
+	{"取り込んだ画像を選ぶ", frames, "? { page, selected: placed } : now", "? { page, selected: now.selected } : now", "取り込んだ画像を選び、ツールを初めのものに戻す。待つ間にページが替わっていたら、選択もツールも変えない"},
+	{"画像を取り込んだら、ツールを初めのものに戻す", frames, "? { page, selected: placed } : now", "? { ...now, selected: placed } : now", "取り込んだ画像を選び、ツールを初めのものに戻す。待つ間にページが替わっていたら、選択もツールも変えない"},
+	{"画像を取り込む間にページが替わったら、選択もツールも変えない", frames, "? { page, selected: placed } : now", "? { page, selected: placed } : { ...now, selected: placed }", "取り込んだ画像を選び、ツールを初めのものに戻す。待つ間にページが替わっていたら、選択もツールも変えない"},
+	{"画像のツールは、選んだフレームの中央に置く", spots, "  if (chosen?.frame) return { page: page.id, parent: id, x: chosen.width / 2, y: chosen.height / 2 };\n", "", "画像のツールは、1 個だけ選んだフレームの中央に置き、そうでなければ見えている範囲の中央に置く"},
+	{"フレームを何個も選んでいるときは、見えている範囲の中央に置く", spots, "id !== undefined && others.length === 0", "id !== undefined", "画像のツールは、1 個だけ選んだフレームの中央に置き、そうでなければ見えている範囲の中央に置く"},
+	{"画像が入ったグループは、縦横比を保つ", selecting, "document.elements![inner]!.image) ? { width, height } : undefined", "document.elements![inner]!.image) ? undefined : undefined", "画像が入ったグループは、角を引いても、右の欄で変えても、縦横比を保つ。中のグループやフレームの、見えない画像も数える"},
+	{"画像が入っていないグループの、縦横比を縛らない", selecting, "document.elements![inner]!.image) ? { width, height } : undefined", "document.elements![inner]!.image) ? { width, height } : { width, height }", "グループの角を引くと、中の要素の位置と大きさが、どの種類でも、同じ割合で変わる。文字の高さは、中身に合わせるので変えない。向かい側の角は動かない"},
+	{"中のグループやフレームに入った画像も数えて、比を保つ", selecting, "insideOf(document, id).some((inner) => document.elements![inner]!.image)", "(document.elements![id]!.children ?? []).some((inner) => document.elements![inner]!.image)", "画像が入ったグループは、角を引いても、右の欄で変えても、縦横比を保つ。中のグループやフレームの、見えない画像も数える"},
+	{"画像が入ったグループは、一方の辺だけを変えても、もう一方を同じ割合で変える", gestures, "both ?? (isAsked(side)", "(isAsked(side)", "画像が入ったグループは、角を引いても、右の欄で変えても、縦横比を保つ。中のグループやフレームの、見えない画像も数える"},
+	{"画像が入ったグループの位置だけを変えても、大きさは変わらない", gestures, " && (isAsked(\"width\") || isAsked(\"height\")) ? ", " ? ", "画像が入ったグループは、角を引いても、右の欄で変えても、縦横比を保つ。中のグループやフレームの、見えない画像も数える"},
+	{"画像が入ったグループを縮めるとき、短い辺を 1 で止め、比を保つ", gestures, "Math.max(times(\"width\", change.width), times(\"height\", change.height))", "times(change.width === undefined ? \"height\" : \"width\", change.width ?? change.height)", "画像が入ったグループは、角を引いても、右の欄で変えても、縦横比を保つ。中のグループやフレームの、見えない画像も数える"},
+	{"高さがないグループをつかんだまま動かしても、比を 0 で割らない", gestures, "(ratio[side] === 0 ? 0 : free[side] / ratio[side])", "free[side] / ratio[side]", "高さか幅がないグループでも、右の欄で変えるか、つかんだまま動かすと、中の見えない画像の比を保つ"},
+	{"高さがないグループの幅を、右の欄で小さくできる", gestures, "(node[side] === 0 ? 0 : Math.max(", "(node[side] === 0 ? 1 : Math.max(", "高さか幅がないグループでも、右の欄で変えるか、つかんだまま動かすと、中の見えない画像の比を保つ"},
+	{"幅も高さもないグループの、比を求めない", selecting, "width + height > 0 && ", "", "高さか幅がないグループでも、右の欄で変えるか、つかんだまま動かすと、中の見えない画像の比を保つ"},
+	{"画像が入ったグループの大きさを、小数第 2 位に丸めて、比をずらさない", gestures, "node.type === \"group\" ? tidy : cents", "cents", "画像が入ったグループは、角を引いても、右の欄で変えても、縦横比を保つ。中のグループやフレームの、見えない画像も数える"},
+	{"画面で復号できない画像は置かない", spots, "    if (!size) return { reason: \"broken\" };\n", "    if (!size) return { turned: false };\n", "画面が復号した寸法が、元の寸法と同じ比か、縦横を入れ替えた比の画像だけを置く"},
+	{"縦横が入れ替わって見える画像を見分ける", spots, "{ turned: true }", "{ turned: false }", "画面が復号した寸法が、元の寸法と同じ比か、縦横を入れ替えた比の画像だけを置く"},
+	{"元の寸法と比が違って見える画像は置かない", spots, "  } catch {}\n", "    return { turned: false };\n  } catch {}\n", "画面が復号した寸法が、元の寸法と同じ比か、縦横を入れ替えた比の画像だけを置く"},
+	{"密度で割った寸法の端数を、比の違いとみなさない", spots, " <= Math.max(width, height)", " === 0", "画面が復号した寸法が、元の寸法と同じ比か、縦横を入れ替えた比の画像だけを置く"},
+	{"正方形に近い画像の縦横を取り違えない", spots, " <= Math.max(width, height)", " <= 3 * Math.max(width, height)", "正方形に近い画像も、縦横の入れ替わりを見分ける"},
+	{"取り込めないファイルは、1 行ずつ出す", spots, ".join(\"\\n\")", ".join(\"\")", "取り込めないファイルは、名前と理由を 1 行ずつ出す"},
+	{"欄で画像の幅を変えると、高さも変える", sizing, "sized(element.image, side, length)", "sized(side === \"height\" ? element.image : undefined, side, length)", "画像の幅か高さを変えると、もう一方も元の画像の比で変える"},
+	{"欄で画像の高さを変えると、幅も変える", sizing, "sized(element.image, side, length)", "sized(side === \"width\" ? element.image : undefined, side, length)", "画像の幅か高さを変えると、もう一方も元の画像の比で変える"},
+	{"画像の名前と元の大きさは、1 個だけ選んだときに出す", sections, "chosen.length === 1 ? chosen[0]!.image", "chosen.length > 0 ? chosen[0]!.image", "画像の名前と元の大きさは、画像を 1 個だけ選んだときに出す"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

@@ -136,11 +136,14 @@ func (f *faulty) Load(id document.FileID) (version session.Snapshot, err error) 
 	return version, err
 }
 
-func (f *faulty) Images(from document.Document) workspace.Images {
-	return func(id document.AssetID) (image io.ReadCloser, err error) {
-		err = f.try("Images", func() error { image, err = f.Folder.Images(from)(id); return err })
-		return image, err
-	}
+func (f *faulty) Image(from document.FileID, id document.AssetID, kind document.AssetType) (image io.ReadCloser, err error) {
+	err = f.try("Image", func() error { image, err = f.Folder.Image(from, id, kind); return err })
+	return image, err
+}
+
+func (f *faulty) LoadImage(path string) (asset document.Asset, content []byte, err error) {
+	err = f.try("LoadImage", func() error { asset, content, err = f.Folder.LoadImage(path); return err })
+	return asset, content, err
 }
 
 func (f *faulty) Save(version session.Snapshot, images workspace.Images) (body workspace.Body, err error) {
@@ -157,8 +160,13 @@ func (f *faulty) Copies() (copies []workspace.Copy, err error) {
 	return copies, err
 }
 
-func (f *faulty) SaveCopy(name workspace.CopyName, version session.Snapshot, at time.Time) error {
-	return f.try("SaveCopy", func() error { return f.Folder.SaveCopy(name, version, at) })
+func (f *faulty) SaveCopy(name workspace.CopyName, version session.Snapshot, images map[document.AssetID][]byte, at time.Time) error {
+	return f.try("SaveCopy", func() error { return f.Folder.SaveCopy(name, version, images, at) })
+}
+
+func (f *faulty) CopyImage(name workspace.CopyName, id document.AssetID, kind document.AssetType) (image io.ReadCloser, err error) {
+	err = f.try("CopyImage", func() error { image, err = f.Folder.CopyImage(name, id, kind); return err })
+	return image, err
 }
 
 func (f *faulty) KeepCopy(name workspace.CopyName) error {
@@ -200,13 +208,14 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	empty := must[workspace.ProjectID](t)(prepared.CreateProject("空のプロジェクト"))
 	must[document.FileID](t)(prepared.Import(outside(t, outsideID), signup))
 	prepared.open(t, outsideID)
-	check(t, prepared.storage.SaveCopy(workspace.CopyName{File: outsideID, ID: "COPY"}, prepared.edit(t, outsideID, "コピーにだけある編集"), time.Now()))
+	check(t, prepared.storage.SaveCopy(workspace.CopyName{File: outsideID, ID: "COPY"}, prepared.edit(t, outsideID, "コピーにだけある編集"), map[document.AssetID][]byte{"photo": picture("photo")}, time.Now()))
 	first := must[document.FileID](t)(prepared.CreateFile(signup, "先に開くファイル"))
 	last := must[document.FileID](t)(prepared.CreateFile(signup, "後に開くファイル"))
 	question := access.Question{Source: "2DC432GLL2/codex", File: outsideID}
 	check(t, prepared.storage.SetPermission(access.Permission{Question: question, Level: access.ReadOnly}))
 	check(t, prepared.storage.Close())
 	source := outside(t, "IMPORTEDAAAAAAAAAAAAAAAAAA")
+	photo := imageFile(t, "写真.png", pngOf(3, 2))
 
 	operations := map[string]func(a trial) error{
 		"Set": func(a trial) error {
@@ -247,6 +256,8 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 			return err
 		},
 		"AwaitDraft": func(a trial) error { return a.AwaitDraft() },
+		"TakeImage":  func(a trial) error { _, _, err := a.TakeImage(outsideID, photo); return err },
+		"Image":      func(a trial) error { _, err := a.Image(outsideID, "photo", document.PNG); return err },
 	}
 	situations := map[string]func(t *testing.T, a app) (during func()){
 		"開いていない": func(*testing.T, app) func() { return nil },
@@ -306,7 +317,7 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 			left = append(left, listed)
 		}
 		now, _ := a.session.Saves()
-		unwritten := reached && slices.Contains([]string{"Save", "Images"}, calls[failing-1])
+		unwritten := reached && slices.Contains([]string{"Save", "Image"}, calls[failing-1])
 		left = append(left, disturbed(files, now, unwritten)...)
 		if !slices.Equal(must[[]access.Permission](t)(a.storage.Permissions()), allowed) {
 			left = append(left, permitted)

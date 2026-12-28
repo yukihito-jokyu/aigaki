@@ -1,4 +1,5 @@
 import type { Color, Contents, Layout, Modes, Page, Point, Stroke, Text, Value } from "./document.ts";
+import { type Picture, sourceOf } from "./images.ts";
 import type { LaidOut } from "./layout.ts";
 import type { Align, Letters } from "./paragraph.ts";
 import { fitted, type PathShape } from "./path.ts";
@@ -20,7 +21,7 @@ export type Node = Rect & { id: string; locked: boolean } &
     | ({ type: "polygon"; corners: Point[] } & Look)
     | ({ type: "path" } & PathShape & Look)
     | ({ type: "text"; color: Color } & Letters)
-    | { type: "image" }
+    | { type: "image"; picture: Picture }
   );
 
 type Place = { x: number; y: number; mode: string; texts: { [role: string]: string | undefined }; locked: boolean; instance?: string };
@@ -90,7 +91,10 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
         },
       ];
     }
-    if (image) return [{ ...box, type: "image" }];
+    if (image) {
+      const source = sourceOf(document.id, image);
+      return [{ ...box, type: "image", picture: { source, width: image.width, height: image.height } }];
+    }
     if (instance) {
       const choice = instance.choice ?? [];
       const variant = document.components![instance.component]!.find((variant) =>

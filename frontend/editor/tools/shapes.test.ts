@@ -4,7 +4,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import { commandOfKey } from "../../sync/commands.ts";
 import type { Tool } from "./frames.ts";
 import { draggedRects, dragTo, pressAt, release } from "./gestures.ts";
-import { drop, element, everyKind, file, kinds, rectangle, stroke } from "./sample.ts";
+import { drop, element, everyKind, file, kinds, picture, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
 import { type Drawn, NEW_FILL, NEW_STROKE, nameOfNew, SHAPES, shapeShown, withDrawn } from "./shapes.ts";
 
@@ -118,7 +118,7 @@ test("図形は、描き始めた所の長方形、楕円、多角形の中に�
 });
 
 test("描いた図形が、手前の要素の裏に隠れる所と、中に見えない所には置かない", () => {
-  const photo = element(200, 60, 50, 50, { image: {} });
+  const photo = element(200, 60, 50, 50, { image: picture(50, 50) });
   checkPlaced("手前の要素に重ならない", onScreen(rectangle(), { photo }), [250, 200], [280, 230], "card", [100, 50]);
   checkPlaced("手前の要素に重なる", onScreen(rectangle(), { photo }), [250, 200], [310, 208], "screen", [150, 100]);
   checkPlaced("手前のロック中の要素に重なる", onScreen(rectangle(), { photo: { ...photo, locked: true } }), [250, 220], [310, 200], "screen", [150, 100]);
@@ -135,7 +135,7 @@ test("描いた図形が、手前の要素の裏に隠れる所と、中に見�
   checkPlaced("手前の直線の枠だけに重なる", onScreen(rectangle(), { line }), [250, 200], [270, 210], "card", [100, 50]);
 
   const above = file(
-    { screen: element(100, 100, 400, 400, { frame: { mode: "" } }), card: element(150, 150, 200, 100, rectangle()), photo: element(300, 160, 50, 50, { image: {} }) },
+    { screen: element(100, 100, 400, 400, { frame: { mode: "" } }), card: element(150, 150, 200, 100, rectangle()), photo: element(300, 160, 50, 50, { image: picture(50, 50) }) },
     ["screen", "card", "photo"],
   );
   for (const { shape } of SHAPES) assert.equal(draw(shape, above, [250, 200], [310, 230])!.parent, "card", `置かないと、長方形の裏に回る: ${shape}`);

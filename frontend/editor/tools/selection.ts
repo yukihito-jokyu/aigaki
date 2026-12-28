@@ -389,6 +389,11 @@ export function menuTargets(document: Contents, pieces: Piece[], ids: string[]):
 const insideOf = (document: Contents, id: string): string[] =>
   (document.elements![id]!.children ?? []).flatMap((child) => [child, ...insideOf(document, child)]);
 
+export function ratioOf(document: Contents, { id, type, width, height }: Piece["node"]): { width: number; height: number } | null | undefined {
+  if (type !== "group") return document.elements![id]!.image;
+  return width + height > 0 && insideOf(document, id).some((inner) => document.elements![inner]!.image) ? { width, height } : undefined;
+}
+
 function resizable(document: Contents, id: string, { width, height }: Rect): boolean {
   const { instance, group } = document.elements![id]!;
   if (!group) return !instance;

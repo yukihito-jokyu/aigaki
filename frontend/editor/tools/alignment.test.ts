@@ -5,7 +5,7 @@ import { laidOut } from "../../render/layout.ts";
 import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
 import { type Arrangement, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
 import { arranged, draggedRects, dragInView, dragTo, landingOf, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
-import { element, everyKind, file, kinds, layout, rectangle, stroke } from "./sample.ts";
+import { element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
 import { boxesOf, elementAt, piecesOf, type Point, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
@@ -261,9 +261,9 @@ test("長方形に入っても出ても、同じフレームの中の要素に�
       screen: frame(0, 0, 390, 700, ["card", "icon", "title", "note", "button"]),
       card: shape(20, 40, 350, 260),
       icon: shape(40, 60, 24, 24),
-      title: element(80, 60, 160, 24, { image: {} }),
-      note: element(80, 130, 240, 20, { image: {} }),
-      button: element(80, 230, 200, 44, { image: {} }),
+      title: element(80, 60, 160, 24, { image: picture(160, 24) }),
+      note: element(80, 130, 240, 20, { image: picture(240, 20) }),
+      button: element(80, 230, 200, 44, { image: picture(200, 44) }),
     },
     ["screen"],
   );

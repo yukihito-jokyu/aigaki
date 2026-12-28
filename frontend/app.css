@@ -1205,6 +1205,36 @@ button {
   font-weight: 700;
 }
 
+.settings p {
+  word-break: normal;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 24px;
+  background: var(--bg-soft);
+}
+
+.facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.facts dt {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .settings h2.closed {
   font-weight: 400;
 }
@@ -1665,6 +1695,8 @@ label.field {
 }
 
 .modal p {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
   margin: 20px 0 0;
   text-wrap: pretty;
 }

@@ -3,12 +3,14 @@ import { flushSync } from "react-dom";
 import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
 import type { Contents } from "../render/document.ts";
+import { sizeSeen, sourceOf } from "../render/images.ts";
 import { hasLayout, type LaidOut, laidOut, laidOutWithFonts, laidRects } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
 import { commandOfKey, elementCommand, leaveDraft, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
+  chooseImage,
   createElement,
   createPage,
   createText,
@@ -24,12 +26,15 @@ import {
   oneFile,
   onCommand,
   placeElements,
+  placeImages,
   redo,
   renameFile,
   renamePage,
+  replaceImage,
   save as saveFile,
   setDraft,
   stepElements,
+  takeImages,
   undo,
   ungroupElements,
 } from "../sync/documents.ts";
@@ -47,11 +52,12 @@ import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import { refusalOf } from "./panels/sizing.ts";
 import type { Arrangement } from "./tools/alignment.ts";
-import { fallbacks, numbered, pageOf, type Tool, toolOf, type Working, withTool, workingOn } from "./tools/frames.ts";
+import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, reshaped } from "./tools/gestures.ts";
 import { checkingOnce, placesOf, type Replacing, saveReplaced } from "./tools/missing.ts";
 import { commanded, isStarting, leaving, type Pen, pointKept, savePath, startOrder, type Step, type Target, targetOf } from "./tools/pen.ts";
-import { chosenOf, menuTargets, movable, piecesOf, targetsOf } from "./tools/selection.ts";
+import { lookAt, notTaken, type Seen, type Spot, spotOfTool } from "./tools/pictures.ts";
+import { chosenOf, menuTargets, movable, piecesOf, type Point, targetsOf } from "./tools/selection.ts";
 import { type Drawn, nameOfNew } from "./tools/shapes.ts";
 import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
@@ -103,6 +109,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [opened, setOpened] = useState<string[]>([]);
   const drawnPath = useRef<() => Target | undefined>(null);
   const [starts] = useState(startOrder);
+  const middle = useRef<() => Point | undefined>(null);
 
   const pages = file?.document.pages ?? [];
   const known = withShownPage(opened, pages);
@@ -152,6 +159,30 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       change((revision) => createElement(fileId, revision, { ...drawn, page: page!.id, name: nameOfNew(file!.document, page!, drawn) })),
       () => setSelected(selectionBefore(placed, selected)),
     );
+  };
+  const take = (received: string, send: (revision: number, seen: Seen[]) => Promise<number>) => {
+    change(async (revision) => {
+      const taken = await takeImages(fileId, received);
+      const { seen, refused } = await lookAt(taken.images ?? [], (image) => sizeSeen(sourceOf(fileId, image)));
+      const all = [...(taken.refused ?? []), ...refused];
+      if (all.length > 0) setRefused(notTaken(all));
+      return seen.length > 0 ? send(revision, seen) : revision;
+    }).catch(ignore);
+  };
+  const placeDropped = (received: string, spot: Spot) =>
+    take(received, async (revision, seen) => {
+      const { placed, revision: next } = await placeImages(fileId, revision, seen, spot, await laidAt(revision));
+      if (placed) setWorking((now) => placedOn(now, spot, placed));
+      return next;
+    });
+  const placeChosen = async () => {
+    const received = await chooseImage();
+    const seen = middle.current?.();
+    if (received && file && page && seen) placeDropped(received, spotOfTool(file.document, page, pieces, selected, seen));
+  };
+  const replace = async (image: string) => {
+    const received = await chooseImage();
+    if (received) take(received, (revision, [seen]) => replaceImage(fileId, revision, seen!, image));
   };
   const open = (id: string) => void edits.turnPage().then(() => setOpened((opened) => openPage(opened, id)), ignore);
   const changePages = (send: (revision: number) => Promise<number>) => change(send).catch(ignore);
@@ -387,7 +418,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
             </span>
           )}
         </div>
-        <ToolBar tool={tool} onChoose={setChosen} />
+        <ToolBar tool={tool} onChoose={setChosen} onImage={() => placeChosen().catch(ignore)} />
         <div className="side">{access}</div>
       </header>
       <div className="workspace">
@@ -424,6 +455,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               edits={edits}
               drawnPath={drawnPath}
               pen={pen}
+              middle={middle}
               onPlace={place}
               onStep={draw}
               onEdit={(id) => {
@@ -433,6 +465,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               onSelect={setSelected}
               onMove={move}
               onChange={changeEach}
+              onImages={placeDropped}
               onWriting={(id) => {
                 setChosen(undefined);
                 setSelected([id]);
@@ -449,6 +482,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
           onArrange={arrange}
+          onReplace={(image) => replace(image).catch(ignore)}
           onText={writeInPanel}
           path={path && pen && !isStarting(path) ? { target: path, pen } : undefined}
           onStep={draw}
