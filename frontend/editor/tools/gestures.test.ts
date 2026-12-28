@@ -1429,7 +1429,7 @@ test("一覧に並んだ図形の中の要素は、角を引いて図形と重�
   const released = drag(document, [60, 10], [[120, 10]], { selected: ["square"], resizable: ["square"] });
   assert.ok("resize" in released);
   const after = laidOut(withRects(document, released.resize));
-  assert.deepEqual([after.elements!.list!.children, boxOf(after, "square")], [["row", "last"], { x: 120, y: 10, width: 40, height: 30 }]);
+  assert.deepEqual([newParents(released.resize), boxOf(after, "square")], [{}, { x: 120, y: 10, width: 40, height: 30 }]);
 });
 
 test("並んだフレームの中の要素は、角を引いて見えなくなったら、一覧の最後へ入る。一覧が一杯なら、切れて見えない", () => {
@@ -1456,8 +1456,9 @@ test("並んだフレームの中の要素は、角を引いて見えなくな�
 test("角を引いた要素は、見えなくなるフレームのうち、いちばん外側が入っていた所へ移す。図形と重ならなくなったら、図形の外へ移す。少しでも残れば、移さない", () => {
   const document = file(
     {
-      card: element(0, 0, 400, 400, { ...rectangle(), children: ["screen", "tab"] }),
+      card: element(0, 0, 400, 400, { ...rectangle(), children: ["screen", "tab", "loose"] }),
       tab: element(380, 300, 100, 40, rectangle()),
+      loose: element(420, 350, 60, 20, rectangle()),
       screen: element(0, 0, 200, 200, { frame: { mode: "" }, children: ["group", "row", "pair"] }),
       group: element(0, 0, 0, 0, { group: {}, children: ["icon"] }),
       icon: element(150, 0, 100, 20, rectangle()),
@@ -1483,6 +1484,7 @@ test("角を引いた要素は、見えなくなるフレームのうち、い�
     ["フレームに入っていない", [500, 0], [540, 0], "alone", {}],
     ["入っている図形に重ならなくなる", [380, 300], [440, 300], "tab", { tab: "" }],
     ["入っている図形に少し重なる", [380, 300], [398, 300], "tab", {}],
+    ["入っている図形に、引く前から重ならない", [420, 350], [440, 350], "loose", { loose: "" }],
     ["図形に重なる", [500, 0], [350, 0], "alone", {}],
     ["図形とフレームに重なる", [500, 0], [150, 0], "alone", {}],
   ];
