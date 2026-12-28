@@ -1,4 +1,4 @@
-import type { Contents } from "../../render/document.ts";
+import type { Contents, Snapshot } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import { originalOf, ownText, partOf, roleOf } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
@@ -39,22 +39,55 @@ export function ownSizes(document: LaidOut, instances: string[]) {
   return Object.fromEntries(instances.map((id) => [id, Object.fromEntries(sizesIn(id))]));
 }
 
-export function textInUse(document: Contents, component: string | undefined, ids: string[]) {
-  const lost = ids.filter((id) => document.elements![id]);
-  const placesIn = (page: string, ids: string[] | null): { page: string; name: string }[] =>
+type Places = { id: string; name: string; ids: string[] }[];
+
+export function placesIn(document: Contents, component: string): Places {
+  const inside = (ids: string[] | null): string[] =>
     (ids ?? []).flatMap((id) => {
-      const { name, instance, children } = document.elements![id]!;
-      const changed = instance?.component === component && textsUnder(document, instance?.texts, lost).some(({ own }) => own);
-      return [...(changed ? [{ page, name }] : []), ...placesIn(page, children)];
+      const { instance, children } = document.elements![id]!;
+      return [...(instance?.component === component ? [id] : []), ...inside(children)];
     });
-  const [first, ...others] = (document.pages ?? []).flatMap(({ name, children }) => placesIn(name, children));
-  if (!first) return undefined;
-  const more = others.length > 0 ? `と、ほか${others.length}か所` : "";
-  return {
-    title: "削除できませんでした",
-    reason: `「${first.page}」のページの「${first.name}」${more}で、消そうとした文字を変えています。変えた文字の欄を空にすると、削除できます。欄が出ないときは、レイヤーの一覧で、部品と、それを入れた画面やグループを表示し、ロックを解除してください。`,
-  };
+  return (document.pages ?? []).map(({ id, name, children }) => ({ id, name, ids: inside(children) })).filter(({ ids }) => ids.length > 0);
 }
+
+export class OwnTexts extends Error {
+  readonly component?: string;
+  readonly ids: string[];
+  readonly revision: number;
+  constructor(component: string | undefined, ids: string[], revision: number) {
+    super("置いた所ごとに変えた文字があります");
+    this.component = component;
+    this.ids = ids;
+    this.revision = revision;
+  }
+}
+
+export function lostTexts(document: Contents, component: string | undefined, ids: string[]): [string, string][] {
+  if (component === undefined) return [];
+  const originals = (document.pages ?? []).filter((page) => page.component === component).flatMap(({ children }) => children ?? []);
+  const erased = new Set(textsUnder(document, null, ids.filter((id) => document.elements![id])).map(({ id }) => id));
+  const kept = new Set(textsUnder(document, null, originals).flatMap(({ id, role }) => (erased.has(id) ? [] : [role])));
+  const places = placesIn(document, component).flatMap(({ name, ids }) => {
+    const texts = ids.map((id) => textsOf(document, id).filter(({ role, own }) => own && !kept.has(role))).filter((lost) => lost.length > 0);
+    return texts.length > 0 ? [{ name, texts }] : [];
+  });
+  if (places.length === 0) return [];
+  const texts = new Set(places.flatMap((place) => place.texts.flat().map(({ text }) => `「${text}」`)));
+  return [...places.map(({ name, texts }): [string, string] => [name, placesLabel(texts.length)]), ["消える文字", [...texts].join("")]];
+}
+
+export function losesTexts({ document, revision }: Snapshot, component: string | undefined, ids: string[], seen?: string): boolean {
+  const lost = lostTexts(document, component, ids);
+  if (lost.length > 0 && JSON.stringify(lost) !== seen) throw new OwnTexts(component, ids, revision);
+  return lost.length > 0;
+}
+
+export const erasing = (rows: [string, string][]) => ({
+  title: "原本から文字を消しますか？",
+  text: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。",
+  rows,
+  action: "文字を消す",
+});
 
 export const placesLabel = (places: number): string => (places === 0 ? "未使用" : `${places}か所`);
 

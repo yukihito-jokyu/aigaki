@@ -51,11 +51,13 @@ export function ArrivedDialog({ title, chosen = false, busy = false, onCancel, a
   );
 }
 
-export function Times({ rows }: { rows: [label: string, value: ReactNode][] }) {
+export type Rows = [label: string, value: ReactNode][];
+
+export function Times({ rows }: { rows: Rows }) {
   return (
     <dl className="times">
-      {rows.map(([label, value]) => (
-        <div key={label}>
+      {rows.map(([label, value], i) => (
+        <div key={i}>
           <dt>{label}</dt>
           <dd>{value}</dd>
         </div>
@@ -100,25 +102,38 @@ export function NameDialog({ title, action, name: initial, failed, returnsFocus,
   );
 }
 
-export type Confirming = { title: string; text: string; action: string; run: () => Promise<void> };
+export type Confirming = { title: string; text: string; rows?: Rows; action: string; run: () => Promise<void> };
 
-export function ConfirmDialog({ title, text, action, run, onClose }: Confirming & { onClose: () => void }) {
+export function ConfirmDialog({ title, text, rows, action, run, arrived = false, onClose }: Confirming & { arrived?: boolean; onClose: () => void }) {
   const [running, setRunning] = useState(false);
   const confirm = () => {
     setRunning(true);
     run().finally(onClose);
   };
-  return (
-    <Modal title={title} onCancel={running ? undefined : onClose}>
+  const shown = (
+    <>
       <p>{text}</p>
-      <div className="actions">
-        <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={onClose}>
-          やめる
-        </button>
-        <button type="button" className="button" tabIndex={0} disabled={running} onClick={confirm}>
-          {action}
-        </button>
-      </div>
+      {rows && <Times rows={rows} />}
+    </>
+  );
+  const answers = (
+    <div className="actions">
+      <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={onClose}>
+        やめる
+      </button>
+      <button type="button" className="button" tabIndex={0} disabled={running} onClick={confirm}>
+        {action}
+      </button>
+    </div>
+  );
+  return arrived ? (
+    <ArrivedDialog title={title} busy={running} onCancel={onClose} answers={answers}>
+      {shown}
+    </ArrivedDialog>
+  ) : (
+    <Modal title={title} onCancel={running ? undefined : onClose}>
+      {shown}
+      {answers}
     </Modal>
   );
 }

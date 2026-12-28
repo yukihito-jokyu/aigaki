@@ -47,7 +47,7 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { ComponentList } from "./panels/ComponentList.tsx";
-import { componentsOf, ownSizes, textInUse, textsOf } from "./panels/components.ts";
+import { componentsOf, erasing, losesTexts, lostTexts, OwnTexts, ownSizes, textsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
@@ -112,7 +112,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [working, setWorking] = useState<Working>({ selected: [] });
   const [selectionBefore] = useState(fallbacks);
   const [check] = useState(() => checkingOnce(missingFonts, onMissing));
-  const [refused, setRefused] = useState<typeof NOT_CHANGED>();
+  const [refused, setRefused] = useState<typeof NOT_CHANGED | OwnTexts>();
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
   const [deletingId, setDeleting] = useState<string>();
   const [opened, setOpened] = useState<string[]>([]);
@@ -130,6 +130,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const home = shownPage(known, listed) ?? listed[0];
   const deleting = pages.find(({ id }) => id === deletingId);
   if (deletingId && !deleting) setDeleting(undefined);
+  const lost = loaded && refused instanceof OwnTexts ? lostTexts(loaded.document, refused.component, refused.ids) : undefined;
+  if (lost?.length === 0) setRefused(undefined);
   const { selected, chosen, stuck } = workingOn(working, page?.id);
   if (working.page !== page?.id) setWorking(workingOn(working, page?.id));
   const setSelected = (next: string[] | ((now: string[]) => string[])) =>
@@ -160,13 +162,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) => {
     setStuck(undefined);
     return onRefused(edits.confirmThenEdit(send), (error) => {
+      if (error instanceof OwnTexts) return edits.whenShown(error.revision, () => setRefused((now) => (now && !(now instanceof OwnTexts) ? now : error)));
       const refusal = error instanceof Unfit ? { ...failure, reason: error.message } : failure;
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
   };
   const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
+  const loadedAt = async (revision: number) => (loaded!.revision === revision ? loaded! : source.load());
   const laidAt = async (revision: number) => {
-    const { document } = loaded!.revision === revision ? loaded! : await source.load();
+    const { document } = await loadedAt(revision);
     return laidRects(document, await lay(document));
   };
   const onLaid = (send: (now: { document: LaidOut; revision: number }, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
@@ -218,7 +222,11 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const sendChanges = async (revision: number, changes: Changes) => changeElements(fileId, revision, changes, await laidAt(revision));
-  const sendDeletion = async (revision: number, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision), false);
+  const sendDeletion = async (revision: number, ids: string[], component = page?.component, seen?: string) => {
+    const now = await loadedAt(revision);
+    const withTexts = losesTexts(now, component, ids, seen);
+    return deleteElements(fileId, revision, ids, laidRects(now.document, await lay(now.document)), withTexts);
+  };
   const replaceFonts = async (fonts: Replacing) => {
     await edits.confirmThenEdit(async () => saveReplaced(await loadEngine(), source.load, fonts, sendChanges));
     onMissing([]);
@@ -228,17 +236,14 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       if (!touchesText(file!.document, changes)) return sendChanges(revision, changes);
       return saveChanges(await loadEngine(), source.load, () => changes, sendChanges);
     });
-  const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => textInUse(file!.document, page?.component, ids) ?? failure;
   const write = (writing: Writing) =>
     keep(writing, () =>
-      change(
-        async () =>
-          saveWriting(await loadEngine(), source.load, writing, {
-            create: (revision, text) => createText(fileId, revision, text),
-            change: sendChanges,
-            remove: sendDeletion,
-          }),
-        writing.text.trim() ? NOT_CHANGED : notDeleted([writing.id], NOT_CHANGED),
+      change(async () =>
+        saveWriting(await loadEngine(), source.load, writing, {
+          create: (revision, text) => createText(fileId, revision, text),
+          change: sendChanges,
+          remove: sendDeletion,
+        }),
       ),
     );
   const writeInPanel = (id: string, text: string) => {
@@ -283,7 +288,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const position = (changes: Changes) =>
     change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)));
   const remove = (ids: string[]) => {
-    change((revision) => sendDeletion(revision, ids), notDeleted(ids, NOT_DELETED)).catch(ignore);
+    change((revision) => sendDeletion(revision, ids), NOT_DELETED).catch(ignore);
   };
   const group = (ids: string[]) => {
     const as = crypto.randomUUID();
@@ -570,7 +575,16 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       {unusable.length > 0 && (
         <MissingFonts missing={unusable} waiting={waiting || !!refused} onContinue={() => onMissing([])} onReplace={replaceFonts} />
       )}
-      {refused && (
+      {lost && refused instanceof OwnTexts && (
+        <ConfirmDialog
+          key={JSON.stringify(lost)}
+          arrived
+          {...erasing(lost)}
+          run={() => change(onLatest(source.load, ({ revision }) => sendDeletion(revision, refused.ids, refused.component, JSON.stringify(lost))), NOT_DELETED).catch(ignore)}
+          onClose={() => setRefused((now) => (now === refused ? undefined : now))}
+        />
+      )}
+      {refused && !(refused instanceof OwnTexts) && (
         <FailureDialog
           {...refused}
           reason={kept.refused.length > 0 ? TYPED : refused.reason}

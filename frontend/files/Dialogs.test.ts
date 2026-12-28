@@ -153,11 +153,14 @@ const missing = [{ font: "Gone", places: 1, locked: 0 }];
 const unsaved = { id: "a", name: "注文画面", restoredName: "注文画面 復旧", savedAt: 0, copiedAt: 0 };
 const saveFailed = (props: object) => createElement(SaveFailed, { failure, lost: ["注文画面"], chosen: false, onRetry() {}, onSaveAs() {}, onQuit() {}, ...props });
 
+const erasing = { arrived: true, title: "原本から文字を消しますか？", text: "", rows: [["設定", "1か所"], ["設定", "2か所"]], action: "文字を消す", run: async () => {} };
+
 const arrived: Record<string, (close: () => void) => ReactNode> = {
   保存失敗: (close) => saveFailed({ onReturn: close }),
   復旧の提案: (close) => createElement(RecoverDialog, { unsaved, recover: async () => {}, onClose: close }),
   使えない書体: (close) => createElement(MissingFonts, { missing, waiting: false, onContinue: close, onReplace: async () => {} }),
   操作の失敗: (close) => createElement(FailureDialog, { title: "変更できませんでした", reason: "もう一度試してください。", onClose: close }, createElement("button", { type: "button", onClick: close }, "ほかのファイルを選ぶ")),
+  原本の文字を消す前の確認: (close) => createElement(ConfirmDialog, { ...erasing, onClose: close }),
 };
 
 for (const [name, draw] of Object.entries(arrived)) {
@@ -238,6 +241,25 @@ test("人が「保存失敗」を押して開いた画面、名前の入力、�
     assert.deepEqual([buttons().includes(false), page.activeElement.nodeName], [false, "button"]);
     t.mock.timers.reset();
   }
+});
+
+test("原本の文字を消す前の確認は、中身が変わったら出し直し、もう一度待つ。送っている間は、答えも Escape も受けない。同じ名前のページも、1 行ずつ出す", (t) => {
+  const closed: string[] = [];
+  let finish = () => {};
+  const ask = (key: string) => createElement(ConfirmDialog, { ...erasing, key, run: () => new Promise<void>((done) => (finish = done)), onClose: () => closed.push(key) });
+  const { dialog, show, buttons, wait, press } = open(t, () => ask("前"));
+  assert.deepEqual(dialog()!.all("dt").map(({ textContent }) => textContent), ["設定", "設定"]);
+  wait(500);
+  assert.deepEqual(buttons(), [true, true]);
+  show(ask("後"));
+  assert.deepEqual([buttons(), page.activeElement === dialog()], [[false, false], true]);
+  press("Enter");
+  press("Escape");
+  wait(500);
+  flushSync(() => dialog()!.all("button")[1]!.click());
+  press("Escape");
+  assert.deepEqual([buttons(), closed], [[false, false], []]);
+  finish();
 });
 
 test("書体の選び直しに進んでも、打っている途中のキーで戻らない。戻って閉じたら、カーソルを元の欄に戻す", (t) => {
