@@ -496,8 +496,8 @@ func TestDamagedBytesNeverChangeTheDocument(t *testing.T) {
 		}
 		put(i, original)
 	}
-	if refused < len(whole)/2 {
-		t.Errorf("1 バイトの違いを %d / %d しか拒んでいない", refused, len(whole))
+	if refused < len(whole)/2 || refused == len(whole) {
+		t.Errorf("1 バイト変えた %d 個のうち、%d 個を拒んだ。半分より少なければ違いを見逃し、全部なら壊したファイルを元に戻していない", len(whole), refused)
 	}
 	t.Logf("1 バイト変えた %d 個のうち、%d 個を拒み、残りは中身が同じだった", len(whole), refused)
 }
