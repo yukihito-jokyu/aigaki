@@ -16,9 +16,9 @@ export const cents = (value: number) => Math.round(Math.round(value * 1e6) / 1e4
 
 const between = (from: Point, to: Point, t: number): Point => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t });
 
-const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
+export const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
 
-const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+export const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
 
 const cross = (a: Point, b: Point) => a.x * b.y - a.y * b.x;
 
@@ -186,14 +186,35 @@ function onCorner(away: Point, before: Point, after: Point, by: number, miterLim
 export const crosses = (shape: PathShape, range: Rect): boolean =>
   linesOf(shape).some(({ points }) => points.some((from, i) => i > 0 && passes(range, points[i - 1]!, from)));
 
-function passes({ x, y, width, height }: Rect, from: Point, to: Point): boolean {
+function partIn({ x, y, width, height }: Rect, from: Point, to: Point): [number, number] {
   let [enter, leave] = [0, 1];
   for (const [start, by, low, high] of [[from.x, to.x - from.x, x, x + width], [from.y, to.y - from.y, y, y + height]] as const) {
-    if (by === 0 && (start <= low || start >= high)) return false;
+    if (by === 0 && (start <= low || start >= high)) return [1, 0];
     if (by === 0) continue;
     const ends = [(low - start) / by, (high - start) / by];
     enter = Math.max(enter, Math.min(...ends));
     leave = Math.min(leave, Math.max(...ends));
   }
+  return [enter, leave];
+}
+
+function passes(range: Rect, from: Point, to: Point): boolean {
+  const [enter, leave] = partIn(range, from, to);
   return enter < leave;
+}
+
+export function isDeepIn(shape: PathShape, range: Rect, depth: number): boolean {
+  const lines = linesOf(shape);
+  const rounds = [...lines.map(({ points }) => points), [lines.at(-1)!.points.at(-1)!, lines[0]!.points[0]!]];
+  const rim = rounds.flatMap((points) => points.slice(1).map((to, i) => [points[i]!, to] as const)).filter(([from, to]) => Math.hypot(to.x - from.x, to.y - from.y) > 1e-6);
+  const isDeep = (at: Point) => encircles(shape, at) && rim.every(([from, to]) => besides(at, from, to).distance >= depth - 1e-6);
+  if (isDeep({ x: range.x + range.width / 2, y: range.y + range.height / 2 })) return true;
+  return rim.some(([from, to]) => {
+    const { x, y } = toward([from, to]);
+    return [depth, -depth].some((by) => {
+      const [start, end] = [from, to].map((at) => ({ x: at.x - y * by, y: at.y + x * by })) as [Point, Point];
+      const [enter, leave] = partIn(range, start, end);
+      return enter <= leave && [enter, (enter + leave) / 2, leave].some((t) => isDeep(between(start, end, t)));
+    });
+  });
 }

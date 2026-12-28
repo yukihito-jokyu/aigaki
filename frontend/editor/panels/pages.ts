@@ -5,6 +5,11 @@ const existing = (pages: Page[], opened: string[]) => opened.find((id) => pages.
 
 export const openPage = (opened: string[], id: string) => [id, ...opened.filter((other) => other !== id)];
 
+export const openChanged = (opened: string[], changed: string[]) => {
+  const next = opened.find((id) => changed.includes(id)) ?? changed[0];
+  return next === undefined ? opened : openPage(opened, next);
+};
+
 export const withShownPage = (opened: string[], pages: Page[]) =>
   pages.length === 0 || existing(pages, opened) ? opened : [...opened, pages[0]!.id];
 

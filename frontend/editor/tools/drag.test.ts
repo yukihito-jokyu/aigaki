@@ -13,6 +13,7 @@ const NOT_DRAGS: { [source: string]: string } = {
 const DISCARDS: { [source: string]: RegExp[] } = {
   "editor/canvas/Canvas.tsx": [/\bcancel = \(\) => \{[^}]*\bsetHeld\(undefined\);/, /\bonMouseDown=\{[^]*?\bsetHeld\(\(now\) => now && \{ \.\.\.now,/],
   "editor/canvas/usePen.ts": [/\bcancel: \(\) => setHeld\(undefined\)/],
+  "editor/canvas/usePencil.ts": [/\bcancel = \(\) => \{[^]*?\n {4}hold\(undefined\);\n {2}\};/],
   "editor/canvas/useTyping.ts": [/\brelease\(\): boolean \{[^}]*\bdragging\.current = false;/],
   "editor/panels/ColorPicker.tsx": [/\bonLostPointerCapture=\{onEnd\}/],
   "editor/panels/LayerList.tsx": [/\bcancel = \(\) => \{[^}]*\btakePressedOn\(\);/, /\bcancel = \(\) => \{[^}]*\bsetPressed\(undefined\);/],
@@ -22,6 +23,7 @@ const DISCARDS: { [source: string]: RegExp[] } = {
 const LANDS: { [source: string]: RegExp } = {
   "editor/canvas/Canvas.tsx": /\bfinish = \([^)]*\) => \{\n +if \(view\) typing\.drag\(pointed\(event, view\)\);/,
   "editor/canvas/usePen.ts": /\bfinish\([^}]*\bstepAt\(held && pulledTo\(held, cursor\)\)/,
+  "editor/canvas/usePencil.ts": /\bfinish\([^)]*\)[^{]*\{\n +drag\(cursor\);/,
   "editor/panels/ColorPicker.tsx": /\bfinish: follow\b/,
   "editor/panels/PageList.tsx": /\bfinish = \([^)]*\) => \{\n +cursor\.current = event\.clientY;/,
 };
@@ -128,7 +130,7 @@ test("ボタンを離したらドラッグを終え、macOS が操作を取り�
   assert.deepEqual([send("onPointerCancel"), send("onPointerUp", 0, 0, 40)], ["やめる", ""]);
 });
 
-test("文字、ペン、ページ、色は、最後の動きの所ではなく、離した所で確定する", () => {
+test("文字、ペン、鉛筆、ページ、色は、最後の動きの所ではなく、離した所で確定する", () => {
   assert.deepEqual(
     Object.entries(LANDS).filter(([source, lands]) => !lands.test(read(source))).map(([source]) => source),
     [],
@@ -138,6 +140,10 @@ test("文字、ペン、ページ、色は、最後の動きの所ではなく�
 
 test("キャンバスは、ボタンを押していない動きで、カーソルの形を決め直す", () => {
   assert.match(read("editor/canvas/Canvas.tsx"), /\bdragHandlers\(\{[^}]*\bhover\b/);
+});
+
+test("モーダルが出たら、鉛筆で描いている途中の線も、文字の範囲もやめる", () => {
+  assert.match(read("editor/canvas/Canvas.tsx"), /\buseLayoutEffect\(\(\) => \{\n +if \(covered\) cancel\(\);\n +\}, \[covered\]\);/);
 });
 
 test("ドラッグは、どれも drag.ts の dragHandlers を通す", () => {

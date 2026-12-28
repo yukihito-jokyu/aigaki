@@ -54,6 +54,7 @@ type ElementChange struct {
 	AddLayout    *Layout             `json:"addLayout,omitempty"`
 	NoLayout     bool                `json:"noLayout,omitempty"`
 	Direction    *string             `json:"direction,omitempty"`
+	Wrap         *bool               `json:"wrap,omitempty"`
 	Gap          *float64            `json:"gap,omitempty"`
 	PadTop       *float64            `json:"padTop,omitempty"`
 	PadRight     *float64            `json:"padRight,omitempty"`
@@ -199,7 +200,11 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 				into[element] = *change.Into
 			}
 		}
-		return append(reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into), updates)
+		leaving := outermost(now, slices.Collect(maps.Keys(into)))
+		for i := 0; i < len(leaving); i++ {
+			leaving = slices.Insert(leaving, i+1, now.Elements[leaving[i]].Children...)
+		}
+		return append(reparent(now, leaving, into), updates)
 	})
 }
 
@@ -362,7 +367,7 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	if c.HeightBy != nil {
 		to.HeightBy = document.Sizing(*c.HeightBy)
 	}
-	if c.AddLayout != nil || c.NoLayout || c.Direction != nil || c.Gap != nil || c.PadTop != nil || c.PadRight != nil || c.PadBottom != nil || c.PadLeft != nil {
+	if c.AddLayout != nil || c.NoLayout || c.Direction != nil || c.Wrap != nil || c.Gap != nil || c.PadTop != nil || c.PadRight != nil || c.PadBottom != nil || c.PadLeft != nil {
 		to.Content = with(to.Content, func(frame *document.Frame) { frame.Layout = c.layout(frame.Layout) })
 	}
 	if c.Text != nil || c.Font != nil || c.FontSize != nil || c.LineHeight != nil || c.Align != nil || c.AutoWidth != nil {

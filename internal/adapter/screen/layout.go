@@ -47,6 +47,7 @@ func layout(from *document.Layout) *Layout {
 	padding := from.Padding
 	return &Layout{
 		Direction: string(from.Direction),
+		Wrap:      from.Wrap,
 		Padding:   Padding{number(padding.Top), number(padding.Right), number(padding.Bottom), number(padding.Left)},
 		Gap:       number(from.Gap),
 	}
@@ -59,6 +60,7 @@ func layoutOf(from *Layout) *document.Layout {
 	padding := from.Padding
 	return &document.Layout{
 		Direction: document.Direction(from.Direction),
+		Wrap:      from.Wrap,
 		Padding:   document.Padding{Top: numberOf(padding.Top), Right: numberOf(padding.Right), Bottom: numberOf(padding.Bottom), Left: numberOf(padding.Left)},
 		Gap:       numberOf(from.Gap),
 	}
@@ -74,6 +76,9 @@ func (c ElementChange) layout(now *document.Layout) *document.Layout {
 	to := *now
 	if c.Direction != nil {
 		to.Direction = document.Direction(*c.Direction)
+	}
+	if c.Wrap != nil {
+		to.Wrap = *c.Wrap
 	}
 	for length, value := range map[*document.Value[float64]]*float64{
 		&to.Gap: c.Gap, &to.Padding.Top: c.PadTop, &to.Padding.Right: c.PadRight, &to.Padding.Bottom: c.PadBottom, &to.Padding.Left: c.PadLeft,
