@@ -21,17 +21,22 @@ const question = (source: string): Permission => ({ source, product: "Codex", fi
 
 function show(...questions: Permission[]) {
   const props: ComponentProps<typeof AccessNotices> = { permissions: { questions, decided: null, sequence: 0 }, onAllowed() {}, onShow() {} };
-  const buttons = renderToStaticMarkup(createElement(parts.AccessNotices as typeof AccessNotices, props)).match(/<button.*?<\/button>/g) ?? [];
+  const shown = renderToStaticMarkup(createElement(parts.AccessNotices as typeof AccessNotices, props));
+  const buttons = shown.match(/<button.*?<\/button>/g) ?? [];
   const pressable = (button = "") => !/^<button[^>]* disabled/.test(button);
-  return { bell: pressable(buttons[0]), count: buttons[0]?.match(/<b>(.*)<\/b>/)?.[1], answers: buttons.slice(1).map(pressable) };
+  return { bell: pressable(buttons[0]), count: buttons[0]?.match(/<b>(.*)<\/b>/)?.[1], answers: buttons.slice(1).map(pressable), answersStyle: shown.match(/class="answers"(.*?)>/)?.[1] };
 }
 
 test("出たばかりの確認は、「許可しない」も「許可する」も押せない", () => {
   assert.deepEqual(show(question("codex")).answers, [false, false]);
 });
 
+test("答えられない間にマウスで押し始めても、答えのボタンを押したことにしない", () => {
+  assert.equal(show(question("codex")).answersStyle, ' style="pointer-events:none"');
+});
+
 test("通知のボタンは、答えていない確認の数を出し、確認がなければ押せない", () => {
-  assert.deepEqual(show(), { bell: false, count: undefined, answers: [] });
+  assert.deepEqual(show(), { bell: false, count: undefined, answers: [], answersStyle: undefined });
   const shown = show(question("codex"), question("claude"));
   assert.deepEqual([shown.bell, shown.count], [true, "2"]);
 });

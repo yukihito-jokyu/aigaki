@@ -18,6 +18,9 @@ export const fileLabel = (permission: Permission): string => `「${permission.fi
 
 export const firstPress = ({ detail }: { detail: number }): boolean => detail < 2;
 
+export const heldPress = ({ key, code, ctrlKey, repeat }: { key: string; code: string; ctrlKey: boolean; repeat: boolean }): boolean =>
+  repeat && (key === "Enter" || code === "Space" || ctrlKey);
+
 export const allowedNow = ({ decided }: Permissions, answered?: Permission): Permission | undefined =>
   decided?.find((permission) => permission.source === answered?.source && permission.file.id === answered.file.id && permission.level in granted);
 

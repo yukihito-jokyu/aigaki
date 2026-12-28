@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { type AnswerState, granted, isOpen, type Permission, placeNames, stowsQuestion, whenAnswerable } from "../sync/access.ts";
+import { type AnswerState, granted, heldPress, isOpen, type Permission, placeNames, stowsQuestion, whenAnswerable } from "../sync/access.ts";
 import { setAccess } from "../sync/documents.ts";
 import { RightIcon } from "./icons.tsx";
 
@@ -68,7 +68,7 @@ export function AccessQuestion({ question, level, onLevel, onStow, onAnswered }:
       </div>
       <p>読み取った文字や画像は、AIの設定により外部へ<span>送られることがあります。</span></p>
       {state === "failed" && <p role="alert">許可を変えられませんでした。もう一度試してください。</p>}
-      <div className="answers">
+      <div className="answers" style={{ pointerEvents: open ? undefined : "none" }} onKeyDown={(event) => heldPress(event) && event.preventDefault()}>
         <button type="button" className="button quiet" disabled={!open} onClick={() => answer("denied")}>
           許可しない
         </button>
