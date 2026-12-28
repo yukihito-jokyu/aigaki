@@ -81,7 +81,7 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
         </div>
         <div className="text-aligns" role="group" aria-label="揃え">
           {ALIGNS.map((item) => (
-            <button key={item.align} type="button" aria-pressed={item.align === align} onClick={() => choose({ align: item.align })}>
+            <button key={item.align} type="button" tabIndex={0} aria-pressed={item.align === align} onClick={() => choose({ align: item.align })}>
               {item.name}
             </button>
           ))}

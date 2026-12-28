@@ -22,19 +22,19 @@ export function SaveFailed({ failure, lost, onRetry, onSaveAs, onReturn, onQuit 
         ]}
       />
       <div className="actions">
-        <button type="button" className="button quiet" onClick={onReturn}>
+        <button type="button" className="button quiet" tabIndex={0} onClick={onReturn}>
           編集に戻る
         </button>
-        <button type="button" className="button quiet" onClick={onSaveAs}>
+        <button type="button" className="button quiet" tabIndex={0} onClick={onSaveAs}>
           別名で保存
         </button>
-        <button type="button" className="button" onClick={onRetry}>
+        <button type="button" className="button" tabIndex={0} onClick={onRetry}>
           もう一度保存
         </button>
       </div>
       {lost.length > 0 && (
         <div className="quit">
-          <button type="button" onClick={onQuit}>
+          <button type="button" tabIndex={0} onClick={onQuit}>
             保存せずに終了
           </button>
           <p>{lost.map((name) => `「${name}」`).join("")}の保存できていない編集は失われます。</p>

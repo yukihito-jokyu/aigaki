@@ -74,6 +74,8 @@ sequenceDiagram
 | 画面側で Wails を import してよいのは `frontend/sync/documents.ts` だけである。`frontend/sync/wails-imports.test.ts` が調べる。Wails のプラグインを使う `frontend/vite.config.ts` は除く | Wails に触れる場所を 1 つにする |
 | 編集画面は `frontend/editor/` に置き、その下を役割で分ける。表示と拡大縮小は `canvas/`、ツールとキャンバスの上の操作は `tools/`、周りのパネルは `panels/` に置く | フォルダの名前から、直す場所がわかる |
 | 同じセレクターの見た目の指定は、`frontend` の CSS の全部で 1 か所だけに書く。`frontend/sync/repeated-styles.test.ts` が調べ、閉じかっこのない指定も止める。別の部品にはクラス名も別に付け、同じ見た目を使う部品は、1 か所の指定を使う | 別の部品が同じクラス名を付けると、互いの指定が効く。わざと使い回すクラスは、指定が 1 か所なので止まらず、一覧を手で直さなくてよい |
+| ダイアログと AI の確認のボタンとラジオボタン、右の欄の値を選ぶボタン（`aria-haspopup` か `aria-pressed` が付くもの）には、`tabIndex={0}` を付ける。`frontend/sync/tab-stops.test.ts` がファイルごとに調べ、ダイアログのファイルに書いた、`export` しない部品のボタンも、ダイアログの中とみなす。別のファイルの部品がダイアログの中に出すボタンと、ツールバー、一覧の行、メニューのボタンは、調べない | WebKit は、Mac の設定「キーボードナビゲーション」が切（標準）だと、`tabIndex` のない `<button>` とラジオボタンに Tab で移らない。Chrome では移るので、Chrome では気付けない。WebKit の設定（`tabFocusesLinks`）で全体を変えると、一覧の行やツールバーまで Tab で止まる |
+| 右の欄の、値を選ばないボタン（例: 揃える、等間隔にする、塗りを付けるか外す）は、Mac の標準の設定のままでは、Tab で移れなくてよい（人の決定。2026-12-27） | 上の行の、値を選ぶボタンとは分ける |
 
 ### Wails とウィンドウ
 

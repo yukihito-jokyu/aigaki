@@ -161,7 +161,7 @@ export function App() {
           reason={`${unopened.reason}${files.length > 0 ? "今のファイルはそのまま残っています。" : ""}`}
           onClose={() => setUnopened(undefined)}
         >
-          <button type="button" className="button quiet" onClick={() => setUnopened(undefined)}>
+          <button type="button" className="button quiet" tabIndex={0} onClick={() => setUnopened(undefined)}>
             ほかのファイルを選ぶ
           </button>
         </FailureDialog>

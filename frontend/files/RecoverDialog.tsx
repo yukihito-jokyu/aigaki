@@ -23,12 +23,13 @@ export function RecoverDialog({ unsaved, recover, onClose }: RecoverDialogProps)
       <p className="soft">「{unsaved.restoredName}」という別のファイルで開きます。元のファイルは変わりません。</p>
       {typeof state === "object" && <p role="alert">復旧できませんでした。{state.failure}</p>}
       <div className="actions">
-        <button type="button" className="button quiet" disabled={recovering} onClick={onClose}>
+        <button type="button" className="button quiet" tabIndex={0} disabled={recovering} onClick={onClose}>
           あとで
         </button>
         <button
           type="button"
           className="button"
+          tabIndex={0}
           disabled={recovering}
           onClick={() => {
             setState("recovering");
