@@ -115,12 +115,12 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
       return { flows, wraps, inside, gap: spacing.gap, gapsOf, before: spacing[before], after: spacing[after] };
     };
 
-    const decides = (id: string) => {
-      const { text, frame } = elementOf(id);
-      if (!fills(id) && !text && !need(id)) return false;
-      return !fills(id) || text || (frame?.layout && decided(id));
+    const decides = (id: string): boolean => {
+      const { text, group, frame, [by]: sizing } = elementOf(id);
+      return !!text || (!fills(id) && need(id) > 0) || (!!(group || (frame?.layout && sizing)) && decided(id));
     };
     const decided = (id: string): boolean => shown(elementOf(id).children).some(decides);
+    const leaves = (id: string): string[] => shown(elementOf(id).children).flatMap((child) => (fills(child) && elementOf(child).frame?.layout ? leaves(child) : [child]));
 
     const needs = new Map<string, number>();
     const need = (id: string): number => {
@@ -136,7 +136,12 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
         const letters = lettersOf(document, text, modes.get(id)!);
         return axis === "x" ? measured(engine, { ...letters, autoWidth: true }, 0).width : measured(engine, letters, Math.max(1, at(id).width)).height;
       }
-      if (frame?.layout && element[by]) return fills(id) || decided(id) ? needInside(id) : Math.max(needInside(id), element[size]);
+      if (frame?.layout && element[by]) {
+        const inside = needInside(id);
+        if (fills(id) || decided(id)) return inside;
+        const flat = leaves(id);
+        return inside && flat.length && !flat.some(fills) ? inside : Math.max(inside, element[size]);
+      }
       return fills(id) && !text ? 0 : element[size];
     };
     const most = (ids: string[]) => Math.max(0, ...ids.map(need));

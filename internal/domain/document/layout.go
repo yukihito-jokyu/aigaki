@@ -270,11 +270,8 @@ func (t tables) unsized(row *Element, side Side, countFlat bool) ElementID {
 	flows := row.Content.(Frame).Layout.along() == side
 	var first ElementID
 	for _, id := range row.Children {
-		if !countFlat && t.flat(id, side, true) {
-			continue
-		}
 		lacking := t.lacking(id, side, countFlat)
-		if lacking == "" && !flows {
+		if lacking == "" && !flows && (countFlat || !t.flat(id, side, true)) {
 			return ""
 		}
 		if first == "" {
