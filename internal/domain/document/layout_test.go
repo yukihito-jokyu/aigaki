@@ -213,6 +213,7 @@ func TestAddingTheLayoutKeepsTheOrderOnScreen(t *testing.T) {
 		row.Locked = true
 		return row
 	}
+	button := sample().Elements["button"].Content
 	hug := placed(flow(document.Vertical), 100, 0, 50, 10)
 	hug.HeightBy = document.HugContent
 	for name, c := range map[string]struct {
@@ -241,7 +242,7 @@ func TestAddingTheLayoutKeepsTheOrderOnScreen(t *testing.T) {
 		"1 px 重なり、上下にもずれた横一列":        {elements{"a": placed(shape, 0, 12, 40, 40), "b": placed(shape, 39, 10, 40, 40), "c": placed(shape, 78, 11, 40, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
 		"すき間のない格子の 1 つが、1 px 下がっている": {elements{"a": placed(shape, 10, 11, 50, 40), "b": placed(shape, 60, 10, 50, 40), "c": placed(shape, 10, 50, 50, 40), "d": placed(shape, 60, 50, 50, 40)}, ids{"d", "c", "b", "a"}, ids{"a", "b", "c", "d"}},
 		"2 px 重なる印は、題と説明の間に入れない":     {elements{"a": placed(shape, 10, 22, 24, 24), "b": placed(shape, 50, 0, 90, 24), "c": placed(shape, 50, 28, 90, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
-		"共通部品は、原本の大きさで比べる":           {elements{"a": placed(shape, 0, 100, 40, 40), "b": placed(sample().Elements["button"].Content, 60, 0, 0, 0)}, ids{"b", "a"}, ids{"a", "b"}},
+		"共通部品は、原本の大きさで比べる":           {elements{"a": placed(shape, 0, 100, 40, 40), "b": placed(button, 60, 0, 0, 0)}, ids{"b", "a"}, ids{"a", "b"}},
 		"小数の位置で、ちょうど 1 px 重なる要素":     {elements{"a": placed(shape, 60, 0.1, 40, 2.2), "b": placed(shape, 0, 1.3, 40, 40)}, ids{"b", "a"}, ids{"a", "b"}},
 		"非表示とロック中の要素":                {elements{"a": placed(shape, 0, 0, 40, 40), "b": away(placed(shape, 0, 60, 40, 40)), "c": fixed(placed(shape, 0, 120, 40, 40)), "d": placed(shape, 0, 180, 40, 40)}, ids{"c", "d", "b", "a"}, ids{"a", "b", "c", "d"}},
 		"グループは、中身を囲む枠で比べる": {elements{
@@ -255,6 +256,10 @@ func TestAddingTheLayoutKeepsTheOrderOnScreen(t *testing.T) {
 		}, ids{"b", "a"}, ids{"a", "b"}},
 		"グループの枠は、離れた中身の全部を囲む": {elements{
 			"a": placed(shape, 0, 20, 40, 20), "b": placed(group, 60, 0, 0, 0, "top", "low"), "top": placed(shape, 0, 0, 10, 10), "low": placed(shape, 0, 60, 10, 10),
+		}, ids{"b", "a"}, ids{"a", "b"}},
+		"共通部品の枠は、離れた中身の全部を囲む": {elements{
+			"a": placed(shape, 0, 20, 40, 20), "b": placed(button, 60, 0, 0, 0),
+			"root": placed(group, 0, 0, 0, 0, "panel", "top", "low"), "panel": away(sample().Elements["panel"]), "top": placed(shape, 0, 0, 10, 10), "low": placed(shape, 0, 60, 10, 10),
 		}, ids{"b", "a"}, ids{"a", "b"}},
 		"図形は、はみ出た中身を数えない": {elements{
 			"a": placed(shape, 0, 50, 40, 40), "b": placed(shape, 0, 100, 40, 40, "over"), "over": placed(shape, 0, -100, 40, 40),
@@ -593,6 +598,10 @@ func TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt(t *testing.T) {
 	inside := func(rest document.Element) elements {
 		return elements{"card": sized(flow(document.Vertical), hug, hug, "a", "rest"), "a": shape, "rest": rest}
 	}
+	button, panel := sized(sample().Elements["button"].Content, "", ""), sample().Elements["panel"]
+	emptied := inside(button)
+	panel.Hidden = true
+	emptied["panel"] = panel
 	inRow := elements{"card": sized(flow(document.Vertical), hug, hug, "row"), "row": sized(row, fill, fill, "a"), "a": shape}
 	emptyRow := elements{"card": sized(flow(document.Vertical), hug, hug, "a"), "a": sized(row, fill, fill)}
 	for name, c := range map[string]struct {
@@ -618,6 +627,8 @@ func TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt(t *testing.T) {
 		"画像が残る":             {inside(sized(image, fixed, fixed)), hide, 10, 10},
 		"内容に合わせるフレームが残る":    {inside(sized(row, hug, hug)), hide, 10, 10},
 		"中身のある、親に合わせる行が残る":  {elements{"card": sized(flow(document.Vertical), hug, hug, "a", "row"), "a": shape, "row": sized(row, fill, fill, "b"), "b": shape}, hide, 10, 10},
+		"中身のある共通部品が残る":      {inside(button), hide, 10, 10},
+		"中身がすべて非表示の共通部品が残る": {emptied, hide, 300, 200},
 		"中身のあるグループが残る":      {elements{"card": sized(flow(document.Vertical), hug, hug, "a", "group"), "a": shape, "group": sized(document.Group{}, "", "", "b"), "b": shape}, hide, 10, 10},
 	} {
 		contents := within(c.elements, "card")

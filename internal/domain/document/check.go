@@ -74,6 +74,9 @@ func (c *checker) structure() error {
 			if err := c.place([]ElementID{variant.Root}, Parent{component: id}, id); err != nil {
 				return err
 			}
+			if _, group := c.elements[variant.Root].Content.(Group); !group {
+				return fmt.Errorf("原本 %q: %w", variant.Root, ErrType)
+			}
 		}
 	}
 	if len(c.places) != len(c.elements) {

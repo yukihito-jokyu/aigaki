@@ -133,6 +133,8 @@ const (
 	flowing    = "frontend/render/layout.ts"
 	laidScreen = "internal/adapter/screen/layout.go"
 	laying     = "internal/domain/document/layout.go"
+	sharing    = "internal/domain/document/components.go"
+	sharingAt  = "internal/adapter/screen/components.go"
 )
 
 var breakages = []breakage{
@@ -265,7 +267,7 @@ var breakages = []breakage{
 
 	{"画面は、変わったファイルを fileId で受け取る", screen, "`json:\"fileId\"`", "`json:\"fileID\"`", "TestScreenReceivesDocumentsAndChangesAsJSON"},
 
-	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{id, page.Name, string(page.Mode), page.Children})", "to.Pages = append([]Page{{id, page.Name, string(page.Mode), page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、ページを決めた順番で受け取る", drawn, "to.Pages = append(to.Pages, Page{ID: id, Name: page.Name, Mode: string(page.Mode), Children: page.Children})", "to.Pages = append([]Page{{ID: id, Name: page.Name, Mode: string(page.Mode), Children: page.Children}}, to.Pages...)", "TestScreenReceivesEverythingItDraws"},
 
 	{"要らなくなった一覧の見た目のために、画像を復号しない", thumbnail, "wanted() ? draw(engine, snapshot, box, wanted) : undefined", "draw(engine, snapshot, box, () => true)", "順番を待つ間に要らなくなった一覧の見た目は、画像を復号せずに飛ばす"},
 	{"一覧の見た目は、最初のページを描く", thumbnail, "document.pages?.[0]", "document.pages?.at(-1)", "一覧の見た目は、最初のページの全体を、枠に収まる大きさに縮めて描く"},
@@ -2093,7 +2095,7 @@ func syncFolder(path string) error {
 	{"新しいページの名前は、空いている最も小さい番号にする", paging, "number := 1\n", "number := len(now.Pages)\n", "TestNewPagesTakeTheSmallestUnusedName"},
 	{"複製したページの名前に「コピー」を付ける", paging, ".Name + \" コピー\"", ".Name", "TestNewPagesTakeTheSmallestUnusedName"},
 	{"ページも、画面が知っている番号で変更する", paging, "by int) (int, error) {\n", "by int) (int, error) {\n	if now, err := d.session.Get(id); err == nil {\n		revision = now.Revision\n	}\n", "TestRefusedPageEditChangesNothing"},
-	{"画面は、ページの名前を受け取る", drawn, "page.Name, string", "\"\", string", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、ページの名前を受け取る", drawn, "Name: page.Name, ", "", "TestScreenReceivesEverythingItDraws"},
 	{"ページの名前が、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tfor id, page := range contents.Pages {\n\t\tpage.Name = \"\"\n\t\tcontents.Pages[id] = page\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
 	{"ページの順番が、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tif order := contents.Settings.PageOrder; len(order) == 2 {\n\t\torder[0], order[1] = order[1], order[0]\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
 	{"追加や複製をしたページと要素が、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tif order := contents.Settings.PageOrder; len(order) == 2 {\n\t\tcontents.Settings.PageOrder = order[:1]\n\t\tfor _, id := range contents.Pages[order[1]].Children {\n\t\t\tdelete(contents.Elements, id)\n\t\t}\n\t\tdelete(contents.Pages, order[1])\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestPagesSurviveReopening"},
@@ -2866,8 +2868,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"非表示の中身をなくしても、フレームの大きさを書かない", laying, "\t\t\tif t.shown(child) {\n", "\t\t\tif true || t.shown(child) {\n", "TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt"},
 	{"フレームと中身を一緒に消せる", laying, " || d.elements[id] == nil {", " {", "TestEmptiedFrameKeepsItsLaidOutSize"},
 	{"計算した大きさの中に、一緒に作った要素があっても止まらない", laying, "before.elements[id] == nil || ", "", "TestEmptiedFrameKeepsItsLaidOutSize"},
-	{"非表示の要素を、見える中身に数えない", laying, "return !row.Hidden && (!group", "return (!group", "TestEmptiedFrameKeepsItsLaidOutSize"},
-	{"中身が見えないグループを、見える中身に数えない", laying, "(!group || slices.ContainsFunc(row.Children, t.shown))", "(!group || len(row.Children) > 0)", "TestEmptiedFrameKeepsItsLaidOutSize"},
+	{"非表示の要素を、見える中身に数えない", laying, "return !row.Hidden && (!wraps", "return (!wraps", "TestEmptiedFrameKeepsItsLaidOutSize"},
+	{"中身が見えないグループを、見える中身に数えない", laying, "(!wraps || slices.ContainsFunc(children, t.shown))", "(!wraps || len(children) > 0)", "TestEmptiedFrameKeepsItsLaidOutSize"},
 	{"親に合わせる文字が、大きさを決めることを使う", laying, "\t\t_, text := t.elements[child].Content.(Text)\n\t\treturn text || ", "\t\treturn ", "TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt"},
 	{"親に合わせる図形だけが残ったフレームに、見えていた大きさを残す", laying, "!= FillParent || t.decided(child, side)", "!= FillParent || !t.decided(child, side)", "TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt"},
 	{"中身が残る行があるフレームの大きさを書かない", laying, "!= FillParent || t.decided(child, side)", "!= FillParent", "TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt"},
@@ -3029,14 +3031,36 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"ロック中の要素があっても、自動配置を付けられる", laying, "\t\tfound = append(found, seen{child, d.box(child)})\n", "\t\tif err := d.writable(child); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tfound = append(found, seen{child, d.box(child)})\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"グループは、グループの位置ではなく、中身を囲む枠で比べる", laying, "\tdrawn := d.drawn(id)\n", "\tdrawn := d.drawn(id)[:0]\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"グループの枠は、中身の全部を囲む", laying, "\t\t\tbox = box.with(one)\n", "\t\t\t_ = one\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
-	{"図形は、はみ出た中身を数えずに比べる", laying, "\tif _, group := d.elements[id].Content.(Group); group {\n\t\tfor", "\t{\n\t\tfor", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
-	{"共通部品は、原本の大きさで比べる", laying, "\t\tat.Width, at.Height = root.Width, root.Height\n", "\t\t_ = root\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
+	{"図形は、はみ出た中身を数えずに比べる", laying, "\tif _, wraps := d.held(d.elements[id]); wraps {\n\t\tfor", "\t{\n\t\tfor", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
+	{"共通部品は、原本の大きさで比べる", sharing, "return t.elements[variants[chosen].Root].Children, true", "_ = chosen\n\t\treturn nil, true", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"中身がすべて非表示のグループは、グループの位置で比べる", laying, "\tif len(drawn) == 0 {\n\t\treturn d.rect(id)\n", "\tif len(drawn) == 0 {\n\t\treturn Rect{}\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"並べ替えで比べるグループの枠に、フレームからはみ出た中身を入れない", laying, "Content.(Frame); frame {\n\t\treturn found\n", "Content.(Frame); frame && len(found) == 0 {\n\t\treturn found\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"並べ替えで比べるグループの枠に、非表示の中身を入れない", laying, "\t\tif !d.shown(child) {\n\t\t\tcontinue\n\t\t}\n", "", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"グループの枠の横の位置に、足し算の誤差を残さない", laying, "tidy(at.X+inside.X)", "at.X+inside.X", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"グループの枠の縦の位置に、足し算の誤差を残さない", laying, "tidy(at.Y+inside.Y)", "at.Y+inside.Y", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"並べ替えるときに、文書に残った古い大きさを使わない", laying, "\tat, row := d.rect(id), d.elements[id]\n", "\trow := d.elements[id]\n\tat := Rect{row.X, row.Y, row.Width, row.Height}\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
+	{"中身が見えない共通部品を、見える中身に数えない", sharing, "[chosen].Root].Children, true", "[chosen].Root].Children, false", "TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt"},
+	{"原本の一番上は、グループだけにする", check, "Content.(Group); !group {\n\t\t\t\treturn fmt.Errorf(\"原本", "Content.(Group); !group && false {\n\t\t\t\treturn fmt.Errorf(\"原本", "TestOriginalIsAGroup"},
+	{"登録すると、中身を原本に移す", sharing, "Content: Group{}}, Children: placed.Children}", "Content: Group{}}, Children: placed.Children[:1]}", "TestRegisteringMovesTheContentsAndLeavesAnInstance"},
+	{"登録した原本の位置は 0、0 にする", sharing, "Attributes{Name: op.Name, Content: Group{}}", "Attributes{Name: op.Name, X: placed.X, Content: Group{}}", "TestRegisteringMovesTheContentsAndLeavesAnInstance"},
+	{"登録しても、置いた部品の位置とクリックの動きは変わらない", sharing, "\tplaced.Content, placed.Children = Instance{Component: op.Component}, nil\n", "\tplaced.X, placed.Click = 0, nil\n\tplaced.Content, placed.Children = Instance{Component: op.Component}, nil\n", "TestRegisteringMovesTheContentsAndLeavesAnInstance"},
+	{"登録した部品に、名前を付ける", sharing, "&Component{Name: op.Name, ", "&Component{", "TestRegisteringMovesTheContentsAndLeavesAnInstance"},
+	{"グループだけを登録できる", sharing, "Content.(Group); !group {", "Content.(Group); !group && false {", "TestComponentOperationsRefuseInvalidTargets"},
+	{"ロック中のグループは登録できない", sharing, "\tif err := d.writable(op.ID); err != nil {\n", "\tif err := d.writable(op.ID); err != nil && err != ErrLocked {\n", "TestComponentOperationsRefuseInvalidTargets"},
+	{"使用中の部品の識別子では登録できない", sharing, "d.components[op.Component] != nil || ", "", "TestComponentOperationsRefuseInvalidTargets"},
+	{"使用中の要素の識別子では登録できない", sharing, " || d.elements[op.Root] != nil", "", "TestComponentOperationsRefuseInvalidTargets"},
+	{"共通部品を含むグループと、原本の中のグループは登録できない", check, "\tif c.owners[id] != \"\" {\n", "\tif c.owners[id] != \"\" && false {\n", "TestComponentOperationsRefuseInvalidTargets"},
+	{"解除すると、原本の中身を写して、中に入れる", sharing, "Group{}, slices.Clone(inside)", "Group{}, slices.Clone(inside[:1])", "TestDetachingCopiesTheOriginalIntoTheInstances"},
+	{"解除しても、原本は変わらない", sharing, "Group{}, slices.Clone(inside)", "Group{}, inside", "TestDetachingCopiesTheOriginalIntoTheInstances"},
+	{"解除しても、位置は変わらない", sharing, "\t\td.elements[id] = &row\n", "\t\trow.X = 0\n\t\td.elements[id] = &row\n", "TestDetachingCopiesTheOriginalIntoTheInstances"},
+	{"置いた部品だけを解除できる", sharing, "Content.(Instance); !instance {", "Content.(Instance); !instance && false {", "TestComponentOperationsRefuseInvalidTargets"},
+	{"ロック中の部品は解除できない", sharing, "\t\tif err := d.writable(id); err != nil {\n", "\t\tif err := d.writable(id); err != nil && err != ErrLocked {\n", "TestComponentOperationsRefuseInvalidTargets"},
+	{"原本を、部品の名前の順で画面に渡す", drawn, "cmp.Or(cmp.Compare(from.Components[a].Name, from.Components[b].Name), cmp.Compare(a, b))", "cmp.Compare(b, a)", "TestScreenReceivesEverythingItDraws"},
+	{"同じ名前の部品は、識別子の順で画面に渡す", drawn, "from.Components[b].Name), cmp.Compare(a, b))", "from.Components[b].Name), cmp.Compare(b, a))", "TestScreenReceivesEverythingItDraws"},
+	{"原本に、部品の識別子を添える", drawn, "Children, Component: id})", "Children})", "TestScreenReceivesEverythingItDraws"},
+	{"置く部品を、画面から受け取る", framing, "document.Instance{Component: e.Instance.Component, ", "document.Instance{", "TestNewShapesKeepTheirLookAndEnterTheirParent"},
+	{"選んだ部品を、1 件の変更でまとめて解除する", sharingAt, "document.DetachInstances{IDs: elements}", "document.DetachInstances{IDs: elements[:1]}", "TestComponentEditsAreUndoneOnce"},
+	{"共通部品を含むグループの登録を、窓口でも断る", check, "\tif c.owners[id] != \"\" {\n", "\tif c.owners[id] != \"\" && false {\n", "TestRefusedComponentEditsChangeNothing"},
 	{"付いている自動配置の設定を変えても、並べ替えない", layering, "\t\tif !laysOut(before.Content) && laysOut(update.Attributes.Content) {\n", "\t\tif laysOut(update.Attributes.Content) {\n", "TestOnlyAddingTheLayoutReordersElements"},
 	{"自動配置を付けるのと一緒に変えた位置も、並べ替えに使う", layering, "\t\t\tadded = append(added, update.ID)\n", "\t\t\tif err := d.orderAsSeen(update.ID); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", "TestOnlyAddingTheLayoutReordersElements"},
 	{"自動配置を付けるのと一緒に、ない部品か組み合わせに変えたら、止まらずに断る", layering, "\t\tif _, err := check(d.tables); err != nil {\n\t\t\treturn err\n\t\t}\n", "", "TestAddingTheLayoutToABrokenReferenceIsRefused"},

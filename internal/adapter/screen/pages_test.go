@@ -166,7 +166,7 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"ページの名前", edit(func(d *screen.Documents) (int, error) { return d.RenamePage("file", 0, "other", "変えた名前") }), pages{}, pages{}},
 		{"ファイルの名前", apply(document.RenameFile{Name: "変えた名前"}), pages{}, pages{}},
 		{"共通部品の元", edit(func(d *screen.Documents) (int, error) {
-			return d.ChangeElements("file", 0, changes{"original": {X: &x}}, nil)
+			return d.ChangeElements("file", 0, changes{"part": {X: &x}}, nil)
 		}), pages{}, pages{}},
 	} {
 		files, documents := openContents(t, everyKind())
