@@ -12,6 +12,10 @@ func flow(direction document.Direction) document.Frame {
 	return document.Frame{Layout: &document.Layout{Direction: direction}}
 }
 
+func wrapping(direction document.Direction) document.Frame {
+	return document.Frame{Layout: &document.Layout{Direction: direction, Wrap: true}}
+}
+
 func sized(content document.Content, width, height document.Sizing, children ...document.ElementID) document.Element {
 	return document.Element{Attributes: document.Attributes{Width: 10, Height: 10, WidthBy: width, HeightBy: height, Content: content}, Children: children}
 }
@@ -123,11 +127,18 @@ func TestSizesThatDependOnEachOtherAreRefused(t *testing.T) {
 		"文字の自然な幅":     {map[document.ElementID]document.Element{"card": sized(column, hug, hug, "a"), "a": sized(text, fill, "")}, nil},
 		"自動配置の自然な大きさ": {map[document.ElementID]document.Element{"card": sized(column, hug, hug, "row"), "row": sized(flow(document.Horizontal), fill, fill)}, nil},
 	} {
-		_, err := document.New(within(c.elements, "card"))
-		var got *document.UnsizedError
-		errors.As(err, &got)
-		if !reflect.DeepEqual(got, c.want) || c.want == nil && err != nil {
-			t.Errorf("%s = %v, want %v", name, err, c.want)
+		for _, wrap := range []bool{false, true} {
+			for _, row := range c.elements {
+				if frame, ok := row.Content.(document.Frame); ok && frame.Layout != nil {
+					frame.Layout.Wrap = wrap
+				}
+			}
+			_, err := document.New(within(c.elements, "card"))
+			var got *document.UnsizedError
+			errors.As(err, &got)
+			if !reflect.DeepEqual(got, c.want) || c.want == nil && err != nil {
+				t.Errorf("%s、折り返し %v = %v, want %v", name, wrap, err, c.want)
+			}
 		}
 	}
 }
@@ -180,6 +191,171 @@ func laidOut() (document.Contents, document.LaidOut) {
 	return contents, document.LaidOut{
 		"card": {X: 30, Y: 40, Width: 320, Height: 200}, "title": {X: 16, Y: 17, Width: 288, Height: 24}, "row": {X: 16, Y: 49, Width: 288, Height: 40},
 		"order": {X: 3, Y: 4, Width: 282, Height: 32}, "badge": {X: 16, Y: 95, Width: 0, Height: 0}, "group": {X: 16, Y: 97},
+	}
+}
+
+func placed(content document.Content, x, y, width, height float64, children ...document.ElementID) document.Element {
+	return document.Element{Attributes: document.Attributes{X: x, Y: y, Width: width, Height: height, Content: content}, Children: children}
+}
+
+func addLayout(contents document.Contents, id document.ElementID, direction document.Direction) document.UpdateElement {
+	return document.UpdateElement{ID: id, Attributes: attributes(contents, id, func(a *document.Attributes) { a.Content = flow(direction) })}
+}
+
+func TestAddingTheLayoutKeepsTheOrderOnScreen(t *testing.T) {
+	type elements = map[document.ElementID]document.Element
+	shape, group := document.Rectangle{}, document.Group{}
+	away := func(row document.Element) document.Element {
+		row.Hidden = true
+		return row
+	}
+	fixed := func(row document.Element) document.Element {
+		row.Locked = true
+		return row
+	}
+	hug := placed(flow(document.Vertical), 100, 0, 50, 10)
+	hug.HeightBy = document.HugContent
+	for name, c := range map[string]struct {
+		elements   elements
+		back, want ids
+	}{
+		"縦に離れた要素":                    {elements{"a": placed(shape, 50, 0, 40, 40), "b": placed(shape, 0, 60, 40, 40), "c": placed(shape, 20, 120, 40, 40)}, ids{"c", "a", "b"}, ids{"a", "b", "c"}},
+		"上端が同じで、高さの違う要素":             {elements{"a": placed(shape, 0, 10, 40, 20), "b": placed(shape, 60, 10, 40, 90), "c": placed(shape, 120, 10, 40, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"位置が同じ要素は、重なり順":              {elements{"a": placed(shape, 0, 60, 40, 40), "b": placed(shape, 0, 60, 90, 90), "c": placed(shape, 0, 0, 40, 40)}, ids{"b", "a", "c"}, ids{"c", "b", "a"}},
+		"少しずれた横一列":                   {elements{"a": placed(shape, 0, 12, 40, 40), "b": placed(shape, 60, 10, 40, 40), "c": placed(shape, 120, 11, 40, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"下で揃えた、高さの違う横一列":             {elements{"a": placed(shape, 10, 80, 30, 30), "b": placed(shape, 50, 50, 30, 60), "c": placed(shape, 90, 20, 30, 90), "d": placed(shape, 130, 65, 30, 45)}, ids{"d", "c", "b", "a"}, ids{"a", "b", "c", "d"}},
+		"上端が少し低い、背の高い要素から始まる横一列":     {elements{"a": placed(shape, 10, 11, 60, 100), "b": placed(shape, 90, 10, 60, 40)}, ids{"b", "a"}, ids{"a", "b"}},
+		"印が 2 行の中央にある":               {elements{"a": placed(shape, 10, 24, 24, 24), "b": placed(shape, 50, 10, 90, 24), "c": placed(shape, 50, 42, 90, 24)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"画像が題より少し低い":                 {elements{"a": placed(shape, 0, 2, 80, 80), "b": placed(shape, 100, 0, 100, 20), "c": placed(shape, 100, 30, 100, 20)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"画像が題と説明の右にある":               {elements{"a": placed(shape, 0, 0, 100, 20), "b": placed(shape, 0, 30, 100, 20), "c": placed(shape, 120, 2, 80, 80)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"2 列の格子は、行ごと":                {elements{"a": placed(shape, 0, 0, 40, 60), "b": placed(shape, 60, 0, 40, 40), "c": placed(shape, 0, 70, 40, 30), "d": placed(shape, 60, 70, 40, 50)}, ids{"d", "c", "b", "a"}, ids{"a", "b", "c", "d"}},
+		"左に縦の 3 つ、右に背の高い 1 つ":        {elements{"a": placed(shape, 0, 0, 40, 40), "b": placed(shape, 0, 60, 40, 40), "c": placed(shape, 0, 120, 40, 40), "d": placed(shape, 200, 0, 90, 200)}, ids{"d", "c", "b", "a"}, ids{"a", "b", "c", "d"}},
+		"高さが重なり合う 2 列は、列ごと":          {elements{"a": placed(shape, 0, 0, 40, 100), "b": placed(shape, 0, 110, 40, 40), "c": placed(shape, 60, 0, 40, 60), "d": placed(shape, 60, 70, 40, 60)}, ids{"a", "c", "d", "b"}, ids{"a", "b", "c", "d"}},
+		"背景の上の、縦の要素":                 {elements{"a": placed(shape, 0, 0, 300, 200), "b": placed(shape, 100, 20, 90, 20), "c": placed(shape, 0, 90, 90, 20)}, ids{"a", "c", "b"}, ids{"a", "b", "c"}},
+		"背景の上の、ずれた横一列":               {elements{"a": placed(shape, 0, 0, 300, 200), "b": placed(shape, 20, 42, 60, 40), "c": placed(shape, 150, 40, 60, 40), "d": placed(shape, 20, 120, 60, 40)}, ids{"a", "c", "b", "d"}, ids{"a", "b", "c", "d"}},
+		"背景の上の、画像と 2 行":              {elements{"a": placed(shape, 0, 0, 300, 200), "b": placed(shape, 10, 12, 80, 80), "c": placed(shape, 110, 10, 100, 20), "d": placed(shape, 110, 40, 100, 20)}, ids{"d", "c", "b", "a"}, ids{"a", "b", "c", "d"}},
+		"上端が同じで、重なる要素は、左から右":         {elements{"a": placed(shape, 0, 0, 100, 90), "b": placed(shape, 50, 0, 100, 100)}, ids{"b", "a"}, ids{"a", "b"}},
+		"斜めに重ねた要素は、上から下":             {elements{"a": placed(shape, 10, 0, 100, 100), "b": placed(shape, 0, 10, 100, 100)}, ids{"b", "a"}, ids{"a", "b"}},
+		"少し重なる縦の列":                   {elements{"a": placed(shape, 0, 0, 40, 40), "b": placed(shape, 20, 35, 40, 40), "c": placed(shape, 0, 70, 40, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"少し重なる横一列":                   {elements{"a": placed(shape, 0, 10, 40, 40), "b": placed(shape, 39, 10, 40, 40), "c": placed(shape, 78, 10, 40, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"1 px 重なり、上下にもずれた横一列":        {elements{"a": placed(shape, 0, 12, 40, 40), "b": placed(shape, 39, 10, 40, 40), "c": placed(shape, 78, 11, 40, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"すき間のない格子の 1 つが、1 px 下がっている": {elements{"a": placed(shape, 10, 11, 50, 40), "b": placed(shape, 60, 10, 50, 40), "c": placed(shape, 10, 50, 50, 40), "d": placed(shape, 60, 50, 50, 40)}, ids{"d", "c", "b", "a"}, ids{"a", "b", "c", "d"}},
+		"2 px 重なる印は、題と説明の間に入れない":     {elements{"a": placed(shape, 10, 22, 24, 24), "b": placed(shape, 50, 0, 90, 24), "c": placed(shape, 50, 28, 90, 40)}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"共通部品は、原本の大きさで比べる":           {elements{"a": placed(shape, 0, 100, 40, 40), "b": placed(sample().Elements["button"].Content, 60, 0, 0, 0)}, ids{"b", "a"}, ids{"a", "b"}},
+		"小数の位置で、ちょうど 1 px 重なる要素":     {elements{"a": placed(shape, 60, 0.1, 40, 2.2), "b": placed(shape, 0, 1.3, 40, 40)}, ids{"b", "a"}, ids{"a", "b"}},
+		"非表示とロック中の要素":                {elements{"a": placed(shape, 0, 0, 40, 40), "b": away(placed(shape, 0, 60, 40, 40)), "c": fixed(placed(shape, 0, 120, 40, 40)), "d": placed(shape, 0, 180, 40, 40)}, ids{"c", "d", "b", "a"}, ids{"a", "b", "c", "d"}},
+		"グループは、中身を囲む枠で比べる": {elements{
+			"a": placed(shape, 0, 50, 40, 40), "b": placed(group, 0, 0, 0, 0, "part", "gone"), "part": placed(shape, 0, 100, 40, 40), "gone": away(placed(shape, 0, 0, 40, 40)),
+		}, ids{"b", "a"}, ids{"a", "b"}},
+		"グループは、図形からはみ出た中身も囲む": {elements{
+			"a": placed(group, 0, 0, 0, 0, "part"), "part": placed(shape, 0, 100, 40, 40, "over"), "over": placed(shape, 0, -100, 40, 40), "b": placed(shape, 0, 50, 40, 40),
+		}, ids{"b", "a"}, ids{"a", "b"}},
+		"グループは、フレームからはみ出た中身を囲まない": {elements{
+			"a": placed(shape, 0, 50, 40, 40), "b": placed(group, 0, 0, 0, 0, "part"), "part": placed(document.Frame{}, 0, 100, 40, 40, "over"), "over": placed(shape, 0, -100, 40, 40),
+		}, ids{"b", "a"}, ids{"a", "b"}},
+		"グループの枠は、離れた中身の全部を囲む": {elements{
+			"a": placed(shape, 0, 20, 40, 20), "b": placed(group, 60, 0, 0, 0, "top", "low"), "top": placed(shape, 0, 0, 10, 10), "low": placed(shape, 0, 60, 10, 10),
+		}, ids{"b", "a"}, ids{"a", "b"}},
+		"図形は、はみ出た中身を数えない": {elements{
+			"a": placed(shape, 0, 50, 40, 40), "b": placed(shape, 0, 100, 40, 40, "over"), "over": placed(shape, 0, -100, 40, 40),
+		}, ids{"b", "a"}, ids{"a", "b"}},
+		"中身がすべて非表示のグループは、グループの位置で比べる": {elements{
+			"a": placed(shape, 0, 0, 40, 40), "b": placed(group, 0, 60, 0, 0, "gone"), "gone": away(placed(shape, 0, 0, 40, 40)), "c": placed(shape, 0, 120, 40, 40),
+		}, ids{"c", "b", "a"}, ids{"a", "b", "c"}},
+		"小数の位置が同じグループと要素は、重なり順": {elements{
+			"a": placed(group, 0, 0.1, 0, 0, "part"), "part": placed(shape, 0, 0.2, 40, 40), "b": placed(shape, 0, 0.3, 40, 40),
+		}, ids{"a", "b"}, ids{"a", "b"}},
+		"内容に合わせるフレームは、画面の大きさで比べる": {elements{"a": hug, "b": placed(shape, 0, 50, 50, 10)}, ids{"a", "b"}, ids{"b", "a"}},
+		"1 つ": {elements{"a": placed(shape, 0, 60, 40, 40)}, ids{"a"}, ids{"a"}},
+		"なし":  {elements{}, nil, nil},
+	} {
+		for _, direction := range []document.Direction{document.Vertical, document.Horizontal} {
+			elements, laid := elements{"card": placed(document.Frame{}, 0, 0, 400, 400, c.back...)}, document.LaidOut{"a": {X: 100, Width: 50, Height: 200}}
+			for id, row := range c.elements {
+				elements[id] = row
+			}
+			if direction == document.Horizontal {
+				for id, row := range elements {
+					row.X, row.Y, row.Width, row.Height, row.WidthBy, row.HeightBy = row.Y, row.X, row.Height, row.Width, row.HeightBy, row.WidthBy
+					elements[id] = row
+				}
+				laid["a"] = document.Rect{Y: 100, Width: 200, Height: 50}
+			}
+			contents := within(elements, "card")
+			before := open(t, contents)
+			operations := []document.Operation{addLayout(contents, "card", direction)}
+			if c.elements["a"].HeightBy == document.HugContent {
+				operations = append([]document.Operation{laid}, operations...)
+			}
+			after, patch, err := before.Apply(operations...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := within(elements, "card")
+			card := want.Elements["card"]
+			card.Content, card.Children = flow(direction), c.want
+			want.Elements["card"] = card
+			if got := after.Contents(); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s（%s）: %q, want %q", name, direction, got.Elements["card"].Children, c.want)
+			}
+			if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), contents) {
+				t.Errorf("%s（%s）: 1 回取り消した後 = %q, %v, want %q", name, direction, undone.Contents().Elements["card"].Children, err, c.back)
+			}
+		}
+	}
+}
+
+func TestAddingTheLayoutToABrokenReferenceIsRefused(t *testing.T) {
+	contents := within(map[document.ElementID]document.Element{
+		"card": placed(document.Frame{}, 0, 0, 400, 400, "part"), "part": placed(sample().Elements["button"].Content, 0, 0, 0, 0),
+	}, "card")
+	for _, broken := range []document.Instance{{Component: "missing", Choice: []string{"通常"}}, {Component: "button", Choice: []string{"ない"}}} {
+		change := document.UpdateElement{ID: "part", Attributes: attributes(contents, "part", func(a *document.Attributes) { a.Content = broken })}
+		refuse(t, contents, document.ErrReference, 0, document.UpdateElements{change, addLayout(contents, "card", document.Vertical)})
+	}
+}
+
+func TestOnlyAddingTheLayoutReordersElements(t *testing.T) {
+	shape := document.Rectangle{}
+	elements := func(outer, inner document.Content) document.Contents {
+		return within(map[document.ElementID]document.Element{
+			"card": placed(outer, 0, 0, 400, 400, "low", "inner"), "low": placed(shape, 0, 200, 40, 40), "inner": placed(inner, 0, 0, 100, 100, "right", "left"),
+			"right": placed(shape, 60, 0, 40, 40), "left": placed(shape, 0, 0, 40, 40),
+		}, "card")
+	}
+	column, plain := flow(document.Vertical), document.Frame{}
+	order := func(contents document.Contents) [2]ids {
+		return [2]ids{contents.Elements["card"].Children, contents.Elements["inner"].Children}
+	}
+	kept, outside, both := [2]ids{{"low", "inner"}, {"right", "left"}}, [2]ids{{"inner", "low"}, {"right", "left"}}, [2]ids{{"inner", "low"}, {"left", "right"}}
+	for name, c := range map[string]struct {
+		contents   document.Contents
+		operations func(document.Contents) []document.Operation
+		want       [2]ids
+	}{
+		"外だけに付ける": {elements(plain, plain), func(now document.Contents) []document.Operation {
+			return []document.Operation{addLayout(now, "card", document.Vertical)}
+		}, outside},
+		"中と外に一緒に付ける": {elements(plain, plain), func(now document.Contents) []document.Operation {
+			return []document.Operation{document.UpdateElements{addLayout(now, "card", document.Vertical), addLayout(now, "inner", document.Vertical)}}
+		}, both},
+		"位置を変えるのと一緒に付ける": {elements(plain, plain), func(now document.Contents) []document.Operation {
+			moved := document.UpdateElement{ID: "low", Attributes: attributes(now, "low", func(a *document.Attributes) { a.Y = -100 })}
+			return []document.Operation{document.UpdateElements{addLayout(now, "card", document.Vertical), moved}}
+		}, kept},
+		"付いているフレームの向きを変える": {elements(column, column), func(now document.Contents) []document.Operation {
+			return []document.Operation{document.UpdateElements{addLayout(now, "card", document.Horizontal), addLayout(now, "inner", document.Horizontal)}}
+		}, kept},
+		"外す": {elements(column, column), func(now document.Contents) []document.Operation {
+			return []document.Operation{document.UpdateElement{ID: "card", Attributes: attributes(now, "card", func(a *document.Attributes) { a.Content = plain })}}
+		}, kept},
+		"名前を変える": {elements(plain, plain), func(now document.Contents) []document.Operation {
+			return []document.Operation{rename(now, "card", "カード")}
+		}, kept},
+	} {
+		if got := order(apply(t, c.contents, c.operations(c.contents)...)); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
 	}
 }
 
@@ -299,6 +475,8 @@ func TestRemovingTheLayoutKeepsTheElementsBesideIt(t *testing.T) {
 	}{
 		"内容に合わせる行":         {map[document.ElementID]document.Element{"card": bar(across, hug, hug)}, fixed, fill},
 		"内容に合わせる列":         {map[document.ElementID]document.Element{"card": bar(column, hug, hug)}, fill, fixed},
+		"折り返す固定の行":         {map[document.ElementID]document.Element{"card": bar(wrapping(document.Horizontal), fixed, hug)}, fixed, fill},
+		"折り返す固定の列":         {map[document.ElementID]document.Element{"card": bar(wrapping(document.Vertical), hug, fixed)}, fill, fixed},
 		"固定の行":             {map[document.ElementID]document.Element{"card": bar(across, fixed, hug)}, fill, fill},
 		"内容に合わせる親に合わせる行":   {map[document.ElementID]document.Element{"card": sized(column, hug, "", "row"), "row": bar(across, fill, "")}, fixed, fill},
 		"固定の親に合わせる行":       {map[document.ElementID]document.Element{"card": sized(column, "", "", "row"), "row": bar(across, fill, "")}, fill, fill},

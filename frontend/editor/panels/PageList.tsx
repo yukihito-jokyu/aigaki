@@ -2,9 +2,10 @@ import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 
 import { PlusIcon } from "../../files/icons.tsx";
 import { Menu } from "../../files/Menu.tsx";
 import type { Page } from "../../render/document.ts";
+import { dragHandlers } from "../tools/drag.ts";
 import { Ghost } from "./Ghost.tsx";
 import { type Box, grab } from "./grab.ts";
-import { allowed, clickOpens, dragHeld, dragOn, dragTo, type PageDrag, pressPage } from "./pages.ts";
+import { allowed, clickOpens, dragOn, dragTo, type PageDrag, pressPage } from "./pages.ts";
 import { scrollStep } from "./scroll.ts";
 
 const MENU_HEIGHT = 207;
@@ -56,10 +57,8 @@ export function PageList({ pages, shown, covered, onOpen, onAdd, onRename, onDup
   };
   const move = (event: PointerEvent) => {
     cursor.current = event.clientY;
-    if (event.buttons === 0) dragged.current = false;
-    const held = dragHeld(drag, event.buttons);
-    setPressed(held && follow(held));
-    setGhost(held && carry.current!(event));
+    setPressed(drag && follow(drag));
+    setGhost(drag && carry.current!(event));
   };
   const finish = (event: PointerEvent) => {
     cursor.current = event.clientY;
@@ -113,10 +112,7 @@ export function PageList({ pages, shown, covered, onOpen, onAdd, onRename, onDup
               type="button"
               className="row"
               aria-current={page.id === shown?.id}
-              onPointerDown={(event) => start(event, page.id)}
-              onPointerMove={move}
-              onPointerUp={finish}
-              onPointerCancel={() => setPressed(undefined)}
+              {...dragHandlers({ start: (event) => start(event, page.id), move, finish, cancel: () => setPressed(undefined) })}
               onClick={(event) => {
                 if (clickOpens(event.detail, dragged.current)) onOpen(page.id);
               }}

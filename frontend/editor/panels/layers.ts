@@ -1,5 +1,5 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
-import { around, type Node, type Rect } from "../../render/scene.ts";
+import { around, cornersOf, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
 import { drawnIn, encloses, flows, holds, isInSight, isScreen, movedBy, outermost, overlap, type Piece, type Point, showsIn } from "../tools/selection.ts";
 
@@ -79,8 +79,7 @@ export function heldRow(layers: Layers, { id, ids }: RowPress): Layer {
 
 export type RowPress = { id: string; ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] };
 
-export const pulled = (press: RowPress, { buttons, clientY }: { buttons: number; clientY: number }, at: number): RowPress | undefined =>
-  buttons & 1 ? { ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG } : undefined;
+export const pulled = (press: RowPress, clientY: number, at: number): RowPress => ({ ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG });
 
 export function dragOn(press: RowPress | undefined, rows: Layer[], covered: boolean): RowPress | undefined {
   if (covered || !press) return undefined;
@@ -132,23 +131,72 @@ export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string
 }
 
 const STEP = 16;
+const ROUND = 64;
 
-function roomIn(layers: Layers, path: string[]): { room?: Rect; clip?: Rect } {
+const squareOf = ({ x, y, width, height }: Rect): Point[] => [{ x, y }, { x: x + width, y }, { x: x + width, y: y + height }, { x, y: y + height }];
+
+function outlineOf(node: Node): Point[] {
+  if (node.type === "line") return node.ends;
+  if (node.type === "polygon") return node.corners;
+  if (node.type === "ellipse") return cornersOf(node, ROUND);
+  const { x, y, width, height } = node;
+  const radius = node.type === "rectangle" ? Math.min(node.radius, width / 2, height / 2) : 0;
+  if (radius === 0) return squareOf(node);
+  const rounded = cornersOf({ x, y, width: radius * 2, height: radius * 2 }, ROUND);
+  return rounded.map((at) => ({ x: at.x > x + radius ? at.x + width - radius * 2 : at.x, y: at.y > y + radius ? at.y + height - radius * 2 : at.y }));
+}
+
+function sidesOf(corners: Point[]): ((at: Point) => number)[] {
+  return corners.flatMap((from, i) => {
+    const to = corners[(i + 1) % corners.length]!;
+    const [dx, dy] = [to.x - from.x, to.y - from.y];
+    const length = Math.hypot(dx, dy);
+    return length > 1e-6 ? [({ x, y }: Point) => (dx * (y - from.y) - dy * (x - from.x)) / length] : [];
+  });
+}
+
+function shownOn(shape: Point[]): (node: Node) => boolean {
+  const reach = (sides: ReturnType<typeof sidesOf>, corners: Point[]) => sides.every((depthOf) => corners.some((at) => depthOf(at) >= 0.5));
+  const sides = sidesOf(shape);
+  return (node) => {
+    const outline = outlineOf(node);
+    return reach(sides, outline) && reach(sidesOf(outline), shape);
+  };
+}
+
+const cut = (corners: Point[], within: Point[]): Point[] =>
+  sidesOf(within).reduce((left, depthOf) => {
+    const depths = left.map(depthOf);
+    return left.flatMap((at, i) => {
+      const [next, depth, after] = [left[(i + 1) % left.length]!, depths[i]!, depths[(i + 1) % left.length]!];
+      const share = depth / (depth - after);
+      const crossing = { x: at.x + (next.x - at.x) * share, y: at.y + (next.y - at.y) * share };
+      return [...(depth >= 0 ? [at] : []), ...(depth >= 0 !== after >= 0 ? [crossing] : [])];
+    });
+  }, corners);
+
+const boxAround = (points: Point[]): Rect => around(points.map((at) => ({ ...at, width: 0, height: 0 }))) ?? { x: 0, y: 0, width: -1, height: -1 };
+
+function roomIn(layers: Layers, path: string[]): { room?: Rect; clip?: Rect; shape?: Point[] } {
   const at = { x: 0, y: 0 };
   let clip: Rect | undefined;
   let room: Rect | undefined;
+  let shape: Point[] | undefined;
   for (const id of path) {
     const { element } = layers.get(id)!;
     at.x += element.x;
     at.y += element.y;
     if (!holds(element)) continue;
     const box = { ...at, width: element.width, height: element.height };
-    const seen = clip ? overlap(clip, box) : box;
+    const sides = element.ellipse ? ROUND : element.polygon?.sides;
+    const outline = sides ? cut(cornersOf(box, sides), squareOf(clip ?? box)) : undefined;
+    const seen = outline ? boxAround(outline) : clip ? overlap(clip, box) : box;
     const isSeen = seen.width > 0 && seen.height > 0;
     if (element.frame) clip = isSeen ? seen : box;
     room = isSeen ? seen : clip;
+    shape = isSeen ? outline : undefined;
   }
-  return { room, clip };
+  return { room, clip, shape };
 }
 
 function pull(start: number, length: number, from: number, size: number): number {
@@ -156,11 +204,12 @@ function pull(start: number, length: number, from: number, size: number): number
   return least > 0 ? Math.ceil(least) : most < 0 ? Math.floor(most) : 0;
 }
 
-function spotsIn(room: Rect, clip: Rect | undefined, box: Rect): Point[] {
+function spotsIn(room: Rect, clip: Rect | undefined, box: Rect, shaped = false): Point[] {
   const [x, y] = [pull(box.x, box.width, room.x, room.width), pull(box.y, box.height, room.y, room.height)];
+  const center = shaped ? { x: Math.round(room.x + (room.width - box.width) / 2 - box.x), y: Math.round(room.y + (room.height - box.height) / 2 - box.y) } : { x, y };
   const steps = Array.from({ length: Math.ceil(Math.max(room.width + box.width, room.height + box.height) / STEP) }, (_, index) => index * STEP);
-  const spots = steps.map((step) => ({ x: x + Math.sign(x) * step, y: y + Math.sign(y) * step }));
-  return spots.filter((by, index) => index === 0 || !clip || encloses(clip, { ...box, x: box.x + by.x, y: box.y + by.y }));
+  const spots = steps.map((step) => ({ x: x + Math.sign(x || center.x) * step, y: y + Math.sign(y || center.y) * step }));
+  return [...spots, center].filter((by, index) => index === 0 || by === center || !clip || encloses(clip, { ...box, x: box.x + by.x, y: box.y + by.y }));
 }
 
 function mostOf<T>(some: T[], count: (one: T) => number): T[] {
@@ -171,8 +220,9 @@ function mostOf<T>(some: T[], count: (one: T) => number): T[] {
 
 export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { parent, before }: Pick<Drop, "parent" | "before">): { [id: string]: Point } {
   const path = parent === undefined ? [] : [...layers.get(parent)!.within, parent];
-  const { room, clip } = roomIn(layers, path);
+  const { room, clip, shape } = roomIn(layers, path);
   if (!room || flows(layers.get(parent!)!.element)) return {};
+  const isShown = shape && shownOn(shape);
   const [drawn, whole] = [drawnIn(pieces), drawnIn(pieces, true)];
   const entering = outermost(pieces, ids).filter((id) => drawn.has(id) && holderIn(layers, layers.get(id)!.within) !== holderIn(layers, path));
   const isIn = ({ node, within }: Piece, id?: string) => id !== undefined && (node.id === id || within.includes(id));
@@ -193,7 +243,7 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
     const fits = box.width <= room.width && box.height <= room.height;
     const moved = (nodes: Node[], by: Point) => nodes.map((node) => movedBy(node, { dx: by.x, dy: by.y }));
     const isSeen = (nodes: Node[], range: Rect, by: Point) => moved(nodes, by).some((node) => showsIn(range, node));
-    const enters = (by: Point) => isSeen(own, room, by);
+    const enters = (by: Point) => isSeen(own, room, by) && (!isShown || moved(own, by).some(isShown));
     const shows = (id: string, by: Point) => !clip || isSeen(drawn.get(id)!, clip, by);
     const parts = (nodes: Node[], by: Point): Rect[] => moved(nodes, by).flatMap((node) => (!clip ? node : showsIn(clip, node) ? overlap(node, clip) : []));
     const isCovered = (part: Rect) => front.some((other) => encloses(other, part));
@@ -204,7 +254,9 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
     };
     if (enters(still) && ids.every((id) => shows(id, still))) return settle(still);
 
-    const spots = [fits ? box : around(own)!, own[0]!].flatMap((box) => spotsIn(room, clip, box)).concat(clip ? spotsIn(clip, clip, box) : []);
+    const spotsOf = (shaped: boolean) => [fits ? box : around(own)!, own[0]!].flatMap((box) => spotsIn(room, clip, box, shaped)).concat(clip ? spotsIn(clip, clip, box) : []);
+    const plain = spotsOf(false);
+    const spots = shape && !plain.some(enters) ? spotsOf(true) : plain;
     const far = (by: Point) => (beside ? Math.hypot(by.x - beside.x, by.y - beside.y) : 0);
     const unique = [...new Map([beside ?? still, ...spots].map((by) => [`${by.x},${by.y}`, by])).values()].sort((a, b) => far(a) - far(b));
     const tries = unique.filter(enters).map((by) => ({ by, kept: ids.filter((id) => !parts(drawn.get(id)!, by).every(isCovered)) }));

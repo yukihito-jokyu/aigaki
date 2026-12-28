@@ -4,7 +4,7 @@ import { laidOut } from "../../render/layout.ts";
 import { corner, element, everyKind, layout, rectangle } from "../tools/sample.ts";
 import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import type { Face } from "./faces.ts";
-import { addPart, familyAll, fillAll, layOut, lengthAll, nameOf, paintsOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPart, familyAll, fillAll, layOut, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -58,7 +58,7 @@ test("自動配置のフレームでは設定を開き、中に並ぶ要素で�
   assert.deepEqual(of("bare", "card"), ["サイズ width height", "塗り"]);
   assert.deepEqual([of("group"), of("button"), of("photo")], [["サイズ width height"], [], ["サイズ width height"]]);
   const [chosen] = chosenOf(laid, page, piecesOf(laid, page), ["screen"]);
-  assert.deepEqual(chosen!.spacing, { direction: "vertical", top: 1, right: 2, bottom: 3, left: 4, gap: 5 });
+  assert.deepEqual(chosen!.spacing, { direction: "vertical", wrap: false, top: 1, right: 2, bottom: 3, left: 4, gap: 5 });
   screen!.frame!.layout = layout("vertical", [0, 0, 0, 0], 0);
   screen!.children = ["label"];
   const written = laidOut(document);
@@ -71,8 +71,8 @@ test("自動配置は、縦、間隔 16、余白 0 で付ける。変えた設�
   assert.deepEqual(addPart(chosen, "layout"), { screen: { addLayout: added }, front: { addLayout: added } });
   assert.deepEqual(removePart(chosen, "layout"), { screen: { noLayout: true }, front: { noLayout: true } });
   const [screen, front] = chosen;
-  const spacing = { direction: "vertical", top: 0, right: 0, bottom: 0, left: 0, gap: 16 };
-  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { direction: "horizontal", gap: 3 }), { screen: { direction: "horizontal", gap: 3 } });
+  const spacing = { direction: "vertical", wrap: false, top: 0, right: 0, bottom: 0, left: 0, gap: 16 };
+  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { direction: "horizontal", wrap: true, gap: 3 }), { screen: { direction: "horizontal", wrap: true, gap: 3 } });
 });
 
 test("複数を選ぶと、すべてに当てはまる設定だけを出す", () => {
@@ -135,6 +135,12 @@ test("「＋」は見える塗りと線を付け、「−」は選んだすべ�
 test("名前は、1 個を選んだときだけ出す", () => {
   assert.equal(nameOf(choose("screen")), "一覧");
   assert.equal(nameOf(choose("screen", "front")), undefined);
+});
+
+test("画像の名前と元の大きさは、画像を 1 個だけ選んだときに出す", () => {
+  assert.deepEqual(pictureOf(choose("photo")), { asset: "photo", type: "png", file: "写真.png", width: 100, height: 100 });
+  assert.equal(pictureOf(choose("shape")), undefined);
+  assert.equal(pictureOf(choose("photo", "shape")), undefined);
 });
 
 test("まとめて色を変えても、それぞれの透明度を残す", () => {

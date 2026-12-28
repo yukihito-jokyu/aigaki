@@ -5,7 +5,7 @@ import type { Pen } from "./pen.ts";
 import type { Shape } from "./shapes.ts";
 import type { Stuck } from "./unmovable.ts";
 
-export type Tool = "select" | "frame" | "pen" | "text" | Shape;
+export type Tool = "select" | "frame" | "pen" | "pencil" | "text" | Shape;
 
 export const SIZES = [
   { name: "スマホ", width: 390, height: 844 },
@@ -25,6 +25,7 @@ export type Working = { page?: string; selected: string[]; chosen?: Tool; pen?: 
 export const workingOn = (now: Working, page?: string): Working => (now.page === page ? now : { page, selected: [] });
 
 export const withTool = ({ stuck: _, ...now }: Working, chosen?: Tool): Working => ({ ...now, chosen, pen: chosen === now.chosen ? now.pen : undefined });
+export const placedOn = (now: Working, { page }: { page: string }, placed: string[]): Working => (now.page === page ? { page, selected: placed } : now);
 
 export const pressOn = <P extends { page: string }>(press: P | undefined, page?: string) => (press?.page === page ? press : undefined);
 
@@ -51,8 +52,8 @@ export function fallbacks() {
   };
 }
 
-export function nextName(document: Contents, page: Pick<Page, "children">, base = "画面"): string {
-  return numbered(base, (page.children ?? []).map((id) => document.elements![id]!.name));
+export function nextName(document: Contents, page: Pick<Page, "children">): string {
+  return numbered("画面", (page.children ?? []).map((id) => document.elements![id]!.name));
 }
 
 export function numbered(base: string, names: string[]): string {

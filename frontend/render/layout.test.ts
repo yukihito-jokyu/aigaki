@@ -54,6 +54,7 @@ const file = (elements: Contents["elements"], more: Partial<Contents> = {}): Con
   ...more,
 });
 
+const rects = (document: Contents) => Object.entries(laidOut(document, engine).elements!).map(([id, element]) => [id, element!.x, element!.y, element!.width, element!.height]);
 const placed = (document: Contents, ...ids: string[]) =>
   ids.map((id) => {
     const { x, y, width, height } = laidOut(document, engine).elements![id]!;
@@ -393,6 +394,208 @@ test("子のない自動配置と、子より小さい自動配置でも、0 以
   assert.deepEqual(placed(empty, "card", "inner"), [["card", 900, 900, 11, 5], ["inner", 0, 0, 6, 5]]);
   const crowded = file({ card: row({ width: 10, height: 10 }, ["a", "b"], [20, 20, 20, 20], 5), a: shape({ width: "fill", height: "fill" }), b: shape({ width: 50, height: 50 }) });
   assert.deepEqual(placed(crowded, "card", "a", "b"), [["card", 900, 900, 10, 10], ["a", 20, 20, 0, 0], ["b", 25, 20, 50, 50]]);
+});
+
+const wraps = (holder: Element, wrap = true): Element => ({ ...holder, frame: { ...holder.frame!, layout: { ...holder.frame!.layout!, ...(wrap && { wrap }) } } });
+const turned = (document: Contents): Contents => ({
+  ...document,
+  elements: Object.fromEntries(
+    Object.entries(document.elements!).map(([id, element]) => {
+      const { x, y, width, height, widthBy, heightBy, frame, text } = element!;
+      if (text) return [id, element];
+      const { direction, padding, ...rest } = frame?.layout ?? flow("", [0, 0, 0, 0], px(0));
+      const { top, right, bottom, left } = padding;
+      const layout = { ...rest, direction: direction === "vertical" ? "horizontal" : "vertical", padding: { top: left, right: bottom, bottom: right, left: top } };
+      return [id, { ...element!, x: y, y: x, width: height, height: width, widthBy: heightBy, heightBy: widthBy, ...(frame && { frame: { ...frame, ...(frame.layout && { layout }) } }) }];
+    }),
+  ),
+});
+const lined = (elements: Contents["elements"], expected: { [id: string]: number[] }, message?: string, more: Partial<Contents> = {}) => {
+  const document = file(elements, more);
+  const ids = Object.keys(expected);
+  const rectsIn = (contents: Contents) => Object.fromEntries(placed(contents, ...ids).map(([id, ...rect]) => [id, id === "card" ? rect.slice(2) : rect]));
+  assert.deepEqual(rectsIn(document), expected, `横 ${message}`);
+  const mirrored = Object.entries(expected).map(([id, rect]) => [id, rect.length === 2 ? rect.toReversed() : [rect[1], rect[0], rect[3], rect[2]]]);
+  assert.deepEqual(rectsIn(turned(document)), Object.fromEntries(mirrored), `縦 ${message}`);
+};
+const box = (width: Sizes["width"], height: Sizes["height"]) => shape({ width, height });
+const none = [0, 0, 0, 0];
+
+test("幅 100 の要素を 3 つ、間隔 10 で折り返すと、幅 320 で 1 行、319 で 3 つ目だけが次の行に移る。切ると 1 行に戻る。縦では次の列に移る", () => {
+  const three = { a: box(100, 40), b: box(100, 40), c: box(100, 40) };
+  const card = (width: number, wrap: boolean) => ({ card: wraps(row({ width, height: "hug" }, ["a", "b", "c"], none, 10), wrap), ...three });
+  lined(card(320, true), { card: [320, 40], a: [0, 0, 100, 40], b: [110, 0, 100, 40], c: [220, 0, 100, 40] }, "320");
+  lined(card(319, true), { card: [319, 90], a: [0, 0, 100, 40], b: [110, 0, 100, 40], c: [0, 50, 100, 40] }, "319");
+  lined(card(319, false), { card: [319, 40], a: [0, 0, 100, 40], b: [110, 0, 100, 40], c: [220, 0, 100, 40] }, "折り返しを切った");
+});
+
+test("固定と「親に合わせる」の幅では折り返し、「内容に合わせる」の幅では折り返さない。「内容に合わせる」高さは、行の合計になる", () => {
+  const card = (width: Sizes["width"], height: Sizes["height"]) => ({
+    card: row({ width: 191, height: 200 }, ["list"], [10, 10, 10, 10]),
+    list: wraps(row({ width, height }, ["a", "b", "c"], [1, 2, 3, 4], 10)),
+    a: box(50, 20),
+    b: box(50, 30),
+    c: box(50, 25),
+  });
+  const broken = { a: [4, 1, 50, 20], b: [64, 1, 50, 30], c: [4, 41, 50, 25] };
+  for (const [width, length] of [[171, 171], ["fill", 171]] as const) {
+    lined(card(width, 90), { list: [10, 10, length, 90], ...broken }, `${width} 固定`);
+    lined(card(width, "fill"), { list: [10, 10, length, 180], ...broken }, `${width} fill`);
+    lined(card(width, "hug"), { list: [10, 10, length, 69], ...broken }, `${width} hug`);
+  }
+  const straight = { a: [4, 1, 50, 20], b: [64, 1, 50, 30], c: [124, 1, 50, 25] };
+  for (const [height, length] of [[90, 90], ["fill", 180], ["hug", 34]] as const) lined(card("hug", height), { list: [10, 10, 176, length], ...straight }, `hug ${height}`);
+  lined({ card: wraps(row({ width: "hug", height: 20 }, ["a", "empty"], none, 10)), a: box(50, 20), empty: row({ width: "fill", height: 20 }, []) }, { card: [60, 20], empty: [60, 0, 0, 20] }, "空のカードがある hug");
+});
+
+test("1 行に収まるときは、折り返さないときと同じ結果になる", () => {
+  const same = (card: Element, inside: Contents["elements"], message: string) => {
+    for (const way of [(document: Contents) => document, turned]) assert.deepEqual(rects(way(file({ card: wraps(card), ...inside }))), rects(way(file({ card, ...inside }))), message);
+  };
+  for (const [height, tall] of [[100, 40], ["hug", 40], [100, 140]] as const)
+    same(row({ width: 300, height }, ["a", "b", "c", "d"], [5, 6, 7, 8], 9), { a: box(60, tall), b: box("fill", "fill"), c: letters("あいう", { width: "fill", height: 24 }), d: row({ width: "hug", height: "fill" }, ["e"]), e: box(30, 200) }, `高さ ${height} と ${tall}`);
+  same(row({ width: 400, height: "hug" }, ["title", "space", "ok"], none, 10), { title: box(80, 40), space: element({ frame: { mode: "" } }, { width: "fill", height: 1 }), ok: box(80, 40) }, "見出し、すき間、ボタン");
+  same(row({ width: 320, height: 40 }, ["a", "b", "c"], none, 10), { a: box("fill", "fill"), b: box("fill", "fill"), c: box("fill", "fill") }, "等分の 3 色");
+  same(column({ width: 200, height: 300 }, ["title", "photo", "ok"], none, 10), { title: box("fill", 24), photo: box("fill", "fill"), ok: box("fill", 40) }, "見出し、余りを埋める枠、ボタン");
+  const cards = { a: column({ width: "fill", height: "hug" }, ["words"], [8, 8, 8, 8]), words: letters("注文の一覧", { width: "fill", height: 24 }), b: column({ width: "fill", height: "hug" }, [], [8, 8, 8, 8]) };
+  same(row({ width: 320, height: "hug" }, ["a", "b"], none, 10), cards, "片方の文字を消したカード");
+  const squeezed = file({ card: wraps(row({ width: 200, height: 24 }, ["a", "words"], none, 10)), a: box(150, 24), words: cards.words });
+  assert.deepEqual(placed(squeezed, "words"), [["words", 0, 34, 200, 24]], "自然な幅より縮んでいた文字は、次の行へ移る");
+});
+
+test("1 つだけで幅を超える要素は、その行に 1 つだけ置き、大きさを変えず、空の行を作らない", () => {
+  const card = (...children: string[]) => ({ card: wraps(row({ width: 100, height: "hug" }, children, none, 10)), wide: box(150, 20), a: box(40, 20), b: box(40, 20) });
+  lined(card("wide", "a", "b"), { card: [100, 50], wide: [0, 0, 150, 20], a: [0, 30, 40, 20], b: [50, 30, 40, 20] }, "先頭");
+  lined(card("a", "wide", "b"), { card: [100, 80], a: [0, 0, 40, 20], wide: [0, 30, 150, 20], b: [0, 60, 40, 20] }, "途中");
+  lined(card("a", "b", "wide"), { card: [100, 50], a: [0, 0, 40, 20], b: [50, 0, 40, 20], wide: [0, 30, 150, 20] }, "最後");
+  lined(card("wide"), { card: [100, 20], wide: [0, 0, 150, 20] }, "1 つだけ");
+  lined({ ...card("wide", "a", "c"), c: box(51, 20) }, { a: [0, 30, 40, 20], c: [0, 60, 51, 20] }, "2 行目でも、間隔を入れて数える");
+});
+
+test("幅を超えても、0.01 までは折り返さない", () => {
+  const card = (width: number) => ({ card: wraps(row({ width, height: "hug" }, ["a", "b", "c"])), a: box(33.333334, 10), b: box(33.333334, 10), c: box(33.333334, 10) });
+  lined(card(100), { card: [100, 10], c: [66.666668, 0, 33.333334, 10] }, "丸めた 3 等分");
+  lined(card(99.991), { card: [99.991, 10], c: [66.666668, 0, 33.333334, 10] }, "0.009 超えた");
+  lined(card(99.989), { card: [99.989, 20], c: [0, 10, 33.333334, 10] }, "0.011 超えた");
+});
+
+test("幅を「親に合わせる」要素は、自然な幅で数えて行に分け、行ごとに残りを等分する。自然な幅がないものは、1 と数える", () => {
+  const card = (width: number, children: string[], more: Contents["elements"]) => ({ card: wraps(row({ width, height: "hug" }, children, none, 10)), a: box(100, 20), b: box(100, 20), ...more });
+  const cards = { wide: row({ width: "fill", height: 20 }, ["w"]), w: box(80, 20), narrow: row({ width: "fill", height: 20 }, ["n"]), n: box(30, 20) };
+  lined(card(200, ["a", "wide"], cards), { a: [0, 0, 100, 20], wide: [110, 0, 90, 20] }, "入るカード");
+  lined(card(189, ["a", "wide"], cards), { a: [0, 0, 100, 20], wide: [0, 30, 189, 20] }, "入らないカード");
+  lined(card(200, ["a", "wide", "b", "narrow"], cards), { wide: [110, 0, 90, 20], b: [0, 30, 100, 20], narrow: [110, 30, 90, 20] }, "行ごとに分ける");
+  lined(card(250, ["wide", "a", "narrow", "b"], cards), { wide: [0, 0, 65, 20], a: [75, 0, 100, 20], narrow: [185, 0, 65, 20], b: [0, 30, 100, 20] }, "2 つで分ける行");
+  const words = (width: number) => file(card(width, ["a", "words"], { words: letters("あいうえお", { width: "fill", height: 24 }) }));
+  assert.deepEqual(placed(words(190), "words"), [["words", 110, 0, 80, 24]], "入る文字");
+  assert.deepEqual(placed(words(189), "words"), [["words", 0, 30, 189, 24]], "入らない文字");
+
+  const three = (width: number, second: Element) => card(width, ["a", "second", "b"], { second });
+  lined(three(220, box(100, 20)), { card: [220, 50], second: [110, 0, 100, 20], b: [0, 30, 100, 20] }, "固定の箱 3 つ");
+  lined(three(220, box(0, 20)), { card: [220, 20], second: [110, 0, 0, 20], b: [120, 0, 100, 20] }, "幅 0 に固定した要素は、0 と数える");
+  for (const width of [1, 100, 300]) {
+    const second = { ...box("fill", 20), width };
+    lined(three(220, second), { card: [220, 50], a: [0, 0, 100, 20], second: [110, 0, 110, 20], b: [0, 30, 100, 20] }, `220。前の幅 ${width}`);
+    lined(three(221, second), { card: [221, 20], second: [110, 0, 1, 20], b: [121, 0, 100, 20] }, `221。前の幅 ${width}`);
+    lined(three(230, second), { card: [230, 20], second: [110, 0, 10, 20], b: [130, 0, 100, 20] }, `230。前の幅 ${width}`);
+  }
+  const shapes = { p: box("fill", 20), q: box("fill", 20), r: box("fill", 20) };
+  lined(card(23, ["p", "q", "r"], shapes), { p: [0, 0, 1, 20], q: [11, 0, 1, 20], r: [22, 0, 1, 20] }, "1 ずつ入る図形 3 つ");
+  lined(card(22, ["p", "q", "r"], shapes), { p: [0, 0, 6, 20], q: [16, 0, 6, 20], r: [0, 30, 22, 20] }, "1 ずつ入らない図形 3 つ");
+  const inside = { dot: box(30, 20), hidden: shape({ width: 30, height: 20 }, { hidden: true }), rule: box("fill", 20) };
+  const natureless = {
+    直線: element({ line: { stroke: { color: black, width: 1 }, opacity: 100, rising: false } }, { width: "fill", height: 20 }),
+    自動配置でないフレーム: element({ frame: { mode: "" }, children: ["dot"] }, { width: "fill", height: 20 }),
+    空の自動配置: row({ width: "fill", height: 20 }, []),
+    中身が見えない自動配置: row({ width: "fill", height: 20 }, ["hidden"]),
+    図形だけを親に合わせる自動配置: row({ width: "fill", height: 20 }, ["rule"]),
+  };
+  for (const [name, second] of Object.entries(natureless)) lined({ ...three(220, second), ...inside }, { a: [0, 0, 100, 20], second: [110, 0, 110, 20], b: [0, 30, 100, 20] }, name);
+});
+
+test("行の高さは、その行で一番高い要素に合わせ、高さを「親に合わせる」要素は、その行の高さにする", () => {
+  const card = (height: Sizes["height"], more: Contents["elements"]) => ({ card: wraps(row({ width: 100, height }, Object.keys(more!), none, 10)), ...more });
+  const tall = { a: box(40, 30), b: box(40, "fill"), c: box(40, 50), d: box(40, "fill") };
+  lined(card("hug", tall), { card: [100, 90], a: [0, 0, 40, 30], b: [50, 0, 40, 30], c: [0, 40, 40, 50], d: [50, 40, 40, 50] }, "行ごとの高さ");
+  lined(card(200, { a: box(40, 30), b: box(40, 20), c: box(40, 50) }), { b: [50, 0, 40, 20], c: [0, 40, 40, 50] }, "余っても、上から詰める");
+  lined(card(200, tall), { a: [0, 0, 40, 30], b: [50, 0, 40, 95], c: [0, 105, 40, 50], d: [50, 105, 40, 95] }, "余りは、低い行から広げてそろえる");
+  lined(card(100, tall), { b: [50, 0, 40, 40], c: [0, 50, 40, 50], d: [50, 50, 40, 50] }, "余りが少なければ、低い行だけを広げる");
+  lined(card(110, { a: box(40, 30), b: box(40, 20), c: box(40, "fill") }), { b: [50, 0, 40, 20], c: [0, 40, 40, 70] }, "固定だけの行は広げない");
+  const inside = { tallInside: box(20, 80), lowInside: box(20, 50) };
+  const cards = { a: box(40, 30), high: row({ width: 40, height: "fill" }, ["tallInside"]), low: row({ width: 40, height: "fill" }, ["lowInside"]) };
+  const squeezed = (height: Sizes["height"]) => ({ ...card(height, cards), ...inside });
+  lined(squeezed("hug"), { card: [100, 140], high: [50, 0, 40, 80], low: [0, 90, 40, 50] }, "中身のある、親に合わせるカード");
+  lined(squeezed(110), { high: [50, 0, 40, 50], low: [0, 60, 40, 50] }, "足りなければ、高い行から縮める");
+  lined(squeezed(90), { high: [50, 0, 40, 40], low: [0, 50, 40, 40] }, "そろったら、一緒に縮める");
+  lined(squeezed(50), { high: [50, 0, 40, 30], low: [0, 40, 40, 10] }, "固定の要素より低くしない");
+  lined(squeezed(30), { high: [50, 0, 40, 30], low: [0, 40, 40, 0] }, "残りがなければ 0 にする");
+});
+
+test("高さを「親に合わせる」要素があり、高さを決める要素がない行は、一番低い行と同じ高さとして数える。高さが 0 の要素は、決める要素に数えない。余白だけのカードは、余白より低くしない", () => {
+  const card = (rule: Element, more: Contents["elements"] = {}, height: Sizes["height"] = "hug") => ({ card: wraps(row({ width: 100, height }, ["a", "b", "rule"], none, 10)), a: box(40, 30), b: box(100, 50), rule, ...more });
+  const line = box(1, "fill");
+  lined(card(line), { card: [100, 130], a: [0, 0, 40, 30], b: [0, 40, 100, 50], rule: [0, 100, 1, 30] }, "仕切り線だけの行");
+  lined(card(line, { b: row({ width: 100, height: "fill" }, ["dot"]), dot: box(10, 20) }), { card: [100, 90], b: [0, 40, 100, 20], rule: [0, 70, 1, 20] }, "一番低い行が、中身から高さの決まるカード");
+  lined(card(line, { a: box(100, 0) }), { card: [100, 120], b: [0, 10, 100, 50], rule: [0, 70, 1, 50] }, "高さ 0 の行は見ない");
+  lined(card(box(1, 0)), { card: [100, 100], rule: [0, 100, 1, 0] }, "高さ 0 の固定の要素だけの行");
+  lined(card(row({ width: 40, height: "fill" }, [], [1, 1, 1, 1])), { card: [100, 130], rule: [0, 100, 40, 30] }, "余白だけのカードの行");
+  lined(card(row({ width: 40, height: "fill" }, [], [20, 1, 20, 1])), { card: [100, 140], rule: [0, 100, 40, 40] }, "余白が高いカードの行");
+  lined(card(box(100, "fill"), { a: box(100, "fill"), b: box(100, "fill") }, 110), { a: [0, 0, 100, 30], b: [0, 40, 100, 30], rule: [0, 80, 100, 30] }, "どの行も決まらない");
+  const lineBeside = (fill: Element, more: Contents["elements"] = {}) => ({ card: wraps(row({ width: 100, height: "hug" }, ["flat", "fill", ...Object.keys(more!), "b"], none, 10)), flat: box(50, 0), fill, ...more, b: box(100, 50) });
+  lined(lineBeside(box(40, "fill")), { card: [100, 110], flat: [0, 0, 50, 0], fill: [60, 0, 40, 50], b: [0, 60, 100, 50] }, "高さ 0 の線と、図形の行");
+  lined({ ...lineBeside(box(40, "fill")), flat: box(50, 1) }, { card: [100, 61], flat: [0, 0, 50, 1], fill: [60, 0, 40, 1], b: [0, 11, 100, 50] }, "高さ 1 の線は、決める要素に数える");
+  lined(lineBeside(row({ width: 40, height: "fill" }, [], [1, 1, 1, 1]), { rule: box(100, "fill") }), { card: [100, 170], fill: [60, 0, 40, 50], rule: [0, 60, 100, 50], b: [0, 120, 100, 50] }, "高さ 0 の線と、余白だけのカードの行");
+});
+
+test("折り返すフレームの自然な幅は、1 行に並べた幅にする。中の行の数が、外の行の高さに届く", () => {
+  const inner = { a: box(40, 20), b: box(40, 20) };
+  lined({ card: column(hug, ["list"], [5, 5, 5, 5]), list: wraps(row({ width: "fill", height: "hug" }, ["a", "b"], none, 10)), ...inner }, { card: [100, 30], list: [5, 5, 90, 20], b: [50, 0, 40, 20] }, "内容に合わせる親");
+  const nested = { card: wraps(row({ width: 100, height: "hug" }, ["list", "c", "d"], none, 10)), list: wraps(row({ width: 60, height: "hug" }, ["a", "b"], none, 10)), ...inner, c: box(30, 10), d: box(30, 10) };
+  lined(nested, { card: [100, 70], list: [0, 0, 60, 50], b: [0, 30, 40, 20], c: [70, 0, 30, 10], d: [0, 60, 30, 10] }, "折り返す行の中の、折り返す行");
+});
+
+test("文字は、決まった幅で折り返した後の高さを、行の高さに使う", () => {
+  const card = file({ card: wraps(row({ width: 100, height: "hug" }, ["a", "words", "b"], none, 10)), a: box(90, 20), words: letters("あいうえおかきくけこ", { width: "fill", height: 1 }), b: box(90, 20) });
+  assert.deepEqual(placed(card, "card", "words", "b"), [["card", 900, 900, 100, 108], ["words", 0, 30, 100, 48], ["b", 0, 88, 90, 20]]);
+});
+
+test("線の太さ、非表示の要素、見える中身のないグループは、行に数えない。グループと共通部品は、見える大きさで数える", () => {
+  const stroke = { color: black, width: 30 };
+  const lineless = { a: box(40, 20), hidden: shape({ width: 90, height: 90 }, { hidden: true }), empty: element({ group: {}, children: ["hidden"] }), thick: shape({ width: 50, height: 20 }, { rectangle: { opacity: 100, cornerRadius: px(0), stroke } }) };
+  const card = (...children: string[]) => ({ card: wraps(row({ width: 100, height: "hug" }, children, none, 10)) });
+  lined({ ...card("a", "hidden", "empty", "thick"), ...lineless }, { card: [100, 20], hidden: [900, 900, 90, 90], thick: [50, 0, 50, 20] }, "数えない");
+  const seenOnes = { a: box(40, 20), group: element({ group: {}, children: ["dot"] }), dot: shape({ width: 60, height: 30 }, { x: 5, y: 5 }), button: element({ instance: { component: "button", choice: null, texts: null } }, { width: 1, height: 1 }), root: element({ frame: { mode: "" } }, { width: 70, height: 25 }) };
+  lined({ ...card("a", "group", "button"), ...seenOnes }, { card: [100, 95], group: [-5, 25, 0, 0], dot: [5, 5, 60, 30], button: [0, 70, 1, 1] }, "見える大きさ", { components: { button: [{ choice: null, root: "root" }] } });
+});
+
+test("要素が 0 個か 1 個なら、折り返さないときと同じ結果になる", () => {
+  const card = (children: string[], wrap: boolean, sizes: Sizes) => ({ card: wraps(row(sizes, children, [5, 6, 7, 8], 10), wrap), a: box(40, 20) });
+  for (const sizes of [{ width: 50, height: "hug" }, hug, { width: 50, height: 60 }] as const)
+    for (const children of [[], ["a"]])
+      for (const way of [(document: Contents) => document, turned]) assert.deepEqual(rects(way(file(card(children, true, sizes)))), rects(way(file(card(children, false, sizes)))), `${children.length} 個`);
+});
+
+test("縦の折り返しは、1 列とみなした高さで列に分け、列の幅が決まったら、分け方を変えずに計算し直す", () => {
+  const words = letters("あいうえおかきくけこ", { width: "fill", height: 1 });
+  const card = (width: Sizes["width"]) => file({ card: wraps(column({ width, height: 70 }, ["a", "words", "b"], none, 10)), a: box(60, 30), words, b: box(60, 30) });
+  assert.deepEqual(placed(card(170), "card", "a", "words", "b"), [["card", 900, 900, 170, 70], ["a", 0, 0, 60, 30], ["words", 0, 40, 100, 48], ["b", 110, 0, 60, 30]], "文字が 2 行になって下がはみ出しても、列を分け直さない");
+  assert.deepEqual(placed(card("hug"), "card", "words", "b"), [["card", 900, 900, 230, 70], ["words", 0, 40, 160, 24], ["b", 170, 0, 60, 30]], "内容に合わせる幅は、列の合計");
+  const list = file({ card: wraps(column({ width: 200, height: 110 }, ["a", "list", "b"], none, 10)), list: wraps(row({ width: "fill", height: "hug" }, ["p", "q", "r"])), a: box(60, 60), b: box(100, 60), p: box(40, 20), q: box(40, 20), r: box(40, 20) });
+  assert.deepEqual(placed(list, "list", "r", "b"), [["list", 0, 70, 90, 40], ["r", 0, 20, 40, 20], ["b", 100, 0, 100, 60]], "中で折り返す行は、決まった列の幅で分け直す");
+  const lower = file({ card: wraps(row({ width: 400, height: 200 }, ["tall", "a"])), tall: wraps(column({ width: "hug", height: "fill" }, ["p", "q", "r"])), a: box(250, 50), p: box(100, 100), q: box(100, 100), r: box(100, 100) });
+  assert.deepEqual(placed(lower, "tall", "q", "r", "a"), [["tall", 0, 0, 200, 150], ["q", 0, 100, 100, 100], ["r", 100, 0, 100, 100], ["a", 0, 150, 250, 50]], "列が増えて次の行へ分かれ、低くなっても、列を分け直さない");
+  const filled = file({ card: wraps(column({ width: 170, height: 50 }, ["words", "a", "b"], none, 10)), words, a: box(20, "fill"), b: box(60, 50) });
+  assert.deepEqual(placed(filled, "words", "a", "b"), [["words", 0, 0, 100, 48], ["a", 0, 58, 20, 0], ["b", 110, 0, 60, 50]], "文字が高くなって残りがなくなると、親に合わせる高さは 0 になる");
+});
+
+test("縦の折り返しが 2 列になっても、ほかの画面は計算し直さない", () => {
+  const reads = (height: number) => {
+    const document = file({ card: wraps(column({ width: 100, height }, ["a", "b"])), a: box(40, 30), b: box(40, 30), other: column({ width: 100, height: "hug" }, ["c"]), c: box(40, 30) }, { pages: [{ id: "page", name: "", mode: "", children: ["card", "other"] }] });
+    let count = 0;
+    laidOut({ ...document, elements: new Proxy(document.elements!, { get: (all, id: string) => ((count += Number(id === "c")), all[id]) }) }, engine);
+    return count;
+  };
+  assert.equal(reads(59), reads(60));
 });
 
 test("自動配置のない文書と、参照が欠けた文書は、そのまま返す", () => {

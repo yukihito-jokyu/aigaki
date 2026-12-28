@@ -97,11 +97,11 @@ const toward = (from: Point, to: Point): Point | undefined => {
   return length > 1e-6 ? { x: (to.x - from.x) / length, y: (to.y - from.y) / length } : undefined;
 };
 
-const distance = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
+export const distance = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
 
-const beyond = (from: Point, way: Point, by: number): Point => ({ x: from.x + way.x * by, y: from.y + way.y * by });
+export const beyond = (from: Point, way: Point, by: number): Point => ({ x: from.x + way.x * by, y: from.y + way.y * by });
 
-function smoothed({ points, closed }: PathShape, index: number): Vertex {
+export function smoothed({ points, closed }: PathShape, index: number): Vertex {
   const at = points[index]!;
   const [previous, next] = [points[index - 1] ?? (closed ? points.at(-1) : undefined), points[index + 1] ?? (closed ? points[0] : undefined)];
   const way =
@@ -182,10 +182,10 @@ export function penPressAt(target: Target | undefined, pieces: Piece[], at: Poin
 
 export type PenHeld = Held<PenPress> & { page: string; pen?: Pen };
 
-export const pressedWith = (pressed: PenHeld | undefined, pen: Pen | undefined, page: string | undefined) =>
+export const pressedWith = <P extends { page: string; pen?: Pen }>(pressed: P | undefined, pen: Pen | undefined, page: string | undefined) =>
   pen && pressed?.pen === pen ? pressOn(pressed, page) : undefined;
 
-export const pulledTo = (held: PenHeld, to: Point, pressing: boolean): PenHeld | undefined => (pressing ? { ...held, ...cursorTo(held, to) } : undefined);
+export const pulledTo = (held: PenHeld, to: Point): PenHeld => ({ ...held, ...cursorTo(held, to) });
 
 function vertexFrom(origin: Point, { from, to, moved }: PenPress, zoom: number): Vertex {
   const at = { x: Math.round(from.x - origin.x), y: Math.round(from.y - origin.y) };
@@ -194,7 +194,7 @@ function vertexFrom(origin: Point, { from, to, moved }: PenPress, zoom: number):
   return { ...at, before: { x: at.x - dx, y: at.y - dy }, after: { x: at.x + dx, y: at.y + dy }, smooth: true };
 }
 
-const newPath = (drawing: NonNullable<Pen["drawing"]>, shape: PathShape): Drawn & { id: string } => {
+export const newPath = (drawing: NonNullable<Pen["drawing"]>, shape: PathShape): Drawn & { id: string } => {
   const { path, ...box } = boxed(shape);
   return { ...box, id: drawing.id, ...(drawing.parent !== undefined && { parent: drawing.parent }), path: { ...path, stroke: NEW_STROKE, opacity: 100 } };
 };

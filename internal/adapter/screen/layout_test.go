@@ -18,6 +18,7 @@ func direct(length float64) screen.Value[float64] {
 func column() *document.Layout {
 	return &document.Layout{
 		Direction: document.Vertical,
+		Wrap:      true,
 		Padding:   document.Padding{Top: document.Direct(1.0), Right: document.Direct(2.0), Bottom: document.Direct(3.0), Left: document.Direct(4.0)},
 		Gap:       document.Direct(5.0),
 	}
@@ -95,15 +96,27 @@ func TestLayoutSettingsChangeOneByOne(t *testing.T) {
 		if revision == 0 {
 			continue
 		}
-		must[int](t)(documents.Undo("file", revision))
+		must[screen.Step](t)(documents.Undo("file", revision))
 		if got := contentsOf(t, files); !reflect.DeepEqual(got, laidOut()) {
 			t.Errorf("%s: 1 回取り消した後 = %+v, want 元の文書", name, got.Elements)
 		}
 	}
 }
 
+func TestWrappingTurnsOffAndOn(t *testing.T) {
+	files, documents := openContents(t, laidOut())
+	want, revision := laidOut(), 0
+	for _, wrap := range []bool{false, true} {
+		revision = must[int](t)(documents.ChangeElements("file", revision, changes{"nested": {Wrap: &wrap}}, nil))
+		want.Elements["nested"].Content.(document.Frame).Layout.Wrap = wrap
+		if got := contentsOf(t, files); !reflect.DeepEqual(got, want) {
+			t.Errorf("折り返しを %v にした後 = %+v, want %+v", wrap, got.Elements["nested"], want.Elements["nested"])
+		}
+	}
+}
+
 func TestLayoutIsAddedAndRemovedInOneChange(t *testing.T) {
-	added := &screen.Layout{Direction: "vertical", Padding: screen.Padding{Top: direct(1), Right: direct(2), Bottom: direct(3), Left: direct(4)}, Gap: direct(5)}
+	added := &screen.Layout{Direction: "vertical", Wrap: true, Padding: screen.Padding{Top: direct(1), Right: direct(2), Bottom: direct(3), Left: direct(4)}, Gap: direct(5)}
 	files, documents := openContents(t, withCard())
 	revision := must[int](t)(documents.ChangeElements("file", 0, changes{"nested": {AddLayout: added}}, nil))
 	want := withCard()
@@ -126,7 +139,7 @@ func TestLayoutIsAddedAndRemovedInOneChange(t *testing.T) {
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, want) {
 		t.Errorf("自動配置を外した後 = %+v, want %+v", got.Elements, want.Elements)
 	}
-	must[int](t)(documents.Undo("file", revision))
+	must[screen.Step](t)(documents.Undo("file", revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
 		t.Errorf("外したのを 1 回取り消した後 = %+v, want %+v", got.Elements, before.Elements)
 	}
@@ -169,7 +182,7 @@ func TestChangesUseTheLaidOutPlaces(t *testing.T) {
 		if got := (screen.Rect{X: row.X, Y: row.Y, Width: row.Width, Height: row.Height}); got != c.want {
 			t.Errorf("%s: %s = %+v, want %+v", name, c.id, got, c.want)
 		}
-		must[int](t)(documents.Undo("file", revision))
+		must[screen.Step](t)(documents.Undo("file", revision))
 		if got := contentsOf(t, files); !reflect.DeepEqual(got, laidOut()) {
 			t.Errorf("%s: 1 回取り消した後 = %+v, want 元の文書", name, got.Elements)
 		}
@@ -202,7 +215,7 @@ func TestEmptiedFrameKeepsTheSizeOnScreen(t *testing.T) {
 		if got := contentsOf(t, files).Elements["nested"]; got.Width != 200 || got.Height != 100 || got.WidthBy != document.HugContent || got.HeightBy != document.HugContent {
 			t.Errorf("最後の 1 つを%s: フレーム = %+v, want 見えていた幅 200、高さ 100 のまま、内容に合わせる", name, got.Attributes)
 		}
-		must[int](t)(documents.Undo("file", revision))
+		must[screen.Step](t)(documents.Undo("file", revision))
 		if got := contentsOf(t, files); !reflect.DeepEqual(got, contents) {
 			t.Errorf("最後の 1 つを%s: 1 回取り消した後 = %+v, want 元の文書", name, got.Elements)
 		}

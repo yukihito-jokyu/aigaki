@@ -1,4 +1,5 @@
 import type { Color, Contents, Layout, Modes, Page, Point, Stroke, Text, Value } from "./document.ts";
+import { type Picture, sourceOf } from "./images.ts";
 import type { LaidOut } from "./layout.ts";
 import type { Align, Letters } from "./paragraph.ts";
 import { fitted, type PathShape } from "./path.ts";
@@ -7,7 +8,7 @@ export type Rect = { x: number; y: number; width: number; height: number };
 
 export type { Point };
 
-export type Spacing = { direction: string; gap: number; top: number; right: number; bottom: number; left: number };
+export type Spacing = { direction: string; wrap: boolean; gap: number; top: number; right: number; bottom: number; left: number };
 
 export type Look = { fill?: Color; stroke?: { color: Color; width: number }; opacity: number };
 
@@ -20,7 +21,7 @@ export type Node = Rect & { id: string; locked: boolean } &
     | ({ type: "polygon"; corners: Point[] } & Look)
     | ({ type: "path" } & PathShape & Look)
     | ({ type: "text"; color: Color } & Letters)
-    | { type: "image" }
+    | { type: "image"; picture: Picture }
   );
 
 type Place = { x: number; y: number; mode: string; texts: { [role: string]: string | undefined }; locked: boolean; instance?: string };
@@ -40,9 +41,9 @@ export const lettersOf = ({ numbers }: Contents, { text, font, fontSize, lineHei
   autoWidth,
 });
 
-export function spacingOf({ numbers }: Contents, { direction, gap, padding }: Layout, mode: string): Spacing {
+export function spacingOf({ numbers }: Contents, { direction, wrap = false, gap, padding }: Layout, mode: string): Spacing {
   const lengthOf = (value: Value<number>) => pick(value, numbers, mode);
-  return { direction, gap: lengthOf(gap), top: lengthOf(padding.top), right: lengthOf(padding.right), bottom: lengthOf(padding.bottom), left: lengthOf(padding.left) };
+  return { direction, wrap, gap: lengthOf(gap), top: lengthOf(padding.top), right: lengthOf(padding.right), bottom: lengthOf(padding.bottom), left: lengthOf(padding.left) };
 }
 
 export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[] {
@@ -90,7 +91,10 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
         },
       ];
     }
-    if (image) return [{ ...box, type: "image" }];
+    if (image) {
+      const source = sourceOf(document.id, image);
+      return [{ ...box, type: "image", picture: { source, width: image.width, height: image.height } }];
+    }
     if (instance) {
       const choice = instance.choice ?? [];
       const variant = document.components![instance.component]!.find((variant) =>
@@ -135,6 +139,12 @@ export function textsOf(document: LaidOut, page: Page, hiddenToo = false): (Node
   } catch {
     return [];
   }
+}
+
+export function everyText(document: LaidOut): (Node & { type: "text" })[] {
+  const originals = Object.values(document.components ?? {}).flatMap((variants) => (variants ?? []).map(({ root }) => root));
+  const pages = [...(document.pages ?? []), { id: "", name: "", mode: "", children: originals }];
+  return pages.flatMap((page) => textsOf(document, page, true)).filter(({ id }) => document.elements![id]!.text);
 }
 
 export function around(rects: Rect[]): Rect | undefined {
