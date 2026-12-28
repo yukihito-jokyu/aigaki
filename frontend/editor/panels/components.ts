@@ -16,35 +16,44 @@ export function componentsOf({ pages, elements }: Contents): Component[] {
 
 export type InstanceText = { id: string; role: string; name: string; text: string; own: boolean; hidden: boolean };
 
-export function textsIn(document: Contents, id: string): InstanceText[] {
+function textsUnder(document: Contents, texts: Parameters<typeof ownText>[0], ids: string[] | null, covered = false): InstanceText[] {
+  return (ids ?? []).flatMap((id) => {
+    const { name, text, hidden, children } = document.elements![id]!;
+    if (!text) return textsUnder(document, texts, children, covered || hidden);
+    const own = ownText(texts, id, text);
+    return [{ id, role: roleOf(id, text), name, text: own ?? text.text, own: own !== undefined, hidden: covered || hidden }];
+  });
+}
+
+export function textsOf(document: Contents, id: string): InstanceText[] {
   const instance = document.elements![id]!.instance!;
-  const visit = (ids: string[] | null, covered: boolean): InstanceText[] =>
-    (ids ?? []).flatMap((id) => {
-      const { name, text, hidden, children } = document.elements![id]!;
-      if (!text) return visit(children, covered || hidden);
-      const own = ownText(instance.texts, id, text);
-      return [{ id, role: roleOf(id, text), name, text: own ?? text.text, own: own !== undefined, hidden: covered || hidden }];
-    });
-  return visit(document.elements![originalOf(document, instance)]!.children, false);
+  return textsUnder(document, instance.texts, document.elements![originalOf(document, instance)]!.children);
 }
 
 export function ownSizes(document: LaidOut, instances: string[]) {
   const sizesIn = (id: string) =>
-    textsIn(document, id).flatMap(({ id: text, own }) => {
+    textsOf(document, id).flatMap(({ id: text, own }) => {
       const part = own && document.parts?.get(partOf(id, text));
       return part ? [[text, { width: part.width, height: part.height }]] : [];
     });
   return Object.fromEntries(instances.map((id) => [id, Object.fromEntries(sizesIn(id))]));
 }
 
-export function holdsOwnText({ elements }: Contents, component: string | undefined, ids: string[]): boolean {
-  const rolesIn = (ids: string[] | null): string[] =>
+export function textInUse(document: Contents, component: string | undefined, ids: string[]) {
+  const lost = ids.filter((id) => document.elements![id]);
+  const placesIn = (page: string, ids: string[] | null): { page: string; name: string }[] =>
     (ids ?? []).flatMap((id) => {
-      const { text, children } = elements![id]!;
-      return text ? [roleOf(id, text)] : rolesIn(children);
+      const { name, instance, children } = document.elements![id]!;
+      const changed = instance?.component === component && textsUnder(document, instance?.texts, lost).some(({ own }) => own);
+      return [...(changed ? [{ page, name }] : []), ...placesIn(page, children)];
     });
-  const roles = rolesIn(ids.filter((id) => elements![id]));
-  return Object.values(elements!).some((element) => element!.instance?.component === component && roles.some((role) => Object.hasOwn(element!.instance?.texts ?? {}, role)));
+  const [first, ...others] = (document.pages ?? []).flatMap(({ name, children }) => placesIn(name, children));
+  if (!first) return undefined;
+  const more = others.length > 0 ? `と、ほか${others.length}か所` : "";
+  return {
+    title: "削除できませんでした",
+    reason: `「${first.page}」のページの「${first.name}」${more}で、消そうとした文字を変えています。変えた文字の欄を空にすると、削除できます。欄が出ないときは、レイヤーの一覧で、部品と、それを入れた画面やグループを表示し、ロックを解除してください。`,
+  };
 }
 
 export const placesLabel = (places: number): string => (places === 0 ? "未使用" : `${places}か所`);

@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
-import type { Element } from "../../render/document.ts";
-import { element, file, rectangle } from "../tools/sample.ts";
+import type { Contents, Element, Page } from "../../render/document.ts";
+import { element, file, layout, rectangle } from "../tools/sample.ts";
 import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { partOf } from "../../render/scene.ts";
-import { componentsOf, dragBy, dragOn, holdsOwnText, ownSizes, placesLabel, textsIn } from "./components.ts";
+import { componentsOf, dragBy, dragOn, ownSizes, placesLabel, textInUse, textsOf } from "./components.ts";
 
 const instance = (component: string, hidden = false) => element(0, 0, 0, 0, { hidden, instance: { component, choice: null, texts: null } });
 const original = (id: string, component: string) => ({ id, name: component === "a" ? "ボタン" : "バッジ", mode: "", children: ["dot"], component });
@@ -48,7 +48,7 @@ const withTexts = () =>
   );
 
 test("置いた部品の文字は、原本の中の順に、個別の文字に替えて並べ、個別の文字か、非表示かを添える", () => {
-  const rows = (id: string) => textsIn(withTexts(), id).map(({ id, role, name, text, own, hidden }) => [id, role, name, text, own, hidden]);
+  const rows = (id: string) => textsOf(withTexts(), id).map(({ id, role, name, text, own, hidden }) => [id, role, name, text, own, hidden]);
   assert.deepEqual(rows("first"), [
     ["title", "title", "題の名前", "ログイン", true, false],
     ["deep", "label", "中の名前", "中", false, false],
@@ -62,29 +62,43 @@ test("置いた部品の文字は、原本の中の順に、個別の文字に�
 test("解除のときは、個別の文字だけの、測った幅と高さを、非表示のものも送る", async () => {
   const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
   const document = withTexts();
-  document.elements!.box!.frame!.layout = { direction: "vertical", gap: { direct: 0 }, padding: { top: { direct: 0 }, right: { direct: 0 }, bottom: { direct: 0 }, left: { direct: 0 } } };
+  document.elements!.box!.frame!.layout = layout("vertical", [0, 0, 0, 0], 0);
   const laid = laidOut(document, engine);
   assert.ok(laid.parts!.has(partOf("first", "deep")));
   assert.deepEqual(ownSizes(laid, ["first", "second"]), { first: { title: { width: 64, height: 24 }, secret: { width: 64, height: 24 } }, second: {} });
 });
 
-test("原本から消す要素に、個別の文字がある文字が含まれるかを見分ける。同じ役割でも、ほかの部品のものは数えない", () => {
-  const document = withTexts();
-  const held = (component: string | undefined, ...ids: string[]) => holdsOwnText(document, component, ids);
-  assert.deepEqual([held("a", "title"), held("a", "back", "title"), held("a", "covered"), held("b", "deep2")], [true, true, true, true]);
-  assert.deepEqual([held("a", "back"), held("a", "box"), held("a", "gone"), held("a", "新しい文字"), held(undefined, "title"), held("a", "deep2")], [false, false, false, false, false, false]);
+test("原本の文字を消せなかったら、その文字を変えた部品を、画面やグループの中も、ページの順に探し、最初の 1 つのページと名前、残りの数、直し方を出す。ほかの部品と、変えていない文字は数えない", () => {
+  const { pages: [, ...originals], ...document } = withTexts() as Contents & { pages: Page[] };
+  const elements = {
+    ...document.elements,
+    screen: element(0, 0, 9, 9, { frame: { mode: "" }, children: ["second", "group"] }),
+    group: element(0, 0, 0, 0, { group: {}, children: ["first"] }),
+    first: { ...document.elements!.first!, name: "入口" },
+    again: { ...placed("a", { title: "保存" }), name: "控え" },
+  };
+  const now = { ...document, elements, pages: [{ id: "one", name: "ログイン", mode: "", children: ["screen"] }, { id: "two", name: "設定", mode: "", children: ["third", "again"] }, ...originals] };
+  const reason = (component: string | undefined, ...ids: string[]) => textInUse(now, component, ids)?.reason.split("、消そうとした")[0];
+  assert.deepEqual(textInUse(now, "a", ["title"]), {
+    title: "削除できませんでした",
+    reason:
+      "「ログイン」のページの「入口」と、ほか1か所で、消そうとした文字を変えています。変えた文字の欄を空にすると、削除できます。欄が出ないときは、レイヤーの一覧で、部品と、それを入れた画面やグループを表示し、ロックを解除してください。",
+  });
+  assert.deepEqual([reason("a", "back", "title"), reason("a", "covered"), reason("b", "deep2")], ["「ログイン」のページの「入口」と、ほか1か所で", "「ログイン」のページの「入口」で", "「設定」のページの「」で"]);
+  assert.deepEqual([reason("a", "back"), reason("a", "box"), reason("a", "gone"), reason("a", "新しい文字"), reason(undefined, "title"), reason("a", "deep2")], Array(6).fill(undefined));
 });
 
 test("編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る。個別の文字がある原本の文字を消せなかったら、理由を出す", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /ownTexts[ =]|notDeleted|TEXT_IN_USE|ownSizes\(/), [
-    "const TEXT_IN_USE = {",
-    "const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsIn(file.document, instances[0]!) } : undefined;",
-    "const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => (holdsOwnText(file!.document, page?.component, ids) ? TEXT_IN_USE : failure);",
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /ownTexts[ =]|notDeleted|ownSizes\(|const lay = /), [
+    "const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;",
+    "const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));",
+    "const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => textInUse(file!.document, page?.component, ids) ?? failure;",
     "writing.text.trim() ? NOT_CHANGED : notDeleted([writing.id], NOT_CHANGED),",
     "change((revision) => sendDeletion(revision, ids), notDeleted(ids, NOT_DELETED)).catch(ignore);",
     "return send(onLaid(({ document, revision }) => detachInstances(fileId, revision, ids, ownSizes(document, ids))));",
     "ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}",
   ]);
+  assert.deepEqual(linesOf("TextFields.tsx", /onText\(/), ["if (readName(text)) onText(chosen[0]!.id, text);"], "文字の要素の欄は、空にしても送らない");
 });
 
 test("部品の行は、どの向きへも少し動かすとドラッグになる。ダイアログが出たか、部品がなくなったら、やめる", () => {
