@@ -46,7 +46,7 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
-import { type Action, actionsOf, type Drop, editable, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
+import { type Action, actionsOf, type Drop, editable, forgetArrived, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
 import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
@@ -135,6 +135,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     setShown(layers);
     setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected, made) }));
   }
+  useEffect(() => forgetArrived(made, layers), [made, layers]);
   const path = file && pen && tool === "pen" && targetOf(file.document, pieces, selected, pen);
   const unusable = file && missing.length > 0 ? placesOf(file.document, missing) : [];
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];

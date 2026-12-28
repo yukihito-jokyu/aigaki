@@ -258,7 +258,7 @@ test("値を断られたら、離れるのが断られる前でも後でも、�
     hold(refuse, () => {});
     confirm();
     await settled();
-    await assert.rejects(ways[way](), `${way}: 断られた後`);
+    await assert.rejects(ways[way](), `${way}: 断られた後に離れると、打った文字が消える。直し方: sync/editing.ts の ${way} は、unlessNoticed を通す`);
     await assert.rejects(ways[way](), `${way}: もう一度`);
 
     noticing(false);

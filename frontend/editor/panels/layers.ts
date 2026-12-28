@@ -298,6 +298,8 @@ export const editable = (layers: Layers, ids: string[]): string[] => ids.filter(
 
 type Made = ReadonlyMap<string, string[]>;
 
+export const forgetArrived = (made: Map<string, string[]>, layers: Layers) => made.forEach((_, id) => layers.has(id) && made.delete(id));
+
 export function regrouped(before: Layers, layers: Layers, selected: string[], made: Made = new Map()): string[] {
   const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.has(above) && !made.has(above) && layers.get(above)!.element.group);
   return selected.some(groupOf) ? [...new Set(selected.map((id) => groupOf(id) ?? id))] : selected;

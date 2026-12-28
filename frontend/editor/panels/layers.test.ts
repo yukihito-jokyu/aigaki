@@ -6,7 +6,7 @@ import type { Contents, Element } from "../../render/document.ts";
 import { element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
 import { withRects } from "../tools/gestures.ts";
 import { chosenOf, menuTargets, outlinesOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
+import { type Action, actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -636,13 +636,25 @@ test("グループにした後、文書に届く前に解除しても、中の�
   assert.deepEqual(editor.match(/.*(?:\bmade\b|flushSync\(\(\) => setSelected).*/g)?.map((line) => line.trim()), [
     "const [made] = useState(() => new Map<string, string[]>());",
     "setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected, made) }));",
+    "useEffect(() => forgetArrived(made, layers), [made, layers]);",
     "flushSync(() => setSelected(copies));",
     "made.set(as, ids);",
     "flushSync(() => setSelected(grouped));",
     "const inside = ungrouped(layers, ids, made);",
     "flushSync(() => setSelected(inside));",
     "made.clear();",
-  ], "まだ届いていない文書から次の選択を決めると、選択が外れる。直し方: EditorScreen.tsx で、グループにした要素を made に覚え、ungrouped と regrouped に渡す");
+  ], "まだ届いていない文書から次の選択を決めると、選択が外れる。直し方: EditorScreen.tsx で、グループにした要素を made に覚え、ungrouped と regrouped に渡し、届いたら forgetArrived で忘れる");
+});
+
+test("届いたグループの中身は忘れ、グループがなくなった後に、外へ出してあった要素を選ばない", () => {
+  const made = new Map([["inner", ["label", "dot"]], ["new", ["front"]]]);
+  forgetArrived(made, layers(nested()));
+  const gone = {
+    "label を外へ出し、グループを dot ごと消した": change(nested(), "detail", { children: [] }),
+    "AI が label を外へ出し、グループを解除した": change(nested(), "detail", { children: ["dot"] }),
+  };
+  for (const [scene, document] of Object.entries(gone)) assert.deepEqual(ungrouped(layers(document), ["inner"], made), ["inner"], `${scene}: 続く delete が、選んでいない要素を消す。直し方: forgetArrived で、文書に届いたグループを made から消す`);
+  assert.deepEqual(ungrouped(layers(nested()), ["new"], made), ["front"], "まだ届いていないグループの中身は忘れない");
 });
 
 test("選択に選べない要素が残っていても、ドラッグの線と結果は、動く要素だけで決まる", () => {
