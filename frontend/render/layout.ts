@@ -106,19 +106,20 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     const { size, by, before, after, direction } = AXES[axis];
     const fills = (id: string) => elementOf(id)[by] === "fill";
     const layoutOf = (id: string) => {
-      const { frame, children } = elementOf(id);
+      const { frame, children, [by]: sizing } = elementOf(id);
       const spacing = spacingOf(document, frame!.layout!, modes.get(id)!);
       const inside = shown(children);
       const flows = spacing.direction === direction;
+      const wraps = spacing.wrap && flows && sizing !== "hug";
       const gapsOf = (items: unknown[]) => spacing.gap * Math.max(0, items.length - 1);
-      return { flows, wrap: spacing.wrap, inside, gap: spacing.gap, gapsOf, before: spacing[before], after: spacing[after] };
+      return { flows, wraps, inside, gap: spacing.gap, gapsOf, before: spacing[before], after: spacing[after] };
     };
 
-    const decided = (id: string): boolean =>
-      shown(elementOf(id).children).some((child) => {
-        const { text, frame } = elementOf(child);
-        return !fills(child) || text || (frame?.layout && decided(child));
-      });
+    const decides = (id: string) => {
+      const { text, frame } = elementOf(id);
+      return !fills(id) || text || (frame?.layout && decided(id));
+    };
+    const decided = (id: string): boolean => shown(elementOf(id).children).some(decides);
 
     const needs = new Map<string, number>();
     const need = (id: string): number => {
@@ -140,8 +141,8 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     const most = (ids: string[]) => Math.max(0, ...ids.map(need));
     const heldBy = (ids: string[]) => ids.filter((id) => !fills(id));
     const thicknessOf = (rows: string[][]): number[] => {
-      const thickest = most(rows.flat());
-      return rows.map((row) => most(row) || (row.some(fills) ? thickest : 0));
+      const [thinnest = 0] = rows.filter((row) => row.some(decides)).map(most).filter(Boolean).sort((a, b) => a - b);
+      return rows.map((row) => (row.some(decides) ? most(row) : Math.max(most(row), thinnest)));
     };
     const needInside = (id: string): number => {
       const { flows, inside, gapsOf, before, after } = layoutOf(id);
@@ -155,10 +156,11 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
       const rows: string[][] = [];
       let used = Infinity;
       for (const child of inside) {
-        used += gap + need(child);
+        const length = fills(child) ? Math.max(1, need(child)) : need(child);
+        used += gap + length;
         if (used > room + SLACK) {
           rows.push([]);
-          used = need(child);
+          used = length;
         }
         rows.at(-1)!.push(child);
       }
@@ -168,7 +170,7 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     const leveled = (rows: string[][], room: number): number[] => {
       if (rows.length < 2) return [room];
       const needed = thicknessOf(rows);
-      const short = room < sum(needed) - SLACK;
+      const short = room < sum(needed);
       const least = rows.map((row, at) => (short ? most(heldBy(row)) : needed[at]!));
       const largest = rows.map((row, at) => (short || !row.some(fills) ? needed[at]! : Infinity));
       const thickAt = (level: number) => least.map((thick, at) => Math.max(thick, Math.min(largest[at]!, level)));
@@ -182,9 +184,9 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     };
 
     const place = (id: string) => {
-      const { flows, wrap, inside, gap, gapsOf, before, after } = layoutOf(id);
+      const { flows, wraps, inside, gap, gapsOf, before, after } = layoutOf(id);
       const room = at(id)[size] - before - after;
-      if (wrap && flows && !(axis === "y" && lines.has(id))) {
+      if (wraps && !(axis === "y" && lines.has(id))) {
         lines.set(id, wrapped(inside, room, gap));
         inColumns ||= axis === "y" && lines.get(id)!.length > 1;
       }
