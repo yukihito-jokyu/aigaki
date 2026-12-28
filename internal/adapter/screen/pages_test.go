@@ -59,7 +59,7 @@ func TestEachPageEditIsUndoneOnce(t *testing.T) {
 		if got := shownNames(t, documents); revision != 1 || !slices.Equal(got, c.want) {
 			t.Errorf("%sの後 = 番号 %d の %v, want 番号 1 の %v", c.edit, revision, got, c.want)
 		}
-		must[int](t)(documents.Undo("file", revision))
+		must[screen.Step](t)(documents.Undo("file", revision))
 		if got := contentsOf(t, files); !reflect.DeepEqual(got, original) {
 			t.Errorf("%sを 1 回取り消した後 = %+v, want %+v", c.edit, got, original)
 		}
@@ -99,6 +99,84 @@ func TestRefusedPageEditChangesNothing(t *testing.T) {
 		}
 		if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
 			t.Errorf("古い番号での%sを断ったのに、%+v になった", c.reason, got)
+		}
+	}
+}
+
+func TestStepsTellWhichPagesChanged(t *testing.T) {
+	type pages = []document.PageID
+	x := 77.0
+	apply := func(operations ...document.Operation) func(*session.Session, *screen.Documents) (int, error) {
+		return func(files *session.Session, _ *screen.Documents) (int, error) {
+			changed, err := files.Apply("file", 0, operations...)
+			return changed.Revision, err
+		}
+	}
+	edit := func(run func(*screen.Documents) (int, error)) func(*session.Session, *screen.Documents) (int, error) {
+		return func(_ *session.Session, documents *screen.Documents) (int, error) { return run(documents) }
+	}
+	for _, c := range []struct {
+		edit           string
+		run            func(*session.Session, *screen.Documents) (int, error)
+		undone, redone pages
+	}{
+		{"直下の要素の移動", edit(func(d *screen.Documents) (int, error) {
+			return d.MoveElements("file", 0, ids{"far"}, 1, 1, nil, nil)
+		}), pages{"other"}, pages{"other"}},
+		{"深い要素の設定", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"photo": {X: &x}}, nil)
+		}), pages{"page"}, pages{"page"}},
+		{"複数のページの要素", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"far": {X: &x}, "text": {X: &x}}, nil)
+		}), pages{"page", "other"}, pages{"page", "other"}},
+		{"要素の追加", edit(func(d *screen.Documents) (int, error) {
+			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "other", Frame: &screen.Frame{}})
+		}), pages{"other"}, pages{"other"}},
+		{"直下の要素の削除", edit(func(d *screen.Documents) (int, error) {
+			return d.DeleteElements("file", 0, ids{"far"}, nil)
+		}), pages{"other"}, pages{"other"}},
+		{"深い要素の削除", edit(func(d *screen.Documents) (int, error) {
+			return d.DeleteElements("file", 0, ids{"text"}, nil)
+		}), pages{"page"}, pages{"page"}},
+		{"重なり順", apply(document.MoveElements{IDs: ids{"front"}, Parent: document.InPage("page"), Index: 0}), pages{"page"}, pages{"page"}},
+		{"一覧で移すこと", edit(func(d *screen.Documents) (int, error) {
+			nested := document.ElementID("nested")
+			return d.PlaceElements("file", 0, ids{"circle"}, screen.Place{Page: "page", Parent: &nested}, nil, nil)
+		}), pages{"page"}, pages{"page"}},
+		{"一覧での重なり順", edit(func(d *screen.Documents) (int, error) {
+			return d.StepElements("file", 0, ids{"rule"}, true)
+		}), pages{"page"}, pages{"page"}},
+		{"グループ", edit(func(d *screen.Documents) (int, error) {
+			return d.GroupElements("file", 0, ids{"far"}, "new", "グループ1", nil)
+		}), pages{"other"}, pages{"other"}},
+		{"グループの解除", edit(func(d *screen.Documents) (int, error) {
+			return d.UngroupElements("file", 0, ids{"group"}, nil)
+		}), pages{"page"}, pages{"page"}},
+		{"非表示", edit(func(d *screen.Documents) (int, error) {
+			return d.HideElements("file", 0, ids{"far"}, true, nil)
+		}), pages{"other"}, pages{"other"}},
+		{"ロック", edit(func(d *screen.Documents) (int, error) {
+			return d.LockElements("file", 0, ids{"far"}, true)
+		}), pages{"other"}, pages{"other"}},
+		{"ほかのページへの移動", apply(document.MoveElements{IDs: ids{"far"}, Parent: document.InPage("page"), Index: 0}), pages{"page", "other"}, pages{"page", "other"}},
+		{"ページの追加", edit(func(d *screen.Documents) (int, error) { return d.CreatePage("file", 0, "new") }), pages{}, pages{"new"}},
+		{"ページの複製", edit(func(d *screen.Documents) (int, error) { return d.DuplicatePage("file", 0, "page", "copy") }), pages{}, pages{"copy"}},
+		{"ページの削除", edit(func(d *screen.Documents) (int, error) { return d.DeletePage("file", 0, "other") }), pages{"other"}, pages{}},
+		{"ページの並べ替え", edit(func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "other", -1) }), pages{}, pages{}},
+		{"ページの名前", edit(func(d *screen.Documents) (int, error) { return d.RenamePage("file", 0, "other", "変えた名前") }), pages{}, pages{}},
+		{"ファイルの名前", apply(document.RenameFile{Name: "変えた名前"}), pages{}, pages{}},
+		{"共通部品の元", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"original": {X: &x}}, nil)
+		}), pages{}, pages{}},
+	} {
+		files, documents := openContents(t, everyKind())
+		revision := must[int](t)(c.run(files, documents))
+		undone := must[screen.Step](t)(documents.Undo("file", revision))
+		if !slices.Equal(undone.Changed, c.undone) {
+			t.Errorf("%sを取り消して変わったページ = %v, want %v", c.edit, undone.Changed, c.undone)
+		}
+		if redone := must[screen.Step](t)(documents.Redo("file", undone.Revision)); !slices.Equal(redone.Changed, c.redone) {
+			t.Errorf("%sをやり直して変わったページ = %v, want %v", c.edit, redone.Changed, c.redone)
 		}
 	}
 }

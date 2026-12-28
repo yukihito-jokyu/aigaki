@@ -51,6 +51,10 @@ func (d Document) Apply(operations ...Operation) (Document, Patch, error) {
 		}
 		next.places = places
 	}
+	next.keepUndecided(d.tables)
+	if err := checkSizes(next.tables); err != nil {
+		return Document{}, Patch{}, err
+	}
 	patch := reconcile(d.id, d.tables, &next.tables)
 	return Document{id: d.id, tables: next.tables, places: next.places}, patch, nil
 }
