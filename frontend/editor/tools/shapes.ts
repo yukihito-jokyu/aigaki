@@ -1,13 +1,15 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
 import { cornersOf, endsOf, type Node, type Rect } from "../../render/scene.ts";
-import { drawnFrame, nextName, type Tool } from "./frames.ts";
+import { drawnFrame, nextName, numbered, pageOf, type Tool } from "./frames.ts";
 import { holderAt, type Piece, type Point } from "./selection.ts";
 
 export type Shape = "rectangle" | "ellipse" | "line" | "polygon";
 
-export type Placing = { tool: Exclude<Tool, "select" | "pen" | "text"> };
+export type Placing = { tool: Exclude<Tool, "select" | "pen" | "pencil" | "text"> };
 
 export type Drawn = Rect & { parent?: string } & Pick<Element, "frame" | Shape | "path">;
+
+export type Placed = { page: string; drawn: Drawn & { id: string } };
 
 export const SHAPES: { shape: Shape; name: string; key?: string }[] = [
   { shape: "rectangle", name: "長方形", key: "R" },
@@ -54,9 +56,9 @@ export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Po
   return { ...rect, ...(parent && { parent: parent.id }), ...look };
 }
 
-export function nameOfNew(document: Contents, page: Page, { parent, ...drawn }: Drawn): string {
-  const holder = parent === undefined ? page : document.elements?.[parent];
-  return nextName(document, holder ?? { children: null }, drawn.path ? "パス" : SHAPES.find(({ shape }) => drawn[shape])?.name);
+export function nameOfNew(document: Contents, page: Page, drawn: Drawn): string {
+  const name = drawn.path ? "パス" : SHAPES.find(({ shape }) => drawn[shape])?.name;
+  return name ? numbered(name, Object.values(document.elements ?? {}).map((element) => element!.name)) : nextName(document, page);
 }
 
 export function withDrawn(document: Contents, page: Page, { id, parent, ...drawn }: Drawn & { id: string }): Contents {
@@ -68,3 +70,17 @@ export function withDrawn(document: Contents, page: Page, { id, parent, ...drawn
   if (holder) return { ...document, elements: { ...elements, [id]: element, [parent!]: added(holder) } };
   return { ...document, elements: { ...elements, [id]: element }, pages: pages!.map((shown) => (shown.id === page.id ? added(shown) : shown)) };
 }
+
+export function withPlaced(document: Contents, placing: Placed[]): Contents {
+  return placing.reduce((placed, { page, drawn }) => {
+    const holder = pageOf(placed, page);
+    return holder ? withDrawn(placed, holder, drawn) : placed;
+  }, document);
+}
+
+export const withoutPlaced = (placing: Placed[], arrived: Placed) => placing.filter((one) => one !== arrived);
+
+type Create = (revision: number, element: Placed["drawn"] & { page: string; name: string }) => Promise<number>;
+
+export const saveDrawn = (page: Page, drawn: Placed["drawn"], create: Create) => ({ document, revision }: { document: Contents; revision: number }) =>
+  create(revision, { ...drawn, page: page.id, name: nameOfNew(document, pageOf(document, page.id) ?? page, drawn) });

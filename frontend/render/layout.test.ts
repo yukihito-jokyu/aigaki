@@ -543,6 +543,7 @@ test("高さを「親に合わせる」要素があり、高さを決める要�
   lined(card(box(100, "fill"), { a: box(100, "fill"), b: box(100, "fill") }, 110), { a: [0, 0, 100, 30], b: [0, 40, 100, 30], rule: [0, 80, 100, 30] }, "どの行も決まらない");
   const lineBeside = (fill: Element, more: Contents["elements"] = {}) => ({ card: wraps(row({ width: 100, height: "hug" }, ["flat", "fill", ...Object.keys(more!), "b"], none, 10)), flat: box(50, 0), fill, ...more, b: box(100, 50) });
   lined(lineBeside(box(40, "fill")), { card: [100, 110], flat: [0, 0, 50, 0], fill: [60, 0, 40, 50], b: [0, 60, 100, 50] }, "高さ 0 の線と、図形の行");
+  lined({ ...lineBeside(box(40, "fill")), flat: box(50, 1) }, { card: [100, 61], flat: [0, 0, 50, 1], fill: [60, 0, 40, 1], b: [0, 11, 100, 50] }, "高さ 1 の線は、決める要素に数える");
   lined(lineBeside(row({ width: 40, height: "fill" }, [], [1, 1, 1, 1]), { rule: box(100, "fill") }), { card: [100, 170], fill: [60, 0, 40, 50], rule: [0, 60, 100, 50], b: [0, 120, 100, 50] }, "高さ 0 の線と、余白だけのカードの行");
 });
 

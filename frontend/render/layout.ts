@@ -143,7 +143,7 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     const thicknessOf = (rows: string[][]): number[] => {
       const known = (row: string[]) => row.some((id) => decides(id) && need(id));
       const [thinnest = 0] = rows.filter(known).map(most).sort((a, b) => a - b);
-      return rows.map((row) => (known(row) || !row.some(fills) ? most(row) : Math.max(most(row), thinnest)));
+      return rows.map((row) => Math.max(most(row), row.some(fills) ? thinnest : 0));
     };
     const needInside = (id: string): number => {
       const { flows, inside, gapsOf, before, after } = layoutOf(id);

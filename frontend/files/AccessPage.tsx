@@ -56,7 +56,7 @@ export function AccessPage({ latest }: { latest: Latest<Permissions> }) {
 
 type PermissionRowProps = { permission: Permission; onChange: (level: string) => void; onRevoke: () => void };
 
-function PermissionRow({ permission, onChange, onRevoke }: PermissionRowProps) {
+export function PermissionRow({ permission, onChange, onRevoke }: PermissionRowProps) {
   const [menu, setMenu] = useState(false);
   const { product, file, level } = permission;
   const label = fileLabel(permission);
@@ -82,7 +82,7 @@ function PermissionRow({ permission, onChange, onRevoke }: PermissionRowProps) {
           {menu && (
             <Menu onClose={() => setMenu(false)}>
               {Object.entries(granted).map(([choice, label]) => (
-                <button key={choice} type="button" className="row" aria-current={choice === level} onClick={() => onChange(choice)}>
+                <button key={choice} type="button" className="row" aria-current={choice === level} onClick={(press) => firstPress(press) && onChange(choice)}>
                   {label}
                 </button>
               ))}

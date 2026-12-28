@@ -125,7 +125,7 @@ func sample() (document.Contents, images) {
 			"login":    element("画面", document.Frame{Fill: &brand}, "title1", "group"),
 			"title1":   element("見出し", document.Text{Text: "ログイン", FontSize: document.Direct(16.0), Font: "HiraginoSans-W6", LineHeight: &lineHeight, Align: document.AlignCenter, AutoWidth: true}),
 			"group":    element("まとまり", document.Group{}, "photo1", "photo2", "open", "circle", "rule", "star", "straight", "curved"),
-			"photo1":   element("写真", document.Image{Asset: "png"}),
+			"photo1":   element("写真", document.Image{Asset: "png", File: "写真.png"}),
 			"photo2":   element("写真", document.Image{Asset: "jpeg"}),
 			"open":     open,
 			"circle":   element("丸", document.Ellipse{Stroke: &red, Opacity: 0}),
@@ -303,7 +303,7 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 			LineHeight: m.lineHeight(), Align: one(m, document.AlignLeft, document.AlignCenter, document.AlignRight), AutoWidth: m.IntN(2) == 0},
 	}
 	if len(m.asset) > 0 {
-		kinds = append(kinds, document.Image{Asset: one(m, m.asset...)})
+		kinds = append(kinds, document.Image{Asset: one(m, m.asset...), File: m.text()})
 	}
 	if component == "" && len(m.Components) > 0 {
 		id := one(m, slices.Sorted(maps.Keys(m.Components))...)
