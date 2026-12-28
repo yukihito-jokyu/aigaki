@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { granted, type Permission, placeNames, whenAnswerable } from "../sync/access.ts";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type AnswerState, granted, isOpen, type Permission, placeNames, stowsQuestion, whenAnswerable } from "../sync/access.ts";
 import { setAccess } from "../sync/documents.ts";
 import { RightIcon } from "./icons.tsx";
 
@@ -19,20 +19,34 @@ export const Place = ({ permission }: { permission: Permission }) => (
   </ol>
 );
 
-type AccessQuestionProps = { question: Permission; onAnswered: (allowed: boolean) => void };
+type AccessQuestionProps = {
+  question: Permission;
+  level: string;
+  onLevel: (level: string) => void;
+  onStow: (notice: HTMLElement) => void;
+  onAnswered: (allowed: boolean) => void;
+};
 
-export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
+export function AccessQuestion({ question, level, onLevel, onStow, onAnswered }: AccessQuestionProps) {
   const { source, product, file } = question;
-  const [level, setLevel] = useState("editable");
-  const [state, setState] = useState<"appeared" | "ready" | "saving" | "failed">("appeared");
-  const closed = state === "appeared" || state === "saving";
+  const group = useId();
+  const notice = useRef<HTMLElement>(null);
+  const [state, setState] = useState<AnswerState>("appeared");
+  const open = isOpen(state);
   useEffect(() => whenAnswerable(() => setState("ready")), []);
+  useLayoutEffect(() => {
+    const press = ({ target }: PointerEvent) => {
+      if (stowsQuestion(open, target as Element)) onStow(notice.current!);
+    };
+    addEventListener("pointerdown", press, true);
+    return () => removeEventListener("pointerdown", press, true);
+  });
   const answer = (level: string) => {
     setState("saving");
     setAccess(source, file.id, level).then(() => onAnswered(level in granted), () => setState("failed"));
   };
   return (
-    <section className="notice" aria-label="AIからの確認">
+    <section ref={notice} className="notice" aria-label="AIからの確認">
       <div role="alert">
         <h2>
           {product}に「<bdi>{file.name}</bdi>」を<span>許可しますか？</span>
@@ -43,7 +57,7 @@ export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
       <div className="levels">
         {Object.keys(abilities).map((choice) => (
           <label key={choice}>
-            <input type="radio" name="level" checked={level === choice} onChange={() => setLevel(choice)} />
+            <input type="radio" name={group} checked={level === choice} onChange={() => onLevel(choice)} />
             <span>
               <b>{granted[choice]}</b>
               <br />
@@ -55,10 +69,10 @@ export function AccessQuestion({ question, onAnswered }: AccessQuestionProps) {
       <p>読み取った文字や画像は、AIの設定により外部へ<span>送られることがあります。</span></p>
       {state === "failed" && <p role="alert">許可を変えられませんでした。もう一度試してください。</p>}
       <div className="answers">
-        <button type="button" className="button quiet" disabled={closed} onClick={() => answer("denied")}>
+        <button type="button" className="button quiet" disabled={!open} onClick={() => answer("denied")}>
           許可しない
         </button>
-        <button type="button" className="button" disabled={closed} onClick={() => answer(level)}>
+        <button type="button" className="button" disabled={!open} onClick={() => answer(level)}>
           許可する
         </button>
       </div>

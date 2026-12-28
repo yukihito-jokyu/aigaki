@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { type ComponentProps, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
+import type { Permission } from "../sync/access.ts";
+import type { AccessNotices } from "./AccessNotices.tsx";
+
+const vite = await createServer({
+  root: join(import.meta.dirname, ".."),
+  server: { middlewareMode: true, ws: false, watch: null },
+  optimizeDeps: { noDiscovery: true },
+  appType: "custom",
+  logLevel: "error",
+});
+after(() => vite.close());
+const parts = await vite.ssrLoadModule("/files/AccessNotices.tsx");
+
+const question = (source: string): Permission => ({ source, product: "Codex", file: { id: "a", name: "注文画面" }, place: ["店", "購入"], level: "" });
+
+function show(...questions: Permission[]) {
+  const props: ComponentProps<typeof AccessNotices> = { permissions: { questions, decided: null, sequence: 0 }, onAllowed() {}, onShow() {} };
+  const buttons = renderToStaticMarkup(createElement(parts.AccessNotices as typeof AccessNotices, props)).match(/<button.*?<\/button>/g) ?? [];
+  const pressable = (button = "") => !/^<button[^>]* disabled/.test(button);
+  return { bell: pressable(buttons[0]), count: buttons[0]?.match(/<b>(.*)<\/b>/)?.[1], answers: buttons.slice(1).map(pressable) };
+}
+
+test("出たばかりの確認は、「許可しない」も「許可する」も押せない", () => {
+  assert.deepEqual(show(question("codex")).answers, [false, false]);
+});
+
+test("通知のボタンは、答えていない確認の数を出し、確認がなければ押せない", () => {
+  assert.deepEqual(show(), { bell: false, count: undefined, answers: [] });
+  const shown = show(question("codex"), question("claude"));
+  assert.deepEqual([shown.bell, shown.count], [true, "2"]);
+});

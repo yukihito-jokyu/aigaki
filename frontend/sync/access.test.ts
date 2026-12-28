@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowedNow, fileAccess, fileLabel, firstPress, levelLabel, type Permission, placeNames, whenAnswerable } from "./access.ts";
+import {
+  allowedNow,
+  chosenLevel,
+  fileAccess,
+  fileLabel,
+  firstPress,
+  isOpen,
+  levelLabel,
+  type Permission,
+  placeNames,
+  questionToShow,
+  stowAll,
+  stowsQuestion,
+  whenAnswerable,
+  withLevel,
+} from "./access.ts";
 
 const permission = (source: string, fileId: string, level: string): Permission => ({
   source,
@@ -32,6 +47,37 @@ test("確認が出てから 0.5 秒は、答えを受け付けない", (t) => {
   whenAnswerable(() => ready++)();
   t.mock.timers.tick(500);
   assert.equal(ready, 1);
+});
+
+test("しまうと、待っている確認もすべてしまい、その後に届いた確認を、届いた順に出す", () => {
+  const [first, second] = [permission("codex", "a", ""), permission("codex", "b", "")];
+  const [otherSource, otherFile] = [permission("claude", "a", ""), permission("codex", "c", "")];
+  const stowed = stowAll([first, second]);
+  assert.equal(questionToShow([first, second], []), first);
+  assert.equal(questionToShow([first, second], stowed), undefined);
+  assert.equal(questionToShow([first, second, otherSource, otherFile], stowed), otherSource);
+  assert.equal(questionToShow([first, second, otherFile], stowed), otherFile);
+});
+
+test("選んだ「できること」は、確認ごとに残す", () => {
+  const [question, otherSource, otherFile] = [permission("codex", "a", ""), permission("claude", "a", ""), permission("codex", "b", "")];
+  const chosen = withLevel({}, question, "readOnly");
+  const levels = (now: typeof chosen) => [question, otherSource, otherFile].map((question) => chosenLevel(now, question));
+  assert.deepEqual(levels({}), ["editable", "editable", "editable"]);
+  assert.deepEqual(levels(chosen), ["readOnly", "editable", "editable"]);
+  assert.deepEqual(levels(withLevel(chosen, otherFile, "readOnly")), ["readOnly", "editable", "readOnly"]);
+});
+
+test("確認の外を押すとしまう。通知のボタン、ウィンドウの帯、ダイアログでは、しまわない", () => {
+  const pressIn = (place: string) => stowsQuestion(true, { closest: (places: string) => (places.split(", ").includes(place) ? {} : null) as Element });
+  const places = [".canvas", ".sidebar", ".menu", ".notice", ".bell", ".titlebar", "dialog"];
+  assert.deepEqual(places.filter(pressIn), [".canvas", ".sidebar", ".menu"]);
+});
+
+test("出たばかりと、答えを送っている間は、答えることも、しまうこともできない", () => {
+  const states = ["appeared", "ready", "saving", "failed"] as const;
+  assert.deepEqual(states.filter(isOpen), ["ready", "failed"]);
+  assert.deepEqual([true, false].map((open) => stowsQuestion(open, { closest: () => null })), [true, false]);
 });
 
 test("「解除」は、続けて押した 2 回目から受け付けない", () => {
