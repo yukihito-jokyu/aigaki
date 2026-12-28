@@ -35,7 +35,7 @@ type ToolButtonProps = { name: string; tool: Tool; pressed: boolean; open?: bool
 function ToolButton({ name, tool, pressed, open, onClick }: ToolButtonProps) {
   return (
     <button type="button" className="tool" aria-label={name} title={name} aria-pressed={pressed} aria-expanded={open} onClick={onClick}>
-      <Icon tool={tool} size={20} />
+      <ToolIcon tool={tool} size={20} />
     </button>
   );
 }
@@ -55,7 +55,7 @@ export function ShapeMenu({ current, onChoose, onClose }: { current: Tool; onCho
       <div className="menu" onClick={onClose}>
         {SHAPES.map(({ shape, name, key }) => (
           <button key={shape} type="button" className="row" aria-current={shape === current} onClick={() => onChoose(shape)}>
-            <Icon tool={shape} size={16} />
+            <ToolIcon tool={shape} size={16} />
             {name}
             {key && <kbd>{key}</kbd>}
           </button>
@@ -65,7 +65,7 @@ export function ShapeMenu({ current, onChoose, onClose }: { current: Tool; onCho
   );
 }
 
-const Icon = ({ tool, size }: { tool: Tool; size: number }) => (
+export const ToolIcon = ({ tool, size }: { tool: Tool; size: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {ICONS[tool]}
   </svg>
