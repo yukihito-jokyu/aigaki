@@ -388,11 +388,6 @@ export const targetsOf = (document: Contents, pieces: Piece[], selected: string[
   ...selected.filter((id) => !document.elements?.[id]),
 ];
 
-export function menuTargets(document: Contents, pieces: Piece[], ids: string[]): string[] {
-  const targets = targetsOf(document, pieces, ids);
-  return targets.length > 0 ? targets : ids;
-}
-
 const insideOf = (document: Contents, id: string): string[] =>
   (document.elements![id]!.children ?? []).flatMap((child) => [child, ...insideOf(document, child)]);
 

@@ -332,6 +332,19 @@ export function actionsOf(layers: Layers, ids: string[]): Action[] {
 
 export const editable = (layers: Layers, ids: string[]): string[] => ids.filter((id) => layers.get(id)?.fixed === false);
 
+export function targetsIn(layers: Layers, ids: string[]): string[] {
+  const wanted = new Set(ids);
+  return ids.filter((id) => {
+    const layer = layers.get(id);
+    return !layer || (!layer.fixed && !layer.within.some((above) => wanted.has(above)));
+  });
+}
+
+export function menuTargets(layers: Layers, ids: string[]): string[] {
+  const targets = targetsIn(layers, ids);
+  return targets.length > 0 ? targets : ids;
+}
+
 export function detachable(layers: Layers, ids: string[]): string[] {
   const chosen = editable(layers, ids);
   return chosen.every((id) => layers.get(id)!.element.instance) ? chosen : [];

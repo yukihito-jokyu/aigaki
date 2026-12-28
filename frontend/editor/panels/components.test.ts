@@ -35,12 +35,12 @@ const linesOf = (path: string, wanted: RegExp) =>
     .map((line) => line.trim());
 
 test("編集画面は、原本を除いてページを並べ、レイヤーと部品をタブで切り替える。打った名前で登録し、選んだ部品をまとめて解除する", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /pages=|listing [=&]|onDrop=|registerComponent\(|detachInstances\(|detachable\(|setMenu\(\{|onDetach=/), [
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /pages=|listing [=&]|onDrop=|registerComponent\(|detachInstances\(|detachable\(|targetsIn\(|setMenu\(\{|onDetach=/), [
     "const instances = detachable(layers, selected);",
     "save: (name) => edits.edit((revision) => registerComponent(fileId, revision, ids[0]!, crypto.randomUUID(), crypto.randomUUID(), name)),",
     "return send((revision) => detachInstances(fileId, revision, ids));",
-    "const linked = detachable(layers, ids);",
-    "setMenu({ ids: linked.length > 0 ? linked : menuTargets(file!.document, pieces, ids), x, y });",
+    "setMenu({ ids: menuTargets(layers, ids), x, y });",
+    "const ids = targetsIn(layers, selected);",
     "pages={withoutOriginals(pages)}",
     '<button type="button" aria-pressed={listing === "layers"} onClick={() => setListing("layers")}>',
     '<button type="button" aria-pressed={listing === "components"} onClick={() => setListing("components")}>',
