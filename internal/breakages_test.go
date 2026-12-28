@@ -2419,6 +2419,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"要素が 1 つもない行に、負の間隔を足さない", flowing, "Math.max(0, items.length - 1)", "(items.length - 1)", "要素が 0 個か 1 個なら、折り返さないときと同じ結果になる"},
 	{"列の幅が決まったら、文字の高さを計算し直す", flowing, "  if (inColumns) {\n", "  if (false) {\n", "縦の折り返しは、1 列とみなした高さで列に分け、列の幅が決まったら、分け方を変えずに計算し直す"},
 	{"文字が高くなっても、列を分け直さない", flowing, " && !(axis === \"y\" && lines.has(id))", "", "縦の折り返しは、1 列とみなした高さで列に分け、列の幅が決まったら、分け方を変えずに計算し直す"},
+	{"縦の折り返しが、ほかの画面の計算を増やさない", flowing, "settleAll([screen]);", "settleAll((document.pages ?? []).flatMap(({ children }) => children ?? []));", "縦の折り返しが 2 列になっても、ほかの画面は計算し直さない"},
+	{"2 列になった画面だけを、もう 1 回計算する", flowing, "    inColumns = false;\n", "    inColumns ??= false;\n", "縦の折り返しが 2 列になっても、ほかの画面は計算し直さない"},
 	{"折り返す親では、外したフレームの隣も固定にする", laying, "!layout.Wrap && !d.followsContent", "!d.followsContent", "TestRemovingTheLayoutKeepsTheElementsBesideIt"},
 	{"折り返しても、大きさが決まらずに断る組み合わせを増やさない", laying, "flows := row.Content.(Frame).Layout.along() == side", "flows := row.Content.(Frame).Layout.along() == side || row.Content.(Frame).Layout.Wrap", "TestSizesThatDependOnEachOtherAreRefused"},
 	{"折り返すかどうかを保存する", format, "\t\tlayout.Wrap,\n", "\t\tfalse,\n", "TestRandomDocumentsSurviveSaving"},

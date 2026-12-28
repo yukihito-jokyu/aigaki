@@ -543,6 +543,16 @@ test("縦の折り返しは、1 列とみなした高さで列に分け、列の
   assert.deepEqual(placed(card("hug"), "card", "words", "b"), [["card", 900, 900, 230, 70], ["words", 0, 40, 160, 24], ["b", 170, 0, 60, 30]], "内容に合わせる幅は、列の合計");
 });
 
+test("縦の折り返しが 2 列になっても、ほかの画面は計算し直さない", () => {
+  const reads = (height: number) => {
+    const document = file({ card: wraps(column({ width: 100, height }, ["a", "b"])), a: box(40, 30), b: box(40, 30), other: column({ width: 100, height: "hug" }, ["c"]), c: box(40, 30) }, { pages: [{ id: "page", name: "", mode: "", children: ["card", "other"] }] });
+    let count = 0;
+    laidOut({ ...document, elements: new Proxy(document.elements!, { get: (all, id: string) => ((count += Number(id === "c")), all[id]) }) }, engine);
+    return count;
+  };
+  assert.equal(reads(59), reads(60));
+});
+
 test("自動配置のない文書と、参照が欠けた文書は、そのまま返す", () => {
   const plain = file({ card: element({ frame: { mode: "" } }, { width: 1, height: 1 }) });
   assert.equal(laidOut(plain, engine), plain);

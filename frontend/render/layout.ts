@@ -100,9 +100,9 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
   };
 
   const lines = new Map<string, string[][]>();
-  let inColumns = false;
+  let inColumns: boolean;
 
-  const settle = (axis: Axis) => {
+  const settle = (axis: Axis, screen: string) => {
     const { size, by, before, after, direction } = AXES[axis];
     const fills = (id: string) => elementOf(id)[by] === "fill";
     const layoutOf = (id: string) => {
@@ -215,13 +215,16 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
         settleAll(children);
       }
     };
-    for (const { children } of document.pages ?? []) settleAll(children);
+    settleAll([screen]);
   };
-  settle("x");
-  settle("y");
-  if (inColumns) {
-    settle("x");
-    settle("y");
+  for (const screen of (document.pages ?? []).flatMap(({ children }) => children ?? [])) {
+    inColumns = false;
+    settle("x", screen);
+    settle("y", screen);
+    if (inColumns) {
+      settle("x", screen);
+      settle("y", screen);
+    }
   }
   return rects;
 }
