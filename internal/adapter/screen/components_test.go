@@ -16,6 +16,7 @@ import (
 func TestComponentEditsAreUndoneOnce(t *testing.T) {
 	files, documents := openContents(t, everyKind())
 	parent := document.ElementID("nested")
+	x, own := 33.0, map[document.TextRole]string{"text": "ログイン"}
 	for _, c := range []struct {
 		name string
 		run  func(revision int) (int, error)
@@ -31,10 +32,20 @@ func TestComponentEditsAreUndoneOnce(t *testing.T) {
 		}, func(now document.Contents) bool {
 			return reflect.DeepEqual(now.Elements["placed"].Content, document.Instance{Component: "card"}) && slices.Equal(now.Elements[parent].Children, ids{"photo", "placed"})
 		}},
-		{"連動の解除", func(revision int) (int, error) {
-			return documents.DetachInstances("file", revision, ids{"group", "placed"})
+		{"個別の文字の変更", func(revision int) (int, error) {
+			return documents.ChangeElements("file", revision, changes{"group": {X: &x, Texts: own}, "placed": {Texts: map[document.TextRole]string{"text": "登録"}}}, nil)
 		}, func(now document.Contents) bool {
-			return len(now.Elements["group"].Children) == 1 && len(now.Elements["placed"].Children) == 1 && slices.Equal(now.Elements["root"].Children, ids{"text"})
+			return now.Elements["group"].X == x && reflect.DeepEqual(now.Elements["group"].Content, document.Instance{Component: "card", Texts: own}) && now.Elements["placed"].Content.(document.Instance).Texts["text"] == "登録"
+		}},
+		{"連動の解除", func(revision int) (int, error) {
+			return documents.DetachInstances("file", revision, ids{"group", "placed"}, map[document.ElementID]map[document.ElementID]screen.Size{"group": {"text": {Width: 64, Height: 25}}})
+		}, func(now document.Contents) bool {
+			group, placed := now.Elements["group"].Children, now.Elements["placed"].Children
+			if len(group) != 1 || len(placed) != 1 || !slices.Equal(now.Elements["root"].Children, ids{"text"}) {
+				return false
+			}
+			first, second := now.Elements[group[0]], now.Elements[placed[0]]
+			return first.Content.(document.Text).Text == "ログイン" && first.Width == 64 && first.Height == 25 && second.Content.(document.Text).Text == "登録" && second.Width == now.Elements["text"].Width
 		}},
 	} {
 		before := must[session.Snapshot](t)(files.Get("file"))
@@ -89,9 +100,17 @@ func TestRefusedComponentEditsChangeNothing(t *testing.T) {
 		"もうない部品を置く": {func(d *screen.Documents) (int, error) {
 			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page", Instance: &screen.NewInstance{Component: "none"}})
 		}, document.ErrReference},
-		"古い番号で解除する":   {func(d *screen.Documents) (int, error) { return d.DetachInstances("file", 0, ids{"button"}) }, session.ErrRevisionConflict},
-		"グループも解除する":   {func(d *screen.Documents) (int, error) { return d.DetachInstances("file", 1, ids{"button", "group"}) }, document.ErrType},
-		"もうない部品を解除する": {func(d *screen.Documents) (int, error) { return d.DetachInstances("file", 1, ids{"none"}) }, document.ErrNotFound},
+		"古い番号で解除する": {func(d *screen.Documents) (int, error) { return d.DetachInstances("file", 0, ids{"button"}, nil) }, session.ErrRevisionConflict},
+		"グループも解除する": {func(d *screen.Documents) (int, error) {
+			return d.DetachInstances("file", 1, ids{"button", "group"}, nil)
+		}, document.ErrType},
+		"原本にない文字を変える": {func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 1, changes{"button": {Texts: map[document.TextRole]string{"none": "a"}}}, nil)
+		}, document.ErrReference},
+		"文字の要素に個別の文字を送る": {func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 1, changes{"text": {Texts: map[document.TextRole]string{"text": "a"}}}, nil)
+		}, document.ErrType},
+		"もうない部品を解除する": {func(d *screen.Documents) (int, error) { return d.DetachInstances("file", 1, ids{"none"}, nil) }, document.ErrNotFound},
 	} {
 		files, documents := openContents(t, contents)
 		must[session.Snapshot](t)(files.Apply("file", 0, document.RenameFile{Name: "進めた"}))

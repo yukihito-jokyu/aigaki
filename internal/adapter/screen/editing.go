@@ -64,6 +64,8 @@ type ElementChange struct {
 	PadRight     *float64            `json:"padRight,omitempty"`
 	PadBottom    *float64            `json:"padBottom,omitempty"`
 	PadLeft      *float64            `json:"padLeft,omitempty"`
+
+	Texts map[document.TextRole]string `json:"texts,omitempty"`
 }
 
 type NewText struct {
@@ -189,6 +191,7 @@ func lengthOf(from *Value[float64]) *document.Value[float64] {
 func (d *Documents) ChangeElements(id document.FileID, revision int, changes map[document.ElementID]ElementChange, laid map[document.ElementID]Rect) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		var updates document.UpdateElements
+		var written []document.Operation
 		into := map[document.ElementID]document.ElementID{}
 		for element, change := range changes {
 			to := now.Elements[element].Attributes
@@ -196,6 +199,9 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 				to = laidAt(to, laid, element)
 			}
 			updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(to)})
+			if change.Texts != nil {
+				written = append(written, document.ChangeTexts{ID: element, Texts: change.Texts})
+			}
 			if change.Into != nil {
 				into[element] = *change.Into
 			}
@@ -204,7 +210,7 @@ func (d *Documents) ChangeElements(id document.FileID, revision int, changes map
 		for i := 0; i < len(leaving); i++ {
 			leaving = slices.Insert(leaving, i+1, now.Elements[leaving[i]].Children...)
 		}
-		return append(reparent(now, leaving, into), updates)
+		return append(append(reparent(now, leaving, into), updates), written...)
 	})
 }
 
