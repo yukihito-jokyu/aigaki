@@ -34,8 +34,8 @@ test("不透明度は 0 から 100 まで、角の数は 3 から 60 までの�
 });
 
 test("列数は、1 以上の整数だけを受け付け、全角の数字も読む", () => {
-  for (const [text, columns] of Object.entries({ "1": 1, "３": 3, "１２": 12, " 2 ": 2, "61": 61, "9007199254740991": 9007199254740991 })) assert.equal(readColumns(text), columns, unread(text));
-  for (const text of ["", " ", "0", "０", "-1", "−1", "－1", "ー1", "+2", "1.5", "１．５", "2列", "abc", "9007199254740992", "9".repeat(400)]) assert.equal(readColumns(text), undefined, text);
+  for (const [text, columns] of Object.entries({ "1": 1, "３": 3, "１２": 12, " 2 ": 2, "　２": 2, "２．０": 2, "61": 61, "9007199254740991": 9007199254740991 })) assert.equal(readColumns(text), columns, unread(text));
+  for (const text of ["", " ", "0", "０", "-1", "−1", "－1", "ー1", "‐2", "+2", "＋２", "1.5", "１．５", "２。", "１、０００", "１，０００", "2列", "abc", "9007199254740992", "9".repeat(400)]) assert.equal(readColumns(text), undefined, text);
 });
 
 test("選んだ要素の値がすべて同じならその値、1 つでも違えば混在になる", () => {
