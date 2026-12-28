@@ -20,7 +20,9 @@ const tooLate = () => new Promise<never>((_, refuse) => setTimeout(() => refuse(
 export function leaving<Screen>(show: (screen: Screen) => void) {
   let confirm = nothingHeld;
   let last = 0;
+  let quits = 0;
   const choose = () => {
+    quits++;
     const mine = ++last;
     const chosen = () => mine === last;
     return {
@@ -47,6 +49,12 @@ export function leaving<Screen>(show: (screen: Screen) => void) {
         await Promise.race([confirm(), tooLate()]);
         return make(...args);
       },
+    async unlessRefused(quit: () => Promise<void>) {
+      const mine = ++quits;
+      await Promise.race([confirm(), new Promise((goOn) => setTimeout(goOn, PATIENCE))]);
+      if (mine === quits) await quit();
+    },
+    dropQuit: async () => void quits++,
     stay: async () => void choose(),
   };
 }

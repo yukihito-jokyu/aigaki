@@ -142,7 +142,7 @@ test("編集画面は、揃えるか等間隔にした後に理由を出し、�
     "const setSelected = (next: string[] | ((now: string[]) => string[])) =>",
     'setWorking((now) => ({ ...now, selected: typeof next === "function" ? next(now.selected) : next, pen: undefined, stuck: undefined }));',
     "const setStuck = (stuck?: Stuck) => setWorking((now) => ({ ...now, stuck }));",
-    "const change = (send: (revision: number) => Promise<number>, failure = NOT_CHANGED) => {",
+    "const change = (send: Send, failure = NOT_CHANGED) => {",
     "setStuck(undefined);",
     "const arrange = (arrangement: Arrangement) => {",
     "change(send).catch(ignore);",
