@@ -55,9 +55,13 @@ func (t tables) held(row *Element) (children []ElementID, wraps bool) {
 	case Group:
 		return row.Children, true
 	case Instance:
-		variants := t.components[content.Component].Variants
-		chosen := slices.IndexFunc(variants, func(variant Variant) bool { return slices.Equal(variant.Choice, content.Choice) })
-		return t.elements[variants[chosen].Root].Children, true
+		return t.elements[t.original(content)].Children, true
 	}
 	return row.Children, false
+}
+
+func (t tables) original(instance Instance) ElementID {
+	variants := t.components[instance.Component].Variants
+	chosen := slices.IndexFunc(variants, func(variant Variant) bool { return slices.Equal(variant.Choice, instance.Choice) })
+	return variants[chosen].Root
 }

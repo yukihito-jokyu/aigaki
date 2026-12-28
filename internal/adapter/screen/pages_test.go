@@ -165,11 +165,30 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"ページの並べ替え", edit(func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "other", -1) }), pages{}, pages{}},
 		{"ページの名前", edit(func(d *screen.Documents) (int, error) { return d.RenamePage("file", 0, "other", "変えた名前") }), pages{}, pages{}},
 		{"ファイルの名前", apply(document.RenameFile{Name: "変えた名前"}), pages{}, pages{}},
-		{"共通部品の元", edit(func(d *screen.Documents) (int, error) {
+		{"共通部品の原本", edit(func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 0, changes{"part": {X: &x}}, nil)
-		}), pages{}, pages{}},
+		}), pages{"page", "original"}, pages{"page", "original"}},
+		{"原本の直下の要素の追加", edit(func(d *screen.Documents) (int, error) {
+			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "original", Frame: &screen.Frame{}})
+		}), pages{"page", "original"}, pages{"page", "original"}},
+		{"どこにも置いていない部品の原本", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"spare": {X: &x}}, nil)
+		}), pages{"unused"}, pages{"unused"}},
+		{"複数の部品の原本", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"spare": {X: &x}, "part": {X: &x}}, nil)
+		}), pages{"page", "original", "unused"}, pages{"page", "original", "unused"}},
+		{"登録", edit(func(d *screen.Documents) (int, error) {
+			return d.RegisterComponent("file", 0, "group", "card", "root", "カード")
+		}), pages{"page"}, pages{"page", "root"}},
+		{"置いた部品の移動", edit(func(d *screen.Documents) (int, error) {
+			return d.MoveElements("file", 0, ids{"button"}, 1, 1, nil, nil)
+		}), pages{"page"}, pages{"page"}},
 	} {
-		files, documents := openContents(t, everyKind())
+		contents := everyKind()
+		contents.Components["unused"] = document.Component{Variants: []document.Variant{{Root: "unused"}}}
+		contents.Elements["unused"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"spare"}}
+		contents.Elements["spare"] = contents.Elements["part"]
+		files, documents := openContents(t, contents)
 		revision := must[int](t)(c.run(files, documents))
 		undone := must[screen.Step](t)(documents.Undo("file", revision))
 		if !slices.Equal(undone.Changed, c.undone) {
