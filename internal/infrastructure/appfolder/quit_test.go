@@ -275,6 +275,13 @@ func TestQuittingWithoutSavingKeepsFilesNotShown(t *testing.T) {
 	holds(t, a.body(quitOtherID), last.Document.Contents())
 }
 
+func startWithoutAutoSave(t *testing.T) autosaved {
+	t.Helper()
+	storage := &writing{written: map[document.FileID][]int{}}
+	a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { storage.Folder = f; return storage })
+	return autosaved{app: a, writing: storage}
+}
+
 func TestQuittingAfterSavingLeavesNoCopy(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -287,11 +294,10 @@ func TestQuittingAfterSavingLeavesNoCopy(t *testing.T) {
 		{"コピーを消せない", 0, syscall.EACCES, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			storage := &writing{written: map[document.FileID][]int{}}
-			a := autosaved{app: startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { storage.Folder = f; return storage }), writing: storage}
+			a := startWithoutAutoSave(t)
 			id := a.imported(t, outsideID)
 			copying := make(chan struct{})
-			storage.refuseCopies(func(session.Snapshot) error { close(copying); time.Sleep(c.slow); return nil }, c.removing)
+			a.writing.refuseCopies(func(session.Snapshot) error { close(copying); time.Sleep(c.slow); return nil }, c.removing)
 			a.edit(t, id, "コピーに入る編集")
 			if a.AllSaved() {
 				t.Error("保存もコピーもしていない編集があるのに、すぐに終了できると答えた")
@@ -318,6 +324,30 @@ func TestQuittingAfterSavingLeavesNoCopy(t *testing.T) {
 				t.Errorf("保存して終了した次の起動の提案 = %+v, want %d 件", a.Unsaved(), c.left)
 			}
 		})
+	}
+}
+
+func TestEditingAgainWhileTheCopyIsWrittenStopsQuitting(t *testing.T) {
+	a := startWithoutAutoSave(t)
+	id := a.imported(t, outsideID)
+	copying, held := make(chan struct{}), make(chan struct{})
+	a.writing.refuseCopies(func(session.Snapshot) error { close(copying); <-held; return nil }, nil)
+	a.edit(t, id, "コピーに入る編集")
+	go a.tick()
+	<-copying
+	started, release := a.writing.hold(t)
+	saveAll, quits := a.askToQuit(), make(chan bool)
+	go func() { quits <- saveAll() }()
+	<-started
+	release()
+	a.list(t)
+	a.keepEditing(t)
+	close(held)
+	if <-quits {
+		t.Error("コピーを書き終わるのを待つ間に編集へ戻ったのに、終了できると答えた")
+	}
+	if !a.SaveAll() || !a.AllSaved() {
+		t.Error("編集へ戻った後に、もう一度選んだ終了ができない")
 	}
 }
 

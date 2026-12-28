@@ -417,7 +417,10 @@ func (w *Workspace) AskToQuit() (quit int) {
 }
 
 func (w *Workspace) SaveAll(quit int) (ok bool) {
-	defer w.protect(w.failedAndNotTried)
+	defer func() {
+		w.protect(w.failedAndNotTried)
+		ok = ok && quit == w.session.AskToQuit()
+	}()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	defer w.session.StopQuitting()
@@ -429,7 +432,7 @@ func (w *Workspace) SaveAll(quit int) (ok bool) {
 		w.save(w.session, file.Document.ID(), true)
 	}
 	files, _ = w.session.Saves()
-	return w.session.KeepQuitting(quit) && !slices.ContainsFunc(files, func(f session.Save) bool { return f.State == session.Failed })
+	return !slices.ContainsFunc(files, func(f session.Save) bool { return f.State == session.Failed })
 }
 
 func (w *Workspace) AllSaved() bool {
