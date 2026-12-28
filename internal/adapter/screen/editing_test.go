@@ -170,11 +170,11 @@ func checkEdit(t *testing.T, name string, run func(*screen.Documents) (int, erro
 	if got := contentsOf(t, files); revision != 1 || !reflect.DeepEqual(got, want) {
 		t.Errorf("%s: 番号 %d の %+v, want 番号 1 の %+v", name, revision, got, want)
 	}
-	undone := must[int](t)(documents.Undo("file", revision))
+	undone := must[screen.Step](t)(documents.Undo("file", revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, everyKind()) {
 		t.Errorf("%s: 1 回取り消した後が %+v, want %+v", name, got, everyKind())
 	}
-	must[int](t)(documents.Redo("file", undone))
+	must[screen.Step](t)(documents.Redo("file", undone.Revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, want) {
 		t.Errorf("%s: やり直した後が %+v, want %+v", name, got, want)
 	}
@@ -209,6 +209,10 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 			"screen": func(a *document.Attributes) { a.X = -1.5 },
 			"linked": func(a *document.Attributes) { a.X = -1.5 },
 			"far":    func(a *document.Attributes) { a.X = -1.5 },
+		}},
+		{"ページの中の要素と、共通部品の原本", changes{"far": {Width: &height}, "original": {Width: &height}}, map[document.ElementID]func(*document.Attributes){
+			"far":      func(a *document.Attributes) { a.Width = 12.5 },
+			"original": func(a *document.Attributes) { a.Width = 12.5 },
 		}},
 		{"フレームと長方形の塗り", changes{"detail": {Fill: color}, "linked": {Fill: color}, "front": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
 			"detail": func(a *document.Attributes) { a.Content = document.Frame{Mode: document.Dark, Fill: &fill} },
@@ -520,6 +524,32 @@ func TestArrangedElementsLeaveTheirFramesInOneChange(t *testing.T) {
 		})
 }
 
+func TestParentAndChildLeaveTheirFramesInOneChange(t *testing.T) {
+	outside := document.ElementID("")
+	positions := map[document.ElementID][2]float64{"nested": {500.25, 209}, "photo": {900, 222}, "star": {600, 6}}
+	checkEdit(t, "一緒に外へ出る、親とその中の要素",
+		func(d *screen.Documents) (int, error) {
+			leaving := changes{}
+			for id, at := range positions {
+				leaving[id] = screen.ElementChange{X: &at[0], Y: &at[1], Into: &outside}
+			}
+			return d.ChangeElements("file", 0, leaving, nil)
+		},
+		func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
+			for id, at := range positions {
+				row := elements[id]
+				row.X, row.Y = at[0], at[1]
+				elements[id] = row
+			}
+			for id, children := range map[document.ElementID]ids{"screen": {"linked", "group", "circle", "rule"}, "nested": nil} {
+				row := elements[id]
+				row.Children = children
+				elements[id] = row
+			}
+			pages["page"] = document.Page{Children: ids{"screen", "detail", "front", "nested", "photo", "star"}}
+		})
+}
+
 func TestElementLeavesAFrameAtTheGuideInOneChange(t *testing.T) {
 	at := func(x, y float64, content document.Content, children ...document.ElementID) document.Element {
 		return document.Element{Attributes: document.Attributes{X: x, Y: y, Content: content}, Children: children}
@@ -535,7 +565,7 @@ func TestElementLeavesAFrameAtTheGuideInOneChange(t *testing.T) {
 	if row := got.Elements["mover"]; row.X != 800.4 || row.Y != 65.5 || !slices.Equal(got.Pages["page"].Children, ids{"screen", "mover"}) {
 		t.Errorf("位置 = %v, %v、ページの子 = %v, want 800.4, 65.5, [screen mover]", row.X, row.Y, got.Pages["page"].Children)
 	}
-	must[int](t)(documents.Undo("file", revision))
+	must[screen.Step](t)(documents.Undo("file", revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
 		t.Errorf("1 回取り消した後が %+v, want %+v", got, before)
 	}
@@ -591,7 +621,7 @@ func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 	if row := contentsOf(t, files).Elements["far3"]; row.X != 39 || row.Y != 39 {
 		t.Errorf("続けて複製した位置 = %v, %v, want 39, 39", row.X, row.Y)
 	}
-	must[int](t)(documents.Undo("file", must[int](t)(documents.Undo("file", again))))
+	must[screen.Step](t)(documents.Undo("file", must[screen.Step](t)(documents.Undo("file", again)).Revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, original) {
 		t.Errorf("2 回取り消した後 = %+v, want %+v", got, original)
 	}

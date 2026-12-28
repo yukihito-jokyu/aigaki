@@ -122,7 +122,7 @@ test("キャンバスは、描いている要素を右の欄に渡し、Escape �
   const lines = (path: string, about: RegExp) => readFileSync(join(import.meta.dirname, path), "utf8").match(about)?.map((line) => line.trim());
   assert.deepEqual(lines("../canvas/Canvas.tsx", /.*(?:pressOn|usePen|panelDocument|chosenOf|onFollow|onEscape)\(.*/g), [
     "const held = pressOn(started, covered ? undefined : pageId);",
-    "const penning = usePen(pen, { document: written, page: covered ? undefined : page, pieces, selected, view });",
+    "const penning = usePen(pen, { document: written, page: covered ? undefined : page, pieces, selected: tool === \"pencil\" ? NOTHING : selected, view });",
     "const seen = panelDocument(press, written, document);",
     "const chosen = useMemo(() => chosenOf(seen, pageOf(seen, pageId), seen === written ? pieces : shown, selected), [seen, pageId, pieces, shown, selected]);",
     "useLayoutEffect(() => onFollow(chosen), [chosen]);",

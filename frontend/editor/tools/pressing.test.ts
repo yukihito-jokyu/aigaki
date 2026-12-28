@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element, Vertex } from "../../render/document.ts";
+import { createPictures } from "../../render/images.ts";
 import { laidOut } from "../../render/layout.ts";
 import { createEngine, createPainter } from "../../render/painter.ts";
 import { drawPixels } from "../../render/pixels.ts";
@@ -20,7 +21,8 @@ const LONGEST = 200;
 const MARGIN = 3;
 
 const CK = await CanvasKitInit();
-const painter = createPainter(createEngine(CK, new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined));
+const engine = createEngine(CK, new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
+const painter = createPainter(engine, createPictures(engine.decode));
 
 const show = (document: Contents) => painter.show(resolve(document, document.pages![0]!))!;
 
