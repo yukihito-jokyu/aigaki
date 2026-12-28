@@ -219,18 +219,26 @@ function mostOf<T>(some: T[], count: (one: T) => number): T[] {
 }
 
 const SIDE = 16;
+const MAX_CELLS = 16;
 
 type Rest = { seen: Rect; order: number };
 
-function cellsOver(area: Rect): (rect: Rect) => Rest[][] {
+function cellsOver(area: Rect) {
   const rows = Array.from({ length: SIDE }, () => Array.from({ length: SIDE }, (): Rest[] => []));
+  const [all, large]: Rest[][] = [[], []];
   const cellAt = (at: number, from: number, size: number) => Math.min(Math.max(Math.floor(((at - from) / (size || 1)) * SIDE), 0), SIDE - 1);
-  return ({ x, y, width, height }) => {
+  const cellsAt = ({ x, y, width, height }: Rect): Rest[][] | undefined => {
     const [left, right] = [cellAt(x, area.x, area.width), cellAt(x + width, area.x, area.width)];
     const [top, bottom] = [cellAt(y, area.y, area.height), cellAt(y + height, area.y, area.height)];
+    if ((right - left + 1) * (bottom - top + 1) > MAX_CELLS) return undefined;
     const found: Rest[][] = [];
     for (let row = top; row <= bottom; row++) for (let column = left; column <= right; column++) found.push(rows[row]![column]!);
     return found;
+  };
+  return {
+    put: (rest: Rest) => [all, ...(cellsAt(rest.seen) ?? [large])].forEach((cell) => cell.push(rest)),
+    inside: (rect: Rect) => cellsAt(rect) ?? [all],
+    outside: (rect: Rect) => [large, ...(cellsAt(rect)?.slice(0, 1) ?? [])],
   };
 }
 
@@ -246,9 +254,8 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
   const others = pieces.filter(({ node, within }) => node.type !== "group" && ![node.id, ...within].some((id) => orders.has(id)));
   const next = others.findIndex((piece) => isIn(piece, before));
   const at = next < 0 ? others.map((piece) => isIn(piece, parent)).lastIndexOf(true) + 1 || others.length : next;
-  const cellsAt = cellsOver(clip ?? room);
-  const put = (seen: Rect, order: number) => cellsAt(seen).forEach((cell) => cell.push({ seen, order }));
-  others.forEach((piece, index) => isInSight(piece) && put(piece.seen, index < at ? -1 : Infinity));
+  const [behind, front] = [cellsOver(clip ?? room), cellsOver(clip ?? room)];
+  others.forEach((piece, index) => isInSight(piece) && (index < at ? behind : front).put({ seen: piece.seen, order: index < at ? -1 : Infinity }));
   const still = { x: 0, y: 0 };
 
   const place = (ids: string[], beside?: Point): { by: Point; kept: string[] } => {
@@ -268,10 +275,10 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
       }
       return found;
     };
-    const isCovered = (part: Rect) => cellsAt(part)[0]!.some(({ seen, order }) => order > from && encloses(seen, part));
-    const hides = (id: string, by: Point) => parts(whole.get(id)!, by).some((part) => cellsAt(part).some((cell) => cell.some(({ seen, order }) => order < from && encloses(part, seen))) || isCovered(part));
+    const isCovered = (part: Rect) => front.outside(part).some((cell) => cell.some(({ seen, order }) => order > from && encloses(seen, part)));
+    const hides = (id: string, by: Point) => parts(whole.get(id)!, by).some((part) => behind.inside(part).some((cell) => cell.some(({ seen, order }) => order < from && encloses(part, seen))) || isCovered(part));
     const settle = (by: Point, kept = ids) => {
-      for (const id of kept) for (const part of parts(whole.get(id)!, by)) put(part, orders.get(id)!);
+      for (const id of kept) for (const seen of parts(whole.get(id)!, by)) for (const side of [behind, front]) side.put({ seen, order: orders.get(id)! });
       return { by, kept };
     };
     if (enters(still) && ids.every((id) => shows(id, still))) return settle(still);
