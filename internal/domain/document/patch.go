@@ -3,6 +3,7 @@ package document
 import (
 	"maps"
 	"reflect"
+	"slices"
 )
 
 type Patch struct {
@@ -40,11 +41,31 @@ func (p Patch) write(d Document, forward bool) (Document, error) {
 	put(t.colors, p.colors, forward)
 	put(t.numbers, p.numbers, forward)
 	put(t.assets, p.assets, forward)
-	places, err := check(t)
+	places, err := checkAll(t)
 	if err != nil {
 		return Document{}, err
 	}
 	return Document{id: d.id, tables: t, places: places}, nil
+}
+
+func ChangedPages(before, after Document) []PageID {
+	inside := map[PageID]bool{}
+	for id, row := range after.tables.elements {
+		if before.tables.elements[id] != row {
+			inside[after.pageOf(id)] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(after.tables.settings.PageOrder), func(id PageID) bool {
+		was := before.tables.pages[id]
+		return was != nil && !inside[id] && slices.Equal(was.Children, after.tables.pages[id].Children)
+	})
+}
+
+func (d Document) pageOf(id ElementID) PageID {
+	for d.places[id].element != "" {
+		id = d.places[id].element
+	}
+	return d.places[id].page
 }
 
 func (t tables) copy() tables {
