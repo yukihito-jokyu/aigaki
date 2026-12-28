@@ -1,4 +1,5 @@
-import type { Contents, Snapshot } from "../../render/document.ts";
+import type { Snapshot } from "../../render/document.ts";
+import type { LaidOut } from "../../render/layout.ts";
 import type { Engine } from "../../render/paragraph.ts";
 import { everyText } from "../../render/scene.ts";
 import { type Changes, saveChanges, Unfit } from "./texts.ts";
@@ -7,11 +8,11 @@ export type Missing = { font: string; places: number; locked: number };
 
 export type Replacing = { [font: string]: string };
 
-export const fontsIn = (document: Contents): string[] => [...new Set(everyText(document).map(({ font }) => font))].filter((font) => font !== "");
+export const fontsIn = (document: LaidOut): string[] => [...new Set(everyText(document).map(({ font }) => font))].filter((font) => font !== "");
 
 export function checkingOnce(find: (fonts: string[]) => Promise<string[]>, tell: (fonts: string[]) => void) {
   let checked = false;
-  return (document: Contents | undefined, missing: string[]) => {
+  return (document: LaidOut | undefined, missing: string[]) => {
     if (!document) return;
     if (missing.length > 0 && placesOf(document, missing).length === 0) tell([]);
     if (checked) return;
@@ -20,7 +21,7 @@ export function checkingOnce(find: (fonts: string[]) => Promise<string[]>, tell:
   };
 }
 
-export function placesOf(document: Contents, fonts: string[]): Missing[] {
+export function placesOf(document: LaidOut, fonts: string[]): Missing[] {
   const texts = everyText(document);
   return fonts
     .map((font) => {
@@ -32,7 +33,7 @@ export function placesOf(document: Contents, fonts: string[]): Missing[] {
 
 export const choosable = ({ places, locked }: Missing) => places > locked;
 
-export const replaced = (document: Contents, fonts: Replacing): Changes =>
+export const replaced = (document: LaidOut, fonts: Replacing): Changes =>
   Object.fromEntries(
     everyText(document)
       .filter(({ font, locked }) => !locked && fonts[font] !== undefined)
@@ -40,7 +41,7 @@ export const replaced = (document: Contents, fonts: Replacing): Changes =>
   );
 
 export function saveReplaced(engine: Engine, load: () => Promise<Snapshot>, fonts: Replacing, change: (revision: number, changes: Changes) => Promise<number>) {
-  const changesOf = (document: Contents) => {
+  const changesOf = (document: LaidOut) => {
     const changes = replaced(document, fonts);
     if (Object.keys(changes).length === 0) throw new Unfit("書体を変えられませんでした。選び直した文字は、消えたか、ロック中です。");
     return changes;

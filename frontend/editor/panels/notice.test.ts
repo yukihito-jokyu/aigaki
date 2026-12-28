@@ -120,12 +120,12 @@ test("ない書体のダイアログは、出てから 0.5 秒は、ボタンと
 });
 
 test("編集画面は、開いた文書の書体を調べ、使えない書体を知らせる。続けたら閉じるだけで、選び直したら変えてから閉じる", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /onMissing\(|checkingOnce\(|check\(loaded|<MissingFonts|unusable|saveReplaced\(/), [
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /onMissing\(|checkingOnce\(|check\(file|<MissingFonts|unusable|saveReplaced\(/), [
     "const [check] = useState(() => checkingOnce(missingFonts, onMissing));",
     "const unusable = file && missing.length > 0 ? placesOf(file.document, missing) : [];",
     "await edits.confirmThenEdit(async () => saveReplaced(await loadEngine(), source.load, fonts, sendChanges));",
     "onMissing([]);",
-    "useEffect(() => check(loaded?.document, missing), [check, loaded, missing]);",
+    "useEffect(() => check(file?.document, missing), [check, file, missing]);",
     "{unusable.length > 0 && (",
     "<MissingFonts missing={unusable} waiting={waiting || !!refused} onContinue={() => onMissing([])} onReplace={replaceFonts} />",
   ]);

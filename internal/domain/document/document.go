@@ -57,6 +57,7 @@ type Element struct {
 type Attributes struct {
 	Name                string
 	X, Y, Width, Height float64
+	WidthBy, HeightBy   Sizing
 	Hidden, Locked      bool
 	Click               Action
 	Content             Content
@@ -65,8 +66,9 @@ type Attributes struct {
 type Content interface{ content() }
 
 type Frame struct {
-	Mode Mode
-	Fill *Value[Color]
+	Mode   Mode
+	Fill   *Value[Color]
+	Layout *Layout
 }
 
 type Group struct{}
@@ -100,6 +102,22 @@ type Polygon struct {
 	Stroke  *Stroke
 	Opacity float64
 	Sides   int
+}
+
+type Point struct{ X, Y float64 }
+
+type Vertex struct {
+	X, Y          float64
+	Before, After *Point
+	Smooth        bool
+}
+
+type Path struct {
+	Fill    *Value[Color]
+	Stroke  *Stroke
+	Opacity float64
+	Points  []Vertex
+	Closed  bool
 }
 
 type TextRole string
@@ -149,6 +167,7 @@ func (Rectangle) content() {}
 func (Ellipse) content()   {}
 func (Line) content()      {}
 func (Polygon) content()   {}
+func (Path) content()      {}
 func (Text) content()      {}
 func (Image) content()     {}
 func (Instance) content()  {}
@@ -214,7 +233,7 @@ func New(contents Contents) (Document, error) {
 	if !validText(reflect.ValueOf(contents)) {
 		return Document{}, fmt.Errorf("UTF-8 でない文字列: %w", ErrValue)
 	}
-	places, err := check(t)
+	places, err := checkAll(t)
 	if err != nil {
 		return Document{}, err
 	}
