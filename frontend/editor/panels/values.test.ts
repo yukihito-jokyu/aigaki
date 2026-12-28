@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { common, hexOf, MIXED, readLength, readName, readOpacity, readPosition, readSides, readSize, withHex } from "./values.ts";
+import { common, hexOf, hintOf, MIXED, readLength, readName, readOpacity, readPosition, readSides, readSize, spokenOf, withHex } from "./values.ts";
 
 const unread = (text: string) =>
   `「${text}」を、書いたとおりの数として読まない。直し方: frontend/editor/panels/values.ts の readPosition か、それを使う readLength、readOpacity、readSides を直す。日本語入力で入る数字と記号は、半角の数字と「-」に直してから読む`;
@@ -40,7 +40,13 @@ test("選んだ要素の値がすべて同じならその値、1 つでも違え
   assert.equal(common([undefined, undefined]), undefined, "どれにも塗りがない");
   assert.equal(common([undefined, "#ffffff"]), MIXED, "片方だけに塗りがある");
   assert.equal(common(["#ffffff", undefined]), MIXED, "片方だけに塗りがある");
-  assert.notEqual(common(["混在", "混在"]), MIXED, "「混在」という名前とは区別する");
+  assert.notEqual(common(["-", "-"]), MIXED, "「-」という名前とは区別する");
+});
+
+test("混在の欄には「-」を出し、値がそろっていないことを読み上げる", () => {
+  assert.deepEqual([hintOf(MIXED), spokenOf("余白", MIXED)], ["-", "余白、値がそろっていません"]);
+  assert.deepEqual([hintOf("-"), spokenOf("書体", "-")], [undefined, "書体"], "「-」という名前の書体");
+  assert.deepEqual([hintOf(0), spokenOf("余白", 0)], [undefined, "余白"]);
 });
 
 test("空白だけの名前は受け付けない", () => {

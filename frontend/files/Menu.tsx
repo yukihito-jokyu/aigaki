@@ -10,10 +10,12 @@ export function Menu({ style, onClose, children }: MenuProps) {
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
     };
-    addEventListener("keydown", closeOnEscape);
-    return () => removeEventListener("keydown", closeOnEscape);
+    addEventListener("keydown", closeOnEscape, true);
+    return () => removeEventListener("keydown", closeOnEscape, true);
   }, [onClose]);
 
   return (
