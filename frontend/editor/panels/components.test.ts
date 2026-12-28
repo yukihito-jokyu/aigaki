@@ -9,7 +9,7 @@ import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { partOf } from "../../render/scene.ts";
 import { followConversion, leaveDraft, undoTarget } from "../../sync/commands.ts";
-import { componentsOf, dragBy, dragOn, erasing, losesTexts, lostTexts, OwnTexts, ownSizes, placesLabel, textsOf } from "./components.ts";
+import { componentsOf, dragBy, dragOn, erasing, losesTexts, lostTexts, OwnTexts, ownSizes, placesIn, placesLabel, removing, textsOf } from "./components.ts";
 
 const instance = (component: string, hidden = false) => element(0, 0, 0, 0, { hidden, instance: { component, choice: null, texts: null } });
 const original = (id: string, component: string) => ({ id, name: component === "a" ? "ボタン" : "バッジ", mode: "", children: ["dot"], component });
@@ -121,6 +121,19 @@ test("個別の文字が消えるなら、見せた中身と同じときだけ�
   assert.deepEqual(erasing([["設定", "1か所"]]), { title: "原本から文字を消しますか？", text: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。", rows: [["設定", "1か所"]], action: "文字を消す" });
 });
 
+test("使っている原本を削除しようとしたら、ページごとの数と、見る先を出す。非表示とロック中も数える。使っていなければ、削除を確かめる", () => {
+  const places = placesIn(everyPlace(), "a");
+  assert.deepEqual(places.map(({ id, ids }) => [id, ...ids]), [["one", "first", "again", "locked"], ["two", "copy"], ["three", "twin"], ["four", "unchanged"]]);
+  assert.deepEqual(removing("ボタン", places), {
+    title: "「ボタン」は使用中なので削除できません",
+    text: "先に、使っている場所を消すか、連動を解除してください。",
+    rows: [["ログイン", "3か所"], ["ログイン", "1か所"], ["設定", "1か所"], ["空", "1か所"]],
+    cancel: "閉じる",
+    action: "使っている場所を見る",
+  });
+  assert.deepEqual(removing("ボタン", []), { title: "「ボタン」を削除しますか？", text: "使っている場所はありません。⌘Zで元に戻せます。", action: "原本を削除" });
+});
+
 test("編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る", () => {
   assert.deepEqual(linesOf("../EditorScreen.tsx", /ownTexts[ =]|ownSizes\(|const lay = /), [
     "const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;",
@@ -133,7 +146,7 @@ test("編集画面は、置いた部品を 1 つだけ選んだときに文字�
 
 test("編集画面は、原本の文字を削除したときも、空にして終えたときも、消える個別の文字を確かめる。中身が変わったら出し直し、前の答えで、新しい確認や知らせを閉じない", () => {
   assert.deepEqual(linesOf("../EditorScreen.tsx", /OwnTexts|lost\b|losesTexts|sendDeletion|refused\.|withTexts/), [
-    "import { componentsOf, erasing, losesTexts, lostTexts, OwnTexts, ownSizes, textsOf } from \"./panels/components.ts\";",
+    "import { componentsOf, erasing, losesTexts, lostTexts, OwnTexts, ownSizes, placesIn, removing, textsOf } from \"./panels/components.ts\";",
     "const [refused, setRefused] = useState<typeof NOT_CHANGED | OwnTexts>();",
     "const lost = loaded && refused instanceof OwnTexts ? lostTexts(loaded.document, refused.component, refused.ids) : undefined;",
     "if (lost?.length === 0) setRefused(undefined);",
@@ -153,6 +166,37 @@ test("編集画面は、原本の文字を削除したときも、空にして�
   ]);
   assert.deepEqual(linesOf("../EditorScreen.tsx", /now === refused/), ["onClose={() => setRefused((now) => (now === refused ? undefined : now))}"]);
   assert.match(readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8"), /<ConfirmDialog\n\s+key=\{JSON\.stringify\(lost\)\}\n\s+arrived\n/, "出てから 0.5 秒は答えにしない");
+});
+
+test("編集画面は、原本を出している間、「原本を削除」を受ける。使っている場所を見るときは、最後に見ていたページを開き、レイヤーの一覧に替えてから、置いた部品をすべて選び、キャンバスに収める", () => {
+  const source = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /removal|removing\(|placesIn\(|onRemove|seeing|NOT_REMOVED/), [
+    'const NOT_REMOVED = { title: "原本を削除できませんでした", reason: "もう一度試してください。" };',
+    "const seeing = useRef<(ids: string[]) => void>(null);",
+    "const places = deleting?.component === undefined ? undefined : placesIn(file!.document, deleting.component);",
+    "const removal = places && removing(deleting!.name, places);",
+    "seeing.current?.(ids);",
+    "seeing={seeing}",
+    "onRemove={editingOriginal && (() => setDeleting(editingOriginal.original))}",
+    "{removal && (",
+    "key={JSON.stringify(removal)}",
+    "{...removal}",
+    "run={() => (places!.length > 0 ? seePlaces(places!) : change((revision) => deleteComponent(fileId, revision, deleting!.component!), NOT_REMOVED)).catch(ignore)}",
+    "{deleting && !removal && (",
+  ]);
+  assert.deepEqual(source.match(/const seePlaces = [\s\S]*?\n  \};/)?.[0].split("\n").slice(1, -1).map((line) => line.trim()), [
+    "await edits.turnPage();",
+    "const next = openChanged(known, places.map(({ id }) => id));",
+    "const { ids } = places.find(({ id }) => id === next[0])!;",
+    "flushSync(() => {",
+    "setOpened(next);",
+    'setListing("layers");',
+    "});",
+    "setSelected(ids);",
+    "seeing.current?.(ids);",
+  ]);
+  assert.match(source, /<ConfirmDialog\n\s+key=\{JSON\.stringify\(removal\)\}\n\s+arrived\n/, "出てから 0.5 秒は答えにしない");
+  assert.deepEqual(linesOf("../canvas/Canvas.tsx", /const seen = around|stage\?\.fit\(seen\)/), ["const seen = around(outlinesOf(document, shown, ids, false));", "if (seen) stage?.fit(seen);"]);
 });
 
 test("部品の行は、どの向きへも少し動かすとドラッグになる。ボタンを離したか、ダイアログが出たか、部品がなくなったら、やめる", () => {
@@ -194,6 +238,7 @@ test("編集画面は、原本を除いてページを並べ、原本を出し�
     "{editingOriginal && <OriginalBar {...editingOriginal} onDone={() => open(home!.id)} />}",
     "original={original && { name: original.name, onEdit: () => open(original.id) }}",
     'onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}',
+    "onRemove={editingOriginal && (() => setDeleting(editingOriginal.original))}",
   ]);
   assert.deepEqual(linesOf("LayerMenu.tsx", /"(register|detach)"/), ['{ action: "register", label: "共通部品に登録" },', '{ action: "detach", label: "連動を解除" },']);
   assert.deepEqual(linesOf("InstanceFields.tsx", /onClick=/), ['<button type="button" className="button quiet" onClick={onEdit}>', '<button type="button" className="button quiet" onMouseDown={(event) => event.preventDefault()} onClick={onDetach}>']);

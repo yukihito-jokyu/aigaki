@@ -44,6 +44,17 @@ test("右の欄は、置いた部品を選ぶと「原本を編集」と「連�
   assert.deepEqual(shown({ chosen: [] }), ["デザイン", "画面や要素を選ぶと、ここに設定が出ます。"]);
 });
 
+test("右の欄は、原本を出している間、何を選んでいても、一番下に「原本を削除」を出す", () => {
+  const document = laidOut(everyKind());
+  const [page] = document.pages!;
+  const chosen = chosenOf(document, page, piecesOf(document, page), ["text"]);
+  const markup = (props: object) => renderToStaticMarkup(createElement(DesignPanel, { units: 1, edits: { draft: () => ({}) }, ...props }));
+  const last = (props: object) => words(markup(props)).at(-1);
+  assert.deepEqual([last({ chosen, onRemove() {} }), last({ chosen: [], onRemove() {} })], ["原本を削除", "原本を削除"]);
+  assert.ok(![last({ chosen }), last({ chosen: [] })].includes("原本を削除"));
+  assert.match(markup({ chosen, onRemove() {} }), /<div class="settings"><button[^>]*>原本を削除/, "欄が並ぶ箱に入れないと、低いウィンドウでボタンがつぶれる");
+});
+
 test("右の欄は、置いた部品の文字の欄を「原本を編集」のすぐ下に出す。1 つなら「文字」、2 つ以上なら要素の名前を付ける。個別の文字のそばにだけ戻し方を書き、ほかの欄でも、その行の場所は空けておく。個別の文字のない非表示の文字は出さない", () => {
   const document = laidOut(everyKind());
   const [page] = document.pages!;

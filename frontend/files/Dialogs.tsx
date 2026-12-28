@@ -102,9 +102,9 @@ export function NameDialog({ title, action, name: initial, failed, returnsFocus,
   );
 }
 
-export type Confirming = { title: string; text: string; rows?: Rows; action: string; run: () => Promise<void> };
+export type Confirming = { title: string; text: string; rows?: Rows; cancel?: string; action: string; run: () => Promise<void> };
 
-export function ConfirmDialog({ title, text, rows, action, run, arrived = false, onClose }: Confirming & { arrived?: boolean; onClose: () => void }) {
+export function ConfirmDialog({ title, text, rows, cancel = "やめる", action, run, arrived = false, onClose }: Confirming & { arrived?: boolean; onClose: () => void }) {
   const [running, setRunning] = useState(false);
   const confirm = () => {
     setRunning(true);
@@ -119,7 +119,7 @@ export function ConfirmDialog({ title, text, rows, action, run, arrived = false,
   const answers = (
     <div className="actions">
       <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={onClose}>
-        やめる
+        {cancel}
       </button>
       <button type="button" className="button" tabIndex={0} disabled={running} onClick={confirm}>
         {action}

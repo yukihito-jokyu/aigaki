@@ -28,10 +28,11 @@ type DesignPanelProps = {
   original?: Original;
   ownTexts?: OwnTexts;
   onDetach?: () => void;
+  onRemove?: () => void;
 };
 
 export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(drawn: Chosen[]) => void> }) {
-  const { chosen, edits, original, ownTexts, onDetach } = props;
+  const { chosen, edits, original, ownTexts, onDetach, onRemove } = props;
   const [drawn, setDrawn] = useState<Chosen[]>([]);
   useImperativeHandle(ref, () => setDrawn, []);
   return (
@@ -49,6 +50,13 @@ export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(dr
         </div>
       ) : (
         <p>画面や要素を選ぶと、ここに設定が出ます。</p>
+      )}
+      {onRemove && (
+        <div className="settings">
+          <button type="button" className="button quiet" onClick={onRemove}>
+            原本を削除
+          </button>
+        </div>
       )}
     </aside>
   );

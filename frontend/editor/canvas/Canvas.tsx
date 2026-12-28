@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { type LaidOut, laidOut, withFonts } from "../../render/layout.ts";
 import { loadEngine } from "../../render/load.ts";
 import type { Engine } from "../../render/paragraph.ts";
-import { textsOf } from "../../render/scene.ts";
+import { around, textsOf } from "../../render/scene.ts";
 import { onCommand, onFilesDropped } from "../../sync/documents.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
@@ -48,6 +48,7 @@ type CanvasProps = {
   edits: Editing;
   drawnPath: Ref<() => Target | undefined>;
   middle: Ref<() => Point | undefined>;
+  seeing: Ref<(ids: string[]) => void>;
   dropping: Ref<(component: string, at: { clientX: number; clientY: number }) => void>;
   onPlace: (placed: Drawn & { id: string }) => Sent;
   onStep: (step: Step) => Sent | undefined;
@@ -66,7 +67,7 @@ type CanvasProps = {
   onFree: (frame: string) => void;
 };
 
-export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, dropping, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
+export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, seeing, dropping, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -186,6 +187,10 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   useImperativeHandle(middle, () => () => {
     const { clientWidth, clientHeight } = host.current!;
     return view && toDocument(view, { x: clientWidth / 2, y: clientHeight / 2 });
+  });
+  useImperativeHandle(seeing, () => (ids) => {
+    const seen = around(outlinesOf(document, shown, ids, false));
+    if (seen) stage?.fit(seen);
   });
   useImperativeHandle(dropping, () => (component, at) => {
     if (!page || !view || !host.current!.contains(window.document.elementFromPoint(at.clientX, at.clientY))) return;

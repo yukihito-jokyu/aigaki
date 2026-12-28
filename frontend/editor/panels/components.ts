@@ -1,3 +1,4 @@
+import { deletion } from "../../files/library.ts";
 import type { Contents, Snapshot } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import { originalOf, ownText, partOf, roleOf } from "../../render/scene.ts";
@@ -88,6 +89,17 @@ export const erasing = (rows: [string, string][]) => ({
   rows,
   action: "文字を消す",
 });
+
+export const removing = (name: string, places: Places) =>
+  places.length === 0
+    ? deletion("原本", name)
+    : {
+        title: `「${name}」は使用中なので削除できません`,
+        text: "先に、使っている場所を消すか、連動を解除してください。",
+        rows: places.map(({ name, ids }): [string, string] => [name, placesLabel(ids.length)]),
+        cancel: "閉じる",
+        action: "使っている場所を見る",
+      };
 
 export const placesLabel = (places: number): string => (places === 0 ? "未使用" : `${places}か所`);
 

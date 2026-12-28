@@ -15,6 +15,7 @@ import {
   createElement,
   createPage,
   createText,
+  deleteComponent,
   deleteElements,
   deletePage,
   detachInstances,
@@ -47,7 +48,7 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { ComponentList } from "./panels/ComponentList.tsx";
-import { componentsOf, erasing, losesTexts, lostTexts, OwnTexts, ownSizes, textsOf } from "./panels/components.ts";
+import { componentsOf, erasing, losesTexts, lostTexts, OwnTexts, ownSizes, placesIn, removing, textsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
@@ -82,6 +83,7 @@ const NOT_DELETED = {
   title: "削除できませんでした",
   reason: "ほかの要素の移動先になっているか、中にロックした要素があります。",
 };
+const NOT_REMOVED = { title: "原本を削除できませんでした", reason: "もう一度試してください。" };
 const NOT_UNGROUPED = { title: "グループを解除できませんでした", reason: "中にロックした要素があります。" };
 
 type EditorScreenProps = {
@@ -119,6 +121,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const drawnPath = useRef<() => Target | undefined>(null);
   const [starts] = useState(startOrder);
   const middle = useRef<() => Point | undefined>(null);
+  const seeing = useRef<(ids: string[]) => void>(null);
   const dropping = useRef<(component: string, at: { clientX: number; clientY: number }) => void>(null);
   const [listing, setListing] = useState<"layers" | "components">("layers");
 
@@ -130,6 +133,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const home = shownPage(known, listed) ?? listed[0];
   const deleting = pages.find(({ id }) => id === deletingId);
   if (deletingId && !deleting) setDeleting(undefined);
+  const places = deleting?.component === undefined ? undefined : placesIn(file!.document, deleting.component);
+  const removal = places && removing(deleting!.name, places);
   const lost = loaded && refused instanceof OwnTexts ? lostTexts(loaded.document, refused.component, refused.ids) : undefined;
   if (lost?.length === 0) setRefused(undefined);
   const { selected, chosen, stuck } = workingOn(working, page?.id);
@@ -289,6 +294,17 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)));
   const remove = (ids: string[]) => {
     change((revision) => sendDeletion(revision, ids), NOT_DELETED).catch(ignore);
+  };
+  const seePlaces = async (places: ReturnType<typeof placesIn>) => {
+    await edits.turnPage();
+    const next = openChanged(known, places.map(({ id }) => id));
+    const { ids } = places.find(({ id }) => id === next[0])!;
+    flushSync(() => {
+      setOpened(next);
+      setListing("layers");
+    });
+    setSelected(ids);
+    seeing.current?.(ids);
   };
   const group = (ids: string[]) => {
     const as = crypto.randomUUID();
@@ -519,6 +535,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               drawnPath={drawnPath}
               pen={pen}
               middle={middle}
+              seeing={seeing}
               dropping={dropping}
               onPlace={place}
               onStep={draw}
@@ -560,12 +577,22 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           original={original && { name: original.name, onEdit: () => open(original.id) }}
           ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
+          onRemove={editingOriginal && (() => setDeleting(editingOriginal.original))}
         />
       </div>
       {menu && actions.length > 0 && (
         <LayerMenu {...menu} actions={actions} onAct={(action) => act(action, menu.ids.filter((id) => layers.has(id)))} onClose={() => setMenu(undefined)} />
       )}
-      {deleting && (
+      {removal && (
+        <ConfirmDialog
+          key={JSON.stringify(removal)}
+          arrived
+          {...removal}
+          run={() => (places!.length > 0 ? seePlaces(places!) : change((revision) => deleteComponent(fileId, revision, deleting!.component!), NOT_REMOVED)).catch(ignore)}
+          onClose={() => setDeleting(undefined)}
+        />
+      )}
+      {deleting && !removal && (
         <ConfirmDialog
           {...deletion("ページ", deleting.name)}
           run={() => changePages((revision) => deletePage(fileId, revision, deleting.id))}
