@@ -73,11 +73,11 @@ func (d *Documents) PlaceImages(id document.FileID, revision int, images []SeenI
 	var result PlacedImages
 	var err error
 	result.Revision, err = d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
-		parent, siblings := document.InPage(at.Page), now.Pages[at.Page].Children
+		parent, siblings := holding(now, at.Page, at.Parent)
 		room := document.Attributes{Width: math.Inf(1), Height: math.Inf(1)}
 		if at.Parent != nil {
 			frame := now.Elements[*at.Parent]
-			parent, siblings, room = document.InElement(*at.Parent), frame.Children, laidAt(frame.Attributes, laid, *at.Parent)
+			room = laidAt(frame.Attributes, laid, *at.Parent)
 			if content, ok := frame.Content.(document.Frame); ok && content.Layout != nil {
 				pad := content.Layout.Padding
 				room.Width = roomIn(now, room.Width, room.WidthBy, pad.Left, pad.Right)

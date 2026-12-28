@@ -81,10 +81,7 @@ type NewText struct {
 
 func (d *Documents) CreateElement(id document.FileID, revision int, element NewElement) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
-		parent, siblings := document.InPage(element.Page), now.Pages[element.Page].Children
-		if element.Parent != nil {
-			parent, siblings = document.InElement(*element.Parent), now.Elements[*element.Parent].Children
-		}
+		parent, siblings := holding(now, element.Page, element.Parent)
 		return []document.Operation{document.CreateElement{
 			ID:     element.ID,
 			Parent: parent,
@@ -166,10 +163,7 @@ func variableOf[T document.Color | float64](id *document.VariableID) document.Va
 
 func (d *Documents) CreateText(id document.FileID, revision int, text NewText) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
-		parent, siblings := document.InPage(text.Page), now.Pages[text.Page].Children
-		if text.Parent != nil {
-			parent, siblings = document.InElement(*text.Parent), now.Elements[*text.Parent].Children
-		}
+		parent, siblings := holding(now, text.Page, text.Parent)
 		return []document.Operation{document.CreateElement{
 			ID:     text.ID,
 			Parent: parent,
@@ -554,7 +548,31 @@ func outermost(now document.Contents, elements []document.ElementID) []document.
 	for _, page := range now.Settings.PageOrder {
 		visit(now.Pages[page].Children)
 	}
+	for _, original := range originals(now) {
+		visit(now.Elements[original].Children)
+	}
 	return found
+}
+
+func originals(now document.Contents) []document.ElementID {
+	var roots []document.ElementID
+	for _, component := range now.Components {
+		for _, variant := range component.Variants {
+			roots = append(roots, variant.Root)
+		}
+	}
+	slices.Sort(roots)
+	return roots
+}
+
+func holding(now document.Contents, page document.PageID, parent *document.ElementID) (document.Parent, []document.ElementID) {
+	if original := document.ElementID(page); parent == nil && slices.Contains(originals(now), original) {
+		parent = &original
+	}
+	if parent != nil {
+		return document.InElement(*parent), now.Elements[*parent].Children
+	}
+	return document.InPage(page), now.Pages[page].Children
 }
 
 type place struct {
@@ -579,8 +597,8 @@ func placeOf(now document.Contents, id document.ElementID) place {
 
 func pageOf(now document.Contents, id document.ElementID) place {
 	at := placeOf(now, id)
-	for at.element != "" {
-		at = placeOf(now, at.element)
+	for above := placeOf(now, at.element); above != (place{}); above = placeOf(now, at.element) {
+		at = above
 	}
 	return at
 }

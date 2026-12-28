@@ -222,7 +222,7 @@ func (d *draft) writable(id ElementID) error {
 		return ErrNotFound
 	}
 	for ; id != ""; id = d.places[id].element {
-		if d.elements[id].Locked {
+		if d.elements[id].Locked && d.places[id].component == "" {
 			return ErrLocked
 		}
 	}
