@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { type ESTree, parseSync } from "vite";
 
 const frontend = join(import.meta.dirname, "..");
-const hasDialog = (source: string) => /<(Modal|dialog)\b|className="notice"/.test(source);
+const hasDialog = (source: string) => /<(Modal|ArrivedDialog|dialog)\b|className="notice"/.test(source);
 const isNode = (value: unknown): value is ESTree.Node => typeof value === "object" && value !== null && "type" in value;
 
 function unreachable(file: string): string[] {

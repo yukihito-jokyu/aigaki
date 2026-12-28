@@ -92,7 +92,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     const holder = placing && pageOf(snapshot.document, placing.page);
     return laidOut(withRects(holder ? withDrawn(snapshot.document, holder, placing.drawn) : snapshot.document, settling), engine);
   }, [snapshot, placing, settling, engine]);
-  const typing = useTyping(host, engine, settled, pageId, view, edits, arriving, onWrite);
+  const typing = useTyping(host, engine, settled, pageId, view, edits, arriving, onWrite, covered);
   const written = typing.shown;
   const page = pageOf(written, pageId);
   const pieces = useMemo(() => piecesOf(written, page), [written, page]);

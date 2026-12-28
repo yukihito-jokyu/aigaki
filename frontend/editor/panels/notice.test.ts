@@ -109,13 +109,12 @@ const linesOf = (path: string, wanted: RegExp) =>
     .filter((line) => wanted.test(line) && !line.startsWith("import "))
     .map((line) => line.trim());
 
-test("ない書体のダイアログは、出てから 0.5 秒は、ボタンと Escape を受けない。その後は、Escape でも左のボタンと同じに動き、Tab でボタンに移れる。何も選んでいない Enter では答えない", () => {
-  assert.deepEqual(linesOf("MissingFonts.tsx", /useEffect\(|const closed|<Modal|<button/), [
-    "useEffect(() => whenAnswerable(() => setAnswerable(true)), []);",
-    "const closed = !answerable || saving;",
-    "<Modal onCancel={closed ? undefined : onLeave}>",
-    '<button type="button" className="button quiet" tabIndex={0} disabled={closed} onClick={onLeave}>',
-    '<button type="button" className="button" tabIndex={0} disabled={closed || action.disabled} onClick={action.run}>',
+test("ない書体のダイアログは、Escape でも左のボタンと同じに動く。変えている間は、ボタンと Escape を受けない", () => {
+  assert.deepEqual(linesOf("MissingFonts.tsx", /busy=|onCancel=|<button/), [
+    "busy={saving}",
+    "onCancel={onLeave}",
+    '<button type="button" className="button quiet" tabIndex={0} onClick={onLeave}>',
+    '<button type="button" className="button" tabIndex={0} disabled={action.disabled} onClick={action.run}>',
   ]);
 });
 
@@ -154,7 +153,7 @@ test("見出しに、使えない書体の種類の数を出す。何か所で�
     const document = file(Object.fromEntries(used.map((font, at) => [`text${at}`, letters(font)])), used.map((_, at) => `text${at}`));
     const missing = placesOf(document, ["Gone-Regular", "Gone-Bold", "Gone-Italic"]);
     const shown = renderToStaticMarkup(createElement(MissingFonts, { missing, waiting: false }));
-    return [shown.match(/<h2>(.*?)<\/h2>/)?.[1], shown.match(/使えない書体<\/dt>/g)?.length];
+    return [shown.match(/<h2[^>]*>(.*?)<\/h2>/)?.[1], shown.match(/使えない書体<\/dt>/g)?.length];
   };
   assert.deepEqual(told("Gone-Bold", "Gone-Bold"), ["使えない書体が 1 種類あります", 1]);
   assert.deepEqual(told("Gone-Regular", "Gone-Bold", "Gone-Regular", "Gone-Italic"), ["使えない書体が 3 種類あります", 3]);

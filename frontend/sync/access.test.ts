@@ -97,6 +97,28 @@ test("出たばかりと、答えを送っている間は、答えることも�
   assert.deepEqual([true, false].map((open) => stowsQuestion(open, { closest: () => null })), [true, false]);
 });
 
+test("打っている間は、最後のキーから 0.5 秒たつまで、答えを受け付けない。受け付けた後に打っても、もう一度は知らせない", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let ready = 0;
+  const typed = new EventTarget();
+  const type = () => typed.dispatchEvent(new Event("keydown"));
+  whenAnswerable(() => ready++, typed);
+  for (let i = 0; i < 4; i++) {
+    t.mock.timers.tick(499);
+    assert.equal(ready, 0);
+    type();
+  }
+  t.mock.timers.tick(500);
+  assert.equal(ready, 1);
+  type();
+  t.mock.timers.tick(500);
+  assert.equal(ready, 1);
+  whenAnswerable(() => ready++, typed)();
+  type();
+  t.mock.timers.tick(500);
+  assert.equal(ready, 1, "閉じた後");
+});
+
 test("「解除」と確認の答えは、続けて押した 2 回目から受け付けない", () => {
   assert.deepEqual([0, 1, 2, 3].map((detail) => firstPress({ detail })), [true, true, false, false]);
 });

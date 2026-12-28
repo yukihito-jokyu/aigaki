@@ -1,6 +1,5 @@
-import { type ReactNode, useEffect, useState } from "react";
-import { Modal, Times } from "../../files/Dialogs.tsx";
-import { whenAnswerable } from "../../sync/access.ts";
+import { type ReactNode, useState } from "react";
+import { ArrivedDialog, Times } from "../../files/Dialogs.tsx";
 import { choosable, type Missing, type Replacing } from "../tools/missing.ts";
 import { Choice } from "./Field.tsx";
 import { faceOf, familiesOf, styleOptions, stylesOf } from "./faces.ts";
@@ -17,8 +16,7 @@ export function MissingFonts({ missing, waiting, onContinue, onReplace }: Missin
   if (!dialog) return null;
   if (dialog === "choosing") return <ReplaceFonts missing={missing} answer={answer} onLeave={onLeave} onChoose={choose} onReplace={() => replace(onReplace)} />;
   return (
-    <Asking closing="このまま続ける" onLeave={onLeave} action={{ name: "書体を選び直す", run: begin }}>
-      <h2>{headingOf(missing)}</h2>
+    <Asking title={headingOf(missing)} closing="このまま続ける" onLeave={onLeave} action={{ name: "書体を選び直す", run: begin }}>
       <p>
         このMacにないか、aigakiで使えない書体を、<span>別の書体で表示しています。</span><span>元の書体の指定は残ります。</span>
         <span>書体をMacに入れたら、aigakiを開き直してください。</span>
@@ -39,8 +37,7 @@ export function ReplaceFonts({ missing, answer: { step, fonts, failed }, onLeave
   const faces = found ?? [];
   const saving = step === "saving";
   return (
-    <Asking closing="戻る" saving={saving} onLeave={onLeave} action={{ name: "変える", disabled: !replaceable(missing, fonts), run: onReplace }}>
-      <h2>書体を選び直す</h2>
+    <Asking title="書体を選び直す" closing="戻る" saving={saving} onLeave={onLeave} action={{ name: "変える", disabled: !replaceable(missing, fonts), run: onReplace }}>
       <p>使っている場所の書体を、選んだ書体にまとめて変えます。</p>
       <div className="missing-fonts">
         {missing.map((one) => {
@@ -76,23 +73,26 @@ export function ReplaceFonts({ missing, answer: { step, fonts, failed }, onLeave
 
 type Action = { name: string; disabled?: boolean; run: () => void };
 
-type AskingProps = { closing: string; saving?: boolean; onLeave: () => void; action: Action; children: ReactNode };
+type AskingProps = { title: string; closing: string; saving?: boolean; onLeave: () => void; action: Action; children: ReactNode };
 
-function Asking({ closing, saving = false, onLeave, action, children }: AskingProps) {
-  const [answerable, setAnswerable] = useState(false);
-  useEffect(() => whenAnswerable(() => setAnswerable(true)), []);
-  const closed = !answerable || saving;
+function Asking({ title, closing, saving = false, onLeave, action, children }: AskingProps) {
   return (
-    <Modal onCancel={closed ? undefined : onLeave}>
+    <ArrivedDialog
+      title={title}
+      busy={saving}
+      onCancel={onLeave}
+      answers={
+        <div className="actions">
+          <button type="button" className="button quiet" tabIndex={0} onClick={onLeave}>
+            {closing}
+          </button>
+          <button type="button" className="button" tabIndex={0} disabled={action.disabled} onClick={action.run}>
+            {action.name}
+          </button>
+        </div>
+      }
+    >
       {children}
-      <div className="actions">
-        <button type="button" className="button quiet" tabIndex={0} disabled={closed} onClick={onLeave}>
-          {closing}
-        </button>
-        <button type="button" className="button" tabIndex={0} disabled={closed || action.disabled} onClick={action.run}>
-          {action.name}
-        </button>
-      </div>
-    </Modal>
+    </ArrivedDialog>
   );
 }
