@@ -3,7 +3,7 @@ import { type LaidOut, laidOut, laidOutWithFonts } from "../../render/layout.ts"
 import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
 import type { PathShape } from "../../render/path.ts";
 import { everyText, type Rect } from "../../render/scene.ts";
-import { type Editing, onRefused, type Sent } from "../../sync/editing.ts";
+import { type Editing, onRefused, type Queued, type QueuedRevision, type Sent } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
 import { numbered } from "./frames.ts";
 import { frameAt, type Piece, piecesAt, type Point } from "./selection.ts";
@@ -181,14 +181,14 @@ export function keeping(edits: Editing, show: (kept: Kept) => void) {
 }
 
 type Send = {
-  create: (revision: number, text: NewText) => Promise<number>;
-  change: (revision: number, changes: Changes) => Promise<number>;
-  remove: (revision: number, ids: string[]) => Promise<number>;
+  create: (revision: QueuedRevision, text: NewText) => Promise<number>;
+  change: (revision: QueuedRevision, changes: Changes) => Promise<number>;
+  remove: (revision: QueuedRevision, ids: string[]) => Promise<number>;
 };
 
-type Load = () => Promise<Snapshot>;
+type Load = () => Promise<Queued<Snapshot>>;
 
-async function sendLatest(engine: Engine, load: Load, prepare: (document: LaidOut, revision: number) => Promise<() => Promise<number>>): Promise<number> {
+async function sendLatest(engine: Engine, load: Load, prepare: (document: LaidOut, revision: QueuedRevision) => Promise<() => Promise<number>>): Promise<number> {
   for (let now = await load(); ; ) {
     const send = await prepare(await laidOutWithFonts(engine, now.document), now.revision);
     const { document, revision } = await load();

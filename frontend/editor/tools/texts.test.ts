@@ -79,7 +79,7 @@ function openFile(document: Contents, using = engine) {
   };
   const load = async () => now;
   const checked = async (revision: number, ids: string[], act: () => number) => {
-    if (revision !== now.revision) throw new Error("変更番号が違う");
+    if (revision !== now.revision) throw new Error("変更番号が違うので、打った文字が残らない。直し方: tools/texts.ts の sendLatest で、書体を読む間に番号が変わったら、文書を読み直す");
     if (ids.some((id) => now.document.elements![id]!.locked)) throw new Error("ロック中");
     return act();
   };
