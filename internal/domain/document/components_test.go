@@ -16,7 +16,7 @@ func everyKind() document.Contents {
 		return attributes(sample(), from, func(a *document.Attributes) { a.X, a.Y, a.Width, a.Height = x, -x, 30, 20 })
 	}
 	elements := map[document.ElementID]document.Element{
-		"kinds":     {Attributes: document.Attributes{Name: "カード", X: 12.5, Y: -3, Click: goTo("detail"), Content: document.Group{}}, Children: ids{"flow", "rectangle", "ellipse", "line", "polygon", "path", "text", "image", "group"}},
+		"kinds":     {Attributes: document.Attributes{Name: "カード", X: 12.5, Y: -3, Hidden: true, Click: goTo("detail"), Content: document.Group{}}, Children: ids{"flow", "rectangle", "ellipse", "line", "polygon", "path", "text", "image", "group"}},
 		"flow":      {Attributes: at("detail", 1), Children: ids{"filling"}},
 		"filling":   {Attributes: at("circle", 2)},
 		"rectangle": {Attributes: at("open", 3), Children: ids{"over"}},
@@ -67,7 +67,7 @@ func TestRegisteringMovesTheContentsAndLeavesAnInstance(t *testing.T) {
 
 	want := everyKind()
 	kinds := want.Elements["kinds"]
-	want.Elements["original"] = document.Element{Attributes: document.Attributes{Name: "カード 1", Content: document.Group{}}, Children: kinds.Children}
+	want.Elements["original"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: kinds.Children}
 	kinds.Content, kinds.Children = document.Instance{Component: "card"}, nil
 	want.Elements["kinds"] = kinds
 	want.Components["card"] = document.Component{Name: "カード 1", Variants: []document.Variant{{Root: "original"}}}

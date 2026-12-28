@@ -1785,9 +1785,9 @@ test("応答を待つ間に続けて外へ出しても、最後に出したほ�
 
 test("外へ移した要素は、いまのページだけに置く", () => {
   const { pages, ...rest } = everyKind();
-  const document = { ...rest, pages: [{ id: "first", mode: "", children: [] }, pages![0]!] };
+  const document = { ...rest, pages: [{ id: "first", mode: "", children: [] }, ...pages!] };
   const after = withRects(document, { shape: { into: "" } });
-  assert.deepEqual(after.pages!.map(({ children }) => children), [[], ["screen", "front", "shape"]]);
+  assert.deepEqual(after.pages!.map(({ children }) => children), [[], ["screen", "front", "shape"], ["panel"]]);
 });
 
 test("途中の移動が届かなくても、ボタンを離した所まで動かす。量は整数にする", () => {
