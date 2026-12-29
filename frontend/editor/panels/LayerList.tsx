@@ -34,7 +34,7 @@ const Row = memo(function Row({ layer: { id, element, within, original, covered,
   const holding = !!children?.length;
   const part = !!element.instance || original !== undefined;
   return (
-    <div className={`layer${covered ? " covered" : ""}${target ? " target" : ""}`} data-id={id}>
+    <div className={`layer${covered ? " covered" : part ? " part" : ""}${target ? " target" : ""}`} data-id={id}>
       <button type="button" className="row" aria-current={current} style={{ paddingLeft: 12 + left, paddingRight: 12 + (Number(hidden) + Number(locked)) * 20 }}>
         {holding ? <LayerIcon path={opened ? OPENED : CLOSED} /> : <KindIcon element={element} part={part} />}
         <span className="name">{name}</span>

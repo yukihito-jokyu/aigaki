@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { type ComponentType, createElement } from "react";
@@ -32,4 +33,27 @@ test("一覧の行の先頭に、種類ごとのしるしを出す。フレー�
   const [closed, ...others] = [screen!, shape!, circle!, star!, group!].map((one) => rowOf(one, ["inside"]));
   assert.ok(!every.includes(closed!), "中に要素がある行に、開け閉めの矢印がない");
   for (const other of others) assert.equal(other, closed, "中に要素がある行の矢印が、種類で違う");
+});
+
+test("一覧の名前は、原本と置いた部品だけを紫にする。選んでも同じ色で、非表示かロック中の親の中にある行は、灰色にする", () => {
+  const { components, ...kind } = everyKind();
+  const elements = kind.elements as { [id: string]: Element };
+  const classesOf = (more: { [id: string]: Element }, children: string[], selected: string[] = []) => {
+    const document = file({ ...elements, ...more }, children, { components });
+    const markup = shown(LayerList, { layers: layersOf(document, document.pages![0]), selected });
+    return Object.fromEntries([...markup.matchAll(/<div class="([^"]*)" data-id="([^"]*)"/g)].map(([, classes, id]) => [id, classes]));
+  };
+  const rows = ["shape", "group", "button", "root"];
+  const colored = { root: "layer part", button: "layer part", group: "layer", shape: "layer" };
+  assert.deepEqual(classesOf({}, rows), colored);
+  assert.deepEqual(classesOf({}, rows, ["root", "button"]), colored, "選んだ行");
+  assert.deepEqual(classesOf({ root: { ...elements.root!, hidden: true }, button: { ...elements.button!, locked: true } }, rows), colored, "自分が非表示かロック中の行");
+  assert.deepEqual(classesOf({ root: { ...elements.root!, children: [] } }, ["root"]), { root: "layer part" }, "中身が空の原本");
+  for (const state of [{ hidden: true }, { locked: true }]) {
+    const pack = element(0, 0, 0, 0, { group: {}, children: ["root", "button", "shape"], ...state });
+    assert.deepEqual(classesOf({ pack }, ["pack"], ["root"]), { pack: "layer", shape: "layer covered", button: "layer covered", root: "layer covered" }, JSON.stringify(state));
+  }
+  const css = readFileSync(join(import.meta.dirname, "../../app.css"), "utf8");
+  assert.ok(css.includes(".layer.part .name,\n.layer.part:not(:has(.toggle)) .row svg {\n  color: var(--component);\n}"));
+  assert.match(readFileSync(join(import.meta.dirname, "../../theme.css"), "utf8"), /--component: #7e22ce;/);
 });
