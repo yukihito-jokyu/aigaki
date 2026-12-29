@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element, Layout, Value } from "./document.ts";
-import { laidOut, laidOutWithFonts, laidRects, withFonts } from "./layout.ts";
+import { foreseen, laidOut, laidOutWithFonts, laidRects, withFonts } from "./layout.ts";
 import { createEngine } from "./painter.ts";
 import { type Node, resolve } from "./scene.ts";
 
@@ -751,6 +751,65 @@ test("高さを「親に合わせる」要素があり、高さを決める要�
   const typing = file({ card: wraps(column({ width: "hug", height: 100 }, ["text", "rule", "b"], none, 10)), text: letters("", { width: 0, height: 24 }), rule: box("fill", 80), b: box(50, 80) });
   assert.deepEqual(placed(typing, "rule"), [["rule", 10, 0, 50, 80]], "空の文字だけの列");
   lined(lineBeside(row({ width: 40, height: "fill" }, [], [1, 1, 1, 1]), { rule: box(100, "fill") }), { card: [100, 170], fill: [60, 0, 40, 50], rule: [0, 60, 100, 50], b: [0, 120, 100, 50] }, "高さ 0 の線と、余白だけのカードの行");
+});
+
+const cardsOf = (width: number, by: Sizes["width"], inside: Element) => ({
+  card: wraps(row({ width, height: "hug" }, ["a", "b", "c"], [10, 10, 10, 10], 10)),
+  a: column({ width: by, height: "hug" }, ["inside"]),
+  inside,
+  long: box(208, 48),
+  b: column({ width: by, height: "hug" }, ["short"]),
+  short: box(48, 24),
+  c: column({ width: by === "fill" ? "fill" : 320, height: "hug" }, ["last"]),
+  last: box(48, 24),
+});
+const innerRow = row({ width: "fill", height: "hug" }, ["long"]);
+
+test("折り返した行のカードを、見えていた幅の固定にすると、奥の自動配置を外して自然な幅が変わっても、カードの位置と大きさが変わらない", () => {
+  const places = { card: [340, 102], a: [10, 10, 155, 48], b: [175, 10, 155, 24], c: [10, 68, 320, 24] };
+  lined(cardsOf(340, "fill", innerRow), places, "外す前");
+  lined(cardsOf(340, 155, element({ frame: { mode: "" }, children: ["long"] }, { width: 155, height: 48 })), places, "外した後");
+});
+
+test("自動配置を外す変更に、内側から何段目までを固定にすれば、外側が動かないかを付ける", () => {
+  const told = (elements: Contents["elements"], ...ids: string[]) =>
+    [file(elements), turned(file(elements))].map((document) => foreseen(laidOut(document, engine), { ...Object.fromEntries(ids.map((id) => [id, { noLayout: true }])), short: { width: 1 } }, engine));
+  const both = (staysFrom: number, ...ids: string[]) => Array(2).fill({ ...Object.fromEntries(ids.map((id) => [id, { noLayout: true, staysFrom }])), short: { width: 1 } });
+  assert.deepEqual(told(cardsOf(340, "fill", innerRow), "inside"), both(3, "inside"), "カードが別の行へ移る。カードを固定にすれば、動かない");
+  assert.deepEqual(told(cardsOf(2000, "fill", innerRow), "inside"), both(1, "inside"), "幅が余っていて、動かない");
+  const nested = {
+    card: row({ width: 500, height: 120 }, ["list"]),
+    list: column({ width: 124, height: "hug" }, ["a", "b"]),
+    a: row({ width: "fill", height: "fill" }, ["tall"]),
+    tall: box(18, 93),
+    b: row({ width: "fill", height: "fill" }, ["low"]),
+    low: box(12, 56),
+  };
+  assert.deepEqual(told(nested, "card", "a"), both(2, "card", "a"), "一緒に外すフレームの中の、内容に合わせるフレームが縮む");
+  const thirds = { card: row({ width: 341, height: 100 }, ["a", "b", "c"]), a: column({ width: "fill", height: "fill" }, []), b: box("fill", "fill"), c: box("fill", "fill") };
+  assert.deepEqual(told(thirds, "a"), both(1, "a"), "割り切れない幅の、丸めの差だけがある");
+  const pair = { card: column(hug, ["a", "b"]), a: row({ width: "fill", height: "hug" }, ["wide"]), wide: box(100, 20), b: row({ width: "fill", height: "hug" }, ["narrow"]), narrow: box(40, 20) };
+  assert.deepEqual(told(pair, "a"), both(1, "a"), "外したフレームの見えている幅が、内容に合わせる親の幅を決める");
+  const buttons = { ...cardsOf(340, "fill", row(hug, ["buy", "more"])), buy: row({ width: "fill", height: "hug" }, ["long"]), more: row({ width: "fill", height: "hug" }, ["mark"]), mark: box(20, 24) };
+  assert.deepEqual(told(buttons, "buy"), both(2, "buy"), "隣のボタンだけを固定にすれば、カードは固定にしなくてよい");
+  const shrunk = { ...cardsOf(100, "fill", innerRow), card: wraps(row({ width: 100, height: "hug" }, ["short", "a", "c"], none, 10)), b: box(1, 1), short: box(45, 24), long: box(60, 24), last: box(20, 24) };
+  assert.deepEqual(told(shrunk, "inside"), both(0, "inside"), "縮んでいたカードが、前の行に入る。何を固定にしても動く");
+  const plain = { short: { width: 1 }, long: { noLayout: true } };
+  assert.equal(foreseen(laidOut(file(cardsOf(340, "fill", innerRow)), engine), plain, engine), plain, "外す自動配置がない");
+});
+
+test("編集画面は、送る番号の文書と、文字を測る道具で、外側が動かない段を確かめて送る", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
+  assert.deepEqual(
+    editor.match(/const sendChanges = .*?\n {2}\};/s)?.[0].split("\n").slice(1, -1).map((line) => line.trim()),
+    [
+      "const { document } = await loadedAt(revision);",
+      "const laid = await lay(document);",
+      "const engine = needsLayout(document) ? await loadEngine() : undefined;",
+      "return changeElements(fileId, revision, foreseen(laid, changes, engine), laidRects(document, laid));",
+    ],
+    "古い文書で確かめるか、文字を測れないと、動くのに「動かない」と送り、外側のカードが別の行へ移る。直し方: EditorScreen.tsx の sendChanges を、この 4 行に戻す",
+  );
 });
 
 test("折り返すフレームの自然な幅は、1 行に並べた幅にする。中の行の数が、外の行の高さに届く", () => {

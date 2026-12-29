@@ -39,6 +39,7 @@ type CreateElement struct {
 type UpdateElement struct {
 	ID         ElementID
 	Attributes Attributes
+	StaysFrom  int
 }
 
 type DeleteElement struct {

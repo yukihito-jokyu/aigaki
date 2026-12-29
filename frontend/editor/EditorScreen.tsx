@@ -4,7 +4,7 @@ import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Di
 import { deletion } from "../files/library.ts";
 import type { Contents } from "../render/document.ts";
 import { sizeSeen, sourceOf } from "../render/images.ts";
-import { type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout } from "../render/layout.ts";
+import { foreseen, type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
 import { originalOf } from "../render/scene.ts";
@@ -172,8 +172,9 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     });
   };
   const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
+  const loadedAt = async (revision: number) => (loaded!.revision === revision ? loaded! : source.load());
   const laidAt = async (revision: number) => {
-    const { document } = loaded!.revision === revision ? loaded! : await source.load();
+    const { document } = await loadedAt(revision);
     return laidRects(document, await lay(document));
   };
   const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
@@ -224,7 +225,12 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     open(id);
   };
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
-  const sendChanges = async (revision: QueuedRevision, changes: Changes) => changeElements(fileId, revision, changes, await laidAt(revision));
+  const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
+    const { document } = await loadedAt(revision);
+    const laid = await lay(document);
+    const engine = needsLayout(document) ? await loadEngine() : undefined;
+    return changeElements(fileId, revision, foreseen(laid, changes, engine), laidRects(document, laid));
+  };
   const sendDeletion = async (revision: QueuedRevision, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
   const replaceFonts = async (fonts: Replacing) => {
     await edits.edit(async (revision) => saveReplaced(await loadEngine(), queuedLoad(source.load, revision), fonts, sendChanges));
