@@ -321,14 +321,17 @@ test("取り消しで点の数が変わったら、選んだ点を外す。も�
   assert.deepEqual(four().press([200, 100], [200, 130]).undo().point(), corner(200, 100), "動かしたことを取り消しても、選んだままにする");
 });
 
-test("点を引いている途中で、ボタンを離した通知が届かないか、Escape で戻るか、ページが替わったら、やめる", () => {
+test("点を引いている途中で、Escape で戻るか、ページが替わったら、やめる", () => {
   const { document, selected, pen } = drawing(pathed(cup), ["path"]).press([160, 160]).now();
   const target = targeted({ document, selected, pen });
   const held = { press: penPressAt(target, [], { x: 160, y: 160 }, 1, "new"), cursor: { x: 0, y: 0 }, page: "a", pen };
-  assert.deepEqual(pulledTo(held, { x: 10, y: 0 }, true), { ...held, press: { ...held.press, moved: true }, cursor: { x: 10, y: 0 } });
-  assert.equal(pulledTo(held, { x: 10, y: 0 }, false), undefined, "ボタンを押していない動き");
+  assert.deepEqual(pulledTo(held, { x: 10, y: 0 }), { ...held, press: { ...held.press, moved: true }, cursor: { x: 10, y: 0 } });
   assert.equal(pressedWith(held, pen, "a"), held);
   assert.equal(pressedWith(held, pen, "b"), undefined, "別のページ");
+  assert.equal(pressedWith(held, pen, undefined), undefined, "モーダルに覆われて、ページを渡されない");
+  const handle = { ...held, press: penPressAt(target, [], { x: 190, y: 160 }, 1, "new") };
+  assert.deepEqual(handle.press.grab, { on: "handle", index: 1, side: "after" });
+  assert.deepEqual([pressedWith(handle, pen, "a"), pressedWith(handle, pen, undefined)], [handle, undefined], "引いている制御点も、モーダルに覆われたらやめる");
   assert.equal(pressedWith(held, undefined, "a"), undefined, "選択のツールに戻った");
   const live = drawing(empty()).press([10, 10]).press([60, 10]);
   const pulling = { ...held, pen: live.now().pen };
@@ -344,8 +347,8 @@ test("点と制御点を引いている途中で表示を動かすと、カー�
     for (const view of [{ x: 130, y: 130, zoom: 1 }, { x: 170, y: 110, zoom: 1 }, { x: 150, y: 150, zoom: 2 }]) {
       const under = { x: view.x + cursor.x / view.zoom, y: view.y + cursor.y / view.zoom };
       const step = (now: PenPress) => stepOf(target, pen, now, view.zoom);
-      assert.deepEqual(step(dragInView(pulledTo({ press, cursor: pressed, page: "a", pen }, cursor, true)!, view)), step({ ...press, to: under, moved: true }), `${kind} ${JSON.stringify(view)}`);
-      assert.deepEqual(step(dragInView(pulledTo({ press, cursor: pressed, page: "a", pen }, { x: 32, y: 30 }, true)!, view)), step(press), `押しただけ ${kind} ${JSON.stringify(view)}`);
+      assert.deepEqual(step(dragInView(pulledTo({ press, cursor: pressed, page: "a", pen }, cursor), view)), step({ ...press, to: under, moved: true }), `${kind} ${JSON.stringify(view)}`);
+      assert.deepEqual(step(dragInView(pulledTo({ press, cursor: pressed, page: "a", pen }, { x: 32, y: 30 }), view)), step(press), `押しただけ ${kind} ${JSON.stringify(view)}`);
     }
   }
 });

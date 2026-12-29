@@ -13,10 +13,16 @@ const ignore = () => {};
 
 const nothingHeld = async () => {};
 
+const PATIENCE = 2000;
+
+const tooLate = () => new Promise<never>((_, refuse) => setTimeout(() => refuse(new Error("確定が済んでいません", { cause: "draft" })), PATIENCE));
+
 export function leaving<Screen>(show: (screen: Screen) => void) {
   let confirm = nothingHeld;
   let last = 0;
+  let quits = 0;
   const choose = () => {
+    quits++;
     const mine = ++last;
     const chosen = () => mine === last;
     return {
@@ -37,8 +43,39 @@ export function leaving<Screen>(show: (screen: Screen) => void) {
     },
     choose,
     leaveFor: (screen: Screen) => choose().show(screen),
+    whenConfirmed:
+      <Args extends unknown[], Made>(make: (...args: Args) => Promise<Made>) =>
+      async (...args: Args) => {
+        await Promise.race([confirm(), tooLate()]);
+        return make(...args);
+      },
+    async unlessRefused(quit: () => Promise<void>) {
+      const mine = ++quits;
+      await Promise.race([confirm(), new Promise((goOn) => setTimeout(goOn, PATIENCE))]);
+      if (mine === quits) await quit();
+    },
+    dropQuit: async () => void quits++,
     stay: async () => void choose(),
   };
+}
+
+export type Screen = { name: "files" } | { name: "access" } | { name: "editor"; fileId: string; missing?: string[] };
+
+export const editorOf =
+  (fileId: string, copied?: string) =>
+  (now: Screen): Screen => ({ name: "editor", fileId, missing: now.name === "editor" && now.fileId === copied ? now.missing : undefined });
+
+export const withMissing =
+  (fileId: string, missing: string[]) =>
+  (now: Screen): Screen =>
+    now.name === "editor" && now.fileId === fileId && (missing.length === 0 || !now.missing) ? { ...now, missing } : now;
+
+type Dialogs = { naming: unknown; copying: unknown; asking: unknown; failure: unknown; unsaved: unknown };
+
+export function noticeOf(screen: Screen, { naming, copying, asking, failure, unsaved }: Dialogs) {
+  const waiting = !!(naming || copying || asking || failure || unsaved);
+  const missing = (screen.name === "editor" && screen.missing) || [];
+  return { missing, waiting, covered: waiting || missing.length > 0 };
 }
 
 type Returning = { keepEditing: () => Promise<unknown>; show: (id: string) => Promise<unknown> };
@@ -49,7 +86,7 @@ export async function returnTo(id: string, { keepEditing, show }: Returning, edi
   await show(id);
 }
 
-type Turn = { chosen: () => boolean; show: (id: string) => Promise<void> };
+type Turn = { chosen: () => boolean; show: (id: string, copied?: string) => Promise<void> };
 
 type Run = (turn: Turn) => Promise<void>;
 
@@ -94,7 +131,7 @@ export function switching({ openFile, closeOthers, createFile, saveAs, recover, 
       afterOthers(async (turn) => {
         const copy = await saveAs(id, name);
         await closeOthers(copy).catch(ignore);
-        await turn.show(copy).catch(ignore);
+        await turn.show(copy, id).catch(ignore);
       }),
   };
 }

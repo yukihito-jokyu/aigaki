@@ -290,6 +290,32 @@ func TestHistoryLastsUntilTheFileIsClosed(t *testing.T) {
 	}
 }
 
+func TestCopiedElementsStayInTheFile(t *testing.T) {
+	s := start(t, "a", "b")
+	remembered := func(id document.FileID, revision int, copy bool) int {
+		t.Helper()
+		found, err := s.Remember(id, revision, func(now document.Document, before document.Copied) document.Copied {
+			if copy {
+				return now.Copy([]document.ElementID{"shape"}, nil)
+			}
+			return before
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(found.Roots)
+	}
+	remembered("a", 0, true)
+	must(t)(s.Apply("a", 0, rename("1")))
+	if a, b := remembered("a", 1, false), remembered("b", 0, false); a != 1 || b != 0 || len(s.changes) != 1 {
+		t.Errorf("コピーした要素 = %d 個と、別のファイルに %d 個、通知 %d 件, want 1 個と 0 個、1 件", a, b, len(s.changes))
+	}
+	must(t)(s.Switch("a", 1, contents("c")))
+	if c := remembered("c", 0, false); c != 0 {
+		t.Errorf("別名で保存したファイルに、コピーした要素が %d 個残った", c)
+	}
+}
+
 func TestReopenedFileContinuesWhereItWasClosed(t *testing.T) {
 	s := start(t, "a", "b")
 	must(t)(s.Apply("a", 0, rename("1")))

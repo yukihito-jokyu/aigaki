@@ -1,4 +1,5 @@
 import { type CSSProperties, type PointerEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { dragHandlers } from "../tools/drag.ts";
 import { type Hsv, hexFrom, hsvOf, recall } from "./color.ts";
 import { isArrow, nudged, pressing, type Spot, spotAt } from "./picker.ts";
 import { useBeside } from "./useBeside.ts";
@@ -96,6 +97,13 @@ function Track({ className, label, value, text, max, at, onStart, onMove, onRele
   const follow = ({ clientX, clientY, currentTarget, pointerId }: PointerEvent) => {
     if (currentTarget.hasPointerCapture(pointerId)) onMove(spotAt(clientX, clientY, currentTarget.getBoundingClientRect()));
   };
+  const start = (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    event.currentTarget.focus();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    onStart("pointer");
+    follow(event);
+  };
   return (
     <div
       className={className}
@@ -106,15 +114,7 @@ function Track({ className, label, value, text, max, at, onStart, onMove, onRele
       aria-valuemax={max}
       aria-valuenow={value}
       aria-valuetext={text}
-      onPointerDown={(event) => {
-        if (event.button !== 0) return;
-        event.currentTarget.focus();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        onStart("pointer");
-        follow(event);
-      }}
-      onPointerMove={(event) => (event.buttons & 1 ? follow(event) : event.currentTarget.releasePointerCapture(event.pointerId))}
-      onPointerUp={follow}
+      {...dragHandlers({ start, move: follow, finish: follow, cancel: () => {} })}
       onLostPointerCapture={onEnd}
       onKeyDown={(event) => {
         if (!isArrow(event.key) || event.metaKey) return;

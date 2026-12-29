@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { leaving, returnTo, switching } from "./switching.ts";
+import { unconfirmed } from "./library.ts";
+import { editorOf, leaving, noticeOf, returnTo, type Screen, switching, withMissing } from "./switching.ts";
 
 const setUp = (failing: "closeOthers" | "openFile" | "recover" | "" = "", cause = "unknown") => {
   const calls: string[] = [];
@@ -20,7 +21,7 @@ const setUp = (failing: "closeOthers" | "openFile" | "recover" | "" = "", cause 
     recover: answer("recover", "restored"),
     show: async (id: string) => void calls.push(`現在のファイル ${id}`),
   };
-  return { calls, ...switching(files, () => ({ chosen: () => true, show: async (id) => void calls.push(`show ${id}`) })) };
+  return { calls, ...switching(files, () => ({ chosen: () => true, show: async (...ids) => void calls.push(["show", ...ids].join(" ")) })) };
 };
 
 test("選んだファイルを開き、前のファイルを閉じてから、編集画面に移る", async () => {
@@ -48,7 +49,7 @@ test("別名で保存したら、ほかのファイルを保存できなくて�
   const { calls, saveAs } = setUp("closeOthers");
   await saveAs("a", "a コピー");
 
-  assert.deepEqual(calls, ["saveAs a a コピー", "closeOthers copy", "show copy"]);
+  assert.deepEqual(calls, ["saveAs a a コピー", "closeOthers copy", "show copy a"]);
 });
 
 test("編集画面を離れる前に確定を待ち、断られたら離れない。離れた後は、前の編集画面を待たない", async () => {
@@ -73,6 +74,8 @@ test("編集画面を離れる前に確定を待ち、断られたら離れな�
   await new Promise(setImmediate);
   assert.deepEqual(shown, ["編集", "一覧", "次の編集"]);
 });
+
+const WAITS_FOR_OPENING = "開く途中の操作を追い越した。直し方: files/switching.ts の switching で、alone でなく afterOthers に渡して始める";
 
 const wait = () => new Promise<void>((done) => setImmediate(done));
 
@@ -99,6 +102,33 @@ const setUpScreens = () => {
   };
   return { shown, opened, closedOthers, current, ...rest, ...switching(files, turn) };
 };
+
+test("ない書体は、調べたファイルの編集画面だけに知らせる", () => {
+  const told = withMissing("a", ["Gone"]);
+  assert.deepEqual(told({ name: "editor", fileId: "a" }), { name: "editor", fileId: "a", missing: ["Gone"] });
+  assert.deepEqual(told({ name: "editor", fileId: "b" }), { name: "editor", fileId: "b" });
+  assert.deepEqual(told({ name: "files" }), { name: "files" });
+});
+
+test("知らせに答えたファイルを別名で保存したら、もう一度知らせない。ほかのファイルを開いたら、調べて知らせる", () => {
+  const answered = withMissing("a", [])({ name: "editor", fileId: "a", missing: ["Gone"] });
+  const found = (screen: Screen) => withMissing("b", ["Gone"])(screen);
+  assert.deepEqual(found(editorOf("b", "a")(answered)), { name: "editor", fileId: "b", missing: [] });
+  assert.deepEqual(found(editorOf("b", "c")(answered)), { name: "editor", fileId: "b", missing: ["Gone"] });
+  assert.deepEqual(found(editorOf("b")(answered)), { name: "editor", fileId: "b", missing: ["Gone"] });
+});
+
+test("ない書体の知らせは、ほかのダイアログが出ている間は待つ。知らせが出ている間も、メニューの操作を受け付けない", () => {
+  const editor = { name: "editor", fileId: "a" } as const;
+  const told = { ...editor, missing: ["Gone"] };
+  const none = { naming: undefined, copying: undefined, asking: undefined, failure: undefined, unsaved: undefined };
+  const others = Object.keys(none).map((dialog) => ({ ...none, [dialog]: {} }));
+  assert.deepEqual(noticeOf(told, none), { missing: ["Gone"], waiting: false, covered: true });
+  assert.deepEqual(others.map((dialogs) => noticeOf(told, dialogs)), others.map(() => ({ missing: ["Gone"], waiting: true, covered: true })));
+  for (const screen of [editor, { ...editor, missing: [] }, { name: "files" }, { name: "access" }] as const) {
+    assert.deepEqual([none, ...others].map((dialogs) => noticeOf(screen, dialogs)), [{ missing: [], waiting: false, covered: false }, ...others.map(() => ({ missing: [], waiting: true, covered: true }))]);
+  }
+});
 
 test("画面を替える操作が重なったら、最後に受け付けた方の画面を残す", async () => {
   const { shown, leaveFor, whenLeaving, open, create } = setUpScreens();
@@ -167,7 +197,7 @@ test("「編集に戻る」は、終了をすぐに取りやめ、画面が替�
   };
   const accepted = await back(() => new Promise((done) => setImmediate(done)));
   await accepted.returned;
-  assert.deepEqual(accepted.calls, ["keepEditing", "確定を待つ a", "画面が替わる", "show a"]);
+  assert.deepEqual(accepted.calls, ["keepEditing", "確定を待つ a", "画面が替わる", "show a"], "画面が替わる前に、AI の現在のファイルを替えた。直し方: files/switching.ts の returnTo で、edit を待ってから show を呼ぶ");
 
   const refused = await back(() => Promise.reject(new Error("ロック中")));
   await assert.rejects(refused.returned);
@@ -183,12 +213,125 @@ test("一覧へ戻るのを待つ間に、表示中のファイルの「編集�
   assert.deepEqual(shown, []);
 });
 
+test("別名で保存は、確定が済んでからコピーを作る。断られるか、2 秒待っても済まなければ、作らない。待ち切れなかったときだけ、まだ入れている途中だと返す", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const copied: string[] = [];
+  const { whenLeaving, whenConfirmed } = leaving(() => {});
+  const saveAs = whenConfirmed(async (id: string, name: string) => {
+    copied.push(`${id} ${name}`);
+    return "copy";
+  });
+  assert.equal(await saveAs("一覧から", "コピー"), "copy");
+
+  let settle = { accept: () => {}, refuse: (_: Error) => {} };
+  whenLeaving(() => new Promise<void>((accept, refuse) => (settle = { accept, refuse })));
+  const accepted = saveAs("届く", "コピー");
+  await new Promise(setImmediate);
+  assert.deepEqual(copied, ["一覧から コピー"], "まだ届いていない");
+  settle.accept();
+  await accepted;
+
+  const refused = saveAs("断られる", "コピー");
+  settle.refuse(new Error("ロック中"));
+  await assert.rejects(refused, (error: Error) => unconfirmed(error) === "");
+  const late = saveAs("届かない", "コピー");
+  t.mock.timers.tick(2000);
+  await assert.rejects(late, (error: Error) => unconfirmed(error) !== "");
+  assert.deepEqual(copied, ["一覧から コピー", "届く コピー"]);
+});
+
 test("画面を替える操作は、どれも確定を待つ", () => {
   const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
   assert.deepEqual(app.match(/.*setScreen.*/g)?.map((line) => line.trim()), [
     'const [screen, setScreen] = useState<Screen>({ name: "files" });',
-    "const [{ whenLeaving, choose, leaveFor, stay }] = useState(() => leaving(setScreen));",
+    "const [{ whenLeaving, whenConfirmed, unlessRefused, dropQuit, choose, leaveFor, stay }] = useState(() => leaving(setScreen));",
+    "onMissing={(fonts) => setScreen(withMissing(screen.fileId, fonts))}",
   ]);
+  assert.deepEqual(
+    app.match(/\w+\(documents\.saveAs\b|documents\.(?:saveAs|openFile|closeOthers|createFile|recover)\b/g),
+    ["whenConfirmed(documents.saveAs"],
+    "コピーを作ると元のファイルは閉じるので、後から断られた文字が消える。ファイルを直接開くと、途中のほかの操作を追い越す。直し方: documents.saveAs は whenConfirmed を通して switching に渡す。ファイルを替える操作は、どれも switching が返す関数を使う",
+  );
+});
+
+test("「もう一度保存」は、欄に残した値を確定してから保存する。断られても、2 秒待っても届かなくても、保存する", () => {
+  const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
+  const retry = app.match(/onRetry=\{\(\) => \{([^]*?)\n {12}\}\}/)?.[1]?.replace(/\s/g, "");
+  assert.equal(
+    retry,
+    "dropQuit();answered(failure);whenConfirmed(async()=>{})().catch(ignore).then(()=>documents.save(failure.document.id)).catch(ignore);",
+    "知らせが出ている間、打った値は欄に残っている。確定せずに保存すると、「保存済み」と出たのに、その値が入っていない。直し方: 確定を待ち、断られても documents.save を呼ぶ",
+  );
+});
+
+test("「保存せずに終了」は、欄に残した値を確定してから終了する。断られたら終了せず、2 秒待っても届かなければ終了する", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { whenLeaving, unlessRefused } = leaving(() => {});
+  let settle = { accept: () => {}, refuse: (_: Error) => {} };
+  whenLeaving(() => new Promise<void>((accept, refuse) => (settle = { accept, refuse })));
+  const quits: string[] = [];
+  const quit = (name: string) => unlessRefused(async () => void quits.push(name));
+
+  const accepted = quit("届く");
+  await new Promise(setImmediate);
+  assert.deepEqual(quits, [], "先に終了を頼むと、閉じたファイルに値を送って断られ、終了が止まる");
+  settle.accept();
+  await accepted;
+
+  const refused = quit("断られる");
+  settle.refuse(new Error("ロック中"));
+  await assert.rejects(refused);
+  const late = quit("届かない");
+  t.mock.timers.tick(1999);
+  await new Promise(setImmediate);
+  assert.deepEqual(quits, ["届く"]);
+  t.mock.timers.tick(1);
+  await late;
+  assert.deepEqual(quits, ["届く", "届かない"]);
+
+  const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
+  assert.match(app, /onQuit=\{\(\) => unlessRefused\(\(\) => documents\.quitWithoutSaving\(/, "直し方: App.tsx の onQuit は、documents.quitWithoutSaving を unlessRefused に渡す");
+});
+
+type Buttons = ReturnType<typeof leaving<string>>;
+
+test("「保存せずに終了」の確定を待つ間に、ほかのボタンを押したら、終了しない。待っていた一覧への移動は、「編集に戻る」だけが取りやめる", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const press = {
+    編集に戻る: ({ stay }: Buttons) => stay(),
+    "ほかのファイルの「編集に戻る」": ({ leaveFor }: Buttons) => leaveFor("ほかのファイル"),
+    "「もう一度保存」と「別名で保存」": ({ dropQuit }: Buttons) => dropQuit(),
+  };
+  for (const [button, act] of Object.entries(press))
+    for (const late of [false, true]) {
+      const buttons: Buttons = leaving(() => {});
+      const waiting: (() => void)[] = [];
+      buttons.whenLeaving(() => new Promise<void>((accept) => waiting.push(accept)));
+      const settle = () => waiting.forEach((accept) => accept());
+      let quits = 0;
+      const quit = buttons.unlessRefused(async () => void quits++);
+      const pressed = act(buttons);
+      if (late) t.mock.timers.tick(2000);
+      else settle();
+      await quit;
+      assert.equal(quits, 0, `${button}を後から押したのに、${late ? "2 秒たつ" : "確定が済む"}と終了した`);
+      settle();
+      await pressed;
+      const again = buttons.unlessRefused(async () => void quits++);
+      settle();
+      await again;
+      assert.equal(quits, 1, `${button}の後に、もう一度「保存せずに終了」を押しても、終了しない`);
+    }
+
+  const { shown, whenLeaving, leaveFor, dropQuit } = setUpScreens();
+  whenLeaving(wait);
+  const back = leaveFor("一覧");
+  await dropQuit();
+  await back;
+  assert.deepEqual(shown, ["一覧"], "先に押した「<」まで取りやめた");
+
+  const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
+  assert.match(app, /onSaveAs=\{\(\) => dropQuit\(\)/, "直し方: App.tsx の onSaveAs は、名前の画面を出す前に dropQuit を呼ぶ");
 });
 
 test("編集画面の「<」は、先に確定を待たずに、画面を替える操作へつなぐ", () => {
@@ -199,6 +342,16 @@ test("編集画面の「<」は、先に確定を待たずに、画面を替え�
     [back, waiting],
     ["onBack", ["return edits.finish();"]],
     "先に待つと、待つ間に押した AI接続や「編集に戻る」より、「<」が後に押したことになる。直し方: EditorScreen.tsx の「<」は onBack だけを呼び、確定は whenLeaving で待つ",
+  );
+});
+
+test("断られた知らせが出ている間は、ページの切り替えにも、別名で保存と保存失敗の画面にも、知らせがあることを伝える。⌘S は受け付ける", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
+  const found = [/const open = .*?edits\.(\w+)\(\)/, /edits\.noticing\((.*?)\)[,;]/, /const asking = (.*);/, /command === "save" && (.*)\) \{/].map((line) => editor.match(line)?.[1]);
+  assert.deepEqual(
+    found,
+    ["turnPage", "!!refused", "!!deleting || !!refused", "(!covered || refused)"],
+    "断られた文字は知らせの中にしか残っていないので、離れると消える。直し方: ページは edits.turnPage を通して替え、refused を edits.noticing と onAsking の両方に伝える。⌘S は離れないので、知らせの間も保存する",
   );
 });
 
@@ -228,9 +381,9 @@ test("ファイルを作るか開く間は、次の操作を受け付けない",
 
 test("別名で保存する処理は、開く処理が終わるのを待つ。その間は、次の操作を受け付けない", async () => {
   const { calls, open, saveAs } = setUp();
-  const copied = "saveAs c c コピー, closeOthers copy, show copy";
+  const copied = "saveAs c c コピー, closeOthers copy, show copy c";
   await Promise.all([open("b"), saveAs("c", "c コピー")]);
-  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, 現在のファイル b, ${copied}`);
+  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, 現在のファイル b, ${copied}`, WAITS_FOR_OPENING);
 
   calls.length = 0;
   await Promise.all([saveAs("c", "c コピー"), open("b")]);
@@ -241,7 +394,7 @@ test("復元する処理は、開く処理が終わるのを待つ。その間�
   const { calls, open, recover } = setUp();
   const restored = "recover copy, openFile restored, closeOthers restored, show restored, 現在のファイル restored";
   await Promise.all([open("b"), recover("copy")]);
-  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, 現在のファイル b, ${restored}`);
+  assert.equal(calls.join(", "), `openFile b, closeOthers b, show b, 現在のファイル b, ${restored}`, WAITS_FOR_OPENING);
 
   calls.length = 0;
   await Promise.all([recover("copy"), open("b")]);
