@@ -25,12 +25,16 @@ func (d *Documents) editLaid(id document.FileID, revision int, laid map[document
 		if len(laid) == 0 {
 			return operations
 		}
-		rects := make(document.LaidOut, len(laid))
-		for element, rect := range laid {
-			rects[element] = document.Rect(rect)
-		}
-		return slices.Insert(operations, 0, document.Operation(rects))
+		return slices.Insert(operations, 0, document.Operation(laidOut(laid)))
 	})
+}
+
+func laidOut(laid map[document.ElementID]Rect) document.LaidOut {
+	rects := make(document.LaidOut, len(laid))
+	for element, rect := range laid {
+		rects[element] = document.Rect(rect)
+	}
+	return rects
 }
 
 func laidAt(to document.Attributes, laid map[document.ElementID]Rect, id document.ElementID) document.Attributes {

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
@@ -15,10 +17,14 @@ class FakeElement extends EventTarget {
   value = "";
   selectionStart = 0;
   selectionEnd = 0;
+  selectionDirection = "forward";
   style = {};
   removed = false;
   setAttribute() {}
-  setSelectionRange() {}
+  selected?: [number, number, string];
+  setSelectionRange(start: number, end: number, direction: string) {
+    this.selected = [start, end, direction];
+  }
   append() {}
   focus() {}
   blur() {}
@@ -47,7 +53,7 @@ test("ページが替わったら、変換の途中の文字も確定し、書�
   const edits = editing(async () => {});
   let typing!: ReturnType<typeof useTyping>;
   function Screen({ pageId }: { pageId: string }) {
-    typing = useTyping(host, undefined, document, pageId, undefined, edits, [], (writing) => written.push(writing));
+    typing = useTyping(host, undefined, document, pageId, undefined, edits, [], (writing) => written.push(writing), false);
     return null;
   }
   const root = createRoot(new FakeElement() as unknown as HTMLElement);
@@ -62,5 +68,85 @@ test("ページが替わったら、変換の途中の文字も確定し、書�
   show("前のページ");
   assert.deepEqual([written, field.removed], [[], false]);
   show("次のページ");
-  assert.deepEqual([written.map(({ page, text }) => [page, text]), field.removed], [[["前のページ", "へんかん"]], true]);
+  assert.deepEqual([written.map(({ page, text }) => [page, text]), field.removed], [[["前のページ", "へんかん"]], true], "前のページの文字が、次のページの上に開いたまま残る。直し方: useTyping.ts で、pageId が替わったら confirm を呼ぶ");
+});
+
+test("打っている途中にダイアログが出たら、確定し、閉じた後に、同じ範囲を選んだ所から打てる。人が先に編集を終えていたら、書き始めない", () => {
+  const host = { current: new FakeElement() as unknown as HTMLElement };
+  const documentWith = (text: string) =>
+    ({
+      pages: [{ id: "p", children: ["a"] }],
+      elements: { a: { name: "見出し", x: 0, y: 0, width: 90, height: 24, text: { text, fontSize: { direct: 16 }, lineHeight: { direct: 24 }, color: { direct: { r: 0, g: 0, b: 0, a: 255 } } } } },
+    }) as unknown as Contents;
+  const edits = editing(async () => {});
+  const written: string[] = [];
+  let typing!: ReturnType<typeof useTyping>;
+  function Screen({ text, covered }: { text: string; covered: boolean }) {
+    typing = useTyping(host, undefined, documentWith(text), "p", undefined, edits, [], (writing) => written.push(writing.text), covered);
+    return null;
+  }
+  const root = createRoot(new FakeElement() as unknown as HTMLElement);
+  const show = (text: string, covered: boolean) => flushSync(() => root.render(createElement(Screen, { text, covered })));
+  const field = () => made.at(-2)!;
+  show("こんにちは", false);
+  flushSync(() => typing.start({ id: "a", page: "p", text: "こんにちは" } as Writing));
+  Object.assign(field(), { value: "こんxにちは", selectionStart: 1, selectionEnd: 3, selectionDirection: "backward" });
+
+  show("こんにちは", true);
+  const first = field();
+  flushSync(() => first.dispatchEvent(new Event("blur")));
+  assert.deepEqual([written, first.removed], [["こんxにちは"], true]);
+  show("こんxにちは", false);
+  assert.notEqual(field(), first);
+  assert.deepEqual([field().value, field().removed, field().selected], ["こんxにちは", false, [1, 3, "backward"]]);
+
+  const second = field();
+  flushSync(() => second.dispatchEvent(new Event("blur")));
+  show("こんxにちは", true);
+  show("こんxにちは", false);
+  assert.deepEqual([field() === second, second.removed], [true, true]);
+});
+
+test("まだ何も打っていない新しい文字は、ダイアログを閉じた後に書き始める。打った後になくなった文字と、ページが替わった後は、書き始めない", () => {
+  const cases: [name: string, text: string, typed: string, pageAfter: string, starts: boolean][] = [
+    ["何も打っていない", "", "", "p", true],
+    ["打った後になくなった", "", "abc", "p", false],
+    ["前からある文字を全部消した", "こんにちは", "", "p", false],
+    ["ページが替わった", "", "", "q", false],
+  ];
+  for (const pressed of ["打っている途中", "押している途中"])
+    for (const [name, text, typed, pageAfter, starts] of cases) {
+      if (pressed === "押している途中" && text !== typed) continue;
+      const host = { current: new FakeElement() as unknown as HTMLElement };
+      const document = { pages: [{ id: "p" }, { id: "q" }], elements: {} } as unknown as Contents;
+      const edits = editing(async () => {});
+      let typing!: ReturnType<typeof useTyping>;
+      function Screen({ pageId, covered }: { pageId: string; covered: boolean }) {
+        typing = useTyping(host, undefined, document, pageId, undefined, edits, [], () => {}, covered);
+        return null;
+      }
+      const root = createRoot(new FakeElement() as unknown as HTMLElement);
+      const show = (pageId: string, covered: boolean) => flushSync(() => root.render(createElement(Screen, { pageId, covered })));
+      const start = () => flushSync(() => typing.start({ id: "new", page: "p", text } as Writing));
+      show("p", false);
+      const before = made.length;
+      if (pressed === "打っている途中") start();
+      show("p", true);
+      if (pressed === "押している途中") {
+        start();
+        assert.equal(made.length, before, "ダイアログの下で、文字を書く欄を出した");
+      } else {
+        const field = made.at(-2)!;
+        field.value = typed;
+        flushSync(() => field.dispatchEvent(new Event("blur")));
+      }
+      const fields = made.length;
+      show(pageAfter, true);
+      show(pageAfter, false);
+      assert.equal(made.length > fields, starts, `${pressed}、${name}`);
+    }
+});
+
+test("キャンバスは、ダイアログが出ているかを、文字の入力に渡す", () => {
+  assert.ok(readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8").includes("useTyping(host, engine, settled, pageId, view, edits, arriving, onWrite, covered)"));
 });

@@ -1,6 +1,7 @@
 package designfile_test
 
 import (
+	"bytes"
 	"errors"
 	"maps"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"aigaki/internal/domain/document"
 	"aigaki/internal/infrastructure/designfile"
 	"aigaki/internal/usecase/session"
 )
@@ -27,12 +29,12 @@ func readCopy(path string) (dated, error) {
 	})
 }
 
-func TestCopyHoldsEverythingButImages(t *testing.T) {
+func TestCopyHoldsOnlyTheGivenImages(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "copy.aigaki")
 	for revision, name := range []string{"前", "後"} {
-		version, _ := named(t, name, revision)
+		version, originals := named(t, name, revision)
 		at := time.Date(2026, 12, 24, 14, 41, revision, 123, time.FixedZone("JST", 9*60*60))
-		if err := designfile.WriteCopy(path, version, at); err != nil {
+		if err := designfile.WriteCopy(path, version, images{"png": originals["png"]}, at); err != nil {
 			t.Fatal(err)
 		}
 		got, err := readCopy(path)
@@ -42,10 +44,14 @@ func TestCopyHoldsEverythingButImages(t *testing.T) {
 		if got.Revision != revision || !got.at.Equal(at) || !reflect.DeepEqual(got.Document.Contents(), version.Document.Contents()) {
 			t.Errorf("読んだコピー = %+v, want %d 番、%v の %+v", got, revision, at, version.Document.Contents())
 		}
+		var held []string
 		for _, entry := range unpack(t, path) {
 			if strings.HasPrefix(entry.header.Name, "assets/") {
-				t.Errorf("コピーに画像 %q が入った", entry.header.Name)
+				held = append(held, entry.header.Name)
 			}
+		}
+		if content, err := image(path, "png", document.PNG); err != nil || !bytes.Equal(content, originals["png"]) || !slices.Equal(held, []string{"assets/png.png"}) {
+			t.Errorf("コピーの画像 = %v, %d バイト, %v, want 渡した assets/png.png だけ", held, len(content), err)
 		}
 		if _, err := opened(path, designfile.Read); err == nil {
 			t.Error("画像の足りないコピーを、本体として読めた")
@@ -64,6 +70,13 @@ func TestCopyHoldsEverythingButImages(t *testing.T) {
 		if got, err := readCopy(path); err == nil {
 			t.Fatalf("%d バイトのうち %d バイトだけのコピーを読めた: %+v", len(complete), length, got)
 		}
+	}
+	complete[bytes.Index(complete, []byte("PNG の元データ"))] ^= 1
+	if err := os.WriteFile(path, complete, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readCopy(path); err == nil {
+		t.Errorf("画像の壊れたコピーを読めた: %+v", got)
 	}
 }
 

@@ -9,9 +9,9 @@ const ALIGNMENTS: { label: string; arrangement: Arrangement; icon: string }[] = 
   { label: "下を揃える", arrangement: { axis: "y", to: "end" }, icon: "M4 19h16M8 5v11M15 9v7" },
 ];
 
-type ArrangeProps = { movable: number; onArrange: (arrangement: Arrangement) => void };
+type ArrangeProps = { units: number; onArrange: (arrangement: Arrangement) => void };
 
-export function Arrange({ movable, onArrange }: ArrangeProps) {
+export function Arrange({ units, onArrange }: ArrangeProps) {
   return (
     <section>
       <h2>揃える</h2>
@@ -24,7 +24,7 @@ export function Arrange({ movable, onArrange }: ArrangeProps) {
           </button>
         ))}
       </div>
-      {movable < 3 ? (
+      {units < 3 ? (
         <p>3個以上を選ぶと、間隔も等しくできます。</p>
       ) : (
         <div className="two">

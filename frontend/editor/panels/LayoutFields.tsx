@@ -38,7 +38,7 @@ export function LayoutFields({ chosen, edits, onChange }: LayoutFieldsProps) {
     <>
       <div className="text-aligns" role="group" aria-label="並べる向き">
         {DIRECTIONS.map((item) => (
-          <button key={item.direction} type="button" aria-pressed={item.direction === direction} onClick={() => onChange(flowTo(chosen, item.direction)).catch(() => {})}>
+          <button key={item.direction} type="button" tabIndex={0} aria-pressed={item.direction === direction} onClick={() => onChange(flowTo(chosen, item.direction)).catch(() => {})}>
             {item.name}
           </button>
         ))}

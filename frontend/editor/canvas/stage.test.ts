@@ -35,7 +35,7 @@ const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regu
 const engine = createEngine(await CanvasKitInit(), new Uint8Array(font).buffer, async () => undefined);
 const { CK } = engine;
 
-const host = { prepend() {}, clientWidth: 200, clientHeight: 100 } as unknown as HTMLElement;
+const host = Object.assign(new EventTarget(), { prepend() {}, clientWidth: 200, clientHeight: 100 }) as unknown as HTMLElement;
 const red = { r: 255, g: 0, b: 0, a: 255 };
 const square = { x: 0, y: 0, width: 50, height: 50, hidden: false, children: null, rectangle: { fill: { direct: red }, cornerRadius: { direct: 0 } } };
 const pages = [{ id: "page", name: "", mode: "", children: ["square"] }];
@@ -83,6 +83,19 @@ test("描くたびに、描いた倍率と位置を伝える", () => {
   assert.deepEqual(views[1], { x: -480, y: -480, zoom: 0.1 });
 });
 
+test("測り直してから出すと、初めて出すページを、変わった後の大きさに合わせる", () => {
+  const views: View[] = [];
+  const resized = Object.assign(new EventTarget(), { prepend() {}, clientWidth: 200, clientHeight: 100 });
+  const engine = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => CK.MakeSurface(width, height) });
+  const stage = openStage(resized as unknown as HTMLElement, engine, { onView: (view) => views.push(view), onFailure() {} });
+  resized.clientHeight = 60;
+  stage.measure();
+  stage.show({ document: { ...snapshot.document, id: "resized" } }, pages[0]);
+  nextFrame();
+  const { y, zoom } = views.at(-1)!;
+  assert.equal(y + 30 / zoom, 25, "四角の中心が、変わった後の高さの中央に来る");
+});
+
 test("キーでの拡大縮小は、カーソルの下を動かさない。カーソルがキャンバスになければ、中央を動かさない", () => {
   const stage = openStage(host, engine, { onView() {}, onFailure() {} });
   stage.show(snapshot, pages[0]);
@@ -114,7 +127,7 @@ test("⌘ を押しながらホイールを回すと、カーソルの下を動�
   let now = 0;
   const turn = (deltaY: number, metaKey: boolean, after = 201) => {
     const event = Object.assign(new Event("wheel"), { deltaX: 0, deltaY, metaKey, clientX: 60, clientY: 98 });
-    canvas.dispatchEvent(Object.defineProperty(event, "timeStamp", { value: (now += after) }));
+    host.dispatchEvent(Object.defineProperty(event, "timeStamp", { value: (now += after) }));
   };
   const under = () => [remembered.x + 50 / remembered.zoom, remembered.y + 20 / remembered.zoom].map((at) => Math.round(at * 1000) / 1000);
   const zoomed = (deltaY: number) => {

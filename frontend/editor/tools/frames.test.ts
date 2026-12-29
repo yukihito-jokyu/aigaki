@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
-import { drawnFrame, fallbacks, framesOf, nextName, pressOn, SIZES, toolOf, type Working, withTool, workingOn } from "./frames.ts";
+import { drawnFrame, fallbacks, framesOf, nextName, placedOn, pressOn, SIZES, toolOf, withTool, type Working, workingOn } from "./frames.ts";
 
 const element = (name: string, x: number, y: number, more: Partial<Element> = { frame: { mode: "" } }): Element => ({
   name,
@@ -71,6 +71,7 @@ test("名前を出すのは、ページの直下にある、見えているフ�
     ["back", "hidden", "shape", "front"],
   );
   assert.deepEqual(framesOf(document, shown).map(({ id }) => id), ["back", "front"]);
+  assert.deepEqual(framesOf(document, { ...shown, component: "card" }), [], "原本の中のフレームは、画面ではない");
 });
 
 test("ツールを選んでいなければ、要素がないページではフレーム、あれば選択のツールになる", () => {
@@ -78,6 +79,7 @@ test("ツールを選んでいなければ、要素がないページではフ�
   const [, placed] = page({ a: element("画面1", 0, 0) });
 
   assert.deepEqual([toolOf(undefined, empty), toolOf(undefined, placed), toolOf(undefined)], ["frame", "select", "select"]);
+  assert.equal(toolOf(undefined, { ...empty, component: "card" }), "select", "中身がない原本");
   assert.deepEqual([toolOf("select", empty), toolOf("frame", placed)], ["select", "frame"]);
 });
 
@@ -109,8 +111,22 @@ test("もう選んであるペンを押しても、描いている途中のま�
   assert.deepEqual(withTool(working, "select"), { ...working, chosen: "select", pen: undefined });
 });
 
-test("ドラッグの途中で出しているページが替わると、ドラッグをやめる。文書だけが変わったら続ける", () => {
+test("取り込んだ画像を選び、ツールを初めのものに戻す。待つ間にページが替わっていたら、選択もツールも変えない", () => {
+  const working = { page: "a", selected: ["button"], chosen: "ellipse" } as const;
+  assert.deepEqual(placedOn(working, { page: "a" }, ["photo"]), { page: "a", selected: ["photo"] });
+  assert.equal(placedOn(working, { page: "b" }, ["photo"]), working);
+});
+
+test("動かせない理由を出しているときに、ツールかページを替えると、理由を消す", () => {
+  const working: Working = { page: "a", selected: ["row"], stuck: { ids: ["row"] } };
+  assert.equal(workingOn(working, "a").stuck, working.stuck);
+  assert.equal(workingOn(working, "b").stuck, undefined);
+  assert.equal(withTool(working, "rectangle").stuck, undefined);
+});
+
+test("ドラッグの途中で出しているページが替わるか、モーダルに覆われてページを渡されないと、ドラッグをやめる。文書だけが変わったら続ける", () => {
   const press = { page: "a", from: { x: 10, y: 20 }, to: { x: 110, y: 120 } };
   assert.equal(pressOn(press, "a"), press);
   assert.equal(pressOn(press, "b"), undefined);
+  assert.equal(pressOn(press, undefined), undefined);
 });

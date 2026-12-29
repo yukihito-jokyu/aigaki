@@ -1,4 +1,5 @@
-import type { Color, Contents, Layout, Modes, Page, Point, Stroke, Text, Value } from "./document.ts";
+import type { Color, Contents, Element, Layout, Modes, Page, Point, Stroke, Text, Value } from "./document.ts";
+import { type Picture, sourceOf } from "./images.ts";
 import type { LaidOut } from "./layout.ts";
 import type { Align, Letters } from "./paragraph.ts";
 import { fitted, type PathShape } from "./path.ts";
@@ -20,10 +21,12 @@ export type Node = Rect & { id: string; locked: boolean } &
     | ({ type: "polygon"; corners: Point[] } & Look)
     | ({ type: "path" } & PathShape & Look)
     | ({ type: "text"; color: Color } & Letters)
-    | { type: "image" }
+    | { type: "image"; picture: Picture }
   );
 
-type Place = { x: number; y: number; mode: string; texts: { [role: string]: string | undefined }; locked: boolean; instance?: string };
+type Texts = { [role: string]: string | undefined };
+
+type Place = { x: number; y: number; mode: string; texts: Texts; locked: boolean; instance?: string };
 
 export function pick<T>(value: Value<T>, table: { [id: string]: Modes<T> | undefined } | null, mode: string): T {
   const variable = value.variable == null ? undefined : table![value.variable]!;
@@ -55,6 +58,16 @@ export function spacingOf({ numbers }: Contents, { direction, wrap = false, colu
   };
 }
 
+export const originalOf = ({ components }: Contents, { component, choice }: NonNullable<Element["instance"]>): string =>
+  components![component]!.find((variant) => (choice ?? []).every((option, axis) => option === variant.choice![axis]))!.root;
+
+export const roleOf = (id: string, { role }: Text): string => role || id;
+
+export const ownText = (texts: Texts | null | undefined, id: string, text: Text): string | undefined =>
+  texts && Object.hasOwn(texts, roleOf(id, text)) ? texts[roleOf(id, text)] : undefined;
+
+export const partOf = (instance: string, id: string) => `${instance}/${id}`;
+
 export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[] {
   const lookOf = (of: { fill?: Value<Color> | null; stroke?: Stroke | null; opacity: number }, mode: string): Look => ({
     fill: of.fill ? pick(of.fill, document.colors, mode) : undefined,
@@ -62,10 +75,12 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
     opacity: of.opacity,
   });
 
+  const rectOf = (id: string, { instance }: Place): Rect => (instance && document.parts?.get(partOf(instance, id))) || document.elements![id]!;
+
   const nodes = (ids: string[] | null, place: Place): Node[] =>
     (ids ?? []).flatMap((id) => {
-      const element = document.elements![id]!;
-      return at(id, { ...place, x: place.x + element.x, y: place.y + element.y });
+      const rect = rectOf(id, place);
+      return at(id, { ...place, x: place.x + rect.x, y: place.y + rect.y });
     });
 
   const at = (id: string, place: Place): Node[] => {
@@ -73,7 +88,8 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
     if (element.hidden && !hiddenToo) return [];
     const { frame, rectangle, ellipse, line, polygon, path, text, image, instance } = element;
     const locked = place.locked || (!place.instance && element.locked);
-    const box = { id: place.instance ?? id, locked, x: place.x, y: place.y, width: element.width, height: element.height };
+    const { width, height } = rectOf(id, place);
+    const box = { id: place.instance ?? id, locked, x: place.x, y: place.y, width, height };
     if (frame) {
       const mode = frame.mode || place.mode;
       const fill = frame.fill ? pick(frame.fill, document.colors, mode) : undefined;
@@ -95,19 +111,16 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
           ...box,
           type: "text",
           ...lettersOf(document, text, place.mode),
-          text: Object.hasOwn(place.texts, text.role) ? place.texts[text.role]! : text.text,
+          text: ownText(place.texts, id, text) ?? text.text,
           color: pick(text.color, document.colors, place.mode),
         },
       ];
     }
-    if (image) return [{ ...box, type: "image" }];
-    if (instance) {
-      const choice = instance.choice ?? [];
-      const variant = document.components![instance.component]!.find((variant) =>
-        choice.every((option, axis) => option === variant.choice![axis]),
-      )!;
-      return at(variant.root, { ...place, texts: instance.texts ?? {}, locked, instance: id });
+    if (image) {
+      const source = sourceOf(document.id, image);
+      return [{ ...box, type: "image", picture: { source, width: image.width, height: image.height } }];
     }
+    if (instance) return nodes(document.elements![originalOf(document, instance)]!.children, { ...place, texts: instance.texts ?? {}, locked, instance: id });
     return inside();
   };
 
@@ -145,6 +158,10 @@ export function textsOf(document: LaidOut, page: Page, hiddenToo = false): (Node
   } catch {
     return [];
   }
+}
+
+export function everyText(document: LaidOut): (Node & { type: "text" })[] {
+  return (document.pages ?? []).flatMap((page) => textsOf(document, page, true)).filter(({ id }) => document.elements![id]!.text);
 }
 
 export function around(rects: Rect[]): Rect | undefined {

@@ -4,7 +4,7 @@ import { laidOut } from "../../render/layout.ts";
 import { corner, element, everyKind, layout, rectangle } from "../tools/sample.ts";
 import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import type { Face } from "./faces.ts";
-import { addPart, familyAll, fillAll, flowTo, layoutItemsOf, layOut, lengthAll, nameOf, paintsOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPart, familyAll, fillAll, flowTo, layoutItemsOf, layOut, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -154,6 +154,12 @@ test("「＋」は見える塗りと線を付け、「−」は選んだすべ�
 test("名前は、1 個を選んだときだけ出す", () => {
   assert.equal(nameOf(choose("screen")), "一覧");
   assert.equal(nameOf(choose("screen", "front")), undefined);
+});
+
+test("画像の名前と元の大きさは、画像を 1 個だけ選んだときに出す", () => {
+  assert.deepEqual(pictureOf(choose("photo")), { asset: "photo", type: "png", file: "写真.png", width: 100, height: 100 });
+  assert.equal(pictureOf(choose("shape")), undefined);
+  assert.equal(pictureOf(choose("photo", "shape")), undefined);
 });
 
 test("まとめて色を変えても、それぞれの透明度を残す", () => {

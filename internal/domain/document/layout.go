@@ -1,7 +1,9 @@
 package document
 
 import (
+	"cmp"
 	"fmt"
+	"math"
 	"slices"
 )
 
@@ -60,6 +62,19 @@ func (a Attributes) sizing(side Side) Sizing {
 
 type Rect struct {
 	X, Y, Width, Height float64
+}
+
+func (r Rect) span(side Side) (start, end float64) {
+	if side == Width {
+		return r.X, r.X + r.Width
+	}
+	return r.Y, r.Y + r.Height
+}
+
+func (r Rect) with(other Rect) Rect {
+	right, bottom := max(r.X+r.Width, other.X+other.Width), max(r.Y+r.Height, other.Y+other.Height)
+	x, y := min(r.X, other.X), min(r.Y, other.Y)
+	return Rect{x, y, right - x, bottom - y}
 }
 
 type LaidOut map[ElementID]Rect
@@ -137,6 +152,108 @@ func (d *draft) settleLayouts(frames []ElementID) {
 			d.settle(child, Width, Height)
 		}
 	}
+}
+
+type seen struct {
+	id  ElementID
+	box Rect
+}
+
+func (d *draft) orderAsSeen(id ElementID) error {
+	children, err := d.children(InElement(id))
+	if err != nil {
+		return err
+	}
+	along, across := d.elements[id].Content.(Frame).Layout.along(), Width
+	if along == Width {
+		across = Height
+	}
+	var found []seen
+	for _, child := range *children {
+		found = append(found, seen{child, d.box(child)})
+	}
+	for i, one := range inOrder(found, along, across) {
+		(*children)[i] = one.id
+	}
+	return nil
+}
+
+func inOrder(all []seen, along, across Side) (ordered []seen) {
+	rows, columns := sorted(all, along, across), sorted(all, across, along)
+	for len(rows) > 0 {
+		parts := split(rows, along)
+		if len(parts) == 1 {
+			parts = split(columns, across)
+		}
+		if len(parts) > 1 {
+			for _, part := range parts {
+				ordered = append(ordered, inOrder(part, along, across)...)
+			}
+			return ordered
+		}
+		first := rows[0]
+		ordered, rows = append(ordered, first), rows[1:]
+		columns = slices.DeleteFunc(columns, func(one seen) bool { return one.id == first.id })
+	}
+	return ordered
+}
+
+func sorted(all []seen, by, then Side) []seen {
+	return slices.SortedStableFunc(slices.Values(all), func(a, b seen) int {
+		start, _ := a.box.span(by)
+		other, _ := b.box.span(by)
+		beside, _ := a.box.span(then)
+		otherBeside, _ := b.box.span(then)
+		return cmp.Or(cmp.Compare(start, other), cmp.Compare(beside, otherBeside))
+	})
+}
+
+func split(sorted []seen, by Side) (parts [][]seen) {
+	from, reached := 0, math.Inf(-1)
+	for i, one := range sorted {
+		start, end := one.box.span(by)
+		if i > from && start >= tidy(reached-1) {
+			parts = append(parts, sorted[from:i])
+			from = i
+		}
+		reached = max(reached, end)
+	}
+	return append(parts, sorted[from:])
+}
+
+func (d *draft) box(id ElementID) Rect {
+	drawn := d.drawn(id)
+	if len(drawn) == 0 {
+		return d.rect(id)
+	}
+	box := drawn[0]
+	if _, wraps := d.held(d.elements[id]); wraps {
+		for _, one := range drawn {
+			box = box.with(one)
+		}
+	}
+	return box
+}
+
+func (d *draft) drawn(id ElementID) (found []Rect) {
+	at, row := d.rect(id), d.elements[id]
+	children, wraps := d.held(row)
+	if !wraps {
+		found = append(found, at)
+	}
+	if _, frame := row.Content.(Frame); frame {
+		return found
+	}
+	for _, child := range children {
+		if !d.shown(child) {
+			continue
+		}
+		for _, inside := range d.drawn(child) {
+			inside.X, inside.Y = tidy(at.X+inside.X), tidy(at.Y+inside.Y)
+			found = append(found, inside)
+		}
+	}
+	return found
 }
 
 func (d *draft) followsContent(id ElementID, side Side) bool {
@@ -221,8 +338,8 @@ func (t tables) inside(id ElementID) (found []ElementID) {
 
 func (t tables) shown(id ElementID) bool {
 	row := t.elements[id]
-	_, group := row.Content.(Group)
-	return !row.Hidden && (!group || slices.ContainsFunc(row.Children, t.shown))
+	children, wraps := t.held(row)
+	return !row.Hidden && (!wraps || slices.ContainsFunc(children, t.shown))
 }
 
 func (c *checker) layout(layout *Layout) error {

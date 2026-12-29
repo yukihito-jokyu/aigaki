@@ -6,6 +6,7 @@ import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element, Layout, Value } from "./document.ts";
 import { laidOut, laidOutWithFonts, laidRects, withFonts } from "./layout.ts";
 import { createEngine } from "./painter.ts";
+import { type Node, resolve } from "./scene.ts";
 
 const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
 const CK = await CanvasKitInit();
@@ -239,19 +240,21 @@ test("幅を決めない文字は、文書の大きさのまま並ぶ", () => {
   ]);
 });
 
-test("非表示の要素と、見える中身がないグループは並べず、ロック中の要素は並べる", () => {
+test("非表示の要素と、見える中身がないグループと共通部品は並べず、ロック中の要素は並べる", () => {
   const document = file({
-    card: column({ width: "hug", height: "hug" }, ["a", "hidden", "empty", "locked"], [0, 0, 0, 0], 10),
+    card: column({ width: "hug", height: "hug" }, ["a", "hidden", "empty", "unseen", "locked"], [0, 0, 0, 0], 10),
     a: shape({ width: 10, height: 10 }),
     hidden: shape({ width: 500, height: 500 }, { hidden: true }),
     empty: element({ group: {}, children: ["inside"] }),
     inside: shape({ width: 500, height: 500 }, { hidden: true }),
+    unseen: element({ instance: { component: "part", choice: null, texts: null } }),
+    root: element({ group: {}, children: ["inside"] }),
     locked: shape({ width: 20, height: 20 }, { locked: true }),
-  });
-  assert.deepEqual(placed(document, "card", "hidden", "empty", "locked"), [["card", 900, 900, 20, 40], ["hidden", 900, 900, 500, 500], ["empty", 900, 900, 0, 0], ["locked", 0, 20, 20, 20]]);
+  }, { components: { part: [{ choice: null, root: "root" }] } });
+  assert.deepEqual(placed(document, "card", "hidden", "empty", "unseen", "locked"), [["card", 900, 900, 20, 40], ["hidden", 900, 900, 500, 500], ["empty", 900, 900, 0, 0], ["unseen", 900, 900, 0, 0], ["locked", 0, 20, 20, 20]]);
 });
 
-test("グループは見えている中身の枠で並べ、共通部品は原本の大きさで並べる", () => {
+test("グループと共通部品は、見えている中身の枠で並べる", () => {
   const document = file(
     {
       card: row({ width: "hug", height: "hug" }, ["group", "button", "last"], [1, 0, 0, 2], 10),
@@ -261,8 +264,10 @@ test("グループは見えている中身の枠で並べ、共通部品は原�
       dot: shape({ width: 40, height: 30 }),
       hidden: shape({ width: 9, height: 9 }, { x: 999, y: 999, hidden: true }),
       button: element({ instance: { component: "button", choice: ["大"], texts: null } }, { width: 1, height: 1 }),
-      small: element({ frame: { mode: "" } }, { width: 3, height: 3 }),
-      large: element({ frame: { mode: "" } }, { width: 80, height: 33 }),
+      small: element({ group: {}, children: ["dotted"] }),
+      dotted: shape({ width: 3, height: 3 }),
+      large: element({ group: {}, children: ["wide", "hidden"] }),
+      wide: shape({ width: 80, height: 33 }, { x: -4, y: 6 }),
       last: shape({ width: 6, height: 6 }),
     },
     { components: { button: [{ choice: ["小"], root: "small" }, { choice: ["大"], root: "large" }] } },
@@ -272,7 +277,7 @@ test("グループは見えている中身の枠で並べ、共通部品は原�
     ["group", 7, -5, 0, 0],
     ["back", -5, 6, 10, 10],
     ["list", 3, 8, 40, 30],
-    ["button", 60, 1, 1, 1],
+    ["button", 64, -5, 1, 1],
     ["last", 150, 1, 6, 6],
   ]);
   document.elements!.back!.x -= 10;
@@ -282,6 +287,154 @@ test("グループは見えている中身の枠で並べ、共通部品は原�
     ["back", -15, 6, 10, 10],
     ["list", 3, 8, 40, 30],
   ], "左の端の要素を外側へ動かすと、その要素の代わりに、ほかの要素が右へ動く");
+});
+
+test("原本は、ファイルの基本のモードの間隔と色で出す", () => {
+  const elements = {
+    root: element({ group: {}, children: ["row"] }),
+    row: element({ x: 0, y: 0, frame: { mode: "", layout: flow("horizontal", [0, 0, 0, 0], { variable: "gap" }) }, children: ["dot", "last"] }, { width: 72, height: 10 }),
+    dot: shape({ width: 20, height: 10 }),
+    last: shape({ width: 5, height: 5 }, { rectangle: { opacity: 100, cornerRadius: px(0), fill: { variable: "ink" } } }),
+  };
+  const [light, dark] = [{ r: 1, g: 1, b: 1, a: 255 }, { r: 2, g: 2, b: 2, a: 255 }];
+  const lastIn = (mode: string) => {
+    const document = file(elements, { mode, colors: { ink: { light, dark } }, pages: [{ id: "root", name: "カード", mode: "", children: ["row"], component: "card" }], components: { card: [{ choice: null, root: "root" }] } });
+    const [row] = resolve(laidOut(document, engine), document.pages![0]!);
+    const last = row!.type === "frame" && row!.children[1]!;
+    return last && last.type === "rectangle" && [last.x, last.fill];
+  };
+  assert.deepEqual([lastIn("light"), lastIn("dark")], [[24, light], [40, dark]]);
+});
+
+test("原本の中身をすべて動かすと、自動配置の外に置いた部品は同じだけ動き、自動配置の中に置いた部品と、次の要素は動かない", () => {
+  const instance = { instance: { component: "card", choice: null, texts: null } };
+  const document = file(
+    {
+      free: element({ ...instance, x: 100, y: 200 }),
+      flowing: column({ width: "hug", height: "hug" }, ["inside", "last"], [0, 0, 0, 0], 5),
+      inside: element(instance),
+      last: shape({ width: 6, height: 6 }),
+      root: element({ group: {}, children: ["back", "mark"] }),
+      back: shape({ width: 50, height: 20 }, { x: 0, y: 0 }),
+      mark: shape({ width: 5, height: 5 }, { x: 10, y: 10 }),
+    },
+    { pages: [{ id: "page", name: "", mode: "", children: ["free", "flowing"] }], components: { card: [{ choice: null, root: "root" }] } },
+  );
+  const corners = () => {
+    const nodes = resolve(laidOut(document, engine), document.pages![0]!);
+    return nodes.flatMap((node) => (node.type === "frame" ? node.children : [node])).map(({ x, y }) => [x, y]);
+  };
+  assert.deepEqual(corners(), [[100, 200], [110, 210], [900, 900], [910, 910], [900, 925]]);
+  for (const id of ["back", "mark"]) Object.assign(document.elements![id]!, { x: document.elements![id]!.x + 30, y: document.elements![id]!.y - 7 });
+  assert.deepEqual(corners(), [[130, 193], [140, 203], [900, 900], [910, 910], [900, 925]]);
+});
+
+test("置いた部品の中の自動配置は、置いた所ごとに、そのモードの値で並べ、文字も折り返し直す。ほかの所と、原本の大きさは変えない", () => {
+  const document = file(
+    {
+      light: element({ frame: { mode: "light" }, children: ["one"] }, { width: 300, height: 300 }),
+      dark: element({ frame: { mode: "dark" }, children: ["two"] }, { width: 300, height: 300 }),
+      one: element({ instance: { component: "card", choice: null, texts: null }, x: 10, y: 20 }),
+      two: element({ instance: { component: "card", choice: null, texts: null }, x: 10, y: 20 }),
+      flowing: column({ width: "hug", height: "hug" }, ["three", "last"], [0, 0, 0, 0], 5),
+      three: element({ instance: { component: "card", choice: null, texts: null } }),
+      last: shape({ width: 6, height: 6 }),
+      root: element({ group: {}, children: ["row", "loose"] }),
+      row: element({ x: -5, y: 0, frame: { mode: "", layout: flow("horizontal", [0, 0, 0, 0], { variable: "gap" }) }, children: ["dot", "words"] }, { width: 72, height: "hug" }),
+      dot: shape({ width: 20, height: 10 }),
+      words: letters("あいう", { width: "fill", height: 1 }),
+      loose: shape({ width: 9, height: 9 }, { x: 1, y: 100 }),
+    },
+    {
+      pages: [
+        { id: "page", name: "", mode: "", children: ["light", "dark", "flowing"] },
+        { id: "root", name: "カード", mode: "", children: ["row", "loose"], component: "card" },
+      ],
+      components: { card: [{ choice: null, root: "root" }] },
+    },
+  );
+  const laid = laidOut(document, engine);
+  const rectsIn = (nodes: Node[]): unknown[] => nodes.flatMap((node) => [[node.type, node.x, node.y, node.width, node.height], ...("children" in node ? rectsIn(node.children) : [])]);
+  const [light, dark] = resolve(laid, document.pages![0]!).map((node) => rectsIn("children" in node ? node.children : []));
+  assert.deepEqual(light, [["frame", 905, 920, 72, 24], ["rectangle", 905, 920, 20, 10], ["text", 929, 920, 48, 24], ["rectangle", 911, 1020, 9, 9]], "ライト");
+  assert.deepEqual(dark, [["frame", 905, 920, 72, 48], ["rectangle", 905, 920, 20, 10], ["text", 945, 920, 32, 48], ["rectangle", 911, 1020, 9, 9]], "ダーク");
+  assert.deepEqual(rectsIn(resolve(laid, document.pages![1]!)), [["frame", -5, 0, 72, 24], ["rectangle", -5, 0, 20, 10], ["text", 19, 0, 48, 24], ["rectangle", 1, 100, 9, 9]], "原本");
+  assert.deepEqual(placed(document, "flowing", "three", "last"), [["flowing", 900, 900, 72, 120], ["three", 5, 0, 0, 0], ["last", 0, 114, 6, 6]], "自動配置の中では、中身を囲む枠で並べる");
+  assert.deepEqual(laidOut(laid, engine).parts, laid.parts, "もう一度並べても変わらない");
+});
+
+const written = (text: string, autoWidth: boolean, sizes: Sizes, more: Partial<Element> = {}, fontSize: Value<number> = px(16)) => {
+  const element = letters(text, sizes, { x: 3, y: 4, ...more });
+  return { ...element, text: { ...element.text!, autoWidth, fontSize } };
+};
+const instance = (texts: { [role: string]: string } | null = null, more: Partial<Element> = {}) => element({ instance: { component: "card", choice: null, texts }, x: 10, y: 20, ...more });
+const withOriginal = (elements: Contents["elements"], children: string[], root: string[], more: Partial<Contents> = {}) =>
+  file({ ...elements, root: element({ group: {}, children: root }) }, {
+    pages: [{ id: "page", name: "", mode: "", children }, { id: "root", name: "カード", mode: "", children: root, component: "card" }],
+    components: { card: [{ choice: null, root: "root" }] },
+    numbers: { size: { light: 10, dark: 20 } },
+    ...more,
+  });
+
+test("個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字のない所は変えない", () => {
+  const own = { auto: "あいう", fixed: "あいう", inside: "いろは", sized: "あいう" };
+  const document = withOriginal(
+    {
+      dark: element({ frame: { mode: "dark" }, children: ["two"] }, { width: 300, height: 300 }),
+      one: instance(own),
+      two: instance(own),
+      three: instance(),
+      auto: written("あ", true, { width: 16, height: 24 }),
+      fixed: written("あ", false, { width: 32, height: 24 }),
+      covered: element({ group: {}, hidden: true, children: ["inside"] }),
+      inside: written("あ", true, { width: 16, height: 24 }),
+      sized: written("あ", true, { width: 10, height: 24 }, {}, { variable: "size" }),
+      shape: shape({ width: 9, height: 9 }),
+    },
+    ["one", "dark", "three"],
+    ["auto", "fixed", "covered", "sized", "shape"],
+  );
+  const laid = laidOut(document, engine);
+  const sizeOf = (id: string) => {
+    const part = laid.parts?.get(id);
+    return part && [part.x, part.y, part.width, part.height];
+  };
+  for (const [id, sized] of Object.entries({ one: 30, two: 60 })) {
+    assert.deepEqual(sizeOf(`${id}/auto`), [3, 4, 48, 24], "幅が自動");
+    assert.deepEqual(sizeOf(`${id}/fixed`), [3, 4, 32, 48], "幅が固定");
+    assert.deepEqual(sizeOf(`${id}/inside`), [3, 4, 48, 24], "非表示のグループの中");
+    assert.deepEqual(sizeOf(`${id}/sized`), [3, 4, sized, 24], "大きさに変数を割り当てた文字");
+  }
+  const textsIn = (page: number) => resolve(laid, document.pages![page]!).flatMap((node) => ("children" in node ? node.children : [node])).flatMap((node) => (node.type === "text" ? [[node.id, node.text, node.width]] : []));
+  const [three, original] = ["three", "auto"].map((id) => (id === "three" ? textsIn(0).filter(([of]) => of === id) : textsIn(1)));
+  assert.deepEqual(three!.map(([, ...rest]) => rest), [["あ", 16], ["あ", 32], ["あ", 10]], "個別の文字のない所");
+  assert.deepEqual(original, [["auto", "あ", 16], ["fixed", "あ", 32], ["sized", "あ", 10]], "原本");
+  assert.deepEqual(textsIn(0).filter(([id]) => id === "one"), [["one", "あいう", 48], ["one", "あいう", 32], ["one", "あいう", 30]]);
+  assert.deepEqual(laid.elements, document.elements, "文書の要素は変えない");
+  assert.deepEqual([...laidOut(document).parts!].filter(([id]) => id.endsWith("/auto")).map(([, { width, height }]) => [width, height]), [[16, 24], [16, 24]], "文字を測れない間は、原本の大きさにする");
+});
+
+test("個別の文字は、原本の書体と揃えで測り、原本の書体で描く", () => {
+  const words = written("あ", true, { width: 16, height: 24 });
+  const document = withOriginal({ one: instance({ words: "あいう" }), words: { ...words, text: { ...words.text!, font: "Late", align: "center" } } }, ["one"], ["words"]);
+  const fonts = new Set<string>();
+  const watched = { ...engine, fonts: { ...engine.fonts, runsOf: (letters: Parameters<typeof engine.fonts.runsOf>[0]) => (fonts.add(letters.font), engine.fonts.runsOf(letters)) } };
+  const laid = laidOut(document, watched);
+  assert.equal(laid.parts?.get("one/words")?.width, 48);
+  assert.deepEqual([...fonts], ["Late"]);
+  assert.match(JSON.stringify(resolve(laid, laid.pages![0]!)), /"font":"Late"/);
+});
+
+test("自動配置の中の個別の文字を測り直すと、その部品の中と、部品を置いた自動配置を並べ直す", () => {
+  const label = (width: Sizes["width"], autoWidth: boolean) => written("あい", autoWidth, { ...(width !== undefined && { width }), height: 24 });
+  const document = (button: Element, words: Element, texts: { [role: string]: string } | null) =>
+    withOriginal({ list: row(hug, ["one", "last"], [0, 0, 0, 0], 5), one: instance(texts), last: shape({ width: 6, height: 6 }), button, words, icon: shape({ width: 10, height: 10 }) }, ["list"], ["button"]);
+  const rects = (from: Contents) => [...["button", "words", "icon"].map((id) => Object.values(laidOut(from, engine).parts!.get(`one/${id}`)!)), placed(from, "last")[0]!.slice(1)];
+  const hugging = row(hug, ["words", "icon"], [8, 16, 8, 16], 4, { x: 0, y: 0 });
+  assert.deepEqual(rects(document(hugging, label(32, true), null)), [[0, 0, 78, 40], [16, 8, 32, 24], [52, 8, 10, 10], [83, 0, 6, 6]], "原本の文字");
+  assert.deepEqual(rects(document(hugging, label(32, true), { words: "あいうえ" })), [[0, 0, 110, 40], [16, 8, 64, 24], [84, 8, 10, 10], [115, 0, 6, 6]], "幅が自動");
+  const narrow = column({ width: 64, height: "hug" }, ["words", "icon"], [8, 16, 8, 16], 4, { x: 0, y: 0 });
+  assert.deepEqual(rects(document(narrow, label("fill", false), { words: "あいうえ" })), [[0, 0, 64, 78], [16, 8, 32, 48], [16, 60, 10, 10], [69, 0, 6, 6]], "幅が親に合わせる");
 });
 
 test("グループの枠には、長方形、楕円、多角形の外へはみ出た中身も入れ、フレームの外は入れない", () => {
@@ -544,6 +697,7 @@ test("高さを「親に合わせる」要素があり、高さを決める要�
   lined(card(box(100, "fill"), { a: box(100, "fill"), b: box(100, "fill") }, 110), { a: [0, 0, 100, 30], b: [0, 40, 100, 30], rule: [0, 80, 100, 30] }, "どの行も決まらない");
   const lineBeside = (fill: Element, more: Contents["elements"] = {}) => ({ card: wraps(row({ width: 100, height: "hug" }, ["flat", "fill", ...Object.keys(more!), "b"], none, 10)), flat: box(50, 0), fill, ...more, b: box(100, 50) });
   lined(lineBeside(box(40, "fill")), { card: [100, 110], flat: [0, 0, 50, 0], fill: [60, 0, 40, 50], b: [0, 60, 100, 50] }, "高さ 0 の線と、図形の行");
+  lined({ ...lineBeside(box(40, "fill")), flat: box(50, 1) }, { card: [100, 61], flat: [0, 0, 50, 1], fill: [60, 0, 40, 1], b: [0, 11, 100, 50] }, "高さ 1 の線は、決める要素に数える");
   lined(lineBeside(row({ width: 40, height: "fill" }, [], [1, 1, 1, 1]), { rule: box(100, "fill") }), { card: [100, 170], fill: [60, 0, 40, 50], rule: [0, 60, 100, 50], b: [0, 120, 100, 50] }, "高さ 0 の線と、余白だけのカードの行");
 });
 
@@ -565,7 +719,7 @@ test("線の太さ、非表示の要素、見える中身のないグループ�
   const card = (...children: string[]) => ({ card: wraps(row({ width: 100, height: "hug" }, children, none, 10)) });
   lined({ ...card("a", "hidden", "thick"), ...lineless }, { card: [100, 20], hidden: [900, 900, 90, 90], thick: [50, 0, 50, 20] }, "非表示の要素");
   lined({ ...card("a", "hidden", "empty", "thick"), ...lineless }, { card: [100, 20], hidden: [900, 900, 90, 90], thick: [50, 0, 50, 20] }, "数えない");
-  const seenOnes = { a: box(40, 20), group: element({ group: {}, children: ["dot"] }), dot: shape({ width: 60, height: 30 }, { x: 5, y: 5 }), button: element({ instance: { component: "button", choice: null, texts: null } }, { width: 1, height: 1 }), root: element({ frame: { mode: "" } }, { width: 70, height: 25 }) };
+  const seenOnes = { a: box(40, 20), group: element({ group: {}, children: ["dot"] }), dot: shape({ width: 60, height: 30 }, { x: 5, y: 5 }), button: element({ instance: { component: "button", choice: null, texts: null } }, { width: 1, height: 1 }), root: element({ group: {}, children: ["back"] }), back: shape({ width: 70, height: 25 }, { x: 0, y: 0 }) };
   lined({ ...card("a", "group", "button"), ...seenOnes }, { card: [100, 95], group: [-5, 25, 0, 0], dot: [5, 5, 60, 30], button: [0, 70, 1, 1] }, "見える大きさ", { components: { button: [{ choice: null, root: "root" }] } });
 });
 
@@ -744,7 +898,7 @@ test("グリッドでも、非表示の要素と見える中身のないグル�
     group: element({ group: {}, children: ["dot"] }),
     dot: shape({ width: 60, height: 30 }, { x: 5, y: 5 }),
     button: element({ instance: { component: "button", choice: null, texts: null } }, { width: 1, height: 1 }),
-    root: element({ frame: { mode: "" } }, { width: 70, height: 25 }),
+    root: element({ group: {}, children: ["back"] }), back: shape({ width: 70, height: 25 }, { x: 0, y: 0 }),
     photo: element({ image: {} }, { width: 50, height: 40 }),
   });
   const more = { components: { button: [{ choice: null, root: "root" }] } };
@@ -824,6 +978,19 @@ test("送る前の計算は、並べる文字の書体の読み込みを待つ",
   });
   assert.equal(await laidOutWithFonts(another, plain), plain);
   assert.deepEqual(asked, [], "自動配置のない文書では、書体を読まない");
+});
+
+test("送る前の計算は、個別の文字に要る書体も読み込む", async () => {
+  const asked: string[] = [];
+  const another = engineWith(async (name) => {
+    asked.push(name);
+    return undefined;
+  });
+  const document = (own: string) => withOriginal({ one: instance({ words: own }), words: written("あ", true, { width: 16, height: 24 }) }, ["one"], ["words"]);
+  assert.equal((await laidOutWithFonts(another, document("いろは"))).parts!.get("one/words")!.width, 48);
+  assert.deepEqual(asked, []);
+  await laidOutWithFonts(another, document("いろは😀"));
+  assert.deepEqual(asked, ["AppleColorEmoji"], "原本にない絵文字");
 });
 
 test("ほかの計算が先に読み込んだ書体でも、それを使うページを開いたら並べ直す", async () => {

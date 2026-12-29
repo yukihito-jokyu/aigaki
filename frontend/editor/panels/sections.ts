@@ -47,6 +47,8 @@ export function valueOf(element: Chosen, item: Item): number {
   return element[item];
 }
 
+export const pictureOf = (chosen: Chosen[]) => (chosen.length === 1 ? chosen[0]!.image : undefined);
+
 export const nameOf = (chosen: Chosen[]): string | undefined => (chosen.length === 1 ? chosen[0]!.name : undefined);
 
 export const changeAll = (chosen: Chosen[], changeOf: (element: Chosen) => ElementChange): { [id: string]: ElementChange } =>

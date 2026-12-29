@@ -185,6 +185,7 @@ type textJSON struct {
 
 type imageJSON struct {
 	Asset document.AssetID `json:"asset"`
+	File  string           `json:"file,omitzero"`
 }
 
 type instanceJSON struct {
