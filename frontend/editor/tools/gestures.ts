@@ -199,8 +199,11 @@ export function reshaped(document: Contents, pieces: Piece[], changes: Rects): R
 
 const isFrame = ({ node }: Piece) => node.type === "frame";
 
-const parentsIn = ({ elements }: Contents) =>
-  new Map(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
+function parentsIn({ elements, pages }: Contents) {
+  const originals = new Set((pages ?? []).flatMap(({ id, component }) => (component === undefined ? [] : [id])));
+  const holders = Object.entries(elements ?? {}).filter(([id]) => !originals.has(id));
+  return new Map(holders.flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
+}
 
 function isNear(parts: Piece[]): (piece: Piece) => boolean {
   const nodes = parts.map(({ node }) => node);

@@ -151,6 +151,8 @@ func TestComponentOperationsRefuseInvalidTargets(t *testing.T) {
 		"ない要素の登録":         {everyKind(), of("missing"), document.ErrNotFound},
 		"使用中の部品の識別子での登録":  {everyKind(), change(func(op *document.RegisterComponent) { op.Component = "button" }), document.ErrDuplicateID},
 		"使用中の要素の識別子での登録":  {everyKind(), change(func(op *document.RegisterComponent) { op.Root = "back" }), document.ErrDuplicateID},
+		"ページと同じ識別子での登録":   {everyKind(), change(func(op *document.RegisterComponent) { op.Root = "other" }), document.ErrDuplicateID},
+		"原本と同じ識別子のページの追加": {registered, document.CreatePage{ID: "original"}, document.ErrDuplicateID},
 		"置いた部品と同じ識別子での登録": {everyKind(), change(func(op *document.RegisterComponent) { op.Root = "kinds" }), document.ErrDuplicateID},
 		"空の部品の識別子での登録":    {everyKind(), change(func(op *document.RegisterComponent) { op.Component = "" }), document.ErrValue},
 		"空の要素の識別子での登録":    {everyKind(), change(func(op *document.RegisterComponent) { op.Root = "" }), document.ErrValue},
@@ -182,4 +184,13 @@ func TestOriginalIsAGroup(t *testing.T) {
 			t.Errorf("一番上が%sの原本 = %v, want %v", name, err, document.ErrType)
 		}
 	}
+}
+
+func TestLockOnTheOriginalIsIgnored(t *testing.T) {
+	registered := locked(apply(t, everyKind(), register), "original")
+	got := apply(t, registered, document.DeleteElement{ID: "ellipse"})
+	if slices.Contains(got.Elements["original"].Children, "ellipse") {
+		t.Errorf("原本の一番上がロック中だと、中の要素を消せない: %v", got.Elements["original"].Children)
+	}
+	refuse(t, locked(registered, "ellipse"), document.ErrLocked, 0, document.MoveElements{IDs: ids{"ellipse"}, Parent: document.InElement("original")})
 }

@@ -71,6 +71,9 @@ func (c *checker) structure() error {
 	for id, component := range c.components {
 		c.roles[id] = map[TextRole]bool{}
 		for _, variant := range component.Variants {
+			if c.pages[PageID(variant.Root)] != nil {
+				return fmt.Errorf("原本 %q: %w", variant.Root, ErrDuplicateID)
+			}
 			if err := c.place([]ElementID{variant.Root}, Parent{component: id}, id); err != nil {
 				return err
 			}

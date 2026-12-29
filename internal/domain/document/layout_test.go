@@ -3,6 +3,7 @@ package document_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"aigaki/internal/domain/document"
@@ -641,5 +642,17 @@ func TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt(t *testing.T) {
 		if got := apply(t, contents, append([]document.Operation{laid}, c.operations(contents)...)...).Elements["card"].Attributes; !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v, want %+v", name, got, want)
 		}
+	}
+}
+
+func TestAddingTheLayoutFollowsTheEditedOriginal(t *testing.T) {
+	contents := within(map[document.ElementID]document.Element{
+		"card": placed(document.Frame{}, 0, 0, 400, 400, "b", "a"), "a": placed(sample().Elements["button"].Content, 0, 0, 0, 0), "b": placed(document.Rectangle{}, 0, 50, 40, 40),
+	}, "card")
+	lower := document.UpdateElement{ID: "panel", Attributes: attributes(contents, "panel", func(a *document.Attributes) { a.Y = 300 })}
+	add := addLayout(contents, "card", document.Vertical)
+	before, after := apply(t, contents, add).Elements["card"].Children, apply(t, contents, lower, add).Elements["card"].Children
+	if !slices.Equal(before, ids{"a", "b"}) || !slices.Equal(after, ids{"b", "a"}) {
+		t.Errorf("原本を下げる前 = %q、下げた後 = %q, want [a b]、[b a]", before, after)
 	}
 }

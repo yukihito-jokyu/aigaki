@@ -14,18 +14,30 @@ const { ComponentList } = await vite.ssrLoadModule("/editor/panels/ComponentList
 const { DesignPanel } = await vite.ssrLoadModule("/editor/panels/DesignPanel.tsx");
 const words = (markup: string) => markup.replace(/<[^>]*>/g, "|").split("|").filter(Boolean);
 
-test("部品の一覧には、名前と使っている数を出し、置き方を書く。部品がなければ、登録の仕方を書く", () => {
-  const listed = (components: object[]) => words(renderToStaticMarkup(createElement(ComponentList, { components })));
-  assert.deepEqual(listed([{ id: "a", name: "ボタン", places: 8 }, { id: "b", name: "バッジ", places: 0 }]), ["共通部品", "ボタン", "8か所", "バッジ", "未使用", "ドラッグすると、画面に置けます。"]);
-  assert.deepEqual(listed([]), ["共通部品", "グループを右クリックして、「共通部品に登録」を選ぶと、ここに並びます。"]);
+const { OriginalBar } = await vite.ssrLoadModule("/editor/panels/OriginalBar.tsx");
+
+test("部品の一覧には、名前と使っている数、置き方、原本の編集の仕方を出し、編集中の原本に印を付ける。部品がなければ、登録の仕方を書く", () => {
+  const listed = (components: object[]) => renderToStaticMarkup(createElement(ComponentList, { components, shown: "root" }));
+  const markup = listed([{ id: "a", original: "root", name: "ボタン", places: 8 }, { id: "b", original: "other", name: "バッジ", places: 0 }]);
+  assert.deepEqual(words(markup), ["共通部品", "ボタン", "8か所", "バッジ", "未使用", "ドラッグすると、画面に置けます。押すと原本を編集します。"]);
+  assert.deepEqual([...markup.matchAll(/<button[^>]*aria-current="(\w+)"/g)].map(([, current]) => current), ["true", "false"]);
+  assert.deepEqual(words(listed([])), ["共通部品", "グループを右クリックして、「共通部品に登録」を選ぶと、ここに並びます。"]);
 });
 
-test("右の欄は、解除できるときに「連動を解除」を出し、中身を変えるには解除が要ることを書く", () => {
+test("原本の編集中は、部品の名前、変わる所の数、終えるボタンを出す", () => {
+  const shown = (places: number) => words(renderToStaticMarkup(createElement(OriginalBar, { name: "ボタン", places })));
+  assert.deepEqual(shown(8), ["原本を編集中：ボタン", "変えると、使っている8か所に反映されます", "原本の編集を終える"]);
+  assert.deepEqual(shown(0), ["原本を編集中：ボタン", "まだ、どこにも置いていません", "原本の編集を終える"]);
+});
+
+test("右の欄は、置いた部品を選ぶと「原本を編集」と「連動を解除」を出し、解除するとどうなるかを書く", () => {
   const document = laidOut(everyKind());
   const [page] = document.pages!;
   const chosen = chosenOf(document, page, piecesOf(document, page), ["button"]);
-  const shown = (onDetach?: () => void) =>
-    words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, edits: { draft: () => ({}) }, onDetach })));
-  const offer = ["連動を解除", "中身を変えるには、連動を解除します。", "ふつうのグループに戻ります。"];
-  assert.deepEqual([shown(() => {}).slice(-3), shown().filter((text) => offer.includes(text))], [offer, []]);
+  const shown = (props: object) => words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, edits: { draft: () => ({}) }, ...props })));
+  const linked = shown({ original: { name: "ボタンの部品", onEdit() {} }, onDetach() {} });
+  assert.deepEqual([linked.slice(1, 4), linked.slice(-2)], [["名前", "ボタンの部品", "原本を編集"], ["連動を解除", "解除すると、原本を変えても変わりません。"]]);
+  assert.deepEqual(shown({}).filter((text) => linked.slice(2, 4).includes(text) || linked.slice(-2).includes(text)), []);
+  assert.deepEqual(shown({ chosen: [], original: { name: "ボタンの部品", onEdit() {} }, onDetach() {} }), ["デザイン", "ボタンの部品", "原本を編集", "連動を解除", "解除すると、原本を変えても変わりません。"], "中身が見えない部品だけを選んだとき");
+  assert.deepEqual(shown({ chosen: [] }), ["デザイン", "画面や要素を選ぶと、ここに設定が出ます。"]);
 });

@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
-import { element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
+import { asOriginal, element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
 import { withRects } from "../tools/gestures.ts";
-import { chosenOf, menuTargets, outlinesOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
+import { chosenOf, outlinesOf, piecesOf } from "../tools/selection.ts";
+import { type Action, actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, menuTargets, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, targetsIn, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -618,7 +618,7 @@ test("コピーは、⌘C を押したときの中身を、順番を待って覚
     "if (!copied.current || !page) return false;",
     "const next = await pasteElements(fileId, revision, as, page.id, selected, BESIDE, await laidAt(revision));",
     "if (next !== revision) edits.whenShown(next, () => reveal.current?.());",
-    "addCopies(copied.current, send);",
+    "addCopies(copied.current, send, editingOriginal ? NOT_PLACED : NOT_CHANGED);",
     "const chosenCommand = elementCommand(command, document);",
     "const step = commanded(chosenCommand, drawnPath.current?.(), pen);",
     'if (chosenCommand === "paste") return paste();',
@@ -636,6 +636,7 @@ test("「共通部品に登録」は、グループを 1 つだけ選び、中�
   const only = Object.keys(document.elements!).filter((id) => offered(id));
   assert.deepEqual(only, Object.keys(document.elements!).filter((id) => layers(document).get(id)?.element.group), "グループだけ");
   assert.equal(offered("group", "inner"), false, "2 つのグループ");
+  assert.deepEqual(actionsOf(layers(document), ["inner"], true), actionsOf(layers(document), ["inner"]).filter((action) => action !== "register"), "原本を編集しているとき");
   const instance = element(0, 0, 0, 0, { instance: { component: "button", choice: null, texts: null } });
   for (const hidden of [false, true]) {
     Object.assign(document.elements!, { dot: element(0, 0, 0, 0, { group: {}, children: ["deep"] }), deep: { ...instance, hidden } });
@@ -658,12 +659,33 @@ test("「連動を解除」は、置いた部品だけを選んだときに出�
 
 test("祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする", () => {
   const document = nested();
-  const targets = (...ids: string[]) => menuTargets(document, piecesOf(document, document.pages![0]), ids);
+  const targets = (...ids: string[]) => menuTargets(layers(document), ids);
   assert.deepEqual(targets("screen", "group", "front"), ["screen", "front"]);
   assert.equal(actions(document, ...targets("detail", "inner")), "rename duplicate group backward hide lock delete", "解除できないグループ");
   assert.deepEqual(ungrouped(layers(document), targets("inner", "dot")), ["dot"], "グループと、その中の要素");
   change(document, "photo", { locked: true });
   assert.deepEqual([targets("photo", "front"), targets("photo")], [["front"], ["photo"]]);
+});
+
+test("メニューとキーは、同じ要素を対象にする。中身がすべて非表示の部品とグループ、まだ文書が届いていない複製も入れ、選べなくなった要素は入れない", () => {
+  const document = nested();
+  Object.assign(document.elements!, { front: element(0, 0, 0, 0, { instance: { component: "button", choice: null, texts: null } }) });
+  change(document, "panel", { hidden: true });
+  change(document, "photo", { locked: true });
+  for (const id of document.elements!.inner!.children!) change(document, id, { hidden: true });
+  assert.deepEqual(chosenOf(laidOut(document), document.pages![0], piecesOf(document, document.pages![0]), ["front"]), [], "部品は、キャンバスに出ない");
+  const ids = ["front", "inner", "shape", "photo", "copy"];
+  assert.deepEqual([targetsIn(layers(document), ids), menuTargets(layers(document), ids)], [ids.filter((id) => id !== "photo"), ids.filter((id) => id !== "photo")]);
+  assert.deepEqual([targetsIn(layers(document), ["photo"]), menuTargets(layers(document), ["photo"])], [[], ["photo"]], "ロック中の要素だけなら、キーは何もせず、メニューはロックの解除を出す");
+});
+
+test("原本の中身をすべて隠しても、原本の一覧に並び、メニューから表示に戻せる", () => {
+  const document = asOriginal(nested());
+  const inside = document.pages![0]!.children!;
+  for (const id of inside) change(document, id, { hidden: true });
+  const listed = layers(document);
+  assert.deepEqual(rowsOf(listed, new Set()).map(({ id, fix }) => [id, fix]), inside.toReversed().map((id) => [id, "show"]));
+  assert.deepEqual(inside.map((id) => actionsOf(listed, [id], true)), inside.map(() => ["show"]));
 });
 
 test("非表示かロック中の要素のメニューには、元に戻す操作だけを出す", () => {

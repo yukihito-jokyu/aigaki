@@ -121,6 +121,12 @@ export function detached(document: Contents, id: string): Contents {
   return { ...document, elements: { ...elements, [id]: { ...instance, instance: null, group: {}, children } } };
 }
 
+export function asOriginal(document: Contents): Contents {
+  const [page, ...others] = document.pages!;
+  const root = element(0, 0, 0, 0, { group: {}, children: page!.children });
+  return { ...document, pages: [{ ...page!, component: "edited" }, ...others], elements: { ...document.elements, [page!.id]: root } };
+}
+
 export const everyKind = () =>
   file(
     {

@@ -840,6 +840,10 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 			must[ids](t)(d.CopyElements("file", 1, ids{"far"}, nil))
 			return d.PasteElements("file", 0, copies{"far": "new"}, "page", nil, 16, nil)
 		}, session.ErrRevisionConflict},
+		{"共通部品の原本に、共通部品を貼り付ける", func(d *screen.Documents) (int, error) {
+			must[ids](t)(d.CopyElements("file", 1, ids{"button"}, nil))
+			return d.PasteElements("file", 1, copies{"button": "new"}, "original", nil, 16, nil)
+		}, document.ErrStructure},
 		{"古い番号で削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, ids{"far"}, nil) }, session.ErrRevisionConflict},
 		{"ロック中の親の中を変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("photo"), nil) }, document.ErrLocked},
 		{"ロック中の要素も動かす", func(d *screen.Documents) (int, error) {

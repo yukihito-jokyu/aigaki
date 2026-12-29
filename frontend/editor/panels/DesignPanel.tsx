@@ -5,7 +5,7 @@ import { asDrawn, type Chosen } from "../tools/selection.ts";
 import type { Arrangement } from "../tools/alignment.ts";
 import { Arrange } from "./Arrange.tsx";
 import { ColorField, Field, SizeField } from "./Field.tsx";
-import { InstanceFields } from "./InstanceFields.tsx";
+import { DetachField, type Original, OriginalField } from "./InstanceFields.tsx";
 import { LayoutFields } from "./LayoutFields.tsx";
 import { addPart, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 import { PathFields } from "./PathFields.tsx";
@@ -25,11 +25,12 @@ type DesignPanelProps = {
   path?: { target: Target; pen: Pen };
   onStep: (step: Step) => Sent | undefined;
   onDone: () => void;
+  original?: Original;
   onDetach?: () => void;
 };
 
 export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(drawn: Chosen[]) => void> }) {
-  const { chosen } = props;
+  const { chosen, original, onDetach } = props;
   const [drawn, setDrawn] = useState<Chosen[]>([]);
   useImperativeHandle(ref, () => setDrawn, []);
   return (
@@ -39,6 +40,11 @@ export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(dr
       </div>
       {chosen.length > 0 ? (
         <Settings key={chosen.map(({ id }) => id).join()} {...props} drawn={asDrawn(chosen, drawn)} />
+      ) : onDetach ? (
+        <div className="settings">
+          {original && <OriginalField {...original} />}
+          <DetachField onDetach={onDetach} />
+        </div>
       ) : (
         <p>画面や要素を選ぶと、ここに設定が出ます。</p>
       )}
@@ -56,7 +62,7 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange, onReplace, onText, path, onStep, onDone, onDetach }: DesignPanelProps & { drawn: Chosen[] }) {
+function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange, onReplace, onText, path, onStep, onDone, original, onDetach }: DesignPanelProps & { drawn: Chosen[] }) {
   const name = path ? undefined : nameOf(chosen);
   const picture = pictureOf(chosen);
   return (
@@ -64,6 +70,7 @@ function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange
       {name !== undefined && (
         <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange(changeAll(chosen, () => ({ name })))} />
       )}
+      {original && <OriginalField {...original} />}
       {units > 1 && <Arrange units={units} onArrange={onArrange} />}
       {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
       {picture && (
@@ -162,7 +169,7 @@ function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange
           )}
         </section>
       ))}
-      {onDetach && <InstanceFields onDetach={onDetach} />}
+      {onDetach && <DetachField onDetach={onDetach} />}
       {path && (
         <button type="button" className="button" onClick={onDone}>
           編集を終える
