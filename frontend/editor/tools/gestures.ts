@@ -327,6 +327,13 @@ export function landingOf(press: Press, document: Contents, pieces: Piece[]): { 
   };
 }
 
+export function holdersOf(press: Press | undefined, drawn: Piece[]): Piece["node"][] {
+  if (press?.kind !== "move" || !press.moved) return [];
+  const moved = new Set(outermost(drawn, press.ids));
+  const holders = new Map(drawn.filter(({ holds }) => holds).map(({ node }) => [node.id, node]));
+  return [...new Set(drawn.flatMap(({ node, within }) => (moved.has(node.id) ? within.flatMap((id) => holders.get(id) ?? []).slice(-1) : [])))];
+}
+
 function keptIn(pieces: Piece[]) {
   const known = new Map([...pieces].reverse().map((piece) => [piece.node.id, piece]));
   return (id: string, stays: (holder: Piece) => boolean): Destination => {

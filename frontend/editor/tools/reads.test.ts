@@ -11,7 +11,7 @@ import { actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editabl
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
-import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, isOutOfView, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, holdersOf, isOutOfView, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
 import { beyond, canClose, closing, commanded, distance, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
 import { begun, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
 import { cents, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
@@ -165,6 +165,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   dragInView: ({ presses, at }) => presses.map((press) => dragInView({ press, cursor: at }, { x: 0, y: 0, zoom: 1 })),
   draggedRects: ({ document, pieces, presses }) => presses.map((press) => draggedRects(press, document, pieces)),
   fixed: ({ document, selected }) => fixed(document.elements![selected[0]!]!, { width: 1 }),
+  holdersOf: ({ pieces, presses }) => presses.map((press) => holdersOf(press, pieces)),
   landingOf: ({ flowing, flowingPieces, presses }) => presses.map((press) => landingOf(press, flowing, flowingPieces)),
   areaOf: ({ presses }) => presses.map(areaOf),
   release: ({ flowing, flowingPieces, presses }) => presses.map((press) => release(press, 1, flowing, flowingPieces)),
