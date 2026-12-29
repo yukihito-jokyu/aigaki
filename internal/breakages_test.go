@@ -139,6 +139,9 @@ const (
 	partRows   = "frontend/editor/panels/ComponentList.tsx"
 	menuRows   = "frontend/editor/panels/LayerMenu.tsx"
 	partFields = "frontend/editor/panels/InstanceFields.tsx"
+	varList    = "frontend/editor/panels/variables.ts"
+	varRows    = "frontend/editor/panels/VariableList.tsx"
+	varFields  = "frontend/editor/panels/VariableFields.tsx"
 	originals  = "frontend/editor/tools/originals.ts"
 	variables  = "internal/domain/document/variables.go"
 	varying    = "internal/adapter/screen/variables.go"
@@ -3835,6 +3838,37 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"変数の値を変える前に、使っている文字をすべて確かめる", texts, "!texts.every((text) => fits(", "!texts.slice(0, 1).every((text) => fits(", "変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる"},
 	{"変数の値を変える前に、新しい値で確かめる", texts, "light: value, dark: value", "dark: value", "変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる"},
 	{"文字の大きさに割り当てる変数の値も、表示できるかを確かめる", texts, "(fontSize ?? lineHeight) !== undefined", "(fontSize?.direct ?? lineHeight) !== undefined", "文字を表示できない値の変数は、文字の大きさに割り当てない"},
+	{"変数を名前の順に並べる", varList, "\n    .sort(byName)", "", "変数を、色と数値に分け、名前の順に並べ、同じ名前なら識別子の順にする。値は、ファイルのモードの値にする"},
+	{"変数の値は、ファイルのモードの値にする", varList, "{ [id]: variable }, mode)", "{ [id]: variable }, \"light\")", "変数を、色と数値に分け、名前の順に並べ、同じ名前なら識別子の順にする。値は、ファイルのモードの値にする"},
+	{"新しい色の変数は、色の名前だけを避ける", varList, "nameIn(\"色\", colors)", "nameIn(\"色\", numbers)", "新しい変数は、種類ごとに空いている最も小さい番号の名前にし、色は灰色、数値は 16 から始める"},
+	{"新しい数値の変数は、16 から始める", varList, "number: 16", "number: 0", "新しい変数は、種類ごとに空いている最も小さい番号の名前にし、色は灰色、数値は 16 から始める"},
+	{"要素を選んでいる間は、変数の設定を出さない", varList, "selected.length === 0 ? ", "true ? ", "最後に押した変数は、要素を選んでいる間と、なくなった後は出さない"},
+	{"右の欄に、数値の変数も出す", varList, "[...colors, ...numbers].find", "[...colors].find", "最後に押した変数は、要素を選んでいる間と、なくなった後は出さない"},
+	{"使っている場所に、塗りを数える", varList, "    (frame ?? shape)?.fill,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、線を数える", varList, "    (shape ?? line)?.stroke?.color,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、角丸を数える", varList, "    rectangle?.cornerRadius,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、文字の色を数える", varList, "    text?.color,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、文字の大きさを数える", varList, "    text?.fontSize,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、文字の行間を数える", varList, "    text?.lineHeight,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、間隔を数える", varList, "    layout?.gap,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、グリッドの行間を数える", varList, "    layout?.rowGap,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、余白を数える", varList, "    ...Object.values(layout?.padding ?? {}),\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、フレームの塗りを数える", varList, "(frame ?? shape)?.fill", "shape?.fill", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、直線の色を数える", varList, "(shape ?? line)?.stroke", "shape?.stroke", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、楕円、多角形、パスを数える", varList, "rectangle ?? ellipse ?? polygon ?? path", "rectangle", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、中の要素も数える", partsList, "ids: within(document, page.children).filter((id) => wanted", "ids: (page.children ?? []).filter((id) => wanted", "使っている場所は、ページの順に、要素ごとに 1 回だけ数える。非表示、ロック中、フレームとグループの中、原本の中も数え、置いた部品は数えない"},
+	{"使っている場所に、使っていないページを出さない", partsList, "\n    .filter(({ ids }) => ids.length > 0)", "", "使っている場所は、ページの順に、要素ごとに 1 回だけ数える。非表示、ロック中、フレームとグループの中、原本の中も数え、置いた部品は数えない"},
+	{"変数の一覧で、右の欄に出した変数に印を付ける", varRows, "variable.id === shown", "false", "変数の一覧は、色と数値の見出しに分け、色の丸と名前、名前と数を出し、右の欄に出した変数に印を付ける。1 つもなければ、作り方を書く"},
+	{"変数の一覧に、色の丸を出す", varRows, "hexOf(value)", "\"\"", "変数の一覧は、色と数値の見出しに分け、色の丸と名前、名前と数を出し、右の欄に出した変数に印を付ける。1 つもなければ、作り方を書く"},
+	{"変数の一覧に、数を出す", varRows, "<span className=\"places\">{value}</span>", "", "変数の一覧は、色と数値の見出しに分け、色の丸と名前、名前と数を出し、右の欄に出した変数に印を付ける。1 つもなければ、作り方を書く"},
+	{"変数がなければ、作り方を書く", varRows, "colors.length + numbers.length === 0 && ", "false && ", "変数の一覧は、色と数値の見出しに分け、色の丸と名前、名前と数を出し、右の欄に出した変数に印を付ける。1 つもなければ、作り方を書く"},
+	{"使っている場所の合計を出す", varFields, "places.reduce((total, { ids }) => total + ids.length, 0)", "places.length", "変数の右の欄は、名前、値、使っている場所の合計と、ページごとの数を出す。なければ「未使用」と出す"},
+	{"使っている場所の数を、ページごとに出す", varFields, "{placesLabel(ids.length)}", "", "変数の右の欄は、名前、値、使っている場所の合計と、ページごとの数を出す。なければ「未使用」と出す"},
+	{"数値の変数には、数の欄を出す", varFields, "typeof value === \"number\" ? (", "typeof value !== \"number\" ? (", "変数の右の欄は、名前、値、使っている場所の合計と、ページごとの数を出す。なければ「未使用」と出す"},
+	{"「変数」のタブを選んだら、変数の一覧を出す", editor, "{listing === \"variables\" && file && ", "{file && ", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
+	{"文字に使えない数を、変数に入れない", editor, "if (typeof to.number === \"number\") await fitVariable(await loadEngine(), document, id, to.number);\n        ", "", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
+	{"足した変数を、右の欄に出す", editor, "    showVariable(id);\n", "", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
+	{"使っている場所を押すと、その要素を選ぶ", editor, "onSee={showIn}", "onSee={ignore}", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

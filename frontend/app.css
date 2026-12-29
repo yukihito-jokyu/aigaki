@@ -842,12 +842,20 @@ button {
   pointer-events: none;
 }
 
-.component {
+.component,
+.variable {
   padding-block: 6px;
+}
+
+.component {
   cursor: grab;
 }
 
-.component .name {
+.row > .swatch {
+  flex: none;
+}
+
+:is(.component, .variable, .uses) .name {
   display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -864,6 +872,17 @@ button {
 
 .places {
   flex: none;
+}
+
+.variable .places {
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer-rows section + section {
+  margin-top: 16px;
 }
 
 .layer-rows p {
@@ -1267,6 +1286,19 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.settings .uses {
+  gap: 2px;
+}
+
+.settings .uses p {
+  margin-top: 6px;
+}
+
+.uses .section-head span {
+  flex: none;
+  color: var(--ink-soft);
 }
 
 .section-head .button {

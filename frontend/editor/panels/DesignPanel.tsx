@@ -1,4 +1,4 @@
-import { type Ref, useImperativeHandle, useState } from "react";
+import { type ReactNode, type Ref, useImperativeHandle, useState } from "react";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Pen, Step, Target } from "../tools/pen.ts";
 import { asDrawn, type Chosen } from "../tools/selection.ts";
@@ -30,17 +30,20 @@ type DesignPanelProps = {
   original?: Original;
   ownTexts?: OwnTexts;
   onDetach?: () => void;
+  variable?: ReactNode;
 };
 
 export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(drawn: Chosen[]) => void> }) {
-  const { chosen, edits, edited, original, ownTexts, onDetach } = props;
+  const { chosen, edits, edited, original, ownTexts, onDetach, variable } = props;
   const [drawn, setDrawn] = useState<Chosen[]>([]);
   useImperativeHandle(ref, () => setDrawn, []);
   return (
     <aside className="panel" aria-label="選択した要素の設定">
-      <div className="tabs">
-        <span>デザイン</span>
-      </div>
+      {!variable && (
+        <div className="tabs">
+          <span>デザイン</span>
+        </div>
+      )}
       {chosen.length > 0 ? (
         <Settings key={chosen.map(({ id }) => id).join()} {...props} drawn={asDrawn(chosen, drawn)} />
       ) : onDetach ? (
@@ -54,7 +57,7 @@ export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(dr
           <OriginalNote {...edited} />
         </div>
       ) : (
-        <p>画面や要素を選ぶと、ここに設定が出ます。</p>
+        (variable ?? <p>画面や要素を選ぶと、ここに設定が出ます。</p>)
       )}
     </aside>
   );

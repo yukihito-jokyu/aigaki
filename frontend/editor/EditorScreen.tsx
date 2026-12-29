@@ -11,11 +11,13 @@ import { originalOf } from "../render/scene.ts";
 import { commandOfKey, dropSelectedText, elementCommand, leaveDraft, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
+  changeVariable,
   chooseImage,
   copyElements,
   createElement,
   createPage,
   createText,
+  createVariable,
   deleteElements,
   deletePage,
   detachInstances,
@@ -58,6 +60,9 @@ import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import { refusalOf } from "./panels/sizing.ts";
+import { VariableFields } from "./panels/VariableFields.tsx";
+import { VariableList } from "./panels/VariableList.tsx";
+import { newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, newParents, positioned, reshaped } from "./tools/gestures.ts";
@@ -66,7 +71,7 @@ import { commanded, isStarting, leaving, type Pen, pointKept, savePath, startOrd
 import { lookAt, notTaken, type Seen, type Spot, spotOfTool } from "./tools/pictures.ts";
 import { type Chosen, chosenOf, outermost, piecesOf, type Point } from "./tools/selection.ts";
 import { besideGroup, type Drawn, nameOfNew, saveDrawn } from "./tools/shapes.ts";
-import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
+import { type Changes, fitVariable, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 import { arrangedInVain, type Stuck } from "./tools/unmovable.ts";
 
@@ -126,7 +131,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const reveal = useRef<(whole?: string) => void>(null);
   const copied = useRef<string[]>(null);
   const dropping = useRef<(component: string, at: { clientX: number; clientY: number }) => void>(null);
-  const [listing, setListing] = useState<"layers" | "components">("layers");
+  const [listing, setListing] = useState<"layers" | "components" | "variables">("layers");
+  const [pressedVariable, setPressedVariable] = useState<string>();
 
   const pages = file?.document.pages ?? [];
   const known = withShownPage(opened, pages);
@@ -161,6 +167,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const original = others.length === 0 && root !== undefined ? { name: file!.document.elements![root]!.name, onShow: () => showOriginal(root) } : undefined;
   const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;
   const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);
+  const variables = useMemo(() => (file ? variablesOf(file.document) : { colors: [], numbers: [] }), [file]);
+  const variable = listing === "variables" ? pressedIn(variables, pressedVariable, selected) : undefined;
 
   const change = (send: Send, failure = NOT_CHANGED) => {
     setStuck(undefined);
@@ -245,6 +253,22 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     changePages((revision) => create(revision, id));
     open(id);
   };
+  const showVariable = (id: string) => {
+    setSelected([]);
+    setPressedVariable(id);
+  };
+  const addVariable = (kind: keyof Variables) => {
+    const id = crypto.randomUUID();
+    showVariable(id);
+    change(onLatest(source.load, ({ document, revision }) => createVariable(fileId, revision, newVariable(document, id, kind), {}))).catch(ignore);
+  };
+  const editVariable = (id: string, to: Parameters<typeof changeVariable>[3]) =>
+    change(
+      onLaid(async ({ document, revision }) => {
+        if (typeof to.number === "number") await fitVariable(await loadEngine(), document, id, to.number);
+        return changeVariable(fileId, revision, id, to);
+      }),
+    );
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
     const { laid, rects, engine } = await laying(revision);
@@ -569,6 +593,9 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               <button type="button" aria-pressed={listing === "components"} onClick={() => setListing("components")}>
                 部品
               </button>
+              <button type="button" aria-pressed={listing === "variables"} onClick={() => setListing("variables")}>
+                変数
+              </button>
             </div>
             <Activity mode={listing === "layers" ? "visible" : "hidden"}>
               <LayerList layers={layers} selected={selected} covered={covered || !!refused} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
@@ -576,6 +603,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
             {listing === "components" && (
               <ComponentList components={components} selected={selected} covered={covered || !!refused} onShow={showOriginal} onDrop={(id, at) => dropping.current?.(id, at)} />
             )}
+            {listing === "variables" && file && <VariableList {...variables} shown={variable?.id} onShow={showVariable} onAdd={addVariable} />}
           </div>
         </div>
         <main className="editor" aria-label="キャンバス">
@@ -638,6 +666,11 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           original={original}
           ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
+          variable={
+            variable && (
+              <VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} />
+            )
+          }
         />
       </div>
       {menu && actions.length > 0 && (

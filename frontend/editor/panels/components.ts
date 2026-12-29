@@ -1,5 +1,5 @@
 import type { Rows } from "../../files/Dialogs.tsx";
-import type { Contents, Page } from "../../render/document.ts";
+import type { Contents, Element, Page } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import { originalOf, ownText, partOf, roleOf } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
@@ -9,6 +9,9 @@ export type Component = { id: string; original: string; name: string; places: nu
 
 const { compare } = new Intl.Collator("ja");
 
+type Row = { id: string; name: string };
+export const byName = (a: Row, b: Row) => compare(a.name, b.name) || compare(a.id, b.id);
+
 export function componentsOf({ components, elements }: Contents): Component[] {
   const places = new Map<string, number>();
   for (const element of Object.values(elements ?? {})) {
@@ -17,7 +20,7 @@ export function componentsOf({ components, elements }: Contents): Component[] {
   }
   return Object.entries(components ?? {})
     .map(([id, variants]) => ({ id, original: variants![0]!.root, name: elements![variants![0]!.root]!.name, places: places.get(id) ?? 0 }))
-    .sort((a, b) => compare(a.name, b.name) || compare(a.id, b.id));
+    .sort(byName);
 }
 
 export function editedIn(components: Component[], layers: Layers, selected: string[]): Component | undefined {
@@ -54,13 +57,13 @@ const within = (document: Contents, ids: string[] | null): string[] => (ids ?? [
 
 export type Places = { page: Page; ids: string[] }[];
 
-function placesIn(document: Contents, wanted: (id: string, component: string) => boolean): Places {
-  const isWanted = (id: string) => {
-    const { instance } = document.elements![id]!;
-    return !!instance && wanted(id, instance.component);
-  };
-  return (document.pages ?? []).map((page) => ({ page, ids: within(document, page.children).filter(isWanted) })).filter(({ ids }) => ids.length > 0);
-}
+export const placesWhere = (document: Contents, wanted: (element: Element, id: string) => boolean): Places =>
+  (document.pages ?? [])
+    .map((page) => ({ page, ids: within(document, page.children).filter((id) => wanted(document.elements![id]!, id)) }))
+    .filter(({ ids }) => ids.length > 0);
+
+const placesIn = (document: Contents, wanted: (id: string, component: string) => boolean): Places =>
+  placesWhere(document, ({ instance }, id) => !!instance && wanted(id, instance.component));
 
 const rowsOf = (places: Places): Rows => places.map(({ page, ids }) => [page.name, placesLabel(ids.length)]);
 
