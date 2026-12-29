@@ -301,9 +301,9 @@ test("読み込めない書体と、描けない大きさには変えない。�
 test("変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる", async () => {
   const label = everyKind().elements!.label!;
   const sized = (more: object) => ({ ...label, text: { ...label.text!, lineHeight: { direct: 24 }, ...more } });
-  const on = (texts: { [id: string]: ReturnType<typeof sized> }, page: string[], other: string[], root: string[] = []): Contents => ({
+  const on = (texts: { [id: string]: ReturnType<typeof sized> }, page: string[], other: string[], root: string[] = [], mode = ""): Contents => ({
     ...file({ ...texts, root: element(0, 0, 0, 0, { group: {}, children: root }) }, page, { numbers: { size: { name: "", light: 16, dark: 16 }, spare: { name: "", light: 16, dark: 16 } } }),
-    pages: [{ id: "page", name: "", mode: "", children: page }, { id: "other", name: "", mode: "", children: [...other, "root"] }],
+    pages: [{ id: "page", name: "", mode, children: page }, { id: "other", name: "", mode, children: [...other, "root"] }],
     components: { card: [{ choice: null, root: "root" }] },
   });
   const [size, spacing] = [sized({ fontSize: { variable: "size" } }), sized({ lineHeight: { variable: "size" } })];
@@ -314,6 +314,7 @@ test("変数の値を変える前に、大きさか行間に使っている文�
     "行間のない文字": on({ note: sized({ fontSize: { variable: "size" }, lineHeight: null }) }, ["note"], []),
     "非表示": on({ note: { ...size, hidden: true } }, ["note"], []),
     "共通部品の原本": on({ note: size }, [], [], ["note"]),
+    "ダークのページ": on({ note: size }, ["note"], [], [], "dark"),
   };
   for (const [where, document] of Object.entries(using)) {
     for (const value of [0, 1e39]) await assert.rejects(fitVariable(engine, document, "size", value), /表示できません/, `${where} ${value}`);

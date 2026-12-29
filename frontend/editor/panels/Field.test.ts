@@ -45,3 +45,8 @@ test("変数のボタンは、割り当てているときだけ塗りつぶし�
   assert.deepEqual(shown(button(MIXED)), ["bind bound", "変数から選ぶ", undefined]);
   assert.deepEqual(shown(button(undefined, options.slice(1))), ["bind", "使える数値の変数がありません", 'disabled=""']);
 });
+
+test("右の欄は、変数を出している間、「デザイン」のタブを出さない", () => {
+  const shown = (variable?: string) => renderToStaticMarkup(createElement(DesignPanel, { chosen: [], units: 0, variables: { colors: [], numbers: [] }, edits: { draft: () => ({}) }, variable }));
+  assert.deepEqual([shown("変数の欄"), shown()].map((markup) => [markup.includes("デザイン"), markup.includes("変数の欄")]), [[false, true], [true, false]]);
+});

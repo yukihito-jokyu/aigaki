@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createElement } from "react";
@@ -7,6 +8,23 @@ import { createServer } from "vite";
 
 const vite = await createServer({ root: join(import.meta.dirname, "../.."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
+
+const jsx = createRequire(import.meta.url)("react/jsx-dev-runtime");
+const { jsxDEV } = jsx;
+let made: (type: any, props: any) => void = () => {};
+jsx.jsxDEV = (type: unknown, props: any, ...rest: unknown[]) => {
+  made(type, props);
+  return jsxDEV(type, props, ...rest);
+};
+const during = (seen: typeof made, show: () => string) => {
+  made = seen;
+  try {
+    return show();
+  } finally {
+    made = () => {};
+  }
+};
+
 const { VariableList } = await vite.ssrLoadModule("/editor/panels/VariableList.tsx");
 const { VariableFields } = await vite.ssrLoadModule("/editor/panels/VariableFields.tsx");
 const words = (markup: string) => markup.replace(/<[^>]*>/g, "|").split("|").filter(Boolean);
@@ -32,4 +50,18 @@ test("変数の右の欄は、名前、値、使っている場所の合計と�
   const number = shown(gap, []);
   assert.deepEqual(words(number), ["変数", "名前", "数値", "使っている場所", "未使用"]);
   assert.match(number, /value="16"/);
+});
+
+test("変数の一覧の作り方は、色も数値も 1 つもないときだけ出す", () => {
+  const listed = (colors: object[], numbers: object[]) => renderToStaticMarkup(createElement(VariableList, { colors, numbers }));
+  assert.deepEqual([listed([navy], []), listed([], [gap]), listed([], [])].map((markup) => markup.includes("を押すと")), [false, false, true]);
+});
+
+test("変数の色を変えても、変数の不透明度は残す", () => {
+  const sent: object[] = [];
+  during(
+    (_, { label, onSave }) => label === "色" && onSave("#102030"),
+    () => renderToStaticMarkup(createElement(VariableFields, { variable: { ...navy, value: { ...navy.value, a: 128 } }, places: [], edits: { draft: () => ({}) }, onChange: (to: object) => sent.push(to) })),
+  );
+  assert.deepEqual(sent, [{ color: { r: 16, g: 32, b: 48, a: 128 } }]);
 });

@@ -164,6 +164,14 @@ test("数値の項目には変数を割り当て、外すと今の値を直接�
   assert.equal(numberBindingOf(chosenIn({ user: flowing({ padding: { ...spaced.frame!.layout!.padding, left: { direct: 20 } } }) }, amounts), PADDINGS, numbers, on)!.bound, MIXED);
 });
 
+test("値が 0 の変数を外すと、0 を直接の値に残す", () => {
+  const none = { v: { name: "", light: 0, dark: 0 } };
+  const chosen = chosenIn({ user: spaced, round: USES["角丸"]! }, { numbers: none });
+  const PADDINGS: Length[] = ["padTop", "padRight", "padBottom", "padLeft"];
+  for (const item of ["gap", "rowGap", ...PADDINGS] as Length[]) assert.deepEqual(freeAll(chosen, [item]), { user: { [item]: { direct: 0 } }, round: {} }, item);
+  assert.deepEqual(freeAll(chosen, ["cornerRadius"]), { user: {}, round: { cornerRadius: { direct: 0 } } });
+});
+
 test("範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す", () => {
   const { numbers } = variablesOf(file({}, [], { numbers: { a: amount("1", 8), b: amount("2", 0), c: amount("3", -3), d: amount("4", 5, -1), e: amount("5", -2, 5), f: amount("6", 0.5) } }));
   const of = (look: Partial<Element>, item: Length) => numberBindingOf(chosenIn({ user: look }, { numbers: { v: amount("", 20) } }), [item], numbers, sending())!.options;

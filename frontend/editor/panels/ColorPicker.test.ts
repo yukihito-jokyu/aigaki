@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createElement } from "react";
@@ -9,6 +10,23 @@ import { MIXED } from "./values.ts";
 
 const vite = await createServer({ root: join(import.meta.dirname, "../.."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
+
+const jsx = createRequire(import.meta.url)("react/jsx-dev-runtime");
+const { jsxDEV } = jsx;
+let made: (type: any, props: any) => void = () => {};
+jsx.jsxDEV = (type: unknown, props: any, ...rest: unknown[]) => {
+  made(type, props);
+  return jsxDEV(type, props, ...rest);
+};
+const during = (seen: typeof made, show: () => string) => {
+  made = seen;
+  try {
+    return show();
+  } finally {
+    made = () => {};
+  }
+};
+
 const { ColorPicker, VariableRows } = await vite.ssrLoadModule("/editor/panels/ColorPicker.tsx");
 const { ColorField } = await vite.ssrLoadModule("/editor/panels/Field.tsx");
 const words = (markup: string) => markup.replace(/<[^>]*>/g, "|").split("|").filter(Boolean);
@@ -35,4 +53,49 @@ test("変数を割り当てた色の欄は、色の丸と変数の名前を出�
   const shown = (bound: unknown) => renderToStaticMarkup(createElement(ColorField, { label: "色", value: "#0a0b0c", edits: { draft: () => ({}) }, binding: { variables, bound } }));
   assert.deepEqual([words(shown("navy")), words(shown(undefined)), words(shown(MIXED))], [["色", "紺"], ["色", "#0A0B0C"], ["色", "#0A0B0C"]]);
   assert.match(shown("navy"), /background:#0a0b0c/);
+});
+
+test("色の変数の行を押すと割り当て、いまの変数の行を押しても、何も送らない", () => {
+  const sent: string[] = [];
+  during(
+    (_, { className, onClick }) => className === "row variable" && onClick(),
+    () => renderToStaticMarkup(createElement(VariableRows, { variables, bound: "navy", onAssign: (id: string) => sent.push(id) })),
+  );
+  assert.deepEqual(sent, ["paper"]);
+});
+
+test("変数から外すと、外してから、「色を直接選ぶ」に切り替わる", () => {
+  let freed = 0;
+  const markup = during(
+    (type, { onFree }) => type === VariableRows && onFree(),
+    () => renderToStaticMarkup(createElement(ColorPicker, { hex: "#000000", binding: { variables, bound: "navy", onFree: () => freed++ } })),
+  );
+  assert.equal(freed, 1);
+  assert.match(markup, /role="slider"/);
+  assert.doesNotMatch(markup, /変数から外す/);
+});
+
+test("「この色を変数にする」を押すと、入れた色を確定し、色を選ぶ画面を閉じてから、名前を聞く", (t) => {
+  const did: string[] = [];
+  const { document } = globalThis as { document?: unknown };
+  Object.assign(globalThis, { document: { querySelector: () => null } });
+  t.after(() => Object.assign(globalThis, { document }));
+  let [opened, named] = [false, false];
+  const markup = during(
+    (type, props) => {
+      if (props.className === "color-field") props.ref.current = { querySelector: () => ({ focus: () => did.push("欄に戻る") }) };
+      if (props["aria-haspopup"] === "dialog" && !opened) {
+        opened = true;
+        props.onClick();
+      }
+      if (type === ColorPicker && !named) {
+        named = true;
+        props.onName();
+      }
+    },
+    () => renderToStaticMarkup(createElement(ColorField, { label: "色", value: "#0a0b0c", edits: { draft: () => ({ confirm: () => did.push("確定") }) }, binding: { variables }, onName: (hex: string) => did.push(hex) })),
+  );
+  assert.deepEqual([opened, named, did], [true, true, ["欄に戻る", "確定", "#0a0b0c"]]);
+  assert.match(markup, /aria-expanded="false"/);
+  assert.doesNotMatch(markup, /role="dialog"/);
 });
