@@ -222,6 +222,9 @@ func TestOriginalsAreEditedLikePages(t *testing.T) {
 		{"フレームの中への移動", func(s side) (int, error) {
 			return s.documents.MoveElements("file", s.revision, ids{s.of("front")}, 3, 4, map[document.ElementID]document.ElementID{s.of("front"): s.of("nested")}, nil)
 		}},
+		{"動かした親の中の要素を、外へ出す移動", func(s side) (int, error) {
+			return s.documents.MoveElements("file", s.revision, ids{s.of("nested")}, 3, 4, map[document.ElementID]document.ElementID{s.of("photo"): ""}, nil)
+		}},
 		{"一覧の一番外側への移動", func(s side) (int, error) {
 			before := s.of("front")
 			return s.documents.PlaceElements("file", s.revision, ids{s.of("photo")}, screen.Place{Page: s.top, Before: &before}, map[document.ElementID]screen.Shift{s.of("photo"): {X: 2}}, nil)
@@ -241,6 +244,14 @@ func TestOriginalsAreEditedLikePages(t *testing.T) {
 		}},
 		{"複製", func(s side) (int, error) {
 			return s.documents.DuplicateElements("file", s.revision, map[document.ElementID]document.ElementID{s.of("screen"): s.of("new")}, 16, 16)
+		}},
+		{"コピーと貼り付け", func(s side) (int, error) {
+			must[ids](t)(s.documents.CopyElements("file", s.revision, ids{s.of("screen"), s.of("front")}, nil))
+			return s.documents.PasteElements("file", s.revision, map[document.ElementID]document.ElementID{s.of("screen"): s.of("new"), s.of("front"): s.of("new2")}, s.top, nil, 16, nil)
+		}},
+		{"選んだフレームの中への貼り付け", func(s side) (int, error) {
+			must[ids](t)(s.documents.CopyElements("file", s.revision, ids{s.of("front")}, nil))
+			return s.documents.PasteElements("file", s.revision, map[document.ElementID]document.ElementID{s.of("front"): s.of("new")}, s.top, ids{s.of("nested")}, 16, nil)
 		}},
 		{"削除", func(s side) (int, error) {
 			return s.documents.DeleteElements("file", s.revision, ids{s.of("screen"), s.of("detail"), s.of("logo")}, nil)

@@ -103,6 +103,9 @@ func TestPasteBringsBackWhatWasCopied(t *testing.T) {
 		{"元の親を別のページへ移した", layers(), "deep", nil, []document.Operation{document.MoveElements{IDs: ids{"outer"}, Parent: document.InPage("other")}}, "page", "page", ids{"back", "screen", "front", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
 		{"元の親を共通部品に登録した", layers(), "deep", nil, []document.Operation{document.RegisterComponent{ID: "inner", Component: "registered", Root: "original"}}, "page", "page", ids{"back", "screen", "front", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
 		{"別のページ", layers(), "deep", nil, nil, "other", "other", ids{"new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
+		{"共通部品の原本", layers(), "deep", nil, nil, "root", "root", ids{"part", "piece", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
+		{"原本の中の要素を、原本へ", layers(), "part", nil, nil, "root", "root", ids{"part", "new", "piece"}, document.Rect{X: 17, Y: 17, Width: 10, Height: 10}, ""},
+		{"原本の中の要素を、ページへ", layers(), "part", nil, nil, "other", "other", ids{"new"}, document.Rect{X: 1, Y: 1, Width: 10, Height: 10}, ""},
 		{"置いた共通部品を、別のページへ", layers(), "last", nil, nil, "other", "other", ids{"new"}, document.Rect{X: 17.3, Y: 27.7, Width: 10, Height: 10}, ""},
 		{"自動配置の中", arranged(layers()), "first", laid, nil, "page", "screen", ids{"first", "new", "outer", "last", "detail"}, document.Rect{X: 61.3, Y: 18.2, Width: 10, Height: 10}, document.FillParent},
 		{"自動配置の中から、別のページへ", arranged(layers()), "first", laid, nil, "other", "other", ids{"new"}, document.Rect{X: 13.3, Y: 24.7, Width: 200, Height: 20}, ""},
@@ -304,6 +307,7 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		"使用中の識別子":      {layers(), layers(), "back", "page", copies{"back": "front"}, document.ErrDuplicateID},
 		"コピーしていない要素":   {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
 		"ないページ":        {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
+		"原本の中への共通部品":   {layers(), layers(), "last", "root", copies{"last": "new"}, document.ErrStructure},
 		"登録を取り消した共通部品": {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {

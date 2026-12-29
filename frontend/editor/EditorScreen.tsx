@@ -292,7 +292,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       if (next !== revision) edits.whenShown(next, () => reveal.current?.());
       return next;
     };
-    addCopies(copied.current, send);
+    addCopies(copied.current, send, editingOriginal ? NOT_PLACED : NOT_CHANGED);
     return true;
   };
   const arrange = (arrangement: Arrangement) => {

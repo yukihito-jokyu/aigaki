@@ -43,6 +43,7 @@ test("編集画面は、原本を除いてページを並べ、原本を出し�
     "const original = others.length === 0 && file ? pageOf(file.document, root) : undefined;",
     "const editingOriginal = components.find(({ original }) => original === page?.id);",
     "drawn.instance && editingOriginal ? NOT_PLACED : NOT_CHANGED,",
+    "addCopies(copied.current, send, editingOriginal ? NOT_PLACED : NOT_CHANGED);",
     "save: (name) => edits.edit((revision) => registerComponent(fileId, revision, ids[0]!, crypto.randomUUID(), crypto.randomUUID(), name)),",
     "return send((revision) => detachInstances(fileId, revision, ids));",
     "setMenu({ ids: menuTargets(layers, ids), x, y });",

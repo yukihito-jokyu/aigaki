@@ -618,7 +618,7 @@ test("コピーは、⌘C を押したときの中身を、順番を待って覚
     "if (!copied.current || !page) return false;",
     "const next = await pasteElements(fileId, revision, as, page.id, selected, BESIDE, await laidAt(revision));",
     "if (next !== revision) edits.whenShown(next, () => reveal.current?.());",
-    "addCopies(copied.current, send);",
+    "addCopies(copied.current, send, editingOriginal ? NOT_PLACED : NOT_CHANGED);",
     "const chosenCommand = elementCommand(command, document);",
     "const step = commanded(chosenCommand, drawnPath.current?.(), pen);",
     'if (chosenCommand === "paste") return paste();',

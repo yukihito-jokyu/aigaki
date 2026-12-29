@@ -68,6 +68,9 @@ func (op PasteElements) apply(d *draft) error {
 		return err
 	}
 	page, into := InPage(op.Page), InElement(op.Copied.Into)
+	if d.pages[op.Page] == nil {
+		page = InElement(ElementID(op.Page))
+	}
 	chosen := d.takes(into, op.Page)
 	if chosen {
 		size := d.rect(into.element)
