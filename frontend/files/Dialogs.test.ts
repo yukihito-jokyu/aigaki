@@ -88,7 +88,10 @@ class FakeNode extends EventTarget {
   querySelector() {
     return this.all("div").find(({ attributes }) => attributes.get("role") === "slider");
   }
-  select() {}
+  selected = false;
+  select() {
+    this.selected = true;
+  }
   focus() {
     const left = page.activeElement;
     if (!body.contains(this) || left === this) return;
@@ -481,6 +484,30 @@ test("右の欄に打っている途中の ⌘S で、値を断られたら、�
     assert.deepEqual([page.activeElement === input, shownIn(input)], [true, (sample.props as { value: string }).value], name);
     t.mock.timers.reset();
   }
+});
+
+test("⌘S の値を断られて知らせが出たら、知らせを閉じて欄に戻ったときに、戻した値の全体を選ぶ。打ち足した値があれば、選ばずに続きから打てる", async (t) => {
+  for (const [name, sample] of Object.entries(typedFields).filter(([, { field }]) => field !== LongField))
+    for (const more of ["", "9"]) {
+      const { input, typed, edits, show, cover, wait, press } = typeBeforeShown(t, sample, NO_DIALOG);
+      input.selected = false;
+      const saving = edits.save(async () => {});
+      if (more) flushSync(() => propsOf(input).onChange({ target: { value: `${typed}${more}` } }));
+      cover(arrived["保存失敗"]!);
+      await saving;
+      await rendered();
+      wait(500);
+      press("Escape");
+      const kept = more ? `${typed}${more}` : (sample.props as { value: string }).value;
+      assert.deepEqual([page.activeElement === input, shownIn(input), input.selected], [true, kept, !more], `${name}、打ち足した「${more}」: 選ばずに打つと、前の値の後ろに足され、12 が 1241 になる`);
+      edits.shown(6);
+      body.focus();
+      await rendered();
+      input.selected = false;
+      show(createElement(Fragment, null, createElement(sample.field as typeof Field, { label: "欄", edits, onSave: () => undefined, ...sample.props, value: sample.field === ColorField ? "#112233" : "30" }), null));
+      assert.equal(input.selected, false, `${name}: 離れた後に、ほかから値が替わっても、選ばない`);
+      t.mock.timers.reset();
+    }
 });
 
 test("読めない値のまま ⌘S を押したら、何も送らず、打った文字を欄に残す。欄を離れたら、元の値に戻す", async (t) => {

@@ -14,11 +14,13 @@ function useDraft(edits: Editing) {
   useEffect(() => confirm, [confirm]);
   const typing = useRef(false);
   const arrived = useRef<string>(undefined);
+  const refused = useRef(false);
   const drop = (dropped: string | undefined) => setText((now) => (now === dropped ? undefined : now));
   const change = (next: string, save: () => Sent | undefined, typed = true) => {
     typing.current = typed;
     setText(next);
     hold(save, (refusal) => {
+      refused.current = typing.current && !!refusal;
       if (typing.current && !refusal) arrived.current = next;
       else drop(next);
     });
@@ -26,10 +28,11 @@ function useDraft(edits: Editing) {
   const leaveField = () => {
     if (document.querySelector("dialog[open]")) return;
     typing.current = false;
+    refused.current = false;
     confirm();
     drop(arrived.current);
   };
-  return { text, change, confirm: leaveField };
+  return { text, change, confirm: leaveField, refused };
 }
 
 type FieldProps<T> = {
@@ -63,11 +66,11 @@ const leave = (event: FormEvent<HTMLFormElement>) => {
 };
 
 function DraftInput<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftFieldProps<T>) {
-  const { text, change, confirm } = draft;
+  const { text, change, confirm, refused } = draft;
   const shown = text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`);
   const input = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
-    if (text === undefined && document.activeElement === input.current) input.current!.select();
+    if (text === undefined && (refused.current || document.activeElement === input.current)) input.current!.select();
   }, [shown]);
   const type = (text: string) =>
     change(text, () => {
