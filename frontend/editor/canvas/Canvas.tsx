@@ -119,7 +119,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     return drawing && { ...drawing, id: DRAWING };
   }, [press, zoom, pieces]);
   const fit = (rects: Rects) => (engine ? (fitted(engine, written, rects) as Rects) : rects);
-  const resizedTo = (rects: Rects) => laidOut(withRects(written, fit(rects)), engine);
+  const changedTo = (rects: Rects) => laidOut(withRects(written, fit(rects)), engine);
   const landing = press && landingOf(press, written, pieces);
   const stops = useMemo(() => landing && stopsOf(pieces, landing.ids, landing.into), [pieces, JSON.stringify(landing)]);
   const travel = useMemo(() => (press && zoom ? snapped(press, stops, zoom) : undefined), [press, stops, zoom]);
@@ -129,9 +129,8 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     if (page && pencil.step) return whileDrawing(written, page, pencil.step);
     if (!press) return written;
     const known = new Map<Rects, LaidOut>();
-    const after = (rects: Rects) => known.get(rects) ?? known.set(rects, resizedTo(rects)).get(rects)!;
-    const rects = draggedRects(press, written, pieces, travel, after);
-    return press.kind === "resize" ? after(rects) : laidOut(withRects(written, rects), engine);
+    const after = (rects: Rects) => known.get(rects) ?? known.set(rects, changedTo(rects)).get(rects)!;
+    return after(draggedRects(press, written, pieces, travel, after));
   }, [press, drawn, penning.step, penning.target, pencil.step, written, page, pieces, travel, engine]);
   const shownPage = pageOf(document, pageId);
   const shown = useMemo(() => (document === written ? pieces : piecesOf(document, shownPage)), [document, written, pieces, shownPage]);
@@ -246,7 +245,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     if (step) return take(step);
     if (!held) return;
     setHeld(undefined);
-    const released = release(dragInView(cursorTo(held, onCanvas(event)), view), view.zoom, written, pieces, resizedTo);
+    const released = release(dragInView(cursorTo(held, onCanvas(event)), view), view.zoom, written, pieces, changedTo);
     if ("select" in released) onSelect(released.select);
     else if ("move" in released) {
       const { ids, dx, dy } = released.move;

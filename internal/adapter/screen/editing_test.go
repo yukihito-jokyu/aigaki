@@ -574,6 +574,33 @@ func TestElementLeavesAFrameAtTheGuideInOneChange(t *testing.T) {
 	}
 }
 
+func TestChildrenLeaveTheParentThatMoves(t *testing.T) {
+	at := func(x, y float64, content document.Content, children ...document.ElementID) document.Element {
+		return document.Element{Attributes: document.Attributes{X: x, Y: y, Content: content}, Children: children}
+	}
+	files, documents := openPage(t, map[document.ElementID]document.Element{
+		"screen": at(0, 0, document.Frame{}, "card"),
+		"card":   at(100, 100, document.Rectangle{CornerRadius: document.Direct(0.0)}, "title", "button", "mark"),
+		"title":  at(10, 10, document.Rectangle{CornerRadius: document.Direct(0.0)}),
+		"button": at(150, 30, document.Rectangle{CornerRadius: document.Direct(0.0)}),
+		"mark":   at(160, 40, document.Rectangle{CornerRadius: document.Direct(0.0)}),
+	}, "screen")
+	before := contentsOf(t, files)
+
+	revision := must[int](t)(documents.MoveElements("file", 0, ids{"card"}, 150, 0, copies{"mark": "", "button": ""}, nil))
+	got := contentsOf(t, files)
+	if want := (ids{"screen", "button", "mark"}); !slices.Equal(got.Pages["page"].Children, want) || !slices.Equal(got.Elements["card"].Children, ids{"title"}) {
+		t.Errorf("ページの子 = %v, want %v。親の子 = %v, want [title]", got.Pages["page"].Children, want, got.Elements["card"].Children)
+	}
+	if card, button := got.Elements["card"], got.Elements["button"]; card.X != 250 || button.X != 400 || button.Y != 130 {
+		t.Errorf("親の X = %v, want 250。外へ出した要素 = %v, %v, want 400, 130", card.X, button.X, button.Y)
+	}
+	must[screen.Step](t)(documents.Undo("file", revision))
+	if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
+		t.Errorf("1 回取り消した後が %+v, want %+v", got, before)
+	}
+}
+
 func TestFrameKeepsItsIncomingLinksWhenItLeaves(t *testing.T) {
 	contents := everyKind()
 	row := contents.Elements["front"]

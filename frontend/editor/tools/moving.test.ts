@@ -6,7 +6,7 @@ import { type Node, type Rect, resolve } from "../../render/scene.ts";
 import type { Arrangement } from "./alignment.ts";
 import { arranged, dragTo, positioned, pressAt, type Rects, release, withRects } from "./gestures.ts";
 import { element, everyKind, file, layout, rectangle } from "./sample.ts";
-import { flows, outlinesOf, piecesAt, piecesOf, type Point } from "./selection.ts";
+import { drawnIn, flows, meets, outlinesOf, piecesAt, piecesOf, type Point } from "./selection.ts";
 
 type Random = ReturnType<typeof randomFrom>;
 type Start = { document: LaidOut; before: Map<string, Point>; chosen: string[] };
@@ -208,14 +208,24 @@ function relaid(document: LaidOut, after: LaidOut, resized: string): (id: string
   return (id) => [id, ...to.get(id)!].some((above) => lists.has(above) || (id !== resized && around.has(above)));
 }
 
+function faintIn(document: Contents, paths: Map<string, string[]>): (id: string) => boolean {
+  const shown = pieces(document);
+  const drawn = drawnIn(shown);
+  return (id) => shown.some((frame) => frame.node.type === "frame" && paths.get(id)!.includes(frame.node.id) && !drawn.get(id)?.some((node) => meets(frame, node)));
+}
+
 function compare(document: LaidOut, before: Iterable<string>, { after, resized = "" }: Moved): { moved: string[]; lost: string[] } {
   const now = pressableIfUncovered(after);
   const [from, to] = [pathsIn(document), pathsIn(after)];
   const placeIn = ({ elements }: Contents, paths: Map<string, string[]>, id: string) => `${paths.get(id)?.at(-1)} ${elements![id]?.x} ${elements![id]?.y}`;
   const moved = [...from.keys()].filter((id) => id === resized || (!from.get(id)!.includes(resized) && placeIn(document, from, id) !== placeIn(after, to, id)));
+  const [wasFaint, isFaint] = [faintIn(document, from), faintIn(after, to)];
+  const staysTogether = (id: string, moved: string) =>
+    [...to.get(id)!, id].some((inner, index, path) => index > path.indexOf(moved) && isFaint(inner) && !isFaint(path[index - 1]!) && (after.elements![path[index - 1]!]!.group || flows(after.elements![path[index - 1]!])));
+  const wasScreen = (id: string) => from.get(id)!.length === 0 && !!document.elements![id]!.frame;
   const comesBackWithParent = (id: string) =>
     !moved.includes(id) &&
-    to.get(id)?.some((parent) => moved.includes(parent) && [...now.keys()].some((other) => other === parent || to.get(other)!.includes(parent)));
+    to.get(id)?.some((parent) => moved.includes(parent) && (parent === resized || wasScreen(parent) || wasFaint(id) || staysTogether(id, parent)) && [...now.keys()].some((other) => other === parent || to.get(other)!.includes(parent)));
   const isRelaid = relaid(document, after, resized);
   return { moved, lost: [...before].filter((id) => !now.has(id) && !comesBackWithParent(id) && !isRelaid(id)) };
 }
@@ -242,7 +252,7 @@ function checkEveryOperation(kinds: { [kind: string]: Element }, times: number, 
         assert.fail(
           `「${name}」の後、${lost.join("、")} が、フレームに切り取られるか、文書からなくなり、キャンバスで押せなくなった。` +
             "直し方: 位置だけでなく、入れ物も決める。フレームの中に見える部分がなくなる要素は、フレームの外へ移す。" +
-            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationsInSight（揃える、等間隔、X と Y の欄）か leavingHolders（大きさの変更）で、見えるかは、selection.ts の showsIn で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
+            "移す先は、frontend/editor/tools/gestures.ts の destinationsOf（ドラッグ）か destinationsInSight（揃える、等間隔、X と Y の欄）か leavingHolders（大きさの変更）か withLost（動かした親の中の要素）で、見えるかは、selection.ts の showsIn で決める。見本を減らしたり、押せるとみなす場合を増やしたりして通さない。押し方か形そのものを変えたときだけ、pressableIfUncovered を新しい押し方に合わせる\n" +
             [`選んでおいた要素: ${chosen.join("、")}`, `操作: ${how}`, `動いた要素: ${moved.join("、")}`, "前:", ...listed(document), "後:", ...listed(after)].join("\n"),
         );
       }
