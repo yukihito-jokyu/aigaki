@@ -140,6 +140,8 @@ const (
 	menuRows   = "frontend/editor/panels/LayerMenu.tsx"
 	partFields = "frontend/editor/panels/InstanceFields.tsx"
 	originals  = "frontend/editor/tools/originals.ts"
+	variables  = "internal/domain/document/variables.go"
+	varying    = "internal/adapter/screen/variables.go"
 )
 
 var breakages = []breakage{
@@ -511,7 +513,7 @@ var breakages = []breakage{
 	{"同じ幅のままなら、固定幅にしない", texts, "change.width === node.width ? undefined : change.width", "change.width", "文字の大きさは、中身に合わせて文書に書く。幅を変えると固定幅になる"},
 	{"高さを変えても、文字の上の辺を動かさない", texts, "height === undefined && y !== undefined", "y !== undefined", "文字の上の辺は動かさない。位置だけを変えるなら、大きさを計算しない"},
 	{"位置だけの変更で、大きさを計算しない", texts, "Object.keys(lettersIn(change)).length > 0", "true", "文字の上の辺は動かさない。位置だけを変えるなら、大きさを計算しない"},
-	{"非表示の文字と、共通部品の原本の文字も、大きさを計算する", texts, "everyText(document).map((node)", "everyText({ ...document, pages: document.pages!.slice(0, 1) }).map((node)", "非表示の文字と、共通部品の原本の文字も、書体を変えたら大きさを計算する"},
+	{"非表示の文字と、共通部品の原本の文字も、大きさを計算する", texts, "everyText({ ...document, elements }).map((node)", "everyText({ ...document, elements, pages: document.pages!.slice(0, 1) }).map((node)", "非表示の文字と、共通部品の原本の文字も、書体を変えたら大きさを計算する"},
 	{"選んだ文字の色を、右の欄に渡す", selecting, "letters?.color", "undefined", "選んだ文字は、色と、書体などの設定を、モードに合わせた値で持つ"},
 	{"共通部品には、文字の設定を出さない", selecting, "element.text && node.type === \"text\"", "node.type === \"text\"", "中身が文字 1 つだけでも、置いた共通部品には、文字の設定と色を出さない"},
 	{"変換を確定した Enter で、編集の操作をしない", caret, "isComposing || keyCode === 229", "isComposing", "変換中のキーでは、編集の操作をしない。変換を確定した直後に届く Enter も同じに扱う"},
@@ -888,7 +890,7 @@ var breakages = []breakage{
 	{"文字の色は、外せない", framing, "\t\tif fill == nil {\n\t\t\treturn nil\n\t\t}\n\t\tcontent.Color = *fill", "\t\tif fill == nil {\n\t\t\treturn content\n\t\t}\n\t\tcontent.Color = *fill", "TestRefusedEditChangesNothing"},
 	{"文字の内容だけを変えられる", framing, "text.Text = *c.Text", "_ = *c.Text", "TestChangeKeepsEverythingElse"},
 	{"文字の書体だけを変えられる", framing, "text.Font = *c.Font", "_ = *c.Font", "TestChangeKeepsEverythingElse"},
-	{"文字の大きさだけを変えられる", framing, "text.FontSize = document.Direct(*c.FontSize)", "_ = *c.FontSize", "TestChangeKeepsEverythingElse"},
+	{"文字の大きさだけを変えられる", framing, "text.FontSize = numberOf(*c.FontSize)", "_ = *c.FontSize", "TestChangeKeepsEverythingElse"},
 	{"文字の行間だけを変えられる", framing, "text.LineHeight = &height", "_ = &height", "TestChangeKeepsEverythingElse"},
 	{"文字の揃えだけを変えられる", framing, "text.Align = document.Align(*c.Align)", "_ = *c.Align", "TestChangeKeepsEverythingElse"},
 	{"文字の幅の種類だけを変えられる", framing, "text.AutoWidth = *c.AutoWidth", "_ = *c.AutoWidth", "TestChangeKeepsEverythingElse"},
@@ -1007,7 +1009,7 @@ func syncFolder(path string) error {
 	{"もうある線を、付け直さない", framing, "\tif now == nil {\n\t\tnow = strokeOf(c.AddStroke)", "\tif c.AddStroke != nil {\n\t\tnow = strokeOf(c.AddStroke)", "TestChangeKeepsEverythingElse"},
 	{"線の太さを変えても、色を残す", framing, "\tto := *now\n", "\tto := document.Stroke{Width: now.Width}\n", "TestChangeKeepsEverythingElse"},
 	{"不透明度を変えられる", framing, "\tcase document.Line:\n\t\tcontent.Opacity = opacity\n", "\tcase document.Line:\n", "TestChangeKeepsEverythingElse"},
-	{"角丸だけを変えられる", framing, "shape.CornerRadius = document.Direct(*c.CornerRadius)", "_ = *c.CornerRadius", "TestChangeKeepsEverythingElse"},
+	{"角丸だけを変えられる", framing, "shape.CornerRadius = numberOf(*c.CornerRadius)", "_ = *c.CornerRadius", "TestChangeKeepsEverythingElse"},
 	{"角の数だけを変えられる", framing, "shape.Sides = *c.Sides", "_ = *c.Sides", "TestChangeKeepsEverythingElse"},
 	{"パスの点を変えられる", framing, "path.Points, path.Closed = pointsOf(c.Path.Points), c.Path.Closed", "path.Closed = c.Path.Closed", "TestChangeKeepsEverythingElse"},
 	{"パスを開ける、閉じられる", framing, "path.Points, path.Closed = pointsOf(c.Path.Points), c.Path.Closed", "path.Points = pointsOf(c.Path.Points)", "TestChangeKeepsEverythingElse"},
@@ -1417,7 +1419,7 @@ func syncFolder(path string) error {
 	{"別のページの、グループの中の要素へ移っても、グループを選ばない", layerList, "  if (before.page !== page) return selected;\n", "", "別のページへ移って、グループの中の要素を選んだら、グループではなく、その要素を選んだままにする"},
 	{"別のページへ移ったことを、選び直す処理に伝える", editor, "const next = { page: page?.id, layers };", "const next = { page: shown.page, layers };", "別のページへ移って、グループの中の要素を選んだら、グループではなく、その要素を選んだままにする"},
 	{"グループの大きさは、枠の大きさを出す", selecting, "width: node.width, height: node.height };", "width, height };", "グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする"},
-	{"値を入れると、選んだすべてを変える", sections, "changeAll(chosen, () => ({ [item]: value }))", "changeAll(chosen.slice(0, 1), () => ({ [item]: value }))", "グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする"},
+	{"値を入れると、選んだすべてを変える", sections, "changeAll(chosen, () => ({ [item]:", "changeAll(chosen.slice(0, 1), () => ({ [item]:", "グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする"},
 	{"グループの枠のずれは、グループの位置から数える", selecting, "x: x + node.x - node.origin.x", "x: x + node.x", "グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする"},
 	{"グループ化のキーを、要素に行う", commands, "\"delete\", \"group\", \"ungroup\",", "\"delete\", \"ungroup\",", "複製、コピー、貼り付け、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない"},
 	{"解除のキーを、要素に行う", commands, "\"delete\", \"group\", \"ungroup\",", "\"delete\", \"group\",", "複製、コピー、貼り付け、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない"},
@@ -3129,7 +3131,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"縦では、前の行間を使わない", flowing, "grid && axis === \"y\" ? spacing.rowGap", "axis === \"y\" && spacing.rowGap ? spacing.rowGap", "グリッドでは折り返しの設定を使わず、縦と横では列数と行間を使わない"},
 	{"グリッドの行が増えても、計算し直さない", flowing, "const rows = rowsOf();\n      const column", "const rows = rowsOf();\n      inColumns ||= !flows && rows.length > 1;\n      const column", "グリッドを並べた結果をもう一度並べても、変わらない。グリッドがあっても、計算し直さない"},
 	{"初めてのグリッドを、2 列にする", sections, "columns: 2,", "columns: 1,", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
-	{"初めてのグリッドの行間を、間隔と同じにする", sections, "rowGap: spacing!.gap", "rowGap: 0", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
+	{"初めてのグリッドの行間を、間隔と同じにする", sections, "rowGap: { direct: spacing!.gap }", "rowGap: { direct: 0 }", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
 	{"もう一度グリッドにすると、前の列数と行間のままにする", sections, " && !spacing!.columns", "", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
 	{"縦と横に変えるときは、列数を送らない", sections, "direction === \"grid\" && !spacing!.columns", "!spacing!.columns", "自動配置は、縦、間隔 16、余白 0 で付ける。変えた設定は、自動配置のフレームだけに入れる"},
 	{"自動配置でないフレームに、変えた向きを入れない", sections, "changeAll(laidOnly(chosen), ({ spacing })", "changeAll(chosen, ({ spacing })", "自動配置は、縦、間隔 16、余白 0 で付ける。変えた設定は、自動配置のフレームだけに入れる"},
@@ -3797,6 +3799,27 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"欄で選んだ文字は、要素を選び直しても外さない", commands, "if (!isTyping(page.activeElement)) page", "page", "要素を選び直したら、画面の文字の選択を外す。欄で選んだ文字は外さない"},
 	{"別名で保存したファイルに、コピーした要素を引き継がない", files, "	opened := s.files[len(s.files)-1]\n", "	opened := s.files[len(s.files)-1]\n	if closing != nil {\n		opened.clip = closing.clip\n	}\n", "TestCopiedElementsStayInTheFile"},
 	{"古い番号の文書を、コピーしない", files, "	if base != file.Revision {\n		return document.Copied{}, ErrRevisionConflict\n	}\n", "", "TestRefusedEditChangesNothing"},
+	{"ない変数を変えても、作らない", variables, "\tif rows[op.ID] == nil {\n\t\treturn ErrNotFound\n\t}\n", "", "TestRefusedVariableEditsChangeNothing"},
+	{"同じ識別子の変数を、上書きしない", variables, "\tif rows[op.ID] != nil {\n\t\treturn ErrDuplicateID\n\t}\n", "", "TestRefusedVariableEditsChangeNothing"},
+	{"変数の値を入れると、ダークの値にも入る", varying, "to.Light, to.Dark = *value, *value", "to.Light = *value", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"変数の名前だけを変えても、値を消さない", varying, "to.Name = *name", "to = document.Variable[T]{Name: *name}", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"変数の値だけを変えても、名前を消さない", varying, "to.Light, to.Dark = *value, *value", "to = document.Variable[T]{Light: *value, Dark: *value}", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"新しい色の変数は、ダークの値も持つ", varying, "Light: color, Dark: color", "Light: color", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"新しい数値の変数は、ダークの値も持つ", varying, "Light: v.Number, Dark: v.Number", "Light: v.Number", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"変数を足すのと割り当てるのを、1 件の変更にする", varying, "{variable.create(), updates}", "{variable.create()}", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"色の変数に数を送ると断る", varying, " || change.Number != nil", "", "TestRefusedVariableEditsChangeNothing"},
+	{"数値の変数に色を送ると断る", varying, " || change.Color != nil", "", "TestRefusedVariableEditsChangeNothing"},
+	{"塗りと文字の色に、変数を割り当てられる", framing, "if c.Fill != nil {", "if c.Fill != nil && c.Fill.Direct != nil {", "TestVariablesAreAssignedToEveryColorAndLength"},
+	{"線の色に、変数を割り当てられる", framing, "if c.StrokeColor != nil {", "if c.StrokeColor != nil && c.StrokeColor.Direct != nil {", "TestVariablesAreAssignedToEveryColorAndLength"},
+	{"角丸に、変数を割り当てられる", framing, "if c.CornerRadius != nil {", "if c.CornerRadius != nil && c.CornerRadius.Direct != nil {", "TestVariablesAreAssignedToEveryColorAndLength"},
+	{"文字の大きさに、変数を割り当てられる", framing, "if c.FontSize != nil {", "if c.FontSize != nil && c.FontSize.Direct != nil {", "TestVariablesAreAssignedToEveryColorAndLength"},
+	{"間隔と余白に、変数を割り当てられる", laidScreen, "if value != nil {", "if value != nil && value.Direct != nil {", "TestVariablesAreAssignedToEveryColorAndLength"},
+	{"画面は、色の変数の名前を受け取る", drawn, "Variable[Color]{variable.Name, ", "Variable[Color]{\"\", ", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、数値の変数の名前を受け取る", drawn, "Variable[float64]{variable.Name, ", "Variable[float64]{\"\", ", "TestScreenReceivesEverythingItDraws"},
+	{"変数だけの取り消しとやり直しは、どのページの変更ともしない", patch, "return was != nil && ", "return maps.Equal(before.tables.colors, after.tables.colors) && was != nil && ", "TestStepsTellWhichPagesChanged"},
+	{"変数の名前、値、割り当てが、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tfor id, variable := range contents.Colors {\n\t\tvariable.Name = \"\"\n\t\tcontents.Colors[id] = variable\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestVariablesSurviveReopening"},
+	{"角丸の欄の数を、直接の値として送る", sections, "item === \"cornerRadius\" ? { direct: value } : value", "value", "グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする"},
+	{"文字の大きさに割り当てる変数の値で、文字を測る", texts, "...lettersIn(change) } };", "...lettersIn({ ...change, fontSize: change.fontSize?.variable ? undefined : change.fontSize }) } };", "文字の大きさに変数を割り当てると、文字を置いた所のモードの値で測る"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

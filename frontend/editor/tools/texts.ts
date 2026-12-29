@@ -29,8 +29,8 @@ const NEW_TEXT: Text = {
 
 const LETTERS = ["text", "font", "fontSize", "lineHeight", "align", "autoWidth"] as const;
 
-const lettersIn = (change: ElementChange): Partial<Letters> =>
-  Object.fromEntries(LETTERS.flatMap((item) => (change[item] === undefined ? [] : [[item, change[item]]])));
+const lettersIn = (change: ElementChange): Partial<Text> =>
+  Object.fromEntries(LETTERS.flatMap((item) => (change[item] === undefined ? [] : [[item, item === "lineHeight" ? { direct: change[item] } : change[item]]])));
 
 const resizes = (change: ElementChange) => change.width !== undefined || change.height !== undefined || Object.keys(lettersIn(change)).length > 0;
 
@@ -40,12 +40,14 @@ export const touchesText = ({ elements }: Contents, changes: Changes) =>
 function rewritten(document: LaidOut, changes: Changes) {
   const wanted = Object.entries(changes).filter(([id, change]) => document.elements?.[id]?.text && resizes(change));
   if (wanted.length === 0) return [];
-  const nodes = new Map(everyText(document).map((node) => [node.id, node]));
+  const elements = { ...document.elements };
+  for (const [id, change] of wanted) elements[id] = { ...elements[id]!, text: { ...elements[id]!.text!, ...lettersIn(change) } };
+  const nodes = new Map(everyText({ ...document, elements }).map((node) => [node.id, node]));
   return wanted.flatMap(([id, change]) => {
     const node = nodes.get(id);
     if (!node) return [];
     const width = change.width === node.width ? undefined : change.width;
-    const letters: Letters = { ...node, ...lettersIn(change), ...(width !== undefined && { autoWidth: false }) };
+    const letters: Letters = { ...node, ...(width !== undefined && { autoWidth: false }) };
     return [{ id, change, letters, width: Math.max(1, width ?? node.width) }];
   });
 }

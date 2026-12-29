@@ -78,7 +78,7 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
         />
         <div className="two">
           {weights && <Choice label="太さ" value={font} options={weights} onChoose={(font) => choose({ font })} />}
-          <Field label="大きさ" value={common(letters.map(({ fontSize }) => fontSize))} edits={edits} read={readSize} onSave={(fontSize) => save({ fontSize })} />
+          <Field label="大きさ" value={common(letters.map(({ fontSize }) => fontSize))} edits={edits} read={readSize} onSave={(fontSize) => save({ fontSize: { direct: fontSize } })} />
           <Field label="行間" value={common(letters.map(({ lineHeight }) => lineHeight))} edits={edits} read={readSize} onSave={(lineHeight) => save({ lineHeight })} />
           <Choice
             label="幅"

@@ -72,7 +72,7 @@ test("自動配置は、縦、間隔 16、余白 0 で付ける。変えた設�
   assert.deepEqual(removePart(chosen, "layout"), { screen: { noLayout: true }, front: { noLayout: true } });
   const [screen, front] = chosen;
   const spacing = { direction: "vertical", wrap: false, columns: 0, top: 0, right: 0, bottom: 0, left: 0, gap: 16, rowGap: 0 };
-  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { wrap: true, gap: 3 }), { screen: { wrap: true, gap: 3 } });
+  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { wrap: true, gap: { direct: 3 } }), { screen: { wrap: true, gap: { direct: 3 } } });
   assert.deepEqual(flowTo([{ ...screen!, spacing }, front!], "horizontal"), { screen: { direction: "horizontal" } });
 });
 
@@ -80,7 +80,7 @@ test("初めてグリッドにすると、2 列で、行間を間隔と同じに
   const [screen, front] = choose("screen", "front");
   const spacing = { direction: "vertical", wrap: true, columns: 0, top: 0, right: 0, bottom: 0, left: 0, gap: 7, rowGap: 0 };
   const both = [{ ...screen!, spacing }, { ...front!, spacing: { ...spacing, direction: "horizontal", columns: 3, rowGap: 9 } }];
-  assert.deepEqual(flowTo(both, "grid"), { screen: { direction: "grid", columns: 2, rowGap: 7 }, front: { direction: "grid" } });
+  assert.deepEqual(flowTo(both, "grid"), { screen: { direction: "grid", columns: 2, rowGap: { direct: 7 } }, front: { direction: "grid" } });
   assert.deepEqual(flowTo([{ ...screen!, spacing: { ...spacing, direction: "grid", columns: 3 } }], "vertical"), { screen: { direction: "vertical" } }, "縦へ戻す");
 });
 
@@ -111,6 +111,7 @@ test("グループの位置と大きさは、枠の左上と大きさを、親�
   assert.deepEqual([group!.x, group!.y, group!.width, group!.height], [110, 10, 60, 20]);
   assert.deepEqual([shape!.x, shape!.width], [10, 50]);
   assert.deepEqual(lengthAll([group!, shape!], "width", 20), { group: { width: 20 }, shape: { width: 20 } });
+  assert.deepEqual(lengthAll([shape!], "cornerRadius", 8), { shape: { cornerRadius: { direct: 8 } } });
 });
 
 test("塗りと線は、付けるまで閉じておき、付けると開く", () => {
@@ -135,15 +136,15 @@ test("線の色と太さは、線のない図形にも、見える線を付け�
   const chosen = choose("shape", "star");
   chosen[1]!.stroke!.color.a = 9;
   assert.deepEqual(strokeAll(chosen, "#070000"), {
-    shape: { addStroke: ink, strokeColor: color(7) },
-    star: { addStroke: ink, strokeColor: { ...color(7), a: 9 } },
+    shape: { addStroke: ink, strokeColor: { direct: color(7) } },
+    star: { addStroke: ink, strokeColor: { direct: { ...color(7), a: 9 } } },
   });
   assert.deepEqual(widenAll(chosen, 6), { shape: { addStroke: ink, strokeWidth: 6 }, star: { addStroke: ink, strokeWidth: 6 } });
 });
 
 test("「＋」は見える塗りと線を付け、「−」は選んだすべてから外す", () => {
   const chosen = choose("shape", "star");
-  assert.deepEqual(addPart(chosen, "fill").star, { fill: { r: 217, g: 217, b: 217, a: 255 } });
+  assert.deepEqual(addPart(chosen, "fill").star, { fill: { direct: { r: 217, g: 217, b: 217, a: 255 } } });
   assert.deepEqual(addPart(chosen, "stroke"), { shape: { addStroke: ink }, star: { addStroke: ink } });
   assert.deepEqual([removePart(chosen, "fill"), removePart(chosen, "stroke")], [
     { shape: { noFill: true }, star: { noFill: true } },
@@ -164,8 +165,8 @@ test("画像の名前と元の大きさは、画像を 1 個だけ選んだと�
 
 test("まとめて色を変えても、それぞれの透明度を残す", () => {
   assert.deepEqual(fillAll(choose("screen", "front"), "#0a6c96"), {
-    screen: { fill: { r: 10, g: 108, b: 150, a: 4 } },
-    front: { fill: { r: 10, g: 108, b: 150, a: 255 } },
+    screen: { fill: { direct: { r: 10, g: 108, b: 150, a: 4 } } },
+    front: { fill: { direct: { r: 10, g: 108, b: 150, a: 255 } } },
   });
 });
 
