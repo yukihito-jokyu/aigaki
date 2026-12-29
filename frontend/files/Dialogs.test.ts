@@ -363,8 +363,9 @@ function typeBeforeShown(t: Parameters<typeof open>[0], { field, props, type }: 
   edits.shown(5);
   const input = flushSync(type);
   const typed = shownIn(input);
-  show(panel(draw(() => show(panel(null)))));
-  return { input, typed, accepted, refused, edits, send, show, wait, press };
+  const cover = (draw: (close: () => void) => ReactNode) => show(panel(draw(() => show(panel(null)))));
+  cover(draw);
+  return { input, typed, accepted, refused, edits, send, show, cover, wait, press };
 }
 
 test("右の欄に打っている途中に、ほかからの変更が表示されるより先に知らせが出ても、値を送らずに残す。閉じると続きから打て、欄を離れたときに送る", async (t) => {
@@ -412,6 +413,88 @@ test("知らせが出ている間に、打っていた要素が画面から消�
     await new Promise(setImmediate);
     assert.ok(page.querySelector("dialog[open]"), "知らせを出したまま、欄だけを消す");
     assert.deepEqual(refused, ["文書が変更されています"], name);
+    t.mock.timers.reset();
+  }
+});
+
+const NO_DIALOG = () => null;
+const rendered = async () => {
+  for (let turn = 0; turn < 5; turn++) await new Promise(setImmediate);
+};
+const settling: Record<string, (edits: ReturnType<typeof editing>) => Promise<void>> = {
+  "⌘S": (edits) => edits.save(async () => {}),
+  "⌘S の保存の失敗": (edits) => edits.save(() => Promise.reject(new Error("space"))),
+  終了: (edits) => edits.confirm(true),
+};
+const { "色の四角": square, ...typedFields } = typing;
+
+test("右の欄に打っている途中に ⌘S か終了で値を確定しても、打った文字とカーソルを欄に残す。続けて打った値は、欄を離れたときに送り、欄は文書の値に戻す", async (t) => {
+  for (const [name, sample] of Object.entries(typedFields))
+    for (const [way, confirmed] of Object.entries(settling)) {
+      const { input, typed, accepted, refused, edits, cover, wait, press } = typeBeforeShown(t, sample, NO_DIALOG);
+      const { value } = sample.props as { value: string };
+      edits.shown(6);
+      await confirmed(edits).catch(() => {});
+      edits.shown(7);
+      await rendered();
+      assert.deepEqual([accepted, refused], [[sample.typed], []], `${name}、${way}`);
+      assert.deepEqual([page.activeElement === input, shownIn(input)], [true, typed], `${name}、${way}: 欄に、打った文字と違う文字を入れると、カーソルが動き、変換が壊れる`);
+
+      cover(arrived["保存失敗"]!);
+      wait(500);
+      press("Escape");
+      assert.deepEqual([page.activeElement === input, shownIn(input)], [true, typed], `${name}、${way}: 知らせを閉じた後`);
+
+      const more = [...`${typed}`].reverse().join("");
+      flushSync(() => propsOf(input).onChange({ target: { value: more } }));
+      body.focus();
+      await rendered();
+      edits.shown(8);
+      await rendered();
+      assert.deepEqual([accepted, shownIn(input)], [[sample.typed, sample.typed.replace(`${typed}`, more)], value], `${name}、${way}: 続けて打った値`);
+      t.mock.timers.reset();
+    }
+});
+
+test("⌘S で確定した後に、何も打たずに欄を離れたら、欄を文書の値に戻す。四角と帯で選んだ色は、文書に届いたら、すぐに文書の値に戻す", async (t) => {
+  for (const [name, sample] of Object.entries(typing)) {
+    const { input, typed, accepted, edits } = typeBeforeShown(t, sample, NO_DIALOG);
+    const { value } = sample.props as { value: string };
+    edits.shown(6);
+    await edits.save(async () => {});
+    edits.shown(7);
+    await rendered();
+    assert.equal(shownIn(input) === typed, sample !== square, `${name}: 離れる前`);
+    body.focus();
+    await rendered();
+    assert.deepEqual([shownIn(input), accepted], [sample === square ? "鮮やかさ 0%、明るさ 0%" : value, [sample.typed]], name);
+    t.mock.timers.reset();
+  }
+});
+
+test("右の欄に打っている途中の ⌘S で、値を断られたら、カーソルを欄に置いたまま、すぐに元の値に戻す", async (t) => {
+  for (const [name, sample] of Object.entries(typedFields)) {
+    const { input, accepted, refused, edits } = typeBeforeShown(t, sample, NO_DIALOG);
+    await edits.save(async () => {});
+    await rendered();
+    assert.deepEqual([accepted, refused], [[], ["文書が変更されています"]], name);
+    assert.deepEqual([page.activeElement === input, shownIn(input)], [true, (sample.props as { value: string }).value], name);
+    t.mock.timers.reset();
+  }
+});
+
+test("読めない値のまま ⌘S を押したら、何も送らず、打った文字を欄に残す。欄を離れたら、元の値に戻す", async (t) => {
+  for (const [name, sample] of Object.entries(typedFields)) {
+    const unreadable = { ...sample, props: { ...sample.props, ...(sample.field === LongField ? { onSave: () => undefined } : { read: () => undefined }) } };
+    const { input, accepted, edits } = typeBeforeShown(t, unreadable, NO_DIALOG);
+    const text = name === "色の 16 進の欄" ? "zz" : " ";
+    flushSync(() => propsOf(input).onChange({ target: { value: text } }));
+    await edits.save(async () => {});
+    await rendered();
+    assert.deepEqual([page.activeElement === input, shownIn(input), accepted], [true, text, []], name);
+    body.focus();
+    await rendered();
+    assert.deepEqual([shownIn(input), accepted], [(sample.props as { value: string }).value, []], name);
     t.mock.timers.reset();
   }
 });

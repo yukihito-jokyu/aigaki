@@ -71,6 +71,70 @@ test("ページが替わったら、変換の途中の文字も確定し、書�
   assert.deepEqual([written.map(({ page, text }) => [page, text]), field.removed], [[["前のページ", "へんかん"]], true], "前のページの文字が、次のページの上に開いたまま残る。直し方: useTyping.ts で、pageId が替わったら confirm を呼ぶ");
 });
 
+test("⌘S と終了では、変換の途中でも、いまの文字を送り、欄を開いたまま続きを打てる。最後に送った文字から変わったときだけ、もう一度送る", async () => {
+  const ways: Record<string, (edits: ReturnType<typeof editing>) => Promise<void>> = { "⌘S": (edits) => edits.save(async () => {}), 終了: (edits) => edits.confirm(true) };
+  for (const [way, confirmed] of Object.entries(ways)) {
+    const host = { current: new FakeElement() as unknown as HTMLElement };
+    const document = { pages: [{ id: "p" }], elements: {} } as unknown as Contents;
+    const states: string[] = [];
+    const edits = editing(async (state) => void states.push(state));
+    const written: string[] = [];
+    let typing!: ReturnType<typeof useTyping>;
+    function Screen({ covered }: { covered: boolean }) {
+      typing = useTyping(host, undefined, document, "p", undefined, edits, [], ({ text }) => written.push(text), covered);
+      return null;
+    }
+    const root = createRoot(new FakeElement() as unknown as HTMLElement);
+    const show = (covered: boolean) => flushSync(() => root.render(createElement(Screen, { covered })));
+    show(false);
+    const start = (text: string) => {
+      flushSync(() => typing.start({ id: "a", page: "p", text } as Writing));
+      return made.at(-2)!;
+    };
+    const type = (field: FakeElement, value: string) => {
+      field.value = value;
+      flushSync(() => field.dispatchEvent(new Event("input")));
+    };
+    const settle = async () => {
+      await confirmed(edits);
+      await new Promise(setImmediate);
+    };
+
+    const field = start("前");
+    await settle();
+    assert.deepEqual([written, field.removed, states.at(-1)], [[], false, "none"], `${way}: 何も打っていない`);
+    field.dispatchEvent(new Event("compositionstart"));
+    type(field, "へんかん");
+    await settle();
+    assert.deepEqual([written, field.removed], [["へんかん"], false], `${way}: 変換の途中`);
+    assert.equal(states.at(-1), "none", `${way}: 打ち足していないのに、確定前の値があると伝えると、終了が 2 秒待つ`);
+    type(field, "変換");
+    await new Promise(setImmediate);
+    assert.equal(states.at(-1), "held", `${way}: 続けて打った`);
+    await settle();
+    assert.deepEqual([written, field.removed], [["へんかん", "変換"], false], `${way}: 2 回目`);
+    type(field, "前");
+    flushSync(() => field.dispatchEvent(new Event("blur")));
+    assert.deepEqual([written, field.removed], [["へんかん", "変換", "前"], true], `${way}: 初めの文字に打ち直した`);
+
+    const again = start("前");
+    type(again, "後");
+    await settle();
+    flushSync(() => typing.finish());
+    assert.deepEqual([written.splice(0), again.removed], [["へんかん", "変換", "前", "後"], true], `${way}: 打ち足さずに終えた`);
+
+    const added = start("");
+    type(added, "新");
+    await settle();
+    type(added, "");
+    show(true);
+    const fields = made.length;
+    flushSync(() => added.dispatchEvent(new Event("blur")));
+    show(false);
+    assert.deepEqual([written, made.length], [["新", ""], fields], `${way}: 保存した新しい文字を全部消したら、知らせを閉じた後に、書き始めない`);
+  }
+});
+
 test("打っている途中にダイアログが出たら、確定し、閉じた後に、同じ範囲を選んだ所から打てる。人が先に編集を終えていたら、書き始めない", () => {
   const host = { current: new FakeElement() as unknown as HTMLElement };
   const documentWith = (text: string) =>

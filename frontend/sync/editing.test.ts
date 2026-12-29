@@ -167,8 +167,10 @@ const EDITOR = "../editor/EditorScreen.tsx";
 
 test("前の操作を追い越したことのある所は、順番を待つ処理を呼ぶ", () => {
   for (const [path, call, fix] of [
-    [EDITOR, 'if (command === "confirm" || command === "saveAs") {\n        leave();\n        edits.confirm()', "⌘Q と別名で保存では、edits.confirm で、確定前の値を送る"],
-    [EDITOR, "edits.save(() => saveFile(fileId))", "⌘S は、edits.save を通して、確定前の値が届いてから保存する"],
+    [EDITOR, 'if (command === "saveAs") {\n        leave();\n        edits.confirm()', "別名で保存では、欄を離れ、edits.confirm で、確定前の値を送る"],
+    [EDITOR, 'if (command === "confirm") edits.confirm(true)', "⌘Q では、欄を離れずに、edits.confirm で、確定前の値を送る"],
+    [EDITOR, 'if (command === "save" && (!covered || refused)) {\n        edits.save(() => saveFile(fileId))', "⌘S は、欄を離れずに、edits.save を通して、確定前の値が届いてから保存する"],
+    [EDITOR, "whenLeaving(() => {\n        leave();\n        return edits.finish();", "編集画面を離れるときは、欄を離れ、edits.finish で、確定前の値を送る"],
     [EDITOR, "kept.arriving.reduce(withText, loaded.document)", "まだ届いていない文字を文書に重ねてから、描き、編集を始める"],
     [EDITOR, "const giveUp = () => setSelected(selectionBefore(copies, selected));", "複製できなかったときの選択は、selectionBefore で決める"],
     ["../editor/canvas/Canvas.tsx", "layered(settling, rects)", "仮の位置と大きさは、layered で、届く前のものに重ねる"],
@@ -281,6 +283,27 @@ test("保存は、確定前の値が届いてから行い、断られても行�
   hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
   await save(write);
   assert.deepEqual(accepted, ["保存"]);
+});
+
+test("編集を続けるのは、保存と、続けると頼んだ確定だけにする。ほかの操作では、値の入力を終える", async () => {
+  const { change } = file(5);
+  const { shown, draft, edit, step, save, confirm, turnPage, finish } = editing();
+  shown(5);
+  const stays: Record<string, [() => Promise<unknown>, boolean]> = {
+    保存: [() => save(async () => {}), true],
+    終了: [() => confirm(true), true],
+    別名で保存: [() => confirm(), false],
+    ページの切り替え: [() => turnPage(), false],
+    一覧へ戻る: [() => finish(), false],
+    ほかの変更: [() => edit(change("複製")), false],
+    取り消し: [() => step(change("取り消し")), false],
+  };
+  for (const [name, [act, wanted]] of Object.entries(stays)) {
+    const seen: boolean[] = [];
+    draft().hold((stay) => void seen.push(stay), () => {});
+    await act();
+    assert.deepEqual(seen, [wanted], name);
+  }
 });
 
 test("確定前の値があるか、断られたかを、変わるたびに順番に知らせる", async () => {
