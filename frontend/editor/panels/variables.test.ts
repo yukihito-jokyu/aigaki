@@ -3,8 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
+import { laidOut } from "../../render/layout.ts";
 import { color, element, file, layout, rectangle } from "../tools/sample.ts";
-import { newVariable, pressedIn, usesOf, variablesOf } from "./variables.ts";
+import { chosenOf, piecesOf } from "../tools/selection.ts";
+import { MIXED } from "./values.ts";
+import { assignAll, boundOf, freeAll, nameable, newVariable, pressedIn, usesOf, variablesOf } from "./variables.ts";
 
 const tone = (name: string, light: number, dark = light) => ({ name, light: color(light), dark: color(dark) });
 const amount = (name: string, light: number, dark = light) => ({ name, light, dark });
@@ -88,11 +91,48 @@ test("使っている場所は、ページの順に、要素ごとに 1 回だ�
   assert.deepEqual(usesOf(document, "v").map(({ page, ids }) => [page.name, ids]), [["詳細", ["screen", "deep", "hidden", "locked"]], ["原本", ["inside"]]]);
 });
 
+const chosenIn = (looks: { [id: string]: Partial<Element> }, more: Partial<Contents> = {}, mode = "") => {
+  const ids = Object.keys(looks);
+  const document = laidOut({ ...file({ screen: element(0, 0, 99, 99, { frame: { mode }, children: ids }), ...Object.fromEntries(ids.map((id) => [id, element(0, 0, 9, 9, looks[id])])) }, ["screen"], more) });
+  return chosenOf(document, document.pages![0], piecesOf(document, document.pages![0]), ids);
+};
+
+const seeThrough = { colors: { v: { name: "", light: { ...color(7), a: 128 }, dark: { ...color(9), a: 64 } } } };
+
+test("塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す", () => {
+  const colored = Object.entries(USES).filter(([item]) => /塗り|線|文字の色/.test(item));
+  assert.equal(colored.length, 11);
+  for (const [name, look] of colored) {
+    const item = /の線$/.test(name) ? "strokeColor" : "fill";
+    const chosen = chosenIn({ user: look }, seeThrough);
+    assert.equal(boundOf(chosen, item), "v", name);
+    assert.deepEqual(freeAll(chosen, item), { user: { [item]: { direct: { ...color(7), a: 128 } } } }, name);
+    assert.deepEqual(freeAll(chosenIn({ user: look }, seeThrough, "dark"), item).user![item], { direct: { ...color(9), a: 64 } }, `${name}、ダーク`);
+    assert.deepEqual(assignAll(chosen, item, "w").user![item], by("w"), name);
+  }
+  assert.ok(assignAll(chosenIn({ plain: { ellipse: look({}) } }), "strokeColor", "w").plain!.addStroke, "線のない要素には、線も付ける");
+});
+
+test("複数を選ぶと、すべてに割り当て、外すときは、それぞれの今の色を残す。割り当てがそろっていなければ、どの変数も選ばれていないと見る", () => {
+  const chosen = chosenIn({ one: { ellipse: look({ fill: by("v") }) }, two: { ellipse: look({ fill: { direct: color(3) } }) }, none: { ellipse: look({}) } }, seeThrough);
+  assert.equal(boundOf(chosen, "fill"), MIXED);
+  assert.deepEqual(freeAll(chosen, "fill"), { one: { fill: { direct: { ...color(7), a: 128 } } }, two: { fill: { direct: color(3) } }, none: {} });
+  assert.deepEqual(assignAll(chosen, "fill", "v"), { one: { fill: by("v") }, two: { fill: by("v") }, none: { fill: by("v") } });
+  assert.equal(boundOf(chosenIn({ one: { ellipse: look({ fill: { direct: color(1), variable: null } }) }, none: { ellipse: look({}) } }), "fill"), undefined);
+});
+
+test("変数にできるのは、選んだ要素の色と不透明度がそろい、どれにも変数を割り当てていないときだけにする", () => {
+  const filled = (...fills: (object | undefined)[]) => nameable(chosenIn(Object.fromEntries(fills.map((fill, at) => [`e${at}`, { ellipse: look({ fill }) }])), seeThrough), "fill");
+  const same = { direct: { ...color(7), a: 128 } };
+  assert.deepEqual(filled(same, same), { ...color(7), a: 128 });
+  for (const others of [[same, { direct: color(7) }], [same, { direct: { ...color(8), a: 128 } }], [by("v")], [same, by("v")], [same, undefined], [undefined]]) assert.equal(filled(...others), undefined, JSON.stringify(others));
+});
+
 const editorLines = (wanted: RegExp) =>
   readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8").split("\n").map((line) => line.trim()).filter((line) => wanted.test(line));
 
 test("編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る", () => {
-  assert.deepEqual(editorLines(/[vV]ariable(s|List|Fields)?\b/).filter((line) => !/^(import|createVariable|changeVariable)\b/.test(line)), [
+  assert.deepEqual(editorLines(/[vV]ariable(s|List|Fields)?\b/).filter((line) => !/^(import|createVariable|changeVariable)\b|assignAll|^name: |^variables=/.test(line)), [
     'const [listing, setListing] = useState<"layers" | "components" | "variables">("layers");',
     "const [pressedVariable, setPressedVariable] = useState<string>();",
     "const variables = useMemo(() => (file ? variablesOf(file.document) : { colors: [], numbers: [] }), [file]);",
@@ -111,4 +151,34 @@ test("編集画面は、「変数」のタブに一覧を出し、押すか足�
     "variable && (",
     "<VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} />",
   ]);
+});
+
+test("編集画面は、変数から外すときと、色を変数にするときに、画面に出ている古い値ではなく、最新の文書の値と、名前を入れる前に選んだ要素を使う", () => {
+  const lines = editorLines(/./);
+  const from = (start: string, count: number) => lines.slice(lines.indexOf(start), lines.indexOf(start) + count);
+  assert.deepEqual(from("const changeLatest = (changesOf: (now: Chosen[]) => Changes) =>", 8), [
+    "const changeLatest = (changesOf: (now: Chosen[]) => Changes) =>",
+    "change(async (revision) => {",
+    "const changesIn = (document: LaidOut) => {",
+    "const on = pageOf(document, page?.id);",
+    "return changesOf(chosenOf(document, on, piecesOf(document, on), selected));",
+    "};",
+    "return saveChanges(await loadEngine(), queuedLoad(source.load, revision), changesIn, sendChanges);",
+    "});",
+  ]);
+  assert.deepEqual(from("const nameColor = (item: Bindable, color: Color) =>", 12), [
+    "const nameColor = (item: Bindable, color: Color) =>",
+    "onNaming({",
+    'title: "色を変数にする",',
+    'action: "作る",',
+    'name: newVariable(file!.document, "", "colors").name,',
+    'failed: "変数を作れませんでした。",',
+    "save: (name) => {",
+    "const id = crypto.randomUUID();",
+    "return edits.edit((revision) => createVariable(fileId, revision, { id, name, color }, assignAll(chosenElements, item, id)));",
+    "},",
+    "});",
+    "const write = (writing: Writing) =>",
+  ]);
+  assert.deepEqual(editorLines(/^on(Latest|Name)=/), ["onLatest={changeLatest}", "onName={nameColor}"]);
 });

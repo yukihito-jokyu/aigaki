@@ -1,4 +1,5 @@
 import { type ReactNode, type Ref, useImperativeHandle, useState } from "react";
+import type { Color } from "../../render/document.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Pen, Step, Target } from "../tools/pen.ts";
 import { asDrawn, type Chosen } from "../tools/selection.ts";
@@ -12,13 +13,17 @@ import { addPart, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, pi
 import { PathFields } from "./PathFields.tsx";
 import { resizeAll, sizeBy, sizingOf, sizingsOf } from "./sizing.ts";
 import { TextFields } from "./TextFields.tsx";
-import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides } from "./values.ts";
+import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides, withHex } from "./values.ts";
+import { appliedTo, assignAll, type Bindable, boundOf, freeAll, nameable, type Variables } from "./variables.ts";
 
 type DesignPanelProps = {
   chosen: Chosen[];
   units: number;
   edits: Editing;
+  variables: Variables;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
+  onLatest: (changesOf: (now: Chosen[]) => { [id: string]: ElementChange }) => Sent;
+  onName: (item: Bindable, color: Color) => void;
   onPosition: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
   onReplace: (image: string) => void;
@@ -73,9 +78,27 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, original, ownTexts, onDetach }: DesignPanelProps & { drawn: Chosen[] }) {
+function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, onName, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, original, ownTexts, onDetach }: DesignPanelProps & { drawn: Chosen[] }) {
   const name = path ? undefined : nameOf(chosen);
   const picture = pictureOf(chosen);
+  const colorField = (item: Bindable, onSave: (hex: string) => Sent) => {
+    const like = nameable(chosen, item);
+    return (
+      <ColorField
+        label="色"
+        value={common(chosen.map((element) => appliedTo(element)[item]).map((color) => color && hexOf(color)))}
+        edits={edits}
+        binding={{
+          variables: variables.colors,
+          bound: boundOf(chosen, item),
+          onAssign: (variable) => void onChange(assignAll(chosen, item, variable)).catch(() => {}),
+          onFree: () => void onLatest((now) => freeAll(now, item)).catch(() => {}),
+        }}
+        onSave={onSave}
+        onName={like && ((hex) => onName(item, withHex(hex, like)))}
+      />
+    );
+  };
   return (
     <div className="settings">
       {edited && <OriginalNote {...edited} />}
@@ -147,22 +170,10 @@ function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange
               })}
             </div>
           )}
-          {part === "fill" && open && (
-            <ColorField
-              label="色"
-              value={common(chosen.map(({ fill }) => fill && hexOf(fill)))}
-              edits={edits}
-              onSave={(hex) => onChange(fillAll(chosen, hex))}
-            />
-          )}
+          {part === "fill" && open && colorField("fill", (hex) => onChange(fillAll(chosen, hex)))}
           {part === "stroke" && open && (
             <div className="two stroke">
-              <ColorField
-                label="色"
-                value={common(chosen.map(({ stroke }) => stroke && hexOf(stroke.color)))}
-                edits={edits}
-                onSave={(hex) => onChange(strokeAll(chosen, hex))}
-              />
+              {colorField("strokeColor", (hex) => onChange(strokeAll(chosen, hex)))}
               <Field
                 label="太さ"
                 value={common(chosen.map(({ stroke }) => stroke?.width))}

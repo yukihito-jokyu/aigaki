@@ -2,7 +2,7 @@ import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from "
 import { flushSync } from "react-dom";
 import { ConfirmDialog, type Failure, FailureDialog, type Naming, renaming, type Rows } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
-import type { Contents } from "../render/document.ts";
+import type { Color, Contents } from "../render/document.ts";
 import { sizeSeen, sourceOf } from "../render/images.ts";
 import { foreseen, type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout, staysFrom } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
@@ -62,7 +62,7 @@ import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.
 import { refusalOf } from "./panels/sizing.ts";
 import { VariableFields } from "./panels/VariableFields.tsx";
 import { VariableList } from "./panels/VariableList.tsx";
-import { newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
+import { assignAll, type Bindable, newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, newParents, positioned, reshaped } from "./tools/gestures.ts";
@@ -289,6 +289,25 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       return saveChanges(await loadEngine(), queuedLoad(source.load, revision), () => changes, sendChanges);
     }, notMoved(Object.keys(newParents(changes))));
   const notDeleted = (ids: string[]) => originalInUse(file!.document, ids) ?? NOT_DELETED;
+  const changeLatest = (changesOf: (now: Chosen[]) => Changes) =>
+    change(async (revision) => {
+      const changesIn = (document: LaidOut) => {
+        const on = pageOf(document, page?.id);
+        return changesOf(chosenOf(document, on, piecesOf(document, on), selected));
+      };
+      return saveChanges(await loadEngine(), queuedLoad(source.load, revision), changesIn, sendChanges);
+    });
+  const nameColor = (item: Bindable, color: Color) =>
+    onNaming({
+      title: "色を変数にする",
+      action: "作る",
+      name: newVariable(file!.document, "", "colors").name,
+      failed: "変数を作れませんでした。",
+      save: (name) => {
+        const id = crypto.randomUUID();
+        return edits.edit((revision) => createVariable(fileId, revision, { id, name, color }, assignAll(chosenElements, item, id)));
+      },
+    });
   const write = (writing: Writing) =>
     keep(writing, () =>
       change(async (revision) =>
@@ -655,6 +674,9 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           units={outermost(pieces, selected).length}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
+          variables={variables}
+          onLatest={changeLatest}
+          onName={nameColor}
           onPosition={position}
           onArrange={arrange}
           onReplace={(image) => replace(image).catch(ignore)}

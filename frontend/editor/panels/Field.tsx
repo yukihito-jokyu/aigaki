@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Color } from "../../render/document.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { ChoiceList } from "./ChoiceList.tsx";
 import { canOpen, opening, type Option, shownOf } from "./choosing.ts";
@@ -6,6 +7,7 @@ import { ColorPicker } from "./ColorPicker.tsx";
 import { readHex, shownHex } from "./color.ts";
 import { fitHeight } from "./scroll.ts";
 import { hintOf, MIXED, type Mixed, spokenOf } from "./values.ts";
+import type { Binding } from "./variables.ts";
 
 const UNKNOWN = "\u0000";
 
@@ -158,15 +160,23 @@ const Chevron = () => (
   </svg>
 );
 
-type ColorFieldProps = { label: string; value: string | Mixed | undefined; edits: Editing; onSave: (hex: string) => Sent };
+type ColorFieldProps = {
+  label: string;
+  value: string | Mixed | undefined;
+  edits: Editing;
+  binding?: Binding<Color>;
+  onSave: (hex: string) => Sent;
+  onName?: (hex: string) => void;
+};
 
-export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
+export function ColorField({ label, value, edits, binding, onSave, onName }: ColorFieldProps) {
   const draft = useDraft(edits);
   const { text, change, confirm } = draft;
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLDivElement>(null);
   const shown = shownHex(text, value === MIXED ? undefined : value);
   const mixed = shown === undefined && value === MIXED;
+  const variable = text === undefined ? binding?.variables.find(({ id }) => id === binding.bound) : undefined;
   const close = () => {
     confirm();
     setOpen(false);
@@ -185,7 +195,7 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
         <span>{label}</span>
         <span className="color">
           {!mixed && <span className="swatch" style={{ background: shown }} />}
-          {mixed ? hintOf(value) : (shown?.toUpperCase() ?? "なし")}
+          <span className="name">{variable?.name ?? (mixed ? hintOf(value) : (shown?.toUpperCase() ?? "なし"))}</span>
           <Chevron />
         </span>
       </button>
@@ -194,6 +204,7 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
           hex={shown}
           drafting={text !== undefined}
           field={field}
+          binding={binding}
           onPick={(hex, onSent) =>
             change(hex.toUpperCase(), () => {
               onSent();
@@ -202,6 +213,15 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
           }
           onConfirm={confirm}
           onClose={close}
+          onName={
+            onName && shown !== undefined
+              ? () => {
+                  field.current!.querySelector("button")!.focus();
+                  close();
+                  onName(shown);
+                }
+              : undefined
+          }
         >
           <DraftField label="色" value={mixed ? value : (shown?.toUpperCase() ?? "")} draft={draft} read={readHex} onSave={onSave} />
         </ColorPicker>

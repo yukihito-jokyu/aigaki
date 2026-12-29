@@ -851,10 +851,6 @@ button {
   cursor: grab;
 }
 
-.row > .swatch {
-  flex: none;
-}
-
 :is(.component, .variable, .uses) .name {
   display: -webkit-box;
   overflow: hidden;
@@ -1597,6 +1593,41 @@ label.field {
   box-shadow: var(--shadow-stage);
 }
 
+.picker p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.variable-rows {
+  max-height: 188px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: -16px;
+  padding-right: 16px;
+  overflow-y: auto;
+}
+
+.variable-rows .row {
+  flex: none;
+}
+
+.picker .row[aria-pressed="true"] {
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.picker .free {
+  position: relative;
+}
+
+.picker .free::before {
+  position: absolute;
+  inset: -7px 0 auto;
+  border-top: 1px solid var(--line);
+  content: "";
+}
+
 .square,
 .hue {
   position: relative;
@@ -1639,13 +1670,21 @@ label.field {
 }
 
 .color {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   margin-left: auto;
 }
 
+.color .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .swatch {
+  flex: none;
   width: 14px;
   height: 14px;
   border: 1px solid var(--line);
