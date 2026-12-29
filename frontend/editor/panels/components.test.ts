@@ -182,7 +182,7 @@ const linesFrom = (start: string, count: number) => {
   return lines.slice(at + 1, at + count + 1);
 };
 
-test("登録すると、最新の文書から原本の位置を決め、打った名前で送り、原本を選ぶ。見えていなければページの全体を出し、登録できなければ選択を戻す", () => {
+test("登録すると、最新の文書から原本の位置を決め、打った名前で送り、原本を選ぶ。原本の全体が見える所まで表示を動かし、登録できなければ選択を戻す", () => {
   assert.deepEqual(linesFrom("const register = (id: string, name: string) => {", 11), [
     "const [component, root] = [crypto.randomUUID(), crypto.randomUUID()];",
     "const placed: string[] = [root];",
@@ -190,7 +190,7 @@ test("登録すると、最新の文書から原本の位置を決め、打っ�
     "const send = onLaid(async ({ document, revision }) => {",
     "const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id);",
     "const next = await registerComponent(fileId, revision, id, component, root, name, x, y);",
-    "edits.whenShown(next, () => reveal.current?.());",
+    "edits.whenShown(next, () => reveal.current?.(root));",
     "return next;",
     "});",
     "return onRefused(edits.edit(send), () => setSelected(selectionBefore(placed, selected)));",

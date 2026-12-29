@@ -7,7 +7,7 @@ import type { Element, Snapshot } from "../../render/document.ts";
 import { createPictures } from "../../render/images.ts";
 import { createEngine, createPainter } from "../../render/painter.ts";
 import { drawPixels } from "../../render/pixels.ts";
-import { around } from "../../render/scene.ts";
+import { around, type Rect } from "../../render/scene.ts";
 import { toDocument, type View } from "./view.ts";
 import { createViewer } from "./viewer.ts";
 
@@ -328,4 +328,27 @@ test("壊れた記録は使わず、全体を表示する", () => {
 
 test("画面で押した所は、表示中の倍率と位置を通して文書の点になる", () => {
   assert.deepEqual(toDocument({ x: -100, y: 50, zoom: 0.5 }, { x: 30, y: 40 }), { x: -40, y: 130 });
+});
+
+test("表示を動かして要素の全体を出すときは、倍率を変えず、動かす量を最小にする。全体が見えていれば動かさず、画面より大きければ左上を出す", () => {
+  const viewer = open(memory(), file("a", ["page"]));
+  viewer.actualSize();
+  viewer.zoomBy(2, { x: 0, y: 0 });
+  const { x, y } = viewer.view()!;
+  const cases: [string, Rect, number, number][] = [
+    ["全体が見えている", { x: 0, y: 0, width: 500, height: 400 }, 0, 0],
+    ["右が切れている", { x: 450, y: 100, width: 80, height: 40 }, 30, 0],
+    ["左が切れている", { x: -30, y: 100, width: 80, height: 40 }, -30, 0],
+    ["下が切れている", { x: 100, y: 390, width: 80, height: 40 }, 0, 30],
+    ["上が切れている", { x: 100, y: -10, width: 80, height: 40 }, 0, -10],
+    ["右下の、離れた所にある", { x: 900, y: 700, width: 80, height: 40 }, 480, 340],
+    ["画面より幅が大きい", { x: 300, y: 100, width: 501, height: 40 }, 300, 0],
+    ["画面より高さが大きい", { x: 100, y: 50, width: 80, height: 401 }, 0, 50],
+  ];
+  for (const [name, rect, dx, dy] of cases) {
+    const back = viewer.view()!;
+    viewer.pan((x - back.x) * 2, (y - back.y) * 2);
+    viewer.bring({ ...rect, x: x + rect.x, y: y + rect.y });
+    assert.doesNotThrow(() => near(viewer.view(), { x: x + dx, y: y + dy, zoom: 2 }), name);
+  }
 });

@@ -53,3 +53,12 @@ test("離したら、ドラッグを終えて、囲む枠を消す", () => {
     "離した後もドラッグが残り、枠が出たままになる。直し方: Canvas.tsx の finish で、release を呼ぶ前に setHeld(undefined) を呼ぶ",
   );
 });
+
+test("登録した原本は、全体が見える所まで表示を動かす。貼り付けた要素は、1 つも見えていないときだけ、ページの全体を出す", () => {
+  const source = readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8");
+  assert.match(
+    source,
+    /const \[at\] = outlinesOf\(document, shown, whole \? \[whole\] : \[\], false\);\n    if \(at\) stage\?\.bring\(at\);\n    else if \(view && isOutOfView\(outlines, view, host\.current!\)\) stage\?\.fit\(\);/,
+    "登録した原本が、画面の端で切れたままになるか、貼り付けたときの表示まで動く。直し方: reveal に渡された要素の枠だけを stage.bring へ渡し、渡されなければ、これまでどおり stage.fit を使う",
+  );
+});

@@ -40,6 +40,15 @@ export const wheelZoom = (deltaY: number): number => Math.exp(Math.min(WHEEL_REA
 
 export const center = ({ width, height }: Size): Point => ({ x: width / 2, y: height / 2 });
 
+export function bring(rect: Rect, view: View, size: Size): View {
+  const near = (from: number, room: number, start: number, length: number) => Math.min(start, Math.max(from, start + length - room));
+  return {
+    ...view,
+    x: near(view.x, size.width / view.zoom, rect.x, rect.width),
+    y: near(view.y, size.height / view.zoom, rect.y, rect.height),
+  };
+}
+
 export function fit(content: Rect | undefined, size: Size): View {
   const { x, y, width, height } = content ?? { x: 0, y: 0, width: 0, height: 0 };
   const zoom = Math.min(
