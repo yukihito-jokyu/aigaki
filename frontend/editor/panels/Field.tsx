@@ -12,12 +12,22 @@ function useDraft(edits: Editing) {
   const [text, setText] = useState<string>();
   const [{ hold, confirm }] = useState(() => edits.draft());
   useEffect(() => confirm, [confirm]);
-  const change = (next: string, save: () => Sent | undefined) => {
+  const typing = useRef(false);
+  const arrived = useRef<string>(undefined);
+  const drop = (dropped: string | undefined) => setText((now) => (now === dropped ? undefined : now));
+  const change = (next: string, save: () => Sent | undefined, typed = true) => {
+    typing.current = typed;
     setText(next);
-    hold(save, () => setText((now) => (now === next ? undefined : now)));
+    hold(save, (refusal) => {
+      if (typing.current && !refusal) arrived.current = next;
+      else drop(next);
+    });
   };
   const leaveField = () => {
-    if (!document.querySelector("dialog[open]")) confirm();
+    if (document.querySelector("dialog[open]")) return;
+    typing.current = false;
+    confirm();
+    drop(arrived.current);
   };
   return { text, change, confirm: leaveField };
 }
@@ -196,10 +206,14 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
           drafting={text !== undefined}
           field={field}
           onPick={(hex, onSent) =>
-            change(hex.toUpperCase(), () => {
-              onSent();
-              return onSave(hex);
-            })
+            change(
+              hex.toUpperCase(),
+              () => {
+                onSent();
+                return onSave(hex);
+              },
+              false,
+            )
           }
           onConfirm={confirm}
           onClose={close}

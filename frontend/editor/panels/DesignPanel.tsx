@@ -21,7 +21,7 @@ type DesignPanelProps = {
   onPosition: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
   onReplace: (image: string) => void;
-  onText: (id: string, text: string) => void;
+  onText: (id: string, text: string) => Sent | undefined;
   path?: { target: Target; pen: Pen };
   onStep: (step: Step) => Sent | undefined;
   onDone: () => void;

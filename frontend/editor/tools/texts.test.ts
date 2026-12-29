@@ -191,7 +191,7 @@ test("空か、空白と改行だけの文字は、新しければ作らず、�
 test("文字が変わっていなければ、何も送らない", () => {
   const sent: string[] = [];
   const document = everyKind();
-  const finish = (text: string) => finishing(open(document, "label"), () => text, ({ text }) => sent.push(text))();
+  const finish = (text: string) => finishing({ from: open(document, "label") }, () => text, ({ text }) => sent.push(text))(false);
   finish("注文");
   finish("注文する");
   assert.deepEqual(sent, ["注文する"]);
@@ -253,6 +253,7 @@ test("断られた文字は、人が捨てるまで持ち続ける。同じ文�
   await edits.confirm().catch(() => {});
   await new Promise(setImmediate);
   assert.deepEqual(texts(), [[], ["二つ目の続き", "注文あい"]]);
+  await assert.rejects(Promise.resolve(keep(type("label", "い"))), "右の欄が、断られたことを知れず、打った文字を欄に残す");
   assert.deepEqual([opened.now().elements!.label!.text!.text, opened.now().elements![added.id]!.text!.text], ["注文", "二つ目"]);
   discard();
   assert.deepEqual(texts(), [[], []]);
@@ -306,7 +307,7 @@ test("書いている途中に何が起きても、打った文字が文書に�
     "⌘Z": { does: () => assert.equal(undoTarget("undo", textarea), "text"), sent: ["変える"] },
     "⇧⌘Z": { does: () => assert.equal(undoTarget("redo", textarea), "text"), sent: ["変える"] },
     "別名で保存": { does: ({ edits }) => edits.confirm(), sent: ["変える"] },
-    "終了": { does: ({ edits }) => edits.confirm(), sent: ["変える"] },
+    "終了": { does: ({ edits }) => edits.confirm(true), sent: ["変える"] },
     "ファイル一覧へ戻る": { does: ({ leave }) => leave(), sent: ["変える"] },
     "別のファイルを開く": { does: ({ leave }) => leave(), sent: ["変える"] },
     "要素が消える": { does: ({ opened }) => opened.elsewhere((document) => opened.without(document, "label")), sent: ["ほか", "作る"] },
@@ -328,7 +329,7 @@ test("書いている途中に何が起きても、打った文字が文書に�
     const opened = openFile(everyKind());
     const { edits, keep } = openKeeping(opened);
     const { hold, confirm: leave } = edits.draft();
-    hold(finishing(open(opened.now(), "label"), () => "打った文字", keep), () => {});
+    hold(finishing({ from: open(opened.now(), "label") }, () => "打った文字", keep), () => {});
     await does({ edits, leave, opened });
     await edits.confirm();
     assert.deepEqual([wordsIn(opened.now()).includes("打った文字"), opened.sent], [true, sent], event);

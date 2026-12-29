@@ -36,7 +36,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   let reporting = Promise.resolve();
   let refused = false;
   let unseen: { at: number; act: () => void }[] = [];
-  const waiting = new Set<() => void>();
+  const waiting = new Set<(stay: boolean) => void>();
   const sending = new Set<Promise<void>>();
   const unanswered = new Set<Promise<void>>();
   let refusalNoticed = false;
@@ -77,12 +77,12 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       });
     return sent as Sent;
   };
-  const confirmAll = () => {
+  const confirmAll = (stay = false) => {
     // edit は、残りの値を先に確定する。後から入力した値から始めると、入力した順に並ぶ。
-    for (const confirmOne of [...waiting].reverse()) confirmOne();
+    for (const confirmOne of [...waiting].reverse()) confirmOne(stay);
   };
-  const confirm = async () => {
-    confirmAll();
+  const confirm = async (stay = false) => {
+    confirmAll(stay);
     await Promise.all(sending);
   };
   const finish = async (): Promise<void> => {
@@ -119,17 +119,17 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       refusalNoticed = refusal;
     },
     async save(write: () => Promise<void>) {
-      await confirm().catch(() => {});
+      await confirm(true).catch(() => {});
       await write();
     },
     draft() {
-      let held: { save: () => Sent | undefined; drop: () => void } | undefined;
-      const confirm = () => {
+      let held: { save: (stay: boolean) => Sent | undefined; drop: (refusal?: Error) => void } | undefined;
+      const confirm = (stay: boolean) => {
         if (!held) return;
         const { save, drop } = held;
         held = undefined;
         waiting.delete(confirm);
-        const sent = save();
+        const sent = save(stay);
         if (sent) {
           sending.add(sent);
           sent
@@ -140,7 +140,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
       };
       return {
         confirm: () => held && confirmAll(),
-        hold(save: () => Sent | undefined, drop: () => void) {
+        hold(save: (stay: boolean) => Sent | undefined, drop: (refusal?: Error) => void) {
           held = { save, drop };
           waiting.add(confirm);
           tell();

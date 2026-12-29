@@ -255,7 +255,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     );
   const writeInPanel = (id: string, text: string) => {
     const writing = rewrite(file!.document, page!, pieces.find(({ node }) => node.id === id)!.node);
-    if (writing) write({ ...writing, text });
+    return writing && write({ ...writing, text });
   };
   const draw = ({ pen: next, selected: ids, create, edit }: Step): Sent | undefined => {
     setWorking((now) => ({ ...now, ...(next && { pen: next }), ...(ids && { selected: ids }) }));
@@ -429,12 +429,12 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
 
   useEffect(() =>
     onCommand((command) => {
-      if (command === "confirm" || command === "saveAs") {
+      if (command === "saveAs") {
         leave();
         edits.confirm().catch(ignore);
       }
+      if (command === "confirm") edits.confirm(true).catch(ignore);
       if (command === "save" && (!covered || refused)) {
-        leave();
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
       editSelected(command);

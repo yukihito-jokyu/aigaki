@@ -147,9 +147,9 @@ function withNew(document: Contents, writing: Writing): Contents {
   return { ...document, elements, pages: document.pages!.map((page) => (page.id === writing.page ? added(page) : page)) };
 }
 
-export const finishing = (from: Writing, close: () => string, onWrite: (writing: Writing) => void) => () => {
-  const text = close();
-  if (text !== from.text) onWrite({ ...from, text });
+export const finishing = (begun: { from: Writing }, read: (stay: boolean) => string, onWrite: (writing: Writing) => void) => (stay: boolean) => {
+  const text = read(stay);
+  if (text !== begun.from.text) onWrite((begun.from = { ...begun.from, text }));
   return undefined;
 };
 
@@ -165,16 +165,18 @@ export function keeping(edits: Editing, show: (kept: Kept) => void) {
     show(kept);
   };
   return {
-    keep(writing: Writing, send: () => Sent) {
+    keep(writing: Writing, send: () => Sent): Sent {
+      let sent!: Sent;
       const refuse = () => {
         if (writing.text.trim()) set({ refused: [...kept.refused.filter(({ id }) => id !== writing.id), writing] });
       };
       set({ arriving: [...kept.arriving, writing] });
       hold(
-        () => onRefused(send(), refuse),
+        () => (sent = onRefused(send(), refuse)),
         () => set({ arriving: kept.arriving.filter((one) => one !== writing) }),
       );
       confirm();
+      return sent;
     },
     discard: () => set({ refused: [] }),
   };
