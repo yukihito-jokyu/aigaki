@@ -49,6 +49,15 @@ export function ownSizes(document: LaidOut, instances: string[]) {
   return Object.fromEntries(instances.map((id) => [id, Object.fromEntries(sizesIn(id))]));
 }
 
+export function originalInUse({ components, elements }: Contents, ids: string[]) {
+  const within = (ids: string[]): string[] => ids.flatMap((id) => [id, ...within(elements![id]?.children ?? [])]);
+  const gone = new Set(within(ids));
+  const used = new Set(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.instance && !gone.has(id) ? [element!.instance.component] : [])));
+  const names = Object.entries(components ?? {}).flatMap(([id, variants]) => variants!.filter(({ root }) => used.has(id) && gone.has(root)).map(({ root }) => `「${elements![root]!.name}」`));
+  if (names.length === 0) return undefined;
+  return { title: "削除できませんでした", reason: `${names.join("")}は、置いている共通部品の原本です。置いた部品をすべて消すか、連動を解除すると、削除できます。` };
+}
+
 export function textInUse(document: Contents, layers: Layers, ids: string[], doing: "消" | "動か") {
   const lost = ids.filter((id) => layers.get(id)?.original === undefined && originalAround(layers, id));
   const components = new Set(lost.map((id) => originalAround(layers, id)!.original));

@@ -9,7 +9,7 @@ import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { partOf } from "../../render/scene.ts";
 import { followConversion, leaveDraft, undoTarget } from "../../sync/commands.ts";
-import { componentsOf, dragBy, dragOn, editedIn, ownSizes, placesLabel, textInUse, textsOf } from "./components.ts";
+import { componentsOf, dragBy, dragOn, editedIn, originalInUse, ownSizes, placesLabel, textInUse, textsOf } from "./components.ts";
 import { layersOf } from "./layers.ts";
 
 const instance = (component: string, hidden = false) => element(0, 0, 0, 0, { hidden, instance: { component, choice: null, texts: null } });
@@ -114,6 +114,27 @@ test("原本の文字を消せなかったら、その文字を変えた部品�
   assert.equal(reason("root"), undefined, "原本を消せないのは、個別の文字のためではない");
 });
 
+test("使用中の原本を消せなかったら、原本の名前と、消せるようにする方法を出す。画面、グループ、ページの中の原本でも同じにし、置いた部品をすべて一緒に消すか、使っていなければ、出さない", () => {
+  const elements = {
+    screen: element(0, 0, 9, 9, { frame: { mode: "" }, children: ["pack", "first"] }),
+    pack: element(0, 0, 0, 0, { group: {}, children: ["aの原本"] }),
+    aの原本: original("ボタン"),
+    bの原本: original("バッジ"),
+    cの原本: original("未使用"),
+    first: instance("a"),
+    away: instance("a", true),
+    badge: instance("b"),
+  };
+  const document = file(elements, [], { pages: [{ id: "one", name: "", mode: "", children: ["screen", "bの原本", "cの原本"] }, { id: "two", name: "", mode: "", children: ["away", "badge"] }], components: roots("a", "b", "c") });
+  const reason = (...ids: string[]) => originalInUse(document, ids)?.reason.split("は、")[0];
+  assert.deepEqual(originalInUse(document, ["aの原本"]), {
+    title: "削除できませんでした",
+    reason: "「ボタン」は、置いている共通部品の原本です。置いた部品をすべて消すか、連動を解除すると、削除できます。",
+  });
+  assert.deepEqual([reason("pack"), reason("screen"), reason("aの原本", "first"), reason(...document.pages![0]!.children!)], ["「ボタン」", "「ボタン」", "「ボタン」", "「ボタン」「バッジ」"]);
+  assert.deepEqual([reason("cの原本"), reason("aの原本", "first", "away"), reason("first"), reason("まだない要素"), reason()], Array(5).fill(undefined));
+});
+
 test("原本の文字を外へ動かせなかったら、消せなかったときと同じ理由を、「変更できませんでした」として出す", () => {
   const document = withTexts();
   assert.deepEqual(textInUse(document, layersOf(document, document.pages![1]), ["title"], "動か"), {
@@ -127,11 +148,12 @@ test("編集画面は、置いた部品を 1 つだけ選んだときに文字�
   assert.deepEqual(linesOf("../EditorScreen.tsx", /ownTexts[ =]|notDeleted|ownSizes\(|const lay = /), [
     "const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;",
     "const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));",
-    'const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => textInUse(file!.document, layers, ids, "消") ?? failure;',
+    'const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => originalInUse(file!.document, ids) ?? textInUse(file!.document, layers, ids, "消") ?? failure;',
     "writing.text.trim() ? NOT_CHANGED : notDeleted([writing.id], NOT_CHANGED),",
     "change((revision) => sendDeletion(revision, ids), notDeleted(ids, NOT_DELETED)).catch(ignore);",
     "return send(onLaid(({ document, revision }) => detachInstances(fileId, revision, ids, ownSizes(document, ids))));",
     "ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}",
+    "run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? [], NOT_DELETED))}",
   ]);
   assert.deepEqual(linesOf("TextFields.tsx", /onText\(/), ["if (readName(text)) onText(chosen[0]!.id, text);"], "文字の要素の欄は、空にしても送らない");
 });
@@ -217,9 +239,8 @@ test("原本へ移ると、原本があるページを出し、原本を選ぶ�
   ]);
 });
 
-test("動かせなかったときと、グループにできなかったときは、個別の文字がある原本の文字かを調べる。ページを消せなかったときは、使用中の原本かもしれないことを出す", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /notMoved\(|const notMoved|NOT_DELETED\)|移動先/), [
-    'reason: "ほかの要素の移動先か、置いている共通部品の原本になっているか、中にロックした要素があります。",',
+test("動かせなかったときと、グループにできなかったときは、個別の文字がある原本の文字かを調べる。ページを消せなかったときは、使用中の原本かを調べる", () => {
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /notMoved\(|const notMoved|NOT_DELETED\)/), [
     'const notMoved = (ids: string[]) => textInUse(file!.document, layers, ids, "動か") ?? NOT_CHANGED;',
     "}, notMoved(Object.keys(newParents(changes))));",
     "change(async (revision) => moveElements(fileId, revision, ids, dx, dy, into, await laidAt(revision)), notMoved(Object.keys(into)));",
@@ -228,7 +249,7 @@ test("動かせなかったときと、グループにできなかったとき�
     "change((revision) => sendDeletion(revision, ids), notDeleted(ids, NOT_DELETED)).catch(ignore);",
     "change(whenUnchanged(send, giveUp), notMoved(ids)).catch(giveUp);",
     "change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision)), notMoved(moving)).catch(ignore);",
-    "run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), NOT_DELETED)}",
+    "run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? [], NOT_DELETED))}",
   ]);
 });
 

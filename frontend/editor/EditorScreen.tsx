@@ -49,7 +49,7 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { ComponentList } from "./panels/ComponentList.tsx";
-import { componentsOf, editedIn, ownSizes, textInUse, textsOf } from "./panels/components.ts";
+import { componentsOf, editedIn, originalInUse, ownSizes, textInUse, textsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
@@ -81,7 +81,7 @@ const NOT_COPIED = { ...NOT_CHANGED, title: "コピーできませんでした" 
 const TYPED = "打った文字は、まだファイルに入っていません。閉じる前にコピーできます。";
 const NOT_DELETED = {
   title: "削除できませんでした",
-  reason: "ほかの要素の移動先か、置いている共通部品の原本になっているか、中にロックした要素があります。",
+  reason: "ほかの要素の移動先になっているか、中にロックした要素があります。",
 };
 const NOT_UNGROUPED = { title: "グループを解除できませんでした", reason: "中にロックした要素があります。" };
 
@@ -246,7 +246,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       if (!touchesText(file!.document, changes)) return sendChanges(revision, changes);
       return saveChanges(await loadEngine(), queuedLoad(source.load, revision), () => changes, sendChanges);
     }, notMoved(Object.keys(newParents(changes))));
-  const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => textInUse(file!.document, layers, ids, "消") ?? failure;
+  const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => originalInUse(file!.document, ids) ?? textInUse(file!.document, layers, ids, "消") ?? failure;
   const write = (writing: Writing) =>
     keep(writing, () =>
       change(
@@ -626,7 +626,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       {deleting && (
         <ConfirmDialog
           {...deletion("ページ", deleting.name)}
-          run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), NOT_DELETED)}
+          run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? [], NOT_DELETED))}
           onClose={() => setDeleting(undefined)}
         />
       )}
