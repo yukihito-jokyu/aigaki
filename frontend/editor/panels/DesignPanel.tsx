@@ -98,7 +98,7 @@ function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange
       )}
       {path && <PathFields {...path} edits={edits} onStep={onStep} />}
       {(path ? paintsOf(chosen) : sectionsOf(drawn)).map(({ title, items, part, open, removable }) => (
-        <section key={title}>
+        <section key={items.includes("x") ? "x" : title}>
           <div className="section-head">
             <h2 className={part && !open ? "closed" : undefined}>{title}</h2>
             {part && removable && (

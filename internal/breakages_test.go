@@ -885,6 +885,7 @@ var breakages = []breakage{
 	{"断られた知らせを閉じて欄に戻ったら、戻した値の全体を選ぶ", fields, "(refused.current || document.activeElement === input.current)", "document.activeElement === input.current", "⌘S の値を断られて知らせが出たら、知らせを閉じて欄に戻ったときに、戻した値の全体を選ぶ。打ち足した値があれば、選ばずに続きから打てる"},
 	{"断られた後に離れた欄は、ほかから値が替わっても、全体を選ばない", fields, "    refused.current = false;\n", "", "⌘S の値を断られて知らせが出たら、知らせを閉じて欄に戻ったときに、戻した値の全体を選ぶ。打ち足した値があれば、選ばずに続きから打てる"},
 	{"⌘S で送った値を、離れた後に打ち直した同じ値と取り違えない", fields, "    arrived.current = undefined;\n", "", "⌘S で送った値と同じ値を、離れた後にもう一度打って確定したら、文書に届くまで、打った値を欄に見せておく"},
+	{"フレームの親が替わって見出しが替わっても、X と Y の欄を作り直さない", designing, "key={items.includes(\"x\") ? \"x\" : title}", "key={title}", "X か Y の ⌘S で、フレームがほかのフレームから出ても入っても、カーソルを同じ欄に残す"},
 	{"知らせが出ている間に、打っていた要素が消えたら、値を送る", fields, "  useEffect(() => confirm, [confirm]);\n", "", "知らせが出ている間に、打っていた要素が画面から消えたら、待たずに値を送り、断られたら知らせる"},
 	{"打っていた要素が消えたら、知らせが閉じるのを待たずに値を送る", fields, "  useEffect(() => confirm, [confirm]);\n", "  useEffect(() => () => void (document.querySelector(\"dialog[open]\") || confirm()), [confirm]);\n", "知らせが出ている間に、打っていた要素が画面から消えたら、待たずに値を送り、断られたら知らせる"},
 	{"知らせが出ている間に欄に残した値も、次の変更より先に送る", edits, "    confirmAll();\n    const sent", "    if (!document.querySelector(\"dialog[open]\")) confirmAll();\n    const sent", "知らせが出ている間に欄に残した値は、その知らせから始めた変更より先に送り、後から欄を離れても、もう一度送らない"},

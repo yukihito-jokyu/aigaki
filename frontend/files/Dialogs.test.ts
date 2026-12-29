@@ -160,6 +160,7 @@ const { SaveFailed } = await load("/files/SaveDialogs.tsx");
 const { RecoverDialog } = await load("/files/RecoverDialog.tsx");
 const { MissingFonts, ReplaceFonts } = await load("/editor/panels/MissingFonts.tsx");
 const { Choice, ColorField, Field, LongField, SizeField } = await load("/editor/panels/Field.tsx");
+const { DesignPanel } = await load("/editor/panels/DesignPanel.tsx");
 
 type Props = { onClick: () => void; onCancel?: (event: Event) => void; onSubmit: (event: object) => void; onChange: (event: object) => void; onKeyDown: (event: object) => void; onBlur?: () => void };
 const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))?.[1] as Props;
@@ -523,6 +524,26 @@ test("⌘S の値を断られて知らせが出たら、知らせを閉じて欄
       input.selected = false;
       show(createElement(Fragment, null, createElement(sample.field as typeof Field, { label: "欄", edits, onSave: () => undefined, ...sample.props, value: sample.field === ColorField ? "#112233" : "30" }), null));
       assert.equal(input.selected, false, `${name}: 離れた後に、ほかから値が替わっても、選ばない`);
+      t.mock.timers.reset();
+    }
+});
+
+test("X か Y の ⌘S で、フレームがほかのフレームから出ても入っても、カーソルを同じ欄に残す", async (t) => {
+  const frame = { id: "a", name: "内箱", x: 40, y: 40, width: 100, height: 100, frame: { mode: "" }, laid: false, resizable: true };
+  const spoken = (node: FakeNode) => node.attributes.get("aria-label");
+  for (const label of ["X", "Y"])
+    for (const screen of [false, true]) {
+      const edits = editing(async () => {});
+      const panel = (screen: boolean) => createElement(DesignPanel, { chosen: [{ ...frame, screen }], units: 1, edits, onChange: () => edits.edit(async () => 6), onPosition: () => edits.edit(async () => 6), ref: () => {} });
+      const { show } = open(t, () => panel(screen));
+      edits.shown(5);
+      const input = body.all("input").find((node) => spoken(node) === label)!;
+      input.focus();
+      flushSync(() => propsOf(input).onChange({ target: { value: "900" } }));
+      await edits.save(async () => {});
+      show(panel(!screen));
+      await rendered();
+      assert.deepEqual([page.activeElement === input, shownIn(input)], [true, "900"], `${label}、画面の直下 ${screen} から: 欄を作り直すと、カーソルが外れ、続けて打った delete でフレームが消える。直し方: 見出しが替わっても、X のある節の key を替えない`);
       t.mock.timers.reset();
     }
 });
