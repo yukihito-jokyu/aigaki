@@ -8,8 +8,8 @@ import { laidOut } from "../../render/layout.ts";
 import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
 import { type Node, resolve } from "../../render/scene.ts";
 import { drawnFrame } from "./frames.ts";
-import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, isOutOfView, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, type Rects, release, type Released, reshaped, withRects } from "./gestures.ts";
-import { color, corner, drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
+import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, isOutOfView, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, type Rects, release, type Released, reshaped, snapped, withRects } from "./gestures.ts";
+import { asOriginal, color, corner, drop, element, everyKind, file, kinds, layout, picture, rectangle, registered, stroke } from "./sample.ts";
 import { chosenOf, contains, type Corner, elementAt, movable, outlinesOf, piecesOf, type Point, unitsIn } from "./selection.ts";
 
 type Start = { selected?: string[]; shift?: boolean; zoom?: number; resizable?: string[] };
@@ -409,6 +409,15 @@ const placeShown = (document: Contents, id: string) => {
   const [{ x, y }] = chosenOf(document, document.pages![0], pieces(document), [id]);
   return { x, y };
 };
+
+test("置いた部品の X と Y は、グループと同じく、中身を囲む枠の左上にする。欄に入れた所へ、枠の左上が動く", () => {
+  const document = everyKind();
+  Object.assign(document.elements!.panel!, { x: 20, y: -5 });
+  assert.deepEqual(placeShown(document, "button"), { x: 30, y: 95 });
+  const after = withRects(document, typed(document, ["button"], { x: 50, y: 95 }));
+  assert.deepEqual([placeShown(after, "button"), after.elements!.button!.x, after.elements!.button!.y], [{ x: 50, y: 95 }, 30, 100]);
+  assert.deepEqual(typed(document, ["button"], { x: 30 }), {}, "出ている値を入れ直しても、動かない");
+});
 
 test("右の欄の X か Y で、中心がフレームか図形の外へ出た要素は、どの種類でも、その外へ移る。入れた値の所に見えて押せ、入れ物を動かしても付いてこない", () => {
   for (const [kind, look] of holders) {
@@ -1030,7 +1039,7 @@ test("入れると、ロック中の要素の裏に隠れるフレームへは�
       [null, clear].map((fill) => [`塗りが${fill ? "透明な" : "ない"}${kind}`, onPage(lock(Object.fromEntries(Object.entries(look).map(([type, of]) => [type, { ...of, fill }])))), { grabbed: "low" }]),
     ),
     ["不透明度が 0 の長方形", onPage(lock({ rectangle: { ...rectangle().rectangle, opacity: 0 } })), { grabbed: "low" }],
-    ["塗りのない共通部品の中の要素", onPage(part, { root: element(0, 0, 200, 200, { frame: { mode: "" }, children: ["inside"] }), inside }), {}],
+    ["塗りのない共通部品の中の要素", onPage(part, { root: element(0, 0, 0, 0, { group: {}, children: ["panel"] }), panel: element(0, 0, 200, 200, { frame: { mode: "" }, children: ["inside"] }), inside }), {}],
     ["塗りのあるパス", onPage(lock({ path: { fill, opacity: 100, ...drop } })), {}],
     ["塗りのない閉じたパス", onPage(lock({ path: { stroke, opacity: 100, ...drop } })), { grabbed: "low" }],
     ["塗りのない開いたパスの線の上", onPage(lock({ path: { stroke, opacity: 100, points: [corner(0, 0), corner(60, 60)], closed: false } })), {}],
@@ -1397,7 +1406,7 @@ test("フレームか長方形の大きさを変えても、中の要素の大�
 });
 
 test("角を引いて、フレームの中に見える部分がなくなった要素は、どの種類でも、フレームの外へ移り、見えて押せる", () => {
-  const { root, caption, button, ...all } = everyKind().elements!;
+  const { root, panel, caption, button, ...all } = everyKind().elements!;
   const { straight } = all;
   const flat = { ...straight!, path: { ...straight!.path!, points: [corner(0, 0), corner(40, 0)] } };
   for (const [id, look] of Object.entries({ ...all, flat })) {
@@ -1480,6 +1489,7 @@ test("動かした親の中の要素が、フレームに切り取られて見�
     const after = withRects(document, rects);
     assert.deepEqual(boxOf(after, "button"), { x: 250 + by, y: 130, width: 40, height: 40 }, name);
   }
+  assert.deepEqual(typed(laidOut(asOriginal(document)), ["card"], { x: 260 }), typed(document, ["card"], { x: 260 }), "共通部品の原本の中");
 });
 
 test("動かした親の中で残すのは、少しでも見える要素、前から見えなかった要素、ロック中の要素、グループの中の要素、自動配置に並んだ要素にする", () => {
@@ -1506,6 +1516,15 @@ test("動かした親の中で残すのは、少しでも見える要素、前�
     const document = carrying(changes);
     assert.deepEqual(newParents(typed(document, ["card"], { x: 260 })), into, name);
   }
+});
+
+test("動かした親の中で見えなくなった共通部品は、置いた部品だけを外へ出し、原本の中は変えない。少しでも見えれば残す", () => {
+  const grouped = carrying({ button: element(150, 30, 0, 0, { group: {}, children: ["dot"] }), dot: element(0, 0, 40, 40, rectangle()) });
+  const document = laidOut(registered(grouped, "button"));
+  const rects = typed(document, ["card"], { x: 260 });
+  assert.deepEqual([Object.keys(rects), newParents(rects)], [["card", "button"], { button: "" }]);
+  assert.deepEqual(boxOf(withRects(document, rects), "button"), { x: 410, y: 130, width: 40, height: 40 });
+  assert.deepEqual(newParents(typed(document, ["card"], { x: 230 })), {});
 });
 
 test("動かした親の外へ出す要素は、まだ重なる外側の図形へ、文書の順で手前に置く。親ごと外へ出るときと、親が自動配置に並んだときは、親の中に残す", () => {
@@ -1778,7 +1797,7 @@ test("外へ移した要素は、いまのページだけに置く", () => {
   const { pages, ...rest } = everyKind();
   const document = { ...rest, pages: [{ id: "first", mode: "", children: [] }, ...pages!] };
   const after = withRects(document, { shape: { into: "" } });
-  assert.deepEqual(after.pages!.map(({ children }) => children), [[], ["screen", "front", "shape"]]);
+  assert.deepEqual(after.pages!.map(({ children }) => children), [[], ["screen", "front", "shape"], ["panel"]]);
 });
 
 test("途中の移動が届かなくても、ボタンを離した所まで動かす。量は整数にする", () => {
@@ -1836,7 +1855,7 @@ test("画像は、どの角を何度ドラッグしても、元の画像の縦�
 
 test("大きさは、どの種類も 1 で止まり、裏返らない。もとから 1 より小さければ、その大きさで止まる", () => {
   const start = { selected: ["pulled"], resizable: ["pulled"] };
-  const { root, caption, button, ...all } = everyKind().elements!;
+  const { root, panel, caption, button, ...all } = everyKind().elements!;
   for (const [id, { group, line, image, ...look }] of Object.entries(all).map(([id, element]) => [id, element!] as const)) {
     if (group || line || image) continue;
     const pulled = (width: number, height: number, from: [number, number], to: [number, number]) => {
@@ -1886,7 +1905,7 @@ test("大きさが 0 の要素は、どの側から押しても、引いた向�
     const name = `${x}, ${y}`;
     assert.deepEqual(pulled(0, 0, 50, 30), { resize: { shape: { width: 50, height: 30, ...FIXED } } }, name);
     assert.deepEqual(pulled(0, 0, -50, -30), { resize: { shape: { x: 50, width: 50, y: 70, height: 30, ...FIXED } } }, name);
-    assert.deepEqual(pulled(0, 80, 50, 0), { resize: { shape: { width: 50, y: 100, height: 80, widthBy: "" } } }, name);
+    assert.deepEqual(pulled(0, 80, 50, 0), { resize: { shape: { width: 50, widthBy: "" } } }, name);
   }
 });
 
@@ -2031,8 +2050,8 @@ test("直線は、両端のハンドルだけを持ち、つかんだ端だけ�
   assert.deepEqual(pull(false, [100, 100], 20, -10), { x: 120, y: 90, width: 60, height: 50, rising: false, ...FIXED });
   assert.deepEqual(pull(true, [180, 100], 20, -10), { x: 100, y: 90, width: 100, height: 50, rising: true, ...FIXED });
   assert.deepEqual(pull(true, [100, 140], 20, -10), { x: 120, y: 100, width: 60, height: 30, rising: true, ...FIXED });
-  assert.deepEqual(pull(false, [180, 140], 0, -100), { x: 100, y: 40, width: 80, height: 60, rising: true, heightBy: "" }, "右の端を、左の端より上へ");
-  assert.deepEqual(pull(false, [100, 100], 100, 0), { x: 180, y: 100, width: 20, height: 40, rising: true, widthBy: "" }, "左の端を、右の端より右へ");
+  assert.deepEqual(pull(false, [180, 140], 0, -100), { y: 40, height: 60, rising: true, heightBy: "" }, "右の端を、左の端より上へ");
+  assert.deepEqual(pull(false, [100, 100], 100, 0), { x: 180, width: 20, rising: true, widthBy: "" }, "左の端を、右の端より右へ");
   assert.deepEqual(pull(false, [100, 100], 100, 100), { x: 180, y: 140, width: 20, height: 60, rising: false, ...FIXED }, "両方を越えると、元の向き");
 });
 
@@ -2378,7 +2397,7 @@ test("自動配置の要素を角のハンドルで変えると、変わった�
     return "resize" in released && released.resize[id];
   };
   assert.deepEqual(resized("wide", [-20, 5]), { width: 160, height: 35, ...FIXED });
-  assert.deepEqual(resized("wide", [0, 5]), { width: 180, height: 35, heightBy: "" }, "幅は親に合わせたまま");
+  assert.deepEqual(resized("wide", [0, 5]), { height: 35, heightBy: "" }, "幅は親に合わせたまま");
   assert.deepEqual(resized("tall", [5, -60]), { width: 55, height: 100, ...FIXED });
   assert.deepEqual(resized("short", [5, 5]), { width: 55, height: 45, ...FIXED }, "画面にまだ「固定」と出ていても、送っている途中の決め方を固定に変える");
   const { x, y, width, height } = boxOf(document, "short");
@@ -2387,10 +2406,162 @@ test("自動配置の要素を角のハンドルで変えると、変わった�
   assert.deepEqual(boxOf(laidOut(withRects(document, released.resize)), "short"), { x, y, width: width - 10, height: height + 20 }, "左上の角を引いても、並んだ位置は変わらない");
 });
 
+const wrapping = () =>
+  laidOut(
+    file(
+      {
+        card: element(100, 100, 320, 40, { heightBy: "hug", frame: { mode: "", layout: { ...layout("horizontal", [0, 0, 0, 0], 10), wrap: true } }, children: ["one", "two", "three"] }),
+        one: element(0, 0, 100, 40, rectangle()),
+        two: element(0, 0, 100, 40, rectangle()),
+        three: element(0, 0, 100, 40, rectangle()),
+      },
+      ["card"],
+    ),
+  );
+
+test("角を横に引いて、縦に少しずれただけなら、高さは「内容に合わせる」のまま残る。縦に 4 ポイント引くと「固定」にする", () => {
+  const document = wrapping();
+  for (const zoom of [0.25, 1, 4]) {
+    const pulled = (dx: number, dy: number) => drag(document, [420, 140], [[420 + dx / zoom, 140 + dy / zoom]], { selected: ["card"], resizable: ["card"], zoom });
+    const name = `倍率 ${zoom}`;
+    assert.deepEqual(pulled(100, 3), { resize: { card: { width: 320 + 100 / zoom, widthBy: "" } } }, name);
+    assert.deepEqual(pulled(100, -3), { resize: { card: { width: 320 + 100 / zoom, widthBy: "" } } }, name);
+    assert.deepEqual(pulled(100, 4), { resize: { card: { width: 320 + 100 / zoom, height: 40 + 4 / zoom, ...FIXED } } }, name);
+  }
+  const narrowed = drag(document, [420, 140], [[400, 141]], { selected: ["card"], resizable: ["card"] });
+  assert.ok("resize" in narrowed);
+  assert.deepEqual(settledRects(laidOut(withRects(document, narrowed.resize)), "card", "three"), [["card", 100, 100, 300, 90], ["three", 0, 50, 100, 40]], "次の行に移った要素が、切り取られない");
+});
+
+const flow = (children: string[]) => ({ frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) }, children });
+const note = element(100, 100, 60, 24, { text: { ...everyKind().elements!.label!.text!, autoWidth: true } });
+
+test("角を引くと、どの種類のどの角でも、4 ポイント動かしていない向きは、「内容に合わせる」「親に合わせる」のまま、値を送らない", () => {
+  const card = (more: Partial<Element>) => element(100, 100, 100, 60, { ...flow(["box"]), ...more });
+  const box = element(0, 0, 80, 40, rectangle());
+  const scenes: [string, Contents, ("x" | "y")[]][] = [
+    ["内容に合わせるフレーム", file({ target: card({ widthBy: "hug", heightBy: "hug" }), box }, ["target"]), ["x", "y"]],
+    ["親に合わせる要素", file({ list: element(100, 100, 200, 200, flow(["target"])), target: { ...box, widthBy: "fill", heightBy: "fill" } }, ["list"]), ["x", "y"]],
+    ["折り返しの中の、親に合わせる要素", withRects(wrapping(), { one: { widthBy: "fill", heightBy: "fill" } }), ["x", "y"]],
+    ["親に合わせる直線", file({ list: element(100, 100, 200, 200, flow(["target"])), target: element(0, 0, 9, 40, { line: { stroke, opacity: 100, rising: false }, widthBy: "fill" }) }, ["list"]), ["x"]],
+    ["幅が自動の文字", file({ target: note }, ["target"]), ["x"]],
+    ["幅が自動の文字があるグループ", file({ target: element(0, 0, 0, 0, { group: {}, children: ["note"] }), note }, ["target"]), ["x"]],
+    [
+      "フレームの中に、内容に合わせるフレームがあるグループ",
+      file({ target: element(0, 0, 0, 0, { group: {}, children: ["holder"] }), holder: element(0, 0, 300, 300, { frame: { mode: "" }, children: ["card"] }), card: card({ widthBy: "hug", heightBy: "hug" }), box }, ["target"]),
+      ["x", "y"],
+    ],
+  ];
+  for (const [kind, contents, axes] of scenes) {
+    const document = laidOut(contents);
+    const id = document.elements!.target ? "target" : "one";
+    const { x, y, width, height } = boxOf(document, id);
+    const corners: Point[] = [{ x, y }, { x: x + width, y }, { x, y: y + height }, { x: x + width, y: y + height }].filter((at) => handle(document, [id], at));
+    assert.equal(corners.length, document.elements![id]!.line ? 2 : 4, kind);
+    for (const [axis, corner, by] of axes.flatMap((axis) => corners.flatMap((corner) => [3, -3, 4, -4].map((by) => [axis, corner, by] as const)))) {
+      const to = { x: corner.x + (axis === "x" ? by : 20), y: corner.y + (axis === "y" ? by : 20) };
+      const pressed = dragTo(press(document, [corner.x, corner.y], { selected: [id], resizable: [id] }), to, 1);
+      const rects = draggedRects(pressed, document, pieces(document), snapped(pressed, undefined, 1, document));
+      const name = `${kind}、(${corner.x}, ${corner.y}) から ${axis} に ${by}`;
+      assert.deepEqual(release(pressed, 1, document, pieces(document)), { resize: rects }, `${name}: 引いている途中と、離した後`);
+      const sent = Object.values(rects).some((rect) => (axis === "x" ? [rect.x, rect.width, rect.widthBy] : [rect.y, rect.height, rect.heightBy]).some((value) => value !== undefined));
+      assert.equal(sent, Math.abs(by) === 4, name);
+    }
+  }
+});
+
+test("大きさが中身や親で決まらない向きは、角を引く間、4 ポイントより細かく変えられる", () => {
+  const document = laidOut(
+    file(
+      {
+        shape: element(500, 100, 50, 50, rectangle()),
+        group: element(0, 0, 0, 0, { group: {}, children: ["list"] }),
+        list: element(100, 100, 100, 100, flow(["rule"])),
+        rule: element(0, 0, 80, 10, { ...rectangle(), widthBy: "fill" }),
+        holder: element(300, 300, 200, 200, { frame: { mode: "" }, children: ["card"] }),
+        card: element(20, 20, 0, 0, { ...flow(["box"]), widthBy: "hug", heightBy: "hug" }),
+        box: element(0, 0, 80, 40, rectangle()),
+        pair: element(0, 0, 0, 0, { group: {}, children: ["note", "under"] }),
+        note: { ...note, x: 700 },
+        under: element(700, 130, 60, 40, rectangle()),
+      },
+      ["shape", "group", "holder", "pair"],
+    ),
+  );
+  const start = (id: string) => ({ selected: [id], resizable: [id] });
+  assert.deepEqual(drag(document, [550, 150], [[570, 152]], start("shape")), { resize: { shape: { width: 70, height: 52, ...FIXED } } });
+  const grouped = drag(document, [200, 200], [[202, 220]], start("group"));
+  assert.deepEqual("resize" in grouped && grouped.resize.list, { x: 100, y: 100, width: 102, height: 120 }, "中に「内容に合わせる」がないグループ");
+  assert.deepEqual(drag(document, [500, 500], [[520, 502]], start("holder")), { resize: { holder: { width: 220, height: 202, ...FIXED } } }, "中に「内容に合わせる」がある、「固定」のフレーム");
+  const paired = drag(document, [760, 170], [[780, 172]], start("pair"));
+  assert.notEqual("resize" in paired && paired.resize.under!.height, undefined, "幅が自動の文字があるグループの高さ");
+});
+
+test("並んだ文字の角を縦へ引いても、何も送らない。文字の高さは、中身で決まる", () => {
+  for (const [kind, words] of [["親に合わせる", { ...note, widthBy: "fill", text: { ...note.text!, autoWidth: false } }], ["自動", note]] as const) {
+    const document = laidOut(file({ list: element(100, 100, 300, 200, flow(["words"])), words }, ["list"]));
+    const { x, y, width, height } = boxOf(document, "words");
+    for (const corner of [{ x, y }, { x: x + width, y }, { x, y: y + height }, { x: x + width, y: y + height }]) {
+      for (const [dx, dy] of [[0, 30], [2, 30], [-2, -30]] as const) {
+        const released = drag(document, [corner.x, corner.y], [[corner.x + dx, corner.y + dy]], { selected: ["words"], resizable: ["words"] });
+        assert.deepEqual(released, { resize: { words: {} } }, `幅が「${kind}」、(${corner.x}, ${corner.y}) から (${dx}, ${dy})`);
+      }
+    }
+  }
+});
+
+test("角を引いて、元の所へ戻してから離すと、「内容に合わせる」のまま、何も送らない。引いている間に要素が消えても止まらない", () => {
+  const document = laidOut(file({ card: element(100, 100, 9, 9, { widthBy: "hug", heightBy: "hug", ...flow(["box"]) }), box: element(0, 0, 80, 40, rectangle()) }, ["card"]));
+  const start = { selected: ["card"], resizable: ["card"] };
+  assert.deepEqual(drag(document, [200, 160], [[260, 200], [202, 158]], start), { resize: {} });
+  const pressed = dragTo(press(document, [200, 160], start), { x: 260, y: 161 }, 1);
+  const gone = laidOut(file({}, []));
+  assert.deepEqual(draggedRects(pressed, gone, pieces(gone), snapped(pressed, undefined, 1, gone)), {});
+});
+
 test("揃えるときは、自動配置に並んだ要素を動かさず、数にも入れない", () => {
   const document = flowing();
   const shown = pieces(document);
   assert.deepEqual(movable(document, shown, ["short", "front", "wide", "other", "screen"]), ["screen", "front", "other"]);
   assert.deepEqual(movable(document, shown, ["short", "front", "dot"]), ["dot", "front"]);
   assert.deepEqual(arranged(document, shown, ["short", "front", "other"], { axis: "x", to: "start" }), { other: { x: 400, y: 100 } });
+});
+
+test("原本の直下のフレームも、ページの直下のフレームと同じく、大きい長方形の上で離しても、中へ入らない", () => {
+  const document = file({ big: element(0, 0, 400, 400, rectangle()), small: element(600, 0, 100, 100, { frame: { mode: "", fill: { direct: color(2) } } }) }, ["big", "small"]);
+  for (const from of [document, asOriginal(document)]) {
+    const released = drag(from, [650, 50], [[200, 200]], {});
+    assert.ok("move" in released);
+    assert.deepEqual(newParents(released.rects), {}, from.pages![0]!.component);
+  }
+});
+
+test("原本の要素も、ページの要素と同じ所へ動き、同じ入れ物に入り、同じ形に描く。外へ出るときも同じで、入る先は原本の一番外側になる", () => {
+  const document = everyKind();
+  const movedBy = (from: [number, number], to: [number, number]) => (document: Contents) => {
+    const released = drag(document, from, [to], {});
+    assert.ok("move" in released, String(from));
+    return released.rects;
+  };
+  type Edit = [string, (document: Contents) => ReturnType<typeof positioned>, { [id: string]: string }];
+  const edits: Edit[] = document.elements!.screen!.children!.flatMap((id): Edit[] => {
+    const { x, y, width, height } = boxOf(document, id);
+    const spot = document.elements![id]!.path?.points?.[0] ?? { x: Math.min(width / 2, 20), y: Math.min(height / 2, 20) };
+    const from: [number, number] = id === "button" ? [175, 215] : [x + spot.x, y + spot.y];
+    return [
+      [`${id} をフレームの外へドラッグ`, movedBy(from, [from[0] - 300, from[1]]), { [id]: "" }],
+      [`${id} をフレームの中でドラッグ`, movedBy(from, [from[0] + 1, from[1] + 5]), {}],
+      [`${id} の X`, (document) => typed(document, [id], { x: 250 }), { [id]: "" }],
+    ];
+  });
+  edits.push(["front をフレームの中へドラッグ", movedBy([425, 125], [275, 215]), { front: "screen" }], ["左にそろえる", (document) => arranged(document, pieces(document), ["screen", "front"], { axis: "x", to: "start" }), {}]);
+  for (const [name, edit, into] of edits) {
+    const [onPage, onOriginal] = [document, asOriginal(document)].map((from) => {
+      const rects = edit(from);
+      const after = withRects(from, rects);
+      return { rects, children: after.pages![0]!.children, drawn: resolve(after, after.pages![0]!) };
+    });
+    assert.deepEqual([Object.keys(onPage!.rects).length > 0, newParents(onPage!.rects)], [true, into], name);
+    assert.deepEqual(onOriginal, onPage, name);
+  }
 });

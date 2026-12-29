@@ -87,6 +87,7 @@ func TestNewShapesKeepTheirLookAndEnterTheirParent(t *testing.T) {
 		{"楕円", screen.NewElement{Ellipse: &screen.Ellipse{Fill: shown, Stroke: line, Opacity: 50}}, document.Ellipse{Fill: &red, Stroke: drawn, Opacity: 50}},
 		{"直線", screen.NewElement{Line: &screen.Line{Stroke: *line, Opacity: 50, Rising: true}}, document.Line{Stroke: *drawn, Opacity: 50, Rising: true}},
 		{"多角形", screen.NewElement{Polygon: &screen.Polygon{Fill: shown, Stroke: line, Opacity: 50, Sides: 7}}, document.Polygon{Fill: &red, Stroke: drawn, Opacity: 50, Sides: 7}},
+		{"共通部品", screen.NewElement{Instance: &screen.NewInstance{Component: "button"}}, document.Instance{Component: "button"}},
 		{"パス", screen.NewElement{Path: &screen.Path{Fill: shown, Stroke: line, Opacity: 50, PathShape: sentShape}}, document.Path{Fill: &red, Stroke: drawn, Opacity: 50, Points: curved, Closed: true}},
 	} {
 		c.shape.ID, c.shape.Page, c.shape.Name, c.shape.X, c.shape.Y, c.shape.Width, c.shape.Height = "new", "page", "図形1", -1, 2, 30, 0
@@ -152,7 +153,8 @@ func everyKind() document.Contents {
 			"button":   {Attributes: place(5, 6, document.Instance{Component: "button"}, nil)},
 			"front":    {Attributes: place(0.5, 0.25, document.Rectangle{}, nil)},
 			"far":      {Attributes: place(7, 7, document.Rectangle{}, nil)},
-			"original": {Attributes: place(0, 0, document.Rectangle{}, nil)},
+			"original": {Attributes: document.Attributes{Name: "ボタン", Content: document.Group{}}, Children: ids{"part"}},
+			"part":     {Attributes: place(0, 0, document.Rectangle{}, nil)},
 		},
 		Components: map[document.ComponentID]document.Component{"button": {Variants: []document.Variant{{Root: "original"}}}},
 		Colors:     map[document.VariableID]document.Variable[document.Color]{"accent": {}},
@@ -210,9 +212,9 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 			"linked": func(a *document.Attributes) { a.X = -1.5 },
 			"far":    func(a *document.Attributes) { a.X = -1.5 },
 		}},
-		{"ページの中の要素と、共通部品の原本", changes{"far": {Width: &height}, "original": {Width: &height}}, map[document.ElementID]func(*document.Attributes){
-			"far":      func(a *document.Attributes) { a.Width = 12.5 },
-			"original": func(a *document.Attributes) { a.Width = 12.5 },
+		{"ページの中の要素と、共通部品の原本", changes{"far": {Width: &height}, "part": {Width: &height}}, map[document.ElementID]func(*document.Attributes){
+			"far":  func(a *document.Attributes) { a.Width = 12.5 },
+			"part": func(a *document.Attributes) { a.Width = 12.5 },
 		}},
 		{"フレームと長方形の塗り", changes{"detail": {Fill: color}, "linked": {Fill: color}, "front": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
 			"detail": func(a *document.Attributes) { a.Content = document.Frame{Mode: document.Dark, Fill: &fill} },
@@ -838,6 +840,10 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 			must[ids](t)(d.CopyElements("file", 1, ids{"far"}, nil))
 			return d.PasteElements("file", 0, copies{"far": "new"}, "page", nil, 16, nil)
 		}, session.ErrRevisionConflict},
+		{"共通部品の原本に、共通部品を貼り付ける", func(d *screen.Documents) (int, error) {
+			must[ids](t)(d.CopyElements("file", 1, ids{"button"}, nil))
+			return d.PasteElements("file", 1, copies{"button": "new"}, "original", nil, 16, nil)
+		}, document.ErrStructure},
 		{"古い番号で削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, ids{"far"}, nil) }, session.ErrRevisionConflict},
 		{"ロック中の親の中を変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("photo"), nil) }, document.ErrLocked},
 		{"ロック中の要素も動かす", func(d *screen.Documents) (int, error) {
@@ -850,7 +856,7 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "none"}, nil)
 		}, document.ErrNotFound},
 		{"共通部品の原本へ移す", func(d *screen.Documents) (int, error) {
-			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "original"}, nil)
+			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "part"}, nil)
 		}, document.ErrNotFound},
 		{"ほかのページのフレームへ移す", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"front", "far"}, 1, 1, copies{"far": "detail"}, nil)

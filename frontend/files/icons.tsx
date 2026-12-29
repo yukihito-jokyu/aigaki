@@ -13,6 +13,8 @@ export const FolderIcon = () => (
 export const DownIcon = () => <Icon size={14} path="M6 9l6 6 6-6" />;
 export const RightIcon = () => <Icon size={14} path="M9 6l6 6-6 6" />;
 export const LayerIcon = ({ path }: { path: string }) => <Icon size={14} path={path} />;
+export const COMPONENT = "M12 4l8 8-8 8-8-8z";
+export const ComponentIcon = () => <LayerIcon path={COMPONENT} />;
 export const MoreIcon = () => <Icon size={18} stroke={3} path="M6 12h.01M12 12h.01M18 12h.01" />;
 export const WarningIcon = () => <Icon size={18} path="M12 4.500L21 19.500H3zM12 10.500v4M12 17h.01" />;
 export const BellIcon = () => <Icon size={18} path="M6 16.500V11a6 6 0 0112 0v5.500l1.500 1.500h-15zM10 21h4" />;

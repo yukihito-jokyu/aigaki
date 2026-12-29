@@ -68,6 +68,9 @@ func (op PasteElements) apply(d *draft) error {
 		return err
 	}
 	page, into := InPage(op.Page), InElement(op.Copied.Into)
+	if d.pages[op.Page] == nil {
+		page = InElement(ElementID(op.Page))
+	}
 	chosen := d.takes(into, op.Page)
 	if chosen {
 		size := d.rect(into.element)
@@ -106,7 +109,8 @@ func (d *draft) takes(parent Parent, page PageID) bool {
 	if d.writable(parent.element) != nil {
 		return false
 	}
-	shown := Document{places: d.places}.pageOf(parent.element) == page
+	_, group := d.elements[parent.element].Content.(Group)
+	shown := (group || Holds(d.elements[parent.element].Content)) && Document{places: d.places}.pageOf(parent.element) == page
 	for id := parent.element; id != ""; id = d.places[id].element {
 		shown = shown && !d.elements[id].Hidden
 	}

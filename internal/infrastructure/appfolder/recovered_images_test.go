@@ -3,6 +3,8 @@ package appfolder_test
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -47,6 +49,34 @@ func TestRecoveredFileHoldsItsImagesAndPages(t *testing.T) {
 		release()
 		return a.until(t, outsideID, "保存失敗", failed).Snapshot, outsideID
 	}
+	later := func(unreadable string) func(*testing.T, autosaved, placing) (session.Snapshot, document.FileID) {
+		return func(t *testing.T, a autosaved, p placing) (session.Snapshot, document.FileID) {
+			placed := placeAndSave(t, a, p)
+			must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil))
+			a.until(t, outsideID, "保存済み", saved)
+			last, id := fail(t, a, outsideID, func() { revise(t, p, p.screen.Undo) })
+			if unreadable != "" {
+				path := must[[]string](t)(filepath.Glob(filepath.Join(a.path, unreadable)))[0]
+				mode := must[os.FileInfo](t)(os.Stat(path)).Mode()
+				check(t, os.Chmod(path, 0))
+				a = a.crash(t)
+				check(t, os.Chmod(path, mode))
+				if offered := a.Unsaved(); len(offered) != 0 {
+					t.Errorf("%s を読めない起動の提案 = %+v, want 0 件", unreadable, offered)
+				}
+			} else {
+				a = a.crash(t)
+			}
+			must[session.Snapshot](t)(a.OpenFile(outsideID))
+			for _, name := range []string{"元のファイルの編集", "2 回目の編集", "3 回目の編集"} {
+				a.edit(t, outsideID, name)
+				a.until(t, outsideID, "保存済み", saved)
+			}
+			a.writing.stop()
+			check(t, a.storage.Close())
+			return last, id
+		}
+	}
 	for _, c := range []struct {
 		name string
 		run  func(t *testing.T, a autosaved, p placing) (last session.Snapshot, id document.FileID)
@@ -79,19 +109,11 @@ func TestRecoveredFileHoldsItsImagesAndPages(t *testing.T) {
 			copied := must[session.Snapshot](t)(a.SaveAs(outsideID, "旅のしおり")).Document.ID()
 			return fail(t, a, copied, func() { a.edit(t, copied, "続きの編集") })
 		}, nil},
-		{"「あとで」を選び、元のファイルから、もう使っていない画像が消える", func(t *testing.T, a autosaved, p placing) (session.Snapshot, document.FileID) {
-			placed := placeAndSave(t, a, p)
-			must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil))
-			a.until(t, outsideID, "保存済み", saved)
-			last, id := fail(t, a, outsideID, func() { revise(t, p, p.screen.Undo) })
-			a = a.crash(t)
-			must[session.Snapshot](t)(a.OpenFile(outsideID))
-			a.edit(t, outsideID, "元のファイルの編集")
-			a.until(t, outsideID, "保存済み", saved)
-			a.writing.stop()
-			check(t, a.storage.Close())
-			return last, id
-		}, nil},
+		{"「あとで」を選び、元のファイルから、もう使っていない画像が消える", later(""), nil},
+		{"起動のときに、recovery/ を読めない", later("recovery"), nil},
+		{"起動のときに、ファイルごとのフォルダを読めない", later("recovery/*"), nil},
+		{"起動のときに、コピーを読めない", later("recovery/*/*"), nil},
+		{"起動のときに、元のファイルを読めない", later("documents/" + string(outsideID) + ".aigaki"), nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a := startSaving(t, t.TempDir())

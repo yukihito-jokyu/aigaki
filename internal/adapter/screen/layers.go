@@ -20,10 +20,7 @@ type Shift struct {
 func (d *Documents) PlaceElements(id document.FileID, revision int, elements []document.ElementID, to Place, by map[document.ElementID]Shift, laid map[document.ElementID]Rect) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		moving := outermost(now, elements)
-		parent, children := document.InPage(to.Page), now.Pages[to.Page].Children
-		if to.Parent != nil {
-			parent, children = document.InElement(*to.Parent), now.Elements[*to.Parent].Children
-		}
+		parent, children := holding(now, to.Page, to.Parent)
 		staying := slices.DeleteFunc(slices.Clone(children), func(child document.ElementID) bool { return slices.Contains(moving, child) })
 		index := len(staying)
 		if to.Before != nil {
@@ -49,13 +46,13 @@ func (d *Documents) StepElements(id document.FileID, revision int, elements []do
 	})
 }
 
-func (d *Documents) GroupElements(id document.FileID, revision int, elements []document.ElementID, as document.ElementID, name string, laid map[document.ElementID]Rect) (int, error) {
+func (d *Documents) GroupElements(id document.FileID, revision int, elements []document.ElementID, as document.ElementID, name string, laid map[document.ElementID]Rect, staysFrom int) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		grouped := outermost(now, elements)
 		if len(grouped) == 0 {
 			return nil
 		}
-		return []document.Operation{document.GroupElements{IDs: grouped, As: as, Name: name}}
+		return []document.Operation{document.GroupElements{IDs: grouped, As: as, Name: name, StaysFrom: staysFrom}}
 	})
 }
 

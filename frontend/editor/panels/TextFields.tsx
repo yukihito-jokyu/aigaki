@@ -8,7 +8,7 @@ import { Choice, Field, LongField } from "./Field.tsx";
 import { type Face, faceOf, familyOptions, weightOptions } from "./faces.ts";
 import { changeAll, familyAll } from "./sections.ts";
 import { sizingsOf, textWidthOf, widenText } from "./sizing.ts";
-import { common, type ElementChange, readSize } from "./values.ts";
+import { common, type ElementChange, readName, readSize } from "./values.ts";
 
 const ALIGNS: { align: Align; name: string }[] = [
   { align: "", name: "左" },
@@ -54,7 +54,15 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
       {letters.length === 1 && (
         <section>
           <h2>文字</h2>
-          <LongField label="文字の内容" value={letters[0]!.text} edits={edits} onSave={(text) => onText(chosen[0]!.id, text)} />
+          <LongField
+            label="文字の内容"
+            value={letters[0]!.text}
+            edits={edits}
+            onSave={(text) => {
+              if (readName(text)) onText(chosen[0]!.id, text);
+              return undefined;
+            }}
+          />
         </section>
       )}
       <section>

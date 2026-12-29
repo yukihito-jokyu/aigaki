@@ -55,15 +55,29 @@ func ChangedPages(before, after Document) []PageID {
 			inside[after.pageOf(id)] = true
 		}
 	}
-	return slices.DeleteFunc(slices.Clone(after.tables.settings.PageOrder), func(id PageID) bool {
+	for id, row := range after.tables.elements {
+		if instance, ok := row.Content.(Instance); ok && inside[PageID(after.tables.original(instance))] {
+			inside[after.pageOf(id)] = true
+		}
+	}
+	changed := slices.DeleteFunc(slices.Clone(after.tables.settings.PageOrder), func(id PageID) bool {
 		was := before.tables.pages[id]
 		return was != nil && !inside[id] && slices.Equal(was.Children, after.tables.pages[id].Children)
 	})
+	for _, id := range slices.Sorted(maps.Keys(inside)) {
+		if after.tables.pages[id] == nil {
+			changed = append(changed, id)
+		}
+	}
+	return changed
 }
 
 func (d Document) pageOf(id ElementID) PageID {
 	for d.places[id].element != "" {
 		id = d.places[id].element
+	}
+	if d.places[id].component != "" {
+		return PageID(id)
 	}
 	return d.places[id].page
 }

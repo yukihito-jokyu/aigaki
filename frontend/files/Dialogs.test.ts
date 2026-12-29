@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 import { createElement, Fragment, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { editing, onRefused } from "../sync/editing.ts";
 
@@ -479,4 +480,9 @@ test("復旧している間は、ボタンと Escape を受けない", (t) => {
 test("保存失敗の画面に、人がその失敗を押して開いたかを、失敗の番号で渡す。そこから進む別名で保存も、閉じたらカーソルを元の欄に戻す", () => {
   const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
   for (const wiring of ["onFailure={() => setChosen(editing?.alert)}", "chosen={chosen === failure.alert}", 'returnsFocus\n          title="別名で保存"']) assert.ok(app.includes(wiring), wiring);
+});
+
+test("名前を入れるダイアログは、空白だけの名前では決められない", () => {
+  const settled = (name: string) => !/<button type="submit"[^>]* disabled/.test(renderToStaticMarkup(createElement(NameDialog, { ...naming, name })));
+  assert.deepEqual(["ボタン", "", " \u3000"].map(settled), [true, false, false]);
 });

@@ -112,8 +112,20 @@ export const dragInView = <P extends Drag>({ press, cursor }: Held<P>, view: Vie
 
 const distanceOf = ({ from, to }: Press): Distance => ({ dx: Math.round(to.x - from.x), dy: Math.round(to.y - from.y) });
 
-export function snapped(press: Press, stops: Stops | undefined, zoom: number): Snapped {
-  if (!stops || !press.moved) return { ...distanceOf(press), guides: [] };
+function follows({ elements }: Contents, id: string, by: "widthBy" | "heightBy"): boolean {
+  const hugs = (element: Element | undefined) => element?.[by] === "hug" || (by === "widthBy" && !!element?.text?.autoWidth);
+  const holdsHug = (element: Element): boolean => (element.children ?? []).some((child) => hugs(elements![child]) || holdsHug(elements![child]!));
+  const element = elements?.[id];
+  return element?.group ? holdsHug(element) : hugs(element) || element?.[by] === "fill";
+}
+
+export function snapped(press: Press, stops: Stops | undefined, zoom: number, document: Contents): Snapped {
+  const { dx, dy } = distanceOf(press);
+  if (press.kind === "resize") {
+    const isStill = (axis: "x" | "y", by: "widthBy" | "heightBy") => Math.abs(press.to[axis] - press.from[axis]) * zoom < SMALLEST_DRAG && follows(document, press.id, by);
+    return { dx: isStill("x", "widthBy") ? 0 : dx, dy: isStill("y", "heightBy") ? 0 : dy, guides: [] };
+  }
+  if (!stops || !press.moved) return { dx, dy, guides: [] };
   return snap(stops, press.to.x - press.from.x, press.to.y - press.from.y, zoom);
 }
 
@@ -131,8 +143,8 @@ function resized({ x, y, width, height }: Rect, { path }: Element, corner: Corne
     return { ...size, ...(west && { x: round(x + width - size.width) }), ...(north && { y: round(y + height - size.height) }) };
   }
   return {
-    ...(path && isFlat(path, "width") ? {} : west ? { x: x + left, width: width - left } : { width: Math.max(leastOf(width), width + dx) }),
-    ...(path && isFlat(path, "height") ? {} : north ? { y: y + top, height: height - top } : { height: Math.max(leastOf(height), height + dy) }),
+    ...(path && isFlat(path, "width") ? {} : dx === 0 ? {} : west ? { x: x + left, width: width - left } : { width: Math.max(leastOf(width), width + dx) }),
+    ...(path && isFlat(path, "height") ? {} : dy === 0 ? {} : north ? { y: y + top, height: height - top } : { height: Math.max(leastOf(height), height + dy) }),
   };
 }
 
@@ -145,7 +157,7 @@ function stretched(start: number, size: number, fromStart: boolean, by: number) 
 function relined({ x, y, width, height }: Rect, rising: boolean, corner: Corner, dx: number, dy: number) {
   const across = stretched(x, width, corner.includes("w"), dx);
   const down = stretched(y, height, corner.includes("n"), dy);
-  return { x: across.start, width: across.size, y: down.start, height: down.size, rising: rising !== (across.over !== down.over) };
+  return { ...(dx !== 0 && { x: across.start, width: across.size }), ...(dy !== 0 && { y: down.start, height: down.size }), rising: rising !== (across.over !== down.over) };
 }
 
 type Size = Pick<Rect, "width" | "height">;
@@ -199,8 +211,11 @@ export function reshaped(document: Contents, pieces: Piece[], changes: Rects): R
 
 const isFrame = ({ node }: Piece) => node.type === "frame";
 
-const parentsIn = ({ elements }: Contents) =>
-  new Map(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
+function parentsIn({ elements, pages }: Contents) {
+  const originals = new Set((pages ?? []).flatMap(({ id, component }) => (component === undefined ? [] : [id])));
+  const holders = Object.entries(elements ?? {}).filter(([id]) => !originals.has(id));
+  return new Map(holders.flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
+}
 
 function isNear(parts: Piece[]): (piece: Piece) => boolean {
   const nodes = parts.map(({ node }) => node);
@@ -310,6 +325,13 @@ export function landingOf(press: Press, document: Contents, pieces: Piece[]): { 
     ids: landed.filter(({ id, changes }) => changes || !flowing.has(id)).map(({ id }) => id),
     into: [...new Set(landed.map(({ into }) => into))].filter((id) => !flows(document.elements![id])),
   };
+}
+
+export function holdersOf(press: Press | undefined, drawn: Piece[]): Piece["node"][] {
+  if (press?.kind !== "move" || !press.moved) return [];
+  const moved = new Set(outermost(drawn, press.ids));
+  const holders = new Map(drawn.filter(({ holds }) => holds).map(({ node }) => [node.id, node]));
+  return [...new Set(drawn.flatMap(({ node, within }) => (moved.has(node.id) ? within.flatMap((id) => holders.get(id) ?? []).slice(-1) : [])))];
 }
 
 function keptIn(pieces: Piece[]) {
@@ -456,7 +478,7 @@ function placedAt(document: LaidOut, pageId: string | undefined, changes: Rects)
   const destination = destinationsInSight(pieces);
   const moves = chosenOf(document, page, pieces, [...outer]).map((shown) => {
     const { id } = shown;
-    const box = boxOf(document.elements![id]!, nodes.get(id)!);
+    const box = boxOf(document, id, nodes.get(id)!);
     const { x = shown.x, y = shown.y } = changes[id]!;
     const by = { dx: x === shown.x ? 0 : shifted(0, x - box.x), dy: y === shown.y ? 0 : shifted(0, y - box.y) };
     return { id, ...by, ...(by.dx === 0 && by.dy === 0 ? { into: "", changes: false } : destination(id, by)) };
@@ -483,7 +505,7 @@ export function draggedRects(
   const node = press.kind === "resize" && pieces.find(({ node }) => node.id === press.id)?.node;
   if (!node) return {};
   const { line, text } = element(press.id);
-  const box = boxOf(element(press.id), node);
+  const box = boxOf(document, press.id, node);
   const rect = line ? relined(box, line.rising, press.corner, dx, dy) : resized(box, element(press.id), press.corner, dx, dy, node, ratioOf(document, node));
   const { y: _y, height: _height, ...across } = rect;
   const rects = reshaped(document, pieces, { [press.id]: text ? across : rect });
@@ -510,10 +532,10 @@ export function release(press: Press, zoom: number, document: LaidOut, pieces: P
   if (press.kind === "place") return { place: drawnElement(press, zoom, pieces) };
   if (press.kind === "write") return { write: press.from };
   if (press.kind === "area") return { select: [...new Set([...press.kept, ...enclosed(pieces, areaOf(press), unitsIn(pieces, press.kept))])] };
-  if (press.kind === "resize") return { resize: draggedRects(press, document, pieces, undefined, after) };
+  if (press.kind === "resize") return { resize: draggedRects(press, document, pieces, snapped(press, undefined, zoom, document), after) };
   if (!press.moved) return { select: press.clicked };
   const { ids: moving, into } = landingOf(press, document, pieces)!;
-  const { dx, dy } = snapped(press, stopsOf(pieces, moving, into), zoom);
+  const { dx, dy } = snapped(press, stopsOf(pieces, moving, into), zoom, document);
   const rects = draggedRects(press, document, pieces, { dx, dy }, after);
   const flowing = laidIn(document);
   const ids = targetsOf(document, pieces, press.ids).filter((id) => rects[id] || !flowing.has(id));
@@ -535,7 +557,7 @@ export function layered(below: Rects, above: Rects): Rects {
   return { ...Object.fromEntries(kept), ...Object.fromEntries(Object.entries(above).map(([id, rect]) => [id, { ...below[id], ...rect }])) };
 }
 
-export const panelDocument = (press: Press | undefined, written: Contents, drawn: Contents): Contents => (press?.kind === "move" ? drawn : written);
+export const panelDocument = (press: Press | undefined, written: LaidOut, drawn: LaidOut): LaidOut => (press?.kind === "move" ? drawn : written);
 
 export const newParents = (rects: Rects): { [id: string]: string } =>
   Object.fromEntries(Object.entries(rects).flatMap(([id, { into }]) => (into === undefined ? [] : [[id, into]])));

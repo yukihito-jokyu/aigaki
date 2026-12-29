@@ -17,6 +17,7 @@ const DISCARDS: { [source: string]: RegExp[] } = {
   "editor/canvas/usePencil.ts": [/\bcancel = \(\) => \{[^]*?\n {4}hold\(undefined\);\n {2}\};/],
   "editor/canvas/useTyping.ts": [/\brelease\(\): boolean \{[^}]*\bdragging\.current = false;/],
   "editor/panels/ColorPicker.tsx": [/\bonLostPointerCapture=\{onEnd\}/],
+  "editor/panels/ComponentList.tsx": [/\bcancel: \(\) => setPressed\(undefined\)/],
   "editor/panels/LayerList.tsx": [/\bcancel = \(\) => \{[^}]*\btakePressedOn\(\);/, /\bcancel = \(\) => \{[^}]*\bsetPressed\(undefined\);/],
   "editor/panels/PageList.tsx": [/\bcancel: \(\) => setPressed\(undefined\)/],
 };
