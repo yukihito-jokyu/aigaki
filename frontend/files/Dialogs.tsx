@@ -105,9 +105,9 @@ export function NameDialog({ title, action, name: initial, failed, returnsFocus,
   );
 }
 
-export type Confirming = { title: string; text: string; rows?: Rows; action: string; run: () => Promise<void> };
+export type Confirming = { title: string; text: string; action: string; run: () => Promise<void> };
 
-export function ConfirmDialog({ title, text, rows, action, run, onClose }: Confirming & { onClose: () => void }) {
+export function ConfirmDialog({ title, text, action, run, onClose }: Confirming & { onClose: () => void }) {
   const [running, setRunning] = useState(false);
   const confirm = () => {
     setRunning(true);
@@ -116,7 +116,6 @@ export function ConfirmDialog({ title, text, rows, action, run, onClose }: Confi
   return (
     <Modal title={title} onCancel={running ? undefined : onClose}>
       <p>{text}</p>
-      {rows && <Times rows={rows} />}
       <div className="actions">
         <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={onClose}>
           やめる
@@ -131,9 +130,9 @@ export function ConfirmDialog({ title, text, rows, action, run, onClose }: Confi
 
 export type Failure = { title: string; reason: string; rows?: Rows };
 
-type FailureDialogProps = Failure & { typed?: string[]; next?: { name: string; run: () => void }; onClose: () => void; children?: ReactNode };
+type FailureDialogProps = Failure & { typed?: string[]; close?: string; next?: { name: string; run: () => void }; onClose: () => void; children?: ReactNode };
 
-export function FailureDialog({ title, reason, rows, typed = [], next, onClose, children }: FailureDialogProps) {
+export function FailureDialog({ title, reason, rows, typed = [], close = "閉じる", next, onClose, children }: FailureDialogProps) {
   return (
     <ArrivedDialog
       title={title}
@@ -142,7 +141,7 @@ export function FailureDialog({ title, reason, rows, typed = [], next, onClose, 
         <div className="actions">
           {children}
           <button type="button" className={next ? "button quiet" : "button"} tabIndex={0} onClick={onClose}>
-            閉じる
+            {close}
           </button>
           {next && (
             <button type="button" className="button" tabIndex={0} onClick={next.run}>

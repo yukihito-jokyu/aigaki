@@ -94,16 +94,16 @@ export function losesTexts(document: Contents, ids: string[], seen?: Rows): bool
   const places = placesIn(document, (id) => !gone.has(id) && lostFrom(id).length > 0);
   if (places.length === 0 || originalInUse(document, ids)) return false;
   const texts = new Set(places.flatMap(({ ids }) => ids.flatMap(lostFrom)));
-  const rows: Rows = [...rowsOf(places), ["消える文字", [...texts].join("")]];
+  const rows: Rows = [["消える文字", [...texts].join("")], ...rowsOf(places)];
   if (JSON.stringify(rows) !== JSON.stringify(seen)) throw new LosesTexts(ids, rows);
   return true;
 }
 
 export const erasing = (rows: Rows) => ({
   title: "原本から文字を消しますか？",
-  text: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。",
+  reason: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。",
   rows,
-  action: "文字を消す",
+  close: "やめる",
 });
 
 export function textInUse(document: Contents, layers: Layers, ids: string[]) {

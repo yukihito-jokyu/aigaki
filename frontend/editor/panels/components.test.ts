@@ -185,13 +185,14 @@ const askedOf = (document: Contents, ids: string[], seen?: LosesTexts["rows"]) =
   }
 };
 
-test("原本の文字を消す前に、個別の文字が消える所をページごとに数え、消える文字を並べる。非表示、ロック中、複製したページ、同じ名前のページも数え、変えていない所、ほかの部品、一緒に消す部品は数えない", () => {
+test("原本の文字を消す前に、消える文字を一番上に並べ、個別の文字が消える所をページごとに数える。非表示、ロック中、複製したページ、同じ名前のページも数え、変えていない所、ほかの部品、一緒に消す部品は数えない", () => {
   const asked = (...ids: string[]) => askedOf(everyPlace(), ids);
-  const texts = [["ログイン", "2か所"], ["ログイン", "1か所"], ["設定", "1か所"], ["消える文字", "「ログイン」「設定」"]];
+  const places = [["ログイン", "2か所"], ["ログイン", "1か所"], ["設定", "1か所"]];
+  const texts = [["消える文字", "「ログイン」「設定」"], ...places];
   assert.deepEqual([asked("text"), asked("flow")], [texts, texts]);
-  assert.deepEqual(asked("flow", "say"), [...texts.slice(0, 3), ["消える文字", "「ログイン」「保存」「設定」"]]);
-  assert.deepEqual(asked("text", "badge"), [...texts.slice(0, 2), ["設定", "2か所"], ["消える文字", "「ログイン」「設定」「別の部品」"]]);
-  assert.deepEqual(asked("text", "screen", "copy"), [["ログイン", "1か所"], ["設定", "1か所"], ["消える文字", "「設定」"]]);
+  assert.deepEqual(asked("flow", "say"), [["消える文字", "「ログイン」「保存」「設定」"], ...places]);
+  assert.deepEqual(asked("text", "badge"), [["消える文字", "「ログイン」「設定」「別の部品」"], ...places.slice(0, 2), ["設定", "2か所"]]);
+  assert.deepEqual(asked("text", "screen", "copy"), [["消える文字", "「設定」"], ["ログイン", "1か所"], ["設定", "1か所"]]);
   assert.deepEqual([asked("plain"), asked("screen"), asked("bの原本", "other"), asked("もうない文字"), asked()], Array(5).fill(false));
   assert.deepEqual([asked("aの原本"), asked("text", "cの原本")], [false, false], "使用中の原本も消すときは、確かめても消せない");
 });
@@ -199,13 +200,13 @@ test("原本の文字を消す前に、個別の文字が消える所をペー�
 test("個別の文字が消えるなら、見せた中身と同じときだけ消す。見せていないか、変わっていたら、消さずに確かめる", () => {
   const document = everyPlace();
   const seen = askedOf(document, ["say"]) as LosesTexts["rows"];
-  assert.deepEqual(seen, [["ログイン", "1か所"], ["ログイン", "1か所"], ["消える文字", "「保存」"]]);
+  assert.deepEqual(seen, [["消える文字", "「保存」"], ["ログイン", "1か所"], ["ログイン", "1か所"]]);
   assert.equal(askedOf(document, ["say"], seen), true);
   document.elements!.twin!.instance!.texts!.say = "変えた";
   const now = askedOf(document, ["say"], seen);
-  assert.deepEqual(now, [...seen.slice(0, 2), ["設定", "1か所"], ["消える文字", "「保存」「変えた」"]]);
+  assert.deepEqual(now, [["消える文字", "「保存」「変えた」"], ...seen.slice(1), ["設定", "1か所"]]);
   assert.equal(askedOf(document, ["plain"], seen), false);
-  assert.deepEqual(erasing(seen), { title: "原本から文字を消しますか？", text: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。", rows: seen, action: "文字を消す" });
+  assert.deepEqual(erasing(seen), { title: "原本から文字を消しますか？", reason: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。", rows: seen, close: "やめる" });
 });
 
 test("編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る", () => {
@@ -319,7 +320,7 @@ test("動かせなかったときと、グループにできなかったとき�
 });
 
 test("編集画面は、要素かページを消せなかったら、使用中の原本かを調べて場所を見せる。原本の文字は、削除しても、空にして終えても、消える個別の文字を確かめ、見せた中身を付けて送る。出ている知らせを、確認で替えない", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /[nN]otDeleted|originalInUse\(|losesTexts\(|LosesTexts\) return|sendDeletion|erasing\(|seePlaces\(|closeRefusal\}|deleteElements\(/), [
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /[nN]otDeleted|originalInUse\(|losesTexts\(|LosesTexts\) return|sendDeletion|erasing\(|seePlaces\(|closeRefusal\(\)|closeRefusal\}|remove\(ids, rows|deleteElements\(/), [
     "if (error instanceof LosesTexts) return flushSync(() => setRefused((now) => now ?? error));",
     "const sendDeletion = async (revision: QueuedRevision, ids: string[], seen?: Rows) => {",
     "return deleteElements(fileId, revision, ids, rects, losesTexts(laid, ids, seen));",
@@ -327,8 +328,10 @@ test("編集画面は、要素かページを消せなかったら、使用中�
     "remove: sendDeletion,",
     "remove: (revision, ids) => deleteElements(fileId, revision, ids, rects, false),",
     "change((revision) => sendDeletion(revision, ids, seen), notDeleted(ids)).catch(ignore);",
+    "closeRefusal();",
+    "remove(ids, rows);",
     "run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? []))}",
-    "<ConfirmDialog {...erasing(refused.rows)} run={async () => remove(refused.ids, refused.rows)} onClose={closeRefusal} />",
+    '<FailureDialog {...erasing(refused.rows)} next={{ name: "文字を消す", run: () => erase(refused) }} onClose={closeRefusal} />',
     'next={refused.places && { name: "使っている場所を見る", run: () => seePlaces(refused.places!) }}',
     "onClose={closeRefusal}",
   ]);

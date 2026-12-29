@@ -339,6 +339,10 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const remove = (ids: string[], seen?: Rows) => {
     change((revision) => sendDeletion(revision, ids, seen), notDeleted(ids)).catch(ignore);
   };
+  const erase = ({ ids, rows }: LosesTexts) => {
+    closeRefusal();
+    remove(ids, rows);
+  };
   const group = (ids: string[]) => {
     const as = crypto.randomUUID();
     const grouped = [as];
@@ -650,7 +654,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         <MissingFonts missing={unusable} waiting={waiting || !!refused} onContinue={() => onMissing([])} onReplace={replaceFonts} />
       )}
       {refused instanceof LosesTexts && (
-        <ConfirmDialog {...erasing(refused.rows)} run={async () => remove(refused.ids, refused.rows)} onClose={closeRefusal} />
+        <FailureDialog {...erasing(refused.rows)} next={{ name: "文字を消す", run: () => erase(refused) }} onClose={closeRefusal} />
       )}
       {refused && !(refused instanceof LosesTexts) && (
         <FailureDialog
