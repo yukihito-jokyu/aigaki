@@ -1,6 +1,6 @@
 import type { Contents, Element, Page, Snapshot, Text } from "../../render/document.ts";
 import { type LaidOut, laidOut, laidOutWithFonts } from "../../render/layout.ts";
-import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
+import { type Engine, fits, type Letters, sizeOf } from "../../render/paragraph.ts";
 import type { PathShape } from "../../render/path.ts";
 import { everyText, type Rect } from "../../render/scene.ts";
 import { type Editing, onRefused, type Queued, type QueuedRevision, type Sent } from "../../sync/editing.ts";
@@ -62,15 +62,28 @@ export function fitted(engine: Engine, document: LaidOut, changes: Changes): Cha
 
 export class Unfit extends Error {}
 
+const UNREADABLE = "この値では、文字を表示できません。";
+
 export async function fit(engine: Engine, document: LaidOut, changes: Changes): Promise<Changes> {
-  await engine.fonts.prepare(rewritten(document, changes).map(({ letters }) => letters));
+  const texts = rewritten(document, changes);
+  await engine.fonts.prepare(texts.map(({ letters }) => letters));
   const sized = fitted(engine, document, changes);
-  for (const [id, { font = "", fontSize, lineHeight }] of Object.entries(changes)) {
+  for (const { id, change, letters } of texts) {
+    const { font = "", fontSize, lineHeight } = change;
     if (!engine.fonts.has(font)) throw new Unfit(`「${font}」の書体を読み込めませんでした。`);
-    const { height } = sized[id]!;
-    if ((fontSize ?? lineHeight) !== undefined && height !== undefined && !(height > 0 && height < Infinity)) throw new Unfit("この値では、文字を表示できません。");
+    if ((fontSize ?? lineHeight) !== undefined && !fits(letters, { height: sized[id]!.height! })) throw new Unfit(UNREADABLE);
   }
   return sized;
+}
+
+export async function fitVariable(engine: Engine, document: LaidOut, variable: string, value: number): Promise<void> {
+  const numbers = { ...document.numbers, [variable]: { ...document.numbers![variable]!, light: value, dark: value } };
+  const texts = everyText({ ...document, numbers }).filter(({ id }) => {
+    const { fontSize, lineHeight } = document.elements![id]!.text!;
+    return fontSize.variable === variable || lineHeight?.variable === variable;
+  });
+  await engine.fonts.prepare(texts);
+  if (!texts.every((text) => fits(text, sizeOf(engine, text, Math.max(1, text.width))))) throw new Unfit(UNREADABLE);
 }
 
 type Change = Partial<Rect> & { text?: string; autoWidth?: boolean; rising?: boolean; path?: PathShape };

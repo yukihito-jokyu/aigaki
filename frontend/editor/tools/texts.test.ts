@@ -17,6 +17,7 @@ import {
   finishing,
   fit,
   fitted,
+  fitVariable,
   keeping,
   type NewText,
   NONE_KEPT,
@@ -295,6 +296,38 @@ test("読み込めない書体と、描けない大きさには変えない。�
   assert.equal((await fit(engine, opened.now(), { label: { text: "打った文字" } })).label!.font, undefined, "書体の指定には触れない");
   await opened.write({ ...open(opened.now(), "label"), text: "打った文字" });
   assert.equal(opened.now().elements!.label!.text!.text, "打った文字");
+});
+
+test("変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる", async () => {
+  const label = everyKind().elements!.label!;
+  const sized = (more: object) => ({ ...label, text: { ...label.text!, lineHeight: { direct: 24 }, ...more } });
+  const on = (texts: { [id: string]: ReturnType<typeof sized> }, page: string[], other: string[], root: string[] = []): Contents => ({
+    ...file({ ...texts, root: element(0, 0, 0, 0, { group: {}, children: root }) }, page, { numbers: { size: { name: "", light: 16, dark: 16 }, spare: { name: "", light: 16, dark: 16 } } }),
+    pages: [{ id: "page", name: "", mode: "", children: page }, { id: "other", name: "", mode: "", children: [...other, "root"] }],
+    components: { card: [{ choice: null, root: "root" }] },
+  });
+  const [size, spacing] = [sized({ fontSize: { variable: "size" } }), sized({ lineHeight: { variable: "size" } })];
+  const using = {
+    "出しているページ": on({ note: size }, ["note"], []),
+    "ほかのページ": on({ note: size }, [], ["note"]),
+    "行間": on({ note: spacing }, ["note"], []),
+    "行間のない文字": on({ note: sized({ fontSize: { variable: "size" }, lineHeight: null }) }, ["note"], []),
+    "非表示": on({ note: { ...size, hidden: true } }, ["note"], []),
+    "共通部品の原本": on({ note: size }, [], [], ["note"]),
+  };
+  for (const [where, document] of Object.entries(using)) {
+    for (const value of [0, 1e39]) await assert.rejects(fitVariable(engine, document, "size", value), /表示できません/, `${where} ${value}`);
+    await fitVariable(engine, document, "size", 40);
+    await fitVariable(engine, document, "spare", 0);
+  }
+  await fitVariable(engine, on({ spacing }, ["spacing"], []), "size", 9999999999);
+  await assert.rejects(fitVariable(engine, on({ spacing, size }, ["spacing", "size"], []), "size", 9999999999), /表示できません/, "使える文字の後");
+});
+
+test("文字を表示できない値の変数は、文字の大きさに割り当てない", async () => {
+  const document: Contents = { ...everyKind(), numbers: { none: { name: "", light: 0, dark: 16 } } };
+  await assert.rejects(fit(engine, document, { label: { fontSize: { variable: "none" } } }), /表示できません/);
+  assert.deepEqual((await fit(engine, { ...document, mode: "dark" }, { label: { fontSize: { variable: "none" } } })).label!.fontSize, { variable: "none" });
 });
 
 const textarea = { matches: (selector: string) => selector.includes("textarea") };
