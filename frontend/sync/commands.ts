@@ -4,23 +4,27 @@ export function leaveDraft(focused: Pick<HTMLElement, "matches" | "blur"> | null
   if (isTyping(focused) && !focused!.matches("dialog *")) focused!.blur();
 }
 
+export function dropSelectedText(page: Pick<Document, "activeElement" | "getSelection">) {
+  if (!isTyping(page.activeElement)) page.getSelection()?.empty();
+}
+
 export function undoTarget(command: string, focused: Pick<Element, "matches"> | null, covered = false): "text" | "file" | undefined {
   if (command !== "undo" && command !== "redo") return undefined;
   if (isTyping(focused)) return "text";
   return covered ? undefined : "file";
 }
 
-type Shown = { activeElement: Pick<Element, "matches"> | null; querySelector: (selectors: string) => unknown };
+type Shown = { activeElement: Pick<Element, "matches"> | null; querySelector: (selectors: string) => unknown; getSelection: () => Pick<Selection, "type"> | null };
 
 const HOLDING_KEYS = ":is(.menu-outside, .ghost, dialog, [role=dialog], :popover-open)";
 
 const canvasHasKeys = (page: Shown) => !isTyping(page.activeElement) && !page.querySelector(HOLDING_KEYS);
 
-const ELEMENT_COMMANDS = ["duplicate", "delete", "group", "ungroup"] as const;
+const ELEMENT_COMMANDS = ["duplicate", "delete", "group", "ungroup", "copy", "paste"] as const;
 export type ElementCommand = (typeof ELEMENT_COMMANDS)[number];
 
 export const elementCommand = (command: string | undefined, page: Shown): ElementCommand | undefined =>
-  canvasHasKeys(page) ? ELEMENT_COMMANDS.find((known) => known === command) : undefined;
+  canvasHasKeys(page) && !(command === "copy" && page.getSelection()?.type === "Range") ? ELEMENT_COMMANDS.find((known) => known === command) : undefined;
 
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
 
@@ -30,17 +34,19 @@ const KEYS = new Map([
   ["r", "rectangle"],
   ["o", "ellipse"],
   ["l", "line"],
+  ["⌘c", "copy"],
+  ["⌘v", "paste"],
 ] as const);
 
 export type KeyCommand = typeof KEYS extends Map<unknown, infer Command> ? Command : never;
 
 const isHeld = ({ metaKey, ctrlKey, altKey, shiftKey }: Key) => metaKey || ctrlKey || altKey || shiftKey;
 
-export const commandOfKey = (event: Key): KeyCommand | undefined =>
-  isHeld(event) ? undefined : (KEYS as Map<string, KeyCommand>).get(event.key.toLowerCase());
+export const commandOfKey = ({ key, metaKey, ctrlKey, altKey, shiftKey }: Key): KeyCommand | undefined =>
+  ctrlKey || altKey || shiftKey ? undefined : (KEYS as Map<string, KeyCommand>).get((metaKey ? "⌘" : "") + key.toLowerCase());
 
-export const toolCommand = (command: KeyCommand | undefined, page: Shown): Exclude<KeyCommand, "delete"> | undefined =>
-  command !== "delete" && canvasHasKeys(page) ? command : undefined;
+export const toolCommand = (command: KeyCommand | undefined, page: Shown): Exclude<KeyCommand, ElementCommand> | undefined =>
+  canvasHasKeys(page) && !ELEMENT_COMMANDS.some((known) => known === command) ? (command as Exclude<KeyCommand, ElementCommand>) : undefined;
 
 type Pressed = Key & Pick<KeyboardEvent, "keyCode" | "isComposing" | "defaultPrevented" | "repeat">;
 

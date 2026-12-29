@@ -273,6 +273,34 @@ func (d *Documents) DuplicateElements(id document.FileID, revision int, as map[d
 	})
 }
 
+func (d *Documents) CopyElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect) (roots []document.ElementID, err error) {
+	copied, err := d.session.Remember(id, revision, func(now document.Document, before document.Copied) document.Copied {
+		if copied := now.Copy(outermost(now.Contents(), elements), laidOut(laid)); len(copied.Roots) > 0 {
+			return copied
+		}
+		return before
+	})
+	for _, root := range copied.Roots {
+		roots = append(roots, root.ID)
+	}
+	return roots, err
+}
+
+func (d *Documents) PasteElements(id document.FileID, revision int, as map[document.ElementID]document.ElementID, page document.PageID, selected []document.ElementID, step float64, laid map[document.ElementID]Rect) (int, error) {
+	copied, err := d.session.Remember(id, revision, func(_ document.Document, copied document.Copied) document.Copied {
+		maps.DeleteFunc(as, func(id, _ document.ElementID) bool {
+			return !slices.ContainsFunc(copied.Roots, func(root document.CopiedRoot) bool { return root.ID == id })
+		})
+		return copied.PastedAs(as, selected)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return d.editLaid(id, revision, laid, func(document.Contents) []document.Operation {
+		return []document.Operation{document.PasteElements{Copied: copied, As: as, Page: page, Step: step}}
+	})
+}
+
 func (d *Documents) DeleteElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		roots := outermost(now, elements)

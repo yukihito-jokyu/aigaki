@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { commandOfKey, elementCommand, toolCommand, undoTarget } from "./commands.ts";
+import { commandOfKey, dropSelectedText, elementCommand, toolCommand, undoTarget } from "./commands.ts";
 
 const vite = await createServer({
   root: join(import.meta.dirname, ".."),
@@ -45,33 +46,35 @@ const matches = (selector: string, markup: string) => {
 };
 const pageWith = (markup: string) => ({
   activeElement: null,
+  getSelection: () => null,
   querySelector: (selectors: string) => selectors.replace(/^:is\((.*)\)$/, "$1").split(", ").find((selector) => matches(selector, markup)) ?? null,
 });
 
 function reaching(page: Parameters<typeof elementCommand>[1], covered = false) {
-  const press = (key: string) => {
-    const command = commandOfKey({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false });
+  const press = (key: string, metaKey = false) => {
+    const command = commandOfKey({ key, metaKey, ctrlKey: false, altKey: false, shiftKey: false });
     return elementCommand(command, page) ?? toolCommand(command, page);
   };
   return {
-    keys: ["Backspace", "Delete", "r", "o", "l"].map(press),
+    keys: ["Backspace", "Delete", "r", "o", "l"].map((key) => press(key)),
+    copying: ["c", "v"].map((key) => press(key, true)),
     elements: ["duplicate", "group", "ungroup"].map((command) => elementCommand(command, page)),
-    others: ["Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Enter"].map(press),
+    others: ["Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Enter"].map((key) => press(key)),
     file: ["undo", "redo"].map((command) => undoTarget(command, page.activeElement, covered)),
   };
 }
 
 const none = (count: number) => Array<undefined>(count).fill(undefined);
-const all = { keys: ["delete", "delete", "rectangle", "ellipse", "line"], elements: ["duplicate", "group", "ungroup"], others: none(7), file: ["file", "file"] };
+const all = { keys: ["delete", "delete", "rectangle", "ellipse", "line"], copying: ["copy", "paste"], elements: ["duplicate", "group", "ungroup"], others: none(7), file: ["file", "file"] };
 
 test("メニュー、色の画面、値を選ぶ一覧が開いている間と、一覧の行をドラッグしている間は、選んだ要素とツールのキーを効かせない。取り消しは効かせる", () => {
   for (const [name, markup] of Object.entries(holding)) {
-    assert.deepEqual(reaching(pageWith(markup)), { keys: none(5), elements: none(3), others: none(7), file: ["file", "file"] }, name);
+    assert.deepEqual(reaching(pageWith(markup)), { keys: none(5), copying: none(2), elements: none(3), others: none(7), file: ["file", "file"] }, name);
   }
 });
 
 test("ダイアログが出ている間は、選んだ要素とツールのキーも、取り消しも効かせない", () => {
-  assert.deepEqual(reaching(pageWith(dialog), true), { keys: none(5), elements: none(3), others: none(7), file: none(2) });
+  assert.deepEqual(reaching(pageWith(dialog), true), { keys: none(5), copying: none(2), elements: none(3), others: none(7), file: none(2) });
 });
 
 test("何も開いていないときと、AI の知らせが出ているだけのときは、選んだ要素とツールのキーを効かせる", () => {
@@ -85,5 +88,17 @@ test("popover を知らない古い WebKit でも、選んだ要素とツール�
     if (selectors.replace(/:is\(.*\)/, "").includes(":popover-open")) throw new SyntaxError(selectors);
     return null;
   };
-  assert.deepEqual(reaching({ activeElement: null, querySelector }), all);
+  assert.deepEqual(reaching({ activeElement: null, getSelection: () => null, querySelector }), all);
+});
+
+test("要素を選び直したら、画面の文字の選択を外す。欄で選んだ文字は外さない", () => {
+  const drops = (activeElement: object | null) => {
+    let emptied = 0;
+    dropSelectedText({ activeElement, getSelection: () => ({ empty: () => (emptied += 1) }) } as unknown as Document);
+    return emptied;
+  };
+  const [canvas, field] = [false, true].map((typing) => ({ matches: () => typing }));
+  assert.deepEqual([drops(null), drops(canvas!), drops(field!)], [1, 1, 0]);
+  const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
+  assert.deepEqual(editor.match(/.*dropSelectedText\(.*/g), ["  useEffect(() => dropSelectedText(document), [selected]);"], "右の欄の文字を選んだ後に要素を選び直しても、⌘C が文字のコピーになるか、選び直していないのに文字の選択が外れる。直し方: EditorScreen.tsx で、選んだ要素が変わったときだけ dropSelectedText を呼ぶ");
 });

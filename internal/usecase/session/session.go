@@ -73,6 +73,7 @@ type file struct {
 	Save
 	undo []document.Patch
 	redo []document.Patch
+	clip document.Copied
 }
 
 func New(notify func(Change)) *Session {
@@ -238,6 +239,20 @@ func (f *file) step(from, to *[]document.Patch, write func(document.Patch, docum
 	*from = (*from)[:last]
 	*to = append(*to, patch)
 	return next, true, nil
+}
+
+func (s *Session) Remember(id document.FileID, base int, change func(document.Document, document.Copied) document.Copied) (document.Copied, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, err := s.find(id)
+	if err != nil {
+		return document.Copied{}, err
+	}
+	if base != file.Revision {
+		return document.Copied{}, ErrRevisionConflict
+	}
+	file.clip = change(file.Document, file.clip)
+	return file.clip, nil
 }
 
 func (s *Session) commit(id document.FileID, base int, change func(*file) (next document.Document, changed bool, err error)) (Snapshot, error) {

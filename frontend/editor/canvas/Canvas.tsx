@@ -12,7 +12,7 @@ import { dragHandlers } from "../tools/drag.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
-import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, landingOf, layered, newParents, panelDocument, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, isOutOfView, landingOf, layered, newParents, panelDocument, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
 import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "../tools/pen.ts";
 import { PenMarks } from "../tools/PenMarks.tsx";
 import { whileDrawing } from "../tools/pencil.ts";
@@ -49,6 +49,7 @@ type CanvasProps = {
   edits: Editing;
   drawnPath: Ref<() => Target | undefined>;
   middle: Ref<() => Point | undefined>;
+  reveal: Ref<() => void>;
   onPlace: (placed: Drawn & { id: string }) => Sent;
   onStep: (step: Step) => Sent | undefined;
   onEdit: (id: string) => void;
@@ -66,7 +67,7 @@ type CanvasProps = {
   onFree: (frame: string) => void;
 };
 
-export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
+export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, reveal, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -184,6 +185,9 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   useImperativeHandle(middle, () => () => {
     const { clientWidth, clientHeight } = host.current!;
     return view && toDocument(view, { x: clientWidth / 2, y: clientHeight / 2 });
+  });
+  useImperativeHandle(reveal, () => () => {
+    if (view && isOutOfView(outlines, view, host.current!)) stage?.fit();
   });
   useEffect(() =>
     onFilesDropped(({ received, x, y }) => {

@@ -599,6 +599,35 @@ test("メニューには、選んだ要素に効く操作だけを出す", () =>
   assert.equal(actions(document, "gone", "dot"), "rename duplicate group hide lock delete", "もうない要素は数えない");
 });
 
+test("コピーは、⌘C を押したときの中身を、順番を待って覚える。貼り付けは、複製と同じく増えた要素を先に選び、変えられなければ選択を戻し、増えた要素が見えていなければページの全体を出す", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
+  assert.deepEqual(editor.split("\n").filter((line) => /\b(?:copied|NOT_COPIED\)|copyElements\(|pasteElements\(|reveal|addCopies|giveUp\), failure|const copy|const paste|chosenCommand)/.test(line)).map((line) => line.trim()), [
+    "const reveal = useRef<() => void>(null);",
+    "const copied = useRef<string[]>(null);",
+    "const addCopies = (ids: string[], send: (revision: QueuedRevision, as: { [id: string]: string }) => Promise<number>, failure = NOT_CHANGED) => {",
+    "change(whenUnchanged((revision) => send(revision, as), giveUp), failure).catch(giveUp);",
+    "const duplicate = (ids: string[]) => addCopies(ids, (revision, as) => duplicateElements(fileId, revision, as, BESIDE, BESIDE));",
+    "const copy = (ids: string[]) => {",
+    "copied.current = ids;",
+    "const remembered = await copyElements(fileId, revision, ids, await laidAt(revision));",
+    "if (copied.current === ids) copied.current = remembered;",
+    "change(send, NOT_COPIED).catch(() => (copied.current = null));",
+    "const paste = () => {",
+    "if (!copied.current || !page) return false;",
+    "const next = await pasteElements(fileId, revision, as, page.id, selected, BESIDE, await laidAt(revision));",
+    "if (next !== revision) edits.whenShown(next, () => reveal.current?.());",
+    "addCopies(copied.current, send);",
+    "const chosenCommand = elementCommand(command, document);",
+    "const step = commanded(chosenCommand, drawnPath.current?.(), pen);",
+    'if (chosenCommand === "paste") return paste();',
+    "if (!chosenCommand || ids.length === 0) return false;",
+    'if (chosenCommand === "copy") copy(ids);',
+    "else act(chosenCommand, ids);",
+    "reveal={reveal}",
+  ], "何も選ばずに ⌘C を押すと、前に覚えたものが消えるか、すぐ後の ⌘V が、コピーを追い越す。直し方: EditorScreen.tsx で、コピーと貼り付けは change を通し、覚えた識別子は、Go が返した、いま覚えている要素に合わせる");
+  assert.ok(readFileSync(join(import.meta.dirname, "../canvas/Canvas.tsx"), "utf8").includes("if (view && isOutOfView(outlines, view, host.current!)) stage?.fit();"), "空のページに貼り付けた要素が、見える所の外にあって、何も起きないように見える。直し方: Canvas.tsx の reveal で、増えた要素が 1 つも見えていなければ、ページの全体を出す");
+});
+
 test("祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする", () => {
   const document = nested();
   const targets = (...ids: string[]) => menuTargets(document, piecesOf(document, document.pages![0]), ids);

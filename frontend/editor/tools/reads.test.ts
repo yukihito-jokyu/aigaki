@@ -11,7 +11,7 @@ import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag,
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
-import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, isOutOfView, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
 import { beyond, canClose, closing, commanded, distance, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
 import { begun, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
 import { cents, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
@@ -168,6 +168,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   areaOf: ({ presses }) => presses.map(areaOf),
   release: ({ flowing, flowingPieces, presses }) => presses.map((press) => release(press, 1, flowing, flowingPieces)),
   layered: ({ rects }) => layered(rects, rects),
+  isOutOfView: ({ outlines }) => isOutOfView(outlines, { x: -1e6, y: 0, zoom: 1 }, { clientWidth: 1, clientHeight: 1 }),
   panelDocument: ({ document, presses }) => presses.map((press) => panelDocument(press, document, document)),
   newParents: ({ rects }) => newParents(rects),
   withRects: ({ document, rects }) => withRects(document, rects),

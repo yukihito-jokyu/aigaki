@@ -91,11 +91,12 @@ test("大きさが決まらない組は、題を変えずに、親と子の名�
   document.elements!.screen!.name = "カード";
   document.elements!.shape!.name = "仕切り";
   const failure = { title: "削除できませんでした", reason: "ほかの理由" };
-  const refusal = (side: string) => refusalOf(failure, new Error("断られた", { cause: { parent: "screen", child: "shape", side } }), document);
-  const explained = (side: string) => ({
+  const refusal = (side: string, child = "shape") => refusalOf(failure, new Error("断られた", { cause: { parent: "screen", child, side } }), document);
+  const explained = (side: string, child = "「仕切り」") => ({
     title: "削除できませんでした",
-    reason: `「カード」の${side}は「内容に合わせる」、その中の「仕切り」の${side}は「親に合わせる」なので、大きさが決まりません。どちらかの${side}を「固定」にしてください。`,
+    reason: `「カード」の${side}は「内容に合わせる」、その中の${child}の${side}は「親に合わせる」なので、大きさが決まりません。どちらかの${side}を「固定」にしてください。`,
   });
   assert.deepEqual([refusal("width"), refusal("height")], [explained("幅"), explained("高さ")]);
+  assert.deepEqual(refusal("width", "まだない要素"), explained("幅", "貼り付ける要素"));
   for (const cause of ["locked", "unknown", undefined, null, {}]) assert.equal(refusalOf(failure, new Error("", { cause }), document), failure, String(cause));
 });

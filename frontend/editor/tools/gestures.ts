@@ -524,6 +524,12 @@ export function release(press: Press, zoom: number, document: LaidOut, pieces: P
   return { move: { ids, dx, dy }, rects, ...told };
 }
 
+export function isOutOfView(rects: Rect[], view: View, { clientWidth, clientHeight }: Pick<HTMLElement, "clientWidth" | "clientHeight">) {
+  const inside = { x: view.x, y: view.y, width: clientWidth / view.zoom, height: clientHeight / view.zoom };
+  const seen = rects.map((rect) => overlap(rect, inside));
+  return seen.length > 0 && seen.every(({ width, height }) => width < 0 || height < 0);
+}
+
 export function layered(below: Rects, above: Rects): Rects {
   const kept = Object.entries(below).filter(([id]) => above[id]?.into === undefined);
   return { ...Object.fromEntries(kept), ...Object.fromEntries(Object.entries(above).map(([id, rect]) => [id, { ...below[id], ...rect }])) };
