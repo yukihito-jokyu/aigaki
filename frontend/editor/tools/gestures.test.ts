@@ -9,7 +9,7 @@ import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from 
 import { type Node, resolve } from "../../render/scene.ts";
 import { drawnFrame } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, isOutOfView, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, type Rects, release, type Released, reshaped, withRects } from "./gestures.ts";
-import { color, corner, drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
+import { color, corner, drop, element, everyKind, file, kinds, layout, picture, rectangle, registered, stroke } from "./sample.ts";
 import { chosenOf, contains, type Corner, elementAt, movable, outlinesOf, piecesOf, type Point, unitsIn } from "./selection.ts";
 
 type Start = { selected?: string[]; shift?: boolean; zoom?: number; resizable?: string[] };
@@ -1515,6 +1515,15 @@ test("動かした親の中で残すのは、少しでも見える要素、前�
     const document = carrying(changes);
     assert.deepEqual(newParents(typed(document, ["card"], { x: 260 })), into, name);
   }
+});
+
+test("動かした親の中で見えなくなった共通部品は、置いた部品だけを外へ出し、原本の中は変えない。少しでも見えれば残す", () => {
+  const grouped = carrying({ button: element(150, 30, 0, 0, { group: {}, children: ["dot"] }), dot: element(0, 0, 40, 40, rectangle()) });
+  const document = laidOut(registered(grouped, "button"));
+  const rects = typed(document, ["card"], { x: 260 });
+  assert.deepEqual([Object.keys(rects), newParents(rects)], [["card", "button"], { button: "" }]);
+  assert.deepEqual(boxOf(withRects(document, rects), "button"), { x: 410, y: 130, width: 40, height: 40 });
+  assert.deepEqual(newParents(typed(document, ["card"], { x: 230 })), {});
 });
 
 test("動かした親の外へ出す要素は、まだ重なる外側の図形へ、文書の順で手前に置く。親ごと外へ出るときと、親が自動配置に並んだときは、親の中に残す", () => {

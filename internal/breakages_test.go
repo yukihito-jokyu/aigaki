@@ -1863,6 +1863,7 @@ func syncFolder(path string) error {
 	{"動かした親と重ならなくても、見える要素を残す", gestures, "if (!before.isShown(id) || now.isShown(id)) return lostIn(id);", "if (!before.isShown(id)) return lostIn(id);", "動かした親の中で残すのは、少しでも見える要素、前から見えなかった要素、ロック中の要素、グループの中の要素、自動配置に並んだ要素にする"},
 	{"動かす前から見えなかった要素を、親の外へ出さない", gestures, "!before.isShown(id) || now.isShown(id)", "now.isShown(id)", "動かした親の中で残すのは、少しでも見える要素、前から見えなかった要素、ロック中の要素、グループの中の要素、自動配置に並んだ要素にする"},
 	{"見えている子の中の、見えなくなった孫も外へ出す", gestures, "now.isShown(id)) return lostIn(id);", "now.isShown(id)) return [];", "動かした親の中で残すのは、少しでも見える要素、前から見えなかった要素、ロック中の要素、グループの中の要素、自動配置に並んだ要素にする"},
+	{"動かした親の中で見えなくなった部品を、外へ出す", gestures, "element(parent).group || flows(element(parent)) ? [] : [id]", "element(parent).group || flows(element(parent)) || element(id).instance ? [] : [id]", "動かした親の中で見えなくなった共通部品は、置いた部品だけを外へ出し、原本の中は変えない。少しでも見えれば残す"},
 	{"動かしたグループの中の要素を、1 つだけ外へ出さない", gestures, "element(parent).group || flows(element(parent)) ? []", "flows(element(parent)) ? []", "動かした親の中で残すのは、少しでも見える要素、前から見えなかった要素、ロック中の要素、グループの中の要素、自動配置に並んだ要素にする"},
 	{"動かした親の中の並びから、要素を抜かない", gestures, "element(parent).group || flows(element(parent)) ? []", "element(parent).group ? []", "動かした親の中で残すのは、少しでも見える要素、前から見えなかった要素、ロック中の要素、グループの中の要素、自動配置に並んだ要素にする"},
 	{"動かした親が並んだときは、中の要素を外へ出さない", gestures, "!!parent && !flows(element(parent)) && ", "!!parent && ", "動かした親の外へ出す要素は、まだ重なる外側の図形へ、文書の順で手前に置く。親ごと外へ出るときと、親が自動配置に並んだときは、親の中に残す"},
