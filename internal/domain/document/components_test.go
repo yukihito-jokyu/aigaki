@@ -279,6 +279,23 @@ func TestDeletingOriginalTextsAlsoDeletesTheOwnTexts(t *testing.T) {
 	if got := textsOf(applyAndUndo(t, shaped, erase("grouped")), "kinds"); got != nil {
 		t.Errorf("図形の識別子と同じ役割の文字を消した後の、個別の文字 = %q", got)
 	}
+	states := sample()
+	component, page, button := states.Components["button"], states.Pages["page2"], states.Elements["button"]
+	component.Variants = append(component.Variants, document.Variant{Choice: []string{"無効"}, Root: "off"})
+	page.Children = append(page.Children, "off")
+	button.Content = document.Instance{Component: "button", Choice: []string{"通常"}, Texts: texts{"label": "保存", "note": "準備中"}}
+	states.Components["button"], states.Pages["page2"], states.Elements["button"] = component, page, button
+	states.Elements["off"] = document.Element{Attributes: document.Attributes{Name: "ボタン", Content: document.Group{}}, Children: ids{"offLabel", "note"}}
+	states.Elements["offLabel"] = states.Elements["label"]
+	states.Elements["note"] = document.Element{Attributes: attributes(states, "label", func(a *document.Attributes) { a.Content = document.Text{Text: "注", Role: "note"} })}
+	for _, c := range []struct {
+		erased document.ElementID
+		want   texts
+	}{{"label", texts{"label": "保存", "note": "準備中"}}, {"note", texts{"label": "保存"}}} {
+		if got := textsOf(applyAndUndo(t, states, erase(c.erased)), "button"); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("原本が 2 つある部品の、片方の原本の %q を消した後の、個別の文字 = %q, want %q", c.erased, got, c.want)
+		}
+	}
 	if got := apply(t, sample(), erase("title")); !reflect.DeepEqual(textsOf(got, "button"), texts{"label": "保存"}) {
 		t.Errorf("ページの文字を消した後の、個別の文字 = %q", textsOf(got, "button"))
 	}
