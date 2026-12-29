@@ -61,7 +61,7 @@ func (w *writing) Save(version session.Snapshot, images workspace.Images) (works
 	return w.Folder.Save(version, images)
 }
 
-func (w *writing) SaveCopy(name workspace.CopyName, version session.Snapshot, at time.Time) error {
+func (w *writing) SaveCopy(name workspace.CopyName, version session.Snapshot, images map[document.AssetID][]byte, at time.Time) error {
 	w.copies.RLock()
 	defer w.copies.RUnlock()
 	if w.stopped {
@@ -76,7 +76,7 @@ func (w *writing) SaveCopy(name workspace.CopyName, version session.Snapshot, at
 			return err
 		}
 	}
-	return w.Folder.SaveCopy(name, version, at)
+	return w.Folder.SaveCopy(name, version, images, at)
 }
 
 func (w *writing) RemoveCopy(name workspace.CopyName) error {
@@ -470,6 +470,7 @@ func TestFailedSaveKeepsTheBodyAndCanBeSavedAs(t *testing.T) {
 			check(t, a.CloseFile(copied))
 			if failure.undo != nil {
 				check(t, failure.undo(a.body(id)))
+				contents.DropUnusedAssets()
 				if reopened := must[session.Snapshot](t)(a.OpenFile(id)); !reflect.DeepEqual(reopened.Document.Contents(), contents) {
 					t.Errorf("別名で保存した後に、元のファイルを開き直した内容 = %+v, want %+v", reopened.Document.Contents(), contents)
 				}
@@ -486,7 +487,7 @@ func TestSaveAsRefusesToDropUnreadableImages(t *testing.T) {
 	}{
 		{"本体を開けない", func(path string, _ []byte) error { return os.Chmod(path, 0) }, os.ErrPermission},
 		{"画像の CRC が合わない", func(path string, content []byte) error {
-			return os.WriteFile(path, bytes.Replace(content, picture("photo"), bytes.ToLower(picture("photo")), 1), 0o600)
+			return os.WriteFile(path, bytes.Replace(content, picture("photo"), otherEnd(picture("photo")), 1), 0o600)
 		}, zip.ErrChecksum},
 	} {
 		t.Run(broken.name, func(t *testing.T) {
@@ -660,11 +661,12 @@ func TestUndoAndRedoAreSavedAfterEveryFailure(t *testing.T) {
 					now, want = must[session.Snapshot](t)(a.session.Redo(id, now.Revision)), after
 				}
 				check(t, a.CloseFile(id))
+				holds(t, body, want)
 				reopened := must[session.Snapshot](t)(a.OpenFile(id))
+				want.DropUnusedAssets()
 				if !reflect.DeepEqual(reopened.Document.Contents(), want) {
 					t.Errorf("開き直した内容が違う\n got %+v\nwant %+v", reopened.Document.Contents(), want)
 				}
-				holds(t, body, want)
 			})
 		}
 	}

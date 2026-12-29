@@ -71,8 +71,14 @@ func (c *checker) structure() error {
 	for id, component := range c.components {
 		c.roles[id] = map[TextRole]bool{}
 		for _, variant := range component.Variants {
+			if c.pages[PageID(variant.Root)] != nil {
+				return fmt.Errorf("原本 %q: %w", variant.Root, ErrDuplicateID)
+			}
 			if err := c.place([]ElementID{variant.Root}, Parent{component: id}, id); err != nil {
 				return err
+			}
+			if _, group := c.elements[variant.Root].Content.(Group); !group {
+				return fmt.Errorf("原本 %q: %w", variant.Root, ErrType)
 			}
 		}
 	}
@@ -97,8 +103,8 @@ func (c *checker) place(ids []ElementID, parent Parent, owner ComponentID) error
 		c.places[id] = parent
 		if owner != "" {
 			c.owners[id] = owner
-			if text, ok := row.Content.(Text); ok && text.Role != "" {
-				c.roles[owner][text.Role] = true
+			if text, ok := row.Content.(Text); ok {
+				c.roles[owner][text.roleOf(id)] = true
 			}
 		}
 		if err := c.place(row.Children, Parent{element: id}, owner); err != nil {

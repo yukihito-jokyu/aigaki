@@ -67,6 +67,12 @@ test("大きさの欄に数を入れたら、いまと同じ数でも、入れ�
   assert.deepEqual(resizeAll(picked, "height", 0), { card: { height: 0, heightBy: "" }, plain: { height: 0, heightBy: "" } }, "いまと同じ高さ");
 });
 
+test("画像の幅か高さを変えると、もう一方も元の画像の比で変える", () => {
+  const picked = chosen({}, "photo", "card");
+  assert.deepEqual(resizeAll(picked, "width", 20), { photo: { width: 20, height: 20, widthBy: "" }, card: { width: 20, widthBy: "" } });
+  assert.deepEqual(resizeAll(picked, "height", 30), { photo: { width: 30, height: 30, heightBy: "" }, card: { height: 30, heightBy: "" } });
+});
+
 test("文字の幅は、自動、固定、親に合わせるの 1 つを出し、ほかを選ぶと外す", () => {
   const picked = chosen({ label: { widthBy: "fill" } }, "label");
   const [plain] = chosen({}, "label");
@@ -85,11 +91,12 @@ test("大きさが決まらない組は、題を変えずに、親と子の名�
   document.elements!.screen!.name = "カード";
   document.elements!.shape!.name = "仕切り";
   const failure = { title: "削除できませんでした", reason: "ほかの理由" };
-  const refusal = (side: string) => refusalOf(failure, new Error("断られた", { cause: { parent: "screen", child: "shape", side } }), document);
-  const explained = (side: string) => ({
+  const refusal = (side: string, child = "shape") => refusalOf(failure, new Error("断られた", { cause: { parent: "screen", child, side } }), document);
+  const explained = (side: string, child = "「仕切り」") => ({
     title: "削除できませんでした",
-    reason: `「カード」の${side}は「内容に合わせる」、その中の「仕切り」の${side}は「親に合わせる」なので、大きさが決まりません。どちらかの${side}を「固定」にしてください。`,
+    reason: `「カード」の${side}は「内容に合わせる」、その中の${child}の${side}は「親に合わせる」なので、大きさが決まりません。どちらかの${side}を「固定」にしてください。`,
   });
   assert.deepEqual([refusal("width"), refusal("height")], [explained("幅"), explained("高さ")]);
+  assert.deepEqual(refusal("width", "まだない要素"), explained("幅", "貼り付ける要素"));
   for (const cause of ["locked", "unknown", undefined, null, {}]) assert.equal(refusalOf(failure, new Error("", { cause }), document), failure, String(cause));
 });

@@ -217,7 +217,6 @@ func TestRefusedLayerEditsChangeNothing(t *testing.T) {
 	)
 	for _, c := range cases {
 		contents := everyKind()
-		edit(contents.Elements, "original", func(row *document.Element) { row.Content = document.Frame{} })
 		edit(contents.Elements, "text", func(row *document.Element) { row.Hidden = true })
 		for _, id := range c.locked {
 			edit(contents.Elements, id, func(row *document.Element) { row.Locked = true })

@@ -10,7 +10,7 @@ import { resolve, textsIn } from "../../render/scene.ts";
 import { undoTarget } from "../../sync/commands.ts";
 import { editing } from "../../sync/editing.ts";
 import { pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
-import { element, everyKind, file, layout, rectangle } from "./sample.ts";
+import { asOriginal, element, everyKind, file, layout, rectangle } from "./sample.ts";
 import { elementAt, piecesOf, unitsIn } from "./selection.ts";
 import {
   type Changes,
@@ -79,7 +79,7 @@ function openFile(document: Contents, using = engine) {
   };
   const load = async () => now;
   const checked = async (revision: number, ids: string[], act: () => number) => {
-    if (revision !== now.revision) throw new Error("変更番号が違う");
+    if (revision !== now.revision) throw new Error("変更番号が違うので、打った文字が残らない。直し方: tools/texts.ts の sendLatest で、書体を読む間に番号が変わったら、文書を読み直す");
     if (ids.some((id) => now.document.elements![id]!.locked)) throw new Error("ロック中");
     return act();
   };
@@ -88,7 +88,7 @@ function openFile(document: Contents, using = engine) {
     sent,
     now: () => now.document,
     revision: () => now.revision,
-    change: (changes: Changes) => saveChanges(using, load, changes, change),
+    change: (changes: Changes) => saveChanges(using, load, () => changes, change),
     elsewhere: (change: (document: Contents) => Contents) => set("ほか", change(now.document)),
     without,
     write: (writing: Writing) =>
@@ -277,12 +277,22 @@ test("書体を読む間にほかから変わっても、いまの文書を読�
   assert.deepEqual(styled.sent, ["ほか", "変える"]);
 });
 
+test("非表示の文字と、共通部品の原本の文字も、書体を変えたら大きさを計算する", async () => {
+  const document = everyKind();
+  document.elements!.group!.hidden = true;
+  const { label, caption } = await fit(engine, document, { label: { font: "" }, caption: { font: "" } });
+  assert.deepEqual([label!.width, caption!.width], [60, 40]);
+  assert.equal(label!.height, caption!.height);
+  assert.notEqual(label!.height, 20, "書体の高さになる");
+});
+
 test("読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる", async () => {
   const opened = openFile(everyKind());
-  await assert.rejects(opened.change({ label: { font: "Missing" } }), /書体を読み込めませんでした/);
+  await assert.rejects(opened.change({ label: { font: "Missing" } }), /「Missing」の書体を読み込めませんでした/);
   for (const change of [{ fontSize: 9999999999 }, { fontSize: 1e39 }, { lineHeight: 1e39 }]) await assert.rejects(opened.change({ label: { lineHeight: 24, ...change } }), /表示できません/, JSON.stringify(change));
   assert.deepEqual(opened.sent, []);
   opened.elsewhere((document) => ({ ...document, elements: { ...document.elements, label: { ...document.elements!.label!, text: { ...document.elements!.label!.text!, font: "Missing" } } } }));
+  assert.equal((await fit(engine, opened.now(), { label: { text: "打った文字" } })).label!.font, undefined, "書体の指定には触れない");
   await opened.write({ ...open(opened.now(), "label"), text: "打った文字" });
   assert.equal(opened.now().elements!.label!.text!.text, "打った文字");
 });
@@ -368,6 +378,24 @@ test("文字の上の辺は動かさない。位置だけを変えるなら、�
   assert.equal(touchesText(document, { label: { fontSize: 1 } }), true);
 });
 
+test("文字の角を引いて、フレームの中に見える行がなくなったら、文字をフレームの外へ移す", async () => {
+  const document = file(
+    {
+      screen: element(100, 100, 200, 200, { frame: { mode: "" }, children: ["note"] }),
+      note: element(10, -30, 32, 48, { text: { ...everyKind().elements!.label!.text!, text: "確認する", lineHeight: { direct: 24 }, autoWidth: false } }),
+    },
+    ["screen"],
+  );
+  const shown = piecesOf(document, pageOf(document));
+  const from = { x: 142, y: 118 };
+  const pulled = (dx: number) =>
+    release({ kind: "resize", id: "note", corner: "se", moved: true, from, to: { x: from.x + dx, y: from.y + 50 } }, 1, document, shown, (rects) => laidOut(withRects(document, fitted(engine, document, rects) as typeof rects), engine));
+  assert.deepEqual(pulled(20), { resize: { note: { width: 52, widthBy: "" } } }, "2 行のままなら、下の行が見える");
+  const released = pulled(100);
+  assert.ok("resize" in released);
+  assert.deepEqual(await fit(engine, document, released.resize), { note: { x: 110, y: 70, width: 132, height: 24, autoWidth: false, widthBy: "", into: "" } }, "1 行になると、フレームの上に出る");
+});
+
 test("グループの大きさを変えると、中の文字は、非表示でも、位置と幅だけが同じ割合で変わる。高さは中身に合わせ、文字の大きさは変えない", () => {
   const text = element(20, 60, 80, 24, { text: { ...everyKind().elements!.label!.text!, text: "確認する", lineHeight: { direct: 24 }, autoWidth: true } });
   const document = file(
@@ -412,4 +440,14 @@ test("閉じたグループの中の文字は、初めのダブルクリック�
   assert.deepEqual(doubleClick(115, 215), { selected: ["label"], writing: "label" });
   assert.deepEqual(doubleClick(415, 15), { selected: ["alone"], writing: "alone" }, "グループの外の文字は、1 回で書き直す");
   assert.deepEqual(doubleClick(105, 235), { selected: ["shape"], writing: undefined }, "文字でない要素");
+});
+
+test("原本の文字も、ページの文字と同じ親と位置で書き直す。原本の一番外側にある文字は、親のない文字とする", () => {
+  const document = everyKind();
+  const { label, front } = document.elements!;
+  document.elements!.front = { ...front!, rectangle: null, text: label!.text };
+  for (const [id, parent] of [["label", "group"], ["front", undefined]] as const) {
+    const writing = open(asOriginal(document), id);
+    assert.deepEqual([writing.parent, writing], [parent, open(document, id)], id);
+  }
 });
