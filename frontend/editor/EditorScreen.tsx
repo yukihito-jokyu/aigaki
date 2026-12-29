@@ -236,7 +236,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const { laid, rects, engine } = await laying(revision);
     return changeElements(fileId, revision, foreseen(laid, changes, engine), rects);
   };
-  const sendDeletion = async (revision: QueuedRevision, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
+  const sendDeletion = async (revision: QueuedRevision, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision), false);
   const replaceFonts = async (fonts: Replacing) => {
     await edits.edit(async (revision) => saveReplaced(await loadEngine(), queuedLoad(source.load, revision), fonts, sendChanges));
     onMissing([]);
@@ -277,7 +277,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const send = onLaid((now, rects) =>
       savePath(selected[0]!, edit, {
         change: (revision, changes) => changeElements(fileId, revision, changes, rects),
-        remove: (revision, ids) => deleteElements(fileId, revision, ids, rects),
+        remove: (revision, ids) => deleteElements(fileId, revision, ids, rects, false),
       })(now),
     );
     return change(send);
