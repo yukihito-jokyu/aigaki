@@ -424,7 +424,7 @@ const rendered = async () => {
 const settling: Record<string, (edits: ReturnType<typeof editing>) => Promise<void>> = {
   "⌘S": (edits) => edits.save(async () => {}),
   "⌘S の保存の失敗": (edits) => edits.save(() => Promise.reject(new Error("space"))),
-  終了: (edits) => edits.confirm(true),
+  終了: (edits) => edits.settle(),
 };
 const { "色の四角": square, ...typedFields } = typing;
 

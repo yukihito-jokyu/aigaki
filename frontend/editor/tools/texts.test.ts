@@ -307,7 +307,7 @@ test("書いている途中に何が起きても、打った文字が文書に�
     "⌘Z": { does: () => assert.equal(undoTarget("undo", textarea), "text"), sent: ["変える"] },
     "⇧⌘Z": { does: () => assert.equal(undoTarget("redo", textarea), "text"), sent: ["変える"] },
     "別名で保存": { does: ({ edits }) => edits.confirm(), sent: ["変える"] },
-    "終了": { does: ({ edits }) => edits.confirm(true), sent: ["変える"] },
+    "終了": { does: ({ edits }) => edits.settle(), sent: ["変える"] },
     "ファイル一覧へ戻る": { does: ({ leave }) => leave(), sent: ["変える"] },
     "別のファイルを開く": { does: ({ leave }) => leave(), sent: ["変える"] },
     "要素が消える": { does: ({ opened }) => opened.elsewhere((document) => opened.without(document, "label")), sent: ["ほか", "作る"] },

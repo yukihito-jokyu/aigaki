@@ -85,6 +85,11 @@ export function editing(report: (state: DraftState) => Promise<void>) {
     confirmAll(stay);
     await Promise.all(sending);
   };
+  const settle = async (): Promise<void> => {
+    confirmAll(true);
+    await before;
+    if (waiting.size > 0) await settle();
+  };
   const finish = async (): Promise<void> => {
     confirmAll();
     const last = before;
@@ -99,6 +104,7 @@ export function editing(report: (state: DraftState) => Promise<void>) {
   return {
     edit,
     confirm,
+    settle,
     whenShown,
     shown(known: number) {
       learn(known);

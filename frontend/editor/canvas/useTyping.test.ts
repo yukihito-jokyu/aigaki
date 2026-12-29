@@ -72,7 +72,7 @@ test("ページが替わったら、変換の途中の文字も確定し、書�
 });
 
 test("⌘S と終了では、変換の途中でも、いまの文字を送り、欄を開いたまま続きを打てる。最後に送った文字から変わったときだけ、もう一度送る", async () => {
-  const ways: Record<string, (edits: ReturnType<typeof editing>) => Promise<void>> = { "⌘S": (edits) => edits.save(async () => {}), 終了: (edits) => edits.confirm(true) };
+  const ways: Record<string, (edits: ReturnType<typeof editing>) => Promise<void>> = { "⌘S": (edits) => edits.save(async () => {}), 終了: (edits) => edits.settle() };
   for (const [way, confirmed] of Object.entries(ways)) {
     const host = { current: new FakeElement() as unknown as HTMLElement };
     const document = { pages: [{ id: "p" }], elements: {} } as unknown as Contents;

@@ -433,7 +433,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         leave();
         edits.confirm().catch(ignore);
       }
-      if (command === "confirm") edits.confirm(true).catch(ignore);
+      if (command === "confirm") void edits.settle();
       if (command === "save" && (!covered || refused)) {
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
