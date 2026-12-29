@@ -45,7 +45,7 @@ function panel(selected: string[], press?: Press, settling: Rects = {}, stored =
   const shown = pieces(written);
   const landing = press && landingOf(press, written, shown);
   const stops = landing && stopsOf(shown, landing.ids, landing.into);
-  const drawn = press ? laidOut(withRects(written, draggedRects(press, written, shown, snapped(press, stops, 1)))) : written;
+  const drawn = press ? laidOut(withRects(written, draggedRects(press, written, shown, snapped(press, stops, 1, written)))) : written;
   const elements = asDrawn(chosen(stored, selected), chosen(panelDocument(press, written, drawn), selected));
   const items = sectionsOf(elements).flatMap(({ items }) => items);
   return (["x", "y", "width", "height"] as Item[]).map((item) => (items.includes(item) ? common(elements.map((element) => valueOf(element, item))) : NONE));

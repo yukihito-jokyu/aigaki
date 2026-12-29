@@ -19,7 +19,7 @@ const HOLDERS = Object.entries({ フレーム: { frame: { mode: "" } }, ...kinds
 
 const travel = (press: Press, document: LaidOut, zoom = 1) => {
   const { ids, into } = landingOf(press, document, pieces(document))!;
-  return snapped(press, stopsOf(pieces(document), ids, into), zoom);
+  return snapped(press, stopsOf(pieces(document), ids, into), zoom, document);
 };
 
 function carry(document: Contents, ids: string[], dx: number, dy: number, zoom = 1, grabbed = 0.5) {

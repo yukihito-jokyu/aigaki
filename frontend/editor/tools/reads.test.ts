@@ -140,7 +140,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   targetsOf: ({ document, pieces, selected }) => targetsOf(document, pieces, selected),
   stopsOf: ({ pieces, presses }) => presses.map((press) => press.kind === "move" && stopsOf(pieces, outermost(pieces, press.ids), ["", "list"])),
   snap: ({ stops }) => snap(stops, 0, 0, 1),
-  snapped: ({ presses, stops }) => presses.map((press) => snapped(press, stops, 1)),
+  snapped: ({ presses, stops, document }) => presses.map((press) => snapped(press, stops, 1, document)),
   shifted: ({ pieces }) => pieces.map(({ node }) => shifted(node.x, 1)),
   labelOf: ({ outlines, stops }) => labelOf(outlines[0]!, snap(stops, 0, 0, 1).guides),
   distancesOf: ({ pieces, selected }) => ARRANGEMENTS.map((arrangement) => distancesOf(pieces, outermost(pieces, selected), arrangement)),
