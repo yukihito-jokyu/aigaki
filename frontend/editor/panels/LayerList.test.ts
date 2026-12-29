@@ -35,6 +35,15 @@ test("一覧の行の先頭に、種類ごとのしるしを出す。フレー�
   for (const other of others) assert.equal(other, closed, "中に要素がある行の矢印が、種類で違う");
 });
 
+test("中身を空にした原本の行には、置いた部品のひし形ではなく、グループのしるしを出す", () => {
+  const { components, elements } = everyKind();
+  const document = file({ root: { ...elements!.root!, children: [] }, button: elements!.button!, group: { ...elements!.group!, children: [] } }, ["root", "button", "group"], { components });
+  const markup = shown(LayerList, { layers: layersOf(document, document.pages![0]), selected: [] });
+  const pictures = Object.fromEntries(markup.split('data-id="').slice(1).map((row) => [row.split('"')[0], pictureIn(row)]));
+  assert.equal(pictures.root, pictures.group);
+  assert.notEqual(pictures.root, pictures.button);
+});
+
 test("一覧の名前は、原本と置いた部品だけを紫にする。選んでも同じ色で、非表示かロック中の親の中にある行は、灰色にする", () => {
   const { components, ...kind } = everyKind();
   const elements = kind.elements as { [id: string]: Element };
