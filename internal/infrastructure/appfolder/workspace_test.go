@@ -91,7 +91,7 @@ func TestRenamingAnOpenFileIsAnEdit(t *testing.T) {
 	signup, _ := a.folders(t)
 	id := must[document.FileID](t)(a.Import(outside(t, outsideID), signup))
 	a.open(t, id)
-	edited := must[session.Snapshot](t)(a.session.Apply(id, 0, document.DeleteElement{ID: "photo"}))
+	edited := must[session.Snapshot](t)(a.session.Apply(id, 0, document.DeleteElements{IDs: []document.ElementID{"photo"}}))
 
 	check(t, a.RenameFile(id, "後"))
 	now := must[session.Snapshot](t)(a.session.Get(id))

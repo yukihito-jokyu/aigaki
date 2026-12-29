@@ -105,7 +105,7 @@ export function writeAt(document: Contents, page: Page, pieces: Piece[], at: Poi
 export function rewrite(document: Contents, page: Page, node: Piece["node"]): Writing | undefined {
   const element = document.elements![node.id];
   if (!element?.text) return undefined;
-  const [parent] = Object.entries(document.elements!).find(([id, element]) => id !== page.id && element!.children?.includes(node.id)) ?? [];
+  const [parent] = Object.entries(document.elements!).find(([, element]) => element!.children?.includes(node.id)) ?? [];
   return {
     id: node.id,
     page: page.id,

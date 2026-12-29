@@ -2,16 +2,26 @@ import type { Contents } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import { originalOf, ownText, partOf, roleOf } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
+import { type Layers, originalAround } from "./layers.ts";
 
 export type Component = { id: string; original: string; name: string; places: number };
 
-export function componentsOf({ pages, elements }: Contents): Component[] {
+const { compare } = new Intl.Collator("ja");
+
+export function componentsOf({ components, elements }: Contents): Component[] {
   const places = new Map<string, number>();
   for (const element of Object.values(elements ?? {})) {
     const id = element?.instance?.component;
     if (id !== undefined) places.set(id, (places.get(id) ?? 0) + 1);
   }
-  return (pages ?? []).flatMap(({ component: id, id: original, name }) => (id === undefined ? [] : [{ id, original, name, places: places.get(id) ?? 0 }]));
+  return Object.entries(components ?? {})
+    .map(([id, variants]) => ({ id, original: variants![0]!.root, name: elements![variants![0]!.root]!.name, places: places.get(id) ?? 0 }))
+    .sort((a, b) => compare(a.name, b.name) || compare(a.id, b.id));
+}
+
+export function editedIn(components: Component[], layers: Layers, selected: string[]): Component | undefined {
+  const [edited, ...others] = new Set(selected.map((id) => originalAround(layers, id)?.original));
+  return others.length === 0 ? components.find(({ id }) => id === edited) : undefined;
 }
 
 export type InstanceText = { id: string; role: string; name: string; text: string; own: boolean; hidden: boolean };
@@ -39,20 +49,22 @@ export function ownSizes(document: LaidOut, instances: string[]) {
   return Object.fromEntries(instances.map((id) => [id, Object.fromEntries(sizesIn(id))]));
 }
 
-export function textInUse(document: Contents, component: string | undefined, ids: string[]) {
-  const lost = ids.filter((id) => document.elements![id]);
+export function textInUse(document: Contents, layers: Layers, ids: string[], doing: "消" | "動か") {
+  const lost = ids.filter((id) => layers.get(id)?.original === undefined && originalAround(layers, id));
+  const components = new Set(lost.map((id) => originalAround(layers, id)!.original));
   const placesIn = (page: string, ids: string[] | null): { page: string; name: string }[] =>
     (ids ?? []).flatMap((id) => {
       const { name, instance, children } = document.elements![id]!;
-      const changed = instance?.component === component && textsUnder(document, instance?.texts, lost).some(({ own }) => own);
+      const changed = instance && components.has(instance.component) && textsUnder(document, instance.texts, lost).some(({ own }) => own);
       return [...(changed ? [{ page, name }] : []), ...placesIn(page, children)];
     });
   const [first, ...others] = (document.pages ?? []).flatMap(({ name, children }) => placesIn(name, children));
   if (!first) return undefined;
   const more = others.length > 0 ? `と、ほか${others.length}か所` : "";
+  const what = doing === "消" ? "削除" : "変更";
   return {
-    title: "削除できませんでした",
-    reason: `「${first.page}」のページの「${first.name}」${more}で、消そうとした文字を変えています。変えた文字の欄を空にすると、削除できます。欄が出ないときは、レイヤーの一覧で、部品と、それを入れた画面やグループを表示し、ロックを解除してください。`,
+    title: `${what}できませんでした`,
+    reason: `「${first.page}」のページの「${first.name}」${more}で、${doing}そうとした文字を変えています。変えた文字の欄を空にすると、${what}できます。欄が出ないときは、レイヤーの一覧で、部品と、それを入れた画面やグループを表示し、ロックを解除してください。`,
   };
 }
 

@@ -5,7 +5,8 @@ import { asDrawn, type Chosen } from "../tools/selection.ts";
 import type { Arrangement } from "../tools/alignment.ts";
 import { Arrange } from "./Arrange.tsx";
 import { ColorField, Field, SizeField } from "./Field.tsx";
-import { DetachField, InstanceTexts, type OwnTexts, type Original, OriginalField } from "./InstanceFields.tsx";
+import type { Component } from "./components.ts";
+import { DetachField, InstanceTexts, type OwnTexts, type Original, OriginalField, OriginalNote } from "./InstanceFields.tsx";
 import { LayoutFields } from "./LayoutFields.tsx";
 import { addPart, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 import { PathFields } from "./PathFields.tsx";
@@ -25,6 +26,7 @@ type DesignPanelProps = {
   path?: { target: Target; pen: Pen };
   onStep: (step: Step) => Sent | undefined;
   onDone: () => void;
+  edited?: Component;
   original?: Original;
   ownTexts?: OwnTexts;
   onDetach?: () => void;
@@ -64,11 +66,12 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange, onReplace, onText, path, onStep, onDone, original, ownTexts, onDetach }: DesignPanelProps & { drawn: Chosen[] }) {
+function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, original, ownTexts, onDetach }: DesignPanelProps & { drawn: Chosen[] }) {
   const name = path ? undefined : nameOf(chosen);
   const picture = pictureOf(chosen);
   return (
     <div className="settings">
+      {edited && <OriginalNote {...edited} />}
       {name !== undefined && (
         <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange(changeAll(chosen, () => ({ name })))} />
       )}

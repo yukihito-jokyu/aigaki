@@ -21,21 +21,22 @@ const GROUP = "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5";
 
 const DRAWN = ["frame", "rectangle", "ellipse", "line", "polygon", "text"] as const;
 
-function KindIcon({ element }: { element: Element }) {
+function KindIcon({ element, part }: { element: Element; part: boolean }) {
   const tool = DRAWN.find((kind) => element[kind]);
-  return tool ? <ToolIcon tool={tool} size={14} /> : <LayerIcon path={element.path ? PATH : element.image ? IMAGE : element.instance ? COMPONENT : GROUP} />;
+  return tool ? <ToolIcon tool={tool} size={14} /> : <LayerIcon path={element.path ? PATH : element.image ? IMAGE : part ? COMPONENT : GROUP} />;
 }
 
 type RowProps = { layer: Layer; opened: boolean; current: boolean; target: boolean };
 
-const Row = memo(function Row({ layer: { id, element, within, covered, fix }, opened, current, target }: RowProps) {
+const Row = memo(function Row({ layer: { id, element, within, original, covered, fix }, opened, current, target }: RowProps) {
   const left = within.length * INDENT;
   const { name, hidden, locked, children } = element;
   const holding = !!children?.length;
+  const part = !!element.instance || original !== undefined;
   return (
     <div className={`layer${covered ? " covered" : ""}${target ? " target" : ""}`} data-id={id}>
       <button type="button" className="row" aria-current={current} style={{ paddingLeft: 12 + left, paddingRight: 12 + (Number(hidden) + Number(locked)) * 20 }}>
-        {holding ? <LayerIcon path={opened ? OPENED : CLOSED} /> : <KindIcon element={element} />}
+        {holding ? <LayerIcon path={opened ? OPENED : CLOSED} /> : <KindIcon element={element} part={part} />}
         <span className="name">{name}</span>
       </button>
       {holding && <button type="button" className="toggle" data-toggle="" aria-label={`${name}の中`} aria-expanded={opened} style={{ left }} />}

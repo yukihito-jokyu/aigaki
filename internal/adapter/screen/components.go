@@ -7,9 +7,9 @@ type Size struct {
 	Height float64 `json:"height"`
 }
 
-func (d *Documents) RegisterComponent(id document.FileID, revision int, group document.ElementID, as document.ComponentID, root document.ElementID, name string) (int, error) {
+func (d *Documents) RegisterComponent(id document.FileID, revision int, group document.ElementID, as document.ComponentID, root document.ElementID, name string, x, y float64) (int, error) {
 	return d.edit(id, revision, func(document.Contents) []document.Operation {
-		return []document.Operation{document.RegisterComponent{ID: group, Component: as, Root: root, Name: name}}
+		return []document.Operation{document.RegisterComponent{ID: group, Component: as, Root: root, Name: name, X: x, Y: y}}
 	})
 }
 

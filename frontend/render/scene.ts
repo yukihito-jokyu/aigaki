@@ -120,7 +120,7 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
       const source = sourceOf(document.id, image);
       return [{ ...box, type: "image", picture: { source, width: image.width, height: image.height } }];
     }
-    if (instance) return nodes(document.elements![originalOf(document, instance)]!.children, { ...place, texts: instance.texts ?? {}, locked, instance: id });
+    if (instance) return place.instance ? [] : nodes(document.elements![originalOf(document, instance)]!.children, { ...place, texts: instance.texts ?? {}, locked, instance: id });
     return inside();
   };
 

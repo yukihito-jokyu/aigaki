@@ -270,7 +270,7 @@ func (a archive) contents() (document.Contents, error) {
 		Settings:   document.Settings{Name: settings.Name, Mode: settings.Mode, PageOrder: settings.Pages},
 		Pages:      map[document.PageID]document.Page{},
 		Elements:   all,
-		Components: map[document.ComponentID]document.Component{},
+		Components: convert(components, decodeComponent),
 		Colors: convert(variables.Colors, func(v variableJSON[document.Color]) document.Variable[document.Color] {
 			return document.Variable[document.Color](v)
 		}),
@@ -288,21 +288,18 @@ func (a archive) contents() (document.Contents, error) {
 		}
 		c.Pages[id] = document.Page{Name: page.Name, Mode: page.Mode, Children: children}
 	}
-	for id, from := range components {
-		component := document.Component{Name: from.Name}
-		for _, axis := range from.Axes {
-			component.Axes = append(component.Axes, document.Axis(axis))
-		}
-		for _, variant := range from.Variants {
-			root, err := all.decode([]elementJSON{variant.Root})
-			if err != nil {
-				return document.Contents{}, err
-			}
-			component.Variants = append(component.Variants, document.Variant{Choice: variant.Choice, Root: root[0]})
-		}
-		c.Components[id] = component
-	}
 	return c, nil
+}
+
+func decodeComponent(from componentJSON) document.Component {
+	var component document.Component
+	for _, axis := range from.Axes {
+		component.Axes = append(component.Axes, document.Axis(axis))
+	}
+	for _, variant := range from.Variants {
+		component.Variants = append(component.Variants, document.Variant(variant))
+	}
+	return component
 }
 
 func (a archive) matches(version session.Snapshot, needed func(document.AssetID) bool) error {

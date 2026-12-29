@@ -2,10 +2,8 @@ package screen_test
 
 import (
 	"errors"
-	"maps"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"aigaki/internal/adapter/screen"
@@ -23,9 +21,11 @@ func TestComponentEditsAreUndoneOnce(t *testing.T) {
 		want func(document.Contents) bool
 	}{
 		{"登録", func(revision int) (int, error) {
-			return documents.RegisterComponent("file", revision, "group", "card", "root", "カード")
+			return documents.RegisterComponent("file", revision, "group", "card", "root", "カード", 640, -20)
 		}, func(now document.Contents) bool {
-			return reflect.DeepEqual(now.Elements["group"].Content, document.Instance{Component: "card"}) && slices.Equal(now.Elements["root"].Children, ids{"text"})
+			return reflect.DeepEqual(now.Elements["group"].Content, document.Instance{Component: "card"}) && slices.Equal(now.Elements["root"].Children, ids{"text"}) &&
+				reflect.DeepEqual(now.Elements["root"].Attributes, document.Attributes{Name: "カード", X: 640, Y: -20, Content: document.Group{}}) &&
+				slices.Equal(now.Pages["page"].Children, ids{"screen", "detail", "front", "root"})
 		}},
 		{"配置", func(revision int) (int, error) {
 			return documents.CreateElement("file", revision, screen.NewElement{ID: "placed", Page: "page", Parent: &parent, Name: "カード", Instance: &screen.NewInstance{Component: "card"}})
@@ -79,23 +79,24 @@ func TestRefusedComponentEditsChangeNothing(t *testing.T) {
 		want error
 	}{
 		"古い番号で登録する": {func(d *screen.Documents) (int, error) {
-			return d.RegisterComponent("file", 0, "group", "card", "root", "カード")
+			return d.RegisterComponent("file", 0, "group", "card", "root", "カード", 0, 0)
 		}, session.ErrRevisionConflict},
 		"共通部品を含むグループを登録する": {func(d *screen.Documents) (int, error) {
-			return d.RegisterComponent("file", 1, "nested", "card", "root", "カード")
+			return d.RegisterComponent("file", 1, "nested", "card", "root", "カード", 0, 0)
 		}, document.ErrStructure},
 		"原本の中のグループを登録する": {func(d *screen.Documents) (int, error) {
-			return d.RegisterComponent("file", 1, "part", "card", "root", "カード")
+			return d.RegisterComponent("file", 1, "part", "card", "root", "カード", 0, 0)
 		}, document.ErrStructure},
 		"もうないグループを登録する": {func(d *screen.Documents) (int, error) {
-			return d.RegisterComponent("file", 1, "none", "card", "root", "カード")
+			return d.RegisterComponent("file", 1, "none", "card", "root", "カード", 0, 0)
 		}, document.ErrNotFound},
 		"原本の中へ部品を置く": {func(d *screen.Documents) (int, error) {
 			into := document.ElementID("part")
 			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page", Parent: &into, Instance: &screen.NewInstance{Component: "button"}})
 		}, document.ErrStructure},
-		"原本の一番外側へ部品を置く": {func(d *screen.Documents) (int, error) {
-			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "original", Instance: &screen.NewInstance{Component: "button"}})
+		"原本のグループの中へ部品を置く": {func(d *screen.Documents) (int, error) {
+			into := document.ElementID("original")
+			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "parts", Parent: &into, Instance: &screen.NewInstance{Component: "button"}})
 		}, document.ErrStructure},
 		"もうない部品を置く": {func(d *screen.Documents) (int, error) {
 			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page", Instance: &screen.NewInstance{Component: "none"}})
@@ -124,182 +125,59 @@ func TestRefusedComponentEditsChangeNothing(t *testing.T) {
 	}
 }
 
-func besideOriginal() document.Contents {
-	from := everyKind()
-	from.Pages = map[document.PageID]document.Page{}
-	kinds := maps.Clone(from.Elements)
-	for _, id := range []document.ElementID{"button", "original", "part"} {
-		delete(kinds, id)
-	}
-	detail := kinds["detail"]
-	detail.Content, detail.Children = document.Frame{Layout: &document.Layout{Direction: document.Vertical}}, ids{"row", "last"}
-	kinds["detail"] = detail
-	kinds["row"], kinds["last"] = kinds["front"], kinds["front"]
-	top := ids{"screen", "detail", "front", "logo", "far"}
-	from.Elements = map[document.ElementID]document.Element{}
-	for _, prefix := range []document.ElementID{"p-", "o-"} {
-		named := func(children ids) (to ids) {
-			for _, id := range children {
-				to = append(to, prefix+id)
-			}
-			return to
-		}
-		for id, row := range kinds {
-			if link, ok := row.Click.(document.GoTo); ok {
-				link.Frame = prefix + link.Frame
-				row.Click = link
-			}
-			row.Children = named(row.Children)
-			from.Elements[prefix+id] = row
-		}
-		if prefix == "p-" {
-			from.Pages["p-top"] = document.Page{Children: named(top)}
-		} else {
-			from.Elements["o-top"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: named(top)}
-		}
-	}
-	from.Settings.PageOrder = []document.PageID{"p-top"}
-	from.Components = map[document.ComponentID]document.Component{"card": {Name: "カード", Variants: []document.Variant{{Root: "o-top"}}}}
-	return from
-}
-
-type branch struct {
-	id string
-	document.Attributes
-	children []branch
-}
-
-func branches(from document.Contents, prefix string, children ids) (found []branch) {
-	for _, id := range children {
-		row := from.Elements[id]
-		name, ok := strings.CutPrefix(string(id), prefix)
-		if !ok {
-			name = "新しい識別子"
-		}
-		if link, linked := row.Click.(document.GoTo); linked {
-			link.Frame = document.ElementID(strings.TrimPrefix(string(link.Frame), prefix))
-			row.Click = link
-		}
-		found = append(found, branch{name, row.Attributes, branches(from, prefix, row.Children)})
-	}
-	return found
-}
-
-func TestOriginalsAreEditedLikePages(t *testing.T) {
+func TestOriginalsAreEditedLikeGroups(t *testing.T) {
 	x := 77.0
-	white := &screen.Value[screen.Color]{Direct: &screen.Color{R: 255, G: 255, B: 255, A: 255}}
-	size := screen.Value[float64]{Direct: &x}
-	line := &screen.Line{Stroke: screen.Stroke{Color: *white, Width: 1}, Opacity: 100}
-	text := screen.Text{Text: "新しい文字", Color: *white, FontSize: size}
-	none := document.ElementID("")
-	type side struct {
-		documents *screen.Documents
-		revision  int
-		top       document.PageID
-		of        func(document.ElementID) document.ElementID
-	}
-	create := func(parent document.ElementID, look screen.NewElement) func(side) (int, error) {
-		return func(s side) (int, error) {
-			look.ID, look.Page, look.Name = s.of("new"), s.top, "新しい要素"
-			if look.Parent = nil; parent != "" {
-				holder := s.of(parent)
-				look.Parent = &holder
-			}
-			return s.documents.CreateElement("file", s.revision, look)
+	changed := func(change func(*document.Attributes)) func(map[document.ElementID]document.Element, map[document.PageID]document.Page) {
+		return func(elements map[document.ElementID]document.Element, _ map[document.PageID]document.Page) {
+			original := elements["original"]
+			change(&original.Attributes)
+			elements["original"] = original
 		}
 	}
-	for _, c := range []struct {
-		name string
-		run  func(side) (int, error)
-	}{
-		{"フレームの作成", create("", screen.NewElement{X: 5, Width: 40, Frame: &screen.Frame{Fill: white}})},
-		{"長方形の作成", create("", screen.NewElement{Rectangle: &screen.Rectangle{Fill: white, Opacity: 100, CornerRadius: size}})},
-		{"楕円の作成", create("", screen.NewElement{Ellipse: &screen.Ellipse{Fill: white, Opacity: 100}})},
-		{"線の作成", create("", screen.NewElement{Line: line})},
-		{"多角形の作成", create("", screen.NewElement{Polygon: &screen.Polygon{Fill: white, Opacity: 100, Sides: 5}})},
-		{"パスの作成", create("", screen.NewElement{Path: &screen.Path{Fill: white, Opacity: 100, PathShape: screen.PathShape{Points: make([]screen.Vertex, 2)}}})},
-		{"フレームの中への作成", create("nested", screen.NewElement{Rectangle: &screen.Rectangle{Opacity: 100, CornerRadius: size}})},
-		{"文字の作成", func(s side) (int, error) {
-			return s.documents.CreateText("file", s.revision, screen.NewText{ID: s.of("new"), Page: s.top, Name: "文字", X: 3, Text: text})
-		}},
-		{"画像の配置", func(s side) (int, error) {
-			placed, err := s.documents.PlaceImages("file", s.revision, []screen.SeenImage{{Asset: "photo", File: "写真.png"}}, screen.ImagePlace{Page: s.top, X: 9, Y: 9}, nil)
-			return placed.Revision, err
-		}},
-		{"設定の変更", func(s side) (int, error) {
-			return s.documents.ChangeElements("file", s.revision, changes{s.of("photo"): {X: &x}, s.of("front"): {X: &x}}, nil)
-		}},
-		{"大きさを変えて、フレームの外へ出す", func(s side) (int, error) {
-			return s.documents.ChangeElements("file", s.revision, changes{s.of("photo"): {Width: &x, Into: &none}}, nil)
-		}},
-		{"移動", func(s side) (int, error) {
-			return s.documents.MoveElements("file", s.revision, ids{s.of("front"), s.of("text")}, 3, 4, nil, nil)
-		}},
-		{"フレームの外への移動", func(s side) (int, error) {
-			return s.documents.MoveElements("file", s.revision, ids{s.of("photo")}, 3, 4, map[document.ElementID]document.ElementID{s.of("photo"): ""}, nil)
-		}},
-		{"フレームの中への移動", func(s side) (int, error) {
-			return s.documents.MoveElements("file", s.revision, ids{s.of("front")}, 3, 4, map[document.ElementID]document.ElementID{s.of("front"): s.of("nested")}, nil)
-		}},
-		{"動かした親の中の要素を、外へ出す移動", func(s side) (int, error) {
-			return s.documents.MoveElements("file", s.revision, ids{s.of("nested")}, 3, 4, map[document.ElementID]document.ElementID{s.of("photo"): ""}, nil)
-		}},
-		{"一覧の一番外側への移動", func(s side) (int, error) {
-			before := s.of("front")
-			return s.documents.PlaceElements("file", s.revision, ids{s.of("photo")}, screen.Place{Page: s.top, Before: &before}, map[document.ElementID]screen.Shift{s.of("photo"): {X: 2}}, nil)
-		}},
-		{"一覧のフレームの中への移動", func(s side) (int, error) {
-			parent := s.of("detail")
-			return s.documents.PlaceElements("file", s.revision, ids{s.of("logo")}, screen.Place{Page: s.top, Parent: &parent}, nil, nil)
-		}},
-		{"順番", func(s side) (int, error) {
-			return s.documents.StepElements("file", s.revision, ids{s.of("front")}, true)
-		}},
-		{"グループ", func(s side) (int, error) {
-			return s.documents.GroupElements("file", s.revision, ids{s.of("front"), s.of("photo")}, s.of("new"), "グループ1", nil, 1)
-		}},
-		{"グループの解除", func(s side) (int, error) {
-			return s.documents.UngroupElements("file", s.revision, ids{s.of("group")}, nil)
-		}},
-		{"複製", func(s side) (int, error) {
-			return s.documents.DuplicateElements("file", s.revision, map[document.ElementID]document.ElementID{s.of("screen"): s.of("new")}, 16, 16)
-		}},
-		{"コピーと貼り付け", func(s side) (int, error) {
-			must[ids](t)(s.documents.CopyElements("file", s.revision, ids{s.of("screen"), s.of("front")}, nil))
-			return s.documents.PasteElements("file", s.revision, map[document.ElementID]document.ElementID{s.of("screen"): s.of("new"), s.of("front"): s.of("new2")}, s.top, nil, 16, nil)
-		}},
-		{"選んだフレームの中への貼り付け", func(s side) (int, error) {
-			must[ids](t)(s.documents.CopyElements("file", s.revision, ids{s.of("front")}, nil))
-			return s.documents.PasteElements("file", s.revision, map[document.ElementID]document.ElementID{s.of("front"): s.of("new")}, s.top, ids{s.of("nested")}, 16, nil)
-		}},
-		{"削除", func(s side) (int, error) {
-			return s.documents.DeleteElements("file", s.revision, ids{s.of("screen"), s.of("detail"), s.of("logo")}, nil)
-		}},
-		{"隠す", func(s side) (int, error) {
-			return s.documents.HideElements("file", s.revision, ids{s.of("front"), s.of("text")}, true, nil)
-		}},
-		{"ロック", func(s side) (int, error) {
-			return s.documents.LockElements("file", s.revision, ids{s.of("front"), s.of("text")}, true)
-		}},
-	} {
-		files, documents := openContents(t, besideOriginal())
-		sideOf := func(prefix document.ElementID, revision int) side {
-			return side{documents, revision, document.PageID(prefix + "top"), func(id document.ElementID) document.ElementID { return prefix + id }}
+	checkEdit(t, "原本の X の変更", func(d *screen.Documents) (int, error) {
+		return d.ChangeElements("file", 0, changes{"original": {X: &x}}, nil)
+	}, changed(func(a *document.Attributes) { a.X = 77 }))
+	checkEdit(t, "原本の移動", func(d *screen.Documents) (int, error) {
+		return d.MoveElements("file", 0, ids{"original"}, 3, 4, nil, nil)
+	}, changed(func(a *document.Attributes) { a.X, a.Y = 3, 4 }))
+	checkEdit(t, "原本を隠す", func(d *screen.Documents) (int, error) {
+		return d.HideElements("file", 0, ids{"original"}, true, nil)
+	}, changed(func(a *document.Attributes) { a.Hidden = true }))
+	checkEdit(t, "原本のロック", func(d *screen.Documents) (int, error) {
+		return d.LockElements("file", 0, ids{"original"}, true)
+	}, changed(func(a *document.Attributes) { a.Locked = true }))
+	checkEdit(t, "原本の中への作成", func(d *screen.Documents) (int, error) {
+		into := document.ElementID("part")
+		return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "parts", Parent: &into, Frame: &screen.Frame{}})
+	}, func(elements map[document.ElementID]document.Element, _ map[document.PageID]document.Page) {
+		elements["part"] = document.Element{Attributes: elements["part"].Attributes, Children: ids{"new"}}
+		elements["new"] = document.Element{Attributes: document.Attributes{Content: document.Frame{}}}
+	})
+	checkEdit(t, "原本の中の要素の移動", func(d *screen.Documents) (int, error) {
+		return d.MoveElements("file", 0, ids{"part"}, 3, 4, nil, nil)
+	}, func(elements map[document.ElementID]document.Element, _ map[document.PageID]document.Page) {
+		part := elements["part"]
+		part.X, part.Y = 3, 4
+		elements["part"] = part
+	})
+}
+
+func TestTheOriginalIsDeletedTogetherWithItsInstances(t *testing.T) {
+	for _, first := range []document.ElementID{"button", "original"} {
+		contents := everyKind()
+		contents.Settings.PageOrder = []document.PageID{"page", "other", "parts"}
+		if first == "original" {
+			contents.Settings.PageOrder = []document.PageID{"parts", "page", "other"}
 		}
-		revision := must[int](t)(c.run(sideOf("p-", 0)))
-		before := contentsOf(t, files)
-		revision = must[int](t)(c.run(sideOf("o-", revision)))
-		after := contentsOf(t, files)
-		page, original := branches(after, "p-", after.Pages["p-top"].Children), branches(after, "o-", after.Elements["o-top"].Children)
-		if !reflect.DeepEqual(original, page) {
-			t.Errorf("%s: 原本 =\n%+v\nページ =\n%+v", c.name, original, page)
-		}
-		if was := besideOriginal(); reflect.DeepEqual(original, branches(was, "o-", was.Elements["o-top"].Children)) {
-			t.Errorf("%s: 原本が変わらない", c.name)
+		files, documents := openContents(t, contents)
+		revision := must[int](t)(documents.DeleteElements("file", 0, ids{"original", "button"}, nil))
+		got := contentsOf(t, files)
+		if len(got.Components) != 0 || got.Pages["parts"].Children != nil || got.Elements["detail"].Children != nil {
+			t.Errorf("%s から消した後 = %+v", first, got)
 		}
 		must[screen.Step](t)(documents.Undo("file", revision))
-		if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
-			t.Errorf("%s: 1 回取り消した後 = %+v, want %+v", c.name, got, before)
+		if got := contentsOf(t, files); !reflect.DeepEqual(got, contents) {
+			t.Errorf("%s から消して、1 回取り消した後 = %+v", first, got)
 		}
 	}
 }

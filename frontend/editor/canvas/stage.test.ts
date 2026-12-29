@@ -83,19 +83,6 @@ test("描くたびに、描いた倍率と位置を伝える", () => {
   assert.deepEqual(views[1], { x: -480, y: -480, zoom: 0.1 });
 });
 
-test("測り直してから出すと、初めて出すページを、変わった後の大きさに合わせる", () => {
-  const views: View[] = [];
-  const resized = Object.assign(new EventTarget(), { prepend() {}, clientWidth: 200, clientHeight: 100 });
-  const engine = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => CK.MakeSurface(width, height) });
-  const stage = openStage(resized as unknown as HTMLElement, engine, { onView: (view) => views.push(view), onFailure() {} });
-  resized.clientHeight = 60;
-  stage.measure();
-  stage.show({ document: { ...snapshot.document, id: "resized" } }, pages[0]);
-  nextFrame();
-  const { y, zoom } = views.at(-1)!;
-  assert.equal(y + 30 / zoom, 25, "四角の中心が、変わった後の高さの中央に来る");
-});
-
 test("キーでの拡大縮小は、カーソルの下を動かさない。カーソルがキャンバスになければ、中央を動かさない", () => {
   const stage = openStage(host, engine, { onView() {}, onFailure() {} });
   stage.show(snapshot, pages[0]);

@@ -90,7 +90,7 @@ func TestOpeningKeepsTheEditedFileUntilTheOtherOpens(t *testing.T) {
 	}
 
 	check(t, documents.OpenFile(id))
-	edited := must[session.Snapshot](t)(a.session.Apply(id, 0, document.DeleteElement{ID: "photo"}))
+	edited := must[session.Snapshot](t)(a.session.Apply(id, 0, document.DeleteElements{IDs: []document.ElementID{"photo"}}))
 	if err := documents.OpenFile(broken); err == nil {
 		t.Error("壊れたファイルを開けた")
 	}

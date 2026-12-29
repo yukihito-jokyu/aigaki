@@ -9,9 +9,9 @@ import { clickOpens } from "./pages.ts";
 
 type ComponentListProps = {
   components: Component[];
-  shown?: string;
+  selected: string[];
   covered: boolean;
-  onOpen: (original: string) => void;
+  onShow: (original: string) => void;
   onDrop: (id: string, at: { clientX: number; clientY: number }) => void;
 };
 
@@ -25,7 +25,7 @@ function Row({ component: { name, places } }: { component: Component }) {
   );
 }
 
-export function ComponentList({ components, shown, covered, onOpen, onDrop }: ComponentListProps) {
+export function ComponentList({ components, selected, covered, onShow, onDrop }: ComponentListProps) {
   const dragged = useRef(false);
   const carry = useRef<ReturnType<typeof grab>>(undefined);
   const [ghost, setGhost] = useState<Box>();
@@ -68,16 +68,16 @@ export function ComponentList({ components, shown, covered, onOpen, onDrop }: Co
               key={component.id}
               type="button"
               className="row component"
-              aria-current={component.original === shown}
+              aria-current={selected.includes(component.original)}
               {...dragHandlers({ start: (event) => start(event, component.id), move, finish, cancel: () => setPressed(undefined) })}
               onClick={(event) => {
-                if (clickOpens(event.detail, dragged.current)) onOpen(component.original);
+                if (clickOpens(event.detail, dragged.current)) onShow(component.original);
               }}
             >
               <Row component={component} />
             </button>
           ))}
-          <p>{components.length > 0 ? "ドラッグすると、画面に置けます。押すと原本を編集します。" : "グループを右クリックして、「共通部品に登録」を選ぶと、ここに並びます。"}</p>
+          <p>{components.length > 0 ? "ドラッグすると、画面に置けます。押すと、原本を表示します。" : "グループを右クリックして、「共通部品に登録」を選ぶと、ここに並びます。"}</p>
         </section>
       </nav>
       {moving && ghost && (

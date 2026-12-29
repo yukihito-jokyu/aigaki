@@ -11,6 +11,7 @@ type RegisterComponent struct {
 	Component ComponentID
 	Root      ElementID
 	Name      string
+	X, Y      float64
 }
 
 type Size struct {
@@ -39,11 +40,12 @@ func (op RegisterComponent) apply(d *draft) error {
 	if _, group := placed.Content.(Group); !group {
 		return ErrType
 	}
-	d.elements[op.Root] = &Element{Attributes: Attributes{Content: Group{}}, Children: placed.Children}
-	d.components[op.Component] = &Component{Name: op.Name, Variants: []Variant{{Root: op.Root}}}
+	d.elements[op.Root] = &Element{Attributes: Attributes{Name: op.Name, X: op.X, Y: op.Y, Content: Group{}}, Children: placed.Children}
+	d.components[op.Component] = &Component{Variants: []Variant{{Root: op.Root}}}
 	placed.Content, placed.Children = Instance{Component: op.Component}, nil
 	d.elements[op.ID] = &placed
-	return nil
+	page := Document{places: d.places}.pageOf(op.ID)
+	return d.insert(InPage(page), len(d.pages[page].Children), op.Root)
 }
 
 func (op DetachInstances) apply(d *draft) error {
@@ -127,6 +129,44 @@ func (t tables) held(row *Element) (children []ElementID, wraps bool) {
 		return t.elements[t.original(content)].Children, true
 	}
 	return row.Children, false
+}
+
+func (t tables) withOriginalsPlaced() tables {
+	t.elements = maps.Clone(t.elements)
+	for id, component := range t.components {
+		for _, variant := range component.Variants {
+			row := *t.elements[variant.Root]
+			row.Content, row.Children = Instance{Component: id, Choice: variant.Choice}, nil
+			t.elements[variant.Root] = &row
+		}
+	}
+	return t
+}
+
+func (d *draft) inOriginal(id ElementID) bool {
+	roots := map[ElementID]bool{}
+	for _, component := range d.components {
+		for _, variant := range component.Variants {
+			roots[variant.Root] = true
+		}
+	}
+	for id != "" && !roots[id] {
+		id = d.places[id].element
+	}
+	return id != ""
+}
+
+func (d *draft) discard(ids []ElementID) {
+	for _, id := range ids {
+		delete(d.elements, id)
+	}
+	for id, component := range d.components {
+		left := clone(*component)
+		left.Variants = slices.DeleteFunc(left.Variants, func(variant Variant) bool { return d.elements[variant.Root] == nil })
+		if d.components[id] = &left; len(left.Variants) == 0 {
+			delete(d.components, id)
+		}
+	}
 }
 
 func (t tables) original(instance Instance) ElementID {

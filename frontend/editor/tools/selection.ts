@@ -350,7 +350,7 @@ function neat({ x, y, width, height }: Rect): Rect {
 
 export function chosenOf(document: LaidOut, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
   const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
-  const placed = new Set(page?.component === undefined ? page?.children : []);
+  const placed = new Set(page?.children);
   const flowing = laidIn(document);
   return selected.flatMap((id) => {
     const node = nodes.get(id);
