@@ -7,10 +7,12 @@ import { createServer } from "vite";
 import { laidOut } from "../../render/layout.ts";
 import { color, element, file, rectangle } from "../tools/sample.ts";
 import { chosenOf, piecesOf } from "../tools/selection.ts";
+import { MIXED } from "./values.ts";
 import { variablesOf } from "./variables.ts";
 
 const vite = await createServer({ root: join(import.meta.dirname, "../.."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
+const { Field } = await vite.ssrLoadModule("/editor/panels/Field.tsx");
 const { DesignPanel } = await vite.ssrLoadModule("/editor/panels/DesignPanel.tsx");
 
 const by = (variable: string) => ({ variable });
@@ -32,4 +34,14 @@ test("数の欄は、数値の変数があるときだけ、それぞれの項�
   assert.deepEqual(buttons(arranged("vertical", ["top", "top", "top", "top"])), ["間隔の変数、gap", "余白の変数、top"]);
   assert.deepEqual(buttons(arranged("grid", ["top", "right", "bottom", "left"])).toSorted(), ["余白の変数", "上の変数、top", "下の変数、bottom", "列間の変数、gap", "左の変数、left", "右の変数、right", "行間の変数、row"].toSorted());
   assert.deepEqual(buttons(round, {}), []);
+});
+
+test("変数のボタンは、割り当てているときだけ塗りつぶし、カーソルを重ねると変数の名前を出す。使える変数がなければ、押せなくし、理由を出す", () => {
+  const options = [{ value: "a", name: "余白", note: "8" }, { value: "b", name: "負", note: "-3は使えません", disabled: true }];
+  const button = (bound: unknown, rows = options) => renderToStaticMarkup(createElement(Field, { label: "間隔", value: 8, edits: { draft: () => ({}) }, read: Number, binding: { options: rows, bound } })).match(/<button[^>]*>/)![0];
+  const shown = (markup: string) => [/class="([^"]*)"/, /title="([^"]*)"/, /disabled=""/].map((part) => markup.match(part)?.at(-1));
+  assert.deepEqual(shown(button("a")), ["bind bound", "余白", undefined]);
+  assert.deepEqual(shown(button(undefined)), ["bind", "変数から選ぶ", undefined]);
+  assert.deepEqual(shown(button(MIXED)), ["bind bound", "変数から選ぶ", undefined]);
+  assert.deepEqual(shown(button(undefined, options.slice(1))), ["bind", "使える数値の変数がありません", 'disabled=""']);
 });

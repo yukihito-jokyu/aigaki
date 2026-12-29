@@ -3903,6 +3903,11 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"行間の欄は、列間でなく行間の変数を選ぶ", layoutFields, "binding={bind(\"rowGap\")}", "binding={bind(\"gap\")}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
 	{"分けた余白の欄は、その 1 辺の変数を選ぶ", layoutFields, "binding={bind(pad)}", "binding={bind(\"padTop\")}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
 	{"初めてのグリッドの行間を、間隔の変数に合わせる", sections, "rowGap: frame!.layout!.gap", "rowGap: { direct: spacing!.gap }", "初めてグリッドにするとき、間隔に変数を割り当てていれば、行間も同じ変数にする"},
+	{"数の欄の変数のボタンに、変数の名前を持たせる", fields, "aria-label={variable ? `${label}の変数、${variable}` : `${label}の変数`}", "aria-label={`${label}の変数`}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"割り当てた数の欄の、変数のボタンを塗りつぶす", fields, "binding.bound === undefined ? \"bind\" : \"bind bound\"", "\"bind\"", "変数のボタンは、割り当てているときだけ塗りつぶし、カーソルを重ねると変数の名前を出す。使える変数がなければ、押せなくし、理由を出す"},
+	{"数の欄で、カーソルを重ねると変数の名前を出す", fields, "title={variable ?? (", "title={(", "変数のボタンは、割り当てているときだけ塗りつぶし、カーソルを重ねると変数の名前を出す。使える変数がなければ、押せなくし、理由を出す"},
+	{"使える変数がなければ、変数のボタンを押せなくする", fields, "            disabled={!canOpen(binding.options)}\n", "", "変数のボタンは、割り当てているときだけ塗りつぶし、カーソルを重ねると変数の名前を出す。使える変数がなければ、押せなくし、理由を出す"},
+	{"変数のボタンを押せない理由を出す", fields, "canOpen(binding.options) ? \"変数から選ぶ\" : \"使える数値の変数がありません\"", "\"変数から選ぶ\"", "変数のボタンは、割り当てているときだけ塗りつぶし、カーソルを重ねると変数の名前を出す。使える変数がなければ、押せなくし、理由を出す"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}
