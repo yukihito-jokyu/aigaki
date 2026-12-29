@@ -107,8 +107,10 @@ type frameJSON struct {
 type layoutJSON struct {
 	Direction document.Direction  `json:"direction"`
 	Wrap      bool                `json:"wrap,omitzero"`
+	Columns   int                 `json:"columns,omitzero"`
 	Padding   paddingJSON         `json:"padding"`
 	Gap       *valueJSON[float64] `json:"gap"`
+	RowGap    *valueJSON[float64] `json:"rowGap,omitzero"`
 }
 
 type paddingJSON struct {
@@ -183,6 +185,7 @@ type textJSON struct {
 
 type imageJSON struct {
 	Asset document.AssetID `json:"asset"`
+	File  string           `json:"file,omitzero"`
 }
 
 type instanceJSON struct {
@@ -370,12 +373,17 @@ func encodeLayout(layout *document.Layout) *layoutJSON {
 		return nil
 	}
 	padding := layout.Padding
-	return &layoutJSON{
-		layout.Direction,
-		layout.Wrap,
-		paddingJSON{encodeValue(padding.Top), encodeValue(padding.Right), encodeValue(padding.Bottom), encodeValue(padding.Left)},
-		encodeValue(layout.Gap),
+	encoded := &layoutJSON{
+		Direction: layout.Direction,
+		Wrap:      layout.Wrap,
+		Columns:   layout.Columns,
+		Padding:   paddingJSON{encodeValue(padding.Top), encodeValue(padding.Right), encodeValue(padding.Bottom), encodeValue(padding.Left)},
+		Gap:       encodeValue(layout.Gap),
 	}
+	if layout.RowGap != document.Direct(0.0) {
+		encoded.RowGap = encodeValue(layout.RowGap)
+	}
+	return encoded
 }
 
 func encodeStroke(stroke *document.Stroke) *strokeJSON {
@@ -516,8 +524,10 @@ func decodeLayout(layout *layoutJSON) *document.Layout {
 	return &document.Layout{
 		Direction: layout.Direction,
 		Wrap:      layout.Wrap,
+		Columns:   layout.Columns,
 		Padding:   document.Padding{Top: decodeValue(padding.Top), Right: decodeValue(padding.Right), Bottom: decodeValue(padding.Bottom), Left: decodeValue(padding.Left)},
 		Gap:       decodeValue(layout.Gap),
+		RowGap:    decodeValue(layout.RowGap),
 	}
 }
 

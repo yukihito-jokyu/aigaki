@@ -23,7 +23,7 @@ func sample() document.Contents {
 	brand := document.FromVariable[document.Color]("brand")
 	list, detail, card, photo, open, home := frame("一覧"), frame("詳細"), frame("カード"), rectangle("写真"), rectangle("開く"), rectangle("戻る")
 	length := document.Direct(8.0)
-	detail.Content = document.Frame{Fill: &brand, Layout: &document.Layout{Direction: document.Vertical, Padding: document.Padding{Top: length, Right: length, Bottom: length, Left: length}, Gap: length}}
+	detail.Content = document.Frame{Fill: &brand, Layout: &document.Layout{Direction: document.Vertical, Padding: document.Padding{Top: length, Right: length, Bottom: length, Left: length}, Gap: length, RowGap: length}}
 	card.Content = document.Group{}
 	photo.Content = document.Image{Asset: "photo"}
 	open.Click = goTo("detail")
@@ -59,7 +59,8 @@ func sample() document.Contents {
 			"home":   {Attributes: home},
 			"open":   {Attributes: open},
 			"button": {Attributes: button},
-			"root":   {Attributes: frame("原本"), Children: []document.ElementID{"label", "circle", "rule", "star", "logo"}},
+			"root":   {Attributes: document.Attributes{Name: "ボタン", Content: document.Group{}}, Children: []document.ElementID{"panel"}},
+			"panel":  {Attributes: frame("原本"), Children: []document.ElementID{"label", "circle", "rule", "star", "logo"}},
 			"label":  {Attributes: label},
 			"circle": {Attributes: circle},
 			"rule":   {Attributes: rule},

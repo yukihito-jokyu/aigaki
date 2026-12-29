@@ -8,6 +8,8 @@ const SECTIONS: { action: Action; label: string; keys?: string }[][] = [
     { action: "duplicate", label: "複製", keys: "⌘D" },
     { action: "group", label: "グループにする", keys: "⌘G" },
     { action: "ungroup", label: "グループを解除", keys: "⇧⌘G" },
+    { action: "register", label: "共通部品に登録" },
+    { action: "detach", label: "連動を解除" },
   ],
   [
     { action: "forward", label: "手前へ" },

@@ -1,20 +1,18 @@
 import { useEffect, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
+import { AccessNotices } from "./files/AccessNotices.tsx";
 import { AccessPage } from "./files/AccessPage.tsx";
-import { AccessAllowed, AccessQuestion } from "./files/AccessQuestion.tsx";
 import { type Failure, FailureDialog, NameDialog, type Naming } from "./files/Dialogs.tsx";
 import { FilesScreen } from "./files/FilesScreen.tsx";
 import { openFailure } from "./files/library.ts";
 import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
-import { leaving, returnTo, switching } from "./files/switching.ts";
-import { allowedNow, fileAccess, type Permission } from "./sync/access.ts";
+import { editorOf, leaving, noticeOf, returnTo, type Screen, switching, withMissing } from "./files/switching.ts";
+import { fileAccess, type Permission } from "./sync/access.ts";
 import { followConversion, undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, indexWrites, lostByQuitting, modalToShow, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
-
-type Screen = { name: "files" } | { name: "access" } | { name: "editor"; fileId: string };
 
 const converting = followConversion(document);
 
@@ -22,9 +20,9 @@ const ignore = () => {};
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
-  const [{ whenLeaving, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
+  const [{ whenLeaving, whenConfirmed, unlessRefused, dropQuit, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
   const [seen, setSeen] = useState<number[]>([]);
-  const [chosen, setChosen] = useState<string>();
+  const [chosen, setChosen] = useState<number>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
   const [naming, setNaming] = useState<Naming>();
   const [asking, setAsking] = useState(false);
@@ -38,11 +36,9 @@ export function App() {
   const files = (latest.status === "ready" && latest.value.files) || [];
   const access = useLatest(documents.access, screen, indexWrites(changes, files));
   const permissions = access.status === "loading" ? undefined : access.value;
-  const question = permissions?.questions?.[0];
-  const stillAllowed = permissions && allowedNow(permissions, allowed);
   const failure = failureToShow(files, seen, chosen);
   const modal = modalToShow({ copying, naming, asking, failure, unsaved: unsaved[0] });
-  const covered = !!modal;
+  const { missing, waiting, covered } = noticeOf(screen, { naming, copying, asking, failure, unsaved: unsaved[0] });
   const lost = lostByQuitting(files);
   const editing = files.find(({ document }) => screen.name === "editor" && document.id === screen.fileId);
   const badge = permissions && screen.name === "editor" && fileAccess(permissions, screen.fileId);
@@ -50,9 +46,9 @@ export function App() {
   const showAccess = () => void leaveFor({ name: "access" }).then(() => setAllowed(undefined), ignore);
   const edit = (fileId: string) => leaveFor({ name: "editor", fileId });
   const [{ open, create, saveAs, recover }] = useState(() =>
-    switching(documents, () => {
+    switching({ ...documents, saveAs: whenConfirmed(documents.saveAs) }, () => {
       const { chosen, show } = choose();
-      return { chosen, show: (fileId) => show({ name: "editor", fileId }) };
+      return { chosen, show: (fileId, copied) => show(editorOf(fileId, copied)) };
     }),
   );
   const answered = ({ alert }: Pick<Save, "alert">) => {
@@ -101,6 +97,9 @@ export function App() {
           fileId={screen.fileId}
           save={editing}
           covered={covered}
+          missing={missing}
+          waiting={waiting}
+          onMissing={(fonts) => setScreen(withMissing(screen.fileId, fonts))}
           access={
             badge && (
               <button type="button" className="button quiet access" onClick={showAccess}>
@@ -110,18 +109,15 @@ export function App() {
           }
           onNaming={setNaming}
           onAsking={setAsking}
-          onFailure={() => setChosen(screen.fileId)}
+          onFailure={() => setChosen(editing?.alert)}
           whenLeaving={whenLeaving}
           onBack={showFiles}
         />
       )}
-      {question ? (
-        <AccessQuestion key={`${question.source} ${question.file.id}`} question={question} onAnswered={(yes) => setAllowed(yes ? question : undefined)} />
-      ) : (
-        stillAllowed && <AccessAllowed permission={stillAllowed} onShow={showAccess} onClose={() => setAllowed(undefined)} />
-      )}
+      <AccessNotices permissions={permissions} allowed={allowed} onAllowed={setAllowed} onShow={showAccess} />
       {copying ? (
         <NameDialog
+          returnsFocus
           title="別名で保存"
           action="保存"
           name={`${copying.document.name} コピー`}
@@ -138,16 +134,21 @@ export function App() {
             key={failure.alert}
             failure={failure}
             lost={lost.map(({ document }) => document.name)}
+            chosen={chosen === failure.alert}
             onRetry={() => {
+              dropQuit();
               answered(failure);
-              documents.save(failure.document.id).catch(ignore);
+              whenConfirmed(async () => {})()
+                .catch(ignore)
+                .then(() => documents.save(failure.document.id))
+                .catch(ignore);
             }}
-            onSaveAs={() => setCopying(failure)}
+            onSaveAs={() => dropQuit().then(() => setCopying(failure))}
             onReturn={() => {
               const shown = editing?.document.id === failure.document.id;
               returnTo(failure.document.id, documents, shown ? stay : edit).then(() => answered(failure), ignore);
             }}
-            onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
+            onQuit={() => unlessRefused(() => documents.quitWithoutSaving(lost.map(({ document }) => document.id))).catch(ignore)}
           />
         )
       )}
@@ -166,7 +167,7 @@ export function App() {
           reason={`${unopened.reason}${files.length > 0 ? "今のファイルはそのまま残っています。" : ""}`}
           onClose={() => setUnopened(undefined)}
         >
-          <button type="button" className="button quiet" onClick={() => setUnopened(undefined)}>
+          <button type="button" className="button quiet" tabIndex={0} onClick={() => setUnopened(undefined)}>
             ほかのファイルを選ぶ
           </button>
         </FailureDialog>

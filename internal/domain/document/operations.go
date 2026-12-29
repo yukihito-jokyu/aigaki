@@ -24,6 +24,11 @@ type RenameFile struct {
 	Name string
 }
 
+type AddAsset struct {
+	ID    AssetID
+	Asset Asset
+}
+
 type CreateElement struct {
 	ID         ElementID
 	Parent     Parent
@@ -74,6 +79,16 @@ func (op RenameFile) apply(d *draft) error {
 	settings := *d.settings
 	settings.Name = op.Name
 	d.settings = &settings
+	return nil
+}
+
+func (op AddAsset) apply(d *draft) error {
+	if row := d.assets[op.ID]; row != nil && *row != op.Asset {
+		return ErrDuplicateID
+	}
+	if d.assets[op.ID] == nil {
+		d.assets[op.ID] = &op.Asset
+	}
 	return nil
 }
 
@@ -135,26 +150,13 @@ func (op DeleteElement) apply(d *draft) error {
 }
 
 func (op DuplicateElements) apply(d *draft) error {
-	for id, as := range op.As {
-		if d.elements[id] == nil {
-			return ErrNotFound
-		}
-		if d.elements[as] != nil {
-			return ErrDuplicateID
-		}
+	if err := d.copyFrom(d.tables, op.As); err != nil {
+		return err
 	}
-	copies := newIDs(d.subtree(slices.Collect(maps.Keys(op.As))...))
-	maps.Copy(copies, op.As)
-	d.copyAs(copies)
 	for id, as := range op.As {
 		d.elements[as].X += op.DX
 		d.elements[as].Y += op.DY
-		parent := d.places[id]
-		siblings, err := d.children(parent)
-		if err != nil {
-			return err
-		}
-		if err := d.insert(parent, slices.Index(*siblings, id)+1, as); err != nil {
+		if err := d.insertInFront(d.places[id], as, func(sibling ElementID) bool { return sibling == id }); err != nil {
 			return err
 		}
 	}
@@ -190,7 +192,7 @@ func (op DuplicatePage) apply(d *draft) error {
 		return ErrNotFound
 	}
 	copies := newIDs(d.subtree(original.Children...))
-	d.copyAs(copies)
+	d.copyAs(copies, d.tables)
 	page := clone(*original)
 	page.Name = op.Name
 	retarget(page.Children, copies)
@@ -220,7 +222,7 @@ func (d *draft) writable(id ElementID) error {
 		return ErrNotFound
 	}
 	for ; id != ""; id = d.places[id].element {
-		if d.elements[id].Locked {
+		if d.elements[id].Locked && d.places[id].component == "" {
 			return ErrLocked
 		}
 	}
@@ -259,6 +261,20 @@ func (d *draft) insert(parent Parent, index int, id ElementID) error {
 	return nil
 }
 
+func (d *draft) insertInFront(parent Parent, id ElementID, behind func(ElementID) bool) error {
+	siblings, err := d.children(parent)
+	if err != nil {
+		return err
+	}
+	at := len(*siblings)
+	for i, sibling := range *siblings {
+		if behind(sibling) {
+			at = i + 1
+		}
+	}
+	return d.insert(parent, at, id)
+}
+
 func (d *draft) remove(id ElementID) error {
 	siblings, err := d.children(d.places[id])
 	if err != nil {
@@ -292,10 +308,10 @@ func (d *draft) removePage(id PageID) {
 	delete(d.pages, id)
 }
 
-func (d *draft) subtree(roots ...ElementID) []ElementID {
+func (t tables) subtree(roots ...ElementID) []ElementID {
 	ids := slices.Clone(roots)
 	for i := 0; i < len(ids); i++ {
-		ids = append(ids, d.elements[ids[i]].Children...)
+		ids = append(ids, t.elements[ids[i]].Children...)
 	}
 	return ids
 }
@@ -308,14 +324,31 @@ func newIDs(ids []ElementID) map[ElementID]ElementID {
 	return copies
 }
 
-func (d *draft) copyAs(copies map[ElementID]ElementID) {
+func (d *draft) copyFrom(from tables, as map[ElementID]ElementID) error {
+	for id, copied := range as {
+		if from.elements[id] == nil {
+			return ErrNotFound
+		}
+		if d.elements[copied] != nil {
+			return ErrDuplicateID
+		}
+	}
+	copies := newIDs(from.subtree(slices.Collect(maps.Keys(as))...))
+	maps.Copy(copies, as)
+	d.copyAs(copies, from)
+	return nil
+}
+
+func (d *draft) copyAs(copies map[ElementID]ElementID, from tables) {
 	for id, as := range copies {
-		row := clone(*d.elements[id])
+		row := clone(*from.elements[id])
 		retarget(row.Children, copies)
 		if link, ok := row.Click.(GoTo); ok {
 			if frame, inside := copies[link.Frame]; inside {
 				link.Frame = frame
 				row.Click = link
+			} else if d.elements[link.Frame] == nil {
+				row.Click = nil
 			}
 		}
 		d.elements[as] = &row

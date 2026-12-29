@@ -22,11 +22,14 @@ export type ElementChange = Partial<Rect & Letters> & {
   noLayout?: boolean;
   direction?: string;
   wrap?: boolean;
+  columns?: number;
   gap?: number;
+  rowGap?: number;
   padTop?: number;
   padRight?: number;
   padBottom?: number;
   padLeft?: number;
+  texts?: { [role: string]: string };
 };
 
 export const MIXED: unique symbol = Symbol("-");
@@ -60,6 +63,11 @@ export function readOpacity(text: string): number | undefined {
 export function readSides(text: string): number | undefined {
   const sides = readLength(text);
   return Number.isInteger(sides) && sides! >= 3 && sides! <= 60 ? sides : undefined;
+}
+
+export function readColumns(text: string): number | undefined {
+  const columns = readLength(text);
+  return Number.isSafeInteger(columns) && columns! >= 1 ? columns : undefined;
 }
 
 export function readSize(text: string): number | undefined {
