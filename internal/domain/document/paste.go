@@ -29,12 +29,13 @@ type PasteElements struct {
 }
 
 func (d Document) Copy(ids []ElementID, laid LaidOut) Copied {
-	now := draft{tables: d.tables.withOriginalsPlaced(), places: d.places, laid: laid}
+	now := draft{tables: d.tables, places: d.places, laid: laid}
 	copied := Copied{Elements: map[ElementID]Element{}, Assets: map[AssetID]Asset{}, Pasted: map[ElementID]ElementID{}}
 	for _, id := range ids {
 		at, from := now.rect(id), now.origin(d.places[id])
 		copied.Roots = append(copied.Roots, CopiedRoot{id, d.places[id], at, at.moved(from.x, from.y), now.box(id)})
 	}
+	now.tables = d.tables.withOriginalsPlaced()
 	for _, id := range now.subtree(ids...) {
 		row := now.elements[id]
 		copied.Elements[id] = *row

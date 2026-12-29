@@ -259,6 +259,22 @@ func TestPasteGoesIntoTheSelectedFrame(t *testing.T) {
 	twins := apply(t, wide(as), document.DuplicateElements{As: copies{"screen": "twin"}, DX: 16, DY: 16})
 	checkChildren(t, "複製したフレーム", apply(t, twins, paste(copied, "page", copies{"screen": "new"}, "twin")), map[document.ElementID]ids{"page": {"back", "screen", "new", "twin", "front"}})
 
+	for _, id := range (ids{"pair", "original"}) {
+		for _, c := range []struct {
+			name  string
+			group document.Contents
+			in    document.ElementID
+			x, y  float64
+		}{{"右の外", grouped(390, 5, 20, 10), "detail", 13, 5}, {"フレームと同じ大きさ", grouped(3, 4, 40, 30), "page", 3, 4}} {
+			pair := c.group.Elements["pair"]
+			registered := apply(t, c.group, document.RegisterComponent{ID: "pair", Component: "card", Root: "original", Name: "カード", X: pair.X, Y: pair.Y})
+			got := apply(t, registered, paste(open(t, registered).Copy(ids{id}, nil), "page", copies{id: "new"}, "detail"))
+			if row := got.Elements["new"]; !slices.Contains(childrenOf(got, c.in), "new") || math.Abs(row.X-c.x) > 1e-6 || math.Abs(row.Y-c.y) > 1e-6 {
+				t.Errorf("%sの部品 %s を貼り付けた = %v, %v, want %s の中の %v, %v", c.name, id, row.X, row.Y, c.in, c.x, c.y)
+			}
+		}
+	}
+
 	hugging := grouped(390, 5, 20, 10)
 	hugging.Elements["two"] = document.Element{Attributes: document.Attributes{X: 22, Y: 8, Width: 5, Height: 5, WidthBy: document.HugContent, Content: document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: zero, Padding: document.Padding{Top: zero, Right: zero, Bottom: zero, Left: zero}}}}, Children: ids{"three"}}
 	hugging.Elements["three"] = document.Element{Attributes: document.Attributes{Width: 5, Height: 5, Content: document.Rectangle{}}}
