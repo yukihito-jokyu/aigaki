@@ -189,7 +189,7 @@ test("編集画面は、レイヤーと部品をタブで切り替え、部品�
     '<Activity mode={listing === "layers" ? "visible" : "hidden"}>',
     '{listing === "components" && (',
     "<ComponentList components={components} selected={selected} covered={covered || !!refused} onShow={showOriginal} onDrop={(id, at) => dropping.current?.(id, at)} />",
-    "edited={editedIn(components, layers, selected)}",
+    "edited={editedIn(components, layers, marked(layers, selected))}",
     "original={original}",
     'onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}',
   ]);
@@ -221,17 +221,18 @@ test("登録すると、最新の文書から原本の位置を決め、打っ�
   assert.deepEqual(linesOf("../EditorScreen.tsx", /register\(/), ["save: (name) => register(ids[0]!, name),"]);
 });
 
-test("原本へ移ると、原本があるページを出し、原本を選ぶ。見えていなければページの全体を出し、非表示かロック中ならレイヤーの一覧を出す", () => {
-  assert.deepEqual(linesFrom("const showOriginal = (root: string) => {", 13), [
+test("原本へ移ると、原本があるページを出し、原本を選ぶ。見えていなければページの全体を出し、非表示かロック中なら、レイヤーの一覧と、原本のある所を出す", () => {
+  assert.deepEqual(linesFrom("const showOriginal = (root: string) => {", 14), [
     "const { document } = file!;",
     "const { id } = pages.find((page) => layersOf(document, page).has(root))!;",
+    "const { fixed } = layersOf(document, pageOf(document, id)).get(root)!;",
     "const show = () => {",
     "flushSync(() => {",
     "setOpened((opened) => openPage(opened, id));",
     "setWorking({ page: id, selected: [root] });",
-    'if (layersOf(document, pageOf(document, id)).get(root)!.fixed) setListing("layers");',
+    'if (fixed) setListing("layers");',
     "});",
-    "requestAnimationFrame(() => reveal.current?.());",
+    "requestAnimationFrame(() => reveal.current?.(fixed ? [root] : undefined));",
     "};",
     "edits.turnPage().then(show, ignore);",
     "};",

@@ -17,7 +17,7 @@ import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "..
 import { PenMarks } from "../tools/PenMarks.tsx";
 import { whileDrawing } from "../tools/pencil.ts";
 import { type Spot, spotAt } from "../tools/pictures.ts";
-import { type Chosen, chosenOf, type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
+import { type Chosen, chosenOf, type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, uncovered, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, droppedInstance, newFrame, type Placed, withDrawn, withoutPlaced, withPlaced } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
 import { Unmovable } from "../tools/Unmovable.tsx";
@@ -189,7 +189,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     return view && toDocument(view, { x: clientWidth / 2, y: clientHeight / 2 });
   });
   useImperativeHandle(reveal, () => (whole) => {
-    if (whole) stage?.bring(outlinesOf(document, shown, whole, false));
+    if (whole) stage?.bring(outlinesOf(document, piecesOf(uncovered(document, whole), shownPage), whole, false));
     else if (view && isOutOfView(outlines, view, host.current!)) stage?.fit();
   });
   useImperativeHandle(dropping, () => (component, at) => {

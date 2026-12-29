@@ -6,7 +6,7 @@ import { toggled } from "../tools/selection.ts";
 import { ToolIcon } from "../tools/ToolBar.tsx";
 import { Ghost } from "./Ghost.tsx";
 import { type Box, grab } from "./grab.ts";
-import { ancestorsOf, clickedRow, dragOn, type Drop, dropAt, endsDrag, type Fix, heightIn, heldRow, type Layer, type Layers, lineIn, menuRow, opening, picked, pulled, type RowPress, rowsOf } from "./layers.ts";
+import { ancestorsOf, clickedRow, dragOn, type Drop, dropAt, endsDrag, type Fix, heightIn, heldRow, type Layer, type Layers, lineIn, marked, menuRow, opening, picked, pulled, type RowPress, rowsOf } from "./layers.ts";
 import { scrollStep } from "./scroll.ts";
 
 const INDENT = 18;
@@ -89,7 +89,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
   const press = dragOn(pressed, rows, covered);
   if (press !== pressed) setPressed(press);
   const moving = !!press?.moved;
-  const chosen = useMemo(() => new Set(selected), [selected]);
+  const chosen = useMemo(() => new Set(marked(layers, selected)), [layers, selected]);
   const drop = moving ? dropAt(layers, rows, opened, press.ids, press.at) : undefined;
 
   useLayoutEffect(() => {
@@ -199,7 +199,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
             key={layer.id}
             layer={layer}
             opened={opened.has(layer.id)}
-            current={!layer.fixed && chosen.has(layer.id)}
+            current={chosen.has(layer.id)}
             target={!!drop?.inside && drop.row === index}
           />
         ))}

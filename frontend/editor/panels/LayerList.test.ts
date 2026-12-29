@@ -44,6 +44,21 @@ test("中身を空にした原本の行には、置いた部品のひし形で�
   assert.notEqual(pictures.root, pictures.button);
 });
 
+test("ロック中か非表示の原本だけを選ぶと、一覧の行に印を付ける。ほかの要素と一緒に選ぶか、原本でなければ、付けない", () => {
+  const { components, elements } = everyKind();
+  const markedIn = (more: { [id: string]: Element }, ...selected: string[]) => {
+    const document = file({ ...elements, ...more }, ["screen", "front", "root"], { components });
+    const markup = shown(LayerList, { layers: layersOf(document, document.pages![0]), selected });
+    return markup.split('data-id="').slice(1).filter((row) => row.includes('class="row" aria-current="true"')).map((row) => row.split('"')[0]);
+  };
+  for (const state of [{ locked: true }, { hidden: true }]) {
+    const root = { ...elements!.root!, ...state };
+    assert.deepEqual([markedIn({ root }, "root"), markedIn({ root }, "root", "front")], [["root"], ["front"]], JSON.stringify(state));
+    assert.deepEqual(markedIn({ front: { ...elements!.front!, ...state } }, "front"), [], JSON.stringify(state));
+  }
+  assert.deepEqual([markedIn({}, "root", "front").sort(), markedIn({}, "screen")], [["front", "root"], ["screen"]]);
+});
+
 test("一覧の名前は、原本と置いた部品だけを紫にする。選んでも同じ色で、非表示かロック中の親の中にある行は、灰色にする", () => {
   const { components, ...kind } = everyKind();
   const elements = kind.elements as { [id: string]: Element };

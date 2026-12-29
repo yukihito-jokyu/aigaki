@@ -53,7 +53,7 @@ import { componentsOf, editedIn, originalInUse, ownSizes, textInUse, textsOf } f
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
-import { type Action, actionsOf, detachable, type Drop, editable, forgetArrived, layersOf, menuTargets, regrouped, shiftsInto, targetsIn, ungrouped } from "./panels/layers.ts";
+import { type Action, actionsOf, detachable, type Drop, editable, forgetArrived, layersOf, marked, menuTargets, regrouped, shiftsInto, targetsIn, ungrouped } from "./panels/layers.ts";
 import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
@@ -214,13 +214,14 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const showOriginal = (root: string) => {
     const { document } = file!;
     const { id } = pages.find((page) => layersOf(document, page).has(root))!;
+    const { fixed } = layersOf(document, pageOf(document, id)).get(root)!;
     const show = () => {
       flushSync(() => {
         setOpened((opened) => openPage(opened, id));
         setWorking({ page: id, selected: [root] });
-        if (layersOf(document, pageOf(document, id)).get(root)!.fixed) setListing("layers");
+        if (fixed) setListing("layers");
       });
-      requestAnimationFrame(() => reveal.current?.());
+      requestAnimationFrame(() => reveal.current?.(fixed ? [root] : undefined));
     };
     edits.turnPage().then(show, ignore);
   };
@@ -614,7 +615,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           path={path && !isStarting(path) ? { target: path, pen } : undefined}
           onStep={draw}
           onDone={() => setChosen("select")}
-          edited={editedIn(components, layers, selected)}
+          edited={editedIn(components, layers, marked(layers, selected))}
           original={original}
           ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}

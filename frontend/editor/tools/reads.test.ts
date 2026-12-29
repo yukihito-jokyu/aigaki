@@ -7,7 +7,7 @@ import { laidOut, laidRects } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import type { Element } from "../../render/document.ts";
 import type { Node } from "../../render/scene.ts";
-import { actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, menuTargets, opening, picked, pulled, originalAround, regrouped, type RowPress, rowsOf, sameRows, shiftsInto, targetsIn, ungrouped } from "../panels/layers.ts";
+import { actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, marked, menuRow, menuTargets, opening, picked, pulled, originalAround, regrouped, type RowPress, rowsOf, sameRows, shiftsInto, targetsIn, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
@@ -17,7 +17,7 @@ import { beyond, canClose, closing, commanded, distance, edited, isStarting, lea
 import { begun, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
 import { cents, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
 import { drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
-import { asDrawn, boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holdersAt, holds, isAt, isCovered, isInSight, isScreen, laidIn, meets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, ratioOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
+import { asDrawn, boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holdersAt, holds, isAt, isCovered, isInSight, isScreen, laidIn, meets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, ratioOf, showsIn, sizeOf, targetsOf, toggled, uncovered, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, droppedInstance, nameOfNew, newFrame, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
 import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
 import { arrangedInVain, draggedInVain, fading, labelAt, reasonFor } from "./unmovable.ts";
@@ -137,6 +137,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   enclosed: ({ pieces, selected, presses }) => enclosed(pieces, areaOf(presses[1]!), unitsIn(pieces, selected)),
   outermost: ({ pieces, selected }) => outermost(pieces, selected),
   outlinesOf: ({ document, pieces, selected }) => outlinesOf(document, pieces, selected, true),
+  uncovered: ({ document, selected }) => uncovered(document, selected),
   chosenOf: ({ document, page, pieces, selected }) => chosenOf(document, page, pieces, selected),
   asDrawn: ({ document, page, pieces, selected }) => {
     const chosen = chosenOf(document, page, pieces, selected);
@@ -260,6 +261,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   dropAt: ({ layers, rows, opened, row }) => [0, 1.5, rows.length].map((at) => dropAt(layers, rows, opened, row.ids, at)),
   actionsOf: ({ layers, selected }) => actionsOf(layers, selected),
   editable: ({ layers, selected }) => editable(layers, selected),
+  marked: ({ layers, selected }) => marked(layers, selected),
   targetsIn: ({ layers, selected }) => targetsIn(layers, selected),
   menuTargets: ({ layers, selected }) => menuTargets(layers, selected),
   detachable: ({ layers, selected }) => detachable(layers, selected),

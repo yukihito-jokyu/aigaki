@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
+import { laidOut } from "../../render/layout.ts";
 import { valueOf } from "../panels/sections.ts";
 import { asOriginal, color, corner, drop, element, everyKind, file, picture, rectangle, stroke } from "./sample.ts";
-import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, pathAt, piecesOf, targetsOf, unitsIn } from "./selection.ts";
+import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, pathAt, piecesOf, targetsOf, uncovered, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const at = (document: Contents, x: number, y: number) => elementAt(pieces(document), { x, y }, 1);
@@ -281,6 +282,22 @@ test("非表示の要素と、自分か祖先がロック中の要素は、キ�
       assert.deepEqual(found, [], `${id} ${JSON.stringify(state)}`);
     }
   }
+});
+
+test("原本のある所は、自分か祖先が非表示かロック中でも求める。中の、非表示の要素は数えない", () => {
+  const placeOf = (states: { [id: string]: Partial<Element> }) => {
+    const document = everyKind();
+    document.elements!.screen!.children!.push("root");
+    document.elements!.root = { ...document.elements!.root!, x: 20, y: 30, children: ["panel", "far"] };
+    document.elements!.far = element(900, 900, 5, 5, { ...rectangle(), hidden: true });
+    for (const [id, state] of Object.entries(states)) document.elements![id] = { ...document.elements![id]!, ...state };
+    const now = uncovered(laidOut(document), ["root"]);
+    return outlinesOf(now, pieces(now), ["root"], false).map(({ x, y, width, height }) => [x, y, width, height]);
+  };
+  for (const states of [{}, { root: { locked: true } }, { root: { hidden: true } }, { screen: { locked: true } }, { screen: { hidden: true }, root: { hidden: true, locked: true } }]) {
+    assert.deepEqual(placeOf(states), [[120, 130, 80, 30]], JSON.stringify(states));
+  }
+  assert.deepEqual(uncovered(laidOut(everyKind()), ["まだない要素"]), laidOut(everyKind()));
 });
 
 test("グループの中の要素は、グループも選んでいれば対象にしない", () => {

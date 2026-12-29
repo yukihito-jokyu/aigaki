@@ -34,6 +34,12 @@ test("右の欄は、原本か、その中を選ぶと、一番上に、部品�
   assert.equal(shown()[0], "名前");
 });
 
+test("右の欄は、ロック中か非表示の原本を選ぶと、部品の名前と、変わる所の数だけを出す", () => {
+  const markup = renderToStaticMarkup(createElement(DesignPanel, { chosen: [], units: 0, edits: { draft: () => ({}) }, edited: { name: "ボタン", places: 8 } }));
+  assert.deepEqual(words(markup), ["デザイン", "ボタンの原本", "変えると、使っている8か所に反映されます。"]);
+  assert.doesNotMatch(markup, /<(?:input|button|textarea|select)/);
+});
+
 test("右の欄は、置いた部品を選ぶと「原本を見る」と「連動を解除」を出し、解除するとどうなるかを書く", () => {
   const document = laidOut(everyKind());
   const [page] = document.pages!;

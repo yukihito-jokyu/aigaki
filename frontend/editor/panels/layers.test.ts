@@ -5,9 +5,9 @@ import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
 import { element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
-import { withRects } from "../tools/gestures.ts";
+import { dragTo, pressAt, release, withRects } from "../tools/gestures.ts";
 import { chosenOf, outlinesOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, menuTargets, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, targetsIn, ungrouped } from "./layers.ts";
+import { type Action, actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, marked, menuRow, menuTargets, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, targetsIn, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -693,6 +693,27 @@ const withOriginal = () => {
   document.elements!.tile = element(0, 0, 40, 30, rectangle());
   return document;
 };
+
+test("ロック中か非表示の原本を開いて、選んだ形になっても、キー、キャンバスのドラッグ、右の欄の値は、原本に効かない", () => {
+  for (const id of ["root", "detail"]) {
+    for (const state of [{ locked: true }, { hidden: true }]) {
+      const document = withOriginal();
+      document.pages![0]!.children!.pop();
+      change(document, "detail", { children: ["inner", "root"], x: 0, y: 500 });
+      change(document, "root", { x: 10, y: 10 });
+      const now = laidOut(change(document, id, state));
+      const pieces = piecesOf(now, now.pages![0]);
+      const name = `${id} ${JSON.stringify(state)}`;
+      assert.deepEqual([marked(layers(now), ["root"]), targetsIn(layers(now), ["root"])], [["root"], []], name);
+      assert.deepEqual([chosenOf(now, now.pages![0], pieces, ["root"]), outlinesOf(now, pieces, ["root"], true)], [[], []], name);
+      const pressed = pressAt("select", { x: 15, y: 515 }, pieces, ["root"], false, undefined, 1);
+      assert.ok(pressed.kind === "area" || !pressed.ids.includes("root"), name);
+      const press = pressAt("select", { x: 425, y: 125 }, pieces, ["root"], true, undefined, 1);
+      const moved = release(dragTo(press, { x: 445, y: 145 }, 1), 1, now, pieces);
+      assert.deepEqual(Object.keys((moved as { rects: object }).rects), ["front"], name);
+    }
+  }
+});
 
 test("原本も、中身をすべて隠した原本も、一覧に並び、ほかのグループと同じに開け、隠し、ロックし、メニューから戻せる", () => {
   assert.deepEqual(list(withOriginal(), "root", "panel").slice(0, 4), ["root", " panel", "  tile", "  caption"]);

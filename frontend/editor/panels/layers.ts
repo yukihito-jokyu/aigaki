@@ -340,6 +340,9 @@ export function actionsOf(layers: Layers, ids: string[]): Action[] {
 
 export const editable = (layers: Layers, ids: string[]): string[] => ids.filter((id) => layers.get(id)?.fixed === false);
 
+export const marked = (layers: Layers, ids: string[]): string[] =>
+  ids.length === 1 && layers.get(ids[0]!)?.original !== undefined ? ids : editable(layers, ids);
+
 export function targetsIn(layers: Layers, ids: string[]): string[] {
   const wanted = new Set(ids);
   return ids.filter((id) => {

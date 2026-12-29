@@ -343,6 +343,14 @@ export function outlinesOf(document: Contents, pieces: Piece[], selected: string
   });
 }
 
+export function uncovered(document: LaidOut, ids: string[]): LaidOut {
+  const holders = new Map(Object.entries(document.elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
+  const elements = { ...document.elements };
+  const above = (id = ""): string[] => (elements[id] ? [id, ...above(holders.get(id))] : []);
+  for (const id of ids.flatMap((id) => above(id))) elements[id] = { ...elements[id]!, hidden: false, locked: false };
+  return { ...document, elements };
+}
+
 function neat({ x, y, width, height }: Rect): Rect {
   const rounded = (value: number) => Math.round(value * 1e3) / 1e3;
   return { x: rounded(x), y: rounded(y), width: rounded(width), height: rounded(height) };
