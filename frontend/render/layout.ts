@@ -145,9 +145,9 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
       return { flows, folds, columns, inside, rowsOf, gap, gapsOf, before: spacing[before], after: spacing[after] };
     };
 
-    const decides = (id: string) => {
-      const { text, frame } = elementOf(id);
-      return !fills(id) || text || (frame?.layout && decided(id));
+    const decides = (id: string): boolean => {
+      const { text, frame, [by]: sizing } = elementOf(id);
+      return !!text || (!fills(id) && need(id) > 0) || (!!(wraps(id) || (frame?.layout && sizing)) && decided(id));
     };
     const decided = (id: string): boolean => shown(elementOf(id).children).some(decides);
 
@@ -167,7 +167,11 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
         const letters = lettersOf(document, text, modes.get(id)!);
         return axis === "x" ? measured(engine, { ...letters, autoWidth: true }, 0).width : measured(engine, letters, Math.max(1, at(id).width)).height;
       }
-      if (frame?.layout && element[by]) return fills(id) || decided(id) ? needInside(id) : Math.max(needInside(id), element[size]);
+      if (frame?.layout && element[by]) {
+        const inside = needInside(id);
+        const onlyLines = inside > 0 && !!children?.length && heldBy(shown(children)).length === children.length;
+        return fills(id) || decided(id) || onlyLines ? inside : Math.max(inside, element[size]);
+      }
       return fills(id) && !text ? 0 : element[size];
     };
     const most = (ids: string[]) => Math.max(0, ...ids.map(need));

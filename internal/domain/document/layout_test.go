@@ -2,6 +2,7 @@ package document_test
 
 import (
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -196,6 +197,93 @@ func TestSizesAreCheckedAfterAllOperations(t *testing.T) {
 		}
 		if !reflect.DeepEqual(doc.Contents(), contents) {
 			t.Errorf("%s: 断った後に、文書が変わった", name)
+		}
+	}
+}
+
+func TestElementsWithoutLengthDoNotDecideTheSize(t *testing.T) {
+	const fixed, fill, hug = document.Fixed, document.FillParent, document.HugContent
+	const refused, seen, decided = 0.0, 300.0, 10.0
+	type elements = map[document.ElementID]document.Element
+	shape, line, group := document.Rectangle{}, document.Line{}, document.Group{}
+	text, button := document.Text{FontSize: document.Direct(16.0)}, document.Instance{Component: "button", Choice: []string{"通常"}}
+	for side, direction := range map[document.Side]document.Direction{document.Width: document.Vertical, document.Height: document.Horizontal} {
+		by := func(content document.Content, sizing document.Sizing, length float64, children ...document.ElementID) document.Element {
+			row := sized(content, "", "", children...)
+			if side == document.Width {
+				row.WidthBy, row.Width = sizing, length
+			} else {
+				row.HeightBy, row.Height = sizing, length
+			}
+			return row
+		}
+		apart, far, hidden := by(line, fixed, 0), by(group, fixed, 0, "deep"), by(shape, fixed, 10)
+		hidden.Hidden = true
+		if side == document.Width {
+			apart.X, far.X = 20, 20
+		} else {
+			apart.Y, far.Y = 20, 20
+		}
+		for name, c := range map[string]struct {
+			beside elements
+			want   float64
+		}{
+			"線":        {elements{"line": by(line, fixed, 0)}, refused},
+			"四角形":      {elements{"line": by(shape, fixed, 0)}, refused},
+			"線だけのグループ": {elements{"line": by(group, fixed, 0, "part"), "part": apart}, refused},
+			"まっすぐなパス":  {elements{"line": by(document.Path{Points: []document.Vertex{{}, {}}}, fixed, 0)}, refused},
+			"線だけの共通部品": {elements{"line": by(button, fixed, 0), "panel": by(group, fixed, 0, "label", "circle", "rule", "star", "logo"), "label": by(line, fixed, 0), "circle": by(line, fixed, 0), "rule": by(line, fixed, 0), "star": by(line, fixed, 0), "logo": by(line, fixed, 0), "button": by(shape, fixed, 10)}, refused},
+			"線だけの行":    {elements{"line": by(flow(direction), fill, 10, "part"), "part": apart}, seen},
+			"線と非表示の図形のグループ": {elements{"line": by(group, fixed, 0, "part", "last"), "part": apart, "last": hidden}, seen},
+			"長さのある図形":       {elements{"line": by(shape, fixed, 10)}, decided},
+			"文字":            {elements{"line": by(text, fixed, 0)}, decided},
+			"共通部品":          {elements{"line": by(button, fixed, 0)}, decided},
+			"内容に合わせる行":      {elements{"line": by(flow(direction), hug, 0, "part"), "part": by(shape, fixed, 10)}, decided},
+			"中身のある、親に合わせる行": {elements{"line": by(flow(direction), fill, 0, "part"), "part": by(shape, fixed, 10)}, decided},
+			"線と図形のグループ":     {elements{"line": by(group, fixed, 0, "part", "last"), "part": apart, "last": by(shape, fixed, 10)}, decided},
+			"線と、離れたグループの線":  {elements{"line": by(group, fixed, 0, "part", "last"), "part": by(line, fixed, 0), "last": far, "deep": by(line, fixed, 0)}, decided},
+		} {
+			contentsWith := func(sizing document.Sizing, children ...document.ElementID) document.Contents {
+				rows := elements{"card": by(flow(direction), sizing, decided, append(children, "line", "rest")...), "rest": by(shape, fill, 0)}
+				for _, child := range children {
+					rows[child] = by(shape, fixed, 10)
+				}
+				maps.Copy(rows, c.beside)
+				return within(rows, "card")
+			}
+			check := func(action string, contents document.Contents, want float64, child document.ElementID, operation document.Operation) {
+				t.Helper()
+				after, _, err := open(t, contents).Apply(document.LaidOut{"card": {Width: seen, Height: seen}}, operation)
+				if want == refused {
+					var got *document.UnsizedError
+					if want := (document.UnsizedError{Parent: "card", Child: child, Side: side}); !errors.As(err, &got) || *got != want {
+						t.Errorf("%sの隣で%s = %v, want %v", name, action, err, &want)
+					}
+					return
+				}
+				if err != nil {
+					t.Errorf("%sの隣で%s = %v, want 断らない", name, action, err)
+					return
+				}
+				card := after.Contents().Elements["card"]
+				if got := map[document.Side]float64{document.Width: card.Width, document.Height: card.Height}[side]; got != want {
+					t.Errorf("%sの隣で%s: 親の %s = %v, want %v", name, action, side, got, want)
+				}
+			}
+			full, bare := contentsWith(hug, "box"), contentsWith(fixed)
+			hide := document.UpdateElement{ID: "box", Attributes: attributes(full, "box", func(a *document.Attributes) { a.Hidden = true })}
+			hugged := document.UpdateElement{ID: "card", Attributes: by(bare.Elements["card"].Content, hug, seen).Attributes}
+			check("消す", full, c.want, "rest", document.DeleteElement{ID: "box"})
+			check("外へ出す", full, c.want, "rest", document.MoveElements{IDs: ids{"box"}, Parent: document.InPage("page1")})
+			check("長さを 0 にする", full, c.want, "rest", document.UpdateElement{ID: "box", Attributes: by(shape, fixed, 0).Attributes})
+			check("親に合わせる", full, c.want, "box", document.UpdateElement{ID: "box", Attributes: by(shape, fill, 10).Attributes})
+			if c.want == refused {
+				check("隠す", full, seen, "", hide)
+				check("親を内容に合わせる", bare, refused, "rest", hugged)
+			} else {
+				check("隠す", full, c.want, "", hide)
+				check("親を内容に合わせる", bare, seen, "", hugged)
+			}
 		}
 	}
 }
@@ -610,8 +698,8 @@ func TestEmptiedFrameKeepsItsLaidOutSize(t *testing.T) {
 func TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt(t *testing.T) {
 	const fixed, fill, hug = document.Fixed, document.FillParent, document.HugContent
 	shape := sized(document.Rectangle{}, "", "")
-	hidden := shape
-	hidden.Hidden = true
+	flat, hidden := shape, shape
+	flat.Height, hidden.Hidden = 0, true
 	text, image := sample().Elements["title"].Content, sample().Elements["photo"].Content
 	row := flow(document.Horizontal)
 	drop := func(document.Contents) []document.Operation {
@@ -642,6 +730,7 @@ func TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt(t *testing.T) {
 		width, height float64
 	}{
 		"仕切り線だけが見える":        {inside(sized(document.Rectangle{}, fill, fixed)), hide, 300, 10},
+		"横線だけが見える":          {inside(flat), hide, 10, 200},
 		"ただのフレームだけが見える":     {elements{"card": sized(flow(document.Vertical), hug, hug, "a", "plain"), "a": shape, "plain": sized(document.Frame{}, fill, fixed, "b"), "b": shape}, hide, 300, 10},
 		"空の自動配置だけが残る":       {inside(sized(row, fill, fill)), drop, 300, 200},
 		"行の中身を消す":           {inRow, drop, 300, 200},
@@ -649,6 +738,7 @@ func TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt(t *testing.T) {
 		"行の中身を外へ出す":         {inRow, out, 300, 200},
 		"中の空の行を、親に合わせる":     {elements{"card": sized(flow(document.Vertical), hug, hug, "row"), "row": sized(row, fixed, fixed)}, change("row", func(a *document.Attributes) { a.WidthBy = fill }), 300, 10},
 		"前から空":              {elements{"card": sized(flow(document.Vertical), hug, hug, "a"), "a": hidden}, drop, 10, 10},
+		"前から中身が見えないグループを消す": {elements{"card": sized(flow(document.Vertical), hug, hug, "a"), "a": sized(document.Group{}, "", "", "b"), "b": hidden}, drop, 10, 10},
 		"前からある空の行を消す":       {emptyRow, drop, 300, 200},
 		"前からある空の行を隠す":       {emptyRow, hide, 300, 200},
 		"前からある空の行を外へ出す":     {emptyRow, out, 300, 200},

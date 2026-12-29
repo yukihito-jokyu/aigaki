@@ -317,7 +317,7 @@ func (d *draft) keepUndecided(before tables) {
 func (t tables) decided(id ElementID, side Side) bool {
 	row := t.elements[id]
 	return laysOut(row.Content) && slices.ContainsFunc(row.Children, func(child ElementID) bool {
-		if !t.shown(child) {
+		if !t.shown(child) || t.flat(child, side, false) {
 			return false
 		}
 		_, text := t.elements[child].Content.(Text)
@@ -425,7 +425,7 @@ func (c *checker) unsized(row *Element, side Side) ElementID {
 	var first ElementID
 	for _, id := range row.Children {
 		lacking := c.lacking(id, side)
-		if lacking == "" && !flows {
+		if lacking == "" && !flows && !c.flat(id, side, true) {
 			return ""
 		}
 		if first == "" {
@@ -447,4 +447,28 @@ func (c *checker) lacking(id ElementID, side Side) ElementID {
 		return id
 	}
 	return c.unsized(row, side)
+}
+
+func (t tables) flat(id ElementID, side Side, countHidden bool) bool {
+	start, end := t.span(id, side, countHidden)
+	return end <= start
+}
+
+func (t tables) span(id ElementID, side Side, countHidden bool) (start, end float64) {
+	row := t.elements[id]
+	at, end := Rect{row.X, row.Y, row.Width, row.Height}.span(side)
+	if children, wraps := t.held(row); wraps {
+		start, end = math.Inf(1), math.Inf(-1)
+		for _, child := range children {
+			if countHidden || t.shown(child) {
+				from, to := t.span(child, side, countHidden)
+				start, end = min(start, at+from), max(end, at+to)
+			}
+		}
+		return start, end
+	}
+	if _, text := row.Content.(Text); text || row.sizing(side) != Fixed {
+		end = at + 1
+	}
+	return at, end
 }
