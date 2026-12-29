@@ -101,7 +101,9 @@ func TestPasteBringsBackWhatWasCopied(t *testing.T) {
 		{"元の親がグループ", layers(), "deep", nil, nil, "page", "inner", ids{"deep", "new"}, document.Rect{X: 20.4, Y: -64.8, Width: 10, Height: 10}, ""},
 		{"元の親が図形", shape, "over", nil, nil, "page", "back", ids{"over", "new"}, document.Rect{X: 17, Y: 18, Width: 10, Height: 10}, ""},
 		{"元の親を別のページへ移した", layers(), "deep", nil, []document.Operation{document.MoveElements{IDs: ids{"outer"}, Parent: document.InPage("other")}}, "page", "page", ids{"back", "screen", "front", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
+		{"元の親を共通部品に登録した", layers(), "deep", nil, []document.Operation{document.RegisterComponent{ID: "inner", Component: "registered", Root: "original"}}, "page", "page", ids{"back", "screen", "front", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
 		{"別のページ", layers(), "deep", nil, nil, "other", "other", ids{"new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
+		{"置いた共通部品を、別のページへ", layers(), "last", nil, nil, "other", "other", ids{"new"}, document.Rect{X: 17.3, Y: 27.7, Width: 10, Height: 10}, ""},
 		{"自動配置の中", arranged(layers()), "first", laid, nil, "page", "screen", ids{"first", "new", "outer", "last", "detail"}, document.Rect{X: 61.3, Y: 18.2, Width: 10, Height: 10}, document.FillParent},
 		{"自動配置の中から、別のページへ", arranged(layers()), "first", laid, nil, "other", "other", ids{"new"}, document.Rect{X: 13.3, Y: 24.7, Width: 200, Height: 20}, ""},
 		{"親の自動配置を外した", arranged(layers()), "first", laid, []document.Operation{document.DeleteElement{ID: "first"}, document.UpdateElement{ID: "screen", Attributes: layers().Elements["screen"].Attributes}}, "page", "screen", ids{"outer", "last", "detail", "new"}, document.Rect{X: 3, Y: 4, Width: 200, Height: 20}, ""},
@@ -291,6 +293,7 @@ func TestPasteBringsLinksAndImages(t *testing.T) {
 }
 
 func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
+	registered := apply(t, layers(), document.RegisterComponent{ID: "outer", Component: "registered", Root: "original"})
 	for name, c := range map[string]struct {
 		contents, copied document.Contents
 		root             document.ElementID
@@ -298,9 +301,10 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		as               copies
 		reason           error
 	}{
-		"使用中の識別子":    {layers(), layers(), "back", "page", copies{"back": "front"}, document.ErrDuplicateID},
-		"コピーしていない要素": {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
-		"ないページ":      {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
+		"使用中の識別子":      {layers(), layers(), "back", "page", copies{"back": "front"}, document.ErrDuplicateID},
+		"コピーしていない要素":   {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
+		"ないページ":        {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
+		"登録を取り消した共通部品": {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {
 			refuse(t, c.contents, c.reason, 0, paste(open(t, c.copied).Copy(ids{c.root}, nil), c.page, c.as))
