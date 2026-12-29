@@ -18,6 +18,7 @@ function useDraft(edits: Editing) {
   const drop = (dropped: string | undefined) => setText((now) => (now === dropped ? undefined : now));
   const change = (next: string, save: () => Sent | undefined, typed = true) => {
     typing.current = typed;
+    arrived.current = undefined;
     setText(next);
     hold(save, (refusal) => {
       refused.current = typing.current && !!refusal;

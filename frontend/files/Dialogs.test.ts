@@ -475,6 +475,23 @@ test("⌘S で確定した後に、何も打たずに欄を離れたら、欄を
   }
 });
 
+test("⌘S で送った値と同じ値を、離れた後にもう一度打って確定したら、文書に届くまで、打った値を欄に見せておく", async (t) => {
+  for (const [name, sample] of Object.entries(typedFields)) {
+    const { input, typed, edits } = typeBeforeShown(t, sample, NO_DIALOG);
+    edits.shown(6);
+    await edits.save(async () => {});
+    edits.shown(7);
+    body.focus();
+    await rendered();
+    input.focus();
+    flushSync(() => propsOf(input).onChange({ target: { value: `${typed}` } }));
+    flushSync(() => body.focus());
+    assert.equal(shownIn(input), typed, `${name}: 66 が 30 に戻り、また 66 になって見える`);
+    await rendered();
+    t.mock.timers.reset();
+  }
+});
+
 test("右の欄に打っている途中の ⌘S で、値を断られたら、カーソルを欄に置いたまま、すぐに元の値に戻す", async (t) => {
   for (const [name, sample] of Object.entries(typedFields)) {
     const { input, accepted, refused, edits } = typeBeforeShown(t, sample, NO_DIALOG);
