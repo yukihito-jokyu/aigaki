@@ -119,7 +119,7 @@ func TestShowingAndUnlockingBringBackTheDocument(t *testing.T) {
 
 func TestGroupingAndUngroupingAreOneChange(t *testing.T) {
 	checkEdit(t, "グループにする", func(d *screen.Documents) (int, error) {
-		return d.GroupElements("file", 0, ids{"nested", "photo", "linked"}, "new", "グループ1", nil)
+		return d.GroupElements("file", 0, ids{"nested", "photo", "linked"}, "new", "グループ1", nil, 1)
 	}, func(rows elementRows, _ pageRows) {
 		children(rows, "screen", "group", "new", "circle", "rule", "star")
 		rows["new"] = document.Element{Attributes: document.Attributes{Name: "グループ1", X: 8, Y: 9, Content: document.Group{}}, Children: ids{"linked", "nested"}}
@@ -148,7 +148,7 @@ var layerEdits = []layerEdit{
 		return d.StepElements(file, revision, ids{id}, true)
 	}},
 	{"グループにする", func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error) {
-		return d.GroupElements(file, revision, ids{id}, "new", "グループ1", nil)
+		return d.GroupElements(file, revision, ids{id}, "new", "グループ1", nil, 1)
 	}},
 	{"グループを解除する", func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error) {
 		return d.UngroupElements(file, revision, ids{id}, nil)
@@ -244,7 +244,7 @@ func BenchmarkLayerEditsOfEveryElement(b *testing.B) {
 	}
 	contents.Pages["page"] = document.Page{Children: append(list, all...)}
 	for name, run := range map[string]func(*screen.Documents) (int, error){
-		"group": func(d *screen.Documents) (int, error) { return d.GroupElements("file", 0, all, "new", "", nil) },
+		"group": func(d *screen.Documents) (int, error) { return d.GroupElements("file", 0, all, "new", "", nil, 1) },
 		"step":  func(d *screen.Documents) (int, error) { return d.StepElements("file", 0, all, false) },
 		"place": func(d *screen.Documents) (int, error) {
 			return d.PlaceElements("file", 0, all, screen.Place{Page: "page", Parent: at("screen")}, nil, nil)

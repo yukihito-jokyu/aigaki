@@ -124,7 +124,7 @@ func (d *draft) settle(id ElementID, sides ...Side) *Element {
 	return &row
 }
 
-func (d *draft) settleLayouts(freed []UpdateElement) {
+func (d *draft) settleAround(freed []UpdateElement) {
 	for _, update := range freed {
 		var around, moving []ElementID
 		for id := d.places[update.ID].element; len(around)+1 != update.StaysFrom && d.elements[id] != nil && laysOut(d.elements[id].Content); id = d.places[id].element {
@@ -145,6 +145,10 @@ func (d *draft) settleLayouts(freed []UpdateElement) {
 			}
 		}
 	}
+}
+
+func (d *draft) settleLayouts(freed []UpdateElement) {
+	d.settleAround(freed)
 	for _, update := range freed {
 		frame := d.settle(update.ID)
 		frame.WidthBy, frame.HeightBy = Fixed, Fixed

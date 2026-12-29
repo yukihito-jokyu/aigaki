@@ -175,7 +175,7 @@ func TestLayoutIsAddedAndRemovedInOneChange(t *testing.T) {
 	}
 }
 
-func TestRemovingTheLayoutHearsWhereTheOutsideStays(t *testing.T) {
+func TestChangesHearWhereTheOutsideStays(t *testing.T) {
 	for from, want := range map[int]document.Sizing{0: document.Fixed, 1: document.FillParent, 2: document.Fixed} {
 		contents := laidOut()
 		nested, card, beside := contents.Elements["nested"], contents.Elements["card"], contents.Elements["card"]
@@ -183,10 +183,19 @@ func TestRemovingTheLayoutHearsWhereTheOutsideStays(t *testing.T) {
 		beside.Content, beside.WidthBy, beside.HeightBy = document.Rectangle{Opacity: 100}, document.Fixed, document.FillParent
 		nested.Children = ids{"card", "beside"}
 		contents.Elements["nested"], contents.Elements["card"], contents.Elements["beside"] = nested, card, beside
-		files, documents := openContents(t, contents)
-		must[int](t)(documents.ChangeElements("file", 0, changes{"card": {NoLayout: true, StaysFrom: from}}, nil))
-		if got := contentsOf(t, files).Elements["beside"].HeightBy; got != want {
-			t.Errorf("%d 段目から動かない: 隣の高さの決め方 = %q, want %q", from, got, want)
+		for name, send := range map[string]func(*screen.Documents) (int, error){
+			"自動配置を外す": func(d *screen.Documents) (int, error) {
+				return d.ChangeElements("file", 0, changes{"card": {NoLayout: true, StaysFrom: from}}, nil)
+			},
+			"グループにする": func(d *screen.Documents) (int, error) {
+				return d.GroupElements("file", 0, ids{"card"}, "new", "", nil, from)
+			},
+		} {
+			files, documents := openContents(t, contents)
+			must[int](t)(send(documents))
+			if got := contentsOf(t, files).Elements["beside"].HeightBy; got != want {
+				t.Errorf("%s、%d 段目から動かない: 隣の高さの決め方 = %q, want %q", name, from, got, want)
+			}
 		}
 	}
 }
@@ -212,7 +221,7 @@ func TestChangesUseTheLaidOutPlaces(t *testing.T) {
 			return d.PlaceElements("file", 0, ids{"card"}, screen.Place{Page: "page"}, map[document.ElementID]screen.Shift{"card": {X: 10, Y: -5}}, cardLaid)
 		}, "card", screen.Rect{X: -36, Y: 256, Width: 194, Height: 97}},
 		"グループ化": {func(d *screen.Documents) (int, error) {
-			return d.GroupElements("file", 0, ids{"card", "front"}, "new", "", cardLaid)
+			return d.GroupElements("file", 0, ids{"card", "front"}, "new", "", cardLaid, 1)
 		}, "new", screen.Rect{X: -46, Y: 0.25}},
 		"グループの解除": {func(d *screen.Documents) (int, error) {
 			return d.UngroupElements("file", 0, ids{"group"}, rects{"group": {X: 90, Y: 80}})

@@ -256,7 +256,7 @@ func TestOriginalsAreEditedLikePages(t *testing.T) {
 			return s.documents.StepElements("file", s.revision, ids{s.of("front")}, true)
 		}},
 		{"グループ", func(s side) (int, error) {
-			return s.documents.GroupElements("file", s.revision, ids{s.of("front"), s.of("photo")}, s.of("new"), "グループ1", nil)
+			return s.documents.GroupElements("file", s.revision, ids{s.of("front"), s.of("photo")}, s.of("new"), "グループ1", nil, 1)
 		}},
 		{"グループの解除", func(s side) (int, error) {
 			return s.documents.UngroupElements("file", s.revision, ids{s.of("group")}, nil)

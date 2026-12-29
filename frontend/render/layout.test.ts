@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element, Layout, Value } from "./document.ts";
-import { foreseen, laidOut, laidOutWithFonts, laidRects, withFonts } from "./layout.ts";
+import { foreseen, laidOut, laidOutWithFonts, laidRects, staysFrom, withFonts } from "./layout.ts";
 import { createEngine } from "./painter.ts";
 import { type Node, resolve } from "./scene.ts";
 
@@ -771,6 +771,31 @@ test("折り返した行のカードを、見えていた幅の固定にする�
   lined(cardsOf(340, 155, element({ frame: { mode: "" }, children: ["long"] }, { width: 155, height: 48 })), places, "外した後");
 });
 
+test("折り返した行のカードを、見えていた幅の固定にすると、中の行をグループにしても、そのグループを解いても、カードの位置と大きさが変わらない", () => {
+  const places = { card: [340, 102], a: [10, 10, 155, 48], b: [175, 10, 155, 24], c: [10, 68, 320, 24] };
+  const loose = cardsOf(340, 155, row({ width: 155, height: "hug" }, ["long"]));
+  lined({ ...loose, a: { ...loose.a, children: ["group"] }, group: element({ group: {}, children: ["inside"] }) }, places, "グループにした後");
+  lined(loose, places, "解いた後");
+});
+
+test("グループにするとき、内側から何段目までを固定にすれば、外側が動かないかを返す", () => {
+  const told = (elements: Contents["elements"], ...ids: string[]) => [file(elements), turned(file(elements))].map((document) => staysFrom(laidOut(document, engine), ids, engine));
+  const wide = cardsOf(340, "fill", row({ width: "fill", height: "hug" }, ["long", "mark"]));
+  const words = { ...wide, long: letters("あいうえおかきくけこさしす", { width: "fill", height: 24 }), mark: box(20, 24) };
+  assert.deepEqual(told(cardsOf(340, "fill", innerRow), "inside"), [3, 3], "カードが別の行へ移る。カードを固定にすれば、動かない");
+  assert.equal(staysFrom(laidOut(file(words), engine), ["long"], engine), 4, "文字を 1 つだけグループにすると、カードが別の行へ移る");
+  assert.equal(staysFrom(laidOut(file(words), engine), ["long", "mark"], engine), 4, "隣とまとめても同じ");
+  const nested = { ...words, mark: element({ group: {}, children: ["dot"] }), dot: box(20, 24) };
+  assert.equal(staysFrom(laidOut(file(nested), engine), ["long", "mark"], engine), 4, "隣のグループとまとめても同じ");
+  const beside = { ...cardsOf(340, "fill", innerRow), long: box(100, 48), short: letters("あいうえおかきくけこさしす", { width: "fill", height: 24 }) };
+  assert.equal(staysFrom(laidOut(file(beside), engine), ["inside"], engine), 3, "まとめた図形の隣のカードにある、長い文字が次の行へ移る");
+  assert.deepEqual(told(cardsOf(2000, "fill", innerRow), "inside"), [1, 1], "幅が余っていて、動かない");
+  assert.deepEqual(told(cardsOf(340, "fill", innerRow), "long"), [1, 1], "「親に合わせる」でない要素だけ");
+  const buttons = { ...cardsOf(340, "fill", row(hug, ["buy", "more"])), buy: row({ width: "fill", height: "hug" }, ["long"]), more: row({ width: "fill", height: "hug" }, ["mark"]), mark: box(20, 24) };
+  assert.deepEqual(told(buttons, "buy"), [2, 2], "隣のボタンだけを固定にすれば、カードは固定にしなくてよい");
+  assert.deepEqual(told(cardsOf(340, "fill", innerRow), "inside", "gone"), [3, 3], "届いたときに、もうない要素は数えない");
+});
+
 test("自動配置を外す変更に、内側から何段目までを固定にすれば、外側が動かないかを付ける", () => {
   const told = (elements: Contents["elements"], ...ids: string[]) =>
     [file(elements), turned(file(elements))].map((document) => foreseen(laidOut(document, engine), { ...Object.fromEntries(ids.map((id) => [id, { noLayout: true }])), short: { width: 1 } }, engine));
@@ -800,15 +825,25 @@ test("自動配置を外す変更に、内側から何段目までを固定に�
 
 test("編集画面は、送る番号の文書と、文字を測る道具で、外側が動かない段を確かめて送る", () => {
   const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
+  const linesOf = (name: string) => editor.match(new RegExp(`const ${name} = .*?\\n {2}\\};`, "s"))?.[0].split("\n").slice(1, -1).map((line) => line.trim());
   assert.deepEqual(
-    editor.match(/const sendChanges = .*?\n {2}\};/s)?.[0].split("\n").slice(1, -1).map((line) => line.trim()),
+    linesOf("laying"),
     [
-      "const { document } = await loadedAt(revision);",
+      "const { document } = loaded!.revision === revision ? loaded! : await source.load();",
       "const laid = await lay(document);",
-      "const engine = needsLayout(document) ? await loadEngine() : undefined;",
-      "return changeElements(fileId, revision, foreseen(laid, changes, engine), laidRects(document, laid));",
+      "return { laid, rects: laidRects(document, laid), engine: needsLayout(document) ? await loadEngine() : undefined };",
     ],
-    "古い文書で確かめるか、文字を測れないと、動くのに「動かない」と送り、外側のカードが別の行へ移る。直し方: EditorScreen.tsx の sendChanges を、この 4 行に戻す",
+    "古い文書で確かめるか、文字を測れないと、動くのに「動かない」と送り、外側のカードが別の行へ移る。直し方: EditorScreen.tsx の laying を、この 3 行に戻す",
+  );
+  const taking = "const { laid, rects, engine } = await laying(revision);";
+  assert.deepEqual(
+    linesOf("sendChanges"),
+    [taking, "return changeElements(fileId, revision, foreseen(laid, changes, engine), rects);"],
+    "確かめた段を送らないと、自動配置を外したときに、外側のカードが余計に固定になる。直し方: EditorScreen.tsx の sendChanges を、この 2 行に戻す",
+  );
+  assert.ok(
+    linesOf("group")?.join("\n").includes(`${taking}\nreturn groupElements(fileId, revision, ids, as, name, rects, staysFrom(laid, ids, engine));`),
+    "確かめた段を送らないと、グループにしたときに、外側のカードが別の行へ移るか、余計に固定になる。直し方: EditorScreen.tsx の group で、staysFrom(laid, ids, engine) を送る",
   );
 });
 
@@ -1016,6 +1051,17 @@ test("グリッドでも、非表示の要素と見える中身のないグル�
   gridded(card("hidden", "a", "locked"), { card: [210, 20], hidden: [900, 900, 90, 90], a: [0, 0, 100, 20], locked: [110, 0, 30, 10] }, "非表示の要素", more);
   gridded(card("hidden", "a", "empty", "locked"), { card: [210, 20], hidden: [900, 900, 90, 90], a: [0, 0, 100, 20], locked: [110, 0, 30, 10] }, "詰める", more);
   gridded(card("a", "group", "button", "photo"), { card: [210, 75], group: [105, -5, 0, 0], dot: [5, 5, 60, 30], button: [0, 35, 1, 1], photo: [110, 35, 50, 40] }, "見える大きさ", more);
+});
+
+test("グリッドのすぐ中の 2 つをグループにすると、1 つのマスに入り、後の要素が前のマスへ詰まる。グリッドの奥でグループにするときは、グリッドも 1 段と数える", () => {
+  const loose = { card: grid({ width: 340, height: "hug" }, ["a", "b", "c"], 2, none, [10, 10]), a: box("fill", 40), b: box("fill", 40), c: box("fill", 40) };
+  gridded(loose, { card: [340, 90], a: [0, 0, 165, 40], b: [175, 0, 165, 40], c: [0, 50, 165, 40] }, "グループにする前");
+  const group = (...children: string[]) => element({ group: {}, children });
+  const fixed = { a: shape({ width: 165, height: 40 }, { x: 0, y: 0 }), b: shape({ width: 165, height: 40 }, { x: 175, y: 0 }) };
+  gridded({ ...loose, ...fixed, card: { ...loose.card, children: ["group", "c"] }, group: group("a", "b") }, { card: [340, 40], a: [0, 0, 165, 40], b: [175, 0, 165, 40], c: [175, 0, 165, 40] }, "2 つ");
+  gridded({ ...loose, a: fixed.a, card: { ...loose.card, children: ["group", "b", "c"] }, group: group("a") }, { card: [340, 90], a: [0, 0, 165, 40], b: [175, 0, 165, 40], c: [0, 50, 165, 40] }, "1 つ");
+  const deep = { ...cardsOf(340, "fill", innerRow), a: grid({ width: "fill", height: "hug" }, ["inside", "mark"], 2), long: box(104, 48), mark: box(20, 24) };
+  assert.equal(staysFrom(laidOut(file(deep), engine), ["inside"], engine), 3, "グリッドを囲むカードを固定にすれば、動かない");
 });
 
 test("グリッドの中のグリッド、折り返しの中のグリッド、グリッドの中の折り返しも、外側から決めた幅で並ぶ", () => {
