@@ -14,7 +14,7 @@ import { common, type ElementChange, hexOf, readLength, readName, readOpacity, r
 
 type DesignPanelProps = {
   chosen: Chosen[];
-  movable: number;
+  units: number;
   edits: Editing;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
   onPosition: (changes: { [id: string]: ElementChange }) => Sent;
@@ -54,7 +54,7 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, drawn, movable, edits, onChange, onPosition, onArrange, onReplace, onText, path, onStep, onDone }: DesignPanelProps & { drawn: Chosen[] }) {
+function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange, onReplace, onText, path, onStep, onDone }: DesignPanelProps & { drawn: Chosen[] }) {
   const name = path ? undefined : nameOf(chosen);
   const picture = pictureOf(chosen);
   return (
@@ -62,7 +62,7 @@ function Settings({ chosen, drawn, movable, edits, onChange, onPosition, onArran
       {name !== undefined && (
         <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange(changeAll(chosen, () => ({ name })))} />
       )}
-      {movable > 1 && <Arrange movable={movable} onArrange={onArrange} />}
+      {units > 1 && <Arrange units={units} onArrange={onArrange} />}
       {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
       {picture && (
         <section>

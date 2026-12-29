@@ -20,6 +20,8 @@ import { type Spot, spotAt } from "../tools/pictures.ts";
 import { type Chosen, chosenOf, type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, newFrame, type Placed, withDrawn, withoutPlaced, withPlaced } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
+import { Unmovable } from "../tools/Unmovable.tsx";
+import { reasonFor, type Stuck } from "../tools/unmovable.ts";
 import { onEscape } from "./escape.ts";
 import { Marks } from "./Marks.tsx";
 import { openStage, type Stage } from "./stage.ts";
@@ -59,9 +61,12 @@ type CanvasProps = {
   onWriting: (id: string) => void;
   arriving: Writing[];
   onWrite: (writing: Writing) => void;
+  stuck?: Stuck;
+  onStuck: (stuck?: Stuck) => void;
+  onFree: (frame: string) => void;
 };
 
-export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite }: CanvasProps) {
+export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -149,6 +154,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     () => outlinesOf(document, shown, drawn ? [drawn.id] : path || pencil.step ? [] : selected, tool === "select" && !drawn),
     [document, shown, drawn, path, pencil.step, selected, tool],
   );
+  const reason = stuck && reasonFor(document, shown, stuck.ids);
   const settle = (rects: Rects, send: () => Sent | undefined) => {
     const mine = layered(settling, rects);
     setSettling(mine);
@@ -245,6 +251,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     } else if ("resize" in released) settle(fit(released.resize), () => onChange(released.resize));
     else if ("write" in released) write(writeAt(written, page!, pieces, released.write));
     else if (released.place) placeNew(released.place);
+    if ("stuck" in released && released.stuck) onStuck({ ids: released.stuck, dropped: onCanvas(event) });
   };
 
   const editAt = (event: MouseEvent) => {
@@ -320,6 +327,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
           </button>
         </div>
       )}
+      {view && reason && <Unmovable stuck={stuck} reason={reason} view={view} onFree={onFree} onClose={() => onStuck(undefined)} />}
     </div>
   );
 }

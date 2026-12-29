@@ -89,6 +89,8 @@ const (
 	labels     = "frontend/editor/tools/Frames.tsx"
 	selecting  = "frontend/editor/tools/selection.ts"
 	gestures   = "frontend/editor/tools/gestures.ts"
+	unmovable  = "frontend/editor/tools/unmovable.ts"
+	label      = "frontend/editor/tools/Unmovable.tsx"
 	penning    = "frontend/editor/tools/pen.ts"
 	dragging   = "frontend/editor/tools/drag.ts"
 	pencil     = "frontend/editor/tools/pencil.ts"
@@ -642,6 +644,7 @@ var breakages = []breakage{
 	{"⌘ を押さずにホイールを回すと、表示を動かす", stage, "zooming = event.metaKey", "zooming = true", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
 	{"続けて回している間は、⌘ を押しても離しても、始めの動きを続ける", stage, "event.timeStamp - wheeled > WHEEL_PAUSE", "true", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
 	{"続けて届く間は、最後の通知から数える", stage, "    wheeled = event.timeStamp;", "    if (event.timeStamp - wheeled > WHEEL_PAUSE) wheeled = event.timeStamp;", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
+	{"理由や表示の欄の上でホイールを回しても、表示を動かす", stage, "on<WheelEvent>(host, \"wheel\"", "on<WheelEvent>(canvas, \"wheel\"", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
 	{"ホイールでの拡大縮小は、カーソルの下を動かさない", stage, "viewer.zoomBy(wheelZoom(event.deltaY), inCanvas(event))", "viewer.zoomBy(wheelZoom(event.deltaY), { x: 0, y: 0 })", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
 	{"ホイールを上に回すと、拡大する", view, "-WHEEL_REACH, -deltaY", "-WHEEL_REACH, deltaY", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
 	{"ホイールを速く回しても、1 回で大きく拡大しない", view, "Math.min(WHEEL_REACH, Math.max(-WHEEL_REACH, -deltaY))", "-deltaY", "⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。押さなければ、表示を動かす"},
@@ -1732,10 +1735,10 @@ func syncFolder(path string) error {
 	{"グループの枠は、中の長方形からはみ出した要素も囲む", selecting, "element.frame ? [] : inside", "[]", "選んだグループの枠は、中の見えている要素を囲む。見えている要素がなければ、グループの位置に大きさ 0 で出す"},
 	{"グループと要素を一緒に外へ移しても、重なり順を保つ", selecting, "[...ancestors.keys()].flatMap((id) => pieces.get(id) ?? [])", "[...pieces.values()].flat()", "選んだグループも、中の要素が見えるかどうかで、フレームの外へ移す"},
 	{"見えるかどうかを、動かした後の位置で決める", selecting, "({ ...at, x: at.x + dx, y: at.y + dy })", "at", "カーソルがフレームの中にあっても、フレームの中に見える部分がなくなる要素は外へ移す"},
-	{"動かした量が丸めて 0 なら、選ぶだけにする", gestures, "ids.length === 0 || (dx === 0 && dy === 0)) return { select: press.ids };", "ids.length === 0) return { select: press.ids };", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"動かした量が丸めて 0 なら、選ぶだけにする", gestures, "ids.length === 0 || (dx === 0 && dy === 0)) return { select: press.ids, ...told };", "ids.length === 0) return { select: press.ids, ...told };", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
 	{"動かした量が丸めて 0 なら、離す前の表示も変えない", gestures, "    if (dx === 0 && dy === 0) return {};\n", "", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
-	{"動かした量が丸めて 0 なら、選んだほかの要素を外さない", gestures, "{ select: press.ids }", "{ select: press.clicked }", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
-	{"横か縦のどちらかが動けば、動かす", gestures, "(dx === 0 && dy === 0)) return { select: press.ids };", "(dx === 0 || dy === 0)) return { select: press.ids };", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"動かした量が丸めて 0 なら、選んだほかの要素を外さない", gestures, "{ select: press.ids, ...told }", "{ select: press.clicked, ...told }", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
+	{"横か縦のどちらかが動けば、動かす", gestures, "(dx === 0 && dy === 0)) return { select: press.ids, ...told };", "(dx === 0 || dy === 0)) return { select: press.ids, ...told };", "拡大した画面で、動かした量が丸めて 0 になったら、選んだままにして、何も変えない"},
 	{"フレームの上で離した要素を、中へ入れる", gestures, "follows ? entered.filter((into) => shows(into) && !isBeside(into)).at(-1) : undefined", "undefined", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
 	{"フレームが重なった所では、手前のフレームへ入れる", gestures, "entered.filter((into) => shows(into) && !isBeside(into)).at(-1)", "entered.filter((into) => shows(into) && !isBeside(into)).at(0)", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
 	{"共通部品の中のフレームへは入れない", selecting, "holds: holds(element)", "holds: node.type === \"frame\"", "フレームの上で離すと、カーソルの下のいちばん手前のフレームの、いちばん手前に入る。画面の上の位置は変えない"},
@@ -1891,7 +1894,7 @@ func syncFolder(path string) error {
 	{"動かしている要素の、前の位置に合わせない", aligning, "!paths.get(node.id)!.some((id) => moved.has(id)) && ", "", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
 	{"動かしている長方形の中の要素の、前の位置に合わせない", aligning, "!paths.get(node.id)!.some((id) => moved.has(id))", "!moved.has(node.id)", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
 	{"複数を、1 つ目の枠ではなく全体の枠で合わせる", aligning, "around([...moved].map((id) => boxes.get(id)!));", "boxes.get([...moved][0]!);", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
-	{"ガイドに合って元の位置に戻ったら、動かしたことにしない", gestures, "(dx === 0 && dy === 0)) return { select: press.ids };", "(press.to.x === press.from.x && press.to.y === press.from.y)) return { select: press.ids };", "ガイドに合って元の位置に戻ったら、選んだままにして、何も変えない"},
+	{"ガイドに合って元の位置に戻ったら、動かしたことにしない", gestures, "(dx === 0 && dy === 0)) return { select: press.ids, ...told };", "(press.to.x === press.from.x && press.to.y === press.from.y)) return { select: press.ids, ...told };", "ガイドに合って元の位置に戻ったら、選んだままにして、何も変えない"},
 	{"祖先と一緒に動く要素を、全体の枠と、合わせる相手の決め方に入れない", gestures, "outermost(pieces, press.ids).map((id) => ({ id, ...destination", "press.ids.map((id) => ({ id, ...destination", "複数を動かすと、全体を囲む枠で合わせ、動かしている要素どうしと、その中の要素には合わせない"},
 	{"動かし始めるまで、ガイドを出さない", gestures, "!stops || !press.moved", "!stops", "動かし始めるまでは、ガイドを出さない"},
 	{"動かしている途中に文書が変わったら、合わせる位置を作り直す", aligning, "export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {\n", "const kept = new Map<string, Stops | undefined>();\n\nexport function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {\n  const key = ids.join();\n  if (!kept.has(key)) kept.set(key, find(pieces, ids, into));\n  return kept.get(key);\n}\n\nfunction find(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {\n", "動かしている途中に文書が変わったら、変わった後の位置に合わせる。動かす要素が消えても止まらない"},
@@ -3143,6 +3146,75 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"欄で画像の幅を変えると、高さも変える", sizing, "sized(element.image, side, length)", "sized(side === \"height\" ? element.image : undefined, side, length)", "画像の幅か高さを変えると、もう一方も元の画像の比で変える"},
 	{"欄で画像の高さを変えると、幅も変える", sizing, "sized(element.image, side, length)", "sized(side === \"width\" ? element.image : undefined, side, length)", "画像の幅か高さを変えると、もう一方も元の画像の比で変える"},
 	{"画像の名前と元の大きさは、1 個だけ選んだときに出す", sections, "chosen.length === 1 ? chosen[0]!.image", "chosen.length > 0 ? chosen[0]!.image", "画像の名前と元の大きさは、画像を 1 個だけ選んだときに出す"},
+	{"並んだ要素が動かなかったら、理由を出す", gestures, "stuck.length > 0 && { stuck }", "stuck.length < 0 && { stuck }", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"並びの外へ動かした要素には、理由を出さない", gestures, ".filter((id) => rects[id]?.into === undefined)", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループの中身を全部動かしたら、グループが並んでいる理由を出す", unmovable, "if (inside.length > 0 && inside.every((id) => kept.has(id))) kept.add(node.id);", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループの中身の一部を動かしたときは、理由を出さない", unmovable, "inside.every((id) => kept.has(id))", "inside.some((id) => kept.has(id))", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループの中の非表示の要素を、動かさなかった中身に数えない", unmovable, "?.filter((id) => !document.elements![id]!.hidden)", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"空のグループを、動かそうとした要素に数えない", unmovable, "inside.length > 0 && ", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"並んでいない要素を引いたときは、理由を出さない", unmovable, "[...kept].filter((id) => flowing.has(id))", "[...kept]", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"つかんだ要素の理由を先に出す", unmovable, ".sort((a, b) => Number(held.has(b)) - Number(held.has(a)))", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"揃えて動く要素には、理由を出さない", unmovable, "outermost(pieces, selected).filter((id) => flowing.has(id))", "outermost(pieces, selected).filter((id) => flowing.size > 0 && id)", "揃えるか等間隔にしても動かなかった、並んだ要素を伝える。動く要素は伝えない"},
+	{"祖先も選んでいる要素は、揃えたときの理由に数えない", unmovable, "outermost(pieces, selected).filter", "selected.filter", "揃えるか等間隔にしても動かなかった、並んだ要素を伝える。動く要素は伝えない"},
+	{"別々の自動配置の要素を揃えたら、奥の要素の理由を先に出す", unmovable, "outermost(pieces, selected).filter((id) => flowing.has(id))", "selected.filter((id) => outermost(pieces, selected).includes(id) && flowing.has(id))", "揃えるか等間隔にしても動かなかった、並んだ要素を伝える。動く要素は伝えない"},
+	{"動かせない理由は、一番近い自動配置にする", unmovable, "within.at(-1)]", "within[0]]", "動かせない理由には、すぐ外の自動配置のフレームの名前と、そのフレームに並んだ要素の枠を使う"},
+	{"理由の枠に、ほかのフレームに並んだ要素を入れない", unmovable, "stuck.filter((id) => parents.get(id) === frame)", "stuck", "動かせない理由には、すぐ外の自動配置のフレームの名前と、そのフレームに並んだ要素の枠を使う"},
+	{"自動配置でなくなったら、理由を出さない", unmovable, "id && flows(document.elements![id])", "id", "理由を出した後に、並ばなくなった要素、見えないか選べない要素、消えた要素には、理由を出さない"},
+	{"理由は、まず要素の上に出す", unmovable, "    { left, top: box.top - GAP - height },\n", "", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"上に入らなければ、理由を下に出す", unmovable, "    { left, top: box.top + box.height + SIZE_LABEL + GAP },\n", "", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"上にも下にも入らなければ、理由を右に出す", unmovable, "    { left: box.left + box.width + GAP, top },\n", "", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"右にも入らなければ、理由を左に出す", unmovable, "    { left: box.left - GAP - width, top },\n", "", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"理由を、要素の下の大きさの数字に重ねない", unmovable, "SIZE_LABEL + GAP }", "GAP }", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"理由を、キャンバスの右の端で切らない", unmovable, "(box.width - width) / 2, right)", "(box.width - width) / 2, Infinity)", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"理由を、右下の表示の欄に重ねない", unmovable, "canvas.height - ZOOM_BAR - height", "canvas.height - MARGIN - height", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"カーソルを動かしている間は、理由を消さない", unmovable, "  const wait = () => {\n    clearTimeout(timer);\n", "  const wait = () => {\n    if (timer) return;\n", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
+	{"理由にカーソルを重ねている間は、消さない", unmovable, "isHeld() ? wait() : close()", "close()", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
+	{"先に消した理由の時間切れを、残さない", unmovable, "stop: () => clearTimeout(timer)", "stop: () => {}", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
+	{"動かせない理由は、6 秒残す", unmovable, "STAY = 6000", "STAY = 3000", "理由は、カーソルを最後に動かしてから 6 秒で消す。重ねているか、ボタンに移っている間は消さない"},
+	{"つかんだ要素が入ったグループの理由を先に出す", unmovable, "new Set([...(pieces.find(({ node }) => node.id === grabbed)?.within ?? []), grabbed])", "new Set([grabbed])", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループの中のグループを、内側から数える", unmovable, "[...pieces].reverse()", "pieces", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループでない要素の中身を全部動かしても、親の理由を出さない", unmovable, "    if (node.type !== \"group\") continue;\n", "", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"グループの理由も、奥の要素を先に出す", unmovable, "outermost(pieces, [...kept].filter((id) => flowing.has(id)))", "[...kept].filter((id) => flowing.has(id))", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"自動配置のフレームごと動かした要素には、理由を出さない", gestures, "outermost(pieces, press.ids).filter((id) => rects", "press.ids.filter((id) => rects", "動かそうとして動かなかった、並んだ要素を伝える。押しただけのときと、外か別のフレームへ動かしたときは、伝えない"},
+	{"理由は、右より先に下に出す", unmovable, "    { left, top: box.top + box.height + SIZE_LABEL + GAP },\n    { left: box.left + box.width + GAP, top },\n", "    { left: box.left + box.width + GAP, top },\n    { left, top: box.top + box.height + SIZE_LABEL + GAP },\n", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"横に出す理由を、キャンバスの上の端より上に出さない", unmovable, "const top = Math.max(MARGIN, Math.min(box.top + (box.height - height) / 2, bottom));", "const top = Math.min(box.top + (box.height - height) / 2, bottom);", "理由は、要素の上に出す。入らなければ、下、右、左の順に、キャンバスに収まって要素に重ならない所へ出す"},
+	{"まわりに入らなければ、理由を上の端に出す", unmovable, "const over = { left, top: MARGIN };", "const over = { left, top };", "要素がキャンバスより大きいか、外にあっても、理由はキャンバスの中に収める"},
+	{"離した所の真下に、理由を出さない", unmovable, "fits(at) && !isUnder(at)", "fits(at)", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"離した所のすぐ横にも、理由を出さない", unmovable, "<= width / 2 + GAP", "<= width / 2", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"離した所のすぐ下にも、理由を出さない", unmovable, "<= height / 2 + GAP", "<= height / 2", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"離した所が横に離れていれば、理由を動かさない", unmovable, "Math.abs(dropped.x - at.left - width / 2) <= width / 2 + GAP && ", "", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"離した所が縦に離れていれば、理由を動かさない", unmovable, " && Math.abs(dropped.y - at.top - height / 2) <= height / 2 + GAP;", ";", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"上の端で離したら、理由を下の端に出す", unmovable, "(isUnder(over) ? { left, top: bottom } : over)", "over", "離した所には、理由を出さない。どこも空いていなければ、要素に重ねて、上の端か下の端に出す"},
+	{"選択を替えたら、動かせない理由を消す", editor, "pen: undefined, stuck: undefined }));", "pen: undefined }));", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"文書を変えたら、動かせない理由を消す", editor, "failure = NOT_CHANGED) => {\n    setStuck(undefined);\n", "failure = NOT_CHANGED) => {\n", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"取り消したら、動かせない理由を消す", editor, "!== \"file\") return;\n      setStuck(undefined);\n", "!== \"file\") return;\n", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"揃えて動かなかったら、理由を出す", editor, "    setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });\n", "", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"揃えたときの理由は、文書を変えた後に出す", editor, "    change(send).catch(ignore);\n    setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });\n", "    setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });\n    change(send).catch(ignore);\n", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"並んだ要素も数えて、揃えるボタンを出す", editor, "units={outermost(pieces, selected).length}", "units={movable(file!.document, pieces, selected).length}", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"解除のボタンで、名前を出したフレームの自動配置を外す", editor, "onFree={(frame) => changeEach({ [frame]: { noLayout: true } }).catch(ignore)}", "onFree={() => {}}", "編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す"},
+	{"ドラッグして動かなかったら、理由を出す", canvas, "    if (\"stuck\" in released && released.stuck) onStuck({ ids: released.stuck, dropped: onCanvas(event) });\n", "", "キャンバスは、動いた要素を送った後に、動かなかった理由を、離した所と一緒に伝え、いまの文書から求めた理由を出す"},
+	{"理由に、離した所を渡す", canvas, "{ ids: released.stuck, dropped: onCanvas(event) }", "{ ids: released.stuck }", "キャンバスは、動いた要素を送った後に、動かなかった理由を、離した所と一緒に伝え、いまの文書から求めた理由を出す"},
+	{"動かせない理由は、いまの文書から求める", canvas, "reasonFor(document, shown, stuck.ids)", "reasonFor(snapshot.document, shown, stuck.ids)", "キャンバスは、動いた要素を送った後に、動かなかった理由を、離した所と一緒に伝え、いまの文書から求めた理由を出す"},
+	{"理由の時間が切れたら、理由を消す", canvas, "onClose={() => onStuck(undefined)}", "onClose={() => {}}", "キャンバスは、動いた要素を送った後に、動かなかった理由を、離した所と一緒に伝え、いまの文書から求めた理由を出す"},
+	{"理由を、離した所を避けて置く", label, ", stuck.dropped);", ");", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"ウィンドウの大きさが変わったら、理由を置き直す", label, "    addEventListener(\"resize\", place);\n", "", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"解除のボタンに移っている間は、理由を消さない", label, ":is(:hover, :focus-within)", ":hover", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"カーソルを動かしたら、理由を消すまでの時間を数え直す", label, "    addEventListener(\"pointermove\", wait);\n", "", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"ほかの所を押したら、理由を消す", label, "    addEventListener(\"pointerdown\", press, true);\n", "", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"理由の上を押しても、理由を消さない", label, "if (!label.current!.contains(target as Node)) onClose();", "onClose();", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"理由が替わったら、時間を始めから数える", label, "}, [stuck]);", "}, []);", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"動かせない理由を、読み上げで伝える", label, "<p role=\"alert\">", "<p>", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"解除のボタンに、名前を出したフレームを渡す", label, "onClick={() => onFree(frame)}", "onClick={onClose}", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"理由の文の左に、注意のアイコンを置く", label, "        <WarningIcon />\n", "", "理由は、離した所を避けて置き、ほかの所を押すと消す。カーソルを動かすと数え直し、カーソルを重ねているか、ボタンに移っている間は残す"},
+	{"理由の裏を透かす", "frontend/app.css", "background: rgba(255, 255, 255, 0.6);", "background: rgba(255, 255, 255, 1);", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"黒い物の上でも、理由の文を読めるようにする", "frontend/app.css", "background: rgba(255, 255, 255, 0.6);", "background: rgba(255, 255, 255, 0.4);", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"理由の裏をぼかす", "frontend/app.css", "  backdrop-filter: blur(8px) saturate(1.6);\n", "", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"古い macOS でも、理由の裏をぼかす", "frontend/app.css", "  -webkit-backdrop-filter: blur(8px) saturate(1.6);\n", "", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"理由の縁に、明るい線を付ける", "frontend/app.css", "inset 0 0 0 1px rgba(255, 255, 255, 0.7), ", "", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"「透明度を下げる」では、理由の裏を透かさない", "frontend/app.css", "  .unmovable {\n    background: var(--surface);", "  .unmovable {\n    background: rgba(255, 255, 255, 0.6);", "理由は、裏をぼかして透かし、縁に明るい線を付け、どの色の上でも、文字と背景の明るさの比を 4.5 以上にする。「透明度を下げる」では透かさない"},
+	{"理由の文が折り返しても、注意のアイコンに重ねない", "frontend/app.css", "  padding-left: 26px;\n", "", "理由の注意のアイコンは、折り返しても文の左に置き、読み上げでは読まない"},
+	{"アイコンを、読み上げで読まない", "frontend/files/icons.tsx", " aria-hidden=\"true\"", "", "理由の注意のアイコンは、折り返しても文の左に置き、読み上げでは読まない"},
+	{"ツールを替えたら、動かせない理由を消す", frames, "({ stuck: _, ...now }: Working, chosen?: Tool)", "(now: Working, chosen?: Tool)", "動かせない理由を出しているときに、ツールかページを替えると、理由を消す"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}
@@ -3375,7 +3447,7 @@ func runBrokenNode(t *testing.T, path, file, broken string) string {
 		}
 	}
 	write(t, filepath.Join(dir, file), broken)
-	for _, name := range []string{"node_modules", "bindings", "fonts"} {
+	for _, name := range []string{"node_modules", "bindings", "fonts", "theme.css"} {
 		target, err := filepath.Abs(filepath.Join("../frontend", name))
 		if err != nil {
 			t.Fatal(err)

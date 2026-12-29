@@ -115,6 +115,13 @@ test("取り込んだ画像を選び、ツールを初めのものに戻す。�
   assert.equal(placedOn(working, { page: "b" }, ["photo"]), working);
 });
 
+test("動かせない理由を出しているときに、ツールかページを替えると、理由を消す", () => {
+  const working: Working = { page: "a", selected: ["row"], stuck: { ids: ["row"] } };
+  assert.equal(workingOn(working, "a").stuck, working.stuck);
+  assert.equal(workingOn(working, "b").stuck, undefined);
+  assert.equal(withTool(working, "rectangle").stuck, undefined);
+});
+
 test("ドラッグの途中で出しているページが替わるか、モーダルに覆われてページを渡されないと、ドラッグをやめる。文書だけが変わったら続ける", () => {
   const press = { page: "a", from: { x: 10, y: 20 }, to: { x: 110, y: 120 } };
   assert.equal(pressOn(press, "a"), press);
