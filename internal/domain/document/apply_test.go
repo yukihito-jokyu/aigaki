@@ -331,7 +331,7 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 		"バリアントのない部品": {func(c *document.Contents) { c.Components["empty"] = document.Component{} }, document.ErrValue},
 		"原本の中の部品": {func(c *document.Contents) {
 			c.Pages["page2"] = document.Page{}
-			children(c, "root", "label", "button")
+			children(c, "root", "panel", "button")
 		}, document.ErrStructure},
 	}
 	for name, test := range tests {

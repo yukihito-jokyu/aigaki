@@ -70,6 +70,8 @@ export const {
   StepElements: stepElements,
   GroupElements: groupElements,
   UngroupElements: ungroupElements,
+  RegisterComponent: registerComponent,
+  DetachInstances: detachInstances,
   HideElements: hideElements,
   LockElements: lockElements,
   CreatePage: createPage,

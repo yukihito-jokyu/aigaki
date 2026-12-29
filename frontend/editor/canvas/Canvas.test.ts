@@ -3,6 +3,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+test("部品をキャンバスの外で離したら、置かない", () => {
+  const source = readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8");
+  assert.match(
+    source,
+    /if \(page && view && host\.current!\.contains\(window\.document\.elementFromPoint\(at\.clientX, at\.clientY\)\)\) placeNew\(droppedInstance\(/,
+    "部品の行がカーソルを捕まえているので、離した所がキャンバスの外でも、行に離した知らせが届く。直し方: 離した所にある要素が、キャンバスの中のときだけ、droppedInstance の結果を置く",
+  );
+});
+
 test("Canvas.tsx のダブルクリックの処理は、カーソルの下が canvas のときだけ受け付ける", () => {
   const source = readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8");
   const [, handler] = source.match(/onDoubleClick=\{(\w+)\}/) ?? [];

@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
+import { laidOut } from "../../render/layout.ts";
 import { element, everyKind, file, kinds, layout, rectangle, stroke } from "../tools/sample.ts";
 import { withRects } from "../tools/gestures.ts";
 import { chosenOf, menuTargets, outlinesOf, piecesOf } from "../tools/selection.ts";
-import { type Action, actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
+import { type Action, actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, rowsOf, sameRows, shiftsInto, ungrouped } from "./layers.ts";
 
 const layers = (document: Contents) => layersOf(document, document.pages![0]);
 const rows = (document: Contents, ...opened: string[]) => rowsOf(layers(document), new Set(opened));
@@ -474,7 +475,8 @@ test("グループと置いた部品は、描かれている所で、見える�
 
   const parts = { components: { button: [{ choice: null, root: "root" }] } };
   const document = { ...windows({ button: element(500, 150, 1, 1, { instance: { component: "button", choice: null, texts: null } }) }), ...parts };
-  document.elements!.root = element(9, 9, 80, 30, rectangle());
+  document.elements!.root = element(9, 9, 0, 0, { group: {}, children: ["face"] });
+  document.elements!.face = element(0, 0, 80, 30, rectangle());
   assert.deepEqual(inside(document, ["button"], "screen"), { button: { x: -280, y: 0 } });
 });
 
@@ -588,10 +590,10 @@ test("メニューには、選んだ要素に効く操作だけを出す", () =>
     assert.equal(actions(document, id), "rename duplicate group forward hide lock delete", id);
   }
   for (const id of ["label", "dot", "inner"]) {
-    assert.equal(actions(document, id), `rename duplicate group ${id === "inner" ? "ungroup " : ""}hide lock delete`, id);
+    assert.equal(actions(document, id), `rename duplicate group ${id === "inner" ? "ungroup register " : ""}hide lock delete`, id);
   }
   assert.equal(actions(document, "photo"), "rename duplicate group forward backward hide lock delete");
-  assert.equal(actions(document, "group"), "rename duplicate group ungroup forward backward hide lock delete");
+  assert.equal(actions(document, "group"), "rename duplicate group ungroup register forward backward hide lock delete");
   assert.equal(actions(document, "star"), "rename duplicate group backward hide lock delete");
   assert.equal(actions(document, "group", "front"), "duplicate group ungroup forward backward hide lock delete");
   assert.equal(actions(document, "rising", "star"), "duplicate group backward hide lock delete", "端に並んだ 2 つ");
@@ -626,6 +628,32 @@ test("コピーは、⌘C を押したときの中身を、順番を待って覚
     "reveal={reveal}",
   ], "何も選ばずに ⌘C を押すと、前に覚えたものが消えるか、すぐ後の ⌘V が、コピーを追い越す。直し方: EditorScreen.tsx で、コピーと貼り付けは change を通し、覚えた識別子は、Go が返した、いま覚えている要素に合わせる");
   assert.ok(readFileSync(join(import.meta.dirname, "../canvas/Canvas.tsx"), "utf8").includes("if (view && isOutOfView(outlines, view, host.current!)) stage?.fit();"), "空のページに貼り付けた要素が、見える所の外にあって、何も起きないように見える。直し方: Canvas.tsx の reveal で、増えた要素が 1 つも見えていなければ、ページの全体を出す");
+});
+
+test("「共通部品に登録」は、グループを 1 つだけ選び、中に共通部品がないときだけ出す", () => {
+  const document = nested();
+  const offered = (...ids: string[]) => actionsOf(layers(document), ids).includes("register");
+  const only = Object.keys(document.elements!).filter((id) => offered(id));
+  assert.deepEqual(only, Object.keys(document.elements!).filter((id) => layers(document).get(id)?.element.group), "グループだけ");
+  assert.equal(offered("group", "inner"), false, "2 つのグループ");
+  const instance = element(0, 0, 0, 0, { instance: { component: "button", choice: null, texts: null } });
+  for (const hidden of [false, true]) {
+    Object.assign(document.elements!, { dot: element(0, 0, 0, 0, { group: {}, children: ["deep"] }), deep: { ...instance, hidden } });
+    assert.deepEqual(["inner", "dot", "deep", "group"].map((id) => offered(id)), [false, false, false, true], "中の共通部品は、奥にあっても、非表示でも数える");
+  }
+});
+
+test("「連動を解除」は、置いた部品だけを選んだときに出し、中身がすべて非表示の部品も、一緒に解除する", () => {
+  const document = nested();
+  const instance = element(0, 0, 0, 0, { instance: { component: "button", choice: null, texts: null } });
+  Object.assign(document.elements!, { front: instance, photo: { ...instance }, star: { ...instance, locked: true } });
+  const linked = (...ids: string[]) => detachable(layers(document), ids);
+  document.elements!.panel!.hidden = true;
+  assert.equal(chosenOf(laidOut(document), document.pages![0], piecesOf(document, document.pages![0]), ["front"]).length, 0, "右の欄には出ない");
+  assert.deepEqual([linked("front"), linked("photo", "front", "gone")], [["front"], ["photo", "front"]]);
+  assert.deepEqual([linked("front", "shape"), linked("group"), linked("star"), linked()], [[], [], [], []]);
+  assert.equal(actions(document, "front"), "rename duplicate group detach forward backward hide lock delete");
+  assert.equal(actions(document, "front", "shape").includes("detach"), false);
 });
 
 test("祖先と子孫を一緒に選んだときのメニューは、キーの操作と同じく、祖先だけを対象にする", () => {

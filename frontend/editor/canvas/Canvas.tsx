@@ -18,7 +18,7 @@ import { PenMarks } from "../tools/PenMarks.tsx";
 import { whileDrawing } from "../tools/pencil.ts";
 import { type Spot, spotAt } from "../tools/pictures.ts";
 import { type Chosen, chosenOf, type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
-import { type Drawn, drawnElement, newFrame, type Placed, withDrawn, withoutPlaced, withPlaced } from "../tools/shapes.ts";
+import { type Drawn, drawnElement, droppedInstance, newFrame, type Placed, withDrawn, withoutPlaced, withPlaced } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
 import { Unmovable } from "../tools/Unmovable.tsx";
 import { reasonFor, type Stuck } from "../tools/unmovable.ts";
@@ -50,6 +50,7 @@ type CanvasProps = {
   drawnPath: Ref<() => Target | undefined>;
   middle: Ref<() => Point | undefined>;
   reveal: Ref<() => void>;
+  dropping: Ref<(component: string, at: { clientX: number; clientY: number }) => void>;
   onPlace: (placed: Drawn & { id: string }) => Sent;
   onStep: (step: Step) => Sent | undefined;
   onEdit: (id: string) => void;
@@ -67,7 +68,7 @@ type CanvasProps = {
   onFree: (frame: string) => void;
 };
 
-export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, reveal, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
+export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, reveal, dropping, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -189,6 +190,9 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   useImperativeHandle(reveal, () => () => {
     if (view && isOutOfView(outlines, view, host.current!)) stage?.fit();
   });
+  useImperativeHandle(dropping, () => (component, at) => {
+    if (page && view && host.current!.contains(window.document.elementFromPoint(at.clientX, at.clientY))) placeNew(droppedInstance(written, component, pointed(at, view), pieces));
+  });
   useEffect(() =>
     onFilesDropped(({ received, x, y }) => {
       if (!page || !view) return;
@@ -197,11 +201,11 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     }),
   );
 
-  const onCanvas = (event: MouseEvent): Point => {
+  const onCanvas = (event: { clientX: number; clientY: number }): Point => {
     const { left, top } = host.current!.getBoundingClientRect();
     return { x: event.clientX - left, y: event.clientY - top };
   };
-  const pointed = (event: MouseEvent, view: View) => toDocument(view, onCanvas(event));
+  const pointed = (event: { clientX: number; clientY: number }, view: View) => toDocument(view, onCanvas(event));
   const write = (writing: Writing) => {
     onWriting(writing.id);
     typing.start(writing);

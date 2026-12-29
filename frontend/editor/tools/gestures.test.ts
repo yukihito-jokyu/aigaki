@@ -9,7 +9,7 @@ import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from 
 import { type Node, resolve } from "../../render/scene.ts";
 import { drawnFrame } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, isOutOfView, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, type Rects, release, type Released, reshaped, withRects } from "./gestures.ts";
-import { color, corner, drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
+import { color, corner, drop, element, everyKind, file, kinds, layout, picture, rectangle, registered, stroke } from "./sample.ts";
 import { chosenOf, contains, type Corner, elementAt, movable, outlinesOf, piecesOf, type Point, unitsIn } from "./selection.ts";
 
 type Start = { selected?: string[]; shift?: boolean; zoom?: number; resizable?: string[] };
@@ -409,6 +409,15 @@ const placeShown = (document: Contents, id: string) => {
   const [{ x, y }] = chosenOf(document, document.pages![0], pieces(document), [id]);
   return { x, y };
 };
+
+test("置いた部品の X と Y は、グループと同じく、中身を囲む枠の左上にする。欄に入れた所へ、枠の左上が動く", () => {
+  const document = everyKind();
+  Object.assign(document.elements!.panel!, { x: 20, y: -5 });
+  assert.deepEqual(placeShown(document, "button"), { x: 30, y: 95 });
+  const after = withRects(document, typed(document, ["button"], { x: 50, y: 95 }));
+  assert.deepEqual([placeShown(after, "button"), after.elements!.button!.x, after.elements!.button!.y], [{ x: 50, y: 95 }, 30, 100]);
+  assert.deepEqual(typed(document, ["button"], { x: 30 }), {}, "出ている値を入れ直しても、動かない");
+});
 
 test("右の欄の X か Y で、中心がフレームか図形の外へ出た要素は、どの種類でも、その外へ移る。入れた値の所に見えて押せ、入れ物を動かしても付いてこない", () => {
   for (const [kind, look] of holders) {
@@ -1030,7 +1039,7 @@ test("入れると、ロック中の要素の裏に隠れるフレームへは�
       [null, clear].map((fill) => [`塗りが${fill ? "透明な" : "ない"}${kind}`, onPage(lock(Object.fromEntries(Object.entries(look).map(([type, of]) => [type, { ...of, fill }])))), { grabbed: "low" }]),
     ),
     ["不透明度が 0 の長方形", onPage(lock({ rectangle: { ...rectangle().rectangle, opacity: 0 } })), { grabbed: "low" }],
-    ["塗りのない共通部品の中の要素", onPage(part, { root: element(0, 0, 200, 200, { frame: { mode: "" }, children: ["inside"] }), inside }), {}],
+    ["塗りのない共通部品の中の要素", onPage(part, { root: element(0, 0, 0, 0, { group: {}, children: ["panel"] }), panel: element(0, 0, 200, 200, { frame: { mode: "" }, children: ["inside"] }), inside }), {}],
     ["塗りのあるパス", onPage(lock({ path: { fill, opacity: 100, ...drop } })), {}],
     ["塗りのない閉じたパス", onPage(lock({ path: { stroke, opacity: 100, ...drop } })), { grabbed: "low" }],
     ["塗りのない開いたパスの線の上", onPage(lock({ path: { stroke, opacity: 100, points: [corner(0, 0), corner(60, 60)], closed: false } })), {}],
@@ -1397,7 +1406,7 @@ test("フレームか長方形の大きさを変えても、中の要素の大�
 });
 
 test("角を引いて、フレームの中に見える部分がなくなった要素は、どの種類でも、フレームの外へ移り、見えて押せる", () => {
-  const { root, caption, button, ...all } = everyKind().elements!;
+  const { root, panel, caption, button, ...all } = everyKind().elements!;
   const { straight } = all;
   const flat = { ...straight!, path: { ...straight!.path!, points: [corner(0, 0), corner(40, 0)] } };
   for (const [id, look] of Object.entries({ ...all, flat })) {
@@ -1506,6 +1515,15 @@ test("動かした親の中で残すのは、少しでも見える要素、前�
     const document = carrying(changes);
     assert.deepEqual(newParents(typed(document, ["card"], { x: 260 })), into, name);
   }
+});
+
+test("動かした親の中で見えなくなった共通部品は、置いた部品だけを外へ出し、原本の中は変えない。少しでも見えれば残す", () => {
+  const grouped = carrying({ button: element(150, 30, 0, 0, { group: {}, children: ["dot"] }), dot: element(0, 0, 40, 40, rectangle()) });
+  const document = laidOut(registered(grouped, "button"));
+  const rects = typed(document, ["card"], { x: 260 });
+  assert.deepEqual([Object.keys(rects), newParents(rects)], [["card", "button"], { button: "" }]);
+  assert.deepEqual(boxOf(withRects(document, rects), "button"), { x: 410, y: 130, width: 40, height: 40 });
+  assert.deepEqual(newParents(typed(document, ["card"], { x: 230 })), {});
 });
 
 test("動かした親の外へ出す要素は、まだ重なる外側の図形へ、文書の順で手前に置く。親ごと外へ出るときと、親が自動配置に並んだときは、親の中に残す", () => {
@@ -1778,7 +1796,7 @@ test("外へ移した要素は、いまのページだけに置く", () => {
   const { pages, ...rest } = everyKind();
   const document = { ...rest, pages: [{ id: "first", mode: "", children: [] }, ...pages!] };
   const after = withRects(document, { shape: { into: "" } });
-  assert.deepEqual(after.pages!.map(({ children }) => children), [[], ["screen", "front", "shape"]]);
+  assert.deepEqual(after.pages!.map(({ children }) => children), [[], ["screen", "front", "shape"], ["panel"]]);
 });
 
 test("途中の移動が届かなくても、ボタンを離した所まで動かす。量は整数にする", () => {
@@ -1836,7 +1854,7 @@ test("画像は、どの角を何度ドラッグしても、元の画像の縦�
 
 test("大きさは、どの種類も 1 で止まり、裏返らない。もとから 1 より小さければ、その大きさで止まる", () => {
   const start = { selected: ["pulled"], resizable: ["pulled"] };
-  const { root, caption, button, ...all } = everyKind().elements!;
+  const { root, panel, caption, button, ...all } = everyKind().elements!;
   for (const [id, { group, line, image, ...look }] of Object.entries(all).map(([id, element]) => [id, element!] as const)) {
     if (group || line || image) continue;
     const pulled = (width: number, height: number, from: [number, number], to: [number, number]) => {

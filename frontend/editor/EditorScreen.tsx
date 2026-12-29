@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
@@ -17,6 +17,7 @@ import {
   createText,
   deleteElements,
   deletePage,
+  detachInstances,
   duplicateElements,
   duplicatePage,
   groupElements,
@@ -30,6 +31,7 @@ import {
   placeElements,
   placeImages,
   redo,
+  registerComponent,
   renameFile,
   renamePage,
   replaceImage,
@@ -45,13 +47,15 @@ import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
+import { ComponentList } from "./panels/ComponentList.tsx";
+import { componentsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
-import { type Action, actionsOf, type Drop, editable, forgetArrived, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
+import { type Action, actionsOf, detachable, type Drop, editable, forgetArrived, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
 import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
-import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
+import { openChanged, openPage, shownPage, withoutOriginals, withShownPage } from "./panels/pages.ts";
 import { refusalOf } from "./panels/sizing.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
@@ -118,6 +122,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const middle = useRef<() => Point | undefined>(null);
   const reveal = useRef<() => void>(null);
   const copied = useRef<string[]>(null);
+  const dropping = useRef<(component: string, at: { clientX: number; clientY: number }) => void>(null);
+  const [listing, setListing] = useState<"layers" | "components">("layers");
 
   const pages = file?.document.pages ?? [];
   const known = withShownPage(opened, pages);
@@ -146,6 +152,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const path = file && pen && tool === "pen" && targetOf(file.document, pieces, selected, pen);
   const unusable = file && missing.length > 0 ? placesOf(file.document, missing) : [];
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
+  const instances = detachable(layers, selected);
 
   const change = (send: Send, failure = NOT_CHANGED) => {
     setStuck(undefined);
@@ -323,6 +330,16 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         return group(ids);
       case "ungroup":
         return ungroup(ids);
+      case "register":
+        return onNaming({
+          title: "共通部品に登録",
+          action: "登録",
+          name: layers.get(ids[0]!)!.element.name,
+          failed: "登録できませんでした。",
+          save: (name) => edits.edit((revision) => registerComponent(fileId, revision, ids[0]!, crypto.randomUUID(), crypto.randomUUID(), name)),
+        });
+      case "detach":
+        return send((revision) => detachInstances(fileId, revision, ids));
       case "forward":
       case "backward":
         return send((revision) => stepElements(fileId, revision, ids, action === "forward"));
@@ -338,7 +355,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const openMenu = (ids: string[], x: number, y: number) => {
     if (editable(layers, ids).length > 0) setSelected(ids);
-    setMenu({ ids: menuTargets(file!.document, pieces, ids), x, y });
+    const linked = detachable(layers, ids);
+    setMenu({ ids: linked.length > 0 ? linked : menuTargets(file!.document, pieces, ids), x, y });
   };
   const editSelected = (command: string | undefined) => {
     if (!file) return false;
@@ -466,7 +484,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       <div className="workspace">
         <div className="left-column">
           <PageList
-            pages={pages}
+            pages={withoutOriginals(pages)}
             shown={page}
             covered={covered || !!refused}
             onOpen={open}
@@ -479,7 +497,22 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
             onDelete={setDeleting}
           />
           <hr />
-          <LayerList layers={layers} selected={selected} covered={covered || !!refused} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
+          <div className="sidebar layers">
+            <div className="segments" role="group" aria-label="一覧の種類">
+              <button type="button" aria-pressed={listing === "layers"} onClick={() => setListing("layers")}>
+                レイヤー
+              </button>
+              <button type="button" aria-pressed={listing === "components"} onClick={() => setListing("components")}>
+                部品
+              </button>
+            </div>
+            <Activity mode={listing === "layers" ? "visible" : "hidden"}>
+              <LayerList layers={layers} selected={selected} covered={covered || !!refused} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
+            </Activity>
+            {listing === "components" && (
+              <ComponentList components={file ? componentsOf(file.document) : []} covered={covered || !!refused} onDrop={(id, at) => dropping.current?.(id, at)} />
+            )}
+          </div>
         </div>
         <main className="editor" aria-label="キャンバス">
           {latest.status === "failed" && (
@@ -499,6 +532,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               pen={pen}
               middle={middle}
               reveal={reveal}
+              dropping={dropping}
               onPlace={place}
               onStep={draw}
               onEdit={(id) => {
@@ -536,6 +570,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           path={path && !isStarting(path) ? { target: path, pen } : undefined}
           onStep={draw}
           onDone={() => setChosen("select")}
+          onDetach={instances.length > 0 ? () => act("detach", instances) : undefined}
         />
       </div>
       {menu && actions.length > 0 && (

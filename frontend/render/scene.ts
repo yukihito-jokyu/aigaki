@@ -1,4 +1,4 @@
-import type { Color, Contents, Layout, Modes, Page, Point, Stroke, Text, Value } from "./document.ts";
+import type { Color, Contents, Element, Layout, Modes, Page, Point, Stroke, Text, Value } from "./document.ts";
 import { type Picture, sourceOf } from "./images.ts";
 import type { LaidOut } from "./layout.ts";
 import type { Align, Letters } from "./paragraph.ts";
@@ -46,6 +46,11 @@ export function spacingOf({ numbers }: Contents, { direction, wrap = false, gap,
   return { direction, wrap, gap: lengthOf(gap), top: lengthOf(padding.top), right: lengthOf(padding.right), bottom: lengthOf(padding.bottom), left: lengthOf(padding.left) };
 }
 
+export const originalOf = ({ components }: Contents, { component, choice }: NonNullable<Element["instance"]>): string =>
+  components![component]!.find((variant) => (choice ?? []).every((option, axis) => option === variant.choice![axis]))!.root;
+
+export const partOf = (instance: string, id: string) => `${instance}/${id}`;
+
 export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[] {
   const lookOf = (of: { fill?: Value<Color> | null; stroke?: Stroke | null; opacity: number }, mode: string): Look => ({
     fill: of.fill ? pick(of.fill, document.colors, mode) : undefined,
@@ -53,10 +58,12 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
     opacity: of.opacity,
   });
 
+  const rectOf = (id: string, { instance }: Place): Rect => (instance && document.parts?.get(partOf(instance, id))) || document.elements![id]!;
+
   const nodes = (ids: string[] | null, place: Place): Node[] =>
     (ids ?? []).flatMap((id) => {
-      const element = document.elements![id]!;
-      return at(id, { ...place, x: place.x + element.x, y: place.y + element.y });
+      const rect = rectOf(id, place);
+      return at(id, { ...place, x: place.x + rect.x, y: place.y + rect.y });
     });
 
   const at = (id: string, place: Place): Node[] => {
@@ -64,7 +71,8 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
     if (element.hidden && !hiddenToo) return [];
     const { frame, rectangle, ellipse, line, polygon, path, text, image, instance } = element;
     const locked = place.locked || (!place.instance && element.locked);
-    const box = { id: place.instance ?? id, locked, x: place.x, y: place.y, width: element.width, height: element.height };
+    const { width, height } = rectOf(id, place);
+    const box = { id: place.instance ?? id, locked, x: place.x, y: place.y, width, height };
     if (frame) {
       const mode = frame.mode || place.mode;
       const fill = frame.fill ? pick(frame.fill, document.colors, mode) : undefined;
@@ -95,13 +103,7 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
       const source = sourceOf(document.id, image);
       return [{ ...box, type: "image", picture: { source, width: image.width, height: image.height } }];
     }
-    if (instance) {
-      const choice = instance.choice ?? [];
-      const variant = document.components![instance.component]!.find((variant) =>
-        choice.every((option, axis) => option === variant.choice![axis]),
-      )!;
-      return at(variant.root, { ...place, texts: instance.texts ?? {}, locked, instance: id });
-    }
+    if (instance) return nodes(document.elements![originalOf(document, instance)]!.children, { ...place, texts: instance.texts ?? {}, locked, instance: id });
     return inside();
   };
 
@@ -142,9 +144,7 @@ export function textsOf(document: LaidOut, page: Page, hiddenToo = false): (Node
 }
 
 export function everyText(document: LaidOut): (Node & { type: "text" })[] {
-  const originals = Object.values(document.components ?? {}).flatMap((variants) => (variants ?? []).map(({ root }) => root));
-  const pages = [...(document.pages ?? []), { id: "", name: "", mode: "", children: originals }];
-  return pages.flatMap((page) => textsOf(document, page, true)).filter(({ id }) => document.elements![id]!.text);
+  return (document.pages ?? []).flatMap((page) => textsOf(document, page, true)).filter(({ id }) => document.elements![id]!.text);
 }
 
 export function around(rects: Rect[]): Rect | undefined {

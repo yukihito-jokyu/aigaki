@@ -456,7 +456,7 @@ function placedAt(document: LaidOut, pageId: string | undefined, changes: Rects)
   const destination = destinationsInSight(pieces);
   const moves = chosenOf(document, page, pieces, [...outer]).map((shown) => {
     const { id } = shown;
-    const box = boxOf(document.elements![id]!, nodes.get(id)!);
+    const box = boxOf(document, id, nodes.get(id)!);
     const { x = shown.x, y = shown.y } = changes[id]!;
     const by = { dx: x === shown.x ? 0 : shifted(0, x - box.x), dy: y === shown.y ? 0 : shifted(0, y - box.y) };
     return { id, ...by, ...(by.dx === 0 && by.dy === 0 ? { into: "", changes: false } : destination(id, by)) };
@@ -483,7 +483,7 @@ export function draggedRects(
   const node = press.kind === "resize" && pieces.find(({ node }) => node.id === press.id)?.node;
   if (!node) return {};
   const { line, text } = element(press.id);
-  const box = boxOf(element(press.id), node);
+  const box = boxOf(document, press.id, node);
   const rect = line ? relined(box, line.rising, press.corner, dx, dy) : resized(box, element(press.id), press.corner, dx, dy, node, ratioOf(document, node));
   const { y: _y, height: _height, ...across } = rect;
   const rects = reshaped(document, pieces, { [press.id]: text ? across : rect });
@@ -535,7 +535,7 @@ export function layered(below: Rects, above: Rects): Rects {
   return { ...Object.fromEntries(kept), ...Object.fromEntries(Object.entries(above).map(([id, rect]) => [id, { ...below[id], ...rect }])) };
 }
 
-export const panelDocument = (press: Press | undefined, written: Contents, drawn: Contents): Contents => (press?.kind === "move" ? drawn : written);
+export const panelDocument = (press: Press | undefined, written: LaidOut, drawn: LaidOut): LaidOut => (press?.kind === "move" ? drawn : written);
 
 export const newParents = (rects: Rects): { [id: string]: string } =>
   Object.fromEntries(Object.entries(rects).flatMap(([id, { into }]) => (into === undefined ? [] : [[id, into]])));

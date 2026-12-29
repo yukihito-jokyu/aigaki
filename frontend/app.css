@@ -837,8 +837,22 @@ button {
   pointer-events: none;
 }
 
+.component {
+  cursor: grab;
+}
+
+.places,
 .menu .row span {
   margin-left: auto;
+  color: var(--ink-soft);
+}
+
+.places {
+  flex: none;
+}
+
+.layer-rows p {
+  margin: 10px 0 0;
   color: var(--ink-soft);
 }
 
