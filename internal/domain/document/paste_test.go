@@ -148,6 +148,21 @@ func TestPastedElementsNeverHideTheSameSpot(t *testing.T) {
 	contents = apply(t, layers(), laid, paste(hugging, "page", copies{"screen": "screen1"}))
 	moved(1, copies{"screen": "screen1"})
 
+	copied = open(t, layers()).Copy(ids{"outer"}, nil)
+	contents = apply(t, layers(), change(layers(), "inside", func(a *document.Attributes) { a.Width = 99 }), paste(copied, "page", copies{"outer": "outer1"}))
+	moved(0, copies{"outer": "outer1"})
+	contents = apply(t, layers(), document.UngroupElements{IDs: ids{"outer"}}, document.GroupElements{IDs: ids{"inside", "inner"}, As: "again"}, paste(copied, "page", copies{"outer": "outer2"}))
+	moved(1, copies{"outer": "outer2"})
+	laid = document.LaidOut{"inside": {X: 0.7, Y: 0.9, Width: 120, Height: 40}}
+	contents = apply(t, layers(), laid, paste(open(t, layers()).Copy(ids{"outer"}, laid), "page", copies{"outer": "outer3"}))
+	moved(1, copies{"outer": "outer3"})
+	contents = apply(t, layers(), change(layers(), "inside", func(a *document.Attributes) { a.Width, a.Height = 10.1, 100.7 }))
+	copied = open(t, contents).Copy(ids{"outer"}, nil)
+	for i, as := range (ids{"outer4", "outer5", "outer6"}) {
+		contents = apply(t, contents, paste(copied, "page", copies{"outer": as}))
+		moved(float64(i+1), copies{"outer": as})
+	}
+
 	far := layers()
 	far.Elements["back"] = document.Element{Attributes: attributes(far, "back", func(a *document.Attributes) { a.X, a.Y = 1e300, 1e300 })}
 	apply(t, far, paste(open(t, far).Copy(ids{"back"}, nil), "page", copies{"back": "new"}))

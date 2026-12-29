@@ -68,7 +68,7 @@ func (r Rect) span(side Side) (start, end float64) {
 func (r Rect) with(other Rect) Rect {
 	right, bottom := max(r.X+r.Width, other.X+other.Width), max(r.Y+r.Height, other.Y+other.Height)
 	x, y := min(r.X, other.X), min(r.Y, other.Y)
-	return Rect{x, y, right - x, bottom - y}
+	return Rect{x, y, tidy(right - x), tidy(bottom - y)}
 }
 
 type LaidOut map[ElementID]Rect

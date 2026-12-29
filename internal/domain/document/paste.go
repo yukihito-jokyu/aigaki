@@ -75,7 +75,7 @@ func (op PasteElements) apply(d *draft) error {
 		_, chosen = d.elements[into.element].Content.(Frame)
 		chosen = chosen && !slices.ContainsFunc(op.Copied.Roots, func(r CopiedRoot) bool { return r.Box.Width >= size.Width && r.Box.Height >= size.Height })
 	}
-	ids, pasted := []ElementID{}, map[ElementID]CopiedRoot{}
+	ids, pasted, taken := []ElementID{}, map[ElementID]CopiedRoot{}, d.taken()
 	for _, root := range op.Copied.Roots {
 		as, parent, at := op.As[root.ID], root.Parent, root.InParent
 		if as == "" {
@@ -100,7 +100,7 @@ func (op PasteElements) apply(d *draft) error {
 	if chosen && len(ids) > 0 {
 		d.bringInto(into.element, ids, pasted)
 	}
-	d.stepAside(ids, pasted, op.Step)
+	d.stepAside(ids, pasted, taken, op.Step)
 	return nil
 }
 
@@ -142,16 +142,22 @@ func (d *draft) bringInto(frame ElementID, ids []ElementID, pasted map[ElementID
 	}
 }
 
-func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, step float64) {
-	type spot struct {
-		in Parent
-		at Rect
-	}
-	by, taken := 0.0, make(map[spot]bool, len(d.places))
+type spot struct {
+	in Parent
+	at Rect
+}
+
+func (d *draft) taken() map[spot]bool {
+	taken := make(map[spot]bool, len(d.places))
 	for id, in := range d.places {
-		taken[spot{in, d.rect(id).moved(0, 0)}] = true
+		taken[spot{in, d.box(id).moved(0, 0)}] = true
 	}
-	covered := func(id ElementID) bool { return taken[spot{pasted[id].Parent, d.rect(id).moved(by, by)}] }
+	return taken
+}
+
+func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, taken map[spot]bool, step float64) {
+	by := 0.0
+	covered := func(id ElementID) bool { return taken[spot{pasted[id].Parent, d.boxOf(id, pasted[id]).moved(by, by)}] }
 	for tries := len(taken); tries > 0 && slices.ContainsFunc(ids, covered); tries-- {
 		by += step
 	}
