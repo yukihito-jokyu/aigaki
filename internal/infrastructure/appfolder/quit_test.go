@@ -366,6 +366,22 @@ func TestCopyThatCannotBeRemovedHidesNothingFromQuitting(t *testing.T) {
 	}
 }
 
+func TestAskingToQuitDoesNotWaitForTheCopy(t *testing.T) {
+	a := startWithoutAutoSave(t)
+	id := a.imported(t, outsideID)
+	copying, held, copied := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(held); <-copied })
+	a.writing.refuseCopies(func(session.Snapshot) error { close(copying); <-held; return nil }, nil)
+	a.edit(t, id, "コピーに入る編集")
+	go func() { defer close(copied); a.tick() }()
+	<-copying
+	within(t, "コピーを書いている途中の、終了できるかの確認", func() {
+		if a.AllSaved() {
+			t.Error("コピーを書いている途中に、終了できると答えた")
+		}
+	})
+}
+
 func TestEditingAgainWhileTheCopyIsWrittenStopsQuitting(t *testing.T) {
 	a := startWithoutAutoSave(t)
 	id := a.imported(t, outsideID)

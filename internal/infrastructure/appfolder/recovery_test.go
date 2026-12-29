@@ -179,9 +179,6 @@ func TestCopyAndSaveDoNotWaitForEachOther(t *testing.T) {
 	within(t, "コピーを書いている途中の編集と保存", func() {
 		last = a.edit(t, id, "コピーを書く間の編集")
 		check(t, a.Save(id))
-		if a.AllSaved() {
-			t.Error("コピーを書いている途中に、終了できると答えた")
-		}
 	})
 	holds(t, a.body(id), last.Document.Contents())
 }
