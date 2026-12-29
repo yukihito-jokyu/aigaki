@@ -758,13 +758,32 @@ test("グループを解除したら、中の要素を選ぶ。一緒に選ん�
   assert.deepEqual(ungrouped(layers(nested()), ["group", "front", "inner", "gone"]), ["label", "front", "dot", "gone"]);
 });
 
+const shown = (layers: Layers) => ({ page: "page", layers });
+
 test("グループが文書に戻ったら、選んでいた中の要素の代わりに、グループを選ぶ", () => {
   const grouped = layers(nested());
   const without = new Map([...grouped].filter(([id]) => id !== "inner"));
   const selected = ["dot", "front", "gone"];
-  assert.deepEqual(regrouped(without, grouped, selected), ["inner", "front", "gone"]);
-  assert.equal(regrouped(grouped, grouped, selected), selected, "前からあるグループ");
-  assert.equal(regrouped(new Map([...grouped].filter(([id]) => id !== "detail")), grouped, selected), selected, "戻ったのがフレーム");
+  assert.deepEqual(regrouped(shown(without), shown(grouped), selected), ["inner", "front", "gone"]);
+  assert.equal(regrouped(shown(grouped), shown(grouped), selected), selected, "前からあるグループ");
+  assert.equal(regrouped(shown(new Map([...grouped].filter(([id]) => id !== "detail"))), shown(grouped), selected), selected, "戻ったのがフレーム");
+});
+
+test("別のページへ移って、グループの中の要素を選んだら、グループではなく、その要素を選んだままにする", () => {
+  const document = nested();
+  const parts = { id: "parts", name: "部品", mode: "", children: ["used"] };
+  document.pages!.push(parts);
+  document.elements!.used = element(0, 0, 0, 0, { group: {}, children: ["first", "again"] });
+  Object.assign(document.elements!, { first: element(0, 0, 5, 5, { instance: { component: "a" } }), again: element(9, 0, 5, 5, { instance: { component: "a" } }) });
+  const [before, after] = [document.pages![0]!, parts].map((page) => ({ page: page.id, layers: layersOf(document, page) }));
+  const selected = ["first", "again"];
+  assert.equal(regrouped(before!, after!, selected), selected, "選んでいない要素ごと、グループを選ぶ。直し方: regrouped は、前と違うページなら、何も選び直さない");
+
+  const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
+  assert.deepEqual(editor.match(/.*\{ page: .*, layers \}.*/g)?.map((line) => line.trim()), [
+    "const [shown, setShown] = useState({ page: page?.id, layers });",
+    "const next = { page: page?.id, layers };",
+  ], "直し方: EditorScreen.tsx で、一覧と一緒に、いま出しているページを regrouped に渡す");
 });
 
 test("グループにした後、文書に届く前に解除しても、中の要素を選び、続けてグループにできる", () => {
@@ -773,12 +792,12 @@ test("グループにした後、文書に届く前に解除しても、中の�
 
   const grouped = layers(nested());
   const selected = ["dot", "front"];
-  assert.equal(regrouped(new Map([...grouped].filter(([id]) => id !== "inner")), grouped, selected, made), selected, "解除した後に、解除する前の文書が届くと、選択が外れる。直し方: regrouped は、made にあるグループを選び直さない");
+  assert.equal(regrouped(shown(new Map([...grouped].filter(([id]) => id !== "inner"))), shown(grouped), selected, made), selected, "解除した後に、解除する前の文書が届くと、選択が外れる。直し方: regrouped は、made にあるグループを選び直さない");
 
   const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
   assert.deepEqual(editor.match(/.*(?:\bmade\b|flushSync\(\(\) => setSelected).*/g)?.map((line) => line.trim()), [
     "const [made] = useState(() => new Map<string, string[]>());",
-    "setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected, made) }));",
+    "setWorking((now) => ({ ...now, selected: regrouped(shown, next, now.selected, made) }));",
     "useEffect(() => forgetArrived(made, layers), [made, layers]);",
     "flushSync(() => setSelected(copies));",
     "made.set(as, ids);",

@@ -146,10 +146,11 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const layers = useMemo(() => (file ? layersOf(file.document, page) : new Map()), [file, page]);
   const actions = menu ? actionsOf(layers, menu.ids) : [];
   if (menu && actions.length === 0) setMenu(undefined);
-  const [shown, setShown] = useState(layers);
-  if (shown !== layers) {
-    setShown(layers);
-    setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected, made) }));
+  const [shown, setShown] = useState({ page: page?.id, layers });
+  if (shown.layers !== layers) {
+    const next = { page: page?.id, layers };
+    setShown(next);
+    setWorking((now) => ({ ...now, selected: regrouped(shown, next, now.selected, made) }));
   }
   useEffect(() => forgetArrived(made, layers), [made, layers]);
   const path = file && pen && tool === "pen" && targetOf(file.document, pieces, selected, pen);
