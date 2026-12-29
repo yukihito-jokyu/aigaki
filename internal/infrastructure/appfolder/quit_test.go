@@ -14,6 +14,7 @@ import (
 
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
+	"aigaki/internal/infrastructure/appfolder"
 	"aigaki/internal/usecase/session"
 	"aigaki/internal/usecase/workspace"
 )
@@ -272,6 +273,121 @@ func TestQuittingWithoutSavingKeepsFilesNotShown(t *testing.T) {
 		t.Error("残りのファイルを保存しても、終了できない")
 	}
 	holds(t, a.body(quitOtherID), last.Document.Contents())
+}
+
+func startWithoutAutoSave(t *testing.T) autosaved {
+	t.Helper()
+	storage := &writing{written: map[document.FileID][]int{}}
+	a := startWith(t, t.TempDir(), func(f *appfolder.Folder) workspace.Storage { storage.Folder = f; return storage })
+	return autosaved{app: a, writing: storage}
+}
+
+func TestQuittingAfterSavingLeavesNoCopy(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		slow     time.Duration
+		removing error
+		left     int
+	}{
+		{"コピーを書き終えている", 0, nil, 0},
+		{"コピーを書いている途中である", 100 * time.Millisecond, nil, 0},
+		{"コピーを消せない", 0, syscall.EACCES, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := startWithoutAutoSave(t)
+			id := a.imported(t, outsideID)
+			copying := make(chan struct{})
+			a.writing.refuseCopies(func(session.Snapshot) error { close(copying); time.Sleep(c.slow); return nil }, c.removing)
+			a.edit(t, id, "コピーに入る編集")
+			if a.AllSaved() {
+				t.Error("保存もコピーもしていない編集があるのに、すぐに終了できると答えた")
+			}
+			copied := make(chan struct{})
+			go func() { defer close(copied); a.tick() }()
+			<-copying
+			if c.slow == 0 {
+				<-copied
+			}
+			a.edit(t, id, "続きの編集")
+			check(t, a.Save(id))
+
+			if a.AllSaved() {
+				t.Error("コピーが残っているのに、すぐに終了できると答えた")
+			}
+			if !a.SaveAll() || !a.AllSaved() {
+				t.Error("終了のための保存が終わっても、終了できない")
+			}
+			if copies := a.copies(t); len(copies) != c.left {
+				t.Errorf("保存して終了した後に残ったコピー = %d 件, want %d 件", len(copies), c.left)
+			}
+			if a = a.crash(t); len(a.Unsaved()) != c.left {
+				t.Errorf("保存して終了した次の起動の提案 = %+v, want %d 件", a.Unsaved(), c.left)
+			}
+		})
+	}
+}
+
+func TestCopyThatCannotBeRemovedHidesNothingFromQuitting(t *testing.T) {
+	a := startWithoutAutoSave(t)
+	id := a.imported(t, outsideID)
+	quits := func(when string) {
+		t.Helper()
+		if a.AllSaved() {
+			t.Errorf("%s、すぐに終了できると答えた", when)
+		}
+		if !a.SaveAll() || !a.AllSaved() {
+			t.Fatalf("%s、保存しても終了できない", when)
+		}
+	}
+	a.edit(t, id, "消せないコピーに入る編集")
+	a.tick()
+	check(t, a.Save(id))
+	a.writing.refuseCopies(nil, syscall.EACCES)
+	quits("消せないコピーが残っているとき")
+
+	a.edit(t, id, "消せないコピーの後の編集")
+	if a.AllSaved() {
+		t.Error("消せないコピーがあるだけで、保存していない編集を捨てて終了できると答えた")
+	}
+	a.tick()
+	a.writing.refuseCopies(nil, nil)
+	check(t, a.Save(id))
+	quits("消せなかったコピーを書き直した後に、消せるようになったとき")
+	if copies := a.copies(t); len(copies) != 0 {
+		t.Errorf("書き直したコピーを消せるのに残った: %d 件", len(copies))
+	}
+
+	a.edit(t, id, "閉じる前の編集")
+	a.tick()
+	check(t, a.CloseFile(id))
+	quits("閉じたファイルのコピーが残っているとき")
+	if copies := a.copies(t); len(copies) != 0 {
+		t.Errorf("閉じたファイルのコピーが残った: %d 件", len(copies))
+	}
+}
+
+func TestEditingAgainWhileTheCopyIsWrittenStopsQuitting(t *testing.T) {
+	a := startWithoutAutoSave(t)
+	id := a.imported(t, outsideID)
+	copying, held := make(chan struct{}), make(chan struct{})
+	a.writing.refuseCopies(func(session.Snapshot) error { close(copying); <-held; return nil }, nil)
+	a.edit(t, id, "コピーに入る編集")
+	go a.tick()
+	<-copying
+	started, release := a.writing.hold(t)
+	saveAll, quits := a.askToQuit(), make(chan bool)
+	go func() { quits <- saveAll() }()
+	<-started
+	release()
+	a.list(t)
+	a.keepEditing(t)
+	close(held)
+	if <-quits {
+		t.Error("コピーを書き終わるのを待つ間に編集へ戻ったのに、終了できると答えた")
+	}
+	if !a.SaveAll() || !a.AllSaved() {
+		t.Error("編集へ戻った後に、もう一度選んだ終了ができない")
+	}
 }
 
 func TestQuittingWithoutSavingWaitsForTheRetry(t *testing.T) {

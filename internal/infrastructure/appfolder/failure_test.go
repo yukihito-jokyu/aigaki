@@ -169,10 +169,6 @@ func (f *faulty) CopyImage(name workspace.CopyName, id document.AssetID, kind do
 	return image, err
 }
 
-func (f *faulty) KeepCopy(name workspace.CopyName) error {
-	return f.try("KeepCopy", func() error { return f.Folder.KeepCopy(name) })
-}
-
 func (f *faulty) RemoveCopy(name workspace.CopyName) error {
 	return f.try("RemoveCopy", func() error { return f.Folder.RemoveCopy(name) })
 }
