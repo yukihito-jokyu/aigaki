@@ -64,10 +64,12 @@ test("編集画面は、原本を除いてページを並べ、原本を出し�
 });
 
 test("部品のドラッグは、左ボタンだけで始め、離した所に置く。ドラッグ中の Escape は、ほかの処理より先に受ける", () => {
-  assert.deepEqual(linesOf("ComponentList.tsx", /onEscape\(|event\.button|onDrop\(/), [
+  assert.deepEqual(linesOf("ComponentList.tsx", /onEscape\(|event\.button|follow\(|onDrop\(/), [
     "useEffect(() => onEscape(moving, window, () => setPressed(undefined), true), [moving]);",
     "if (event.button !== 0 || event.ctrlKey) return;",
-    "if (drag) onDrop(drag.id, event);",
+    "const next = follow(event);",
+    "const next = follow(event);",
+    "if (next) onDrop(next.id, event);",
   ]);
 });
 

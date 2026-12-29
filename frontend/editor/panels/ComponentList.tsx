@@ -42,15 +42,20 @@ export function ComponentList({ components, shown, covered, onOpen, onDrop }: Co
     carry.current = grab(event.currentTarget.getBoundingClientRect(), event);
     setPressed({ id, from: { clientX: event.clientX, clientY: event.clientY }, moved: false });
   };
-  const move = (event: PointerEvent) => {
+  const follow = (event: PointerEvent) => {
     const next = dragBy(drag, event);
     if (next?.moved) dragged.current = true;
+    return next;
+  };
+  const move = (event: PointerEvent) => {
+    const next = follow(event);
     setPressed(next);
     setGhost(next && carry.current!(event));
   };
   const finish = (event: PointerEvent) => {
     setPressed(undefined);
-    if (drag) onDrop(drag.id, event);
+    const next = follow(event);
+    if (next) onDrop(next.id, event);
   };
 
   return (
