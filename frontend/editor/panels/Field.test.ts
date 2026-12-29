@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
+import { laidOut } from "../../render/layout.ts";
+import { color, element, file, rectangle } from "../tools/sample.ts";
+import { chosenOf, piecesOf } from "../tools/selection.ts";
+import { variablesOf } from "./variables.ts";
+
+const vite = await createServer({ root: join(import.meta.dirname, "../.."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+after(() => vite.close());
+const { DesignPanel } = await vite.ssrLoadModule("/editor/panels/DesignPanel.tsx");
+
+const by = (variable: string) => ({ variable });
+const text = { text: "あ", role: "", color: { direct: color(1) }, fontSize: by("size"), font: "", lineHeight: { direct: 24 }, align: "", autoWidth: true };
+const arranged = (direction: string, sides: string[]) => ({ frame: { mode: "", layout: { direction, columns: direction === "grid" ? 2 : 0, gap: by("gap"), rowGap: by("row"), padding: Object.fromEntries(["top", "right", "bottom", "left"].map((side, at) => [side, by(sides[at]!)])) } } });
+const NUMBERS = Object.fromEntries(["size", "gap", "row", "radius", "top", "right", "bottom", "left"].map((id, at) => [id, { name: id, light: 10 + at, dark: 10 + at }]));
+
+test("数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す", () => {
+  const buttons = (look: object, numbers: object = NUMBERS) => {
+    const document = laidOut(file({ user: element(0, 0, 99, 99, look) }, ["user"], { numbers: NUMBERS }));
+    const chosen = chosenOf(document, document.pages![0], piecesOf(document, document.pages![0]), ["user"]);
+    const markup = renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, variables: variablesOf(file({}, [], { numbers })), edits: { draft: () => ({}) } }));
+    return [...markup.matchAll(/<button[^>]*aria-label="([^"]*の変数[^"]*)"/g)].map(([, label]) => label);
+  };
+  const round = { rectangle: { ...rectangle().rectangle, cornerRadius: by("radius") } };
+  assert.deepEqual(buttons(round), ["角丸の変数、radius"]);
+  assert.deepEqual(buttons(rectangle()), ["角丸の変数"]);
+  assert.deepEqual(buttons({ text }), ["大きさの変数、size"]);
+  assert.deepEqual(buttons(arranged("vertical", ["top", "top", "top", "top"])), ["間隔の変数、gap", "余白の変数、top"]);
+  assert.deepEqual(buttons(arranged("grid", ["top", "right", "bottom", "left"])).toSorted(), ["余白の変数", "上の変数、top", "下の変数、bottom", "列間の変数、gap", "左の変数、left", "右の変数、right", "行間の変数、row"].toSorted());
+  assert.deepEqual(buttons(round, {}), []);
+});

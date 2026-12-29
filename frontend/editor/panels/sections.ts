@@ -81,7 +81,7 @@ export function layoutItemsOf(chosen: Chosen[]): LayoutItem[] {
 }
 
 export const flowTo = (chosen: Chosen[], direction: string) =>
-  changeAll(laidOnly(chosen), ({ spacing }) => ({ direction, ...(direction === "grid" && !spacing!.columns && { columns: 2, rowGap: { direct: spacing!.gap } }) }));
+  changeAll(laidOnly(chosen), ({ frame, spacing }) => ({ direction, ...(direction === "grid" && !spacing!.columns && { columns: 2, rowGap: frame!.layout!.gap }) }));
 
 const ADDED: { [part in Part]: ElementChange } = { fill: { fill: NEW_FILL }, stroke: { addStroke: NEW_STROKE }, layout: { addLayout: NEW_LAYOUT } };
 const REMOVED: { [part in Part]: ElementChange } = { fill: { noFill: true }, stroke: { noStroke: true }, layout: { noLayout: true } };

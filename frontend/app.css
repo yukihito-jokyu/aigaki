@@ -1416,6 +1416,32 @@ button {
   text-align: right;
 }
 
+.field .bind {
+  flex: none;
+  width: 20px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 -6px 0 -5px;
+  padding: 0;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.field .bind.bound {
+  color: var(--accent);
+}
+
+.field .bind.bound path {
+  fill: currentColor;
+}
+
+.field .bind:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .field .chosen {
   flex: 1;
   min-width: 0;
@@ -1510,6 +1536,10 @@ button {
 
 .choices .row[aria-disabled="true"]:not([aria-selected="true"]) {
   background: transparent;
+}
+
+.choices .places {
+  max-width: 75%;
 }
 
 .long-field {

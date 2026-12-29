@@ -1,6 +1,6 @@
 import { hintOf, MIXED, type Mixed } from "./values.ts";
 
-export type Option = { value: string; name: string; disabled?: boolean };
+export type Option = { value: string; name: string; note?: string; disabled?: boolean };
 
 const TYPED_TOGETHER = 1000;
 

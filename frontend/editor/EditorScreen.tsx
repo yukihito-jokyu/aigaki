@@ -305,7 +305,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       failed: "変数を作れませんでした。",
       save: (name) => {
         const id = crypto.randomUUID();
-        return edits.edit((revision) => createVariable(fileId, revision, { id, name, color }, assignAll(chosenElements, item, id)));
+        return edits.edit((revision) => createVariable(fileId, revision, { id, name, color }, assignAll(chosenElements, [item], id)));
       },
     });
   const write = (writing: Writing) =>

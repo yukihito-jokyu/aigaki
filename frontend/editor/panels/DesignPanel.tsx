@@ -14,7 +14,7 @@ import { PathFields } from "./PathFields.tsx";
 import { resizeAll, sizeBy, sizingOf, sizingsOf } from "./sizing.ts";
 import { TextFields } from "./TextFields.tsx";
 import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides, withHex } from "./values.ts";
-import { appliedTo, assignAll, type Bindable, boundOf, freeAll, nameable, type Variables } from "./variables.ts";
+import { appliedTo, type Bindable, bindingOf, type BindNumber, type ChangeLatest, nameable, numberBindingOf, type Variables } from "./variables.ts";
 
 type DesignPanelProps = {
   chosen: Chosen[];
@@ -22,7 +22,7 @@ type DesignPanelProps = {
   edits: Editing;
   variables: Variables;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
-  onLatest: (changesOf: (now: Chosen[]) => { [id: string]: ElementChange }) => Sent;
+  onLatest: ChangeLatest;
   onName: (item: Bindable, color: Color) => void;
   onPosition: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
@@ -81,19 +81,15 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
 function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, onName, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, original, ownTexts, onDetach }: DesignPanelProps & { drawn: Chosen[] }) {
   const name = path ? undefined : nameOf(chosen);
   const picture = pictureOf(chosen);
-  const colorField = (item: Bindable, onSave: (hex: string) => Sent) => {
+  const bindNumber: BindNumber = (...items) => numberBindingOf(chosen, items, variables.numbers, { onChange, onLatest });
+  const colorField = (item: "fill" | "strokeColor", onSave: (hex: string) => Sent) => {
     const like = nameable(chosen, item);
     return (
       <ColorField
         label="色"
         value={common(chosen.map((element) => appliedTo(element)[item]).map((color) => color && hexOf(color)))}
         edits={edits}
-        binding={{
-          variables: variables.colors,
-          bound: boundOf(chosen, item),
-          onAssign: (variable) => void onChange(assignAll(chosen, item, variable)).catch(() => {}),
-          onFree: () => void onLatest((now) => freeAll(now, item)).catch(() => {}),
-        }}
+        binding={{ variables: variables.colors, ...bindingOf(chosen, [item], { onChange, onLatest }) }}
         onSave={onSave}
         onName={like && ((hex) => onName(item, withHex(hex, like)))}
       />
@@ -108,7 +104,7 @@ function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, 
       {original && <OriginalField {...original} />}
       {ownTexts && <InstanceTexts {...ownTexts} edits={edits} />}
       {units > 1 && <Arrange units={units} onArrange={onArrange} />}
-      {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
+      {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} bind={bindNumber} onChange={onChange} onText={onText} />}
       {picture && (
         <section>
           <h2>画像</h2>
@@ -152,7 +148,7 @@ function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, 
               {items.map((item) => {
                 const value = common(drawn.map((element) => valueOf(element, item)));
                 const field = { ...FIELDS[item], edits };
-                if (item !== "width" && item !== "height") return <Field key={item} {...field} value={value} onSave={(value) => (item === "x" || item === "y" ? onPosition : onChange)(lengthAll(chosen, item, value))} />;
+                if (item !== "width" && item !== "height") return <Field key={item} {...field} binding={item === "cornerRadius" ? bindNumber(item) : undefined} value={value} onSave={(value) => (item === "x" || item === "y" ? onPosition : onChange)(lengthAll(chosen, item, value))} />;
                 const save = (length: number) => onChange(resizeAll(chosen, item, length));
                 const options = sizingsOf(drawn, item);
                 if (options.length === 1) return <Field key={item} {...field} value={value} onSave={save} />;
@@ -183,7 +179,7 @@ function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, 
               />
             </div>
           )}
-          {part === "layout" && open && <LayoutFields chosen={chosen} edits={edits} onChange={onChange} />}
+          {part === "layout" && open && <LayoutFields chosen={chosen} edits={edits} bind={bindNumber} onChange={onChange} />}
           {title === "画面の大きさ" && !chosen[0]!.spacing && (
             <p>
               変えても、中の要素の大きさは

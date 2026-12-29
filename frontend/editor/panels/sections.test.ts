@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { laidOut } from "../../render/layout.ts";
-import { corner, element, everyKind, layout, rectangle } from "../tools/sample.ts";
+import { corner, element, everyKind, file, layout, rectangle } from "../tools/sample.ts";
 import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import type { Face } from "./faces.ts";
 import { addPart, familyAll, fillAll, flowTo, layoutItemsOf, layOut, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
@@ -79,9 +79,17 @@ test("自動配置は、縦、間隔 16、余白 0 で付ける。変えた設�
 test("初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする", () => {
   const [screen, front] = choose("screen", "front");
   const spacing = { direction: "vertical", wrap: true, columns: 0, top: 0, right: 0, bottom: 0, left: 0, gap: 7, rowGap: 0 };
-  const both = [{ ...screen!, spacing }, { ...front!, spacing: { ...spacing, direction: "horizontal", columns: 3, rowGap: 9 } }];
+  const frame = { mode: "", layout: layout("vertical", [0, 0, 0, 0], 7) };
+  const both = [{ ...screen!, frame, spacing }, { ...front!, spacing: { ...spacing, direction: "horizontal", columns: 3, rowGap: 9 } }];
   assert.deepEqual(flowTo(both, "grid"), { screen: { direction: "grid", columns: 2, rowGap: { direct: 7 } }, front: { direction: "grid" } });
   assert.deepEqual(flowTo([{ ...screen!, spacing: { ...spacing, direction: "grid", columns: 3 } }], "vertical"), { screen: { direction: "vertical" } }, "縦へ戻す");
+});
+
+test("初めてグリッドにするとき、間隔に変数を割り当てていれば、行間も同じ変数にする", () => {
+  const document = file({ screen: element(0, 0, 99, 99, { frame: { mode: "", layout: { ...layout("vertical", [0, 0, 0, 0], 0), gap: { variable: "v" } } } }) }, ["screen"], { numbers: { v: { name: "", light: 7, dark: 9 } } });
+  const laid = laidOut(document);
+  const chosen = chosenOf(laid, laid.pages![0], piecesOf(laid, laid.pages![0]), ["screen"]);
+  assert.deepEqual(flowTo(chosen, "grid"), { screen: { direction: "grid", columns: 2, rowGap: { variable: "v" } } });
 });
 
 test("グリッドでは列数、列間、行間を、縦と横では間隔と折り返しを出し、一緒に選ぶとどちらも出さない", () => {

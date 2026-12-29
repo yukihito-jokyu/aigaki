@@ -9,6 +9,7 @@ import { type Face, faceOf, familyOptions, weightOptions } from "./faces.ts";
 import { changeAll, familyAll } from "./sections.ts";
 import { sizingsOf, textWidthOf, widenText } from "./sizing.ts";
 import { common, type ElementChange, readName, readSize } from "./values.ts";
+import type { BindNumber } from "./variables.ts";
 
 const ALIGNS: { align: Align; name: string }[] = [
   { align: "", name: "左" },
@@ -34,9 +35,9 @@ export function useFaces(): Face[] | undefined {
   return faces;
 }
 
-type TextFieldsProps = { chosen: Chosen[]; edits: Editing; onChange: (changes: Changes) => Sent; onText: (id: string, text: string) => void };
+type TextFieldsProps = { chosen: Chosen[]; edits: Editing; bind: BindNumber; onChange: (changes: Changes) => Sent; onText: (id: string, text: string) => void };
 
-export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps) {
+export function TextFields({ chosen, edits, bind, onChange, onText }: TextFieldsProps) {
   const found = useFaces();
   const faces = found ?? [];
   const letters = chosen.map(({ letters }) => letters!);
@@ -78,7 +79,7 @@ export function TextFields({ chosen, edits, onChange, onText }: TextFieldsProps)
         />
         <div className="two">
           {weights && <Choice label="太さ" value={font} options={weights} onChoose={(font) => choose({ font })} />}
-          <Field label="大きさ" value={common(letters.map(({ fontSize }) => fontSize))} edits={edits} read={readSize} onSave={(fontSize) => save({ fontSize: { direct: fontSize } })} />
+          <Field label="大きさ" value={common(letters.map(({ fontSize }) => fontSize))} edits={edits} binding={bind("fontSize")} read={readSize} onSave={(fontSize) => save({ fontSize: { direct: fontSize } })} />
           <Field label="行間" value={common(letters.map(({ lineHeight }) => lineHeight))} edits={edits} read={readSize} onSave={(lineHeight) => save({ lineHeight })} />
           <Choice
             label="幅"

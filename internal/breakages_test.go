@@ -20,131 +20,133 @@ type breakage struct {
 }
 
 const (
-	operations = "internal/domain/document/operations.go"
-	pasting    = "internal/domain/document/paste.go"
-	layering   = "internal/domain/document/layers.go"
-	apply      = "internal/domain/document/apply.go"
-	check      = "internal/domain/document/check.go"
-	patch      = "internal/domain/document/patch.go"
-	contents   = "internal/domain/document/document.go"
-	files      = "internal/usecase/session/session.go"
-	screen     = "internal/adapter/screen/documents.go"
-	saves      = "internal/adapter/screen/saves.go"
-	browsing   = "internal/adapter/screen/library.go"
-	drawn      = "internal/adapter/screen/contents.go"
-	framing    = "internal/adapter/screen/editing.go"
-	arranging  = "internal/adapter/screen/layers.go"
-	paging     = "internal/adapter/screen/pages.go"
-	saving     = "internal/infrastructure/designfile/write.go"
-	reading    = "internal/infrastructure/designfile/read.go"
-	format     = "internal/infrastructure/designfile/format.go"
-	attributes = "internal/infrastructure/designfile/attributes.go"
-	trashing   = "internal/infrastructure/designfile/trash.go"
-	managing   = "internal/usecase/workspace/workspace.go"
-	recovering = "internal/usecase/workspace/recovery.go"
-	copying    = "internal/infrastructure/appfolder/recovery.go"
-	offering   = "internal/adapter/screen/recovery.go"
-	drafts     = "internal/usecase/workspace/draft.go"
-	pictures   = "internal/usecase/workspace/images.go"
-	taking     = "internal/adapter/screen/images.go"
-	measuring  = "internal/infrastructure/appfolder/image.go"
-	appFolder  = "internal/infrastructure/appfolder/folder.go"
-	systemFont = "internal/infrastructure/fonts/fonts.go"
-	coreText   = "internal/infrastructure/fonts/coretext.go"
-	catalog    = "internal/infrastructure/appfolder/catalog.go"
-	failures   = "internal/infrastructure/appfolder/failure_test.go"
-	follow     = "frontend/sync/follow.ts"
-	saveLabels = "frontend/sync/saves.ts"
-	scene      = "frontend/render/scene.ts"
-	painter    = "frontend/render/painter.ts"
-	curves     = "frontend/render/path.ts"
-	holding    = "frontend/render/images.ts"
-	commands   = "frontend/sync/commands.ts"
-	edits      = "frontend/sync/editing.ts"
-	thumbnail  = "frontend/render/thumbnail.ts"
-	pixels     = "frontend/render/pixels.ts"
-	lettering  = "frontend/render/paragraph.ts"
-	fonts      = "frontend/render/fonts.ts"
-	texts      = "frontend/editor/tools/texts.ts"
-	caret      = "frontend/editor/canvas/caret.ts"
-	typing     = "frontend/editor/canvas/typing.ts"
-	writing    = "frontend/editor/canvas/useTyping.ts"
-	faces      = "frontend/editor/panels/faces.ts"
-	choosing   = "frontend/editor/panels/choosing.ts"
-	missing    = "frontend/editor/tools/missing.ts"
-	notices    = "frontend/editor/panels/notice.ts"
-	noticing   = "frontend/editor/panels/MissingFonts.tsx"
-	installed  = "frontend/render/installed.ts"
-	arriving   = "frontend/files/Dialogs.tsx"
-	fileList   = "frontend/files/library.ts"
-	switching  = "frontend/files/switching.ts"
-	moving     = "frontend/files/moving.ts"
-	webgl      = "frontend/render/webgl.ts"
-	canvas     = "frontend/editor/canvas/Canvas.tsx"
-	stage      = "frontend/editor/canvas/stage.ts"
-	view       = "frontend/editor/canvas/view.ts"
-	viewer     = "frontend/editor/canvas/viewer.ts"
-	remembered = "frontend/editor/canvas/remembered.ts"
-	editor     = "frontend/editor/EditorScreen.tsx"
-	frames     = "frontend/editor/tools/frames.ts"
-	labels     = "frontend/editor/tools/Frames.tsx"
-	selecting  = "frontend/editor/tools/selection.ts"
-	gestures   = "frontend/editor/tools/gestures.ts"
-	unmovable  = "frontend/editor/tools/unmovable.ts"
-	label      = "frontend/editor/tools/Unmovable.tsx"
-	penning    = "frontend/editor/tools/pen.ts"
-	dragging   = "frontend/editor/tools/drag.ts"
-	pencil     = "frontend/editor/tools/pencil.ts"
-	aligning   = "frontend/editor/tools/alignment.ts"
-	spots      = "frontend/editor/tools/pictures.ts"
-	shapes     = "frontend/editor/tools/shapes.ts"
-	values     = "frontend/editor/panels/values.ts"
-	pages      = "frontend/editor/panels/pages.ts"
-	pageRows   = "frontend/editor/panels/PageList.tsx"
-	colorRows  = "frontend/editor/panels/ColorPicker.tsx"
-	hues       = "frontend/editor/panels/color.ts"
-	picker     = "frontend/editor/panels/picker.ts"
-	designing  = "frontend/editor/panels/DesignPanel.tsx"
-	fields     = "frontend/editor/panels/Field.tsx"
-	sections   = "frontend/editor/panels/sections.ts"
-	layerList  = "frontend/editor/panels/layers.ts"
-	grabbing   = "frontend/editor/panels/grab.ts"
-	layerRows  = "frontend/editor/panels/LayerList.tsx"
-	scrolling  = "frontend/editor/panels/scroll.ts"
-	zooming    = "frontend/editor/canvas/zooming.ts"
-	escaping   = "frontend/editor/canvas/escape.ts"
-	changes    = "internal/file_changes_test.go"
-	builders   = "internal/dependencies_test.go"
-	bundled    = "internal/bundled_libraries_test.go"
-	parts      = "internal/breakage_parts_test.go"
-	singleRead = "internal/single_read_test.go"
-	strictRead = "internal/strict_input_test.go"
-	pointing   = "internal/usecase/workspace/target.go"
-	agents     = "internal/adapter/agent/agent.go"
-	helper     = "internal/infrastructure/agentsocket/client.go"
-	receiving  = "internal/infrastructure/agentsocket/server.go"
-	windowing  = "internal/infrastructure/wails/app.go"
-	tools      = "internal/infrastructure/mcpserver/server.go"
-	permitting = "internal/usecase/access/access.go"
-	identity   = "internal/infrastructure/agentsocket/source.go"
-	permitted  = "internal/adapter/screen/access.go"
-	accessText = "frontend/sync/access.ts"
-	sizing     = "frontend/editor/panels/sizing.ts"
-	flowing    = "frontend/render/layout.ts"
-	laidScreen = "internal/adapter/screen/layout.go"
-	laying     = "internal/domain/document/layout.go"
-	sharing    = "internal/domain/document/components.go"
-	sharingAt  = "internal/adapter/screen/components.go"
-	partsList  = "frontend/editor/panels/components.ts"
-	partRows   = "frontend/editor/panels/ComponentList.tsx"
-	menuRows   = "frontend/editor/panels/LayerMenu.tsx"
-	partFields = "frontend/editor/panels/InstanceFields.tsx"
-	varList    = "frontend/editor/panels/variables.ts"
-	varRows    = "frontend/editor/panels/VariableList.tsx"
-	varFields  = "frontend/editor/panels/VariableFields.tsx"
-	originals  = "frontend/editor/tools/originals.ts"
-	variables  = "internal/domain/document/variables.go"
-	varying    = "internal/adapter/screen/variables.go"
+	operations   = "internal/domain/document/operations.go"
+	pasting      = "internal/domain/document/paste.go"
+	layering     = "internal/domain/document/layers.go"
+	apply        = "internal/domain/document/apply.go"
+	check        = "internal/domain/document/check.go"
+	patch        = "internal/domain/document/patch.go"
+	contents     = "internal/domain/document/document.go"
+	files        = "internal/usecase/session/session.go"
+	screen       = "internal/adapter/screen/documents.go"
+	saves        = "internal/adapter/screen/saves.go"
+	browsing     = "internal/adapter/screen/library.go"
+	drawn        = "internal/adapter/screen/contents.go"
+	framing      = "internal/adapter/screen/editing.go"
+	arranging    = "internal/adapter/screen/layers.go"
+	paging       = "internal/adapter/screen/pages.go"
+	saving       = "internal/infrastructure/designfile/write.go"
+	reading      = "internal/infrastructure/designfile/read.go"
+	format       = "internal/infrastructure/designfile/format.go"
+	attributes   = "internal/infrastructure/designfile/attributes.go"
+	trashing     = "internal/infrastructure/designfile/trash.go"
+	managing     = "internal/usecase/workspace/workspace.go"
+	recovering   = "internal/usecase/workspace/recovery.go"
+	copying      = "internal/infrastructure/appfolder/recovery.go"
+	offering     = "internal/adapter/screen/recovery.go"
+	drafts       = "internal/usecase/workspace/draft.go"
+	pictures     = "internal/usecase/workspace/images.go"
+	taking       = "internal/adapter/screen/images.go"
+	measuring    = "internal/infrastructure/appfolder/image.go"
+	appFolder    = "internal/infrastructure/appfolder/folder.go"
+	systemFont   = "internal/infrastructure/fonts/fonts.go"
+	coreText     = "internal/infrastructure/fonts/coretext.go"
+	catalog      = "internal/infrastructure/appfolder/catalog.go"
+	failures     = "internal/infrastructure/appfolder/failure_test.go"
+	follow       = "frontend/sync/follow.ts"
+	saveLabels   = "frontend/sync/saves.ts"
+	scene        = "frontend/render/scene.ts"
+	painter      = "frontend/render/painter.ts"
+	curves       = "frontend/render/path.ts"
+	holding      = "frontend/render/images.ts"
+	commands     = "frontend/sync/commands.ts"
+	edits        = "frontend/sync/editing.ts"
+	thumbnail    = "frontend/render/thumbnail.ts"
+	pixels       = "frontend/render/pixels.ts"
+	lettering    = "frontend/render/paragraph.ts"
+	fonts        = "frontend/render/fonts.ts"
+	texts        = "frontend/editor/tools/texts.ts"
+	caret        = "frontend/editor/canvas/caret.ts"
+	typing       = "frontend/editor/canvas/typing.ts"
+	writing      = "frontend/editor/canvas/useTyping.ts"
+	faces        = "frontend/editor/panels/faces.ts"
+	choosing     = "frontend/editor/panels/choosing.ts"
+	missing      = "frontend/editor/tools/missing.ts"
+	notices      = "frontend/editor/panels/notice.ts"
+	noticing     = "frontend/editor/panels/MissingFonts.tsx"
+	installed    = "frontend/render/installed.ts"
+	arriving     = "frontend/files/Dialogs.tsx"
+	fileList     = "frontend/files/library.ts"
+	switching    = "frontend/files/switching.ts"
+	moving       = "frontend/files/moving.ts"
+	webgl        = "frontend/render/webgl.ts"
+	canvas       = "frontend/editor/canvas/Canvas.tsx"
+	stage        = "frontend/editor/canvas/stage.ts"
+	view         = "frontend/editor/canvas/view.ts"
+	viewer       = "frontend/editor/canvas/viewer.ts"
+	remembered   = "frontend/editor/canvas/remembered.ts"
+	editor       = "frontend/editor/EditorScreen.tsx"
+	frames       = "frontend/editor/tools/frames.ts"
+	labels       = "frontend/editor/tools/Frames.tsx"
+	selecting    = "frontend/editor/tools/selection.ts"
+	gestures     = "frontend/editor/tools/gestures.ts"
+	unmovable    = "frontend/editor/tools/unmovable.ts"
+	label        = "frontend/editor/tools/Unmovable.tsx"
+	penning      = "frontend/editor/tools/pen.ts"
+	dragging     = "frontend/editor/tools/drag.ts"
+	pencil       = "frontend/editor/tools/pencil.ts"
+	aligning     = "frontend/editor/tools/alignment.ts"
+	spots        = "frontend/editor/tools/pictures.ts"
+	shapes       = "frontend/editor/tools/shapes.ts"
+	values       = "frontend/editor/panels/values.ts"
+	pages        = "frontend/editor/panels/pages.ts"
+	pageRows     = "frontend/editor/panels/PageList.tsx"
+	colorRows    = "frontend/editor/panels/ColorPicker.tsx"
+	hues         = "frontend/editor/panels/color.ts"
+	picker       = "frontend/editor/panels/picker.ts"
+	designing    = "frontend/editor/panels/DesignPanel.tsx"
+	fields       = "frontend/editor/panels/Field.tsx"
+	sections     = "frontend/editor/panels/sections.ts"
+	layerList    = "frontend/editor/panels/layers.ts"
+	grabbing     = "frontend/editor/panels/grab.ts"
+	layerRows    = "frontend/editor/panels/LayerList.tsx"
+	scrolling    = "frontend/editor/panels/scroll.ts"
+	zooming      = "frontend/editor/canvas/zooming.ts"
+	escaping     = "frontend/editor/canvas/escape.ts"
+	changes      = "internal/file_changes_test.go"
+	builders     = "internal/dependencies_test.go"
+	bundled      = "internal/bundled_libraries_test.go"
+	parts        = "internal/breakage_parts_test.go"
+	singleRead   = "internal/single_read_test.go"
+	strictRead   = "internal/strict_input_test.go"
+	pointing     = "internal/usecase/workspace/target.go"
+	agents       = "internal/adapter/agent/agent.go"
+	helper       = "internal/infrastructure/agentsocket/client.go"
+	receiving    = "internal/infrastructure/agentsocket/server.go"
+	windowing    = "internal/infrastructure/wails/app.go"
+	tools        = "internal/infrastructure/mcpserver/server.go"
+	permitting   = "internal/usecase/access/access.go"
+	identity     = "internal/infrastructure/agentsocket/source.go"
+	permitted    = "internal/adapter/screen/access.go"
+	accessText   = "frontend/sync/access.ts"
+	sizing       = "frontend/editor/panels/sizing.ts"
+	flowing      = "frontend/render/layout.ts"
+	laidScreen   = "internal/adapter/screen/layout.go"
+	laying       = "internal/domain/document/layout.go"
+	sharing      = "internal/domain/document/components.go"
+	sharingAt    = "internal/adapter/screen/components.go"
+	partsList    = "frontend/editor/panels/components.ts"
+	partRows     = "frontend/editor/panels/ComponentList.tsx"
+	menuRows     = "frontend/editor/panels/LayerMenu.tsx"
+	partFields   = "frontend/editor/panels/InstanceFields.tsx"
+	textFields   = "frontend/editor/panels/TextFields.tsx"
+	layoutFields = "frontend/editor/panels/LayoutFields.tsx"
+	varList      = "frontend/editor/panels/variables.ts"
+	varRows      = "frontend/editor/panels/VariableList.tsx"
+	varFields    = "frontend/editor/panels/VariableFields.tsx"
+	originals    = "frontend/editor/tools/originals.ts"
+	variables    = "internal/domain/document/variables.go"
+	varying      = "internal/adapter/screen/variables.go"
 )
 
 var breakages = []breakage{
@@ -3134,10 +3136,10 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"縦では、前の行間を使わない", flowing, "grid && axis === \"y\" ? spacing.rowGap", "axis === \"y\" && spacing.rowGap ? spacing.rowGap", "グリッドでは折り返しの設定を使わず、縦と横では列数と行間を使わない"},
 	{"グリッドの行が増えても、計算し直さない", flowing, "const rows = rowsOf();\n      const column", "const rows = rowsOf();\n      inColumns ||= !flows && rows.length > 1;\n      const column", "グリッドを並べた結果をもう一度並べても、変わらない。グリッドがあっても、計算し直さない"},
 	{"初めてのグリッドを、2 列にする", sections, "columns: 2,", "columns: 1,", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
-	{"初めてのグリッドの行間を、間隔と同じにする", sections, "rowGap: { direct: spacing!.gap }", "rowGap: { direct: 0 }", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
+	{"初めてのグリッドの行間を、間隔と同じにする", sections, "rowGap: frame!.layout!.gap", "rowGap: { direct: 0 }", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
 	{"もう一度グリッドにすると、前の列数と行間のままにする", sections, " && !spacing!.columns", "", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
 	{"縦と横に変えるときは、列数を送らない", sections, "direction === \"grid\" && !spacing!.columns", "!spacing!.columns", "自動配置は、縦、間隔 16、余白 0 で付ける。変えた設定は、自動配置のフレームだけに入れる"},
-	{"自動配置でないフレームに、変えた向きを入れない", sections, "changeAll(laidOnly(chosen), ({ spacing })", "changeAll(chosen, ({ spacing })", "自動配置は、縦、間隔 16、余白 0 で付ける。変えた設定は、自動配置のフレームだけに入れる"},
+	{"自動配置でないフレームに、変えた向きを入れない", sections, "changeAll(laidOnly(chosen), ({ frame, spacing })", "changeAll(chosen, ({ frame, spacing })", "自動配置は、縦、間隔 16、余白 0 で付ける。変えた設定は、自動配置のフレームだけに入れる"},
 	{"グリッドでは、列数、列間、行間の欄を出す", sections, "  if (grids.every(Boolean)) return [\"columns\", \"columnGap\", \"rowGap\"];\n", "", "グリッドでは列数、列間、行間を、縦と横では間隔と折り返しを出し、一緒に選ぶとどちらも出さない"},
 	{"グリッドと縦か横を一緒に選んだら、片方だけの欄を出さない", sections, "return grids.some(Boolean) ? [] : [\"gap\", \"wrap\"];", "return [\"gap\", \"wrap\"];", "グリッドでは列数、列間、行間を、縦と横では間隔と折り返しを出し、一緒に選ぶとどちらも出さない"},
 	{"自動配置の欄に、いまの行間を出す", scene, "rowGap: lengthOf(rowGap)", "rowGap: lengthOf(gap)", "自動配置のフレームでは設定を開き、中に並ぶ要素では、位置を出さない"},
@@ -3852,7 +3854,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"使っている場所に、文字の行間を数える", varList, "    lineHeight: text?.lineHeight,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
 	{"使っている場所に、間隔を数える", varList, "    gap: layout?.gap,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
 	{"使っている場所に、グリッドの行間を数える", varList, "    rowGap: layout?.rowGap,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
-	{"使っている場所に、余白を数える", varList, "    ...layout?.padding,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、余白を数える", varList, "    padBottom: layout?.padding.bottom,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
 	{"使っている場所に、フレームの塗りを数える", varList, "(frame ?? shape)?.fill", "shape?.fill", "使っている場所は、変数を使えるどの項目でも数える"},
 	{"使っている場所に、直線の色を数える", varList, "(shape ?? line)?.stroke", "shape?.stroke", "使っている場所は、変数を使えるどの項目でも数える"},
 	{"使っている場所に、楕円、多角形、パスを数える", varList, "rectangle ?? ellipse ?? polygon ?? path", "rectangle", "使っている場所は、変数を使えるどの項目でも数える"},
@@ -3869,12 +3871,12 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"文字に使えない数を、変数に入れない", editor, "if (typeof to.number === \"number\") await fitVariable(await loadEngine(), document, id, to.number);\n        ", "", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
 	{"足した変数を、右の欄に出す", editor, "    showVariable(id);\n", "", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
 	{"使っている場所を押すと、その要素を選ぶ", editor, "onSee={showIn}", "onSee={ignore}", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
-	{"線の色を外すと、今の色が残る", varList, "strokeColor: stroke?.color })", "strokeColor: undefined })", "塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す"},
-	{"変数から外すと、直接の値になる", varList, "{ [item]: { direct: now } }", "{}", "塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す"},
-	{"線のない要素に線の色の変数を割り当てると、線も付く", varList, "...(item === \"strokeColor\" && { addStroke: NEW_STROKE }), ", "", "塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す"},
-	{"選んだすべてに変数を割り当てる", varList, "changeAll(chosen, () => ({ ...(item", "changeAll(chosen.slice(0, 1), () => ({ ...(item", "複数を選ぶと、すべてに割り当て、外すときは、それぞれの今の色を残す。割り当てがそろっていなければ、どの変数も選ばれていないと見る"},
-	{"外すとき、色のない要素に色を付けない", varList, "now === undefined ? {} : ", "", "複数を選ぶと、すべてに割り当て、外すときは、それぞれの今の色を残す。割り当てがそろっていなければ、どの変数も選ばれていないと見る"},
-	{"変数を割り当てた色を、もう一度変数にしない", varList, "boundOf(chosen, item) === undefined && ", "", "変数にできるのは、選んだ要素の色と不透明度がそろい、どれにも変数を割り当てていないときだけにする"},
+	{"線の色を外すと、今の色が残る", varList, "  strokeColor: stroke?.color,\n", "  strokeColor: undefined,\n", "塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す"},
+	{"変数から外すと、直接の値になる", varList, "[[item, { direct: now[item] }]]", "[]", "塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す"},
+	{"線のない要素に線の色の変数を割り当てると、線も付く", varList, "...(items.includes(\"strokeColor\") && { addStroke: NEW_STROKE }), ", "", "塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す"},
+	{"選んだすべてに変数を割り当てる", varList, "changeAll(chosen, () => ({ ...(items", "changeAll(chosen.slice(0, 1), () => ({ ...(items", "複数を選ぶと、すべてに割り当て、外すときは、それぞれの今の色を残す。割り当てがそろっていなければ、どの変数も選ばれていないと見る"},
+	{"外すとき、色のない要素に色を付けない", varList, "now[item] === undefined ? [] : ", "", "複数を選ぶと、すべてに割り当て、外すときは、それぞれの今の色を残す。割り当てがそろっていなければ、どの変数も選ばれていないと見る"},
+	{"変数を割り当てた色を、もう一度変数にしない", varList, "boundOf(chosen, [item]) === undefined && ", "", "変数にできるのは、選んだ要素の色と不透明度がそろい、どれにも変数を割り当てていないときだけにする"},
 	{"色か不透明度が違うときは、変数にするボタンを出さない", varList, "common(colors.map((color) => JSON.stringify(color))) !== MIXED ? ", "true ? ", "変数にできるのは、選んだ要素の色と不透明度がそろい、どれにも変数を割り当てていないときだけにする"},
 	{"割り当てていれば、「変数から選ぶ」で開く", colorRows, "useState(binding?.bound !== undefined)", "useState(false)", "色を選ぶ画面は、変数を割り当てていれば「変数から選ぶ」、なければ「色を直接選ぶ」で開く。外す行は、割り当てているときだけ出す"},
 	{"変数を割り当てていなければ、外す行を出さない", colorRows, "{bound !== undefined && (", "{true && (", "色を選ぶ画面は、変数を割り当てていれば「変数から選ぶ」、なければ「色を直接選ぶ」で開く。外す行は、割り当てているときだけ出す"},
@@ -3883,7 +3885,24 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"変数の値を選ぶ画面には、切り替えを出さない", colorRows, "{binding && (\n", "{true && (\n", "色を選ぶ画面は、変数を割り当てていれば「変数から選ぶ」、なければ「色を直接選ぶ」で開く。外す行は、割り当てているときだけ出す"},
 	{"変数を割り当てた色の欄に、変数の名前を出す", fields, "variable?.name ?? ", "", "変数を割り当てた色の欄は、色の丸と変数の名前を出す。割り当てていないか、そろっていなければ、色の値を出す"},
 	{"変数から外すときは、最新の文書の値を残す", editor, "return changesOf(chosenOf(document, on, piecesOf(document, on), selected));", "return changesOf(chosenElements);", "編集画面は、変数から外すときと、色を変数にするときに、画面に出ている古い値ではなく、最新の文書の値と、名前を入れる前に選んだ要素を使う"},
-	{"色を変数にすると、選んだ要素に割り当てる", editor, "{ id, name, color }, assignAll(chosenElements, item, id)", "{ id, name, color }, {}", "編集画面は、変数から外すときと、色を変数にするときに、画面に出ている古い値ではなく、最新の文書の値と、名前を入れる前に選んだ要素を使う"},
+	{"色を変数にすると、選んだ要素に割り当てる", editor, "{ id, name, color }, assignAll(chosenElements, [item], id)", "{ id, name, color }, {}", "編集画面は、変数から外すときと、色を変数にするときに、画面に出ている古い値ではなく、最新の文書の値と、名前を入れる前に選んだ要素を使う"},
+	{"まとめた余白の割り当ては、4 辺すべてに入れる", varList, "items.map((item) => [item, { variable }])", "items.slice(0, 1).map((item) => [item, { variable }])", "数値の項目には変数を割り当て、外すと今の値を直接の値に残す。まとめた余白は 4 辺に、分けた欄は 1 辺に入れ、自動配置のない要素は変えない"},
+	{"自動配置のないフレームには、間隔の変数を割り当てない", varList, "chosen.filter((element) => items.every((item) => appliedTo(element)[item] !== undefined))", "chosen", "数値の項目には変数を割り当て、外すと今の値を直接の値に残す。まとめた余白は 4 辺に、分けた欄は 1 辺に入れ、自動配置のない要素は変えない"},
+	{"数の一覧の外す行で、変数から外す", varList, "value === FREE ? onFree() : ", "", "数値の項目には変数を割り当て、外すと今の値を直接の値に残す。まとめた余白は 4 辺に、分けた欄は 1 辺に入れ、自動配置のない要素は変えない"},
+	{"外すときは、最新の値を残す", varList, "onLatest((now) => freeAll(now, items))", "onChange(freeAll(chosen, items))", "数値の項目には変数を割り当て、外すと今の値を直接の値に残す。まとめた余白は 4 辺に、分けた欄は 1 辺に入れ、自動配置のない要素は変えない"},
+	{"負の数の変数を、角丸や間隔に選べなくする", varList, "value > 0 : value >= 0", "value > 0 : true", "範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す"},
+	{"0 の変数を、文字の大きさに選べなくする", varList, "item === \"fontSize\" ? value > 0 : ", "", "範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す"},
+	{"ダークの値だけが範囲の外の変数も、選べなくする", varList, "[light, dark].find((value) => !isUsable(value))", "[light].find((value) => !isUsable(value))", "範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す"},
+	{"ライトの値だけが範囲の外の変数も、選べなくする", varList, "[light, dark].find((value) => !isUsable(value))", "[dark].find((value) => !isUsable(value))", "範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す"},
+	{"割り当てていなければ、数の一覧に外す行を出さない", varList, "return bound === undefined ? rows : ", "return ", "範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す"},
+	{"数値の変数がなければ、数の欄にボタンを出さない", varList, "  if (numbers.length === 0) return undefined;\n", "", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"角丸の欄から、変数を選べる", designing, "binding={item === \"cornerRadius\" ? bindNumber(item) : undefined} ", "", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"文字の大きさの欄から、変数を選べる", textFields, " binding={bind(\"fontSize\")}", "", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"間隔の欄から、変数を選べる", layoutFields, "label=\"間隔\" value={lengthOf(\"gap\")} edits={edits} binding={bind(\"gap\")}", "label=\"間隔\" value={lengthOf(\"gap\")} edits={edits}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"列間の欄から、変数を選べる", layoutFields, "label=\"列間\" value={lengthOf(\"gap\")} edits={edits} binding={bind(\"gap\")}", "label=\"列間\" value={lengthOf(\"gap\")} edits={edits}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"行間の欄は、列間でなく行間の変数を選ぶ", layoutFields, "binding={bind(\"rowGap\")}", "binding={bind(\"gap\")}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"分けた余白の欄は、その 1 辺の変数を選ぶ", layoutFields, "binding={bind(pad)}", "binding={bind(\"padTop\")}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"初めてのグリッドの行間を、間隔の変数に合わせる", sections, "rowGap: frame!.layout!.gap", "rowGap: { direct: spacing!.gap }", "初めてグリッドにするとき、間隔に変数を割り当てていれば、行間も同じ変数にする"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}
