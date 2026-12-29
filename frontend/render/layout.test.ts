@@ -362,6 +362,80 @@ test("置いた部品の中の自動配置は、置いた所ごとに、その�
   assert.deepEqual(laidOut(laid, engine).parts, laid.parts, "もう一度並べても変わらない");
 });
 
+const written = (text: string, autoWidth: boolean, sizes: Sizes, more: Partial<Element> = {}, fontSize: Value<number> = px(16)) => {
+  const element = letters(text, sizes, { x: 3, y: 4, ...more });
+  return { ...element, text: { ...element.text!, autoWidth, fontSize } };
+};
+const instance = (texts: { [role: string]: string } | null = null, more: Partial<Element> = {}) => element({ instance: { component: "card", choice: null, texts }, x: 10, y: 20, ...more });
+const withOriginal = (elements: Contents["elements"], children: string[], root: string[], more: Partial<Contents> = {}) =>
+  file({ ...elements, root: element({ group: {}, children: root }) }, {
+    pages: [{ id: "page", name: "", mode: "", children }, { id: "root", name: "カード", mode: "", children: root, component: "card" }],
+    components: { card: [{ choice: null, root: "root" }] },
+    numbers: { size: { light: 10, dark: 20 } },
+    ...more,
+  });
+
+test("個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字のない所は変えない", () => {
+  const own = { auto: "あいう", fixed: "あいう", inside: "いろは", sized: "あいう" };
+  const document = withOriginal(
+    {
+      dark: element({ frame: { mode: "dark" }, children: ["two"] }, { width: 300, height: 300 }),
+      one: instance(own),
+      two: instance(own),
+      three: instance(),
+      auto: written("あ", true, { width: 16, height: 24 }),
+      fixed: written("あ", false, { width: 32, height: 24 }),
+      covered: element({ group: {}, hidden: true, children: ["inside"] }),
+      inside: written("あ", true, { width: 16, height: 24 }),
+      sized: written("あ", true, { width: 10, height: 24 }, {}, { variable: "size" }),
+      shape: shape({ width: 9, height: 9 }),
+    },
+    ["one", "dark", "three"],
+    ["auto", "fixed", "covered", "sized", "shape"],
+  );
+  const laid = laidOut(document, engine);
+  const sizeOf = (id: string) => {
+    const part = laid.parts?.get(id);
+    return part && [part.x, part.y, part.width, part.height];
+  };
+  for (const [id, sized] of Object.entries({ one: 30, two: 60 })) {
+    assert.deepEqual(sizeOf(`${id}/auto`), [3, 4, 48, 24], "幅が自動");
+    assert.deepEqual(sizeOf(`${id}/fixed`), [3, 4, 32, 48], "幅が固定");
+    assert.deepEqual(sizeOf(`${id}/inside`), [3, 4, 48, 24], "非表示のグループの中");
+    assert.deepEqual(sizeOf(`${id}/sized`), [3, 4, sized, 24], "大きさに変数を割り当てた文字");
+  }
+  const textsIn = (page: number) => resolve(laid, document.pages![page]!).flatMap((node) => ("children" in node ? node.children : [node])).flatMap((node) => (node.type === "text" ? [[node.id, node.text, node.width]] : []));
+  const [three, original] = ["three", "auto"].map((id) => (id === "three" ? textsIn(0).filter(([of]) => of === id) : textsIn(1)));
+  assert.deepEqual(three!.map(([, ...rest]) => rest), [["あ", 16], ["あ", 32], ["あ", 10]], "個別の文字のない所");
+  assert.deepEqual(original, [["auto", "あ", 16], ["fixed", "あ", 32], ["sized", "あ", 10]], "原本");
+  assert.deepEqual(textsIn(0).filter(([id]) => id === "one"), [["one", "あいう", 48], ["one", "あいう", 32], ["one", "あいう", 30]]);
+  assert.deepEqual(laid.elements, document.elements, "文書の要素は変えない");
+  assert.deepEqual([...laidOut(document).parts!].filter(([id]) => id.endsWith("/auto")).map(([, { width, height }]) => [width, height]), [[16, 24], [16, 24]], "文字を測れない間は、原本の大きさにする");
+});
+
+test("個別の文字は、原本の書体と揃えで測り、原本の書体で描く", () => {
+  const words = written("あ", true, { width: 16, height: 24 });
+  const document = withOriginal({ one: instance({ words: "あいう" }), words: { ...words, text: { ...words.text!, font: "Late", align: "center" } } }, ["one"], ["words"]);
+  const fonts = new Set<string>();
+  const watched = { ...engine, fonts: { ...engine.fonts, runsOf: (letters: Parameters<typeof engine.fonts.runsOf>[0]) => (fonts.add(letters.font), engine.fonts.runsOf(letters)) } };
+  const laid = laidOut(document, watched);
+  assert.equal(laid.parts?.get("one/words")?.width, 48);
+  assert.deepEqual([...fonts], ["Late"]);
+  assert.match(JSON.stringify(resolve(laid, laid.pages![0]!)), /"font":"Late"/);
+});
+
+test("自動配置の中の個別の文字を測り直すと、その部品の中と、部品を置いた自動配置を並べ直す", () => {
+  const label = (width: Sizes["width"], autoWidth: boolean) => written("あい", autoWidth, { ...(width !== undefined && { width }), height: 24 });
+  const document = (button: Element, words: Element, texts: { [role: string]: string } | null) =>
+    withOriginal({ list: row(hug, ["one", "last"], [0, 0, 0, 0], 5), one: instance(texts), last: shape({ width: 6, height: 6 }), button, words, icon: shape({ width: 10, height: 10 }) }, ["list"], ["button"]);
+  const rects = (from: Contents) => [...["button", "words", "icon"].map((id) => Object.values(laidOut(from, engine).parts!.get(`one/${id}`)!)), placed(from, "last")[0]!.slice(1)];
+  const hugging = row(hug, ["words", "icon"], [8, 16, 8, 16], 4, { x: 0, y: 0 });
+  assert.deepEqual(rects(document(hugging, label(32, true), null)), [[0, 0, 78, 40], [16, 8, 32, 24], [52, 8, 10, 10], [83, 0, 6, 6]], "原本の文字");
+  assert.deepEqual(rects(document(hugging, label(32, true), { words: "あいうえ" })), [[0, 0, 110, 40], [16, 8, 64, 24], [84, 8, 10, 10], [115, 0, 6, 6]], "幅が自動");
+  const narrow = column({ width: 64, height: "hug" }, ["words", "icon"], [8, 16, 8, 16], 4, { x: 0, y: 0 });
+  assert.deepEqual(rects(document(narrow, label("fill", false), { words: "あいうえ" })), [[0, 0, 64, 78], [16, 8, 32, 48], [16, 60, 10, 10], [69, 0, 6, 6]], "幅が親に合わせる");
+});
+
 test("グループの枠には、長方形、楕円、多角形の外へはみ出た中身も入れ、フレームの外は入れない", () => {
   const inside = (kind: Partial<Element>) => {
     const document = file({
@@ -704,6 +778,19 @@ test("送る前の計算は、並べる文字の書体の読み込みを待つ",
   });
   assert.equal(await laidOutWithFonts(another, plain), plain);
   assert.deepEqual(asked, [], "自動配置のない文書では、書体を読まない");
+});
+
+test("送る前の計算は、個別の文字に要る書体も読み込む", async () => {
+  const asked: string[] = [];
+  const another = engineWith(async (name) => {
+    asked.push(name);
+    return undefined;
+  });
+  const document = (own: string) => withOriginal({ one: instance({ words: own }), words: written("あ", true, { width: 16, height: 24 }) }, ["one"], ["words"]);
+  assert.equal((await laidOutWithFonts(another, document("いろは"))).parts!.get("one/words")!.width, 48);
+  assert.deepEqual(asked, []);
+  await laidOutWithFonts(another, document("いろは😀"));
+  assert.deepEqual(asked, ["AppleColorEmoji"], "原本にない絵文字");
 });
 
 test("ほかの計算が先に読み込んだ書体でも、それを使うページを開いたら並べ直す", async () => {

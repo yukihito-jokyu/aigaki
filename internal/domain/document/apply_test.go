@@ -315,7 +315,7 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 		"使われていない数でない変数": {func(c *document.Contents) { c.Numbers["unused"] = document.Variable[float64]{Dark: math.Inf(1)} }, document.ErrValue},
 		"幅のない画像":        {func(c *document.Contents) { c.Assets["photo"] = document.Asset{Type: document.PNG, Height: 1} }, document.ErrValue},
 		"高さのない画像":       {func(c *document.Contents) { c.Assets["photo"] = document.Asset{Type: document.PNG, Width: 1} }, document.ErrValue},
-		"役割のない文字への個別の文言": {func(c *document.Contents) {
+		"空の役割への個別の文字": {func(c *document.Contents) {
 			label, button := c.Elements["label"], c.Elements["button"]
 			label.Content = document.Text{}
 			button.Content = document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"": "保存"}}

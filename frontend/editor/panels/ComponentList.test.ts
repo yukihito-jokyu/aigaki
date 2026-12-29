@@ -14,6 +14,7 @@ const { ComponentList } = await vite.ssrLoadModule("/editor/panels/ComponentList
 const { DesignPanel } = await vite.ssrLoadModule("/editor/panels/DesignPanel.tsx");
 const words = (markup: string) => markup.replace(/<[^>]*>/g, "|").split("|").filter(Boolean);
 
+const { DetachField, InstanceTexts } = await vite.ssrLoadModule("/editor/panels/InstanceFields.tsx");
 const { OriginalBar } = await vite.ssrLoadModule("/editor/panels/OriginalBar.tsx");
 
 test("部品の一覧には、名前と使っている数、置き方、原本の編集の仕方を出し、編集中の原本に印を付ける。部品がなければ、登録の仕方を書く", () => {
@@ -39,5 +40,41 @@ test("右の欄は、置いた部品を選ぶと「原本を編集」と「連�
   assert.deepEqual([linked.slice(1, 4), linked.slice(-2)], [["名前", "ボタンの部品", "原本を編集"], ["連動を解除", "解除すると、原本を変えても変わりません。"]]);
   assert.deepEqual(shown({}).filter((text) => linked.slice(2, 4).includes(text) || linked.slice(-2).includes(text)), []);
   assert.deepEqual(shown({ chosen: [], original: { name: "ボタンの部品", onEdit() {} }, onDetach() {} }), ["デザイン", "ボタンの部品", "原本を編集", "連動を解除", "解除すると、原本を変えても変わりません。"], "中身が見えない部品だけを選んだとき");
+  assert.deepEqual(shown({ chosen: [], onDetach() {}, ownTexts: { id: "button", texts: [{ id: "a", role: "a", name: "題", text: "見えない", own: true, hidden: true }] } }).slice(1, 4), ["文字", "見えない", "空にすると、原本の文字に戻ります。"], "中身が見えない部品の個別の文字");
   assert.deepEqual(shown({ chosen: [] }), ["デザイン", "画面や要素を選ぶと、ここに設定が出ます。"]);
+});
+
+test("右の欄は、置いた部品の文字の欄を「原本を編集」のすぐ下に出す。1 つなら「文字」、2 つ以上なら要素の名前を付ける。個別の文字のそばにだけ戻し方を書き、ほかの欄でも、その行の場所は空けておく。個別の文字のない非表示の文字は出さない", () => {
+  const document = laidOut(everyKind());
+  const [page] = document.pages!;
+  const chosen = chosenOf(document, page, piecesOf(document, page), ["button"]);
+  const text = (name: string, own: boolean, hidden = false) => ({ id: name, role: name, name, text: `${name}の\n文字`, own, hidden });
+  const shown = (...texts: object[]) => {
+    const markup = renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, edits: { draft: () => ({}) }, original: { name: "部品", onEdit() {} }, ownTexts: { id: "button", texts }, onDetach() {} }));
+    const all = words(markup.replaceAll('<p style="visibility:hidden">空にすると、原本の文字に戻ります。', "<p>（空き）"));
+    return [...all.slice(all.indexOf("原本を編集") + 1, all.indexOf("位置")), ...[...markup.matchAll(/<textarea[^>]*aria-label="([^"]*)"/g)].map(([, label]) => label)];
+  };
+  assert.deepEqual(shown(text("題", false)), ["文字", "題の\n文字", "（空き）", "文字の内容"]);
+  assert.deepEqual(shown(text("題", true), text("説明", false)), ["題", "題の\n文字", "空にすると、原本の文字に戻ります。", "説明", "説明の\n文字", "（空き）", "題の内容", "説明の内容"]);
+  assert.deepEqual(shown(text("題", false), text("隠した", false, true)), ["文字", "題の\n文字", "（空き）", "文字の内容"]);
+  assert.deepEqual(shown(text("題", false), text("隠した", true, true)), ["題", "題の\n文字", "（空き）", "隠した", "隠したの\n文字", "空にすると、原本の文字に戻ります。", "題の内容", "隠したの内容"]);
+  assert.deepEqual(shown(), []);
+});
+
+test("文字の欄は、空にした文字も、役割と一緒に送り、送り終わるまでの約束を返す", () => {
+  const sent: string[][] = [];
+  const done = Promise.resolve();
+  const texts = [{ id: "a", role: "label", name: "題", text: "保存", own: true, hidden: false }];
+  const [section] = InstanceTexts({ id: "button", texts, edits: {}, onText: (...one: string[]) => (sent.push(one), done) });
+  const field = section.props.children.find((child: { props: { onSave?: unknown } }) => child.props.onSave);
+  assert.equal(field.props.onSave(""), done);
+  assert.deepEqual(sent, [["label", ""]]);
+});
+
+test("「連動を解除」を押し始めても、文字の欄から離れない。欄の行が増減してボタンが動いても、1 回で解除できる", () => {
+  const did: string[] = [];
+  const [button] = DetachField({ onDetach: () => did.push("解除") }).props.children;
+  button.props.onMouseDown({ preventDefault: () => did.push("離れない") });
+  button.props.onClick();
+  assert.deepEqual(did, ["離れない", "解除"]);
 });

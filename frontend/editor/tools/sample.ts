@@ -109,12 +109,14 @@ export function registered(document: Contents, id: string): Contents {
   };
 }
 
-export function detached(document: Contents, id: string): Contents {
+export function detached(document: Contents, id: string, sizes: { [text: string]: { width: number; height: number } } = {}): Contents {
   const elements = { ...document.elements };
   const instance = elements[id]!;
   const copy = (from: string): string => {
     const as = `${id}の${from}`;
-    elements[as] = { ...elements[from]!, children: elements[from]!.children?.map(copy) ?? null };
+    const { text, children } = elements[from]!;
+    const own = text && instance.instance!.texts?.[from];
+    elements[as] = { ...elements[from]!, ...(own && { text: { ...text, text: own }, ...sizes[from] }), children: children?.map(copy) ?? null };
     return as;
   };
   const children = document.pages!.find(({ component }) => component === instance.instance!.component)!.children!.map(copy);

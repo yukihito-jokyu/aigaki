@@ -27,6 +27,7 @@ export type ElementChange = Partial<Rect & Letters> & {
   padRight?: number;
   padBottom?: number;
   padLeft?: number;
+  texts?: { [role: string]: string };
 };
 
 export const MIXED: unique symbol = Symbol("-");

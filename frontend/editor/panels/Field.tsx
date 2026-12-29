@@ -5,7 +5,7 @@ import { canOpen, opening, type Option, shownOf } from "./choosing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { readHex, shownHex } from "./color.ts";
 import { fitHeight } from "./scroll.ts";
-import { hintOf, MIXED, type Mixed, readName, spokenOf } from "./values.ts";
+import { hintOf, MIXED, type Mixed, spokenOf } from "./values.ts";
 
 const UNKNOWN = "\u0000";
 
@@ -89,7 +89,7 @@ export function SizeField({ label, value, sizing, options, edits, read, onSave, 
   );
 }
 
-type LongFieldProps = { label: string; value: string; edits: Editing; onSave: (value: string) => void };
+type LongFieldProps = { label: string; value: string; edits: Editing; onSave: (value: string) => Sent | undefined };
 
 export function LongField({ label, value, edits, onSave }: LongFieldProps) {
   const { text, change, confirm } = useDraft(edits);
@@ -103,12 +103,7 @@ export function LongField({ label, value, edits, onSave }: LongFieldProps) {
       aria-label={label}
       rows={1}
       value={shown}
-      onChange={({ target }) =>
-        change(target.value, () => {
-          if (readName(target.value)) onSave(target.value);
-          return undefined;
-        })
-      }
+      onChange={({ target }) => change(target.value, () => onSave(target.value))}
       onBlur={confirm}
     />
   );

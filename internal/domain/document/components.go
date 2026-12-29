@@ -1,6 +1,10 @@
 package document
 
-import "slices"
+import (
+	"maps"
+	"slices"
+	"strings"
+)
 
 type RegisterComponent struct {
 	ID        ElementID
@@ -9,8 +13,19 @@ type RegisterComponent struct {
 	Name      string
 }
 
+type Size struct {
+	Width  float64
+	Height float64
+}
+
 type DetachInstances struct {
-	IDs []ElementID
+	IDs   []ElementID
+	Sizes map[ElementID]map[ElementID]Size
+}
+
+type ChangeTexts struct {
+	ID    ElementID
+	Texts map[TextRole]string
 }
 
 func (op RegisterComponent) apply(d *draft) error {
@@ -37,17 +52,71 @@ func (op DetachInstances) apply(d *draft) error {
 			return err
 		}
 		row := *d.elements[id]
-		if _, instance := row.Content.(Instance); !instance {
+		instance, ok := row.Content.(Instance)
+		if !ok {
 			return ErrType
 		}
 		inside, _ := d.held(&row)
 		copies := newIDs(d.subtree(inside...))
 		d.copyAs(copies, d.tables)
+		for original, as := range copies {
+			copied := d.elements[as]
+			text, ok := copied.Content.(Text)
+			own, changed := instance.Texts[text.roleOf(original)]
+			if !ok || !changed {
+				continue
+			}
+			text.Text = own
+			copied.Content = text
+			if size, measured := op.Sizes[id][original]; measured {
+				copied.Width, copied.Height = size.Width, size.Height
+			}
+		}
 		row.Content, row.Children = Group{}, slices.Clone(inside)
 		retarget(row.Children, copies)
 		d.elements[id] = &row
 	}
 	return nil
+}
+
+func (op ChangeTexts) apply(d *draft) error {
+	if err := d.writable(op.ID); err != nil {
+		return err
+	}
+	row := *d.elements[op.ID]
+	instance, ok := row.Content.(Instance)
+	if !ok {
+		return ErrType
+	}
+	inside, _ := d.held(&row)
+	originals := map[TextRole]string{}
+	for _, id := range d.subtree(inside...) {
+		if text, ok := d.elements[id].Content.(Text); ok {
+			originals[text.roleOf(id)] = text.Text
+		}
+	}
+	texts := map[TextRole]string{}
+	maps.Copy(texts, instance.Texts)
+	for role, text := range op.Texts {
+		texts[role] = text
+		if strings.TrimSpace(text) == "" || text == originals[role] {
+			delete(texts, role)
+		}
+	}
+	instance.Texts = texts
+	if len(texts) == 0 {
+		instance.Texts = nil
+	}
+	row.Content = instance
+	d.elements[op.ID] = &row
+	return nil
+}
+
+func (t Text) roleOf(id ElementID) TextRole {
+	if t.Role == "" {
+		return TextRole(id)
+	}
+	return t.Role
 }
 
 func (t tables) held(row *Element) (children []ElementID, wraps bool) {

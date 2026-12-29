@@ -262,6 +262,10 @@ func TestAddingTheLayoutKeepsTheOrderOnScreen(t *testing.T) {
 			"a": placed(shape, 0, 20, 40, 20), "b": placed(button, 60, 0, 0, 0),
 			"root": placed(group, 0, 0, 0, 0, "panel", "top", "low"), "panel": away(sample().Elements["panel"]), "top": placed(shape, 0, 0, 10, 10), "low": placed(shape, 0, 60, 10, 10),
 		}, ids{"b", "a"}, ids{"a", "b"}},
+		"共通部品の中の、変えて長くした文字は、原本の文字の大きさで比べる": {elements{
+			"a": placed(document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"long": "一行目\n二行目\n三行目"}}, 60, 0, 0, 0), "b": placed(shape, 0, 30, 40, 40),
+			"root": placed(group, 0, 0, 0, 0, "panel", "words"), "panel": away(sample().Elements["panel"]), "words": placed(document.Text{Text: "原本", Role: "long"}, 0, 0, 24, 24),
+		}, ids{"b", "a"}, ids{"a", "b"}},
 		"図形は、はみ出た中身を数えない": {elements{
 			"a": placed(shape, 0, 50, 40, 40), "b": placed(shape, 0, 100, 40, 40, "over"), "over": placed(shape, 0, -100, 40, 40),
 		}, ids{"b", "a"}, ids{"a", "b"}},

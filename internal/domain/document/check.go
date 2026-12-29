@@ -103,8 +103,8 @@ func (c *checker) place(ids []ElementID, parent Parent, owner ComponentID) error
 		c.places[id] = parent
 		if owner != "" {
 			c.owners[id] = owner
-			if text, ok := row.Content.(Text); ok && text.Role != "" {
-				c.roles[owner][text.Role] = true
+			if text, ok := row.Content.(Text); ok {
+				c.roles[owner][text.roleOf(id)] = true
 			}
 		}
 		if err := c.place(row.Children, Parent{element: id}, owner); err != nil {

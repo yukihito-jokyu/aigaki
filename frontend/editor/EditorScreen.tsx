@@ -4,7 +4,7 @@ import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Di
 import { deletion } from "../files/library.ts";
 import type { Contents } from "../render/document.ts";
 import { sizeSeen, sourceOf } from "../render/images.ts";
-import { hasLayout, type LaidOut, laidOut, laidOutWithFonts, laidRects } from "../render/layout.ts";
+import { type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
 import { originalOf } from "../render/scene.ts";
@@ -49,7 +49,7 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { ComponentList } from "./panels/ComponentList.tsx";
-import { componentsOf } from "./panels/components.ts";
+import { componentsOf, ownSizes, textInUse, textsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
@@ -160,6 +160,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const instances = detachable(layers, selected);
   const [root, ...others] = new Set(instances.map((id) => originalOf(file!.document, layers.get(id)!.element.instance!)));
   const original = others.length === 0 && file ? pageOf(file.document, root) : undefined;
+  const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;
   const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);
   const editingOriginal = components.find(({ original }) => original === page?.id);
 
@@ -170,7 +171,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
   };
-  const lay = async (document: Contents) => (hasLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
+  const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
   const laidAt = async (revision: number) => {
     const { document } = loaded!.revision === revision ? loaded! : await source.load();
     return laidRects(document, await lay(document));
@@ -234,14 +235,17 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       if (!touchesText(file!.document, changes)) return sendChanges(revision, changes);
       return saveChanges(await loadEngine(), queuedLoad(source.load, revision), () => changes, sendChanges);
     });
+  const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => textInUse(file!.document, page?.component, ids) ?? failure;
   const write = (writing: Writing) =>
     keep(writing, () =>
-      change(async (revision) =>
-        saveWriting(await loadEngine(), queuedLoad(source.load, revision), writing, {
-          create: (revision, text) => createText(fileId, revision, text),
-          change: sendChanges,
-          remove: sendDeletion,
-        }),
+      change(
+        async (revision) =>
+          saveWriting(await loadEngine(), queuedLoad(source.load, revision), writing, {
+            create: (revision, text) => createText(fileId, revision, text),
+            change: sendChanges,
+            remove: sendDeletion,
+          }),
+        writing.text.trim() ? NOT_CHANGED : notDeleted([writing.id], NOT_CHANGED),
       ),
     );
   const writeInPanel = (id: string, text: string) => {
@@ -306,7 +310,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const position = (changes: Changes) =>
     change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)));
   const remove = (ids: string[]) => {
-    change((revision) => sendDeletion(revision, ids), NOT_DELETED).catch(ignore);
+    change((revision) => sendDeletion(revision, ids), notDeleted(ids, NOT_DELETED)).catch(ignore);
   };
   const group = (ids: string[]) => {
     const as = crypto.randomUUID();
@@ -351,7 +355,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           save: (name) => edits.edit((revision) => registerComponent(fileId, revision, ids[0]!, crypto.randomUUID(), crypto.randomUUID(), name)),
         });
       case "detach":
-        return send((revision) => detachInstances(fileId, revision, ids));
+        return send(onLaid(({ document, revision }) => detachInstances(fileId, revision, ids, ownSizes(document, ids))));
       case "forward":
       case "backward":
         return send((revision) => stepElements(fileId, revision, ids, action === "forward"));
@@ -583,7 +587,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           onStep={draw}
           onDone={() => setChosen("select")}
           original={original && { name: original.name, onEdit: () => open(original.id) }}
-          onDetach={instances.length > 0 ? () => act("detach", instances) : undefined}
+          ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
+          onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
         />
       </div>
       {menu && actions.length > 0 && (
