@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
+import { tidy } from "../../render/path.ts";
 import { center, nextZoom, pan, toDocument, type View, wheelZoom, zoomTo } from "../canvas/view.ts";
 import { type Arrangement, type Axis, type Guide, labelOf, stopsOf } from "./alignment.ts";
-import { arranged, draggedRects, dragInView, dragTo, landingOf, newParents, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
-import { element, everyKind, file, kinds, layout, rectangle, stroke } from "./sample.ts";
-import { boxesOf, elementAt, piecesOf, type Point, unitsIn } from "./selection.ts";
+import { arranged, draggedRects, dragInView, dragTo, landingOf, newParents, positioned, type Press, pressAt, release, snapped, withRects } from "./gestures.ts";
+import { element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
+import { boxesOf, chosenOf, elementAt, piecesOf, type Point, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const boxOf = (document: Contents, id: string) => boxesOf(pieces(document)).get(id)!;
@@ -18,7 +19,7 @@ const HOLDERS = Object.entries({ フレーム: { frame: { mode: "" } }, ...kinds
 
 const travel = (press: Press, document: LaidOut, zoom = 1) => {
   const { ids, into } = landingOf(press, document, pieces(document))!;
-  return snapped(press, stopsOf(pieces(document), ids, into), zoom);
+  return snapped(press, stopsOf(pieces(document), ids, into), zoom, document);
 };
 
 function carry(document: Contents, ids: string[], dx: number, dy: number, zoom = 1, grabbed = 0.5) {
@@ -261,9 +262,9 @@ test("長方形に入っても出ても、同じフレームの中の要素に�
       screen: frame(0, 0, 390, 700, ["card", "icon", "title", "note", "button"]),
       card: shape(20, 40, 350, 260),
       icon: shape(40, 60, 24, 24),
-      title: element(80, 60, 160, 24, { image: {} }),
-      note: element(80, 130, 240, 20, { image: {} }),
-      button: element(80, 230, 200, 44, { image: {} }),
+      title: element(80, 60, 160, 24, { image: picture(160, 24) }),
+      note: element(80, 130, 240, 20, { image: picture(240, 20) }),
+      button: element(80, 230, 200, 44, { image: picture(200, 44) }),
     },
     ["screen"],
   );
@@ -373,7 +374,7 @@ function gapsAfter(document: Contents, ids: string[], axis: Axis) {
   const changes = arranged(document, pieces(document), ids, { axis, to: "even" });
   const after = withRects(document, changes);
   const boxes = ids.map((id) => boxOf(after, id));
-  return { changed: Object.keys(changes), gaps: boxes.slice(1).map((box, i) => box[axis] - (boxes[i]![axis] + boxes[i]![length])) };
+  return { changed: Object.keys(changes).sort(), gaps: boxes.slice(1).map((box, i) => box[axis] - (boxes[i]![axis] + boxes[i]![length])) };
 }
 
 const spaced = (places: [at: number, length: number][], axis: Axis) => {
@@ -470,6 +471,10 @@ const checkInSight = (document: Contents, cases: [string, string[], Arrangement,
       if (id in into) assert.equal(elementAt(pieces(after), { x: box.x + 5, y: box.y + 5 }, 1, unitsIn(pieces(after), [])), id, `${name} ${id}`);
     }
     assert.deepEqual(withRects(after, arranged(after, pieces(after), selected, arrangement)), after, `${name}: もう一度押す`);
+    const shown = chosenOf(document, document.pages![0], pieces(document), Object.keys(changes));
+    const { axis } = arrangement;
+    const values = shown.map((element) => [element.id, { [axis]: tidy(element[axis] + boxOf(after, element.id)[axis] - boxOf(document, element.id)[axis]) }]);
+    assert.deepEqual(withRects(document, positioned(document, "page", Object.fromEntries(values))), after, `${name}: 同じ位置を、右の欄に入れる`);
   }
 };
 
@@ -484,6 +489,34 @@ test("揃えるか等間隔にした結果、フレームの中に見える部�
     ["等間隔の端が、初めから見えない", ["lost", "icon", "front"], { axis: "x", to: "even" }, { lost: 10, icon: 455 }, { icon: "outer" }],
     ["初めから見えない要素が、もう揃っている", ["base", "lost", "icon"], { axis: "x", to: "start" }, { lost: 10, icon: 10 }, { icon: "" }],
   ]);
+});
+
+test("揃えるか等間隔にした結果、角丸の縁が、フレームの角に細く残るか、1 点で接するだけの要素も、外へ移す", () => {
+  const document = file(
+    {
+      screen: frame(0, 0, 200, 200, ["thin", "thick", "touching"]),
+      thin: shape(100, 189.54, 70, 70, rectangle(35)),
+      thick: shape(100, 189.32, 70, 70, rectangle(35)),
+      touching: shape(100, 196, 20, 30, rectangle(10)),
+      base: shape(0, 400, 20, 20),
+      ...Object.fromEntries([239.54, 239.32, 198, 429.08, 428.64].map((at) => [`at${at}`, shape(at, 400, 20, 20)])),
+    },
+    ["screen", "base", "at239.54", "at239.32", "at198", "at429.08", "at428.64"],
+  );
+  const cases: [string, string[], Arrangement["to"], number, boolean][] = [
+    ["thin", ["base", "at239.54"], "end", 189.54, true],
+    ["thick", ["base", "at239.32"], "end", 189.32, false],
+    ["thin", ["base", "at429.08"], "even", 189.54, true],
+    ["thick", ["base", "at428.64"], "even", 189.32, false],
+    ["touching", ["base", "at198"], "end", 198, true],
+  ];
+  for (const [id, others, to, x, out] of cases) {
+    const changes = arranged(document, pieces(document), [id, ...others], { axis: "x", to });
+    const after = withRects(document, changes);
+    const box = boxOf(after, id);
+    assert.deepEqual([newParents(changes)[id], box.x], [out ? "" : undefined, x], `${id} ${to}`);
+    if (out) assert.equal(elementAt(pieces(after), { x: box.x + box.width / 2, y: box.y + box.height / 2 }, 1), id, `${id} ${to}`);
+  }
 });
 
 test("揃えるか等間隔にした結果、中心が、入っているフレームか図形の外へ出る要素も、外へ移す。中心がちょうど端にあるか、初めから外にあれば、見える部分がある限り残す", () => {
@@ -560,13 +593,15 @@ test("重なった入れ物の中の要素を揃えると、中心が中に残�
   }
 });
 
-test("自動配置に並んだ図形の中の要素を揃えると、並びの中では図形に残して揃えた所に置き、並びの外へ出たら外へ移す。並んだフレームからは、並びの中へ移す", () => {
+test("自動配置に並んだ図形の中の要素を揃えると、並びの中では図形に残して揃えた所に置き、並びの外へ出たら外へ移す。並んだフレームからは、並びの中へ移す。図形の中のフレームからは、図形の中へ移す", () => {
   for (const [kind, look] of HOLDERS) {
     const document = laidOut(
       file(
         {
           list: frame(0, 0, 300, 300, ["card"], { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) } }),
-          card: element(0, 0, 100, 100, { ...look, children: ["dot"] }),
+          card: element(0, 0, 100, 100, { ...look, children: ["dot", "photo"] }),
+          photo: frame(30, 30, 40, 40, ["tag"]),
+          tag: shape(10, 10, 20, 20),
           dot: shape(40, 40, 20, 20),
           at200: shape(200, 400, 20, 20),
           at400: shape(400, 400, 20, 20),
@@ -576,7 +611,10 @@ test("自動配置に並んだ図形の中の要素を揃えると、並びの�
     );
     const end = { axis: "x", to: "end" } as const;
     const changes = arranged(document, pieces(document), ["dot", "at200"], end);
-    if (look === HOLDERS[0]![1]) assert.deepEqual(newParents(changes), { dot: "list" });
+    const nested = arranged(document, pieces(document), ["tag", "at200"], end);
+    const holder = look === HOLDERS[0]![1] ? "list" : "card";
+    assert.deepEqual(newParents(nested), { tag: holder }, kind);
+    if (holder === "list") assert.deepEqual(newParents(changes), { dot: "list" });
     else assert.deepEqual([newParents(changes), boxOf(laidOut(withRects(document, changes)), "dot").x], [{}, 200], kind);
     checkInSight(document, [[kind, ["dot", "at400"], end, { dot: 400 }, { dot: "" }]]);
   }
@@ -646,6 +684,74 @@ test("どの種類の要素も、揃えて見えなくなるなら外へ移す",
   }
 });
 
+test("揃えるか等間隔にした結果、外へ移す要素の上に、前から重なっていた要素は、手前に残す。前は離れていた要素は、手前に出さない", () => {
+  const document = () =>
+    file(
+      {
+        outer: frame(0, 0, 1000, 1000, ["inner", "title", "label", "mark", "aside", "wide"]),
+        inner: frame(0, 0, 100, 100, ["base", "chip"]),
+        base: shape(10, 10, 80, 20),
+        chip: shape(20, 60, 60, 20),
+        title: shape(40, 12, 40, 16),
+        label: shape(300, 10, 60, 20),
+        mark: shape(420, 15, 20, 10),
+        aside: shape(300, 500, 60, 20),
+        wide: shape(80, 12, 220, 16),
+      },
+      ["outer"],
+    );
+  const inFront = (ids: string[], arrangement: Arrangement) => {
+    const changes = arranged(document(), pieces(document()), ids, arrangement);
+    return [newParents(changes), withRects(document(), changes).elements!.outer!.children];
+  };
+  assert.deepEqual(inFront(["base", "label", "mark"], { axis: "x", to: "end" }), [{ base: "outer" }, ["inner", "title", "label", "mark", "aside", "wide", "base"]], "前は離れていた");
+  assert.deepEqual(inFront(["base", "title"], { axis: "x", to: "end" }), [{}, ["inner", "title", "label", "mark", "aside", "wide"]], "外へ移す要素がない");
+  assert.deepEqual(inFront(["base", "wide"], { axis: "x", to: "end" }), [{ base: "outer", wide: "outer" }, ["inner", "title", "label", "mark", "aside", "base", "wide"]], "前から重なり、もう揃っている");
+  assert.deepEqual(inFront(["base", "title", "mark"], { axis: "x", to: "end" }), [{ base: "outer", title: "outer" }, ["inner", "label", "mark", "aside", "wide", "base", "title"]], "手前に残した要素に、前は離れていた要素が重なる");
+  const cut = file(
+    { screen: frame(0, 0, 100, 100, ["card"]), card: shape(60, 10, 80, 20), photo: shape(110, 0, 100, 60) },
+    ["screen", "photo"],
+  );
+  const toEnd = () => withRects(cut, arranged(cut, pieces(cut), ["card", "photo"], { axis: "x", to: "end" })).pages![0]!.children;
+  assert.deepEqual(toEnd(), ["screen", "photo", "card"], "切れて見えない所でだけ重なっていた");
+  assert.deepEqual(carry(cut, ["card", "photo"], 0, 200, 1, 0.25).after.pages![0]!.children, ["screen", "photo", "card"], "切れて見えない所でだけ重なっていた要素を、一緒に動かす");
+  Object.assign(cut.elements!.photo!, { x: 90 });
+  assert.deepEqual(toEnd(), ["screen", "card", "photo"], "見えている所で重なっていた");
+  const beside = file(
+    { chip: shape(120, 10, 20, 20), screen: frame(0, 0, 100, 100, ["photo"]), photo: shape(60, 0, 100, 60) },
+    ["chip", "screen"],
+  );
+  assert.deepEqual(carry(beside, ["chip", "photo"], -40, 0).after.elements!.screen!.children, ["photo", "chip"], "手前の要素の、切れて見えない所でだけ重なっていた");
+
+  const row = file(
+    {
+      screen: frame(0, 0, 600, 400, ["card", "plate", "over", "first", "last"]),
+      card: shape(0, 0, 100, 100, { children: ["base"] }),
+      base: shape(60, 10, 30, 20),
+      plate: shape(200, 10, 40, 20, { children: ["tag"] }),
+      tag: shape(-200, 0, 100, 20),
+      over: shape(500, 300, 20, 20),
+      first: shape(0, 200, 20, 20),
+      last: shape(580, 200, 20, 20),
+    },
+    ["screen"],
+  );
+  const inRow = withRects(row, arranged(row, pieces(row), ["first", "base", "plate", "last"], { axis: "x", to: "even" }));
+  assert.deepEqual(inRow.elements!.screen!.children, ["card", "over", "first", "last", "base", "plate"], "等間隔にしても、はみ出した子が重なる");
+
+  const spread = document();
+  spread.elements!.first = shape(0, 0, 20, 20);
+  spread.pages![0]!.children!.push("first");
+  const evenly = (ids: string[]) => {
+    const changes = arranged(spread, pieces(spread), ids, { axis: "x", to: "even" });
+    return [newParents(changes), withRects(spread, changes).elements!.outer!.children];
+  };
+  assert.deepEqual(evenly(["first", "base", "title", "mark"]), [{ base: "outer" }, ["inner", "title", "label", "mark", "aside", "wide", "base"]], "前は重なり、等間隔にすると離れる");
+  Object.assign(spread.elements!.base!, { x: 45, width: 20 });
+  Object.assign(spread.elements!.chip!, { x: 40, width: 20 });
+  assert.deepEqual(evenly(["base", "chip", "mark", "first"]), [{ base: "outer", chip: "outer" }, ["inner", "title", "label", "mark", "aside", "wide", "base", "chip"]], "位置の順と重なり順が逆でも、重なり順で置く");
+});
+
 test("部品がいくつかの形に分かれる共通部品は、揃えて、どの形も見えなくなるときだけ外へ移す", () => {
   for (const [kind, look] of HOLDERS) {
     const document = file(
@@ -655,7 +761,7 @@ test("部品がいくつかの形に分かれる共通部品は、揃えて、�
         slot: element(400, 0, 20, 200, { ...look, children: ["twin"] }),
         twin: element(-10, 50, 1, 1, { instance: { component: "pair", choice: null, texts: null } }),
         side: shape(365, 300, 20, 20),
-        root: element(0, 0, 0, 0, { children: ["left", "right"] }),
+        root: element(0, 0, 0, 0, { group: {}, children: ["left", "right"] }),
         left: shape(0, 0, 30, 20),
         right: shape(60, 0, 30, 20),
         near: shape(60, 300, 20, 20),
@@ -676,7 +782,7 @@ test("2 個では等間隔にせず、1 個では揃えない。祖先も選ん�
   const document = scattered();
   const count = (ids: string[], to: Arrangement["to"]) => Object.keys(arranged(document, pieces(document), ids, { axis: "x", to })).length;
   assert.deepEqual([count(["front", "small"], "even"), count(["front", "screen", "small"], "even"), count(ALL, "even")], [0, 0, 1]);
-  assert.deepEqual([count(["front"], "start"), count(["front"], "even"), count(["screen", "small"], "start"), count(["front", "small"], "start")], [0, 0, 0, 1]);
+  assert.deepEqual([count(["front"], "start"), count(["front"], "even"), count(["screen", "wide"], "start"), count(["front", "small"], "start")], [0, 0, 0, 1]);
   for (const state of [{ hidden: true }, { locked: true }]) {
     Object.assign(document.elements!.small!, { hidden: false, locked: false }, state);
     assert.deepEqual([count(ALL, "even"), count(["front", "small"], "start"), count(["small"], "even")], [0, 0, 0], JSON.stringify(state));

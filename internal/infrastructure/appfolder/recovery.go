@@ -1,9 +1,10 @@
 package appfolder
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +29,7 @@ func (f *Folder) Copies() ([]workspace.Copy, error) {
 		return nil, err
 	}
 	var copies []workspace.Copy
+	var missed error
 	for _, folder := range folders {
 		file := document.FileID(folder.Name())
 		if !document.IsGenerated(file) {
@@ -36,7 +38,7 @@ func (f *Folder) Copies() ([]workspace.Copy, error) {
 		path := filepath.Join(f.recovery, folder.Name())
 		entries, err := os.ReadDir(path)
 		if err := errors.Join(err, designfile.RemoveUnfinished(path)); err != nil {
-			log.Printf("%s を調べられません: %v", path, err)
+			missed = errors.Join(missed, err)
 		}
 		for _, entry := range entries {
 			if id, found := strings.CutSuffix(entry.Name(), extension); found {
@@ -44,7 +46,7 @@ func (f *Folder) Copies() ([]workspace.Copy, error) {
 			}
 		}
 	}
-	return copies, nil
+	return copies, missed
 }
 
 func (f *Folder) readCopy(name workspace.CopyName) workspace.Copy {
@@ -57,15 +59,29 @@ func (f *Folder) readCopy(name workspace.CopyName) workspace.Copy {
 	if err == nil && version.Document.ID() != name.File {
 		err = designfile.ErrOtherFile
 	}
-	return workspace.Copy{CopyName: name, Snapshot: version, SavedAt: at, Failure: err}
+	held := map[document.AssetID]bool{}
+	for id, asset := range version.Document.Contents().Assets {
+		held[id] = designfile.Holds(opened, id, asset.Type)
+	}
+	return workspace.Copy{CopyName: name, Snapshot: version, SavedAt: at, Held: held, Failure: err}
 }
 
-func (f *Folder) SaveCopy(name workspace.CopyName, version session.Snapshot, at time.Time) error {
+func (f *Folder) CopyImage(name workspace.CopyName, id document.AssetID, kind document.AssetType) (io.ReadCloser, error) {
+	opened, err := designfile.Open(f.copyPath(name))
+	if err != nil {
+		return nil, err
+	}
+	defer opened.Close()
+	content, err := designfile.ReadImage(opened, id, kind)
+	return io.NopCloser(bytes.NewReader(content)), err
+}
+
+func (f *Folder) SaveCopy(name workspace.CopyName, version session.Snapshot, images map[document.AssetID][]byte, at time.Time) error {
 	path := f.copyPath(name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return designfile.WriteCopy(path, version, at)
+	return designfile.WriteCopy(path, version, images, at)
 }
 
 func (f *Folder) RemoveCopy(name workspace.CopyName) error {

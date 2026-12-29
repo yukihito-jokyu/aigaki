@@ -23,8 +23,11 @@ export type Text = {
 
 export type Layout = {
   direction: string;
+  wrap?: boolean;
+  columns?: number;
   padding: { top: Value<number>; right: Value<number>; bottom: Value<number>; left: Value<number> };
   gap: Value<number>;
+  rowGap: Value<number>;
 };
 
 export type Element = {
@@ -45,12 +48,12 @@ export type Element = {
   polygon?: (Look & { sides: number }) | null;
   path?: (Look & { points: Vertex[] | null; closed: boolean }) | null;
   text?: Text | null;
-  image?: object | null;
+  image?: { asset: string; type: string; file: string; width: number; height: number } | null;
   instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;
   group?: object | null;
 };
 
-export type Page = { id: string; name: string; mode: string; children: string[] | null };
+export type Page = { id: string; name: string; mode: string; children: string[] | null; component?: string };
 
 export type Contents = {
   id: string;

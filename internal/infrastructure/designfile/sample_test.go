@@ -106,9 +106,12 @@ func sample() (document.Contents, images) {
 	open.Click = link("settings")
 	open.Children = []document.ElementID{"badge"}
 	settings := element("画面", document.Frame{Mode: document.Light, Layout: &document.Layout{
-		Direction: document.Horizontal,
+		Direction: document.Grid,
+		Wrap:      true,
+		Columns:   3,
 		Padding:   document.Padding{Top: document.Direct(1.0), Right: document.Direct(2.0), Bottom: document.Direct(3.0), Left: document.FromVariable[float64]("radius")},
 		Gap:       document.Direct(4.0),
+		RowGap:    document.FromVariable[float64]("radius"),
 	}}, "title2")
 	settings.WidthBy, settings.HeightBy = document.HugContent, document.HugContent
 	title2 := element("見出し", document.Text{Text: "設定", FontSize: document.Direct(16.0)})
@@ -124,7 +127,7 @@ func sample() (document.Contents, images) {
 			"login":    element("画面", document.Frame{Fill: &brand}, "title1", "group"),
 			"title1":   element("見出し", document.Text{Text: "ログイン", FontSize: document.Direct(16.0), Font: "HiraginoSans-W6", LineHeight: &lineHeight, Align: document.AlignCenter, AutoWidth: true}),
 			"group":    element("まとまり", document.Group{}, "photo1", "photo2", "open", "circle", "rule", "star", "straight", "curved"),
-			"photo1":   element("写真", document.Image{Asset: "png"}),
+			"photo1":   element("写真", document.Image{Asset: "png", File: "写真.png"}),
 			"photo2":   element("写真", document.Image{Asset: "jpeg"}),
 			"open":     open,
 			"circle":   element("丸", document.Ellipse{Stroke: &red, Opacity: 0}),
@@ -136,12 +139,14 @@ func sample() (document.Contents, images) {
 				{X: 1, Before: &document.Point{X: 1, Y: 2}}, {X: 9, After: &document.Point{X: 9, Y: 2}},
 				{X: 5, Y: 6, Before: &document.Point{X: 7, Y: 6}, After: &document.Point{X: 3, Y: 6}, Smooth: true},
 			}}),
-			"button":   element("ボタン", document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存"}}),
+			"button":   element("ボタン", document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存", "note": "役割のない文字"}}),
 			"settings": settings,
 			"title2":   title2,
-			"normal":   element("原本", document.Frame{}, "label"),
+			"normal":   element("原本", document.Group{}, "panel"),
+			"panel":    element("面", document.Frame{}, "label", "note"),
+			"note":     element("説明", document.Text{Text: "ボタンの説明"}),
 			"label":    element("文言", document.Text{Text: "ボタン", Role: "label", Color: brand}),
-			"disabled": element("原本", document.Frame{}),
+			"disabled": element("原本", document.Group{}),
 		},
 		Components: map[document.ComponentID]document.Component{"button": {
 			Name:     "ボタン",
@@ -251,9 +256,12 @@ func (m *maker) layout() *document.Layout {
 		return nil
 	}
 	return &document.Layout{
-		Direction: one(m, document.Vertical, document.Horizontal),
+		Direction: one(m, document.Vertical, document.Horizontal, document.Grid),
+		Wrap:      m.IntN(2) == 0,
+		Columns:   1 + m.IntN(4),
 		Padding:   document.Padding{Top: m.length(), Right: m.length(), Bottom: m.length(), Left: m.length()},
 		Gap:       m.length(),
+		RowGap:    m.length(),
 	}
 }
 
@@ -301,7 +309,7 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 			LineHeight: m.lineHeight(), Align: one(m, document.AlignLeft, document.AlignCenter, document.AlignRight), AutoWidth: m.IntN(2) == 0},
 	}
 	if len(m.asset) > 0 {
-		kinds = append(kinds, document.Image{Asset: one(m, m.asset...)})
+		kinds = append(kinds, document.Image{Asset: one(m, m.asset...), File: m.text()})
 	}
 	if component == "" && len(m.Components) > 0 {
 		id := one(m, slices.Sorted(maps.Keys(m.Components))...)
@@ -363,11 +371,13 @@ func random(seed uint64) (document.Contents, images) {
 		id := document.ComponentID(m.id())
 		root, label := document.ElementID(m.id()), document.ElementID(m.id())
 		m.Elements[label] = document.Element{Attributes: document.Attributes{Content: document.Text{Role: "文言"}}}
-		m.Elements[root] = document.Element{Attributes: document.Attributes{Content: document.Frame{}}, Children: append(m.children(m.IntN(3), 1, id), label)}
+		m.Elements[root] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: append(m.children(m.IntN(3), 1, id), label)}
 		component := document.Component{Name: m.text(), Variants: []document.Variant{{Root: root}}}
 		if m.IntN(2) == 0 {
 			component.Axes = []document.Axis{{Name: m.text(), Options: []string{"", "\x00", "b"}}, {Name: "空", Options: []string{"x"}}}
-			component.Variants = []document.Variant{{Choice: []string{"", "x"}, Root: root}, {Choice: []string{"\x00", "x"}, Root: m.element(1, id)}}
+			other := document.ElementID(m.id())
+			m.Elements[other] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: m.children(1, 1, id)}
+			component.Variants = []document.Variant{{Choice: []string{"", "x"}, Root: root}, {Choice: []string{"\x00", "x"}, Root: other}}
 		}
 		m.Components[id] = component
 	}

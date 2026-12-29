@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { failureReason, lastSaved, recoveryReason } from "../sync/saves.ts";
-import { Modal, Times } from "./Dialogs.tsx";
+import { ArrivedDialog, Times } from "./Dialogs.tsx";
 
 export type Unsaved = { id: string; name: string; restoredName: string; savedAt: number; copiedAt: number };
 
@@ -16,8 +16,29 @@ export function RecoverDialog({ unsaved, recover, onClose }: RecoverDialogProps)
     return bold ? <b>{written}</b> : written;
   };
   return (
-    <Modal onCancel={recovering ? undefined : onClose}>
-      <h2>保存前の編集が残っています</h2>
+    <ArrivedDialog
+      title="保存前の編集が残っています"
+      busy={recovering}
+      onCancel={onClose}
+      answers={
+        <div className="actions">
+          <button type="button" className="button quiet" tabIndex={0} onClick={onClose}>
+            あとで
+          </button>
+          <button
+            type="button"
+            className="button"
+            tabIndex={0}
+            onClick={() => {
+              setState("recovering");
+              recover().then(onClose, ({ cause }) => setState({ failure: failureReason({ reason: cause }) }));
+            }}
+          >
+            復旧して開く
+          </button>
+        </div>
+      }
+    >
       <p>{reason}</p>
       <Times
         rows={[
@@ -27,22 +48,6 @@ export function RecoverDialog({ unsaved, recover, onClose }: RecoverDialogProps)
       />
       <p className="soft">「{unsaved.restoredName}」という別のファイルで開きます。元のファイルは変わりません。</p>
       {typeof state === "object" && <p role="alert">復旧できませんでした。{state.failure}</p>}
-      <div className="actions">
-        <button type="button" className="button quiet" disabled={recovering} onClick={onClose}>
-          あとで
-        </button>
-        <button
-          type="button"
-          className="button"
-          disabled={recovering}
-          onClick={() => {
-            setState("recovering");
-            recover().then(onClose, ({ cause }) => setState({ failure: failureReason({ reason: cause }) }));
-          }}
-        >
-          復旧して開く
-        </button>
-      </div>
-    </Modal>
+    </ArrivedDialog>
   );
 }

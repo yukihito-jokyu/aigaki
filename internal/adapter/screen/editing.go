@@ -23,6 +23,11 @@ type NewElement struct {
 	Line      *Line               `json:"line,omitempty"`
 	Polygon   *Polygon            `json:"polygon,omitempty"`
 	Path      *Path               `json:"path,omitempty"`
+	Instance  *NewInstance        `json:"instance,omitempty"`
+}
+
+type NewInstance struct {
+	Component document.ComponentID `json:"component"`
 }
 
 type ElementChange struct {
@@ -53,12 +58,18 @@ type ElementChange struct {
 	HeightBy     *string             `json:"heightBy,omitempty"`
 	AddLayout    *Layout             `json:"addLayout,omitempty"`
 	NoLayout     bool                `json:"noLayout,omitempty"`
+	StaysFrom    int                 `json:"staysFrom,omitempty"`
 	Direction    *string             `json:"direction,omitempty"`
+	Wrap         *bool               `json:"wrap,omitempty"`
+	Columns      *int                `json:"columns,omitempty"`
 	Gap          *float64            `json:"gap,omitempty"`
+	RowGap       *float64            `json:"rowGap,omitempty"`
 	PadTop       *float64            `json:"padTop,omitempty"`
 	PadRight     *float64            `json:"padRight,omitempty"`
 	PadBottom    *float64            `json:"padBottom,omitempty"`
 	PadLeft      *float64            `json:"padLeft,omitempty"`
+
+	Texts map[document.TextRole]string `json:"texts,omitempty"`
 }
 
 type NewText struct {
@@ -75,10 +86,7 @@ type NewText struct {
 
 func (d *Documents) CreateElement(id document.FileID, revision int, element NewElement) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
-		parent, siblings := document.InPage(element.Page), now.Pages[element.Page].Children
-		if element.Parent != nil {
-			parent, siblings = document.InElement(*element.Parent), now.Elements[*element.Parent].Children
-		}
+		parent, siblings := holding(now, element.Page, element.Parent)
 		return []document.Operation{document.CreateElement{
 			ID:     element.ID,
 			Parent: parent,
@@ -108,6 +116,8 @@ func (e NewElement) content() document.Content {
 		return document.Polygon{Fill: fillOf(e.Polygon.Fill), Stroke: strokeOf(e.Polygon.Stroke), Opacity: e.Polygon.Opacity, Sides: e.Polygon.Sides}
 	case e.Path != nil:
 		return document.Path{Fill: fillOf(e.Path.Fill), Stroke: strokeOf(e.Path.Stroke), Opacity: e.Path.Opacity, Points: pointsOf(e.Path.Points), Closed: e.Path.Closed}
+	case e.Instance != nil:
+		return document.Instance{Component: e.Instance.Component}
 	}
 	return nil
 }
@@ -158,10 +168,7 @@ func variableOf[T document.Color | float64](id *document.VariableID) document.Va
 
 func (d *Documents) CreateText(id document.FileID, revision int, text NewText) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
-		parent, siblings := document.InPage(text.Page), now.Pages[text.Page].Children
-		if text.Parent != nil {
-			parent, siblings = document.InElement(*text.Parent), now.Elements[*text.Parent].Children
-		}
+		parent, siblings := holding(now, text.Page, text.Parent)
 		return []document.Operation{document.CreateElement{
 			ID:     text.ID,
 			Parent: parent,
@@ -188,18 +195,22 @@ func lengthOf(from *Value[float64]) *document.Value[float64] {
 func (d *Documents) ChangeElements(id document.FileID, revision int, changes map[document.ElementID]ElementChange, laid map[document.ElementID]Rect) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		var updates document.UpdateElements
+		var written []document.Operation
 		into := map[document.ElementID]document.ElementID{}
 		for element, change := range changes {
 			to := now.Elements[element].Attributes
 			if change.WidthBy != nil || change.HeightBy != nil {
 				to = laidAt(to, laid, element)
 			}
-			updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(to)})
+			updates = append(updates, document.UpdateElement{ID: element, Attributes: change.of(to), StaysFrom: change.StaysFrom})
+			if change.Texts != nil {
+				written = append(written, document.ChangeTexts{ID: element, Texts: change.Texts})
+			}
 			if change.Into != nil {
 				into[element] = *change.Into
 			}
 		}
-		return append(reparent(now, outermost(now, slices.Collect(maps.Keys(into))), into), updates)
+		return append(append(reparent(now, into), updates), written...)
 	})
 }
 
@@ -221,7 +232,7 @@ func (d *Documents) MoveElements(id document.FileID, revision int, elements []do
 			to.X = shifted(to.X, dx)
 			to.Y = shifted(to.Y, dy)
 		})
-		return append([]document.Operation{update}, reparent(now, moved, into)...)
+		return append([]document.Operation{update}, reparent(now, into)...)
 	})
 }
 
@@ -237,7 +248,11 @@ func inLayouts(now document.Contents) map[document.ElementID]bool {
 	return found
 }
 
-func reparent(now document.Contents, elements []document.ElementID, into map[document.ElementID]document.ElementID) []document.Operation {
+func reparent(now document.Contents, into map[document.ElementID]document.ElementID) []document.Operation {
+	elements := outermost(now, slices.Collect(maps.Keys(into)))
+	for i := 0; i < len(elements); i++ {
+		elements = slices.Insert(elements, i+1, now.Elements[elements[i]].Children...)
+	}
 	var operations []document.Operation
 	added := map[document.Parent]int{}
 	for _, element := range elements {
@@ -265,6 +280,34 @@ func (d *Documents) DuplicateElements(id document.FileID, revision int, as map[d
 			copies[element] = as[element]
 		}
 		return []document.Operation{document.DuplicateElements{As: copies, DX: dx, DY: dy}}
+	})
+}
+
+func (d *Documents) CopyElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect) (roots []document.ElementID, err error) {
+	copied, err := d.session.Remember(id, revision, func(now document.Document, before document.Copied) document.Copied {
+		if copied := now.Copy(outermost(now.Contents(), elements), laidOut(laid)); len(copied.Roots) > 0 {
+			return copied
+		}
+		return before
+	})
+	for _, root := range copied.Roots {
+		roots = append(roots, root.ID)
+	}
+	return roots, err
+}
+
+func (d *Documents) PasteElements(id document.FileID, revision int, as map[document.ElementID]document.ElementID, page document.PageID, selected []document.ElementID, step float64, laid map[document.ElementID]Rect) (int, error) {
+	copied, err := d.session.Remember(id, revision, func(_ document.Document, copied document.Copied) document.Copied {
+		maps.DeleteFunc(as, func(id, _ document.ElementID) bool {
+			return !slices.ContainsFunc(copied.Roots, func(root document.CopiedRoot) bool { return root.ID == id })
+		})
+		return copied.PastedAs(as, selected)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return d.editLaid(id, revision, laid, func(document.Contents) []document.Operation {
+		return []document.Operation{document.PasteElements{Copied: copied, As: as, Page: page, Step: step}}
 	})
 }
 
@@ -362,7 +405,7 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	if c.HeightBy != nil {
 		to.HeightBy = document.Sizing(*c.HeightBy)
 	}
-	if c.AddLayout != nil || c.NoLayout || c.Direction != nil || c.Gap != nil || c.PadTop != nil || c.PadRight != nil || c.PadBottom != nil || c.PadLeft != nil {
+	if c.AddLayout != nil || c.NoLayout || c.Direction != nil || c.Wrap != nil || c.Columns != nil || c.Gap != nil || c.RowGap != nil || c.PadTop != nil || c.PadRight != nil || c.PadBottom != nil || c.PadLeft != nil {
 		to.Content = with(to.Content, func(frame *document.Frame) { frame.Layout = c.layout(frame.Layout) })
 	}
 	if c.Text != nil || c.Font != nil || c.FontSize != nil || c.LineHeight != nil || c.Align != nil || c.AutoWidth != nil {
@@ -514,7 +557,31 @@ func outermost(now document.Contents, elements []document.ElementID) []document.
 	for _, page := range now.Settings.PageOrder {
 		visit(now.Pages[page].Children)
 	}
+	for _, original := range originals(now) {
+		visit(now.Elements[original].Children)
+	}
 	return found
+}
+
+func originals(now document.Contents) []document.ElementID {
+	var roots []document.ElementID
+	for _, component := range now.Components {
+		for _, variant := range component.Variants {
+			roots = append(roots, variant.Root)
+		}
+	}
+	slices.Sort(roots)
+	return roots
+}
+
+func holding(now document.Contents, page document.PageID, parent *document.ElementID) (document.Parent, []document.ElementID) {
+	if original := document.ElementID(page); parent == nil && slices.Contains(originals(now), original) {
+		parent = &original
+	}
+	if parent != nil {
+		return document.InElement(*parent), now.Elements[*parent].Children
+	}
+	return document.InPage(page), now.Pages[page].Children
 }
 
 type place struct {
@@ -539,8 +606,8 @@ func placeOf(now document.Contents, id document.ElementID) place {
 
 func pageOf(now document.Contents, id document.ElementID) place {
 	at := placeOf(now, id)
-	for at.element != "" {
-		at = placeOf(now, at.element)
+	for above := placeOf(now, at.element); above != (place{}); above = placeOf(now, at.element) {
+		at = above
 	}
 	return at
 }

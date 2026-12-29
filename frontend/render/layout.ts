@@ -2,11 +2,11 @@ import type { Contents, Element } from "./document.ts";
 import type { Lettering } from "./fonts.ts";
 import { type Engine, type Letters, sizeOf } from "./paragraph.ts";
 import { tidy } from "./path.ts";
-import { around, lettersOf, type Rect, spacingOf } from "./scene.ts";
+import { around, lettersOf, originalOf, ownText, partOf, type Rect, spacingOf } from "./scene.ts";
 
 declare const laid: unique symbol;
 
-export type LaidOut = Contents & { readonly [laid]: true };
+export type LaidOut = Contents & { readonly [laid]: true; readonly parts?: Map<string, Rect> };
 
 const AXES = {
   x: { size: "width", by: "widthBy", before: "left", after: "right", direction: "horizontal" },
@@ -15,26 +15,32 @@ const AXES = {
 
 type Axis = keyof typeof AXES;
 
+const SLACK = 0.01;
+
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
-export const hasLayout = ({ elements }: Contents) => Object.values(elements ?? {}).some((element) => element?.frame?.layout);
+const chunked = <T>(items: T[], count: number): T[][] => Array.from({ length: Math.ceil(items.length / count) }, (_, at) => items.slice(at * count, (at + 1) * count));
+
+export const needsLayout = ({ elements }: Contents) =>
+  Object.values(elements ?? {}).some((element) => element?.frame?.layout || Object.keys(element?.instance?.texts ?? {}).length > 0);
 
 export function laidOut(document: Contents, engine?: Engine): LaidOut {
-  if (!hasLayout(document)) return document as LaidOut;
+  if (!needsLayout(document)) return document as LaidOut;
   try {
     const rects = rectsIn(document, engine);
     const elements = Object.entries(document.elements!).map(([id, element]) => {
       const rect = rects.get(id);
       return [id, rect && !sameRect(rect, element!) ? { ...element!, ...rect } : element];
     });
-    return { ...document, elements: Object.fromEntries(elements) } as LaidOut;
+    const parts = new Map([...rects].filter(([id]) => !document.elements![id]));
+    return { ...document, elements: Object.fromEntries(elements), parts } as LaidOut;
   } catch {
     return document as LaidOut;
   }
 }
 
 export async function laidOutWithFonts(engine: Engine, document: Contents): Promise<LaidOut> {
-  if (hasLayout(document)) await engine.fonts.prepare(Object.values(document.elements!).flatMap((element) => element!.text ?? []));
+  if (needsLayout(document)) await engine.fonts.prepare([...Object.values(document.elements!), ...partsIn(document).parts.values()].flatMap((element) => element!.text ?? []));
   return laidOut(document, engine);
 }
 
@@ -52,7 +58,54 @@ export function laidRects({ elements }: Contents, laid: LaidOut): { [id: string]
 
 const rectOf = ({ x, y, width, height }: Rect): Rect => ({ x, y, width, height });
 
+type Change = { noLayout?: boolean; staysFrom?: number };
+
+export function foreseen<C extends Change>(laid: LaidOut, changes: { [id: string]: C }, engine?: Engine): { [id: string]: C } {
+  const freed = Object.keys(changes).filter((id) => changes[id]!.noLayout && laid.elements?.[id]?.frame?.layout);
+  if (freed.length === 0) return changes;
+  const from = staysFrom(laid, freed, engine);
+  return { ...changes, ...Object.fromEntries(freed.map((id) => [id, { ...changes[id]!, staysFrom: from }])) };
+}
+
+export function staysFrom(laid: LaidOut, freed: string[], engine?: Engine): number {
+  const elements = { ...laid.elements };
+  for (const id of freed) if (elements[id]) elements[id] = { ...elements[id], widthBy: "", heightBy: "", frame: elements[id].frame && { ...elements[id].frame, layout: null } };
+  const near = (a: Rect, b: Rect) => (["x", "y", "width", "height"] as const).every((side) => Math.abs(a[side] - b[side]) <= SLACK);
+  const stays = () => {
+    const after = laidOut({ ...laid, elements }, engine).elements!;
+    return Object.keys(elements).every((id) => near(after[id]!, elements[id]!));
+  };
+  const from = (level: number, inside: string[]): number => {
+    if (stays()) return level;
+    const around = Object.keys(elements).filter((id) => elements[id]!.frame?.layout && elements[id]!.children?.some((child) => inside.includes(child)));
+    for (const { by, direction } of Object.values(AXES))
+      for (const id of around.flatMap((id) => (elements[id]!.frame!.layout!.direction === direction ? elements[id]!.children! : [])))
+        if (elements[id]![by] === "fill") elements[id] = { ...elements[id]!, [by]: "" };
+    return around.length > 0 ? from(level + 1, around) : 0;
+  };
+  return from(1, freed);
+}
+
 let sizes = new Map<string, ReturnType<typeof sizeOf>>();
+
+function partsIn(document: Contents) {
+  const parts = new Map<string, Element>();
+  const written: string[] = [];
+  for (const [id, element] of Object.entries(document.elements!)) {
+    const { instance } = element!;
+    if (!instance) continue;
+    const copy = (from: string): string => {
+      const part = document.elements![from]!;
+      const own = part.text ? ownText(instance.texts, from, part.text) : undefined;
+      if (own !== undefined) written.push(partOf(id, from));
+      const text = own === undefined ? part.text : { ...part.text!, text: own };
+      parts.set(partOf(id, from), { ...part, text, children: (part.children ?? []).map(copy) });
+      return partOf(id, from);
+    };
+    parts.set(id, { ...element!, children: (document.elements![originalOf(document, instance)]!.children ?? []).map(copy) });
+  }
+  return { parts, written };
+}
 
 function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Rect> {
   const known = sizes;
@@ -63,9 +116,11 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     sizes.set(key, size);
     return size;
   };
-  const elementOf = (id: string): Element => document.elements![id]!;
+  const { parts, written } = partsIn(document);
+  const elementOf = (id: string): Element => parts.get(id) ?? document.elements![id]!;
+  const wraps = (id: string) => elementOf(id).group || elementOf(id).instance;
   const shown = (ids: string[] | null): string[] =>
-    (ids ?? []).filter((id) => !elementOf(id).hidden && (!elementOf(id).group || shown(elementOf(id).children).length > 0));
+    (ids ?? []).filter((id) => !elementOf(id).hidden && (!wraps(id) || shown(elementOf(id).children).length > 0));
 
   const modes = new Map<string, string>();
   const inherit = (ids: string[] | null, mode: string) => {
@@ -82,37 +137,47 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     if (!rects.has(id)) rects.set(id, rectOf(elementOf(id)));
     return rects.get(id)!;
   };
-  const boxOf = (id: string): Rect => {
-    const { group, instance } = elementOf(id);
-    if (group) return wholeOf(id);
-    if (!instance) return { ...at(id), x: 0, y: 0 };
-    const choice = instance.choice ?? [];
-    const { root } = document.components![instance.component]!.find((variant) => choice.every((option, axis) => option === variant.choice![axis]))!;
-    return { ...rectOf(elementOf(root)), x: 0, y: 0 };
-  };
+  for (const id of written) {
+    const part = parts.get(id)!;
+    if (engine) {
+      const { width, height } = measured(engine, lettersOf(document, part.text!, modes.get(id)!), Math.max(1, part.width));
+      parts.set(id, { ...part, width: tidy(width), height });
+    }
+    at(id);
+  }
+  const boxOf = (id: string): Rect => (wraps(id) ? wholeOf(id) : { ...at(id), x: 0, y: 0 });
 
   const wholeOf = (id: string): Rect => {
-    const { group, frame, children } = elementOf(id);
+    const { frame, children } = elementOf(id);
     const inside = frame ? [] : shown(children).map((child) => moved(wholeOf(child), at(child)));
-    return around(group ? inside : [boxOf(id), ...inside])!;
+    return around(wraps(id) ? inside : [boxOf(id), ...inside])!;
   };
 
-  const settle = (axis: Axis) => {
+  const lines = new Map<string, string[][]>();
+  let inColumns: boolean;
+
+  const settle = (axis: Axis, screen: string) => {
     const { size, by, before, after, direction } = AXES[axis];
     const fills = (id: string) => elementOf(id)[by] === "fill";
     const layoutOf = (id: string) => {
-      const { frame, children } = elementOf(id);
+      const { frame, children, [by]: sizing } = elementOf(id);
       const spacing = spacingOf(document, frame!.layout!, modes.get(id)!);
       const inside = shown(children);
-      const flows = spacing.direction === direction;
-      return { flows, inside, gap: spacing.gap, gaps: spacing.gap * Math.max(0, inside.length - 1), before: spacing[before], after: spacing[after] };
+      const grid = spacing.direction === "grid";
+      const columns = grid && axis === "x" ? spacing.columns : 0;
+      const flows = spacing.direction === direction || columns > 0;
+      const folds = spacing.wrap && flows && sizing !== "hug";
+      const gap = grid && axis === "y" ? spacing.rowGap : spacing.gap;
+      const gapsOf = (items: { length: number }) => gap * Math.max(0, items.length - 1);
+      const rowsOf = () => (grid ? chunked(inside, spacing.columns) : (lines.get(id) ?? [inside]));
+      return { flows, folds, columns, inside, rowsOf, gap, gapsOf, before: spacing[before], after: spacing[after] };
     };
 
-    const decided = (id: string): boolean =>
-      shown(elementOf(id).children).some((child) => {
-        const { text, frame } = elementOf(child);
-        return !fills(child) || text || (frame?.layout && decided(child));
-      });
+    const decides = (id: string): boolean => {
+      const { text, frame, [by]: sizing } = elementOf(id);
+      return !!text || (!fills(id) && need(id) > 0) || (!!(wraps(id) || (frame?.layout && sizing)) && decided(id));
+    };
+    const decided = (id: string): boolean => shown(elementOf(id).children).some(decides);
 
     const needs = new Map<string, number>();
     const need = (id: string): number => {
@@ -121,36 +186,91 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     };
     const needOf = (id: string): number => {
       const element = elementOf(id);
-      const { frame, text, group, instance, children, widthBy } = element;
-      if (group) settleAll(children);
-      if (group || instance) return boxOf(id)[size];
+      const { frame, text, children, widthBy } = element;
+      if (wraps(id)) {
+        settleAll(children);
+        return boxOf(id)[size];
+      }
       if (text && widthBy === "fill" && engine) {
         const letters = lettersOf(document, text, modes.get(id)!);
         return axis === "x" ? measured(engine, { ...letters, autoWidth: true }, 0).width : measured(engine, letters, Math.max(1, at(id).width)).height;
       }
-      if (frame?.layout && element[by]) return fills(id) || decided(id) ? needInside(id) : Math.max(needInside(id), element[size]);
+      if (frame?.layout && element[by]) {
+        const inside = needInside(id);
+        const onlyLines = inside > 0 && !!children?.length && heldBy(shown(children)).length === children.length;
+        return fills(id) || decided(id) || onlyLines ? inside : Math.max(inside, element[size]);
+      }
       return fills(id) && !text ? 0 : element[size];
     };
+    const most = (ids: string[]) => Math.max(0, ...ids.map(need));
+    const heldBy = (ids: string[]) => ids.filter((id) => !fills(id));
+    const thicknessOf = (rows: string[][]): number[] => {
+      const known = (row: string[]) => row.some((id) => decides(id) && need(id));
+      const [thinnest = 0] = rows.filter(known).map(most).sort((a, b) => a - b);
+      return rows.map((row) => Math.max(most(row), row.some(fills) ? thinnest : 0));
+    };
     const needInside = (id: string): number => {
-      const { flows, inside, gaps, before, after } = layoutOf(id);
-      const widest = Math.max(0, ...inside.filter(fills).map(need));
+      const { flows, columns, inside, rowsOf, gapsOf, before, after } = layoutOf(id);
+      if (columns) return before + after + columns * Math.max(1, most(inside)) + gapsOf({ length: columns });
+      const rows = rowsOf();
+      const widest = most(inside.filter(fills));
       const lengths = inside.map((child) => (fills(child) ? widest : need(child)));
-      return before + after + (flows ? sum(lengths) + gaps : Math.max(0, ...lengths));
+      return before + after + (flows ? sum(lengths) + gapsOf(inside) : sum(thicknessOf(rows)) + gapsOf(rows));
+    };
+
+    const wrapped = (inside: string[], room: number, gap: number): string[][] => {
+      const rows: string[][] = [];
+      let used = Infinity;
+      for (const child of inside) {
+        const length = fills(child) ? Math.max(1, need(child)) : need(child);
+        used += gap + length;
+        if (used > room + SLACK) {
+          rows.push([]);
+          used = length;
+        }
+        rows.at(-1)!.push(child);
+      }
+      return rows;
+    };
+
+    const leveled = (rows: string[][], room: number): number[] => {
+      if (rows.length < 2) return [room];
+      const needed = thicknessOf(rows);
+      const short = room < sum(needed);
+      const least = rows.map((row, at) => (short ? most(heldBy(row)) : needed[at]!));
+      const largest = rows.map((row, at) => (short || !row.some(fills) ? needed[at]! : Infinity));
+      const thickAt = (level: number) => least.map((thick, at) => Math.max(thick, Math.min(largest[at]!, level)));
+      let [low, high] = [0, room];
+      for (let step = 0; step < 50; step++) {
+        const level = (low + high) / 2;
+        if (sum(thickAt(level)) > room) high = level;
+        else low = level;
+      }
+      return thickAt(low);
     };
 
     const place = (id: string) => {
-      const { flows, inside, gap, gaps, before, after } = layoutOf(id);
+      const { flows, folds, columns, inside, rowsOf, gap, gapsOf, before, after } = layoutOf(id);
       const room = at(id)[size] - before - after;
-      const stretched = inside.filter(fills);
-      const rest = room - gaps - sum(inside.filter((child) => !fills(child)).map(need));
-      const share = Math.max(0, flows ? rest / stretched.length : room);
-      let next = before;
-      for (const child of inside) {
-        const { group, instance } = elementOf(child);
-        const length = fills(child) ? share : need(child);
-        if (!group && !instance) at(child)[size] = tidy(length);
-        at(child)[axis] = tidy(group ? next - boxOf(child)[axis] : next);
-        if (flows) next += length + gap;
+      if (folds && !(axis === "y" && lines.has(id))) {
+        lines.set(id, wrapped(inside, room, gap));
+        inColumns ||= axis === "y" && lines.get(id)!.length > 1;
+      }
+      const rows = rowsOf();
+      const column = columns && Math.max(1, (room - gapsOf({ length: columns })) / columns);
+      const thick = flows ? [] : leveled(rows, room - gapsOf(rows));
+      let start = before;
+      for (const [index, row] of rows.entries()) {
+        const rest = room - gapsOf(row) - sum(heldBy(row).map(need));
+        const share = column || Math.max(0, flows ? rest / row.filter(fills).length : thick[index]!);
+        let next = start;
+        for (const child of row) {
+          const length = fills(child) ? share : need(child);
+          if (!wraps(child)) at(child)[size] = tidy(length);
+          at(child)[axis] = tidy(wraps(child) ? next - boxOf(child)[axis] : next);
+          if (flows) next += (column || length) + gap;
+        }
+        if (!flows) start += thick[index]! + gap;
       }
     };
     const settleAll = (ids: string[] | null) => {
@@ -163,10 +283,17 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
         settleAll(children);
       }
     };
-    for (const { children } of document.pages ?? []) settleAll(children);
+    settleAll([screen]);
   };
-  settle("x");
-  settle("y");
+  for (const screen of (document.pages ?? []).flatMap(({ children }) => children ?? [])) {
+    inColumns = false;
+    settle("x", screen);
+    settle("y", screen);
+    if (inColumns) {
+      settle("x", screen);
+      settle("y", screen);
+    }
+  }
   return rects;
 }
 

@@ -3,6 +3,7 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"reflect"
 	"slices"
@@ -25,6 +26,7 @@ type Copy struct {
 	CopyName
 	session.Snapshot
 	SavedAt time.Time
+	Held    map[document.AssetID]bool
 	Failure error
 }
 
@@ -88,7 +90,7 @@ func (w *Workspace) copy(version session.Snapshot) {
 	copied.revision, copied.stuck = version.Revision, false
 	w.copies[id] = copied
 	at := time.Now()
-	err := w.storage.SaveCopy(copied.CopyName, version, at)
+	err := w.storage.SaveCopy(copied.CopyName, version, w.originals.unsaved(version.Document), at)
 	if err != nil {
 		log.Printf("ファイル %s の復旧用コピーを作れません: %v", id, err)
 	}
@@ -99,6 +101,7 @@ func (w *Workspace) findUnsaved() {
 	copies, err := w.storage.Copies()
 	if err != nil {
 		log.Printf("復旧用コピーを調べられません: %v", err)
+		w.unread = true
 	}
 	for _, copied := range copies {
 		failure := copied.Failure
@@ -114,21 +117,22 @@ func (w *Workspace) findUnsaved() {
 				}
 				continue
 			}
-			if !hasImages(saved, contents) {
+			if !copied.hasImages(saved) {
 				failure = errors.Join(errors.New("本体に画像がありません"), err)
 			}
 		}
 		if failure != nil {
 			log.Printf("ファイル %s の復旧用コピーは、まだ復元できません: %v", copied.File, failure)
+			w.unread = true
 			continue
 		}
 		w.unsaved = append(w.unsaved, copied)
 	}
 }
 
-func hasImages(saved, wanted document.Contents) bool {
-	for id := range wanted.Assets {
-		if _, found := saved.Assets[id]; !found {
+func (c Copy) hasImages(saved document.Contents) bool {
+	for id := range c.Document.Contents().Assets {
+		if _, found := saved.Assets[id]; !found && !c.Held[id] {
 			return false
 		}
 	}
@@ -147,6 +151,19 @@ func (w *Workspace) Unsaved() []Unsaved {
 	return all
 }
 
+func (w *Workspace) keepForCopies(id document.FileID, kept, held map[document.AssetID]document.Asset) {
+	for _, copied := range w.unsaved {
+		if copied.File != id {
+			continue
+		}
+		for id := range copied.Document.Contents().Assets {
+			if asset, found := held[id]; found {
+				kept[id] = asset
+			}
+		}
+	}
+}
+
 func (w *Workspace) Recover(id CopyID) (document.FileID, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -162,7 +179,14 @@ func (w *Workspace) Recover(id CopyID) (document.FileID, error) {
 	original := index.original(copied)
 	contents := copied.Document.Contents()
 	contents.ID, contents.Settings.Name = document.NewID[document.FileID](), restoredName(original)
-	if err := w.register(contents, original.Folder, w.storage.Images(copied.Document)); err != nil {
+	images := func(id document.AssetID) (io.ReadCloser, error) {
+		kind := contents.Assets[id].Type
+		if copied.Held[id] {
+			return w.storage.CopyImage(copied.CopyName, id, kind)
+		}
+		return w.Image(copied.File, id, kind)
+	}
+	if err := w.register(contents, original.Folder, images); err != nil {
 		return "", err
 	}
 	if err := w.storage.RemoveCopy(copied.CopyName); err != nil {

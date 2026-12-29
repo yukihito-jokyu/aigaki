@@ -120,10 +120,26 @@ func withoutLayouts(contents document.Contents) {
 	contents.Elements["settings"], contents.Elements["title2"] = settings, title
 }
 
+func withoutImageNames(contents document.Contents) {
+	photo := contents.Elements["photo1"]
+	photo.Content = document.Image{Asset: "png"}
+	contents.Elements["photo1"] = photo
+}
+
 func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	contents, originals := sample()
 	withoutPaths(contents)
 	withoutLayouts(contents)
+	withoutImageNames(contents)
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 2), originals)
+	for _, e := range unpack(t, path) {
+		if strings.Contains(string(e.content), `"file":`) {
+			t.Errorf("%s に、画像の名前がないときも項目が残る", e.header.Name)
+		}
+	}
+	holds(t, path, snapshot(t, contents, 2), originals)
+
 	group := contents.Elements["group"]
 	group.Children = []document.ElementID{"photo1", "photo2", "open"}
 	contents.Elements["group"] = group
@@ -139,8 +155,6 @@ func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	title := contents.Elements["title1"]
 	title.Content = document.Text{Text: "ログイン", FontSize: document.Direct(16.0)}
 	contents.Elements["title1"] = title
-
-	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
 	entries := unpack(t, path)
 	for _, e := range entries {
@@ -157,10 +171,11 @@ func TestFilesOfTheSecondVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	contents, originals := sample()
 	withoutPaths(contents)
 	withoutLayouts(contents)
+	withoutImageNames(contents)
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
 	for _, e := range unpack(t, path) {
-		for _, added := range []string{"path", "widthBy", "heightBy", "layout"} {
+		for _, added := range []string{"path", "file", "widthBy", "heightBy", "layout"} {
 			if strings.Contains(string(e.content), `"`+added+`":`) {
 				t.Errorf("%s に、版 2 にない項目 %s がある", e.header.Name, added)
 			}
@@ -174,6 +189,22 @@ func TestFilesOfTheThirdVersionWithOnlyPathsOpenAndKeepTheVersion(t *testing.T) 
 	withoutLayouts(contents)
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
+	savesInTheNewVersion(t, path, 3, contents, originals)
+}
+
+func TestFilesOfTheThirdVersionWithoutWrappingOrGridsOpenAndKeepTheVersion(t *testing.T) {
+	contents, originals := sample()
+	layout := contents.Elements["settings"].Content.(document.Frame).Layout
+	layout.Direction, layout.Wrap, layout.Columns, layout.RowGap = document.Horizontal, false, 0, document.Value[float64]{}
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 3), originals)
+	for _, e := range unpack(t, path) {
+		for _, added := range []string{"wrap", "columns", "rowGap"} {
+			if strings.Contains(string(e.content), `"`+added+`":`) {
+				t.Errorf("%s に、使わないときは省くはずの %s がある", e.header.Name, added)
+			}
+		}
+	}
 	savesInTheNewVersion(t, path, 3, contents, originals)
 }
 
@@ -248,6 +279,26 @@ func TestImagesOutliveTheirOriginals(t *testing.T) {
 		t.Fatal(err)
 	}
 	holds(t, moved, version, originals)
+}
+
+func TestFontsAreKeptOnlyByName(t *testing.T) {
+	contents, originals := sample()
+	title := contents.Elements["title2"]
+	title.Content = document.Text{Text: "設定", FontSize: document.Direct(16.0), Font: "NoSuchFont-Regular"}
+	contents.Elements["title2"] = title
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	version := snapshot(t, contents, 1)
+	write(t, path, version, originals)
+	holds(t, path, version, originals)
+
+	var names []string
+	for _, e := range unpack(t, path) {
+		names = append(names, e.header.Name)
+	}
+	slices.Sort(names)
+	if want := []string{"assets/jpeg.jpeg", "assets/png.png", "components.json", "document.json", "manifest.json", "pages/page1.json", "pages/page2.json", "variables.json"}; !slices.Equal(names, want) {
+		t.Errorf("ZIP に入ったファイル = %q, want %q", names, want)
+	}
 }
 
 func replaceIn(name, old, new string) func([]entry) []entry {
@@ -459,39 +510,45 @@ func TestFilesSharingTheSameDataAreRefused(t *testing.T) {
 func TestDamagedBytesNeverChangeTheDocument(t *testing.T) {
 	t.Parallel()
 	contents, originals := sample()
-	folder := t.TempDir()
-	path, broken := filepath.Join(folder, "file.aigaki"), filepath.Join(folder, "broken.aigaki")
+	path := filepath.Join(t.TempDir(), "file.aigaki")
 	version := snapshot(t, contents, 7)
 	write(t, path, version, originals)
 	whole, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	put := func(content []byte) error {
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	put := func(at int, content ...byte) {
 		t.Helper()
-		if err := os.WriteFile(broken, content, 0o600); err != nil {
+		if _, err := file.WriteAt(content, int64(at)); err != nil {
 			t.Fatal(err)
 		}
-		_, err := opened(broken, designfile.Read)
-		return err
 	}
-	for size := range len(whole) {
-		if put(whole[:size]) == nil {
+	for size := len(whole) - 1; size >= 0; size-- {
+		if err := file.Truncate(int64(size)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := opened(path, designfile.Read); err == nil {
 			t.Fatalf("%d バイトのうち %d バイトで切れたファイルを読めた", len(whole), size)
 		}
 	}
+	put(0, whole...)
 	refused := 0
-	for i := range whole {
-		changed := bytes.Clone(whole)
-		changed[i] ^= 0xff
-		if put(changed) != nil {
+	for i, original := range whole {
+		put(i, original^0xff)
+		if _, err := opened(path, designfile.Read); err != nil {
 			refused++
-			continue
+		} else {
+			holds(t, path, version, originals)
 		}
-		holds(t, broken, version, originals)
+		put(i, original)
 	}
-	if refused < len(whole)/2 {
-		t.Errorf("1 バイトの違いを %d / %d しか拒んでいない", refused, len(whole))
+	if refused < len(whole)/2 || refused == len(whole) {
+		t.Errorf("1 バイト変えた %d 個のうち、%d 個を拒んだ。半分より少なければ違いを見逃し、全部なら壊したファイルを元に戻していない", len(whole), refused)
 	}
 	t.Logf("1 バイト変えた %d 個のうち、%d 個を拒み、残りは中身が同じだった", len(whole), refused)
 }
@@ -525,6 +582,49 @@ func TestCompressedImageIsNotUnpacked(t *testing.T) {
 	pack(t, path, with("assets/png.png", originals["png"])(without("assets/png.png")(unpack(t, path))))
 	if content, err := image(path, "png", document.PNG); err == nil || !strings.Contains(err.Error(), "圧縮されています") {
 		t.Errorf("圧縮された画像の読み込み = %d バイト, %v", len(content), err)
+	}
+}
+
+type sparse struct{ *os.File }
+
+func (s sparse) Write(b []byte) (int, error) {
+	if len(b) < 1<<20 {
+		return s.File.Write(b)
+	}
+	_, err := s.Seek(int64(len(b)), io.SeekCurrent)
+	return len(b), err
+}
+
+func TestLargeImageIsNotRead(t *testing.T) {
+	contents, originals := sample()
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 1), originals)
+	entries := unpack(t, path)
+	for size, want := range map[uint64]error{designfile.MostImageBytes: zip.ErrChecksum, designfile.MostImageBytes + 1: designfile.ErrImageBytes} {
+		file, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		to := zip.NewWriter(sparse{file})
+		for _, e := range entries {
+			if e.header.Name == "assets/png.png" {
+				e.content = make([]byte, size)
+			}
+			length := uint64(len(e.content))
+			w, err := to.CreateRaw(&zip.FileHeader{Name: e.header.Name, CRC32: e.header.CRC32, CompressedSize64: length, UncompressedSize64: length})
+			if err == nil {
+				_, err = w.Write(e.content)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := errors.Join(to.Close(), file.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := opened(path, designfile.Read); !errors.Is(err, want) {
+			t.Errorf("%d バイトの画像 = %v, want %v", size, err, want)
+		}
 	}
 }
 

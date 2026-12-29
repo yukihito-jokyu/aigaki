@@ -1,5 +1,6 @@
 import type { Contents } from "../../render/document.ts";
 import { isFlat } from "../../render/path.ts";
+import { sized } from "../tools/pictures.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { changeAll } from "./sections.ts";
 import { common, type ElementChange, type Mixed } from "./values.ts";
@@ -32,7 +33,7 @@ export const sizeBy = (chosen: Chosen[], side: Side, sizing: string) =>
   changeAll(chosen, ({ text }): ElementChange => ({ [BY[side]]: sizing, ...(text && sizing === "fill" && { autoWidth: false }) }));
 
 export const resizeAll = (chosen: Chosen[], side: Side, length: number) =>
-  changeAll(chosen, (element) => (isStraight(element, side) ? {} : { [side]: length, [BY[side]]: "" }));
+  changeAll(chosen, (element) => (isStraight(element, side) ? {} : { ...sized(element.image, side, length), [BY[side]]: "" }));
 
 export const textWidthOf = ({ text, widthBy }: Chosen): string => (widthBy === "fill" ? "fill" : text!.autoWidth ? "auto" : "fixed");
 
@@ -42,7 +43,7 @@ export const widenText = (chosen: Chosen[], to: string) =>
 export function refusalOf<Failure extends { reason: string }>(failure: Failure, { cause }: Error, { elements }: Contents): Failure {
   const { parent, child, side } = Object(cause) as { parent?: string; child?: string; side?: string };
   if (!parent || !child || !side) return failure;
-  const nameOf = (id: string) => `「${elements?.[id]?.name}」`;
+  const nameOf = (id: string) => (elements?.[id] ? `「${elements[id].name}」` : "貼り付ける要素");
   const size = SIDES[side];
   const reason = `${nameOf(parent)}の${size}は「内容に合わせる」、その中の${nameOf(child)}の${size}は「親に合わせる」なので、大きさが決まりません。どちらかの${size}を「固定」にしてください。`;
   return { ...failure, reason };

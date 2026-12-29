@@ -20,9 +20,9 @@ export function saveLabel({ state, saved, revision }: Save, shown: number): stri
 export const indexWrites = (changes: number, files: Save[]): string =>
   [changes, ...files.map(({ document, saved }) => `${document.id} ${saved}`)].join();
 
-export function failureToShow(files: Save[], seen: number[], chosen?: string): Save | undefined {
+export function failureToShow(files: Save[], seen: number[], chosen?: number): Save | undefined {
   return (
-    files.find(({ document, alert }) => document.id === chosen && alert > 0) ??
+    files.find(({ alert }) => alert === chosen && alert > 0) ??
     files.filter(({ alert }) => alert > 0 && !seen.includes(alert)).sort((a, b) => a.alert - b.alert)[0]
   );
 }

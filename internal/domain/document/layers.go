@@ -20,9 +20,10 @@ type StepElements struct {
 }
 
 type GroupElements struct {
-	IDs  []ElementID
-	As   ElementID
-	Name string
+	IDs       []ElementID
+	As        ElementID
+	Name      string
+	StaysFrom int
 }
 
 type UngroupElements struct {
@@ -30,17 +31,37 @@ type UngroupElements struct {
 }
 
 func (op UpdateElements) apply(d *draft) error {
-	var freed []ElementID
+	var freed []UpdateElement
+	var added, gridded []ElementID
 	for _, update := range op {
 		before := d.elements[update.ID]
 		if err := d.update(update); err != nil {
 			return err
 		}
 		if laysOut(before.Content) && !laysOut(update.Attributes.Content) {
-			freed = append(freed, update.ID)
+			freed = append(freed, update)
+		}
+		if !laysOut(before.Content) && laysOut(update.Attributes.Content) {
+			added = append(added, update.ID)
+		}
+		if !inGrid(before.Content) && inGrid(update.Attributes.Content) {
+			gridded = append(gridded, update.ID)
 		}
 	}
 	d.settleLayouts(freed)
+	if len(added) > 0 {
+		if _, err := check(d.tables); err != nil {
+			return err
+		}
+	}
+	for _, id := range added {
+		if err := d.orderAsSeen(id); err != nil {
+			return err
+		}
+	}
+	for _, id := range gridded {
+		d.fillColumns(id)
+	}
 	return nil
 }
 
@@ -94,6 +115,9 @@ func (op GroupElements) apply(d *draft) error {
 		corner = point{min(corner.x, at.x), min(corner.y, at.y)}
 	}
 	parent, front := d.sharedParent(op.IDs)
+	if !slices.ContainsFunc(op.IDs, func(id ElementID) bool { return d.places[id] != parent }) {
+		d.settleAround([]UpdateElement{{ID: front, StaysFrom: op.StaysFrom}})
+	}
 	siblings, err := d.children(parent)
 	if err != nil {
 		return err

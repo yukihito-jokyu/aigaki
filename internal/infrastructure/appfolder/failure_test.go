@@ -3,11 +3,13 @@ package appfolder_test
 import (
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -134,11 +136,14 @@ func (f *faulty) Load(id document.FileID) (version session.Snapshot, err error) 
 	return version, err
 }
 
-func (f *faulty) Images(from document.Document) workspace.Images {
-	return func(id document.AssetID) (image io.ReadCloser, err error) {
-		err = f.try("Images", func() error { image, err = f.Folder.Images(from)(id); return err })
-		return image, err
-	}
+func (f *faulty) Image(from document.FileID, id document.AssetID, kind document.AssetType) (image io.ReadCloser, err error) {
+	err = f.try("Image", func() error { image, err = f.Folder.Image(from, id, kind); return err })
+	return image, err
+}
+
+func (f *faulty) LoadImage(path string) (asset document.Asset, content []byte, err error) {
+	err = f.try("LoadImage", func() error { asset, content, err = f.Folder.LoadImage(path); return err })
+	return asset, content, err
 }
 
 func (f *faulty) Save(version session.Snapshot, images workspace.Images) (body workspace.Body, err error) {
@@ -155,8 +160,13 @@ func (f *faulty) Copies() (copies []workspace.Copy, err error) {
 	return copies, err
 }
 
-func (f *faulty) SaveCopy(name workspace.CopyName, version session.Snapshot, at time.Time) error {
-	return f.try("SaveCopy", func() error { return f.Folder.SaveCopy(name, version, at) })
+func (f *faulty) SaveCopy(name workspace.CopyName, version session.Snapshot, images map[document.AssetID][]byte, at time.Time) error {
+	return f.try("SaveCopy", func() error { return f.Folder.SaveCopy(name, version, images, at) })
+}
+
+func (f *faulty) CopyImage(name workspace.CopyName, id document.AssetID, kind document.AssetType) (image io.ReadCloser, err error) {
+	err = f.try("CopyImage", func() error { image, err = f.Folder.CopyImage(name, id, kind); return err })
+	return image, err
 }
 
 func (f *faulty) RemoveCopy(name workspace.CopyName) error {
@@ -181,6 +191,12 @@ func (f *faulty) RemovePermission(q access.Question) error {
 	return f.try("RemovePermission", func() error { return f.Folder.RemovePermission(q) })
 }
 
+type trial struct {
+	app
+	faults      *faulty
+	permissions *access.Access
+}
+
 func TestFailuresLeaveNothingBehind(t *testing.T) {
 	prepared := start(t, t.TempDir())
 	signup, checkout := prepared.folders(t)
@@ -188,84 +204,88 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 	empty := must[workspace.ProjectID](t)(prepared.CreateProject("空のプロジェクト"))
 	must[document.FileID](t)(prepared.Import(outside(t, outsideID), signup))
 	prepared.open(t, outsideID)
-	check(t, prepared.storage.SaveCopy(workspace.CopyName{File: outsideID, ID: "COPY"}, prepared.edit(t, outsideID, "コピーにだけある編集"), time.Now()))
+	check(t, prepared.storage.SaveCopy(workspace.CopyName{File: outsideID, ID: "COPY"}, prepared.edit(t, outsideID, "コピーにだけある編集"), map[document.AssetID][]byte{"photo": picture("photo")}, time.Now()))
 	first := must[document.FileID](t)(prepared.CreateFile(signup, "先に開くファイル"))
 	last := must[document.FileID](t)(prepared.CreateFile(signup, "後に開くファイル"))
 	question := access.Question{Source: "2DC432GLL2/codex", File: outsideID}
 	check(t, prepared.storage.SetPermission(access.Permission{Question: question, Level: access.ReadOnly}))
 	check(t, prepared.storage.Close())
 	source := outside(t, "IMPORTEDAAAAAAAAAAAAAAAAAA")
+	photo := imageFile(t, "写真.png", pngOf(3, 2))
 
-	var faults *faulty
-	var permissions *access.Access
-	operations := map[string]func(a app) error{
-		"Set":           func(app) error { return permissions.Set(access.Permission{Question: question, Level: access.Editable}) },
-		"Revoke":        func(app) error { return permissions.Revoke(question) },
-		"Check":         func(app) error { return permissions.Check(question.Source, outsideID, access.ReadOnly) },
-		"State":         func(app) error { _, err := permissions.State(); return err },
-		"List":          func(a app) error { _, err := a.List(); return err },
-		"CreateProject": func(a app) error { _, err := a.CreateProject("個人サイト"); return err },
-		"CreateFolder":  func(a app) error { _, err := a.CreateFolder(shop, "特集"); return err },
-		"RenameProject": func(a app) error { return a.RenameProject(shop, "後") },
-		"DeleteProject": func(a app) error { return a.DeleteProject(empty) },
-		"RenameFolder":  func(a app) error { return a.RenameFolder(signup, "後") },
-		"DeleteFolder":  func(a app) error { return a.DeleteFolder(checkout) },
-		"DeleteFile": func(a app) error {
-			return a.DeleteFile(outsideID, func(id document.FileID) error { return faults.try("ゴミ箱", func() error { return a.trash(id) }) })
+	operations := map[string]func(a trial) error{
+		"Set": func(a trial) error {
+			return a.permissions.Set(access.Permission{Question: question, Level: access.Editable})
 		},
-		"CreateFile": func(a app) error { _, err := a.CreateFile(checkout, "新規"); return err },
-		"MoveFile":   func(a app) error { return a.MoveFile(outsideID, checkout) },
-		"OpenFile":   func(a app) error { _, err := a.OpenFile(outsideID); return err },
-		"ReadFile":   func(a app) error { _, err := a.ReadFile(outsideID); return err },
-		"CloseFile":  func(a app) error { return a.CloseFile(outsideID) },
-		"Save":       func(a app) error { return a.Save(outsideID) },
-		"RenameFile": func(a app) error { return a.RenameFile(outsideID, "後") },
-		"SaveAs":     func(a app) error { _, err := a.SaveAs(outsideID, "別名"); return err },
-		"Import":     func(a app) error { _, err := a.Import(source, checkout); return err },
-		"FindFile":   func(a app) error { _, err := a.FindFile(outsideID); return err },
-		"Discard":    func(a app) error { a.Discard(nil); return nil },
-		"Recover":    func(a app) error { _, err := a.Recover("COPY"); return err },
-		"FileAt": func(a app) error {
+		"Revoke":        func(a trial) error { return a.permissions.Revoke(question) },
+		"Check":         func(a trial) error { return a.permissions.Check(question.Source, outsideID, access.ReadOnly) },
+		"State":         func(a trial) error { _, err := a.permissions.State(); return err },
+		"List":          func(a trial) error { _, err := a.List(); return err },
+		"CreateProject": func(a trial) error { _, err := a.CreateProject("個人サイト"); return err },
+		"CreateFolder":  func(a trial) error { _, err := a.CreateFolder(shop, "特集"); return err },
+		"RenameProject": func(a trial) error { return a.RenameProject(shop, "後") },
+		"DeleteProject": func(a trial) error { return a.DeleteProject(empty) },
+		"RenameFolder":  func(a trial) error { return a.RenameFolder(signup, "後") },
+		"DeleteFolder":  func(a trial) error { return a.DeleteFolder(checkout) },
+		"DeleteFile": func(a trial) error {
+			return a.DeleteFile(outsideID, func(id document.FileID) error { return a.faults.try("ゴミ箱", func() error { return a.trash(id) }) })
+		},
+		"CreateFile": func(a trial) error { _, err := a.CreateFile(checkout, "新規"); return err },
+		"MoveFile":   func(a trial) error { return a.MoveFile(outsideID, checkout) },
+		"OpenFile":   func(a trial) error { _, err := a.OpenFile(outsideID); return err },
+		"ReadFile":   func(a trial) error { _, err := a.ReadFile(outsideID); return err },
+		"CloseFile":  func(a trial) error { return a.CloseFile(outsideID) },
+		"Save":       func(a trial) error { return a.Save(outsideID) },
+		"RenameFile": func(a trial) error { return a.RenameFile(outsideID, "後") },
+		"SaveAs":     func(a trial) error { _, err := a.SaveAs(outsideID, "別名"); return err },
+		"Import":     func(a trial) error { _, err := a.Import(source, checkout); return err },
+		"FindFile":   func(a trial) error { _, err := a.FindFile(outsideID); return err },
+		"Discard":    func(a trial) error { a.Discard(nil); return nil },
+		"Recover":    func(a trial) error { _, err := a.Recover("COPY"); return err },
+		"FileAt": func(a trial) error {
 			_, err := a.FileAt([]string{"オンラインストア", "会員登録", "旅のしおり"})
 			return err
 		},
-		"CurrentFile": func(a app) error {
+		"CurrentFile": func(a trial) error {
 			a.session.Show(outsideID)
 			_, err := a.CurrentFile()
 			return err
 		},
-		"AwaitDraft": func(a app) error { return a.AwaitDraft() },
+		"AwaitDraft": func(a trial) error { return a.AwaitDraft() },
+		"TakeImage":  func(a trial) error { _, _, err := a.TakeImage(outsideID, photo); return err },
+		"Image":      func(a trial) error { _, err := a.Image(outsideID, "photo", document.PNG); return err },
 	}
-	situations := map[string]func(a app) (during func()){
-		"開いていない": func(app) func() { return nil },
-		"未保存の編集がある": func(a app) func() {
+	situations := map[string]func(t *testing.T, a app) (during func()){
+		"開いていない": func(*testing.T, app) func() { return nil },
+		"未保存の編集がある": func(t *testing.T, a app) func() {
 			a.open(t, outsideID)
 			a.edit(t, outsideID, "未保存の編集")
 			return nil
 		},
-		"本体を書く間に編集する": func(a app) func() {
+		"本体を書く間に編集する": func(t *testing.T, a app) func() {
 			a.open(t, outsideID)
 			a.edit(t, outsideID, "未保存の編集")
 			return func() { a.edit(t, outsideID, "本体を書く間の編集") }
 		},
-		"本体を書く間に閉じる": func(a app) func() {
+		"本体を書く間に閉じる": func(t *testing.T, a app) func() {
 			a.open(t, outsideID)
 			return func() { a.session.Close(outsideID) }
 		},
 	}
 
+	var results sync.Mutex
 	called, succeeded := map[string]bool{}, map[string]bool{}
-	attempt := func(operation, situation string, failing int) (reached bool) {
+	attempt := func(t *testing.T, operation, situation string, failing int) (reached bool) {
 		folder := t.TempDir()
 		check(t, os.CopyFS(folder, os.DirFS(prepared.path)))
-		faults = &faulty{called: called}
+		faults := &faulty{called: map[string]bool{}}
 		a := startWith(t, folder, func(f *appfolder.Folder) workspace.Storage { faults.Folder = f; return faults })
 		defer a.storage.Close()
 		a.open(t, first)
-		during := situations[situation](a)
+		during := situations[situation](t, a)
 		a.open(t, last)
 		documents := filepath.Join(folder, "documents")
-		permissions = access.New(faults, 0, func(int) {})
+		permissions := access.New(faults, 0, func(int) {})
 		index, bodies, allowed := a.list(t), tree(t, documents), must[[]access.Permission](t)(a.storage.Permissions())
 		files, _ := a.session.Saves()
 		if during != nil {
@@ -276,12 +296,15 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		}
 
 		faults.calls, faults.failing = nil, failing
-		err := operations[operation](a)
+		err := operations[operation](trial{a, faults, permissions})
 		calls := faults.calls
 		faults.failing = 0
+		results.Lock()
+		maps.Copy(called, faults.called)
 		if reached = len(calls) >= failing; !reached && err == nil {
 			succeeded[operation] = true
 		}
+		results.Unlock()
 		if err == nil {
 			return reached
 		}
@@ -290,7 +313,7 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 			left = append(left, listed)
 		}
 		now, _ := a.session.Saves()
-		unwritten := reached && slices.Contains([]string{"Save", "Images"}, calls[failing-1])
+		unwritten := reached && slices.Contains([]string{"Save", "Image"}, calls[failing-1])
 		left = append(left, disturbed(files, now, unwritten)...)
 		if !slices.Equal(must[[]access.Permission](t)(a.storage.Permissions()), allowed) {
 			left = append(left, permitted)
@@ -306,14 +329,19 @@ func TestFailuresLeaveNothingBehind(t *testing.T) {
 		}
 		return reached
 	}
-	for operation := range operations {
-		for situation := range situations {
-			for failing := 1; attempt(operation, situation, failing); failing++ {
+	t.Run("失敗させる", func(t *testing.T) {
+		for operation := range operations {
+			for situation := range situations {
+				t.Run(operation+"（"+situation+"）", func(t *testing.T) {
+					t.Parallel()
+					for failing := 1; attempt(t, operation, situation, failing); failing++ {
+					}
+				})
 			}
 		}
-	}
+	})
 	if t.Failed() {
-		t.Error(leftoverFix)
+		t.Fatal(leftoverFix)
 	}
 
 	for _, usecase := range []reflect.Type{reflect.TypeFor[*workspace.Workspace](), reflect.TypeFor[*access.Access]()} {

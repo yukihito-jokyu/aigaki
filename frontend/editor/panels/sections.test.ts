@@ -4,7 +4,7 @@ import { laidOut } from "../../render/layout.ts";
 import { corner, element, everyKind, layout, rectangle } from "../tools/sample.ts";
 import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import type { Face } from "./faces.ts";
-import { addPart, familyAll, fillAll, layOut, lengthAll, nameOf, paintsOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPart, familyAll, fillAll, flowTo, layoutItemsOf, layOut, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -58,7 +58,7 @@ test("自動配置のフレームでは設定を開き、中に並ぶ要素で�
   assert.deepEqual(of("bare", "card"), ["サイズ width height", "塗り"]);
   assert.deepEqual([of("group"), of("button"), of("photo")], [["サイズ width height"], [], ["サイズ width height"]]);
   const [chosen] = chosenOf(laid, page, piecesOf(laid, page), ["screen"]);
-  assert.deepEqual(chosen!.spacing, { direction: "vertical", top: 1, right: 2, bottom: 3, left: 4, gap: 5 });
+  assert.deepEqual(chosen!.spacing, { direction: "vertical", wrap: false, columns: 0, top: 1, right: 2, bottom: 3, left: 4, gap: 5, rowGap: 0 });
   screen!.frame!.layout = layout("vertical", [0, 0, 0, 0], 0);
   screen!.children = ["label"];
   const written = laidOut(document);
@@ -71,8 +71,27 @@ test("自動配置は、縦、間隔 16、余白 0 で付ける。変えた設�
   assert.deepEqual(addPart(chosen, "layout"), { screen: { addLayout: added }, front: { addLayout: added } });
   assert.deepEqual(removePart(chosen, "layout"), { screen: { noLayout: true }, front: { noLayout: true } });
   const [screen, front] = chosen;
-  const spacing = { direction: "vertical", top: 0, right: 0, bottom: 0, left: 0, gap: 16 };
-  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { direction: "horizontal", gap: 3 }), { screen: { direction: "horizontal", gap: 3 } });
+  const spacing = { direction: "vertical", wrap: false, columns: 0, top: 0, right: 0, bottom: 0, left: 0, gap: 16, rowGap: 0 };
+  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { wrap: true, gap: 3 }), { screen: { wrap: true, gap: 3 } });
+  assert.deepEqual(flowTo([{ ...screen!, spacing }, front!], "horizontal"), { screen: { direction: "horizontal" } });
+});
+
+test("初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする", () => {
+  const [screen, front] = choose("screen", "front");
+  const spacing = { direction: "vertical", wrap: true, columns: 0, top: 0, right: 0, bottom: 0, left: 0, gap: 7, rowGap: 0 };
+  const both = [{ ...screen!, spacing }, { ...front!, spacing: { ...spacing, direction: "horizontal", columns: 3, rowGap: 9 } }];
+  assert.deepEqual(flowTo(both, "grid"), { screen: { direction: "grid", columns: 2, rowGap: 7 }, front: { direction: "grid" } });
+  assert.deepEqual(flowTo([{ ...screen!, spacing: { ...spacing, direction: "grid", columns: 3 } }], "vertical"), { screen: { direction: "vertical" } }, "縦へ戻す");
+});
+
+test("グリッドでは列数、列間、行間を、縦と横では間隔と折り返しを出し、一緒に選ぶとどちらも出さない", () => {
+  const [screen, front] = choose("screen", "front");
+  const of = (...directions: string[]) =>
+    layoutItemsOf(directions.map((direction, at) => ({ ...[screen!, front!][at]!, spacing: { direction, wrap: false, columns: 2, top: 0, right: 0, bottom: 0, left: 0, gap: 0, rowGap: 0 } })));
+  const grid = ["columns", "columnGap", "rowGap"];
+  const line = ["gap", "wrap"];
+  assert.deepEqual([of("grid"), of("vertical"), of("horizontal"), of("grid", "grid"), of("vertical", "horizontal")], [grid, line, line, grid, line]);
+  assert.deepEqual([of("grid", "vertical"), of("horizontal", "grid")], [[], []]);
 });
 
 test("複数を選ぶと、すべてに当てはまる設定だけを出す", () => {
@@ -135,6 +154,12 @@ test("「＋」は見える塗りと線を付け、「−」は選んだすべ�
 test("名前は、1 個を選んだときだけ出す", () => {
   assert.equal(nameOf(choose("screen")), "一覧");
   assert.equal(nameOf(choose("screen", "front")), undefined);
+});
+
+test("画像の名前と元の大きさは、画像を 1 個だけ選んだときに出す", () => {
+  assert.deepEqual(pictureOf(choose("photo")), { asset: "photo", type: "png", file: "写真.png", width: 100, height: 100 });
+  assert.equal(pictureOf(choose("shape")), undefined);
+  assert.equal(pictureOf(choose("photo", "shape")), undefined);
 });
 
 test("まとめて色を変えても、それぞれの透明度を残す", () => {

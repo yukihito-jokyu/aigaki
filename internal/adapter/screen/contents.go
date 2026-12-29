@@ -1,6 +1,12 @@
 package screen
 
-import "aigaki/internal/domain/document"
+import (
+	"cmp"
+	"maps"
+	"slices"
+
+	"aigaki/internal/domain/document"
+)
 
 type Contents struct {
 	ID         document.FileID                        `json:"id"`
@@ -14,10 +20,11 @@ type Contents struct {
 }
 
 type Page struct {
-	ID       document.PageID      `json:"id"`
-	Name     string               `json:"name"`
-	Mode     string               `json:"mode"`
-	Children []document.ElementID `json:"children"`
+	ID        document.PageID      `json:"id"`
+	Name      string               `json:"name"`
+	Mode      string               `json:"mode"`
+	Children  []document.ElementID `json:"children"`
+	Component document.ComponentID `json:"component,omitempty"`
 }
 
 type Element struct {
@@ -51,8 +58,11 @@ type Frame struct {
 
 type Layout struct {
 	Direction string         `json:"direction"`
+	Wrap      bool           `json:"wrap,omitempty"`
+	Columns   int            `json:"columns,omitempty"`
 	Padding   Padding        `json:"padding"`
 	Gap       Value[float64] `json:"gap"`
+	RowGap    Value[float64] `json:"rowGap"`
 }
 
 type Padding struct {
@@ -129,7 +139,13 @@ type Text struct {
 	AutoWidth  bool              `json:"autoWidth"`
 }
 
-type Image struct{}
+type Image struct {
+	Asset  document.AssetID `json:"asset"`
+	Type   string           `json:"type"`
+	File   string           `json:"file"`
+	Width  int              `json:"width"`
+	Height int              `json:"height"`
+}
 
 type Instance struct {
 	Component document.ComponentID         `json:"component"`
@@ -174,14 +190,19 @@ func contents(doc document.Document) Contents {
 	}
 	for _, id := range from.Settings.PageOrder {
 		page := from.Pages[id]
-		to.Pages = append(to.Pages, Page{id, page.Name, string(page.Mode), page.Children})
+		to.Pages = append(to.Pages, Page{ID: id, Name: page.Name, Mode: string(page.Mode), Children: page.Children})
 	}
 	for id, row := range from.Elements {
-		to.Elements[id] = element(row)
+		to.Elements[id] = element(row, from.Assets)
 	}
-	for id, component := range from.Components {
+	byName := func(a, b document.ComponentID) int {
+		return cmp.Or(cmp.Compare(from.Components[a].Name, from.Components[b].Name), cmp.Compare(a, b))
+	}
+	for _, id := range slices.SortedFunc(maps.Keys(from.Components), byName) {
+		component := from.Components[id]
 		for _, variant := range component.Variants {
 			to.Components[id] = append(to.Components[id], Variant(variant))
+			to.Pages = append(to.Pages, Page{ID: document.PageID(variant.Root), Name: component.Name, Children: from.Elements[variant.Root].Children, Component: id})
 		}
 	}
 	for id, variable := range from.Colors {
@@ -193,7 +214,7 @@ func contents(doc document.Document) Contents {
 	return to
 }
 
-func element(row document.Element) Element {
+func element(row document.Element, assets map[document.AssetID]document.Asset) Element {
 	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, WidthBy: string(row.WidthBy), HeightBy: string(row.HeightBy), Hidden: row.Hidden, Locked: row.Locked, Children: row.Children}
 	switch content := row.Content.(type) {
 	case document.Frame:
@@ -217,7 +238,8 @@ func element(row document.Element) Element {
 			content.Font, length(content.LineHeight), string(content.Align), content.AutoWidth,
 		}
 	case document.Image:
-		to.Image = &Image{}
+		asset := assets[content.Asset]
+		to.Image = &Image{content.Asset, string(asset.Type), content.File, asset.Width, asset.Height}
 	case document.Instance:
 		to.Instance = &Instance{content.Component, content.Choice, content.Texts}
 	case document.Group:
