@@ -343,11 +343,11 @@ export function outlinesOf(document: Contents, pieces: Piece[], selected: string
   });
 }
 
-export function uncovered(document: LaidOut, ids: string[]): LaidOut {
+export function uncovered(document: LaidOut, id: string): LaidOut {
   const holders = new Map(Object.entries(document.elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
   const elements = { ...document.elements };
   const above = (id = ""): string[] => (elements[id] ? [id, ...above(holders.get(id))] : []);
-  for (const id of ids.flatMap((id) => above(id))) elements[id] = { ...elements[id]!, hidden: false, locked: false };
+  for (const covering of above(id)) elements[covering] = { ...elements[covering]!, hidden: false, locked: false };
   return { ...document, elements };
 }
 

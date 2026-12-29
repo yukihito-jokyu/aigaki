@@ -40,7 +40,7 @@ export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | 
     zoomStep: (direction: Zoom, at?: Point) =>
       change((view, size) => zoomTo(view, nextZoom(view.zoom, direction), at ?? center(size))),
     actualSize: () => change((view, size) => zoomTo(view, 1, center(size))),
-    bring: (rects: Rect[]) => change((view, size) => bring(rects, view, size)),
+    bring: (rect: Rect) => change((view, size) => bring(rect, view, size)),
     fit: (content = shown?.content) => change((_, size) => fit(content, size)),
   };
 }

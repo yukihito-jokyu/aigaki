@@ -49,7 +49,7 @@ type CanvasProps = {
   edits: Editing;
   drawnPath: Ref<() => Target | undefined>;
   middle: Ref<() => Point | undefined>;
-  reveal: Ref<(whole?: string[]) => void>;
+  reveal: Ref<(whole?: string) => void>;
   dropping: Ref<(component: string, at: { clientX: number; clientY: number }) => void>;
   onPlace: (placed: Drawn & { id: string }) => Sent;
   onStep: (step: Step) => Sent | undefined;
@@ -189,7 +189,8 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     return view && toDocument(view, { x: clientWidth / 2, y: clientHeight / 2 });
   });
   useImperativeHandle(reveal, () => (whole) => {
-    if (whole) stage?.bring(outlinesOf(document, piecesOf(uncovered(document, whole), shownPage), whole, false));
+    const [at] = whole === undefined ? [] : outlinesOf(document, piecesOf(uncovered(document, whole), shownPage), [whole], false);
+    if (at) stage?.bring(at);
     else if (view && isOutOfView(outlines, view, host.current!)) stage?.fit();
   });
   useImperativeHandle(dropping, () => (component, at) => {

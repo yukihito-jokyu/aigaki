@@ -291,13 +291,13 @@ test("原本のある所は、自分か祖先が非表示かロック中でも�
     document.elements!.root = { ...document.elements!.root!, x: 20, y: 30, children: ["panel", "far"] };
     document.elements!.far = element(900, 900, 5, 5, { ...rectangle(), hidden: true });
     for (const [id, state] of Object.entries(states)) document.elements![id] = { ...document.elements![id]!, ...state };
-    const now = uncovered(laidOut(document), ["root"]);
+    const now = uncovered(laidOut(document), "root");
     return outlinesOf(now, pieces(now), ["root"], false).map(({ x, y, width, height }) => [x, y, width, height]);
   };
   for (const states of [{}, { root: { locked: true } }, { root: { hidden: true } }, { screen: { locked: true } }, { screen: { hidden: true }, root: { hidden: true, locked: true } }]) {
     assert.deepEqual(placeOf(states), [[120, 130, 80, 30]], JSON.stringify(states));
   }
-  assert.deepEqual(uncovered(laidOut(everyKind()), ["まだない要素"]), laidOut(everyKind()));
+  assert.deepEqual(uncovered(laidOut(everyKind()), "まだない要素"), laidOut(everyKind()));
 });
 
 test("グループの中の要素は、グループも選んでいれば対象にしない", () => {

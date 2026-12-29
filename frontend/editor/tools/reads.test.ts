@@ -137,7 +137,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   enclosed: ({ pieces, selected, presses }) => enclosed(pieces, areaOf(presses[1]!), unitsIn(pieces, selected)),
   outermost: ({ pieces, selected }) => outermost(pieces, selected),
   outlinesOf: ({ document, pieces, selected }) => outlinesOf(document, pieces, selected, true),
-  uncovered: ({ document, selected }) => uncovered(document, selected),
+  uncovered: ({ document, selected }) => uncovered(document, selected[0]!),
   chosenOf: ({ document, page, pieces, selected }) => chosenOf(document, page, pieces, selected),
   asDrawn: ({ document, page, pieces, selected }) => {
     const chosen = chosenOf(document, page, pieces, selected);

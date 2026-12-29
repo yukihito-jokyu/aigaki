@@ -1,4 +1,4 @@
-import { around, type Rect } from "../../render/scene.ts";
+import type { Rect } from "../../render/scene.ts";
 import type { Zoom } from "./zooming.ts";
 
 export type View = { x: number; y: number; zoom: number };
@@ -41,13 +41,10 @@ export const wheelZoom = (deltaY: number): number => Math.exp(Math.min(WHEEL_REA
 
 export const center = ({ width, height }: Size): Point => ({ x: width / 2, y: height / 2 });
 
-export function bring([first, ...others]: Rect[], view: View, size: Size): View {
-  if (!first) return view;
+export function bring({ x, y, width, height }: Rect, view: View, size: Size): View {
   const room = { width: size.width / view.zoom, height: size.height / view.zoom };
-  const isSeen = first.x >= view.x && first.y >= view.y && first.x + first.width <= view.x + room.width && first.y + first.height <= view.y + room.height;
+  const isSeen = x >= view.x && y >= view.y && x + width <= view.x + room.width && y + height <= view.y + room.height;
   if (isSeen) return view;
-  const all = around([first, ...others])!;
-  const { x, y, width, height } = all.width <= room.width && all.height <= room.height ? all : first;
   const near = (from: number, room: number, start: number, length: number) => {
     const gap = Math.max(0, Math.min(EDGE / view.zoom, (room - length) / 2));
     return Math.min(start - gap, Math.max(from, start + length + gap - room));

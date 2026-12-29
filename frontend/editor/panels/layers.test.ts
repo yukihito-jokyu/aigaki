@@ -604,7 +604,7 @@ test("メニューには、選んだ要素に効く操作だけを出す", () =>
 test("コピーは、⌘C を押したときの中身を、順番を待って覚える。貼り付けは、複製と同じく増えた要素を先に選び、変えられなければ選択を戻し、増えた要素が見えていなければページの全体を出す", () => {
   const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
   assert.deepEqual(editor.split("\n").filter((line) => /\b(?:copied|NOT_COPIED\)|copyElements\(|pasteElements\(|const reveal|next !== revision|addCopies|send\(revision, as\)|const copy|const paste|chosenCommand)/.test(line)).map((line) => line.trim()), [
-    "const reveal = useRef<(whole?: string[]) => void>(null);",
+    "const reveal = useRef<(whole?: string) => void>(null);",
     "const copied = useRef<string[]>(null);",
     "const addCopies = (ids: string[], send: (revision: QueuedRevision, as: { [id: string]: string }) => Promise<number>) => {",
     "change(whenUnchanged((revision) => send(revision, as), giveUp)).catch(giveUp);",
