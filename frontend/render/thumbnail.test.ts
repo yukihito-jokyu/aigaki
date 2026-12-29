@@ -73,7 +73,7 @@ test("縦長のデザインも、一覧の見た目の枠に収まる大きさ�
 
 test("一覧の見た目は、自動配置で並べた後の大きさで描く", async () => {
   const none = { direct: 0 };
-  const card: Element = { ...square(0, 0), rectangle: null, heightBy: "hug", children: ["top", "words"], frame: { mode: "", layout: { direction: "vertical", padding: { top: none, right: none, bottom: none, left: none }, gap: { direct: 100 } } } };
+  const card: Element = { ...square(0, 0), rectangle: null, heightBy: "hug", children: ["top", "words"], frame: { mode: "", layout: { direction: "vertical", padding: { top: none, right: none, bottom: none, left: none }, gap: { direct: 100 }, rowGap: none } } };
   const text = { text: "あ", role: "", color: { direct: { r: 0, g: 0, b: 0, a: 255 } }, fontSize: { direct: 50 }, font: "", lineHeight: { direct: 60 }, align: "", autoWidth: false };
   const words: Element = { ...square(0, 0), rectangle: null, widthBy: "fill", text };
   const { document } = snapshotOf({ card });

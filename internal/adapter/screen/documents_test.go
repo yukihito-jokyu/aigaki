@@ -128,8 +128,10 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 			"column": {Attributes: document.Attributes{WidthBy: document.HugContent, HeightBy: document.HugContent, Content: document.Frame{Layout: &document.Layout{
 				Direction: document.Vertical,
 				Wrap:      true,
+				Columns:   3,
 				Padding:   document.Padding{Top: document.Direct(1.0), Right: document.Direct(2.0), Bottom: document.Direct(3.0), Left: document.Direct(4.0)},
 				Gap:       document.FromVariable[float64]("radius"),
+				RowGap:    document.Direct(5.0),
 			}}}},
 		},
 		Components: map[document.ComponentID]document.Component{
@@ -172,7 +174,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		"label":  `{` + plain + `"text":{"text":"文字","role":"label","color":{"direct":{"r":1,"g":2,"b":3,"a":4}},"fontSize":{"direct":16},"font":"HiraginoSans-W3","lineHeight":{"direct":24},"align":"right","autoWidth":true}}`,
 		"plain":  `{` + plain + `"text":{"text":"","role":"","color":{"direct":{"r":0,"g":0,"b":0,"a":0}},"fontSize":{"direct":0},"font":"","align":"","autoWidth":false}}`,
 		"column": `{"name":"","x":0,"y":0,"width":0,"height":0,"widthBy":"hug","heightBy":"hug","hidden":false,"locked":false,"children":null,"frame":{"mode":"","layout":` +
-			`{"direction":"vertical","wrap":true,"padding":{"top":{"direct":1},"right":{"direct":2},"bottom":{"direct":3},"left":{"direct":4}},"gap":{"variable":"radius"}}}}`,
+			`{"direction":"vertical","wrap":true,"columns":3,"padding":{"top":{"direct":1},"right":{"direct":2},"bottom":{"direct":3},"left":{"direct":4}},"gap":{"variable":"radius"},"rowGap":{"direct":5}}}}`,
 	}
 	if len(file.Document.Elements) != len(elements) {
 		t.Errorf("要素は %d 個、want %d", len(file.Document.Elements), len(elements))

@@ -59,8 +59,10 @@ type Frame struct {
 type Layout struct {
 	Direction string         `json:"direction"`
 	Wrap      bool           `json:"wrap,omitempty"`
+	Columns   int            `json:"columns,omitempty"`
 	Padding   Padding        `json:"padding"`
 	Gap       Value[float64] `json:"gap"`
+	RowGap    Value[float64] `json:"rowGap"`
 }
 
 type Padding struct {

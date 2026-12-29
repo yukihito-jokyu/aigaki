@@ -24,8 +24,10 @@ export type Text = {
 export type Layout = {
   direction: string;
   wrap?: boolean;
+  columns?: number;
   padding: { top: Value<number>; right: Value<number>; bottom: Value<number>; left: Value<number> };
   gap: Value<number>;
+  rowGap: Value<number>;
 };
 
 export type Element = {

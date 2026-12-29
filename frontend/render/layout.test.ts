@@ -34,6 +34,7 @@ const flow = (direction: string, [top, right, bottom, left]: number[], gap: Valu
   direction,
   padding: { top: px(top!), right: px(right!), bottom: px(bottom!), left: px(left!) },
   gap,
+  rowGap: px(0),
 });
 const row = (sizes: Sizes, children: string[], padding = [0, 0, 0, 0], gap = 0, more: Partial<Element> = {}) =>
   element({ frame: { mode: "", layout: flow("horizontal", padding, px(gap)) }, children, ...more }, sizes);
@@ -716,6 +717,7 @@ test("線の太さ、非表示の要素、見える中身のないグループ�
   const stroke = { color: black, width: 30 };
   const lineless = { a: box(40, 20), hidden: shape({ width: 90, height: 90 }, { hidden: true }), empty: element({ group: {}, children: ["hidden"] }), thick: shape({ width: 50, height: 20 }, { rectangle: { opacity: 100, cornerRadius: px(0), stroke } }) };
   const card = (...children: string[]) => ({ card: wraps(row({ width: 100, height: "hug" }, children, none, 10)) });
+  lined({ ...card("a", "hidden", "thick"), ...lineless }, { card: [100, 20], hidden: [900, 900, 90, 90], thick: [50, 0, 50, 20] }, "非表示の要素");
   lined({ ...card("a", "hidden", "empty", "thick"), ...lineless }, { card: [100, 20], hidden: [900, 900, 90, 90], thick: [50, 0, 50, 20] }, "数えない");
   const seenOnes = { a: box(40, 20), group: element({ group: {}, children: ["dot"] }), dot: shape({ width: 60, height: 30 }, { x: 5, y: 5 }), button: element({ instance: { component: "button", choice: null, texts: null } }, { width: 1, height: 1 }), root: element({ group: {}, children: ["back"] }), back: shape({ width: 70, height: 25 }, { x: 0, y: 0 }) };
   lined({ ...card("a", "group", "button"), ...seenOnes }, { card: [100, 95], group: [-5, 25, 0, 0], dot: [5, 5, 60, 30], button: [0, 70, 1, 1] }, "見える大きさ", { components: { button: [{ choice: null, root: "root" }] } });
@@ -749,6 +751,204 @@ test("縦の折り返しが 2 列になっても、ほかの画面は計算し�
     return count;
   };
   assert.equal(reads(59), reads(60));
+});
+
+const grid = (sizes: Sizes, children: string[], columns: number, padding = none, [gap, rowGap] = [0, 0], more: Partial<Element> = {}) =>
+  element({ frame: { mode: "", layout: { ...flow("grid", padding, px(gap!)), columns, rowGap: px(rowGap!) } }, children, ...more }, sizes);
+const gridded = (elements: Contents["elements"], expected: { [id: string]: number[] }, message = "グリッド", more: Partial<Contents> = {}) =>
+  assert.deepEqual(Object.fromEntries(placed(file(elements, more), ...Object.keys(expected)).map(([id, ...rect]) => [id, id === "card" ? rect.slice(2) : rect])), expected, message);
+
+test("幅 340、左右の余白 10、列間 10 の 3 列に 5 個置くと、列の幅が 100 になり、3 個と 2 個の 2 行になる。2 列に変えると 155 になり、5 個目が 3 行目に移る", () => {
+  const card = (columns: number, width: Sizes["width"]) => ({
+    card: grid({ width: 340, height: "hug" }, ["a", "b", "c", "d", "e"], columns, [3, 10, 4, 10], [10, 6]),
+    ...{ a: box(width, 40), b: box(width, 30), c: box(width, 50), d: box(width, 20), e: box(width, 10) },
+  });
+  gridded(card(3, "fill"), { card: [340, 83], a: [10, 3, 100, 40], b: [120, 3, 100, 30], c: [230, 3, 100, 50], d: [10, 59, 100, 20], e: [120, 59, 100, 10] }, "3 列");
+  gridded(card(2, "fill"), { card: [340, 119], a: [10, 3, 155, 40], b: [175, 3, 155, 30], c: [10, 49, 155, 50], d: [175, 49, 155, 20], e: [10, 105, 155, 10] }, "2 列");
+  gridded(card(3, 80), { card: [340, 83], a: [10, 3, 80, 40], b: [120, 3, 80, 30], c: [230, 3, 80, 50], d: [10, 59, 80, 20], e: [120, 59, 80, 10] }, "固定の要素は、列の左に置く");
+  gridded(card(1, "fill"), { card: [340, 181], a: [10, 3, 320, 40], e: [10, 167, 320, 10] }, "1 列");
+});
+
+test("グリッドは、上右下左の余白、列間、行間を取り違えず、変数の値も使う", () => {
+  const four = { a: box("fill", 10), b: box("fill", 10), c: box("fill", 10), d: box("fill", 10) };
+  const card = grid({ width: 200, height: "hug" }, ["a", "b", "c", "d"], 2, [1, 20, 300, 40], [6, 7]);
+  gridded({ card, ...four }, { card: [200, 328], a: [40, 1, 67, 10], b: [113, 1, 67, 10], c: [40, 18, 67, 10], d: [113, 18, 67, 10] }, "直接の値");
+  const bound = grid({ width: 200, height: "hug" }, ["a", "b", "c", "d"], 2);
+  bound.frame = { mode: "dark", layout: { ...bound.frame!.layout!, gap: { variable: "gap" }, rowGap: { variable: "rows" } } };
+  gridded({ card: bound, ...four }, { card: [200, 28], b: [110, 0, 90, 10], c: [0, 18, 90, 10] }, "変数の値", { numbers: { gap: { light: 4, dark: 20 }, rows: { light: 5, dark: 8 } } });
+});
+
+test("要素が列数より少なくても、0 個でも、列の幅は列数で決める", () => {
+  const all = { a: box("fill", 20), b: box("fill", 20), c: box("fill", 20), d: box("fill", 20) };
+  const card = (count: number, width: Sizes["width"] = 320) => ({ card: grid({ width, height: "hug" }, Object.keys(all).slice(0, count), 3, none, [10, 10]), ...all });
+  gridded(card(1), { card: [320, 20], a: [0, 0, 100, 20] }, "1 個");
+  gridded(card(2), { card: [320, 20], a: [0, 0, 100, 20], b: [110, 0, 100, 20] }, "2 個");
+  gridded(card(3), { card: [320, 20], a: [0, 0, 100, 20], c: [220, 0, 100, 20] }, "3 個");
+  gridded(card(4), { card: [320, 50], a: [0, 0, 100, 20], d: [0, 30, 100, 20] }, "4 個");
+  gridded({ card: grid({ width: 320, height: 90 }, [], 3, [1, 2, 3, 4], [10, 10]) }, { card: [320, 90] }, "0 個で、固定");
+  gridded({ card: grid(hug, [], 3, [1, 2, 3, 4], [10, 10], seen) }, { card: [320, 100] }, "0 個で、内容に合わせる");
+  gridded({ card: grid(hug, ["a"], 3, none, [10, 10]), a: box(100, 20) }, { card: [320, 20], a: [0, 0, 100, 20] }, "1 個で、内容に合わせる");
+});
+
+test("幅が「内容に合わせる」グリッドは、一番広い要素の自然な幅を、すべての列の幅にする", () => {
+  const inside = { a: box(30, 10), wide: box(70, 10), rule: box("fill", 10), inner: row({ width: "fill", height: 10 }, ["dot"], [0, 5, 0, 5]), dot: box(80, 5) };
+  const card = (...children: string[]) => ({ card: grid({ width: "hug", height: "hug" }, children, 2, [1, 2, 3, 4], [10, 5]), ...inside });
+  gridded(card("a", "wide", "rule"), { card: [156, 29], a: [4, 1, 30, 10], wide: [84, 1, 70, 10], rule: [4, 16, 70, 10] }, "固定と図形");
+  gridded(card("a", "wide", "inner"), { card: [196, 29], wide: [104, 1, 70, 10], inner: [4, 16, 90, 10] }, "親に合わせる自動配置");
+  const words = file({ card: grid(hug, ["a", "words", "rule"], 2, none, [10, 5]), ...inside, words: letters("文字の幅を測る", { width: "fill", height: 1 }) });
+  assert.deepEqual(placed(words, "card", "words", "rule"), [["card", 900, 900, 234, 39], ["words", 122, 0, 112, 24], ["rule", 0, 29, 112, 10]], "文字");
+});
+
+test("グリッドの幅と高さは、固定、親に合わせる、内容に合わせるを別々に選べる", () => {
+  const card = (width: Sizes["width"], height: Sizes["height"], cell = box("fill", "fill")) => ({
+    card: row({ width: 191, height: 200 }, ["list"], [10, 10, 10, 10]),
+    list: grid({ width, height }, ["a", "b", "c"], 2, [1, 2, 3, 4], [5, 7]),
+    a: box(50, 20),
+    b: cell,
+    c: box(40, 30),
+  });
+  for (const [width, length, column] of [[111, 111, 50], ["fill", 171, 80], ["hug", 111, 50]] as const) {
+    const [left, right] = [4, 4 + column + 5];
+    gridded(card(width, 91), { list: [10, 10, length, 91], a: [left, 1, 50, 20], b: [right, 1, column, 50], c: [left, 58, 40, 30] }, `${width} 固定`);
+    gridded(card(width, "fill"), { list: [10, 10, length, 180], a: [left, 1, 50, 20], b: [right, 1, column, 139], c: [left, 147, 40, 30] }, `${width} fill`);
+    gridded(card(width, "hug"), { list: [10, 10, length, 61], a: [left, 1, 50, 20], b: [right, 1, column, 20], c: [left, 28, 40, 30] }, `${width} hug`);
+  }
+});
+
+test("グリッドの要素は、固定と「内容に合わせる」なら自分の大きさのまま左上に、「親に合わせる」なら列の幅と行の高さになる", () => {
+  const cell = (width: Sizes["width"], height: Sizes["height"]) =>
+    placed(file({ card: grid({ width: 210, height: "hug" }, ["tall", "a"], 2, none, [10, 0]), tall: box(60, 80), a: row({ width, height }, ["dot"]), dot: box(33, 22) }), "a")[0]!.slice(1);
+  const sizes = [40, "fill", "hug"] as const;
+  assert.deepEqual(
+    sizes.map((width) => sizes.map((height) => cell(width, height))),
+    [
+      [[110, 0, 40, 40], [110, 0, 40, 80], [110, 0, 40, 22]],
+      [[110, 0, 100, 40], [110, 0, 100, 80], [110, 0, 100, 22]],
+      [[110, 0, 33, 40], [110, 0, 33, 80], [110, 0, 33, 22]],
+    ],
+  );
+});
+
+test("列より広い要素は、大きさを変えず、ほかの要素を動かさない", () => {
+  const card = (width: number) => ({ card: grid({ width: 320, height: "hug" }, ["a", "b", "c", "d"], 3, none, [10, 10]), a: box(width, 20), b: box("fill", 20), c: box("fill", 20), d: box("fill", 20) });
+  const rest = { card: [320, 50], b: [110, 0, 100, 20], c: [220, 0, 100, 20], d: [0, 30, 100, 20] };
+  gridded(card(100), { a: [0, 0, 100, 20], ...rest }, "列と同じ幅");
+  gridded(card(150), { a: [0, 0, 150, 20], ...rest }, "列より広い");
+  gridded(card(400), { a: [0, 0, 400, 20], ...rest }, "フレームより広い");
+});
+
+test("列数が多すぎるか、フレームが狭すぎても、列の幅は 1 より細くしない", () => {
+  const card = (width: Sizes["width"], columns: number) => ({ card: grid({ width, height: "hug" }, ["a", "b", "c"], columns, [0, 5, 0, 5], [10, 0]), a: box("fill", 20), b: box("fill", 20), c: box("fill", 20) });
+  gridded(card(33, 3), { a: [5, 0, 1, 20], b: [16, 0, 1, 20], c: [27, 0, 1, 20] }, "ちょうど 1");
+  gridded(card(32, 3), { a: [5, 0, 1, 20], b: [16, 0, 1, 20], c: [27, 0, 1, 20] }, "1 より細くなる幅");
+  gridded(card(4, 3), { a: [5, 0, 1, 20], b: [16, 0, 1, 20], c: [27, 0, 1, 20] }, "余白より狭い幅");
+  gridded(card(320, 1e9), { card: [320, 20], a: [5, 0, 1, 20], b: [16, 0, 1, 20], c: [27, 0, 1, 20] }, "多すぎる列数");
+  gridded({ ...card("hug", 3), a: box(0, 20) }, { card: [33, 20], a: [5, 0, 0, 20], b: [16, 0, 1, 20] }, "幅 0 の要素だけに合わせる");
+});
+
+test("グリッドの行の高さは、同じ行に分かれる折り返しと同じになる", () => {
+  const inside = { dot: box(10, 80), low: box(10, 50) };
+  const cards = { high: row({ width: 40, height: "fill" }, ["dot"]), lower: row({ width: 40, height: "fill" }, ["low"]) };
+  for (const [name, cells] of Object.entries({
+    "親に合わせる高さがある 2 行": { a: box(40, 30), b: box(40, "fill"), c: box(40, 50), d: box(40, "fill") },
+    "固定だけの行がある": { a: box(40, 30), b: box(40, 20), c: box(40, "fill") },
+    "高さを決める要素がない行がある": { a: box(40, 30), b: box(40, 60), c: box(40, "fill"), d: box(40, "fill") },
+    "中身のある、親に合わせるカード": { a: box(40, 30), ...cards },
+    "1 行だけ": { a: box(40, 30), b: box(40, "fill") },
+  }))
+    for (const height of ["hug", 200, 100, 50, 20] as const) {
+      const of = (card: Element) => rects(file({ card, ...cells, ...inside }));
+      assert.deepEqual(of(grid({ width: 90, height }, Object.keys(cells), 2, [1, 0, 2, 0], [10, 10])), of(wraps(row({ width: 90, height }, Object.keys(cells), [1, 0, 2, 0], 10))), `${name}、高さ ${height}`);
+    }
+  gridded({ card: grid({ width: 90, height: 200 }, ["a", "b", "c", "d"], 2, none, [10, 20]), a: box(40, 30), b: box(40, "fill"), c: box(40, 50), d: box(40, "fill") }, { b: [50, 0, 40, 90], c: [0, 110, 40, 50], d: [50, 110, 40, 90] }, "余りは、行間を引いてから分ける");
+});
+
+test("グリッドで、横にまっすぐな線と同じ行の箱を、高さを「親に合わせる」にしても、ほかの行と同じ高さで残る", () => {
+  const rule = element({ line: { stroke: { color: black, width: 1 }, opacity: 100, rising: false } }, { width: 100, height: 0 });
+  gridded({ card: grid({ width: 210, height: "hug" }, ["a", "rule", "b"], 2, none, [10, 10]), a: box(100, "fill"), rule, b: box(100, 40) }, { card: [210, 90], a: [0, 0, 100, 40], rule: [110, 0, 100, 0], b: [0, 50, 100, 40] });
+});
+
+test("グリッドの中のフレームの自動配置を外しても、列も行も変わらない。余白だけのフレームのほかに高さを決めるものがなければ、ほかの行がその高さまで広がる", () => {
+  const around = (inner: Element, a: Element, height: Sizes["height"]) => ({ card: grid({ width: 210, height }, ["a", "b", "inner"], 2, none, [10, 10]), a, b: box("fill", "fill"), inner, dot: box(20, 20) });
+  const fills = { width: "fill", height: "fill" } as const;
+  const bare = (height: number) => element({ frame: { mode: "" }, children: ["dot"] }, { width: 100, height });
+  for (const [height, first, inside] of [["hug", 50, 20], [150, 70, 70]] as const) {
+    const expected = { card: [210, first + 10 + inside], a: [0, 0, 100, 50], b: [110, 0, 100, first], inner: [0, first + 10, 100, inside] };
+    gridded(around(column(fills, ["dot"]), box("fill", 50), height), expected, `外す前 ${height}`);
+    gridded(around(bare(inside), box("fill", 50), height), expected, `外した後 ${height}`);
+  }
+  const line = { a: [0, 0, 100, 0], b: [110, 0, 100, 0], inner: [0, 10, 100, 9] };
+  gridded(around(column(fills, [], [0, 0, 9, 0]), box("fill", "fill"), "hug"), { card: [210, 19], ...line }, "余白だけのフレームを外す前");
+  gridded(around(bare(9), box("fill", "fill"), "hug"), { card: [210, 28], a: [0, 0, 100, 9], b: [110, 0, 100, 9], inner: [0, 19, 100, 9] }, "余白だけのフレームを外した後");
+});
+
+test("グリッドの文字は、列の幅で折り返した後の高さを、行の高さに使う", () => {
+  const card = (columns: number) => file({ card: grid({ width: 210, height: "hug" }, ["words", "a", "b"], columns, none, [10, 5]), words: letters("あいうえおかきくけこ", { width: "fill", height: 1 }), a: box("fill", "fill"), b: box("fill", 20) });
+  assert.deepEqual(placed(card(2), "card", "words", "a", "b"), [["card", 900, 900, 210, 73], ["words", 0, 0, 100, 48], ["a", 110, 0, 100, 48], ["b", 0, 53, 100, 20]]);
+  assert.deepEqual(placed(card(1), "card", "words", "a", "b"), [["card", 900, 900, 210, 74], ["words", 0, 0, 210, 24], ["a", 0, 29, 210, 20], ["b", 0, 54, 210, 20]]);
+});
+
+test("グリッドでも、非表示の要素と見える中身のないグループは場所を空けず、ロック中の要素は並べる。グループと共通部品は、見える大きさで置く", () => {
+  const card = (...children: string[]) => ({
+    card: grid({ width: 210, height: "hug" }, children, 2, none, [10, 5]),
+    a: box("fill", 20),
+    hidden: shape({ width: 90, height: 90 }, { hidden: true }),
+    empty: element({ group: {}, children: ["hidden"] }),
+    locked: shape({ width: 30, height: 10 }, { locked: true }),
+    group: element({ group: {}, children: ["dot"] }),
+    dot: shape({ width: 60, height: 30 }, { x: 5, y: 5 }),
+    button: element({ instance: { component: "button", choice: null, texts: null } }, { width: 1, height: 1 }),
+    root: element({ group: {}, children: ["back"] }), back: shape({ width: 70, height: 25 }, { x: 0, y: 0 }),
+    photo: element({ image: {} }, { width: 50, height: 40 }),
+  });
+  const more = { components: { button: [{ choice: null, root: "root" }] } };
+  gridded(card("hidden", "a", "locked"), { card: [210, 20], hidden: [900, 900, 90, 90], a: [0, 0, 100, 20], locked: [110, 0, 30, 10] }, "非表示の要素", more);
+  gridded(card("hidden", "a", "empty", "locked"), { card: [210, 20], hidden: [900, 900, 90, 90], a: [0, 0, 100, 20], locked: [110, 0, 30, 10] }, "詰める", more);
+  gridded(card("a", "group", "button", "photo"), { card: [210, 75], group: [105, -5, 0, 0], dot: [5, 5, 60, 30], button: [0, 35, 1, 1], photo: [110, 35, 50, 40] }, "見える大きさ", more);
+});
+
+test("グリッドの中のグリッド、折り返しの中のグリッド、グリッドの中の折り返しも、外側から決めた幅で並ぶ", () => {
+  const inside = { p: box("fill", 10), q: box("fill", 10), r: box("fill", 10), a: box("fill", 5) };
+  const inner = (sizes: Sizes) => grid(sizes, ["p", "q", "r"], 2, none, [10, 4]);
+  gridded({ card: grid({ width: 230, height: "hug" }, ["a", "inner"], 2, none, [10, 0]), inner: inner({ width: "fill", height: "hug" }), ...inside }, { card: [230, 24], inner: [120, 0, 110, 24], q: [60, 0, 50, 10], r: [0, 14, 50, 10] }, "グリッドの中のグリッド");
+  const natural = { ...inside, q: box(40, 10) };
+  gridded({ card: grid(hug, ["a", "inner"], 2, none, [10, 0]), inner: inner({ width: "fill", height: "fill" }), ...natural }, { card: [190, 24], a: [0, 0, 90, 5], inner: [100, 0, 90, 24], p: [0, 0, 40, 10], q: [50, 0, 40, 10] }, "内容に合わせるグリッドの中のグリッド");
+  const crossed = (width: number) => ({ card: wraps(row({ width, height: "hug" }, ["s", "inner"], none, 10)), s: box(50, 5), inner: inner({ width: "fill", height: "hug" }), ...natural });
+  gridded(crossed(150), { card: [150, 24], inner: [60, 0, 90, 24], r: [0, 14, 40, 10] }, "折り返しの中のグリッドは、自然な幅で数える");
+  gridded(crossed(149), { card: [149, 39], inner: [0, 15, 149, 24], p: [0, 0, 69.5, 10] }, "入りきらないグリッドは、次の行へ移る");
+  const chips = { s: box(50, 5), t: box(50, 5), u: box(50, 5) };
+  gridded({ card: grid({ width: 230, height: "hug" }, ["list", "a"], 2, none, [10, 0]), list: wraps(row({ width: "fill", height: "hug" }, ["s", "t", "u"], none, 10)), ...chips, ...inside }, { card: [230, 20], list: [0, 0, 110, 20], t: [60, 0, 50, 5], u: [0, 15, 50, 5], a: [120, 0, 110, 5] }, "グリッドの中の折り返し");
+  gridded({ card: grid(hug, ["list", "a"], 2, none, [10, 0]), list: wraps(column({ width: "hug", height: 20 }, ["s", "t", "u"], none, 10)), ...chips, ...inside }, { card: [230, 20], list: [0, 0, 110, 20], u: [60, 0, 50, 5], a: [120, 0, 110, 5] }, "列が増えた縦の折り返しに、グリッドの幅を合わせる");
+});
+
+test("グリッドでは折り返しの設定を使わず、縦と横では列数と行間を使わない", () => {
+  const inside = { a: box(60, 20), b: box("fill", "fill"), c: box(60, 30), d: letters("あいう", { width: "fill", height: 24 }) };
+  const of = (direction: string, height: Sizes["height"], more: Partial<Layout>) =>
+    rects(file({ card: element({ frame: { mode: "", layout: { ...flow(direction, [1, 2, 3, 4], px(5)), ...more } }, children: Object.keys(inside) }, { width: 150, height }), ...inside }));
+  for (const height of [90, "hug"] as const) assert.deepEqual(of("grid", height, { columns: 2, wrap: true }), of("grid", height, { columns: 2 }), `グリッド ${height}`);
+  for (const [direction, wrap] of [["vertical", false], ["vertical", true], ["horizontal", false], ["horizontal", true]] as const)
+    assert.deepEqual(of(direction, 90, { wrap, columns: 2, rowGap: px(40) }), of(direction, 90, { wrap }), `${direction} ${wrap}`);
+});
+
+test("グリッドを並べた結果をもう一度並べても、変わらない。グリッドがあっても、計算し直さない", () => {
+  const document = file({
+    card: grid({ width: 250, height: "hug" }, ["words", "group", "list", "a"], 3, [3, 4, 5, 6], [7, 8]),
+    words: letters("折り返す文字を、もう一度測っても同じ高さになる", { width: "fill", height: 1 }),
+    group: element({ group: {}, children: ["dot"] }),
+    dot: shape({ width: 9, height: 9 }, { x: -3, y: 4 }),
+    list: grid({ width: "fill", height: "fill" }, ["p", "q", "r"], 2, none, [1, 1]),
+    ...{ p: box("fill", "fill"), q: box("fill", "fill"), r: box("fill", "fill"), a: box("fill", 10) },
+  });
+  const once = laidOut(document, engine);
+  assert.deepEqual(laidOut(once, engine), once);
+  assert.deepEqual(laidRects(once, laidOut(once, engine)), {});
+  const reads = (card: Element) => {
+    const contents = file({ card, a: box(40, 30), b: box(40, 30) });
+    let count = 0;
+    laidOut({ ...contents, elements: new Proxy(contents.elements!, { get: (all, id: string) => ((count += Number(id === "a")), all[id]) }) }, engine);
+    return count;
+  };
+  assert.ok(reads(grid({ width: 100, height: 59 }, ["a", "b"], 1)) < 2 * reads(grid({ width: 100, height: 100 }, ["a", "b"], 2)), "行が増えても、計算は 1 回だけ");
 });
 
 test("自動配置のない文書と、参照が欠けた文書は、そのまま返す", () => {

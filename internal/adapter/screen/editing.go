@@ -60,7 +60,9 @@ type ElementChange struct {
 	NoLayout     bool                `json:"noLayout,omitempty"`
 	Direction    *string             `json:"direction,omitempty"`
 	Wrap         *bool               `json:"wrap,omitempty"`
+	Columns      *int                `json:"columns,omitempty"`
 	Gap          *float64            `json:"gap,omitempty"`
+	RowGap       *float64            `json:"rowGap,omitempty"`
 	PadTop       *float64            `json:"padTop,omitempty"`
 	PadRight     *float64            `json:"padRight,omitempty"`
 	PadBottom    *float64            `json:"padBottom,omitempty"`
@@ -402,7 +404,7 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	if c.HeightBy != nil {
 		to.HeightBy = document.Sizing(*c.HeightBy)
 	}
-	if c.AddLayout != nil || c.NoLayout || c.Direction != nil || c.Wrap != nil || c.Gap != nil || c.PadTop != nil || c.PadRight != nil || c.PadBottom != nil || c.PadLeft != nil {
+	if c.AddLayout != nil || c.NoLayout || c.Direction != nil || c.Wrap != nil || c.Columns != nil || c.Gap != nil || c.RowGap != nil || c.PadTop != nil || c.PadRight != nil || c.PadBottom != nil || c.PadLeft != nil {
 		to.Content = with(to.Content, func(frame *document.Frame) { frame.Layout = c.layout(frame.Layout) })
 	}
 	if c.Text != nil || c.Font != nil || c.FontSize != nil || c.LineHeight != nil || c.Align != nil || c.AutoWidth != nil {

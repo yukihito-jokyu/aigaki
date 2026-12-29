@@ -106,10 +106,12 @@ func sample() (document.Contents, images) {
 	open.Click = link("settings")
 	open.Children = []document.ElementID{"badge"}
 	settings := element("画面", document.Frame{Mode: document.Light, Layout: &document.Layout{
-		Direction: document.Horizontal,
+		Direction: document.Grid,
 		Wrap:      true,
+		Columns:   3,
 		Padding:   document.Padding{Top: document.Direct(1.0), Right: document.Direct(2.0), Bottom: document.Direct(3.0), Left: document.FromVariable[float64]("radius")},
 		Gap:       document.Direct(4.0),
+		RowGap:    document.FromVariable[float64]("radius"),
 	}}, "title2")
 	settings.WidthBy, settings.HeightBy = document.HugContent, document.HugContent
 	title2 := element("見出し", document.Text{Text: "設定", FontSize: document.Direct(16.0)})
@@ -254,10 +256,12 @@ func (m *maker) layout() *document.Layout {
 		return nil
 	}
 	return &document.Layout{
-		Direction: one(m, document.Vertical, document.Horizontal),
+		Direction: one(m, document.Vertical, document.Horizontal, document.Grid),
 		Wrap:      m.IntN(2) == 0,
+		Columns:   1 + m.IntN(4),
 		Padding:   document.Padding{Top: m.length(), Right: m.length(), Bottom: m.length(), Left: m.length()},
 		Gap:       m.length(),
+		RowGap:    m.length(),
 	}
 }
 

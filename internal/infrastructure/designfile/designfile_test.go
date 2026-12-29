@@ -192,14 +192,17 @@ func TestFilesOfTheThirdVersionWithOnlyPathsOpenAndKeepTheVersion(t *testing.T) 
 	savesInTheNewVersion(t, path, 3, contents, originals)
 }
 
-func TestFilesOfTheThirdVersionWithoutWrappingOpenAndKeepTheVersion(t *testing.T) {
+func TestFilesOfTheThirdVersionWithoutWrappingOrGridsOpenAndKeepTheVersion(t *testing.T) {
 	contents, originals := sample()
-	contents.Elements["settings"].Content.(document.Frame).Layout.Wrap = false
+	layout := contents.Elements["settings"].Content.(document.Frame).Layout
+	layout.Direction, layout.Wrap, layout.Columns, layout.RowGap = document.Horizontal, false, 0, document.Value[float64]{}
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
 	for _, e := range unpack(t, path) {
-		if strings.Contains(string(e.content), `"wrap":`) {
-			t.Errorf("%s に、折り返さないときは省くはずの wrap がある", e.header.Name)
+		for _, added := range []string{"wrap", "columns", "rowGap"} {
+			if strings.Contains(string(e.content), `"`+added+`":`) {
+				t.Errorf("%s に、使わないときは省くはずの %s がある", e.header.Name, added)
+			}
 		}
 	}
 	savesInTheNewVersion(t, path, 3, contents, originals)

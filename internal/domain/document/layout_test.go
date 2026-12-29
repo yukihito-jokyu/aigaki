@@ -17,6 +17,10 @@ func wrapping(direction document.Direction) document.Frame {
 	return document.Frame{Layout: &document.Layout{Direction: direction, Wrap: true}}
 }
 
+func grid(columns int) document.Frame {
+	return document.Frame{Layout: &document.Layout{Direction: document.Grid, Columns: columns}}
+}
+
 func sized(content document.Content, width, height document.Sizing, children ...document.ElementID) document.Element {
 	return document.Element{Attributes: document.Attributes{Width: 10, Height: 10, WidthBy: width, HeightBy: height, Content: content}, Children: children}
 }
@@ -33,11 +37,21 @@ func within(elements map[document.ElementID]document.Element, roots ...document.
 	return contents
 }
 
-func TestLayoutDirectionIsVerticalOrHorizontal(t *testing.T) {
-	for direction, reason := range map[document.Direction]error{document.Vertical: nil, document.Horizontal: nil, "": document.ErrValue, "grid": document.ErrValue} {
-		_, err := document.New(within(map[document.ElementID]document.Element{"card": sized(flow(direction), "", "")}, "card"))
+func TestLayoutTakesOnlyKnownDirectionsAndWholeColumns(t *testing.T) {
+	type setting struct {
+		direction document.Direction
+		columns   int
+	}
+	for to, reason := range map[setting]error{
+		{document.Vertical, 0}: nil, {document.Horizontal, 0}: nil, {document.Vertical, 3}: nil, {document.Horizontal, 3}: nil,
+		{document.Grid, 1}: nil, {document.Grid, 3}: nil, {document.Grid, 1e9}: nil,
+		{"", 0}: document.ErrValue, {"", 3}: document.ErrValue, {"tree", 3}: document.ErrValue,
+		{document.Grid, 0}: document.ErrValue, {document.Grid, -1}: document.ErrValue, {document.Vertical, -1}: document.ErrValue,
+	} {
+		frame := document.Frame{Layout: &document.Layout{Direction: to.direction, Columns: to.columns}}
+		_, err := document.New(within(map[document.ElementID]document.Element{"card": sized(frame, "", "")}, "card"))
 		if !errors.Is(err, reason) {
-			t.Errorf("向き %q = %v, want %v", direction, err, reason)
+			t.Errorf("向き %q、列数 %d = %v, want %v", to.direction, to.columns, err, reason)
 		}
 	}
 }
@@ -66,7 +80,7 @@ func TestEachKindOffersOnlyTheSizingsItCanFollow(t *testing.T) {
 		"グループ": {document.Group{}, []document.Sizing{fixed}, []document.Sizing{fixed}},
 		"共通部品": {document.Instance{Component: "button", Choice: []string{"通常"}}, []document.Sizing{fixed}, []document.Sizing{fixed}},
 	} {
-		for _, parent := range []document.Content{flow(document.Vertical), flow(document.Horizontal), document.Frame{}, document.Group{}} {
+		for _, parent := range []document.Content{flow(document.Vertical), flow(document.Horizontal), grid(2), document.Frame{}, document.Group{}} {
 			for _, by := range []document.Sizing{fixed, fill, hug, "half"} {
 				try := func(side string, offered []document.Sizing, child document.Element) {
 					var want error = document.ErrType
@@ -122,6 +136,14 @@ func TestSizesThatDependOnEachOtherAreRefused(t *testing.T) {
 		}, &document.UnsizedError{Parent: "card", Child: "a", Side: document.Width}},
 		"間の親が固定": {map[document.ElementID]document.Element{
 			"card": sized(column, hug, "", "row"), "row": sized(flow(document.Horizontal), "", "", "a"), "a": sized(document.Line{}, fill, ""),
+		}, nil},
+		"グリッドで、1 つが決まる幅と高さ": {map[document.ElementID]document.Element{
+			"card": sized(grid(2), hug, hug, "a", "b", "c"), "a": sized(document.Rectangle{}, fill, fill), "b": sized(document.Rectangle{}, fixed, fill), "c": sized(document.Rectangle{}, fill, fixed),
+		}, nil},
+		"グリッドで、どれも決まらない幅":  {map[document.ElementID]document.Element{"card": sized(grid(2), hug, hug, "a", "b"), "a": sized(document.Rectangle{}, fill, fixed), "b": sized(document.Rectangle{}, fill, fixed)}, &document.UnsizedError{Parent: "card", Child: "a", Side: document.Width}},
+		"グリッドで、どれも決まらない高さ": {map[document.ElementID]document.Element{"card": sized(grid(2), hug, hug, "a", "b"), "a": sized(document.Rectangle{}, fixed, fill), "b": sized(document.Rectangle{}, fixed, fill)}, &document.UnsizedError{Parent: "card", Child: "a", Side: document.Height}},
+		"内容に合わせる行の中のグリッド": {map[document.ElementID]document.Element{
+			"card": sized(across, hug, "", "inner"), "inner": sized(grid(2), fill, "", "a", "b"), "a": sized(document.Rectangle{}, fill, ""), "b": sized(text, fill, ""),
 		}, nil},
 		"違う向き":        {map[document.ElementID]document.Element{"card": sized(column, hug, "", "a"), "a": sized(document.Rectangle{}, "", fill)}, nil},
 		"親が固定":        {map[document.ElementID]document.Element{"card": sized(column, "", "", "a"), "a": sized(document.Rectangle{}, fill, fill)}, nil},
@@ -490,6 +512,8 @@ func TestRemovingTheLayoutKeepsTheElementsBesideIt(t *testing.T) {
 		"内容に合わせる列":         {map[document.ElementID]document.Element{"card": bar(column, hug, hug)}, fill, fixed},
 		"折り返す固定の行":         {map[document.ElementID]document.Element{"card": bar(wrapping(document.Horizontal), fixed, hug)}, fixed, fill},
 		"折り返す固定の列":         {map[document.ElementID]document.Element{"card": bar(wrapping(document.Vertical), hug, fixed)}, fill, fixed},
+		"内容に合わせるグリッド":      {map[document.ElementID]document.Element{"card": bar(grid(2), hug, hug)}, fill, fill},
+		"折り返しの設定が残るグリッド":   {map[document.ElementID]document.Element{"card": bar(document.Frame{Layout: &document.Layout{Direction: document.Grid, Columns: 2, Wrap: true}}, fixed, fixed)}, fill, fill},
 		"固定の行":             {map[document.ElementID]document.Element{"card": bar(across, fixed, hug)}, fill, fill},
 		"内容に合わせる親に合わせる行":   {map[document.ElementID]document.Element{"card": sized(column, hug, "", "row"), "row": bar(across, fill, "")}, fixed, fill},
 		"固定の親に合わせる行":       {map[document.ElementID]document.Element{"card": sized(column, "", "", "row"), "row": bar(across, fill, "")}, fill, fill},
@@ -658,5 +682,126 @@ func TestAddingTheLayoutFollowsTheEditedOriginal(t *testing.T) {
 	before, after := apply(t, contents, add).Elements["card"].Children, apply(t, contents, lower, add).Elements["card"].Children
 	if !slices.Equal(before, ids{"a", "b"}) || !slices.Equal(after, ids{"b", "a"}) {
 		t.Errorf("原本を下げる前 = %q、下げた後 = %q, want [a b]、[b a]", before, after)
+	}
+}
+
+func turned(contents document.Contents, frames ...document.ElementID) document.UpdateElements {
+	var updates document.UpdateElements
+	for _, id := range frames {
+		updates = append(updates, document.UpdateElement{ID: id, Attributes: attributes(contents, id, func(a *document.Attributes) { a.Content = grid(2) })})
+	}
+	return updates
+}
+
+func TestTurningIntoAGridFillsTheColumns(t *testing.T) {
+	const fixed, fill, hug = document.Fixed, document.FillParent, document.HugContent
+	wrapped, single := document.Text{FontSize: document.Direct(16.0)}, document.Text{FontSize: document.Direct(16.0), AutoWidth: true}
+	instance := document.Instance{Component: "button", Choice: []string{"通常"}}
+	path := document.Path{Points: []document.Vertex{{}, {X: 1, Y: 1}}}
+	rectangle, column, plain := document.Rectangle{}, flow(document.Vertical), document.Frame{}
+	hide, lock := func(a *document.Attributes) { a.Hidden = true }, func(a *document.Attributes) { a.Locked = true }
+	marked := func(row document.Element, mark func(*document.Attributes)) document.Element {
+		mark(&row.Attributes)
+		return row
+	}
+	for name, c := range map[string]struct{ before, after document.Element }{
+		"固定の、自動配置でないフレーム": {sized(plain, fixed, fixed, "part"), sized(plain, fill, fixed, "part")},
+		"固定の、自動配置のフレーム":   {sized(column, fixed, hug, "part"), sized(column, fill, hug, "part")},
+		"固定の長方形":          {sized(rectangle, fixed, fill), sized(rectangle, fill, fill)},
+		"固定の文字":           {sized(wrapped, fixed, fixed), sized(wrapped, fill, fixed)},
+		"自動の文字":           {sized(single, fixed, fixed), sized(wrapped, fill, fixed)},
+		"非表示の、固定の長方形":     {marked(sized(rectangle, fixed, fixed), hide), marked(sized(rectangle, fill, fixed), hide)},
+		"親に合わせる長方形":       {sized(rectangle, fill, fixed), sized(rectangle, fill, fixed)},
+		"内容に合わせるフレーム":     {sized(column, hug, hug, "part"), sized(column, hug, hug, "part")},
+		"ロック中のフレーム":       {marked(sized(plain, fixed, fixed), lock), marked(sized(plain, fixed, fixed), lock)},
+		"ロック中の長方形":        {marked(sized(rectangle, fixed, fixed), lock), marked(sized(rectangle, fixed, fixed), lock)},
+		"ロック中の、自動の文字":     {marked(sized(single, fixed, fixed), lock), marked(sized(single, fixed, fixed), lock)},
+		"楕円":              {sized(document.Ellipse{}, fixed, fixed), sized(document.Ellipse{}, fixed, fixed)},
+		"多角形":             {sized(document.Polygon{Sides: 3}, fixed, fixed), sized(document.Polygon{Sides: 3}, fixed, fixed)},
+		"線":               {sized(document.Line{}, fixed, fixed), sized(document.Line{}, fixed, fixed)},
+		"パス":              {sized(path, fixed, fixed), sized(path, fixed, fixed)},
+		"画像":              {sized(document.Image{Asset: "photo"}, fixed, fixed), sized(document.Image{Asset: "photo"}, fixed, fixed)},
+		"グループ":            {sized(document.Group{}, fixed, fixed, "part"), sized(document.Group{}, fixed, fixed, "part")},
+		"共通部品":            {sized(instance, fixed, fixed), sized(instance, fixed, fixed)},
+	} {
+		for start, from := range map[string]document.Frame{"縦": column, "横": flow(document.Horizontal), "折り返す横": wrapping(document.Horizontal), "グリッド": grid(3), "自動配置なし": plain} {
+			if start == "自動配置なし" && (c.before.WidthBy == fill || c.before.HeightBy == fill) {
+				continue
+			}
+			elements := map[document.ElementID]document.Element{"card": sized(from, fixed, fixed, "one"), "one": c.before}
+			part := sized(rectangle, fixed, fixed)
+			if c.before.Children != nil {
+				elements["part"] = part
+			}
+			want := c.after
+			if start == "グリッド" {
+				want = c.before
+			}
+			contents := within(elements, "card")
+			got := apply(t, contents, turned(contents, "card")).Elements
+			if !reflect.DeepEqual(got["one"], want) {
+				t.Errorf("%s（%s から）= %+v, want %+v", name, start, got["one"].Attributes, want.Attributes)
+			}
+			if c.before.Children != nil && !reflect.DeepEqual(got["part"], part) {
+				t.Errorf("%s の中の要素 = %+v, want 変わらない", name, got["part"].Attributes)
+			}
+		}
+	}
+}
+
+func TestTurningIntoAGridKeepsTheSizesThatDecideTheWidth(t *testing.T) {
+	const fixed, fill, hug = document.Fixed, document.FillParent, document.HugContent
+	column, across, shape := flow(document.Vertical), flow(document.Horizontal), sized(document.Rectangle{}, fixed, fixed)
+	kept := document.Frame{Layout: &document.Layout{Direction: document.Grid, Columns: 2, Wrap: true}}
+	list := func(width document.Sizing) document.Element { return sized(column, width, hug, "one", "other") }
+	for name, c := range map[string]struct {
+		parents map[document.ElementID]document.Element
+		want    document.Sizing
+	}{
+		"固定":                    {map[document.ElementID]document.Element{"card": sized(column, fixed, fixed, "list"), "list": list(fixed)}, fill},
+		"固定の列の幅に合わせる":           {map[document.ElementID]document.Element{"card": sized(column, fixed, fixed, "list"), "list": list(fill)}, fill},
+		"固定の行の残りに合わせる":          {map[document.ElementID]document.Element{"card": sized(across, fixed, fixed, "list"), "list": list(fill)}, fill},
+		"縦に折り返すフレームに合わせる":       {map[document.ElementID]document.Element{"card": sized(wrapping(document.Vertical), fixed, fixed, "list"), "list": list(fill)}, fill},
+		"折り返しの設定が残るグリッドに合わせる":   {map[document.ElementID]document.Element{"card": sized(kept, fixed, fixed, "list"), "list": list(fill)}, fill},
+		"横に折り返すフレームの中の、固定":      {map[document.ElementID]document.Element{"card": sized(wrapping(document.Horizontal), fixed, fixed, "list"), "list": list(fixed)}, fill},
+		"内容に合わせる":               {map[document.ElementID]document.Element{"card": sized(column, fixed, fixed, "list"), "list": list(hug)}, fixed},
+		"内容に合わせる列に合わせる":         {map[document.ElementID]document.Element{"card": sized(column, hug, fixed, "list"), "list": list(fill)}, fixed},
+		"内容に合わせる列に合わせる行に合わせる":   {map[document.ElementID]document.Element{"card": sized(column, hug, fixed, "row"), "row": sized(across, fill, hug, "list"), "list": list(fill)}, fixed},
+		"横に折り返すフレームに合わせる":       {map[document.ElementID]document.Element{"card": sized(wrapping(document.Horizontal), fixed, fixed, "list"), "list": list(fill)}, fixed},
+		"横に折り返すフレームに合わせる列に合わせる": {map[document.ElementID]document.Element{"card": sized(wrapping(document.Horizontal), fixed, fixed, "row"), "row": sized(column, fill, hug, "list"), "list": list(fill)}, fixed},
+	} {
+		c.parents["one"], c.parents["other"] = shape, sized(document.Ellipse{}, fixed, fixed)
+		contents := within(c.parents, "card")
+		got, want := apply(t, contents, turned(contents, "list")).Elements["one"], shape
+		want.WidthBy = c.want
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: 中の要素 = %+v, want %+v", name, got.Attributes, want.Attributes)
+		}
+	}
+}
+
+func TestElementsMovedIntoAGridKeepTheirWidth(t *testing.T) {
+	const fixed = document.Fixed
+	shape := sized(document.Rectangle{}, fixed, fixed)
+	contents := within(map[document.ElementID]document.Element{"card": sized(grid(2), fixed, fixed, "one"), "one": shape, "later": shape}, "card", "later")
+	got := apply(t, contents, document.MoveElements{IDs: ids{"later"}, Parent: document.InElement("card"), Index: 1}).Elements
+	if !reflect.DeepEqual(got["card"].Children, ids{"one", "later"}) || got["one"].WidthBy != fixed || got["later"].WidthBy != fixed {
+		t.Errorf("移した後の並び = %q、幅 = %q と %q, want 固定のまま", got["card"].Children, got["one"].WidthBy, got["later"].WidthBy)
+	}
+}
+
+func TestNestedFramesTurnIntoGridsTogether(t *testing.T) {
+	const fixed, fill = document.Fixed, document.FillParent
+	contents := within(map[document.ElementID]document.Element{
+		"card": sized(flow(document.Vertical), fixed, fixed, "list"), "list": sized(flow(document.Vertical), fixed, fixed, "one"), "one": sized(document.Rectangle{}, fixed, fixed),
+	}, "card")
+	for _, order := range []ids{{"card", "list"}, {"list", "card"}} {
+		got := apply(t, contents, turned(contents, order...)).Elements
+		if want := sized(grid(2), fill, fixed, "one"); !reflect.DeepEqual(got["list"], want) {
+			t.Errorf("%v: 中のグリッド = %+v, want %+v", order, got["list"].Attributes, want.Attributes)
+		}
+		if got["one"].WidthBy != fill || got["card"].WidthBy != fixed {
+			t.Errorf("%v: 一番中の幅 = %q、一番外の幅 = %q", order, got["one"].WidthBy, got["card"].WidthBy)
+		}
 	}
 }
