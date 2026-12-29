@@ -137,10 +137,12 @@ export function App() {
             chosen={chosen === failure.alert}
             onRetry={() => {
               dropQuit();
-              answered(failure);
               whenConfirmed(async () => {})()
                 .catch(ignore)
-                .then(() => documents.save(failure.document.id))
+                .then(() => {
+                  answered(failure);
+                  return documents.save(failure.document.id);
+                })
                 .catch(ignore);
             }}
             onSaveAs={() => dropQuit().then(() => setCopying(failure))}
