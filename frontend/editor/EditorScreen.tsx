@@ -1,6 +1,6 @@
 import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
+import { ConfirmDialog, type Failure, FailureDialog, type Naming, renaming, type Rows } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
 import type { Contents } from "../render/document.ts";
 import { sizeSeen, sourceOf } from "../render/images.ts";
@@ -49,7 +49,7 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { ComponentList } from "./panels/ComponentList.tsx";
-import { componentsOf, editedIn, originalInUse, ownSizes, textInUse, textsOf } from "./panels/components.ts";
+import { componentsOf, editedIn, erasing, LosesTexts, losesTexts, originalInUse, ownSizes, type Places, textInUse, textsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
@@ -76,7 +76,9 @@ const BESIDE = 16;
 
 const NO_PEN: Pen = {};
 
-const NOT_CHANGED = { title: "変更できませんでした", reason: "もう一度試してください。" };
+type Refusal = Failure & { places?: Places };
+
+const NOT_CHANGED: Refusal = { title: "変更できませんでした", reason: "もう一度試してください。" };
 const NOT_COPIED = { ...NOT_CHANGED, title: "コピーできませんでした" };
 const TYPED = "打った文字は、まだファイルに入っていません。閉じる前にコピーできます。";
 const NOT_DELETED = {
@@ -113,7 +115,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [working, setWorking] = useState<Working>({ selected: [] });
   const [selectionBefore] = useState(fallbacks);
   const [check] = useState(() => checkingOnce(missingFonts, onMissing));
-  const [refused, setRefused] = useState<typeof NOT_CHANGED>();
+  const [refused, setRefused] = useState<Refusal | LosesTexts>();
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
   const [deletingId, setDeleting] = useState<string>();
   const [opened, setOpened] = useState<string[]>([]);
@@ -162,9 +164,14 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const change = (send: Send, failure = NOT_CHANGED) => {
     setStuck(undefined);
     return onRefused(edits.edit(send), (error) => {
+      if (error instanceof LosesTexts) return flushSync(() => setRefused((now) => now ?? error));
       const refusal = error instanceof Unfit ? { ...failure, reason: error.message } : failure;
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
+  };
+  const closeRefusal = () => {
+    setRefused(undefined);
+    discard();
   };
   const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
   const laying = async (revision: number) => {
@@ -211,19 +218,25 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     if (received) take(received, (revision, [seen]) => replaceImage(fileId, revision, seen!, image));
   };
   const open = (id: string) => void edits.turnPage().then(() => setOpened((opened) => openPage(opened, id)), ignore);
-  const showOriginal = (root: string) => {
-    const { document } = file!;
-    const { id } = pages.find((page) => layersOf(document, page).has(root))!;
-    const { fixed } = layersOf(document, pageOf(document, id)).get(root)!;
+  const showIn = (id: string, ids: string[]) => {
+    const layers = layersOf(file!.document, pageOf(file!.document, id));
+    const fixed = ids.filter((id) => layers.get(id)?.fixed);
     const show = () => {
       flushSync(() => {
         setOpened((opened) => openPage(opened, id));
-        setWorking({ page: id, selected: [root] });
-        if (fixed) setListing("layers");
+        setWorking({ page: id, selected: ids });
+        if (fixed.length > 0) setListing("layers");
       });
-      requestAnimationFrame(() => reveal.current?.(fixed ? root : undefined));
+      requestAnimationFrame(() => reveal.current?.(fixed.length === ids.length ? ids[0] : undefined));
     };
     edits.turnPage().then(show, ignore);
+  };
+  const showOriginal = (root: string) => showIn(pages.find((page) => layersOf(file!.document, page).has(root))!.id, [root]);
+  const seePlaces = (places: Places) => {
+    flushSync(closeRefusal);
+    const last = known.find((id) => places.some(({ page }) => page.id === id));
+    const { page, ids } = places.find(({ page }) => page.id === last) ?? places[0]!;
+    showIn(page.id, ids);
   };
   const changePages = (send: Send, failure = NOT_CHANGED) => change(send, failure).catch(ignore);
   const addPage = (create: (revision: QueuedRevision, id: string) => Promise<number>) => {
@@ -236,28 +249,29 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const { laid, rects, engine } = await laying(revision);
     return changeElements(fileId, revision, foreseen(laid, changes, engine), rects);
   };
-  const sendDeletion = async (revision: QueuedRevision, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision), false);
+  const sendDeletion = async (revision: QueuedRevision, ids: string[], seen?: Rows) => {
+    const { laid, rects } = await laying(revision);
+    return deleteElements(fileId, revision, ids, rects, losesTexts(laid, ids, seen));
+  };
   const replaceFonts = async (fonts: Replacing) => {
     await edits.edit(async (revision) => saveReplaced(await loadEngine(), queuedLoad(source.load, revision), fonts, sendChanges));
     onMissing([]);
   };
-  const notMoved = (ids: string[]) => textInUse(file!.document, layers, ids, "動か") ?? NOT_CHANGED;
+  const notMoved = (ids: string[]) => textInUse(file!.document, layers, ids) ?? NOT_CHANGED;
   const changeEach = (changes: Changes) =>
     change(async (revision) => {
       if (!touchesText(file!.document, changes)) return sendChanges(revision, changes);
       return saveChanges(await loadEngine(), queuedLoad(source.load, revision), () => changes, sendChanges);
     }, notMoved(Object.keys(newParents(changes))));
-  const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => originalInUse(file!.document, ids) ?? textInUse(file!.document, layers, ids, "消") ?? failure;
+  const notDeleted = (ids: string[]) => originalInUse(file!.document, ids) ?? NOT_DELETED;
   const write = (writing: Writing) =>
     keep(writing, () =>
-      change(
-        async (revision) =>
-          saveWriting(await loadEngine(), queuedLoad(source.load, revision), writing, {
-            create: (revision, text) => createText(fileId, revision, text),
-            change: sendChanges,
-            remove: sendDeletion,
-          }),
-        writing.text.trim() ? NOT_CHANGED : notDeleted([writing.id], NOT_CHANGED),
+      change(async (revision) =>
+        saveWriting(await loadEngine(), queuedLoad(source.load, revision), writing, {
+          create: (revision, text) => createText(fileId, revision, text),
+          change: sendChanges,
+          remove: sendDeletion,
+        }),
       ),
     );
   const writeInPanel = (id: string, text: string) => {
@@ -321,8 +335,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const position = (changes: Changes) =>
     change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)), notMoved(Object.keys(changes)));
-  const remove = (ids: string[]) => {
-    change((revision) => sendDeletion(revision, ids), notDeleted(ids, NOT_DELETED)).catch(ignore);
+  const remove = (ids: string[], seen?: Rows) => {
+    change((revision) => sendDeletion(revision, ids, seen), notDeleted(ids)).catch(ignore);
   };
   const group = (ids: string[]) => {
     const as = crypto.randomUUID();
@@ -627,22 +641,23 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       {deleting && (
         <ConfirmDialog
           {...deletion("ページ", deleting.name)}
-          run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? [], NOT_DELETED))}
+          run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? []))}
           onClose={() => setDeleting(undefined)}
         />
       )}
       {unusable.length > 0 && (
         <MissingFonts missing={unusable} waiting={waiting || !!refused} onContinue={() => onMissing([])} onReplace={replaceFonts} />
       )}
-      {refused && (
+      {refused instanceof LosesTexts && (
+        <ConfirmDialog {...erasing(refused.rows)} run={async () => remove(refused.ids, refused.rows)} onClose={closeRefusal} />
+      )}
+      {refused && !(refused instanceof LosesTexts) && (
         <FailureDialog
           {...refused}
           reason={kept.refused.length > 0 ? TYPED : refused.reason}
           typed={kept.refused.map(({ text }) => text)}
-          onClose={() => {
-            setRefused(undefined);
-            discard();
-          }}
+          next={refused.places && { name: "使っている場所を見る", run: () => seePlaces(refused.places!) }}
+          onClose={closeRefusal}
         />
       )}
     </>

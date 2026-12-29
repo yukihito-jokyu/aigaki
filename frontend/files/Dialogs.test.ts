@@ -233,6 +233,21 @@ for (const [name, draw] of Object.entries(arrived)) {
   });
 }
 
+test("使用中の原本の知らせと、原本の文字を消す前の確認は、ページごとの数を、同じ名前のページも 1 行ずつ出す。知らせは、「閉じる」の右の、主のボタンから次へ進む", (t) => {
+  const ran: string[] = [];
+  const rows = [["設定", "1か所"], ["設定", "2か所"]];
+  const texts = (dialog: () => FakeNode | undefined) => ["dt", "dd", "button"].map((tag) => dialog()!.all(tag).map(({ textContent }) => textContent));
+  const inUse = open(t, () => createElement(FailureDialog, { title: "", reason: "", rows, next: { name: "使っている場所を見る", run: () => ran.push("見る") }, onClose: () => ran.push("閉じる") }));
+  assert.deepEqual(texts(inUse.dialog), [["設定", "設定"], ["1か所", "2か所"], ["閉じる", "使っている場所を見る"]]);
+  assert.deepEqual(inUse.dialog()!.all("button").map(({ attributes }) => attributes.get("class")), ["button quiet", "button"]);
+  inUse.wait(500);
+  for (const button of inUse.dialog()!.all("button")) flushSync(() => button.click());
+  assert.deepEqual(ran, ["閉じる", "見る"]);
+  t.mock.timers.reset();
+  const { dialog } = open(t, () => createElement(ConfirmDialog, { ...confirming, rows, action: "文字を消す" }));
+  assert.deepEqual(texts(dialog), [["設定", "設定"], ["1か所", "2か所"], ["やめる", "文字を消す"]]);
+});
+
 test("右の欄の一覧を開いている間に出たら、一覧を閉じ、答えた後は、一覧を開いた欄に戻す", (t) => {
   const panel = (dialog: ReactNode) => createElement(Fragment, null, createElement(Choice, { label: "太さ", value: "a", options: [{ value: "a", name: "Regular" }], onChoose() {} }), dialog);
   const { dialog, show, wait, press } = open(t, () => panel(null));

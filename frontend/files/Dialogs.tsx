@@ -54,11 +54,13 @@ export function ArrivedDialog({ title, chosen = false, busy = false, onCancel, a
   );
 }
 
-export function Times({ rows }: { rows: [label: string, value: ReactNode][] }) {
+export type Rows = [label: string, value: ReactNode][];
+
+export function Times({ rows }: { rows: Rows }) {
   return (
     <dl className="times">
-      {rows.map(([label, value]) => (
-        <div key={label}>
+      {rows.map(([label, value], i) => (
+        <div key={i}>
           <dt>{label}</dt>
           <dd>{value}</dd>
         </div>
@@ -103,9 +105,9 @@ export function NameDialog({ title, action, name: initial, failed, returnsFocus,
   );
 }
 
-export type Confirming = { title: string; text: string; action: string; run: () => Promise<void> };
+export type Confirming = { title: string; text: string; rows?: Rows; action: string; run: () => Promise<void> };
 
-export function ConfirmDialog({ title, text, action, run, onClose }: Confirming & { onClose: () => void }) {
+export function ConfirmDialog({ title, text, rows, action, run, onClose }: Confirming & { onClose: () => void }) {
   const [running, setRunning] = useState(false);
   const confirm = () => {
     setRunning(true);
@@ -114,6 +116,7 @@ export function ConfirmDialog({ title, text, action, run, onClose }: Confirming 
   return (
     <Modal title={title} onCancel={running ? undefined : onClose}>
       <p>{text}</p>
+      {rows && <Times rows={rows} />}
       <div className="actions">
         <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={onClose}>
           やめる
@@ -126,9 +129,11 @@ export function ConfirmDialog({ title, text, action, run, onClose }: Confirming 
   );
 }
 
-export type Failure = { title: string; reason: string };
+export type Failure = { title: string; reason: string; rows?: Rows };
 
-export function FailureDialog({ title, reason, typed = [], onClose, children }: Failure & { typed?: string[]; onClose: () => void; children?: ReactNode }) {
+type FailureDialogProps = Failure & { typed?: string[]; next?: { name: string; run: () => void }; onClose: () => void; children?: ReactNode };
+
+export function FailureDialog({ title, reason, rows, typed = [], next, onClose, children }: FailureDialogProps) {
   return (
     <ArrivedDialog
       title={title}
@@ -136,13 +141,19 @@ export function FailureDialog({ title, reason, typed = [], onClose, children }: 
       answers={
         <div className="actions">
           {children}
-          <button type="button" className="button" tabIndex={0} onClick={onClose}>
+          <button type="button" className={next ? "button quiet" : "button"} tabIndex={0} onClick={onClose}>
             閉じる
           </button>
+          {next && (
+            <button type="button" className="button" tabIndex={0} onClick={next.run}>
+              {next.name}
+            </button>
+          )}
         </div>
       }
     >
       <p>{reason}</p>
+      {rows && <Times rows={rows} />}
       {typed.map((text, i) => (
         <textarea key={i} className="long-field" aria-label="打った文字" readOnly value={text} onFocus={({ target }) => target.select()} />
       ))}

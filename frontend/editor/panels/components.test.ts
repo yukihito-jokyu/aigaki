@@ -9,7 +9,7 @@ import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { partOf } from "../../render/scene.ts";
 import { followConversion, leaveDraft, undoTarget } from "../../sync/commands.ts";
-import { componentsOf, dragBy, dragOn, editedIn, originalInUse, ownSizes, placesLabel, textInUse, textsOf } from "./components.ts";
+import { componentsOf, dragBy, dragOn, editedIn, erasing, LosesTexts, losesTexts, originalInUse, ownSizes, placesLabel, textInUse, textsOf } from "./components.ts";
 import { layersOf } from "./layers.ts";
 
 const instance = (component: string, hidden = false) => element(0, 0, 0, 0, { hidden, instance: { component, choice: null, texts: null } });
@@ -89,7 +89,7 @@ test("解除のときは、個別の文字だけの、測った幅と高さを�
   assert.deepEqual(ownSizes(laid, ["first", "second"]), { first: { title: { width: 64, height: 24 }, secret: { width: 64, height: 24 } }, second: {} });
 });
 
-test("原本の文字を消せなかったら、その文字を変えた部品を、画面やグループの中も、ページの順に探し、最初の 1 つのページと名前、残りの数、直し方を出す。ほかの部品と、変えていない文字は数えない", () => {
+test("原本の文字を外へ動かせなかったら、その文字を変えた部品を、画面やグループの中も、ページの順に探し、最初の 1 つのページと名前、残りの数、直し方を出す。ほかの部品と、変えていない文字は数えない", () => {
   const document = withTexts();
   const elements = {
     ...document.elements,
@@ -103,18 +103,18 @@ test("原本の文字を消せなかったら、その文字を変えた部品�
   };
   const now = { ...document, elements, pages: [{ id: "one", name: "ログイン", mode: "", children: ["screen"] }, { id: "two", name: "設定", mode: "", children: ["shared", "third", "again"] }, { id: "parts", name: "", mode: "", children: ["root", "other"] }] };
   const layers = layersOf(now, now.pages[2]);
-  const reason = (...ids: string[]) => textInUse(now, layers, ids, "消")?.reason.split("、消そうとした")[0];
-  assert.deepEqual(textInUse(now, layers, ["title"], "消"), {
-    title: "削除できませんでした",
+  const reason = (...ids: string[]) => textInUse(now, layers, ids)?.reason.split("、動かそうとした")[0];
+  assert.deepEqual(textInUse(now, layers, ["title"]), {
+    title: "変更できませんでした",
     reason:
-      "「ログイン」のページの「入口」と、ほか1か所で、消そうとした文字を変えています。変えた文字の欄を空にすると、削除できます。欄が出ないときは、レイヤーの一覧で、部品と、それを入れた画面やグループを表示し、ロックを解除してください。",
+      "「ログイン」のページの「入口」と、ほか1か所で、動かそうとした文字を変えています。変えた文字の欄を空にすると、変更できます。欄が出ないときは、レイヤーの一覧で、部品と、それを入れた画面やグループを表示し、ロックを解除してください。",
   });
   assert.deepEqual([reason("back", "title"), reason("covered"), reason("deep2")], ["「ログイン」のページの「入口」と、ほか1か所で", "「ログイン」のページの「入口」で", "「設定」のページの「」で"]);
   assert.deepEqual([reason("back"), reason("box"), reason("gone"), reason("新しい文字"), reason("first")], Array(5).fill(undefined));
-  assert.equal(reason("root"), undefined, "原本を消せないのは、個別の文字のためではない");
+  assert.equal(reason("root"), undefined, "原本ごと動かせないのは、個別の文字のためではない");
 });
 
-test("使用中の原本を消せなかったら、原本の名前と、消せるようにする方法を出す。画面、グループ、ページの中の原本でも同じにし、置いた部品をすべて一緒に消すか、使っていなければ、出さない", () => {
+test("使用中の原本を消せなかったら、原本の名前、ページごとの使っている数、使っている場所を出す。画面、グループ、ページの中の原本でも同じにし、非表示とロック中も数え、一緒に消すものは数えない。使っていなければ、出さない", () => {
   const elements = {
     screen: element(0, 0, 9, 9, { frame: { mode: "" }, children: ["pack", "first"] }),
     pack: element(0, 0, 0, 0, { group: {}, children: ["aの原本"] }),
@@ -124,36 +124,96 @@ test("使用中の原本を消せなかったら、原本の名前と、消せ�
     first: instance("a"),
     away: instance("a", true),
     badge: instance("b"),
+    again: { ...instance("a"), locked: true },
   };
-  const document = file(elements, [], { pages: [{ id: "one", name: "", mode: "", children: ["screen", "bの原本", "cの原本"] }, { id: "two", name: "", mode: "", children: ["away", "badge"] }], components: roots("a", "b", "c") });
-  const reason = (...ids: string[]) => originalInUse(document, ids)?.reason.split("は、")[0];
+  const pages = [
+    { id: "one", name: "部品", mode: "", children: ["screen", "bの原本", "cの原本"] },
+    { id: "two", name: "設定", mode: "", children: ["away", "badge", "again"] },
+    { id: "three", name: "空", mode: "", children: [] },
+  ];
+  const document = file(elements, [], { pages, components: roots("a", "b", "c") });
   assert.deepEqual(originalInUse(document, ["aの原本"]), {
-    title: "削除できませんでした",
-    reason: "「ボタン」は、置いている共通部品の原本です。置いた部品をすべて消すか、連動を解除すると、削除できます。",
+    title: "「ボタン」は使用中なので削除できません",
+    reason: "先に、使っている場所を消すか、連動を解除してください。",
+    rows: [["部品", "1か所"], ["設定", "2か所"]],
+    places: [{ page: pages[0], ids: ["first"] }, { page: pages[1], ids: ["away", "again"] }],
   });
-  assert.deepEqual([reason("pack"), reason("screen"), reason("aの原本", "first"), reason(...document.pages![0]!.children!)], ["「ボタン」", "「ボタン」", "「ボタン」", "「ボタン」「バッジ」"]);
-  assert.deepEqual([reason("cの原本"), reason("aの原本", "first", "away"), reason("first"), reason("まだない要素"), reason()], Array(5).fill(undefined));
+  const found = (...ids: string[]) => {
+    const { title, rows } = originalInUse(document, ids) ?? {};
+    return title && [title.split("は使用中")[0], ...rows!.flat()];
+  };
+  assert.deepEqual(found("pack"), ["「ボタン」", "部品", "1か所", "設定", "2か所"]);
+  assert.deepEqual([found("screen"), found("aの原本", "first")], Array(2).fill(["「ボタン」", "設定", "2か所"]));
+  assert.deepEqual([found("aの原本", "first", "again"), found("bの原本", "cの原本")], [["「ボタン」", "設定", "1か所"], ["「バッジ」", "設定", "1か所"]]);
+  assert.deepEqual(found(...pages[0]!.children), ["「ボタン」「バッジ」", "設定", "3か所"]);
+  assert.deepEqual([found("cの原本"), found("aの原本", "first", "away", "again"), found("first"), found("まだない要素"), found()], Array(5).fill(undefined));
 });
 
-test("原本の文字を外へ動かせなかったら、消せなかったときと同じ理由を、「変更できませんでした」として出す", () => {
-  const document = withTexts();
-  assert.deepEqual(textInUse(document, layersOf(document, document.pages![1]), ["title"], "動か"), {
-    title: "変更できませんでした",
-    reason:
-      "「」のページの「」で、動かそうとした文字を変えています。変えた文字の欄を空にすると、変更できます。欄が出ないときは、レイヤーの一覧で、部品と、それを入れた画面やグループを表示し、ロックを解除してください。",
-  });
+const everyPlace = () => {
+  const own = placed("a", { text: "ログイン", say: "保存" });
+  const elements = {
+    screen: element(0, 0, 9, 9, { frame: { mode: "" }, hidden: true, children: ["group"] }),
+    group: element(0, 0, 0, 0, { group: {}, children: ["first", "again"] }),
+    first: own,
+    again: placed("a", null),
+    locked: { ...placed("a", { text: "設定" }), locked: true },
+    copy: own,
+    twin: placed("a", { text: "設定" }),
+    other: placed("b", { badge: "別の部品" }),
+    aの原本: original("ボタン", ["flow", "plain", "say"]),
+    flow: element(0, 0, 9, 9, { frame: { mode: "" }, children: ["text"] }),
+    text: words("題"),
+    plain: words("変えない文字"),
+    say: words("ボタン"),
+    bの原本: original("バッジ", ["badge"]),
+    badge: words("印"),
+    cの原本: original("使用中", ["dot"]),
+    dot: element(0, 0, 1, 1),
+    used: instance("c"),
+  };
+  const page = (id: string, name: string, children: string[]) => ({ id, name, mode: "", children });
+  const pages = [page("one", "ログイン", ["screen", "locked", "aの原本", "bの原本", "cの原本"]), page("two", "ログイン", ["copy"]), page("three", "設定", ["twin", "other"]), page("four", "空", ["used"])];
+  return file(elements, [], { pages, components: roots("a", "b", "c") });
+};
+
+const askedOf = (document: Contents, ids: string[], seen?: LosesTexts["rows"]) => {
+  try {
+    return losesTexts(document, ids, seen);
+  } catch (error) {
+    assert.ok(error instanceof LosesTexts && error.ids === ids);
+    return error.rows;
+  }
+};
+
+test("原本の文字を消す前に、個別の文字が消える所をページごとに数え、消える文字を並べる。非表示、ロック中、複製したページ、同じ名前のページも数え、変えていない所、ほかの部品、一緒に消す部品は数えない", () => {
+  const asked = (...ids: string[]) => askedOf(everyPlace(), ids);
+  const texts = [["ログイン", "2か所"], ["ログイン", "1か所"], ["設定", "1か所"], ["消える文字", "「ログイン」「設定」"]];
+  assert.deepEqual([asked("text"), asked("flow")], [texts, texts]);
+  assert.deepEqual(asked("flow", "say"), [...texts.slice(0, 3), ["消える文字", "「ログイン」「保存」「設定」"]]);
+  assert.deepEqual(asked("text", "badge"), [...texts.slice(0, 2), ["設定", "2か所"], ["消える文字", "「ログイン」「設定」「別の部品」"]]);
+  assert.deepEqual(asked("text", "screen", "copy"), [["ログイン", "1か所"], ["設定", "1か所"], ["消える文字", "「設定」"]]);
+  assert.deepEqual([asked("plain"), asked("screen"), asked("bの原本", "other"), asked("もうない文字"), asked()], Array(5).fill(false));
+  assert.deepEqual([asked("aの原本"), asked("text", "cの原本")], [false, false], "使用中の原本も消すときは、確かめても消せない");
 });
 
-test("編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る。個別の文字がある原本の文字を消せなかったら、理由を出す", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /ownTexts[ =]|notDeleted|ownSizes\(|const lay = /), [
+test("個別の文字が消えるなら、見せた中身と同じときだけ消す。見せていないか、変わっていたら、消さずに確かめる", () => {
+  const document = everyPlace();
+  const seen = askedOf(document, ["say"]) as LosesTexts["rows"];
+  assert.deepEqual(seen, [["ログイン", "1か所"], ["ログイン", "1か所"], ["消える文字", "「保存」"]]);
+  assert.equal(askedOf(document, ["say"], seen), true);
+  document.elements!.twin!.instance!.texts!.say = "変えた";
+  const now = askedOf(document, ["say"], seen);
+  assert.deepEqual(now, [...seen.slice(0, 2), ["設定", "1か所"], ["消える文字", "「保存」「変えた」"]]);
+  assert.equal(askedOf(document, ["plain"], seen), false);
+  assert.deepEqual(erasing(seen), { title: "原本から文字を消しますか？", text: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。", rows: seen, action: "文字を消す" });
+});
+
+test("編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る", () => {
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /ownTexts[ =]|ownSizes\(|const lay = /), [
     "const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;",
     "const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));",
-    'const notDeleted = (ids: string[], failure: typeof NOT_CHANGED) => originalInUse(file!.document, ids) ?? textInUse(file!.document, layers, ids, "消") ?? failure;',
-    "writing.text.trim() ? NOT_CHANGED : notDeleted([writing.id], NOT_CHANGED),",
-    "change((revision) => sendDeletion(revision, ids), notDeleted(ids, NOT_DELETED)).catch(ignore);",
     "return send(onLaid(({ document, revision }) => detachInstances(fileId, revision, ids, ownSizes(document, ids))));",
     "ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}",
-    "run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? [], NOT_DELETED))}",
   ]);
   assert.deepEqual(linesOf("TextFields.tsx", /onText\(/), ["if (readName(text)) onText(chosen[0]!.id, text);"], "文字の要素の欄は、空にしても送らない");
 });
@@ -221,36 +281,56 @@ test("登録すると、最新の文書から原本の位置を決め、打っ�
   assert.deepEqual(linesOf("../EditorScreen.tsx", /register\(/), ["save: (name) => register(ids[0]!, name),"]);
 });
 
-test("原本へ移ると、原本があるページを出し、原本を選ぶ。見えていなければページの全体を出し、非表示かロック中なら、レイヤーの一覧と、原本のある所を出す", () => {
-  assert.deepEqual(linesFrom("const showOriginal = (root: string) => {", 14), [
-    "const { document } = file!;",
-    "const { id } = pages.find((page) => layersOf(document, page).has(root))!;",
-    "const { fixed } = layersOf(document, pageOf(document, id)).get(root)!;",
+test("原本か、使っている場所へ移ると、そのページを出して選ぶ。見えていなければページの全体を出し、非表示かロック中のものがあれば、レイヤーの一覧を出す。どれも非表示かロック中なら、1 つ目のある所を出す。使っている場所は、最後に見ていたページのものを、知らせを閉じてから出す", () => {
+  assert.deepEqual(linesFrom("const showIn = (id: string, ids: string[]) => {", 20), [
+    "const layers = layersOf(file!.document, pageOf(file!.document, id));",
+    "const fixed = ids.filter((id) => layers.get(id)?.fixed);",
     "const show = () => {",
     "flushSync(() => {",
     "setOpened((opened) => openPage(opened, id));",
-    "setWorking({ page: id, selected: [root] });",
-    'if (fixed) setListing("layers");',
+    "setWorking({ page: id, selected: ids });",
+    'if (fixed.length > 0) setListing("layers");',
     "});",
-    "requestAnimationFrame(() => reveal.current?.(fixed ? root : undefined));",
+    "requestAnimationFrame(() => reveal.current?.(fixed.length === ids.length ? ids[0] : undefined));",
     "};",
     "edits.turnPage().then(show, ignore);",
+    "};",
+    "const showOriginal = (root: string) => showIn(pages.find((page) => layersOf(file!.document, page).has(root))!.id, [root]);",
+    "const seePlaces = (places: Places) => {",
+    "flushSync(closeRefusal);",
+    "const last = known.find((id) => places.some(({ page }) => page.id === id));",
+    "const { page, ids } = places.find(({ page }) => page.id === last) ?? places[0]!;",
+    "showIn(page.id, ids);",
     "};",
     "const changePages = (send: Send, failure = NOT_CHANGED) => change(send, failure).catch(ignore);",
   ]);
 });
 
-test("動かせなかったときと、グループにできなかったときは、個別の文字がある原本の文字かを調べる。ページを消せなかったときは、使用中の原本かを調べる", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /notMoved\(|const notMoved|NOT_DELETED\)/), [
-    'const notMoved = (ids: string[]) => textInUse(file!.document, layers, ids, "動か") ?? NOT_CHANGED;',
+test("動かせなかったときと、グループにできなかったときは、個別の文字がある原本の文字かを調べる", () => {
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /notMoved\(|const notMoved/), [
+    'const notMoved = (ids: string[]) => textInUse(file!.document, layers, ids) ?? NOT_CHANGED;',
     "}, notMoved(Object.keys(newParents(changes))));",
     "change(async (revision) => moveElements(fileId, revision, ids, dx, dy, into, await laidAt(revision)), notMoved(Object.keys(into)));",
     "change(send, notMoved(selected)).catch(ignore);",
     "change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)), notMoved(Object.keys(changes)));",
-    "change((revision) => sendDeletion(revision, ids), notDeleted(ids, NOT_DELETED)).catch(ignore);",
     "change(whenUnchanged(send, giveUp), notMoved(ids)).catch(giveUp);",
     "change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision)), notMoved(moving)).catch(ignore);",
-    "run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? [], NOT_DELETED))}",
+  ]);
+});
+
+test("編集画面は、要素かページを消せなかったら、使用中の原本かを調べて場所を見せる。原本の文字は、削除しても、空にして終えても、消える個別の文字を確かめ、見せた中身を付けて送る。出ている知らせを、確認で替えない", () => {
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /[nN]otDeleted|originalInUse\(|losesTexts\(|LosesTexts\) return|sendDeletion|erasing\(|seePlaces\(|closeRefusal\}|deleteElements\(/), [
+    "if (error instanceof LosesTexts) return flushSync(() => setRefused((now) => now ?? error));",
+    "const sendDeletion = async (revision: QueuedRevision, ids: string[], seen?: Rows) => {",
+    "return deleteElements(fileId, revision, ids, rects, losesTexts(laid, ids, seen));",
+    "const notDeleted = (ids: string[]) => originalInUse(file!.document, ids) ?? NOT_DELETED;",
+    "remove: sendDeletion,",
+    "remove: (revision, ids) => deleteElements(fileId, revision, ids, rects, false),",
+    "change((revision) => sendDeletion(revision, ids, seen), notDeleted(ids)).catch(ignore);",
+    "run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? []))}",
+    "<ConfirmDialog {...erasing(refused.rows)} run={async () => remove(refused.ids, refused.rows)} onClose={closeRefusal} />",
+    'next={refused.places && { name: "使っている場所を見る", run: () => seePlaces(refused.places!) }}',
+    "onClose={closeRefusal}",
   ]);
 });
 
