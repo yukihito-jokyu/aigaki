@@ -230,6 +230,12 @@ func TestCopiesKeepTheirOwnTexts(t *testing.T) {
 	if first, second := textsOf(copied, "kinds"), textsOf(copied, "copy"); !reflect.DeepEqual(first, texts{"text": "ログイン"}) || !reflect.DeepEqual(second, texts{"text": "登録"}) {
 		t.Errorf("写しを変えた後の、個別の文字 = %q と %q", first, second)
 	}
+
+	remembered := open(t, own).Copy(ids{"kinds"}, nil)
+	pasted := apply(t, own, document.ChangeTexts{ID: "kinds", Texts: texts{"text": "設定"}}, paste(remembered, "other", copies{"kinds": "pasted"}))
+	if first, second := textsOf(pasted, "kinds"), textsOf(pasted, "pasted"); !reflect.DeepEqual(first, texts{"text": "設定"}) || !reflect.DeepEqual(second, texts{"text": "ログイン"}) {
+		t.Errorf("コピーした後に変えた部品と、貼り付けた部品の、個別の文字 = %q と %q", first, second)
+	}
 }
 
 func TestDetachingWritesTheOwnTexts(t *testing.T) {

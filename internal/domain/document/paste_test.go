@@ -297,6 +297,9 @@ func TestPasteBringsLinksAndImages(t *testing.T) {
 
 func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 	registered := apply(t, layers(), document.RegisterComponent{ID: "outer", Component: "registered", Root: "original"})
+	written := layers()
+	written.Elements["part"] = document.Element{Attributes: document.Attributes{Content: document.Text{}}}
+	written = apply(t, written, document.ChangeTexts{ID: "last", Texts: map[document.TextRole]string{"part": "置いた所の文字"}})
 	for name, c := range map[string]struct {
 		contents, copied document.Contents
 		root             document.ElementID
@@ -308,6 +311,7 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		"コピーしていない要素":   {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
 		"ないページ":        {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
 		"原本の中への共通部品":   {layers(), layers(), "last", "root", copies{"last": "new"}, document.ErrStructure},
+		"原本にない文字":      {layers(), written, "last", "page", copies{"last": "new"}, document.ErrReference},
 		"登録を取り消した共通部品": {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {

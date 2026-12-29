@@ -3082,6 +3082,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"文字を変えられるのは、置いた部品だけにする", sharing, "\tinstance, ok := row.Content.(Instance)\n\tif !ok {", "\tinstance, ok := row.Content.(Instance)\n\tif !ok && false {", "TestComponentOperationsRefuseInvalidTargets"},
 	{"個別の文字がある原本の文字は消せない", check, "if !c.roles[instance.Component][role] {", "if !c.roles[instance.Component][role] && false {", "TestOwnTextsStayWhenTheOriginalChanges"},
 	{"複製とページの複製は、個別の文字も写す", operations, "\t\tretarget(row.Children, copies)\n", "\t\tretarget(row.Children, copies)\n\t\tif instance, ok := row.Content.(Instance); ok {\n\t\t\trow.Content = Instance{Component: instance.Component, Choice: instance.Choice, Hover: instance.Hover}\n\t\t}\n", "TestCopiesKeepTheirOwnTexts"},
+	{"コピーした部品は、個別の文字も覚える", pasting, "\t\tcopied.Elements[id] = *row\n", "\t\tremembered := *row\n\t\tif instance, ok := row.Content.(Instance); ok {\n\t\t\tremembered.Content = Instance{Component: instance.Component}\n\t\t}\n\t\tcopied.Elements[id] = remembered\n", "TestCopiesKeepTheirOwnTexts"},
 	{"解除では、個別の文字を写す", sharing, "\t\t\ttext.Text = own\n", "\t\t\t_ = own\n", "TestDetachingWritesTheOwnTexts"},
 	{"解除では、画面が測った個別の文字の大きさを入れる", sharing, "copied.Width, copied.Height = size.Width, size.Height", "_ = size", "TestDetachingWritesTheOwnTexts"},
 	{"個別の文字の変更を、画面から受け取る", framing, "if change.Texts != nil {", "if false && change.Texts != nil {", "TestComponentEditsAreUndoneOnce"},
