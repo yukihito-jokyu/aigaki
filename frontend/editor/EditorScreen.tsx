@@ -121,7 +121,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [starts] = useState(startOrder);
   const [made] = useState(() => new Map<string, string[]>());
   const middle = useRef<() => Point | undefined>(null);
-  const reveal = useRef<(whole?: string) => void>(null);
+  const reveal = useRef<(whole?: string[]) => void>(null);
   const copied = useRef<string[]>(null);
   const dropping = useRef<(component: string, at: { clientX: number; clientY: number }) => void>(null);
   const [listing, setListing] = useState<"layers" | "components">("layers");
@@ -355,7 +355,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const send = onLaid(async ({ document, revision }) => {
       const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id);
       const next = await registerComponent(fileId, revision, id, component, root, name, x, y);
-      edits.whenShown(next, () => reveal.current?.(root));
+      edits.whenShown(next, () => reveal.current?.([root, id]));
       return next;
     });
     return onRefused(edits.edit(send), () => setSelected(selectionBefore(placed, selected)));

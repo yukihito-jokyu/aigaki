@@ -212,7 +212,7 @@ test("登録すると、最新の文書から原本の位置を決め、打っ�
     "const send = onLaid(async ({ document, revision }) => {",
     "const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id);",
     "const next = await registerComponent(fileId, revision, id, component, root, name, x, y);",
-    "edits.whenShown(next, () => reveal.current?.(root));",
+    "edits.whenShown(next, () => reveal.current?.([root, id]));",
     "return next;",
     "});",
     "return onRefused(edits.edit(send), () => setSelected(selectionBefore(placed, selected)));",
