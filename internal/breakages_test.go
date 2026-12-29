@@ -3039,6 +3039,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"グリッドの幅は、1 つでも決まれば断らない", laying, "return Height\n\t}\n\treturn \"\"\n", "return Height\n\t}\n\treturn Width\n", "TestSizesThatDependOnEachOtherAreRefused"},
 	{"グリッドの高さは、1 つでも決まれば断らない", laying, "return Height\n\t}\n\treturn \"\"\n", "return Height\n\t}\n\treturn Height\n", "TestSizesThatDependOnEachOtherAreRefused"},
 	{"グリッドのカードには、固定にしなくても、位置と大きさを書かない", laying, "\t\t\tif side == \"\" {\n\t\t\t\tcontinue\n\t\t\t}\n", "", "TestRemovingTheLayoutInsideAGridFixesOnlyTheRowInsideIt"},
+	{"グリッドのすぐ中でグループにしても、ほかのマスの要素を変えない", laying, "\t\t\tif side == \"\" {\n\t\t\t\tcontinue\n\t\t\t}\n", "", "TestGroupingInsideAGridLeavesTheOtherCellsAlone"},
+	{"グループにするときの、内側からの段に、グリッドも数える", flowing, "elements[id]!.frame?.layout && elements[id]!.children?.some(", "elements[id]!.frame?.layout && elements[id]!.frame!.layout!.direction !== \"grid\" && elements[id]!.children?.some(", "グリッドのすぐ中の 2 つをグループにすると、1 つのマスに入り、後の要素が前のマスへ詰まる。グリッドの奥でグループにするときは、グリッドも 1 段と数える"},
 	{"グリッドの中のカードの行を外すとき、動かない段がわからなければ、カードの中を固定にする", laying, "layout.Direction == Grid || ", "", "TestRemovingTheLayoutInsideAGridFixesOnlyTheRowInsideIt"},
 	{"グリッドにすると、固定のフレームを列の幅にする", laying, "case Frame, Rectangle:\n\t\tcase Text:", "case Rectangle:\n\t\tcase Text:", "TestTurningIntoAGridFillsTheColumns"},
 	{"グリッドにすると、固定の長方形を列の幅にする", laying, "case Frame, Rectangle:\n\t\tcase Text:", "case Frame:\n\t\tcase Text:", "TestTurningIntoAGridFillsTheColumns"},

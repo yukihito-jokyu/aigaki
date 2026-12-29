@@ -1053,6 +1053,17 @@ test("グリッドでも、非表示の要素と見える中身のないグル�
   gridded(card("a", "group", "button", "photo"), { card: [210, 75], group: [105, -5, 0, 0], dot: [5, 5, 60, 30], button: [0, 35, 1, 1], photo: [110, 35, 50, 40] }, "見える大きさ", more);
 });
 
+test("グリッドのすぐ中の 2 つをグループにすると、1 つのマスに入り、後の要素が前のマスへ詰まる。グリッドの奥でグループにするときは、グリッドも 1 段と数える", () => {
+  const loose = { card: grid({ width: 340, height: "hug" }, ["a", "b", "c"], 2, none, [10, 10]), a: box("fill", 40), b: box("fill", 40), c: box("fill", 40) };
+  gridded(loose, { card: [340, 90], a: [0, 0, 165, 40], b: [175, 0, 165, 40], c: [0, 50, 165, 40] }, "グループにする前");
+  const group = (...children: string[]) => element({ group: {}, children });
+  const fixed = { a: shape({ width: 165, height: 40 }, { x: 0, y: 0 }), b: shape({ width: 165, height: 40 }, { x: 175, y: 0 }) };
+  gridded({ ...loose, ...fixed, card: { ...loose.card, children: ["group", "c"] }, group: group("a", "b") }, { card: [340, 40], a: [0, 0, 165, 40], b: [175, 0, 165, 40], c: [175, 0, 165, 40] }, "2 つ");
+  gridded({ ...loose, a: fixed.a, card: { ...loose.card, children: ["group", "b", "c"] }, group: group("a") }, { card: [340, 90], a: [0, 0, 165, 40], b: [175, 0, 165, 40], c: [0, 50, 165, 40] }, "1 つ");
+  const deep = { ...cardsOf(340, "fill", innerRow), a: grid({ width: "fill", height: "hug" }, ["inside", "mark"], 2), long: box(104, 48), mark: box(20, 24) };
+  assert.equal(staysFrom(laidOut(file(deep), engine), ["inside"], engine), 3, "グリッドを囲むカードを固定にすれば、動かない");
+});
+
 test("グリッドの中のグリッド、折り返しの中のグリッド、グリッドの中の折り返しも、外側から決めた幅で並ぶ", () => {
   const inside = { p: box("fill", 10), q: box("fill", 10), r: box("fill", 10), a: box("fill", 5) };
   const inner = (sizes: Sizes) => grid(sizes, ["p", "q", "r"], 2, none, [10, 4]);

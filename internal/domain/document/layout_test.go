@@ -781,6 +781,31 @@ func TestGroupingFixesTheElementsAroundItOnlyWhenTheyWouldMove(t *testing.T) {
 	}
 }
 
+func TestGroupingInsideAGridLeavesTheOtherCellsAlone(t *testing.T) {
+	const fixed, fill = document.Fixed, document.FillParent
+	shape := sized(document.Rectangle{}, fill, fill)
+	contents := within(map[document.ElementID]document.Element{
+		"wrap": sized(wrapping(document.Horizontal), fixed, fixed, "card", "beside"), "beside": shape,
+		"card": sized(grid(2), fill, fill, "a", "b", "c"), "a": shape, "b": shape, "c": shape,
+	}, "wrap")
+	laid := document.LaidOut{}
+	for i, id := range (ids{"card", "beside", "a", "b", "c"}) {
+		laid[id] = document.Rect{X: float64(i), Y: float64(i + 10), Width: float64(i + 100), Height: float64(i + 200)}
+	}
+	for from, isFixed := range map[int]bool{0: true, 1: false, 2: false, 3: true} {
+		got := apply(t, contents, laid, document.GroupElements{IDs: ids{"a", "b"}, As: "new", StaysFrom: from}).Elements
+		for _, id := range (ids{"card", "beside", "c"}) {
+			want := contents.Elements[id].Attributes
+			if isFixed && id != "c" {
+				want.X, want.Y, want.Width, want.Height, want.WidthBy = laid[id].X, laid[id].Y, laid[id].Width, laid[id].Height, fixed
+			}
+			if !reflect.DeepEqual(got[id].Attributes, want) {
+				t.Errorf("%d 段目から動かない: %s = %+v, want %+v", from, id, got[id].Attributes, want)
+			}
+		}
+	}
+}
+
 func TestChangedPlaceWinsOverTheLaidOutPlace(t *testing.T) {
 	contents, laid := laidOut()
 	moved := document.UpdateElement{ID: "title", Attributes: attributes(contents, "title", func(a *document.Attributes) { a.X, a.Y, a.Width, a.Height = 100, 200, 288, 24 })}
