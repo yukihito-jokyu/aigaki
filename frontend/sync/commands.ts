@@ -1,7 +1,7 @@
 export const isTyping = (focused: Pick<Element, "matches"> | null) => !!focused?.matches("input:not([type=radio]), textarea");
 
 export function leaveDraft(focused: Pick<HTMLElement, "matches" | "blur"> | null) {
-  if (isTyping(focused) && !focused!.matches("dialog *")) focused!.blur();
+  if (isTyping(focused) && !focused!.matches("dialog *, [role=combobox]")) focused!.blur();
 }
 
 export function dropSelectedText(page: Pick<Document, "activeElement" | "getSelection">) {
@@ -79,4 +79,38 @@ export function followConversion(page: EventTarget): () => boolean {
       converting = false;
     });
   return () => converting;
+}
+
+export function dropStrayPresses(page: Document) {
+  let presses: (Element | null | undefined)[] = [];
+  let started: Element | null = null;
+  const pressedOn = (event: Event) => {
+    const { clientX, clientY } = event as MouseEvent;
+    const target = event.target as Element;
+    const shown = target.matches(".menu-outside") ? page.elementsFromPoint(clientX, clientY)[1] : target;
+    return shown?.closest("button, label, [role=option]");
+  };
+  const remember = (event: Event) => {
+    presses = [pressedOn(event), ...presses];
+  };
+  const press = (event: Event) => {
+    const { detail } = event as MouseEvent;
+    const first = presses[Math.min(detail, presses.length) - 1];
+    if (detail === 1) presses = presses.slice(0, 1);
+    if (detail < 2 || pressedOn(event) === first) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const hold = (event: Event) => {
+    const { key, code, ctrlKey, repeat } = event as KeyboardEvent;
+    const target = event.target as Element;
+    if (!repeat) started = target.closest("button") ? null : target;
+    else if ((key === "Enter" || code === "Space" || ctrlKey) && target !== started) event.preventDefault();
+  };
+  page.addEventListener("pointerdown", remember, true);
+  page.defaultView!.addEventListener("blur", () => {
+    presses = [];
+  });
+  for (const type of ["click", "dblclick"]) page.addEventListener(type, press, true);
+  page.addEventListener("keydown", hold, true);
 }

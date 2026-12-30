@@ -72,6 +72,7 @@ export function TextFields({ chosen, edits, bind, onChange, onText }: TextFields
           label="書体"
           value={common(families)}
           loading={found ? undefined : "ほかの書体を読み込んでいます…"}
+          search
           options={familyOptions(found, families)}
           onChoose={(family) => {
             onChange(familyAll(chosen, faces, family)).catch(() => {});
