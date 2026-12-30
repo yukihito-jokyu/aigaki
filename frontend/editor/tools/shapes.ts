@@ -84,14 +84,19 @@ export function droppedInstance(document: LaidOut, page: Page, component: string
 
 const APART = 40;
 
-export function besideGroup(document: LaidOut, page: Page, id: string): Point {
-  const group = piecesOf(document, page).find(({ node }) => node.id === id)?.node;
-  const { x, y, width, height, origin } = group?.type === "group" ? group : { x: 0, y: 0, width: 0, height: 0, origin: { x: 0, y: 0 } };
+export function besideGroup(document: LaidOut, page: Page, id: string, engine?: Engine): Point {
+  const nodeIn = (pieces: Piece[]) => {
+    const group = pieces.find(({ node }) => node.id === id)?.node;
+    return group?.type === "group" ? group : { x: 0, y: 0, width: 0, height: 0, origin: { x: 0, y: 0 } };
+  };
+  const { origin, ...group } = nodeIn(piecesOf(document, page));
+  const original = nodeIn(piecesOf(...placedIn(page.mode || document.mode, document, { [id]: document.elements![id]! }, engine)));
+  const [from, y, { width, height }] = [original.x - original.origin.x, origin.y + original.y - original.origin.y, original];
   const level = resolve(document, page).filter((node) => node.y < y + height + APART && node.y + node.height + APART > y);
-  let left = x + width + APART;
+  let left = group.x + group.width + APART;
   const near = () => level.filter((node) => node.x < left + width + APART && node.x + node.width + APART > left);
   for (let found = near(); found.length > 0; found = near()) left = Math.max(...found.map((node) => node.x + node.width + APART));
-  return { x: tidy(left + origin.x - x), y: origin.y };
+  return { x: tidy(left - from), y: origin.y };
 }
 
 export function nameOfNew(document: Contents, page: Page, drawn: Drawn): string {

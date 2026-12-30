@@ -10,7 +10,7 @@ import { shiftsInto } from "../panels/layers.ts";
 import { arranged, draggedRects, dragTo, landingOf, newParents, positioned, type Press, pressAt, type Rects, release, snapped, stopsAt, withRects } from "./gestures.ts";
 import { color, element, file, layout, rectangle } from "./sample.ts";
 import { boxesOf, piecesOf } from "./selection.ts";
-import { droppedInstance, withDrawn } from "./shapes.ts";
+import { besideGroup, droppedInstance, withDrawn } from "./shapes.ts";
 
 const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
 
@@ -167,4 +167,11 @@ test("一覧から落とした部品は、入る先の大きさで、入る先�
     const { x, y, width, height } = boxOf(laidOut(withDrawn(document, page, { ...drawn, id: "new" }), engine), "new");
     assert.deepEqual([drawn.parent, width, Math.abs(x + width / 2 - 580) <= 0.5, Math.abs(y + height / 2 - 130) <= 0.5], [parent, sizes[1] * 6, true, true], name);
   }
+});
+
+test("登録した原本は、原本を置くページのモードの大きさで、すき間を空ける", () => {
+  const document = sample({ night: screen(0, 390, "dark", ["item"]), beside: screen(540, 390, "", []), item: { ...group(["inner"]), x: 40, y: 20 }, inner: words("お知らせ") }, ["night", "beside"], [32, 14]);
+  assert.deepEqual([boxOf(document, "item").width, besideGroup(document, document.pages![0]!, "item", engine)], [56, { x: 970, y: 20 }]);
+  document.elements!.beside!.x = 398 + 32 + 128 + 40;
+  assert.deepEqual(besideGroup(document, document.pages![0]!, "item", engine), { x: 430, y: 20 }, "ちょうど入る");
 });
