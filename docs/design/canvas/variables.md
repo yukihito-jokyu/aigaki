@@ -268,7 +268,7 @@ sequenceDiagram
 | 変数を割り当てた欄に色か数を入れると、確かめずに、変数から外れる | 触る | `frontend/editor/panels/Field.tsx` |
 | 使っている場所の行を押すと、要素が選ばれ、右の欄が変数から要素の設定に替わる | 触る | `frontend/editor/EditorScreen.tsx` の `showIn` |
 | 変数を使っていないページで値の変更を取り消しても、使っているページに替わらない | 触る | `internal/domain/document/patch.go` の `ChangedPages` |
-| 変数を消すと、原本の中は、ファイルの基本モードの値になる。「変数から外す」では、原本のある所のモードの値が残るので、決まりが違う | 答える | `frontend/editor/panels/variables.ts` の `scopesIn` |
+| 変数を消すと、原本の中は、ファイルの基本モードの値になる。「変数から外す」では、原本のある所のモードの値が残るので、決まりが違う | 答える | `frontend/editor/panels/variables.ts` の `askingOf` |
 | 変数を消す窓は、見た目が変わる部品を、ページごとの数だけで出す。その部品へ移るボタンは付けない | 触る | `frontend/editor/panels/variables.ts` の `askingOf` |
 | 使っている変数を消したのを、使っていないページで取り消すと、使っているページに替わる | 触る | `internal/domain/document/patch.go` の `ChangedPages` |
 
