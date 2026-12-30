@@ -1,6 +1,6 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
-import type { LaidOut } from "../../render/layout.ts";
-import type { Letters } from "../../render/paragraph.ts";
+import { type LaidOut, laidOut } from "../../render/layout.ts";
+import type { Engine, Letters } from "../../render/paragraph.ts";
 import { besides, crosses, encircles, inkedAt, isDeepIn, nearestOn, placed } from "../../render/path.ts";
 import { around, endsOf, grown, type Look, MITER_LIMIT, type Node, type Point, type Rect, resolve, type Spacing } from "../../render/scene.ts";
 
@@ -124,6 +124,11 @@ export function piecesOf(document: LaidOut, page?: Page): Piece[] {
 
 export const modeIn = ({ elements, mode }: Contents, page: Page | undefined, path: string[]): string =>
   path.reduce((above, id) => elements![id]!.frame?.mode || above, page?.mode || mode);
+
+export function placedIn(mode: string, document: Contents, placed: { [id: string]: Element }, engine?: Engine): [LaidOut, Page] {
+  const page = { id: "", name: "", mode, children: Object.keys(placed) };
+  return [laidOut({ ...document, elements: { ...document.elements, ...placed }, pages: [...document.pages!, page] }, engine), page];
+}
 
 export function drawnIn(pieces: Piece[], whole = false): Map<string, Node[]> {
   const types = new Map(pieces.map(({ node }) => [node.id, node.type]));

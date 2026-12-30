@@ -421,7 +421,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const placeLayers = (ids: string[], { parent, before }: Drop) => {
     const moving = editable(layers, ids);
-    const by = shiftsInto(layers, pieces, moving, { parent, before });
+    const by = shiftsInto(file!.document, page!, pieces, moving, { parent, before }, engine);
     change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision)), notMoved(moving)).catch(ignore);
   };
   const register = (id: string, name: string) => {

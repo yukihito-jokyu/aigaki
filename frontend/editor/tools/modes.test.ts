@@ -6,6 +6,7 @@ import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../../render/document.ts";
 import { type LaidOut, laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
+import { shiftsInto } from "../panels/layers.ts";
 import { arranged, draggedRects, dragTo, landingOf, newParents, positioned, type Press, pressAt, type Rects, release, snapped, stopsAt, withRects } from "./gestures.ts";
 import { color, element, file, layout, rectangle } from "./sample.ts";
 import { boxesOf, piecesOf } from "./selection.ts";
@@ -145,4 +146,14 @@ test("違うモードの所へ移した要素が、移した先の大きさで�
   );
   const out = positioned(deep, "page", { item: { x: -110 } }, engine);
   assert.deepEqual([newParents(out), boxOf(after(deep)(out), "item")], [{ item: "outer" }, { x: 210, y: 20, width: 50, height: 14 }], "見える所のうち、一番内側へ出す");
+});
+
+test("レイヤーの一覧で違うモードの画面へ移した要素は、移した先の大きさで見えなければ、中へ寄せる", () => {
+  for (const [kind, elements] of Object.entries(KINDS)) {
+    for (const [name, sizes, by] of [["小さくなる", [40, 10], { item: { x: 150, y: 0 } }], ["変わらない", [40, 40], { item: { x: 0, y: 0 } }]] as const) {
+      const document = sample({ from: screen(-100, 400, "light", ["item"]), to: screen(300, 400, "dark", []), ...elements, item: { ...elements.item!, x: 250, y: 20 } }, ["from", "to"], sizes);
+      const page = document.pages![0]!;
+      assert.deepEqual(shiftsInto(document, page, pieces(document), ["item"], { parent: "to" }, engine), by, `${kind}が${name}`);
+    }
+  }
 });
