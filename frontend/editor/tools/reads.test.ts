@@ -268,7 +268,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   clickedRow: () => clickedRow({ pressed: "list", under: "list" }),
   menuRow: () => menuRow({ pressed: "list", under: "list" }),
   forgetArrived: ({ layers, selected }) => forgetArrived(new Map(selected.map((id) => [id, []])), layers),
-  regrouped: ({ layers, selected }) => regrouped(new Map(), layers, selected),
+  regrouped: ({ page, layers, selected }) => regrouped({ page: page.id, layers: new Map() }, { page: page.id, layers }, selected),
   ungrouped: ({ layers, selected }) => ungrouped(layers, selected),
   draggedInVain: ({ flowing, flowingPieces, selected }) => draggedInVain(flowing, flowingPieces, selected, "item0"),
   arrangedInVain: ({ flowing, flowingPieces, selected }) => arrangedInVain(flowing, flowingPieces, selected),

@@ -42,7 +42,8 @@ type UpdateElement struct {
 }
 
 type DeleteElements struct {
-	IDs []ElementID
+	IDs       []ElementID
+	WithTexts bool
 }
 
 type DuplicateElements struct {
@@ -148,6 +149,9 @@ func (op DeleteElements) apply(d *draft) error {
 		}
 	}
 	d.discard(subtree)
+	if op.WithTexts {
+		d.dropLostTexts()
+	}
 	return nil
 }
 

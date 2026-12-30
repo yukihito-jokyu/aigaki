@@ -1,4 +1,5 @@
-import type { Contents } from "../../render/document.ts";
+import type { Rows } from "../../files/Dialogs.tsx";
+import type { Contents, Page } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import { originalOf, ownText, partOf, roleOf } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
@@ -49,31 +50,72 @@ export function ownSizes(document: LaidOut, instances: string[]) {
   return Object.fromEntries(instances.map((id) => [id, Object.fromEntries(sizesIn(id))]));
 }
 
-export function originalInUse({ components, elements }: Contents, ids: string[]) {
-  const within = (ids: string[]): string[] => ids.flatMap((id) => [id, ...within(elements![id]?.children ?? [])]);
-  const gone = new Set(within(ids));
-  const used = new Set(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.instance && !gone.has(id) ? [element!.instance.component] : [])));
-  const names = Object.entries(components ?? {}).flatMap(([id, variants]) => variants!.filter(({ root }) => used.has(id) && gone.has(root)).map(({ root }) => `「${elements![root]!.name}」`));
-  if (names.length === 0) return undefined;
-  return { title: "削除できませんでした", reason: `${names.join("")}は、置いている共通部品の原本です。置いた部品をすべて消すか、連動を解除すると、削除できます。` };
+const within = (document: Contents, ids: string[] | null): string[] => (ids ?? []).flatMap((id) => [id, ...within(document, document.elements![id]?.children ?? null)]);
+
+export type Places = { page: Page; ids: string[] }[];
+
+function placesIn(document: Contents, wanted: (id: string, component: string) => boolean): Places {
+  const isWanted = (id: string) => {
+    const { instance } = document.elements![id]!;
+    return !!instance && wanted(id, instance.component);
+  };
+  return (document.pages ?? []).map((page) => ({ page, ids: within(document, page.children).filter(isWanted) })).filter(({ ids }) => ids.length > 0);
 }
 
-export function textInUse(document: Contents, layers: Layers, ids: string[], doing: "消" | "動か") {
+const rowsOf = (places: Places): Rows => places.map(({ page, ids }) => [page.name, placesLabel(ids.length)]);
+
+export function originalInUse(document: Contents, ids: string[]) {
+  const gone = new Set(within(document, ids));
+  const originalsIn = (component: string) => document.components![component]!.filter(({ root }) => gone.has(root)).map(({ root }) => root);
+  const places = placesIn(document, (id, component) => !gone.has(id) && originalsIn(component).length > 0);
+  if (places.length === 0) return undefined;
+  const originals = new Set(places.flatMap(({ ids }) => ids.flatMap((id) => originalsIn(document.elements![id]!.instance!.component))));
+  return {
+    title: `${[...originals].map((root) => `「${document.elements![root]!.name}」`).join("")}は使用中なので削除できません`,
+    reason: "先に、使っている場所を消すか、連動を解除してください。",
+    rows: rowsOf(places),
+    places,
+  };
+}
+
+export class LosesTexts extends Error {
+  readonly ids: string[];
+  readonly rows: Rows;
+  constructor(ids: string[], rows: Rows) {
+    super("置いた所ごとに変えた文字があります");
+    this.ids = ids;
+    this.rows = rows;
+  }
+}
+
+export function losesTexts(document: Contents, ids: string[], seen?: Rows): boolean {
+  const gone = new Set(within(document, ids));
+  const lostFrom = (id: string) => textsOf(document, id).flatMap(({ id, own, text }) => (own && gone.has(id) ? [`「${text}」`] : []));
+  const places = placesIn(document, (id) => !gone.has(id) && lostFrom(id).length > 0);
+  if (places.length === 0 || originalInUse(document, ids)) return false;
+  const texts = new Set(places.flatMap(({ ids }) => ids.flatMap(lostFrom)));
+  const rows: Rows = [["消える文字", [...texts].join("")], ...rowsOf(places)];
+  if (JSON.stringify(rows) !== JSON.stringify(seen)) throw new LosesTexts(ids, rows);
+  return true;
+}
+
+export const erasing = (rows: Rows) => ({
+  title: "原本から文字を消しますか？",
+  reason: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。",
+  rows,
+  close: "やめる",
+});
+
+export function textInUse(document: Contents, layers: Layers, ids: string[]) {
   const lost = ids.filter((id) => layers.get(id)?.original === undefined && originalAround(layers, id));
   const components = new Set(lost.map((id) => originalAround(layers, id)!.original));
-  const placesIn = (page: string, ids: string[] | null): { page: string; name: string }[] =>
-    (ids ?? []).flatMap((id) => {
-      const { name, instance, children } = document.elements![id]!;
-      const changed = instance && components.has(instance.component) && textsUnder(document, instance.texts, lost).some(({ own }) => own);
-      return [...(changed ? [{ page, name }] : []), ...placesIn(page, children)];
-    });
-  const [first, ...others] = (document.pages ?? []).flatMap(({ name, children }) => placesIn(name, children));
+  const places = placesIn(document, (id, component) => components.has(component) && textsUnder(document, document.elements![id]!.instance!.texts, lost).some(({ own }) => own));
+  const [first, ...others] = places.flatMap(({ page, ids }) => ids.map((id) => ({ page: page.name, name: document.elements![id]!.name })));
   if (!first) return undefined;
   const more = others.length > 0 ? `と、ほか${others.length}か所` : "";
-  const what = doing === "消" ? "削除" : "変更";
   return {
-    title: `${what}できませんでした`,
-    reason: `「${first.page}」のページの「${first.name}」${more}で、${doing}そうとした文字を変えています。変えた文字の欄を空にすると、${what}できます。欄が出ないときは、レイヤーの一覧で、部品と、それを入れた画面やグループを表示し、ロックを解除してください。`,
+    title: "変更できませんでした",
+    reason: `「${first.page}」のページの「${first.name}」${more}で、動かそうとした文字を変えています。変えた文字の欄を空にすると、変更できます。欄が出ないときは、レイヤーの一覧で、部品と、それを入れた画面やグループを表示し、ロックを解除してください。`,
   };
 }
 

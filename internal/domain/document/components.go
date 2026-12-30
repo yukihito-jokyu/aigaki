@@ -169,6 +169,29 @@ func (d *draft) discard(ids []ElementID) {
 	}
 }
 
+func (d *draft) dropLostTexts() {
+	for id, row := range d.elements {
+		instance, _ := row.Content.(Instance)
+		component := d.components[instance.Component]
+		if component == nil {
+			continue
+		}
+		left := map[TextRole]bool{}
+		for _, variant := range component.Variants {
+			for _, inside := range d.subtree(variant.Root) {
+				if text, ok := d.elements[inside].Content.(Text); ok {
+					left[text.roleOf(inside)] = true
+				}
+			}
+		}
+		instance.Texts = maps.Clone(instance.Texts)
+		maps.DeleteFunc(instance.Texts, func(role TextRole, _ string) bool { return !left[role] })
+		changed := *row
+		changed.Content = instance
+		d.elements[id] = &changed
+	}
+}
+
 func (t tables) original(instance Instance) ElementID {
 	variants := t.components[instance.Component].Variants
 	chosen := slices.IndexFunc(variants, func(variant Variant) bool { return slices.Equal(variant.Choice, instance.Choice) })
