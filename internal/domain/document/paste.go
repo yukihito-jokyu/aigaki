@@ -113,7 +113,7 @@ func (op PasteElements) apply(d *draft) error {
 	if chosen && len(ids) > 0 {
 		d.bringInto(into.element, ids, pasted, resized)
 	}
-	d.stepAside(ids, pasted, taken, op.Step)
+	d.stepAside(ids, pasted, resized, taken, op.Step)
 	return nil
 }
 
@@ -180,8 +180,7 @@ func (d *draft) bringInto(frame ElementID, ids []ElementID, pasted map[ElementID
 		at := d.boxOf(id, pasted[id])
 		seen := at
 		if resized[id] {
-			// 並べた後の大きさは Go では測れないので、どの大きさでも見える左上の 1 ポイントで決める。
-			seen.Width, seen.Height = min(1, at.Width), min(1, at.Height)
+			seen = at.corner()
 		}
 		if seen.X < size.Width && seen.X+seen.Width > 0 && seen.Y < size.Height && seen.Y+seen.Height > 0 {
 			return
@@ -206,14 +205,24 @@ type spot struct {
 func (d *draft) taken() map[spot]bool {
 	taken := make(map[spot]bool, len(d.places))
 	for id, in := range d.places {
-		taken[spot{in, d.box(id).moved(0, 0)}] = true
+		at := d.box(id).moved(0, 0)
+		taken[spot{in, at}] = true
+		if d.resizes(id) {
+			taken[spot{in, at.corner()}] = true
+		}
 	}
 	return taken
 }
 
-func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, taken map[spot]bool, step float64) {
+func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, resized map[ElementID]bool, taken map[spot]bool, step float64) {
 	by := 0.0
-	covered := func(id ElementID) bool { return taken[spot{pasted[id].Parent, d.boxOf(id, pasted[id]).moved(by, by)}] }
+	covered := func(id ElementID) bool {
+		at := d.boxOf(id, pasted[id]).moved(by, by)
+		if resized[id] {
+			at = at.corner()
+		}
+		return taken[spot{pasted[id].Parent, at}]
+	}
 	for tries := len(taken); tries > 0 && slices.ContainsFunc(ids, covered); tries-- {
 		by += step
 	}
@@ -221,6 +230,12 @@ func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, take
 		at := d.rect(id).moved(by, by)
 		d.elements[id].X, d.elements[id].Y = at.X, at.Y
 	}
+}
+
+// 違うモードでの大きさは、Go では測れない。どの大きさでも見える、左上の 1 ポイントで決める。
+func (r Rect) corner() Rect {
+	r.Width, r.Height = min(1, r.Width), min(1, r.Height)
+	return r
 }
 
 func (r Rect) moved(x, y float64) Rect {
