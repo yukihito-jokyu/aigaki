@@ -56,3 +56,9 @@ func updatedVariable[T document.Color | float64](id document.VariableID, to docu
 	}
 	return document.UpdateVariable[T]{ID: id, Variable: to}
 }
+
+func (d *Documents) DeleteVariable(id document.FileID, revision int, variable document.VariableID) (int, error) {
+	return d.edit(id, revision, func(document.Contents) []document.Operation {
+		return []document.Operation{document.DeleteVariable{ID: variable}}
+	})
+}

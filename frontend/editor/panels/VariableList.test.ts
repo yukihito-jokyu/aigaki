@@ -45,11 +45,20 @@ test("変数の右の欄は、名前、値、使っている場所の合計と�
   const shown = (variable: object, places: object[]) => renderToStaticMarkup(createElement(VariableFields, { variable, places, edits: { draft: () => ({}) } }));
   const places = [{ page: { id: "a", name: "一覧" }, ids: ["x", "y"] }, { page: { id: "b", name: "詳細" }, ids: ["z"] }];
   const color = shown(navy, places);
-  assert.deepEqual(words(color), ["変数", "名前", "色", "#000080", "使っている場所", "3か所", "一覧", "2か所", "詳細", "1か所", "押すと、使っている要素を選びます。"]);
+  assert.deepEqual(words(color), ["変数", "名前", "色", "#000080", "使っている場所", "3か所", "一覧", "2か所", "詳細", "1か所", "押すと、使っている要素を選びます。", "変数を削除"]);
   assert.match(color, /value="紺"/);
   const number = shown(gap, []);
-  assert.deepEqual(words(number), ["変数", "名前", "数値", "使っている場所", "未使用"]);
+  assert.deepEqual(words(number), ["変数", "名前", "数値", "使っている場所", "未使用", "変数を削除"]);
   assert.match(number, /value="16"/);
+});
+
+test("変数の右の欄の「変数を削除」を押すと、その変数を消す", () => {
+  let deleted = 0;
+  during(
+    (type, { children, onClick }) => type === "button" && children === "変数を削除" && onClick(),
+    () => renderToStaticMarkup(createElement(VariableFields, { variable: gap, places: [], edits: { draft: () => ({}) }, onDelete: () => deleted++ })),
+  );
+  assert.equal(deleted, 1);
 });
 
 test("変数の一覧の作り方は、色も数値も 1 つもないときだけ出す", () => {

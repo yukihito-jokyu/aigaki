@@ -7,7 +7,8 @@ import { laidOut } from "../../render/layout.ts";
 import { color, element, file, layout, rectangle } from "../tools/sample.ts";
 import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import { MIXED } from "./values.ts";
-import { assignAll, boundOf, freeAll, type Length, nameable, newVariable, numberBindingOf, pressedIn, usesOf, variablesOf } from "./variables.ts";
+import type { QueuedRevision } from "../../sync/editing.ts";
+import { assignAll, boundOf, deletedByKey, deletingUnused, freeAll, InUse, type Length, nameable, newVariable, numberBindingOf, pressedIn, usesOf, variablesOf } from "./variables.ts";
 
 const tone = (name: string, light: number, dark = light) => ({ name, light: color(light), dark: color(dark) });
 const amount = (name: string, light: number, dark = light) => ({ name, light, dark });
@@ -89,6 +90,39 @@ test("使っている場所は、ページの順に、要素ごとに 1 回だ�
     pages: [{ id: "one", name: "一覧", mode: "", children: ["placed"] }, { id: "two", name: "詳細", mode: "", children: ["screen", "hidden", "locked", "placed"] }, { id: "three", name: "原本", mode: "", children: ["root"] }],
   };
   assert.deepEqual(usesOf(document, "v").map(({ page, ids }) => [page.name, ids]), [["詳細", ["screen", "deep", "hidden", "locked"]], ["原本", ["inside"]]]);
+});
+
+const deletion = async (document: Contents, id = "v") => {
+  const removed: number[] = [];
+  const remove = async (revision: number) => removed.push(revision) + revision;
+  const at = await deletingUnused(async () => ({ document, revision: 7 }), id, remove)(3 as QueuedRevision).catch((error) => error);
+  return { removed, at };
+};
+
+test("使っていない変数は、確かめずに、最新の番号で 1 回だけ消す。もうない変数は、何も送らず、断りも出さない", async () => {
+  const unused = file({ other: element(0, 0, 1, 1, { rectangle: { ...rectangle().rectangle, fill: by("w") } }) }, ["other"], { colors: { v: tone("紺", 1), w: tone("青", 2) }, numbers: { gap: amount("余白", 8) } });
+  assert.deepEqual([await deletion(unused), await deletion(unused, "gap"), await deletion(unused, "gone")], [{ removed: [7], at: 8 }, { removed: [7], at: 8 }, { removed: [], at: 7 }]);
+});
+
+test("使用中の変数は、1 つも送らずに断り、使っている数をページごとに出す。原本、ほかのページ、非表示、ロック中の要素だけが使っていても同じにする", async () => {
+  const inked = { rectangle: { ...rectangle().rectangle, fill: by("v") } };
+  const elements = { shown: element(0, 0, 1, 1, inked), hidden: element(0, 0, 1, 1, { ...inked, hidden: true }), locked: element(0, 0, 1, 1, { ...inked, locked: true }), root: element(0, 0, 0, 0, { group: {}, children: ["inside"] }), inside: element(0, 0, 1, 1, inked) };
+  const page = (name: string, children: string[]) => ({ id: name, name, mode: "", children });
+  const refused = async (...pages: ReturnType<typeof page>[]) => {
+    const { removed, at } = await deletion({ ...file(elements, [], { colors: { v: tone("紺", 1) }, components: { card: [{ choice: null, root: "root" }] } }), pages });
+    assert.ok(at instanceof InUse && removed.length === 0, pages[1]!.name);
+    return at.refusal;
+  };
+  const [one, many] = [page("一覧", []), page("詳細", ["shown", "hidden"])];
+  assert.deepEqual(await refused(one, many, page("部品", ["root"])), {
+    title: "「紺」は使用中なので削除できません",
+    reason: "先に、使っている場所を消すか、変数から外してください。",
+    rows: [["詳細", "2か所"], ["部品", "1か所"]],
+    places: [{ page: many, ids: ["shown", "hidden"] }, { page: page("部品", ["root"]), ids: ["inside"] }],
+  });
+  for (const [name, child] of [["ほかのページ", "shown"], ["非表示", "hidden"], ["ロック中", "locked"], ["原本", "root"]] as const) {
+    assert.deepEqual((await refused(one, page(name, [child]))).rows, [[name, "1か所"]]);
+  }
 });
 
 const chosenIn = (looks: { [id: string]: Partial<Element> }, more: Partial<Contents> = {}, mode = "") => {
@@ -188,7 +222,7 @@ const editorLines = (wanted: RegExp) =>
   readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8").split("\n").map((line) => line.trim()).filter((line) => wanted.test(line));
 
 test("編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る", () => {
-  assert.deepEqual(editorLines(/[vV]ariable(s|List|Fields)?\b/).filter((line) => !/^(import|createVariable|changeVariable)\b|assignAll|^name: |^variables=/.test(line)), [
+  assert.deepEqual(editorLines(/[vV]ariable(s|List|Fields)?\b/).filter((line) => !/^(import|createVariable|changeVariable|deleteVariable)\b|assignAll|^name: |^variables=|removeVariable = |deletedByKey\(/.test(line)), [
     'const [listing, setListing] = useState<"layers" | "components" | "variables">("layers");',
     "const [pressedVariable, setPressedVariable] = useState<string>();",
     "const variables = useMemo(() => (file ? variablesOf(file.document) : { colors: [], numbers: [] }), [file]);",
@@ -205,7 +239,28 @@ test("編集画面は、「変数」のタブに一覧を出し、押すか足�
     '{listing === "variables" && file && <VariableList {...variables} shown={variable?.id} onShow={showVariable} onAdd={addVariable} />}',
     "variable={",
     "variable && (",
-    "<VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} />",
+    "<VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => removeVariable(variable.id)} />",
+  ]);
+});
+
+test("delete は、右の欄に変数が出ているときだけ、その変数を消し、要素には渡さない。要素を選んでいるとき、ほかの操作、押したままの繰り返しでは消さない", () => {
+  const shown = variablesOf(file({}, [], { colors: { v: tone("紺", 1) } }));
+  const pressed = (command: string | undefined, selected: string[] = [], held = false) => {
+    const removed: string[] = [];
+    const taken = deletedByKey(command, pressedIn(shown, "v", selected), held, (id) => removed.push(id));
+    return [taken, ...removed];
+  };
+  assert.deepEqual([pressed("delete"), pressed("delete", [], true)], [[true, "v"], [true]]);
+  assert.deepEqual([pressed("delete", ["shape"]), pressed("duplicate"), pressed("copy"), pressed(undefined)], Array(4).fill([false]));
+});
+
+test("編集画面は、「変数を削除」と delete キーで、右の欄に出した変数を、最新の文書で確かめてから消し、使用中なら知らせる", () => {
+  assert.deepEqual(editorLines(/deletedByKey\(|removeVariable = |instanceof InUse|editSelected\(command, |editSelected = /), [
+    "const refusal = error instanceof InUse ? error.refusal : error instanceof Unfit ? { ...failure, reason: error.message } : failure;",
+    "const removeVariable = (id: string) => void change(deletingUnused(source.load, id, (revision) => deleteVariable(fileId, revision, id))).catch(ignore);",
+    "const editSelected = (command: string | undefined, held = false) => {",
+    "if (deletedByKey(chosenCommand, variable, held, removeVariable)) return true;",
+    "if (drawing || left || editSelected(command, event.repeat)) event.preventDefault();",
   ]);
 });
 

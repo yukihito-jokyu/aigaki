@@ -621,6 +621,7 @@ test("コピーは、⌘C を押したときの中身を、順番を待って覚
     "addCopies(copied.current, send);",
     "const chosenCommand = elementCommand(command, document);",
     "const step = commanded(chosenCommand, drawnPath.current?.(), pen);",
+    "if (deletedByKey(chosenCommand, variable, held, removeVariable)) return true;",
     'if (chosenCommand === "paste") return paste();',
     "if (!chosenCommand || ids.length === 0) return false;",
     'if (chosenCommand === "copy") copy(ids);',

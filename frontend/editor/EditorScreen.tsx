@@ -20,6 +20,7 @@ import {
   createVariable,
   deleteElements,
   deletePage,
+  deleteVariable,
   detachInstances,
   duplicateElements,
   duplicatePage,
@@ -62,7 +63,7 @@ import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.
 import { refusalOf } from "./panels/sizing.ts";
 import { VariableFields } from "./panels/VariableFields.tsx";
 import { VariableList } from "./panels/VariableList.tsx";
-import { assignAll, type Bindable, newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
+import { assignAll, type Bindable, deletedByKey, deletingUnused, InUse, newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, newParents, positioned, reshaped } from "./tools/gestures.ts";
@@ -174,7 +175,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     setStuck(undefined);
     return onRefused(edits.edit(send), (error) => {
       if (error instanceof LosesTexts) return flushSync(() => setRefused((now) => now ?? error));
-      const refusal = error instanceof Unfit ? { ...failure, reason: error.message } : failure;
+      const refusal = error instanceof InUse ? error.refusal : error instanceof Unfit ? { ...failure, reason: error.message } : failure;
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
   };
@@ -269,6 +270,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         return changeVariable(fileId, revision, id, to);
       }),
     );
+  const removeVariable = (id: string) => void change(deletingUnused(source.load, id, (revision) => deleteVariable(fileId, revision, id))).catch(ignore);
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
     const { laid, rects, engine } = await laying(revision);
@@ -465,7 +467,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     if (editable(layers, ids).length > 0) setSelected(ids);
     setMenu({ ids: menuTargets(layers, ids), x, y });
   };
-  const editSelected = (command: string | undefined) => {
+  const editSelected = (command: string | undefined, held = false) => {
     if (!file) return false;
     const chosenCommand = elementCommand(command, document);
     const step = commanded(chosenCommand, drawnPath.current?.(), pen);
@@ -473,6 +475,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       draw(step)?.catch(ignore);
       return true;
     }
+    if (deletedByKey(chosenCommand, variable, held, removeVariable)) return true;
     const ids = targetsIn(layers, selected);
     if (chosenCommand === "paste") return paste();
     if (!chosenCommand || ids.length === 0) return false;
@@ -547,7 +550,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       if (drawing) setChosen(drawing);
       const left = pen && !covered && !refused && leavesPen(event, document.activeElement, !!document.querySelector(".menu"));
       if (left) leavePen();
-      if (drawing || left || editSelected(command)) event.preventDefault();
+      if (drawing || left || editSelected(command, event.repeat)) event.preventDefault();
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
@@ -690,7 +693,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
           variable={
             variable && (
-              <VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} />
+              <VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => removeVariable(variable.id)} />
             )
           }
         />

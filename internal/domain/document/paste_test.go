@@ -302,6 +302,8 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 	inked, spaced := layers(), layers()
 	inked.Colors = map[document.VariableID]document.Variable[document.Color]{"ink": {}}
 	inked.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Ellipse{Fill: new(document.FromVariable[document.Color]("ink"))}}}
+	unused := layers()
+	unused.Colors = inked.Colors
 	spaced.Numbers = map[document.VariableID]document.Variable[float64]{"round": {}}
 	spaced.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Rectangle{CornerRadius: document.FromVariable[float64]("round")}}}
 	for name, c := range map[string]struct {
@@ -316,6 +318,7 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		"ないページ":        {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
 		"原本にない文字":      {layers(), written, "last", "page", copies{"last": "new"}, document.ErrReference},
 		"取り消した色の変数":    {layers(), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"消した色の変数":      {apply(t, unused, document.DeleteVariable{ID: "ink"}), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
 		"取り消した数値の変数":   {layers(), spaced, "back", "page", copies{"back": "new"}, document.ErrReference},
 		"登録を取り消した共通部品": {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
 	} {
