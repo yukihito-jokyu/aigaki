@@ -110,6 +110,11 @@ test("部品は、見た目の中心を、離した所に置く。入る親は�
   Object.assign(spread.elements!.panel!, { x: 7.25, y: -300 });
   assert.deepEqual(dropped(spread, 170, 180), { drawn: { parent: "cover", x: -2.25, y: 315, width: 0, height: 0, instance }, box: [155.5, 165.5, 30, 30], name: "ボタン" }, "原本の中身が、離れた所にある");
 
+  const states = nested();
+  Object.assign(states.elements!, { second: element(0, 0, 0, 0, { name: "無効のボタン", group: {}, children: ["wide"] }), wide: element(0, 0, 90, 90, rectangle()) });
+  states.components = { button: [{ ...states.components!.button![0]!, choice: ["通常"] }, { choice: ["無効"], root: "second" }] };
+  assert.deepEqual(dropped(states, 10, 20), { drawn: { x: -5, y: 5, width: 0, height: 0, instance: { ...instance, choice: ["通常"] } }, box: [-5, 5, 30, 30], name: "ボタン" }, "組み合わせが 2 つあれば、最初の組み合わせ");
+
   const small = nested();
   Object.assign(small.elements!.cover!, { width: 25, height: 25 });
   assert.equal(dropped(small, 155, 155).drawn.parent, "inner", "部品より小さい長方形");

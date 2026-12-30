@@ -74,6 +74,8 @@ export const {
   GroupElements: groupElements,
   UngroupElements: ungroupElements,
   RegisterComponent: registerComponent,
+  NameVariants: nameVariants,
+  AddVariant: addVariant,
   DetachInstances: detachInstances,
   HideElements: hideElements,
   LockElements: lockElements,

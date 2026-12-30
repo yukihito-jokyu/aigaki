@@ -135,7 +135,7 @@ export function LongField({ label, value, edits, onSave }: LongFieldProps) {
   );
 }
 
-type ChoiceProps = {
+export type ChoiceProps = {
   label: string;
   value: string | Mixed;
   options: Option[];

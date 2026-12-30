@@ -10,6 +10,7 @@ import type { Engine } from "../render/paragraph.ts";
 import { originalOf } from "../render/scene.ts";
 import { commandOfKey, dropSelectedText, elementCommand, leaveDraft, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
+  addVariant,
   changeElements,
   changeFileMode,
   changePageMode,
@@ -31,6 +32,7 @@ import {
   lockElements,
   moveElements,
   movePage,
+  nameVariants,
   oneFile,
   onCommand,
   pasteElements,
@@ -66,6 +68,7 @@ import { refusalOf } from "./panels/sizing.ts";
 import { hexOf } from "./panels/values.ts";
 import { VariableFields } from "./panels/VariableFields.tsx";
 import { VariableList } from "./panels/VariableList.tsx";
+import { axesOf, choicesOf, chosenFor, type Names, newChoice, withAxis, withAxisNamed, withOptionNamed } from "./panels/variants.ts";
 import { type Asking, assignAll, type Bindable, deletingVariable, newVariable, pressedIn, shownIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
@@ -169,9 +172,13 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
   const instances = detachable(layers, selected);
   const [root, ...others] = new Set(instances.map((id) => originalOf(file!.document, layers.get(id)!.element.instance!)));
-  const original = others.length === 0 && root !== undefined ? { name: file!.document.elements![root]!.name, onShow: () => showOriginal(root) } : undefined;
   const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;
   const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);
+  const component = others.length === 0 && components.find(({ originals }) => originals.some((one) => one.root === root));
+  const original = component ? { name: component.name, onShow: () => showOriginal(root!) } : undefined;
+  const variants = file && choicesOf(file.document, instances);
+  const edited = editedIn(components, layers, marked(layers, selected));
+  const named = chosenElements.length === 1 && chosenElements[0]!.id === edited?.root ? edited.root : undefined;
   const variables = useMemo(() => (file ? variablesOf(file.document, page) : NO_VARIABLES), [file, page]);
   const first = pieces.find(({ node }) => node.id === chosenElements[0]?.id);
   const offered = useMemo(() => (file ? variablesOf(file.document, page, first) : NO_VARIABLES), [file, page, first]);
@@ -422,18 +429,42 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const by = shiftsInto(file!.document, page!, pieces, moving, { parent, before }, engine);
     change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision)), notMoved(moving)).catch(ignore);
   };
-  const register = (id: string, name: string) => {
-    const [component, root] = [crypto.randomUUID(), crypto.randomUUID()];
+  const addOriginal = (beside: string, queue: (send: Send) => Sent, add: (now: Queued<{ document: LaidOut }>, root: string, at: Point) => Promise<number>) => {
+    const root = crypto.randomUUID();
     const placed: string[] = [root];
     flushSync(() => setSelected(placed));
-    const send = onLaid(async ({ document, revision }, _rects, engine) => {
-      const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id, engine);
-      const next = await registerComponent(fileId, revision, id, component, root, name, x, y);
+    const send = onLaid(async (now, _rects, engine) => {
+      const next = await add(now, root, besideGroup(now.document, pageOf(now.document, page!.id)!, beside, engine));
       edits.whenShown(next, () => reveal.current?.(root));
       return next;
     });
-    return onRefused(edits.edit(send), () => setSelected(selectionBefore(placed, selected)));
+    return onRefused(queue(send), () => setSelected(selectionBefore(placed, selected)));
   };
+  const register = (id: string, name: string) => {
+    const component = crypto.randomUUID();
+    return addOriginal(id, edits.edit, ({ revision }, root, { x, y }) => registerComponent(fileId, revision, id, component, root, name, x, y));
+  };
+  const addVariantOf = (from: string, at: number) =>
+    addOriginal(from, change, ({ document, revision }, root, { x, y }) => addVariant(fileId, revision, from, root, newChoice(document, from, at), x, y)).catch(ignore);
+  const nameIn = (namesOf: (document: Contents) => Names) =>
+    change(
+      onLatest(source.load, ({ document, revision }) => {
+        const { component, axes, choices } = namesOf(document);
+        return nameVariants(fileId, revision, component, axes, choices);
+      }),
+    );
+  const axesIn = (root: string) => {
+    const axes = axesOf(file!.document, root);
+    return {
+      axes,
+      onAxis: () => void nameIn((document) => withAxis(document, root)).catch(ignore),
+      onAxisName: (at: number, name: string) => nameIn((document) => withAxisNamed(document, root, at, axes[at]!.name, name)),
+      onOption: (at: number, option: string) => nameIn((document) => withOptionNamed(document, root, at, axes[at]!.name, option)),
+      onAdd: (at: number) => void addVariantOf(root, at),
+    };
+  };
+  const chooseVariant = (root: string) =>
+    void change(onLatest(source.load, ({ document, revision }) => sendChanges(revision, chosenFor(document, instances, root)))).catch(ignore);
   const act = (action: Action, ids: string[]) => {
     const send = (edit: Send) => void change(edit).catch(ignore);
     switch (action) {
@@ -695,8 +726,10 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           path={path && !isStarting(path) ? { target: path, pen } : undefined}
           onStep={draw}
           onDone={() => setChosen("select")}
-          edited={editedIn(components, layers, marked(layers, selected))}
+          edited={edited}
+          axes={named ? axesIn(named) : undefined}
           original={original}
+          variants={variants && { ...variants, onChoose: chooseVariant }}
           ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
           modes={
             file &&

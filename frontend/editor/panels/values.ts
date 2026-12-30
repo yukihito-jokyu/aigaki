@@ -33,6 +33,7 @@ export type ElementChange = Partial<Rect & Omit<Letters, "fontSize">> & {
   padBottom?: Value<number>;
   padLeft?: Value<number>;
   texts?: { [role: string]: string };
+  choice?: string[] | null;
 };
 
 export const MODES = [

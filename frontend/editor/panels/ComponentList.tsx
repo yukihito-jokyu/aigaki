@@ -68,10 +68,10 @@ export function ComponentList({ components, selected, covered, onShow, onDrop }:
               key={component.id}
               type="button"
               className="row component"
-              aria-current={selected.includes(component.original)}
+              aria-current={component.originals.some(({ root }) => selected.includes(root))}
               {...dragHandlers({ start: (event) => start(event, component.id), move, finish, cancel: () => setPressed(undefined) })}
               onClick={(event) => {
-                if (clickOpens(event.detail, dragged.current)) onShow(component.original);
+                if (clickOpens(event.detail, dragged.current)) onShow(component.originals[0]!.root);
               }}
             >
               <Row component={component} />
