@@ -31,10 +31,16 @@ function sample(elements: { [id: string]: Element }, top: string[], [light, dark
 
 const after = (document: LaidOut) => (rects: Rects) => laidOut(withRects(document, rects), engine);
 
-function dragged(document: LaidOut, ids: string[], from: [number, number], to: [number, number]) {
+type Kept = Map<string, ReturnType<typeof stopsAt>>;
+
+// キャンバスと同じく、合わせる位置は、入る先が変わったときだけ作り直す。
+function dragged(document: LaidOut, ids: string[], from: [number, number], to: [number, number], kept: Kept = new Map()) {
   const [shown, measured] = [pieces(document), after(document)];
   const press = dragTo<Press>(pressAt("select", { x: from[0], y: from[1] }, shown, ids, false, undefined, 1), { x: to[0], y: to[1] }, 1);
-  const travel = snapped(press, stopsAt(press, landingOf(press, document, shown)!, document, shown, measured), 1, document);
+  const landing = landingOf(press, document, shown)!;
+  const key = JSON.stringify(landing);
+  if (!kept.has(key)) kept.set(key, stopsAt(press, landing, document, shown, measured));
+  const travel = snapped(press, kept.get(key), 1, document);
   const released = release(press, 1, document, shown, measured);
   assert.ok("move" in released);
   const placed = measured(released.rects);
@@ -55,8 +61,9 @@ test("違うモードの画面へ動かして大きさが変わっても、つ�
         const { width, height } = boxOf(document, "item");
         for (const share of [0.05, 0.5, 0.95]) {
           const from: [number, number] = [100 + Math.floor(width * share), 200 + Math.floor(height * share)];
+          const kept: Kept = new Map();
           for (let x = 506; x < 700; x += 11) {
-            const { placed, into, moved } = dragged(document, ["item"], from, [x, 107]);
+            const { placed, into, moved } = dragged(document, ["item"], from, [x, 107], kept);
             const now = boxOf(placed, "item");
             const how = `${kind}が${name}（${mode} から ${other}）、つかむ所 ${share}、離す所 ${x}: ${JSON.stringify(now)}`;
             assert.deepEqual(into, { item: "to" }, how);
@@ -74,6 +81,24 @@ test("一緒に選んだ要素は、つかんだ要素の大きさが変わっ�
   const { placed, into } = dragged(document, ["item", "mark"], [280, 210], [600, 210]);
   const [item, mark] = [boxOf(placed, "item"), boxOf(placed, "mark")];
   assert.deepEqual([into, item.width, mark.x - item.x, mark.y - item.y], [{ item: "to", mark: "to" }, 84, 10, 60]);
+});
+
+test("一緒に選んだ要素が、1 つずつ順に違うモードの画面へ入っても、途中に見えている所と、離した後の所が同じ", () => {
+  const document = sample(
+    {
+      from: screen(0, 390, "light", ["far", "item", "mark"]),
+      to: screen(500, 390, "dark", ["edge"]),
+      edge: element(20, 400, 184, 20, rectangle()),
+      far: element(100, 100, 20, 20, rectangle()),
+      item: { ...words(), x: 100, y: 240 },
+      mark: element(100, 300, 40, 20, rectangle()),
+    },
+    ["from", "to"],
+    [32, 14],
+  );
+  const kept: Kept = new Map();
+  const entering = [15, 80].map((y) => dragged(document, ["mark", "item", "far"], [110, 310], [632, y], kept).into);
+  assert.deepEqual(entering, [{ mark: "to", item: "", far: "" }, { mark: "to", item: "to", far: "" }]);
 });
 
 test("違うモードの自動配置へ動かした要素は、カーソルと同じだけ動かして、並びに入れる", () => {

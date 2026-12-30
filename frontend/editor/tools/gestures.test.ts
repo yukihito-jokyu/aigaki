@@ -2407,7 +2407,7 @@ test("自動配置のフレームの上で離すと、最後に並ぶ。入る�
   const to = (at: [number, number]) => landingOf(dragTo(press(document, [420, 120]), point(at), 1), document, pieces(document))?.into;
   assert.deepEqual([to([220, 200]), to([430, 130])], [[], [""]]);
   const inGroup = dragTo(press(document, [120, 385], { selected: ["dot"] }), point([130, 385]), 1);
-  assert.deepEqual(landingOf(inGroup, document, pieces(document)), { ids: ["dot"], into: [] }, "並んだグループの中");
+  assert.deepEqual(landingOf(inGroup, document, pieces(document)), { ids: ["dot"], into: [], homes: ["screen"] }, "並んだグループの中");
 });
 
 test("並んだ要素を、同じ並びのほかのフレームの上で離しても、中へ入れず、動かさない。並びの外へは、いままでどおり入れる", () => {

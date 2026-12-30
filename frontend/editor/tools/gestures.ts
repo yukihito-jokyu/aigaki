@@ -317,16 +317,18 @@ function destinationsOf({ from, to }: Press, by: Distance, grabbed: Piece[], doc
   };
 }
 
-type Landing = { ids: string[]; into: string[] };
+type Landing = { ids: string[]; into: string[]; homes: string[] };
 
 export function landingOf(press: Press, document: Contents, pieces: Piece[]): Landing | undefined {
   if (press.kind !== "move") return undefined;
   const destination = destinationsAfter(press, distanceOf(press), document, pieces);
   const flowing = laidIn(document);
   const landed = outermost(pieces, press.ids).map((id) => ({ id, ...destination(id) }));
+  const homes = landed.map(({ into }) => into);
   return {
     ids: landed.filter(({ id, changes }) => changes || !flowing.has(id)).map(({ id }) => id),
-    into: [...new Set(landed.map(({ into }) => into))].filter((id) => !flows(document.elements![id])),
+    into: [...new Set(homes)].filter((id) => !flows(document.elements![id])),
+    homes,
   };
 }
 
