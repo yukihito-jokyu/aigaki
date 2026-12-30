@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { installedFonts } from "../../render/installed.ts";
+import { listenFonts } from "../../render/installed.ts";
 import type { Align } from "../../render/paragraph.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Chosen } from "../tools/selection.ts";
@@ -23,22 +23,16 @@ const WIDTHS = [
 ];
 const FILL = { value: "fill", name: "親に合わせる" };
 
-export function useFaces(): Face[] | undefined {
-  const [faces, setFaces] = useState<Face[]>();
-  useEffect(() => {
-    let closed = false;
-    installedFonts().then((found) => !closed && setFaces(found), () => !closed && setFaces([]));
-    return () => {
-      closed = true;
-    };
-  }, []);
+export function useFaces() {
+  const [faces, setFaces] = useState<{ found?: Face[]; loading?: string }>({ loading: "ほかの書体を読み込んでいます…" });
+  useEffect(() => listenFonts(setFaces), []);
   return faces;
 }
 
 type TextFieldsProps = { chosen: Chosen[]; edits: Editing; bind: BindNumber; onChange: (changes: Changes) => Sent; onText: (id: string, text: string) => void };
 
 export function TextFields({ chosen, edits, bind, onChange, onText }: TextFieldsProps) {
-  const found = useFaces();
+  const { found, loading } = useFaces();
   const faces = found ?? [];
   const letters = chosen.map(({ letters }) => letters!);
   const save = (change: ElementChange) => onChange(changeAll(chosen, () => change));
@@ -71,7 +65,7 @@ export function TextFields({ chosen, edits, bind, onChange, onText }: TextFields
         <Choice
           label="書体"
           value={common(families)}
-          loading={found ? undefined : "ほかの書体を読み込んでいます…"}
+          loading={loading}
           search
           options={familyOptions(found, families)}
           onChoose={(family) => {

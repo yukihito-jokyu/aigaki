@@ -120,6 +120,7 @@ const (
 	singleRead   = "internal/single_read_test.go"
 	strictRead   = "internal/strict_input_test.go"
 	unverified   = "internal/unchecked_failure_test.go"
+	toldApart    = "internal/unconfirmed_test.go"
 	pointing     = "internal/usecase/workspace/target.go"
 	agents       = "internal/adapter/agent/agent.go"
 	helper       = "internal/infrastructure/agentsocket/client.go"
@@ -846,6 +847,10 @@ var breakages = []breakage{
 	{"書体のデータを読み込めない失敗を、Mac にないことにしない", installed, "if (response.status === 404) return undefined;\n  if (!response.ok) throw new Error(`書体を読み込めません: ${response.status}`);", "if (!response.ok) return undefined;", "書体のデータは、404 のときだけ、ないものとして扱う。ほかの失敗は、例外にする"},
 	{"書体のデータが 404 なら、Mac にない書体として扱う", installed, "if (response.status === 404) return undefined;\n", "", "書体のデータは、404 のときだけ、ないものとして扱う。ほかの失敗は、例外にする"},
 	{"Mac にある書体を尋ねるときに、一覧を全部求めない", installed, "await list(`?${new URLSearchParams(names.map((name) => [\"name\", name]))}`)", "await list()", "Mac にある書体を、名前だけで尋ねる。書体の一覧は求めない"},
+	{"書体の一覧を読めなければ、空の一覧にしない", installed, "({ loading: \"ほかの書体は、まだ読み込めていません\" })", "({ found: [] })", "書体の一覧を読めなければ、1 つもないとは伝えない。次に開いたときに読み直す"},
+	{"書体の一覧が届くまで、読み込んでいると伝える", "frontend/editor/panels/TextFields.tsx", "({ loading: \"ほかの書体を読み込んでいます…\" })", "({})", "書体の欄は、一覧が届くまで読み込んでいると伝え、届くか読めなければ、受け取ったものに替える"},
+	{"書体の選び直しでも、ほかの書体がまだないことを伝える", noticing, "loading={loading}", "", "書体の欄は、一覧が届くまで読み込んでいると伝え、届くか読めなければ、受け取ったものに替える"},
+	{"書体の欄を閉じた後は、一覧を渡さない", installed, "!closed && show(listed)", "show(listed)", "書体の一覧を読めなければ、1 つもないとは伝えない。次に開いたときに読み直す"},
 	{"保存失敗の画面は、何も選んでいない Enter では答えない", arriving, "dialog.current?.showModal(), []);", "dialog.current?.showModal());", "保存失敗のダイアログは、打っている途中の Enter、空白、Escape で閉じない。打つのをやめて 0.5 秒たったら答えられ、閉じたら、カーソルを元の欄に戻す"},
 	{"保存失敗の画面は、打っている途中の Enter と空白で閉じない", arriving, "disabled={closed}", "disabled={busy}", "保存失敗のダイアログは、打っている途中の Enter、空白、Escape で閉じない。打つのをやめて 0.5 秒たったら答えられ、閉じたら、カーソルを元の欄に戻す"},
 	{"保存失敗の画面は、打っている途中の Escape で閉じない", arriving, "onCancel={closed ? undefined : onCancel}", "onCancel={busy ? undefined : onCancel}", "保存失敗のダイアログは、打っている途中の Enter、空白、Escape で閉じない。打つのをやめて 0.5 秒たったら答えられ、閉じたら、カーソルを元の欄に戻す"},
@@ -2406,6 +2411,19 @@ func syncFolder(path string) error {
 	{"渡された Decoder で読むのも見つける", strictRead, `"(*encoding/json.Decoder).Decode", `, "", "TestLooseInputIsFound"},
 	{"JSON を読まなくなった関数を、読んでよい関数に残さない", strictRead, "!used[function]", "false", "TestLooseInputIsFound"},
 	{"知らない項目を断らない読み方を止めたら、直し方を伝える", strictRead, "append(problems, strictInputFix)", "problems", "TestLooseInputIsFound"},
+	{"読めなかったことを伝えない所を見つける", toldApart, "s.loses(function, n)", "false", "TestFailuresTakenForAnswersAreFound"},
+	{"読めなかったことを、ログに書くだけの所も見つける", toldApart, `strings.HasPrefix(types.ExprString(call.Fun), "log.Print")`, "call == nil", "TestFailuresTakenForAnswersAreFound"},
+	{"読めなかったことを、捨てる所も見つける", toldApart, "id.Name == \"_\" {\n\t\treturn ok", "id.Name == \"_\" {\n\t\treturn false", "TestFailuresTakenForAnswersAreFound"},
+	{"読めなかったことを、項目に残す所は、止めない", toldApart, "case *ast.CallExpr, *ast.CompositeLit:", "case *ast.CallExpr:", "TestFailuresTakenForAnswersAreFound"},
+	{"読めなかったことを、channel で渡す所は、止めない", toldApart, "case ast.Stmt:\n\t\t\treturn true", "case ast.Stmt:\n\t\t\tcontinue", "TestFailuresTakenForAnswersAreFound"},
+	{"自分の関数を通して読む所も見つける", toldApart, "return r[f.Origin().FullName()]", "return false", "TestFailuresTakenForAnswersAreFound"},
+	{"外を読まない計算の失敗は、止めない", toldApart, `"encoding/json", "strconv", "time"`, `"encoding/json", "time"`, "TestFailuresTakenForAnswersAreFound"},
+	{"前の失敗を、次の読む処理で上書きする所も見つける", toldApart, "end = again.End()", "_ = again", "TestFailuresTakenForAnswersAreFound"},
+	{"自分の関数の結果を見ない所を見つける", toldApart, "lost = call != nil && s.answers(call)", "lost = false", "TestFailuresTakenForAnswersAreFound"},
+	{"自分の関数の結果を、_ で捨てる所も見つける", toldApart, "!several && isIdent(n.Lhs[0], \"_\") && s.answers(call)", "false", "TestFailuresTakenForAnswersAreFound"},
+	{"見逃してよい所の 1 行で、2 か所を見逃さない", toldApart, "left = slices.Delete(left, at, at+1)\n", "", "TestLostFailuresExplainTheFix"},
+	{"見逃さなくなった所を、見逃してよい所に残さない", toldApart, "range left {", "range left[:0] {", "TestLostFailuresExplainTheFix"},
+	{"失敗を、ほかの答えと同じに扱うのを止めたら、直し方を伝える", toldApart, "append(slices.Compact(problems), unconfirmedFix)", "slices.Compact(problems)", "TestLostFailuresExplainTheFix"},
 	{"「成功して、かつ」の if の後ろは、失敗したときも通るとみなす", unverified, "return yes, join(first, second)", "_ = first\n			return yes, second", "TestUncheckedFailuresAreFound"},
 	{"「成功したか、または」の if の中は、失敗したときも通るとみなす", unverified, "return join(first, second), no", "_ = second\n			return first, no", "TestUncheckedFailuresAreFound"},
 	{"else の中も調べる", unverified, "f.step(s.Else, no)", "no", "TestUncheckedFailuresAreFound"},
@@ -3679,7 +3697,9 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"差し替えると、新しい画像の比に高さを合わせる", taking, "\t\tto.Height = cents(to.Width * float64(asset.Height) / float64(asset.Width))\n", "", "TestReplacedImageKeepsItsCornerAndWidth"},
 	{"差し替えても、名前は変えない", taking, "\t\tto.Content = document.Image", "\t\tto.Name = layerName(image.File)\n\t\tto.Content = document.Image", "TestReplacedImageKeepsItsCornerAndWidth"},
 	{"まだ保存していない画像も、画面に渡す", pictures, "; taken {", "; taken && false {", "TestScreenReceivesTheOriginalOfAnImage"},
-	{"ない画像を頼まれたら、ないと答える", taking, "\tif err != nil {\n\t\thttp.NotFound(w, r)\n", "\tif err != nil {\n", "TestScreenReceivesTheOriginalOfAnImage"},
+	{"本体にない画像を頼まれたら、ないと答える", taking, "errors.Is(err, workspace.ErrNotFound) || ", "", "TestScreenReceivesTheOriginalOfAnImage"},
+	{"本体がない画像を頼まれたら、ないと答える", taking, "errors.Is(err, fs.ErrNotExist)", "errors.Is(err, fs.ErrExist)", "TestOnlyAMissingImageIsAnsweredAsMissing"},
+	{"画像を読めない失敗を、ないと答えない", taking, "errors.Is(err, workspace.ErrNotFound) || errors.Is(err, fs.ErrNotExist)", "err != nil && !errors.Is(err, fs.ErrInvalid)", "TestOnlyAMissingImageIsAnsweredAsMissing"},
 	{"PNG と JPEG のほかの種類の画像は返さない", taking, " || kind != document.PNG && kind != document.JPEG", "", "TestScreenReceivesTheOriginalOfAnImage"},
 	{"アプリが作った形でない識別子のファイルから、画像を読まない", taking, "!document.IsGenerated(file) || ", "", "TestScreenReceivesTheOriginalOfAnImage"},
 	{"画像の元データを、付けた種類と違うものとして読ませない", taking, "\tw.Header().Set(\"X-Content-Type-Options\", \"nosniff\")\n", "", "TestScreenReceivesTheOriginalOfAnImage"},
@@ -3714,8 +3734,11 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"画像は 1 枚ずつ復号する", holding, "if (loading || closed || !next)", "if (closed || !next)", "画像を続けて頼まれても、同時に復号するのは 1 枚だけである"},
 	{"PNG と JPEG のほかの種類を、WebKit に渡さない", holding, "  if (!isPicture(new Uint8Array(await original.slice(0, 8).arrayBuffer()))) return undefined;\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
 	{"届かなかった元データを、WebKit に渡さない", holding, "  if (!response.ok) throw new Error(`画像を読み込めません: ${response.status}`);\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
-	{"届かなかった画像があっても、ほかの画像を待たせない", holding, "if (missed.has(source)) return this.load();", "if (missed.has(source)) return false;", "元データが届かなかった画像は覚えず、次に描くときにもう一度試す。ほかの画像は待たせない"},
-	{"届かなかった画像を、次に描くときにもう一度試す", holding, "      missed.clear();\n", "", "元データが届かなかった画像は覚えず、次に描くときにもう一度試す。ほかの画像は待たせない"},
+	{"届かなかった画像があっても、ほかの画像を待たせない", holding, "if (missed.has(source)) return this.load();", "if (missed.has(source)) return false;", "元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない"},
+	{"届かなかった画像を、次に描くときにもう一度試す", holding, "missed.delete(source);", "continue;", "元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない"},
+	{"届かなかった画像を、1 秒たつまで取り直さない", holding, "RETRY_AFTER = 1000;", "RETRY_AFTER = 999;", "元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない"},
+	{"届かなかった画像は、最後に失敗したときから 1 秒数える", holding, "missed.set(source, performance.now());", "missed.set(source, 0);", "元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない"},
+	{"描いていない間は、届かなかった画像を取り直さない", holding, "const wanted = plan(", "for (const [source, at] of missed) if (performance.now() - at > RETRY_AFTER) missed.delete(source);\n      const wanted = plan(", "元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない"},
 	{"ない画像を、描くたびに取り直さない", holding, "  if (response.status === 404) return undefined;\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
 	{"復号できない画像を、届かなかった画像と区別する", holding, "createImageBitmap(original, options).catch(() => undefined)", "createImageBitmap(original, options)", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
 	{"透明な画素に、色の不透明度を掛けてから描く", holding, "    premultiply(data);\n", "", "透明な部分がある画像を拡大、縮小しても、縁の色が変わらない"},
