@@ -1,7 +1,7 @@
 export const isTyping = (focused: Pick<Element, "matches"> | null) => !!focused?.matches("input:not([type=radio]), textarea");
 
 export function leaveDraft(focused: Pick<HTMLElement, "matches" | "blur"> | null) {
-  if (isTyping(focused) && !focused!.matches("dialog *")) focused!.blur();
+  if (isTyping(focused) && !focused!.matches("dialog *, [role=combobox]")) focused!.blur();
 }
 
 export function dropSelectedText(page: Pick<Document, "activeElement" | "getSelection">) {

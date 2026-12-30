@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answering, canOpen, closeList, opening, type Option, pick, rowOf, shownOf, startOf } from "./choosing.ts";
+import { answering, canOpen, closeList, countOf, foundRow, LOADING, matchingIn, opening, type Option, pick, rowOf, shownOf, sought, startOf, steers } from "./choosing.ts";
 import { MIXED } from "./values.ts";
 
 const row = (name: string, disabled = false): Option => ({ value: name, name, disabled });
@@ -139,4 +139,89 @@ test("Enter と、文字の途中でない空白は、いまの行を選ぶ", ()
 test("ほかのキーでは移らず、打っている途中の文字も変えない", () => {
   assert.deepEqual(type(["Backspace", 0], ["Shift", 0], ["F5", 0]), [1, 1, 1]);
   assert.deepEqual(type(["h", 0], ["Shift", 100], ["i", 200]), [2, 2, 5]);
+});
+
+test("打った文字を名前に含む行だけを、字の形の違いを気にせずに残す", () => {
+  const families = ["Hiragino Sans", "Hiragino Mincho ProN", "ヒラギノ角ゴシック", "ヒラギノ明朝 ProN", "游明朝", "ＭＳ ゴシック", "ﾊﾟｯｹｰｼﾞ体", "か\u3099くふ体", "あゝ書体", "@Font (1.*)"];
+  const cases: [why: string, typed: string, found: string[]][] = [
+    ["名前の途中の文字", "明朝", ["ヒラギノ明朝 ProN", "游明朝"]],
+    ["名前の先頭の文字", "游", ["游明朝"]],
+    ["小文字で大文字", "mincho", ["Hiragino Mincho ProN"]],
+    ["大文字で小文字", "SANS", ["Hiragino Sans"]],
+    ["全角の英字で半角", "Ｐｒｏｎ", ["Hiragino Mincho ProN", "ヒラギノ明朝 ProN"]],
+    ["半角の英字で全角", "ms", ["ＭＳ ゴシック"]],
+    ["ひらがなでカタカナ", "ひらぎの", ["ヒラギノ角ゴシック", "ヒラギノ明朝 ProN"]],
+    ["カタカナでひらがな", "ガクフ", ["か\u3099くふ体"]],
+    ["半角のカタカナで全角", "ﾋﾗｷﾞﾉ", ["ヒラギノ角ゴシック", "ヒラギノ明朝 ProN"]],
+    ["全角のカタカナで半角", "パッケージ", ["ﾊﾟｯｹｰｼﾞ体"]],
+    ["1 字の濁点で、分かれた濁点", "がくふ", ["か\u3099くふ体"]],
+    ["分かれた濁点で、1 字の濁点", "ヒラキ\u3099ノ", ["ヒラギノ角ゴシック", "ヒラギノ明朝 ProN"]],
+    ["濁点のない字は、別の字", "ひらき", []],
+    ["小さい字は、別の字", "ぱつけーじ", []],
+    ["繰り返しの記号", "アヽ", ["あゝ書体"]],
+    ["空白を打たない", "hiraginosans", ["Hiragino Sans"]],
+    ["名前にない空白を打つ", "ヒラギノ 明朝", ["ヒラギノ明朝 ProN"]],
+    ["全角の空白", "hiragino　sans", ["Hiragino Sans"]],
+    ["前と後ろの空白", " 游明朝 ", ["游明朝"]],
+    ["漢字の読みでは探さない", "みんちょう", []],
+    ["順番が違う", "sans hiragino", []],
+    ["記号は、打った字のまま探す", ".*", ["@Font (1.*)"]],
+    ["当てはまらない", "zzz", []],
+    ["打たない", "", families],
+    ["空白だけ", " 　", families],
+  ];
+  const matching = matchingIn(families.map((name) => row(name)));
+  for (const [why, typed, found] of cases) assert.deepEqual(matching(typed).map(({ name }) => name), found, why);
+});
+
+test("ほかの書体を読み込んでいる間は、打った文字に当てはまらなくても、読み込み中の行を残す", () => {
+  const loading = { value: LOADING, name: "読み込み中", disabled: true };
+  assert.deepEqual(matchingIn([row("Avenir"), loading])("明朝"), [loading]);
+});
+
+test("当てはまる数か、ないことを伝え、読み込み中は、まだ決まっていないことを伝える", () => {
+  const loading = { value: LOADING, name: "読み込み中", disabled: true };
+  assert.equal(countOf([row("Hei"), row("Heiti", true)], "書体", "hei"), "2件");
+  assert.equal(countOf([], "書体", "zzz"), "当てはまる書体がありません");
+  assert.equal(countOf([row("Hei")], "書体", " "), "", "打つ前");
+  assert.equal(countOf([row("Hei"), loading], "書体", "hei"), "読み込み中");
+  assert.equal(countOf([loading], "書体", "zzz"), "読み込み中", "いまはない");
+});
+
+test("変換の途中で当てはまる行がなくなったら、その前に探した文字のままにする", () => {
+  const matching = matchingIn([row("ヒラギノ明朝")]);
+  assert.equal(sought(matching, "ひらぎｎ", { typed: "ひら" }, true).typed, "ひら", "変換の途中");
+  assert.equal(sought(matching, "ひらぎの", { typed: "ひら" }, true).typed, "ひらぎの", "変換の途中で、当てはまる");
+  assert.equal(sought(matching, "ひらぎｎ", { typed: "ひら" }, false).typed, "ひらぎｎ", "確定した");
+});
+
+test("打つ前はいまの値の行、打った後は選べる最初の行から始め、キーで移った行は残っている間だけ保つ", () => {
+  const found = [row("Heiti", true), row("Helvetica"), row("Hiragino Sans")];
+  assert.equal(foundRow(found, "Hiragino Sans", { typed: "" }), 2, "打つ前");
+  assert.equal(foundRow(found, "Hiragino Sans", { typed: "　" }), 2, "空白だけ");
+  assert.equal(foundRow(found, MIXED, { typed: "" }), 1, "混在");
+  assert.equal(foundRow(found, "Hiragino Sans", { typed: "h" }), 1, "打った後");
+  assert.equal(foundRow(found, "Helvetica", { typed: "h", moved: "Hiragino Sans" }), 2, "キーで移った行");
+  assert.equal(foundRow(found, "Hiragino Sans", { typed: "h", moved: "Avenir" }), 1, "キーで移った行がなくなった");
+  assert.equal(foundRow([row("Heiti", true)], "Avenir", { typed: "h" }), -1, "選べる行がない");
+  assert.equal(foundRow([], "Avenir", { typed: "z" }), -1, "行がない");
+});
+
+test("キーで移った後に打つと、選べる最初の行から始め直す", () => {
+  const matching = matchingIn([row("Heiti"), row("Helvetica"), row("Hiragino Sans")]);
+  const after = sought(matching, "he", { typed: "h", moved: "Helvetica" }, false);
+  assert.equal(foundRow(matching(after.typed), "Avenir", after), 0);
+});
+
+test("打つ欄では、移る、選ぶ、閉じるキーだけを一覧に使い、変換の途中では使わない", () => {
+  const ours = ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", "Enter", "Escape", "Tab"];
+  const typed = ["h", " ", "あ", "Backspace", "Delete", "ArrowLeft", "ArrowRight", "Process"];
+  const used = (event: { isComposing: boolean; keyCode: number }) => [...ours, ...typed].filter((key) => steers({ key, ...event }));
+  assert.deepEqual(used({ isComposing: false, keyCode: 0 }), ours);
+  assert.deepEqual(used({ isComposing: true, keyCode: 13 }), [], "変換の途中");
+  assert.deepEqual(used({ isComposing: false, keyCode: 229 }), [], "WebKit で、変換を確定するか、やめるキー");
+});
+
+test("当てはまる行がないときは、移るキーを押しても、移らず、選ばない", () => {
+  for (const key of ["ArrowDown", "ArrowUp", "End", "Home"]) assert.deepEqual(opened(-1, [])(key), { at: -1, done: ["外に届けない", "標準の動きを止める"] }, key);
 });
