@@ -525,6 +525,8 @@ func TestPasteKeepsWhatShrinksInAnotherModeInSight(t *testing.T) {
 		{"左の余白", row(zero, zero, zero, zero, zero, size), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
 		{"変数を使わない並び", still, text(plain, nil), hugs(document.HugContent, document.HugContent), apart, -100, -100, 0},
 		{"大きさが固定の並び", still, words, fixed, apart, -100, -100, 0},
+		{"自分のモードを持つ並び", document.Frame{Mode: document.Light, Layout: still.(document.Frame).Layout}, words, hugs(document.HugContent, document.HugContent), apart, -100, -100, 0},
+		{"中に文字がある図形", document.Rectangle{}, words, fixed, apart, -100, -100, 0},
 		{"図形", document.Rectangle{}, nil, fixed, apart, -100, -100, 0},
 		{"同じモードの画面", words, nil, fixed, modes{document.Light, document.Inherit, document.Dark, document.Dark}, -100, -100, 0},
 		{"どちらもページに合わせる", words, nil, fixed, modes{document.Light, document.Dark, document.Inherit, document.Inherit}, -100, -100, 0},

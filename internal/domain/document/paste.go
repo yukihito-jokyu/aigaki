@@ -155,15 +155,17 @@ func (d *draft) resizes(id ElementID) bool {
 	case Text:
 		return varies(content.FontSize) || content.LineHeight != nil && varies(*content.LineHeight)
 	case Frame:
-		if row.WidthBy != HugContent && row.HeightBy != HugContent {
+		if content.Mode != Inherit || row.WidthBy != HugContent && row.HeightBy != HugContent {
 			return false
 		}
 		padding := content.Layout.Padding
 		return varies(content.Layout.Gap, content.Layout.RowGap, padding.Top, padding.Right, padding.Bottom, padding.Left) || slices.ContainsFunc(row.Children, d.resizes)
+	case Group:
+		return slices.ContainsFunc(row.Children, d.resizes)
 	case Instance:
 		return d.components[content.Component] != nil && d.resizes(d.components[content.Component].Variants[0].Root)
 	}
-	return slices.ContainsFunc(row.Children, d.resizes)
+	return false
 }
 
 func (d *draft) boxOf(id ElementID, root CopiedRoot) Rect {
