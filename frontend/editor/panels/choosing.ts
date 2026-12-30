@@ -78,11 +78,10 @@ export const steers = (event: Pick<KeyboardEvent, "key" | "isComposing" | "keyCo
 
 type Press = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "repeat" | "timeStamp" | "preventDefault" | "stopPropagation">;
 
-export function opening(event: Pick<Press, "key" | "repeat" | "preventDefault">, open: () => void) {
-  const { key, repeat } = event;
-  const arrow = key === "ArrowDown" || key === "ArrowUp";
-  if (arrow || (repeat && (key === "Enter" || key === " "))) event.preventDefault();
-  if (arrow) open();
+export function opening(event: Pick<Press, "key" | "preventDefault">, open: () => void) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  event.preventDefault();
+  open();
 }
 
 export function answering() {

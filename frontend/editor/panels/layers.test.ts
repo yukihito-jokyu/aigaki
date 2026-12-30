@@ -672,6 +672,8 @@ test("祖先と子孫を一緒に選んだときのメニューは、キーの�
   assert.deepEqual(ungrouped(layers(document), targets("inner", "dot")), ["dot"], "グループと、その中の要素");
   change(document, "photo", { locked: true });
   assert.deepEqual([targets("photo", "front"), targets("photo")], [["front"], ["photo"]]);
+  const screen = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
+  assert.deepEqual(screen.match(/setMenu\(\{ ids\b[^(]*/g), ["setMenu({ ids: menuTargets"], "直し方: 選んだ要素のメニューには、menuTargets で祖先だけに絞ったものを渡す");
 });
 
 test("メニューとキーは、同じ要素を対象にする。中身がすべて非表示の部品とグループ、まだ文書が届いていない複製も入れ、選べなくなった要素は入れない", () => {
@@ -805,7 +807,7 @@ test("選択に選べない要素が残っていても、ドラッグの線と�
   for (const state of [{ hidden: true }, { locked: true }]) {
     const document = change(nested(), "photo", state);
     const moving = picked(layers(document), ["photo", "button"], "button", false);
-    assert.deepEqual(moving, ["button"]);
+    assert.deepEqual(moving, ["button"], "直し方: 一覧で動かす要素は、frontend/editor/panels/layers.ts の picked で、いま動かせるものだけに絞る");
     assert.deepEqual(drop(document, moving, "photo", 0.9), { parent: "screen", before: "photo" });
     assert.deepEqual(picked(layers(document), ["photo", "button"], "shape", true), ["button", "shape"]);
     assert.deepEqual(picked(layers(document), ["photo", "button"], "shape", false), ["shape"]);

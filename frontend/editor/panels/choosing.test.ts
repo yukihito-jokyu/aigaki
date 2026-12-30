@@ -57,18 +57,14 @@ test("選べる値が 1 つもない欄は、開けない", () => {
   assert.equal(canOpen([row("読み込み中", true)]), false);
 });
 
-test("欄では、上下のキーで開き、押し続けた Enter と空白では開かない", () => {
-  const pressed = (key: string, repeat = false) => {
+test("欄では、上下のキーで開く", () => {
+  const pressed = (key: string) => {
     const done: string[] = [];
-    opening({ key, repeat, preventDefault: () => done.push("標準の動きを止める") }, () => done.push("開く"));
+    opening({ key, preventDefault: () => done.push("標準の動きを止める") }, () => done.push("開く"));
     return done;
   };
   for (const key of ["ArrowDown", "ArrowUp"]) assert.deepEqual(pressed(key), ["標準の動きを止める", "開く"], key);
-  for (const key of ["Enter", " "]) {
-    assert.deepEqual(pressed(key), [], "1 回目は、押したときの標準の動きで開く");
-    assert.deepEqual(pressed(key, true), ["標準の動きを止める"], "押し続け");
-  }
-  assert.deepEqual([pressed("Tab"), pressed("Tab", true)], [[], []]);
+  for (const key of ["Enter", " ", "Tab"]) assert.deepEqual(pressed(key), [], `${key} は、標準の動きのまま`);
 });
 
 test("Escape と Tab では、選ばずに閉じる", () => {
