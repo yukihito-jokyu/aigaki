@@ -144,6 +144,31 @@ test("X と Y の欄、揃える、等間隔で、違うモードの所へ出て
     ["等間隔", arranged(document, pieces(document), ["left", "item", "right"], { axis: "x", to: "even" }, engine), "", gone],
   ];
   for (const [name, rects, into, box] of moves) assert.deepEqual([newParents(rects), boxOf(after(document)(rects), "item")], [{ item: into }, box], name);
+
+  const tall = sample({ outer: screen(0, 400, "light", ["inner"]), inner: element(0, 100, 400, 300, { frame: { mode: "dark" }, children: ["item"] }), item: { ...words("あいうえお"), x: 20, y: -20 } }, ["outer"], [10, 40]);
+  const up = positioned(tall, "page", { item: { y: -125 } }, engine);
+  assert.deepEqual([newParents(up), boxOf(after(tall)(up), "item")], [{ item: "" }, { x: 20, y: -25, width: 50, height: 14 }], "Y の欄");
+});
+
+test("右か中央に揃えるか、等間隔にして、違うモードの親へ出た要素は、大きさの差だけずれ、もう一度押すと揃う", () => {
+  const document = sample(
+    { outer: screen(0, 400, "light", ["inner"]), inner: element(100, 0, 200, 600, { frame: { mode: "dark" }, children: ["item"] }), item: { ...words("あいうえお"), x: 60, y: 20 }, edge: element(500, 700, 20, 20, rectangle()), left: element(-200, 700, 20, 20, rectangle()), right: element(255, 700, 20, 20, rectangle()) },
+    ["outer", "edge", "left", "right"],
+    [10, 40],
+  );
+  for (const [to, others, first, second] of [["end", ["edge"], [320, 370], [470, 520]], ["center", ["edge"], [240, 290], [270, 320]], ["even", ["left", "right"], [-62.5, -12.5], [12.5, 62.5]]] as const) {
+    const arrange = (now: LaidOut) => after(now)(arranged(now, pieces(now), ["item", ...others], { axis: "x", to }, engine));
+    const sides = (now: LaidOut) => [boxOf(now, "item").x, boxOf(now, "item").x + boxOf(now, "item").width];
+    const once = arrange(document);
+    assert.deepEqual([sides(once), sides(arrange(once))], [first, second], to);
+  }
+});
+
+test("ドラッグで図形に入るかは、移す前の大きさで決める", () => {
+  for (const [name, sizes, into] of [["移す前が図形より大きい", [32, 14], "to"], ["移す前が図形より小さい", [14, 32], "shape"]] as const) {
+    const document = sample({ from: screen(0, 390, "light", ["item"]), to: screen(500, 390, "dark", ["shape"]), shape: element(50, 100, 150, 50, rectangle()), item: { ...words(), x: 100, y: 200 } }, ["from", "to"], sizes);
+    assert.deepEqual(dragged(document, ["item"], [110, 205], [600, 120]).into, { item: into }, name);
+  }
 });
 
 test("違うモードの所へ移した要素が、移した先の大きさでは見えなければ、さらに外へ出す。角を引いて出たときと、動かしたフレームの中の要素も同じにする", () => {

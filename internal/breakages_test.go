@@ -3882,6 +3882,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"動かしても大きさが変わらなければ、カーソルと同じだけ動かす", gestures, "held ? pull(held.x, held.width, press.from.x, 0) : 0", "-20", "違うモードの画面へ動かして大きさが変わっても、つかんだ要素はカーソルの下に残る。大きさが変わらなければ、カーソルと同じだけ動く"},
 	{"つかんだ要素だけでなく、一緒に選んだ要素も、同じだけ余分に動かす", gestures, "id, ...by, ...destination(id) })", "id, ...(id === press.grabbed ? by : distanceOf(press)), ...destination(id) })", "一緒に選んだ要素は、つかんだ要素の大きさが変わっても、並びを保って動く"},
 	{"一緒に選んだ要素の入る先が 1 つでも変わったら、合わせる位置を作り直す", gestures, "    homes,\n", "    homes: [],\n", "一緒に選んだ要素が、1 つずつ順に違うモードの画面へ入っても、途中に見えている所と、離した後の所が同じ"},
+	{"右と中央に揃えるときは、左の端で揃えない", gestures, "distancesOf(pieces, ids, arrangement)", "distancesOf(pieces, ids, { ...arrangement, to: \"start\" })", "右か中央に揃えるか、等間隔にして、違うモードの親へ出た要素は、大きさの差だけずれ、もう一度押すと揃う"},
+	{"ドラッグで、動かす要素より小さい図形には入れない", gestures, "sizeOf(box) < sizeOf(shape.node)", "sizeOf(box) > 0", "ドラッグで図形に入るかは、移す前の大きさで決める"},
 	{"動かした要素の端を、移した先の大きさで合わせる", aligning, "resized?.boxes.get(id) ?? boxes", "boxes", "動かした要素の端は、移した先の大きさで、ほかの要素の端に合わせる"},
 	{"違うモードの所へ移して見えなくなった要素を、外へ出す", gestures, "strayed.has(id) ? [id] : ", "", "X と Y の欄、揃える、等間隔で、違うモードの所へ出て見えなくなる要素は、位置を変えずに、見える所まで外へ出す"},
 	{"見えなくなった要素を出す先は、ページではなく、見える所のうち一番内側にする", gestures, "dy: 0, ...now.kept(id) })))", "dy: 0, into: \"\", changes: true })))", "違うモードの所へ移した要素が、移した先の大きさでは見えなければ、さらに外へ出す。角を引いて出たときと、動かしたフレームの中の要素も同じにする"},
