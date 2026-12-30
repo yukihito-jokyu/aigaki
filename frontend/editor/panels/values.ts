@@ -34,6 +34,11 @@ export type ElementChange = Partial<Rect & Omit<Letters, "fontSize">> & {
   texts?: { [role: string]: string };
 };
 
+export const MODES = [
+  { mode: "light", name: "ライト" },
+  { mode: "dark", name: "ダーク" },
+] as const;
+
 export const MIXED: unique symbol = Symbol("-");
 
 export type Mixed = typeof MIXED;

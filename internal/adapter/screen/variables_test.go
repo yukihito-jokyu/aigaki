@@ -125,20 +125,30 @@ func TestVariablesAreAddedAndChangedInOneChange(t *testing.T) {
 		}, func(want document.Contents) {
 			want.Colors["ink"] = document.Variable[document.Color]{Name: "後", Light: document.Color{B: 90, A: 255}, Dark: document.Color{B: 200, A: 255}}
 		}},
-		"色の値": {func(d *screen.Documents) (int, error) {
-			return d.ChangeVariable("file", 0, "ink", screen.VariableChange{Color: &color})
+		"色のライトの値": {func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "ink", screen.VariableChange{Color: &screen.ModeValues[screen.Color]{Light: &color}})
 		}, func(want document.Contents) {
-			want.Colors["ink"] = document.Variable[document.Color]{Name: "紺", Light: red, Dark: red}
+			want.Colors["ink"] = document.Variable[document.Color]{Name: "紺", Light: red, Dark: document.Color{B: 200, A: 255}}
+		}},
+		"色のダークの値": {func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "ink", screen.VariableChange{Color: &screen.ModeValues[screen.Color]{Dark: &color}})
+		}, func(want document.Contents) {
+			want.Colors["ink"] = document.Variable[document.Color]{Name: "紺", Light: document.Color{B: 90, A: 255}, Dark: red}
 		}},
 		"数値の名前": {func(d *screen.Documents) (int, error) {
 			return d.ChangeVariable("file", 0, "size", screen.VariableChange{Name: &name})
 		}, func(want document.Contents) {
 			want.Numbers["size"] = document.Variable[float64]{Name: "後", Light: 4, Dark: 8}
 		}},
-		"数値の値": {func(d *screen.Documents) (int, error) {
-			return d.ChangeVariable("file", 0, "size", screen.VariableChange{Number: &twelve})
+		"数値のライトの値": {func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "size", screen.VariableChange{Number: &screen.ModeValues[float64]{Light: &twelve}})
 		}, func(want document.Contents) {
-			want.Numbers["size"] = document.Variable[float64]{Name: "角", Light: 12.5, Dark: 12.5}
+			want.Numbers["size"] = document.Variable[float64]{Name: "角", Light: 12.5, Dark: 8}
+		}},
+		"数値のダークの値": {func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "size", screen.VariableChange{Number: &screen.ModeValues[float64]{Dark: &twelve}})
+		}, func(want document.Contents) {
+			want.Numbers["size"] = document.Variable[float64]{Name: "角", Light: 4, Dark: 12.5}
 		}},
 		"使っていない色を消す": {func(d *screen.Documents) (int, error) {
 			return d.DeleteVariable("file", 0, "ink")
@@ -179,7 +189,8 @@ func TestVariablesInUseAreNotDeleted(t *testing.T) {
 }
 
 func TestRefusedVariableEditsChangeNothing(t *testing.T) {
-	name, broken, number, color := "後", math.NaN(), 1.0, screen.Color{}
+	name, broken, one, color := "後", math.NaN(), 1.0, screen.Color{}
+	colors, number := screen.ModeValues[screen.Color]{Light: &color}, screen.ModeValues[float64]{Light: &one}
 	change := func(id document.VariableID, change screen.VariableChange) func(*screen.Documents) (int, error) {
 		return func(d *screen.Documents) (int, error) { return d.ChangeVariable("file", 1, id, change) }
 	}
@@ -191,13 +202,14 @@ func TestRefusedVariableEditsChangeNothing(t *testing.T) {
 		run  func(*screen.Documents) (int, error)
 	}{
 		"ない変数の名前":         {document.ErrNotFound, change("none", screen.VariableChange{Name: &name})},
-		"ない変数の色":          {document.ErrNotFound, change("none", screen.VariableChange{Color: &color})},
+		"ない変数の色":          {document.ErrNotFound, change("none", screen.VariableChange{Color: &colors})},
 		"ない変数の数":          {document.ErrNotFound, change("none", screen.VariableChange{Number: &number})},
 		"色の変数に数":          {document.ErrNotFound, change("ink", screen.VariableChange{Number: &number})},
-		"数値の変数に色":         {document.ErrNotFound, change("size", screen.VariableChange{Color: &color})},
-		"色の変数に色と数":        {document.ErrNotFound, change("ink", screen.VariableChange{Color: &color, Number: &number})},
-		"数値の変数に色と数":       {document.ErrNotFound, change("size", screen.VariableChange{Color: &color, Number: &number})},
-		"有限でない数":          {document.ErrValue, change("size", screen.VariableChange{Number: &broken})},
+		"数値の変数に色":         {document.ErrNotFound, change("size", screen.VariableChange{Color: &colors})},
+		"色の変数に色と数":        {document.ErrNotFound, change("ink", screen.VariableChange{Color: &colors, Number: &number})},
+		"数値の変数に色と数":       {document.ErrNotFound, change("size", screen.VariableChange{Color: &colors, Number: &number})},
+		"有限でないライトの数":      {document.ErrValue, change("size", screen.VariableChange{Number: &screen.ModeValues[float64]{Light: &broken}})},
+		"有限でないダークの数":      {document.ErrValue, change("size", screen.VariableChange{Number: &screen.ModeValues[float64]{Dark: &broken}})},
 		"色の変数と同じ識別子の色":    {document.ErrDuplicateID, create(screen.NewVariable{ID: "ink", Color: &color}, nil)},
 		"数値の変数と同じ識別子の数":   {document.ErrDuplicateID, create(screen.NewVariable{ID: "size"}, nil)},
 		"数値の変数と同じ識別子の色":   {document.ErrDuplicateID, create(screen.NewVariable{ID: "size", Color: &color}, nil)},

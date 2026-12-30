@@ -196,7 +196,7 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 			return d.RegisterComponent("file", 0, "group", "card", "root", "カード", 0, 0)
 		}), pages{"page"}, pages{"page"}},
 		{"変数の値だけ", edit(func(d *screen.Documents) (int, error) {
-			return d.ChangeVariable("file", 0, "accent", screen.VariableChange{Color: &screen.Color{R: 1}})
+			return d.ChangeVariable("file", 0, "accent", screen.VariableChange{Color: &screen.ModeValues[screen.Color]{Dark: &screen.Color{R: 1}}})
 		}), pages{}, pages{}},
 		{"使っていない変数の削除", edit(func(d *screen.Documents) (int, error) { return d.DeleteVariable("file", 0, "unused") }), pages{}, pages{}},
 		{"変数の追加と割り当て", edit(func(d *screen.Documents) (int, error) {

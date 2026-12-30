@@ -325,10 +325,15 @@ test("変数の値を変える前に、大きさか行間に使っている文�
   await assert.rejects(fitVariable(engine, on({ spacing, size }, ["spacing", "size"], []), "size", 9999999999), /表示できません/, "使える文字の後");
 });
 
-test("文字を表示できない値の変数は、文字の大きさに割り当てない", async () => {
-  const document: Contents = { ...everyKind(), numbers: { none: { name: "", light: 0, dark: 16 } } };
-  await assert.rejects(fit(engine, document, { label: { fontSize: { variable: "none" } } }), /表示できません/);
-  assert.deepEqual((await fit(engine, { ...document, mode: "dark" }, { label: { fontSize: { variable: "none" } } })).label!.fontSize, { variable: "none" });
+test("ライトかダークの片方でも、文字を表示できない値になる変数は、文字の大きさに割り当てない", async () => {
+  const numbers = Object.fromEntries([0, 16, 1e39].flatMap((light) => [0, 16, 1e39].map((dark) => [`${light} ${dark}`, { name: "", light, dark }])));
+  for (const mode of ["light", "dark"]) {
+    for (const variable of Object.keys(numbers)) {
+      const sized = fit(engine, { ...everyKind(), numbers, mode }, { label: { fontSize: { variable } } });
+      if (variable === "16 16") assert.deepEqual((await sized).label!.fontSize, { variable });
+      else await assert.rejects(sized, /表示できません/, `${mode} の所で、ライトとダークが ${variable}`);
+    }
+  }
 });
 
 const textarea = { matches: (selector: string) => selector.includes("textarea") };

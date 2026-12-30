@@ -367,7 +367,7 @@ func TestVariablesSurviveReopening(t *testing.T) {
 			return a.screen().ChangeVariable(file, revision, brand, screen.VariableChange{Name: &name})
 		},
 		func() (int, error) {
-			return a.screen().ChangeVariable(file, revision, radius, screen.VariableChange{Number: &length})
+			return a.screen().ChangeVariable(file, revision, radius, screen.VariableChange{Number: &screen.ModeValues[float64]{Dark: &length}})
 		},
 	} {
 		revision = must[int](t)(edit())
@@ -382,7 +382,7 @@ func TestVariablesSurviveReopening(t *testing.T) {
 	if want := map[document.VariableID]document.Variable[document.Color]{brand: {Name: name, Light: red, Dark: red}}; !reflect.DeepEqual(reopened.Colors, want) {
 		t.Errorf("開き直した後の色の変数 = %+v, want %+v", reopened.Colors, want)
 	}
-	if want := map[document.VariableID]document.Variable[float64]{radius: {Name: "角", Light: length, Dark: length}}; !reflect.DeepEqual(reopened.Numbers, want) {
+	if want := map[document.VariableID]document.Variable[float64]{radius: {Name: "角", Dark: length}}; !reflect.DeepEqual(reopened.Numbers, want) {
 		t.Errorf("開き直した後の数値の変数 = %+v, want %+v", reopened.Numbers, want)
 	}
 	if got, want := reopened.Elements["card"].Content, (document.Rectangle{Fill: &color, CornerRadius: number}); !reflect.DeepEqual(got, want) {

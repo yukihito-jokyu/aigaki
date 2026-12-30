@@ -62,16 +62,20 @@ export function fitted(engine: Engine, document: LaidOut, changes: Changes): Cha
 
 export class Unfit extends Error {}
 
+const shown = (engine: Engine, letters: Letters, width: number) => fits(letters, sizeOf(engine, letters, width));
+
 const UNREADABLE = "この値では、文字を表示できません。";
 
 export async function fit(engine: Engine, document: LaidOut, changes: Changes): Promise<Changes> {
   const texts = rewritten(document, changes);
   await engine.fonts.prepare(texts.map(({ letters }) => letters));
   const sized = fitted(engine, document, changes);
-  for (const { id, change, letters } of texts) {
+  for (const { change, letters, width } of texts) {
     const { font = "", fontSize, lineHeight } = change;
+    const variable = document.numbers?.[fontSize?.variable ?? ""];
+    const sizes = variable ? [variable.light, variable.dark] : [letters.fontSize];
     if (!engine.fonts.has(font)) throw new Unfit(`「${font}」の書体を読み込めませんでした。`);
-    if ((fontSize ?? lineHeight) !== undefined && !fits(letters, { height: sized[id]!.height! })) throw new Unfit(UNREADABLE);
+    if ((fontSize ?? lineHeight) !== undefined && !sizes.every((fontSize) => shown(engine, { ...letters, fontSize }, width))) throw new Unfit(UNREADABLE);
   }
   return sized;
 }
@@ -83,7 +87,7 @@ export async function fitVariable(engine: Engine, document: LaidOut, variable: s
     return fontSize.variable === variable || lineHeight?.variable === variable;
   });
   await engine.fonts.prepare(texts);
-  if (!texts.every((text) => fits(text, sizeOf(engine, text, Math.max(1, text.width))))) throw new Unfit(UNREADABLE);
+  if (!texts.every((text) => shown(engine, text, Math.max(1, text.width)))) throw new Unfit(UNREADABLE);
 }
 
 type Change = Partial<Rect> & { text?: string; autoWidth?: boolean; rising?: boolean; path?: PathShape };

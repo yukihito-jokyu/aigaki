@@ -81,6 +81,7 @@ const ignore = () => {};
 const BESIDE = 16;
 
 const NO_PEN: Pen = {};
+const NO_VARIABLES: Variables = { colors: [], numbers: [] };
 
 type Refusal = Failure & { places?: Places };
 
@@ -168,7 +169,9 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const original = others.length === 0 && root !== undefined ? { name: file!.document.elements![root]!.name, onShow: () => showOriginal(root) } : undefined;
   const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;
   const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);
-  const variables = useMemo(() => (file ? variablesOf(file.document) : { colors: [], numbers: [] }), [file]);
+  const variables = useMemo(() => (file ? variablesOf(file.document, page) : NO_VARIABLES), [file, page]);
+  const first = pieces.find(({ node }) => node.id === chosenElements[0]?.id);
+  const offered = useMemo(() => (file ? variablesOf(file.document, page, first) : NO_VARIABLES), [file, page, first]);
   const variable = listing === "variables" ? pressedIn(variables, pressedVariable, selected) : undefined;
 
   const change = (send: Send, failure = NOT_CHANGED) => {
@@ -266,7 +269,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const editVariable = (id: string, to: Parameters<typeof changeVariable>[3]) =>
     change(
       onLaid(async ({ document, revision }) => {
-        if (typeof to.number === "number") await fitVariable(await loadEngine(), document, id, to.number);
+        for (const number of Object.values(to.number ?? {})) await fitVariable(await loadEngine(), document, id, number);
         return changeVariable(fileId, revision, id, to);
       }),
     );
@@ -677,7 +680,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           units={outermost(pieces, selected).length}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
-          variables={variables}
+          variables={offered}
           onLatest={changeLatest}
           onName={nameColor}
           onPosition={position}
