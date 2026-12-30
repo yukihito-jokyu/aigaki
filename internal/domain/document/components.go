@@ -11,15 +11,12 @@ type RegisterComponent struct {
 	Component ComponentID
 	Root      ElementID
 	Name      string
+	X, Y      float64
 }
 
 type Size struct {
 	Width  float64
 	Height float64
-}
-
-type DeleteComponent struct {
-	ID ComponentID
 }
 
 type DetachInstances struct {
@@ -43,25 +40,12 @@ func (op RegisterComponent) apply(d *draft) error {
 	if _, group := placed.Content.(Group); !group {
 		return ErrType
 	}
-	d.elements[op.Root] = &Element{Attributes: Attributes{Content: Group{}}, Children: placed.Children}
-	d.components[op.Component] = &Component{Name: op.Name, Variants: []Variant{{Root: op.Root}}}
+	d.elements[op.Root] = &Element{Attributes: Attributes{Name: op.Name, X: op.X, Y: op.Y, Content: Group{}}, Children: placed.Children}
+	d.components[op.Component] = &Component{Variants: []Variant{{Root: op.Root}}}
 	placed.Content, placed.Children = Instance{Component: op.Component}, nil
 	d.elements[op.ID] = &placed
-	return nil
-}
-
-func (op DeleteComponent) apply(d *draft) error {
-	component := d.components[op.ID]
-	if component == nil {
-		return ErrNotFound
-	}
-	for _, variant := range component.Variants {
-		for _, id := range d.subtree(variant.Root) {
-			delete(d.elements, id)
-		}
-	}
-	delete(d.components, op.ID)
-	return nil
+	page := Document{places: d.places}.pageOf(op.ID)
+	return d.insert(InPage(page), len(d.pages[page].Children), op.Root)
 }
 
 func (op DetachInstances) apply(d *draft) error {
@@ -76,7 +60,7 @@ func (op DetachInstances) apply(d *draft) error {
 		}
 		inside, _ := d.held(&row)
 		copies := newIDs(d.subtree(inside...))
-		d.copyAs(copies)
+		d.copyAs(copies, d.tables)
 		for original, as := range copies {
 			copied := d.elements[as]
 			text, ok := copied.Content.(Text)
@@ -130,32 +114,6 @@ func (op ChangeTexts) apply(d *draft) error {
 	return nil
 }
 
-func (d *draft) dropLostTexts() {
-	for id, row := range d.elements {
-		placed, ok := row.Content.(Instance)
-		if !ok {
-			continue
-		}
-		var kept map[TextRole]string
-		for _, variant := range d.components[placed.Component].Variants {
-			for _, inside := range d.subtree(variant.Root) {
-				text, ok := d.elements[inside].Content.(Text)
-				role := text.roleOf(inside)
-				if own, changed := placed.Texts[role]; ok && changed {
-					if kept == nil {
-						kept = map[TextRole]string{}
-					}
-					kept[role] = own
-				}
-			}
-		}
-		placed.Texts = kept
-		changed := *row
-		changed.Content = placed
-		d.elements[id] = &changed
-	}
-}
-
 func (t Text) roleOf(id ElementID) TextRole {
 	if t.Role == "" {
 		return TextRole(id)
@@ -171,6 +129,67 @@ func (t tables) held(row *Element) (children []ElementID, wraps bool) {
 		return t.elements[t.original(content)].Children, true
 	}
 	return row.Children, false
+}
+
+func (t tables) withOriginalsPlaced() tables {
+	t.elements = maps.Clone(t.elements)
+	for id, component := range t.components {
+		for _, variant := range component.Variants {
+			row := *t.elements[variant.Root]
+			row.Content, row.Children = Instance{Component: id, Choice: variant.Choice}, nil
+			t.elements[variant.Root] = &row
+		}
+	}
+	return t
+}
+
+func (d *draft) inOriginal(id ElementID) bool {
+	roots := map[ElementID]bool{}
+	for _, component := range d.components {
+		for _, variant := range component.Variants {
+			roots[variant.Root] = true
+		}
+	}
+	for id != "" && !roots[id] {
+		id = d.places[id].element
+	}
+	return id != ""
+}
+
+func (d *draft) discard(ids []ElementID) {
+	for _, id := range ids {
+		delete(d.elements, id)
+	}
+	for id, component := range d.components {
+		left := clone(*component)
+		left.Variants = slices.DeleteFunc(left.Variants, func(variant Variant) bool { return d.elements[variant.Root] == nil })
+		if d.components[id] = &left; len(left.Variants) == 0 {
+			delete(d.components, id)
+		}
+	}
+}
+
+func (d *draft) dropLostTexts() {
+	for id, row := range d.elements {
+		instance, _ := row.Content.(Instance)
+		component := d.components[instance.Component]
+		if component == nil {
+			continue
+		}
+		left := map[TextRole]bool{}
+		for _, variant := range component.Variants {
+			for _, inside := range d.subtree(variant.Root) {
+				if text, ok := d.elements[inside].Content.(Text); ok {
+					left[text.roleOf(inside)] = true
+				}
+			}
+		}
+		instance.Texts = maps.Clone(instance.Texts)
+		maps.DeleteFunc(instance.Texts, func(role TextRole, _ string) bool { return !left[role] })
+		changed := *row
+		changed.Content = instance
+		d.elements[id] = &changed
+	}
 }
 
 func (t tables) original(instance Instance) ElementID {

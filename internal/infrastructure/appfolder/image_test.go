@@ -481,6 +481,20 @@ func TestImageIsSavedAgainAfterUndoAndRedo(t *testing.T) {
 	p.saves(t, outsideID, map[string][]byte{"photo": picture("photo"), asset: content})
 }
 
+func TestCopiedImageIsSavedAfterThePlacementIsUndone(t *testing.T) {
+	p := startPlacing(t)
+	content := pngOf(3, 2)
+	placed := p.place(t, screen.ImagePlace{Page: "first"}, imageFile(t, "写真.png", content))[0]
+	asset := p.assetOf(t, placed)
+	must[[]document.ElementID](t)(p.screen.CopyElements(outsideID, p.now(t).Revision, []document.ElementID{placed, "photo"}, nil))
+	must[screen.Step](t)(p.screen.Undo(outsideID, p.now(t).Revision))
+	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{"photo"}, nil, false))
+	check(t, p.Save(outsideID))
+	as := map[document.ElementID]document.ElementID{placed: "placed2", "photo": "photo2"}
+	must[int](t)(p.screen.PasteElements(outsideID, p.now(t).Revision, as, "first", nil, 16, nil))
+	p.saves(t, outsideID, map[string][]byte{"photo": picture("photo"), asset: content})
+}
+
 func TestOriginalsLastUntilTheFileIsDeleted(t *testing.T) {
 	p := startPlacing(t)
 	content := pngOf(3, 2)

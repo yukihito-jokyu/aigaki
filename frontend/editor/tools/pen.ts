@@ -1,6 +1,7 @@
 import type { Contents, Element, Page, Point, Vertex } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import { boxed, fitted, isFlat, nearestOn, type PathShape, sidesOf, split } from "../../render/path.ts";
+import type { Queued, QueuedRevision } from "../../sync/editing.ts";
 import { pressOn, SMALLEST_DRAG } from "./frames.ts";
 import { cursorTo, fixed, type Held, type Rects, withRects } from "./gestures.ts";
 import { frameAt, LINE_REACH, type Piece } from "./selection.ts";
@@ -185,7 +186,7 @@ export type PenHeld = Held<PenPress> & { page: string; pen?: Pen };
 export const pressedWith = <P extends { page: string; pen?: Pen }>(pressed: P | undefined, pen: Pen | undefined, page: string | undefined) =>
   pen && pressed?.pen === pen ? pressOn(pressed, page) : undefined;
 
-export const pulledTo = (held: PenHeld, to: Point, pressing: boolean): PenHeld | undefined => (pressing ? { ...held, ...cursorTo(held, to) } : undefined);
+export const pulledTo = (held: PenHeld, to: Point): PenHeld => ({ ...held, ...cursorTo(held, to) });
 
 function vertexFrom(origin: Point, { from, to, moved }: PenPress, zoom: number): Vertex {
   const at = { x: Math.round(from.x - origin.x), y: Math.round(from.y - origin.y) };
@@ -278,12 +279,12 @@ export function stepped(document: Contents, page: Page, target: Target | undefin
 }
 
 type Send = {
-  change: (revision: number, changes: Rects) => Promise<number>;
-  remove: (revision: number, ids: string[]) => Promise<number>;
+  change: (revision: QueuedRevision, changes: Rects) => Promise<number>;
+  remove: (revision: QueuedRevision, ids: string[]) => Promise<number>;
 };
 
 export function savePath(id: string, edit: PathEdit, { change, remove }: Send) {
-  return async ({ document, revision }: { document: LaidOut; revision: number }): Promise<number> => {
+  return async ({ document, revision }: Queued<{ document: LaidOut }>): Promise<number> => {
     const element = document.elements?.[id];
     const shape = element && shapeOf(element);
     const next = shape && edited(shape, edit);

@@ -80,16 +80,13 @@ func TestCopyHoldsOnlyTheGivenImages(t *testing.T) {
 	}
 }
 
-func TestOnlyTheNamedCopyIsMarkedOrRemoved(t *testing.T) {
+func TestOnlyTheNamedCopyIsRemoved(t *testing.T) {
 	folder := t.TempDir()
 	path := func(name string) string { return filepath.Join(folder, name) }
-	for _, name := range []string{"a.aigaki", "b.aigaki", "c.kept.aigaki"} {
+	for _, name := range []string{"a.aigaki", "b.aigaki", "c.aigaki"} {
 		if err := os.WriteFile(path(name), []byte(name), 0o600); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := designfile.KeepCopy(path("a.aigaki"), path("a.kept.aigaki")); err != nil {
-		t.Fatal(err)
 	}
 	for range 2 {
 		if err := designfile.RemoveCopy(path("b.aigaki")); err != nil {
@@ -100,7 +97,7 @@ func TestOnlyTheNamedCopyIsMarkedOrRemoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(folder, 0o700) })
-	if err := designfile.RemoveCopy(path("c.kept.aigaki")); !errors.Is(err, os.ErrPermission) {
+	if err := designfile.RemoveCopy(path("c.aigaki")); !errors.Is(err, os.ErrPermission) {
 		t.Errorf("消せないコピーを消す処理 = %v, want %v", err, os.ErrPermission)
 	}
 
@@ -116,7 +113,7 @@ func TestOnlyTheNamedCopyIsMarkedOrRemoved(t *testing.T) {
 		}
 		left[entry.Name()] = string(content)
 	}
-	if want := map[string]string{"a.kept.aigaki": "a.aigaki", "c.kept.aigaki": "c.kept.aigaki"}; !maps.Equal(left, want) {
+	if want := map[string]string{"a.aigaki": "a.aigaki", "c.aigaki": "c.aigaki"}; !maps.Equal(left, want) {
 		t.Errorf("残ったファイル = %v, want %v", slices.Sorted(maps.Keys(left)), want)
 	}
 }

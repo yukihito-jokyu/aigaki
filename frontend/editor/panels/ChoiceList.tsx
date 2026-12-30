@@ -3,7 +3,7 @@ import { answering, closeList, type Option, pick, rowOf } from "./choosing.ts";
 import { useBeside } from "./useBeside.ts";
 import type { Mixed } from "./values.ts";
 
-type ChoiceListProps = {
+export type ListProps = {
   label: string;
   value: string | Mixed;
   options: Option[];
@@ -12,19 +12,27 @@ type ChoiceListProps = {
   onClose: () => void;
 };
 
+export function useOpened(list: RefObject<HTMLElement | null>, field: ListProps["field"], onClose: () => void) {
+  useLayoutEffect(() => list.current!.showPopover(), []);
+  useBeside(list, field);
+  const follow = ({ currentTarget }: SyntheticEvent) => {
+    if (!currentTarget.matches(":popover-open")) onClose();
+  };
+  return { popover: "auto", style: { "--field": `${field.current!.offsetWidth}px` } as CSSProperties, onToggle: follow, onBlur: follow } as const;
+}
+
 function reveal(row: HTMLElement, block: "center" | "nearest") {
   row.focus({ preventScroll: true });
   row.scrollIntoView({ block });
 }
 
-export function ChoiceList({ label, value, options, field, onChoose, onClose }: ChoiceListProps) {
+export function ChoiceList({ label, value, options, field, onChoose, onClose }: ListProps) {
   const list = useRef<HTMLDivElement>(null);
   const [answer] = useState(answering);
   const rows = () => [...list.current!.children] as HTMLElement[];
   const focused = () => rows().indexOf(document.activeElement as HTMLElement);
 
-  useLayoutEffect(() => list.current!.showPopover(), []);
-  useBeside(list, field);
+  const opened = useOpened(list, field, onClose);
   useLayoutEffect(() => {
     const at = focused();
     const row = rowOf(options, value, at);
@@ -33,15 +41,11 @@ export function ChoiceList({ label, value, options, field, onChoose, onClose }: 
   }, [options.map(({ value }) => value).join("\n")]);
 
   const close = () => closeList(list.current!, field.current!);
-  const follow = ({ currentTarget }: SyntheticEvent) => {
-    if (!currentTarget.matches(":popover-open")) onClose();
-  };
   return (
     <div
+      {...opened}
       ref={list}
       className="choices"
-      style={{ "--field": `${field.current!.offsetWidth}px` } as CSSProperties}
-      popover="auto"
       role="listbox"
       aria-label={label}
       tabIndex={-1}
@@ -49,20 +53,25 @@ export function ChoiceList({ label, value, options, field, onChoose, onClose }: 
         const at = rowOf(options, value, focused())!;
         answer(event, options, at, { close, choose: () => rows()[at]!.click(), move: (to) => reveal(rows()[to]!, "nearest") });
       }}
-      onToggle={follow}
-      onBlur={follow}
     >
       {options.map((option) => (
         <div
           key={option.value}
-          className="row"
+          className={option.note === undefined ? "row" : "row variable"}
           role="option"
           tabIndex={-1}
           aria-selected={option.value === value}
           aria-disabled={option.disabled}
           onClick={() => pick(option, value, close, onChoose)}
         >
-          {option.name}
+          {option.note === undefined ? (
+            option.name
+          ) : (
+            <>
+              <span className="name">{option.name}</span>
+              <span className="places">{option.note}</span>
+            </>
+          )}
         </div>
       ))}
     </div>

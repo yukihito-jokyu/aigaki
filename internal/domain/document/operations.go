@@ -7,9 +7,8 @@ import (
 )
 
 type Parent struct {
-	page      PageID
-	element   ElementID
-	component ComponentID
+	page    PageID
+	element ElementID
 }
 
 func InPage(id PageID) Parent {
@@ -22,6 +21,10 @@ func InElement(id ElementID) Parent {
 
 type RenameFile struct {
 	Name string
+}
+
+type ChangeFileMode struct {
+	Mode Mode
 }
 
 type AddAsset struct {
@@ -39,10 +42,11 @@ type CreateElement struct {
 type UpdateElement struct {
 	ID         ElementID
 	Attributes Attributes
+	StaysFrom  int
 }
 
-type DeleteElement struct {
-	ID        ElementID
+type DeleteElements struct {
+	IDs       []ElementID
 	WithTexts bool
 }
 
@@ -59,6 +63,11 @@ type CreatePage struct {
 type RenamePage struct {
 	ID   PageID
 	Name string
+}
+
+type ChangePageMode struct {
+	ID   PageID
+	Mode Mode
 }
 
 type MovePage struct {
@@ -79,6 +88,13 @@ type DeletePage struct {
 func (op RenameFile) apply(d *draft) error {
 	settings := *d.settings
 	settings.Name = op.Name
+	d.settings = &settings
+	return nil
+}
+
+func (op ChangeFileMode) apply(d *draft) error {
+	settings := *d.settings
+	settings.Mode = op.Mode
 	d.settings = &settings
 	return nil
 }
@@ -131,22 +147,24 @@ func (d *draft) update(op UpdateElement) error {
 	return nil
 }
 
-func (op DeleteElement) apply(d *draft) error {
-	if err := d.writable(op.ID); err != nil {
-		return err
+func (op DeleteElements) apply(d *draft) error {
+	for _, id := range op.IDs {
+		if err := d.writable(id); err != nil {
+			return err
+		}
 	}
-	subtree := d.subtree(op.ID)
+	subtree := d.subtree(op.IDs...)
 	for _, id := range subtree {
 		if d.elements[id].Locked {
 			return ErrLocked
 		}
 	}
-	if err := d.remove(op.ID); err != nil {
-		return err
+	for _, id := range op.IDs {
+		if err := d.remove(id); err != nil {
+			return err
+		}
 	}
-	for _, id := range subtree {
-		delete(d.elements, id)
-	}
+	d.discard(subtree)
 	if op.WithTexts {
 		d.dropLostTexts()
 	}
@@ -154,26 +172,13 @@ func (op DeleteElement) apply(d *draft) error {
 }
 
 func (op DuplicateElements) apply(d *draft) error {
-	for id, as := range op.As {
-		if d.elements[id] == nil {
-			return ErrNotFound
-		}
-		if d.elements[as] != nil {
-			return ErrDuplicateID
-		}
+	if err := d.copyFrom(d.withOriginalsPlaced(), op.As); err != nil {
+		return err
 	}
-	copies := newIDs(d.subtree(slices.Collect(maps.Keys(op.As))...))
-	maps.Copy(copies, op.As)
-	d.copyAs(copies)
 	for id, as := range op.As {
 		d.elements[as].X += op.DX
 		d.elements[as].Y += op.DY
-		parent := d.places[id]
-		siblings, err := d.children(parent)
-		if err != nil {
-			return err
-		}
-		if err := d.insert(parent, slices.Index(*siblings, id)+1, as); err != nil {
+		if err := d.insertInFront(d.places[id], as, func(sibling ElementID) bool { return sibling == id }); err != nil {
 			return err
 		}
 	}
@@ -194,6 +199,16 @@ func (op RenamePage) apply(d *draft) error {
 	return nil
 }
 
+func (op ChangePageMode) apply(d *draft) error {
+	if d.pages[op.ID] == nil {
+		return ErrNotFound
+	}
+	page := *d.pages[op.ID]
+	page.Mode = op.Mode
+	d.pages[op.ID] = &page
+	return nil
+}
+
 func (op MovePage) apply(d *draft) error {
 	page := d.pages[op.ID]
 	if page == nil {
@@ -208,8 +223,9 @@ func (op DuplicatePage) apply(d *draft) error {
 	if original == nil {
 		return ErrNotFound
 	}
-	copies := newIDs(d.subtree(original.Children...))
-	d.copyAs(copies)
+	from := d.withOriginalsPlaced()
+	copies := newIDs(from.subtree(original.Children...))
+	d.copyAs(copies, from)
 	page := clone(*original)
 	page.Name = op.Name
 	retarget(page.Children, copies)
@@ -222,9 +238,7 @@ func (op DeletePage) apply(d *draft) error {
 		return ErrNotFound
 	}
 	d.removePage(op.ID)
-	for _, id := range d.subtree(page.Children...) {
-		delete(d.elements, id)
-	}
+	d.discard(d.subtree(page.Children...))
 	return nil
 }
 
@@ -239,7 +253,7 @@ func (d *draft) writable(id ElementID) error {
 		return ErrNotFound
 	}
 	for ; id != ""; id = d.places[id].element {
-		if d.elements[id].Locked && d.places[id].component == "" {
+		if d.elements[id].Locked {
 			return ErrLocked
 		}
 	}
@@ -248,8 +262,6 @@ func (d *draft) writable(id ElementID) error {
 
 func (d *draft) children(parent Parent) (*[]ElementID, error) {
 	switch {
-	case parent.component != "":
-		return nil, ErrStructure
 	case parent.element != "":
 		if err := d.writable(parent.element); err != nil {
 			return nil, err
@@ -276,6 +288,20 @@ func (d *draft) insert(parent Parent, index int, id ElementID) error {
 	}
 	*siblings = slices.Insert(*siblings, index, id)
 	return nil
+}
+
+func (d *draft) insertInFront(parent Parent, id ElementID, behind func(ElementID) bool) error {
+	siblings, err := d.children(parent)
+	if err != nil {
+		return err
+	}
+	at := len(*siblings)
+	for i, sibling := range *siblings {
+		if behind(sibling) {
+			at = i + 1
+		}
+	}
+	return d.insert(parent, at, id)
 }
 
 func (d *draft) remove(id ElementID) error {
@@ -311,10 +337,10 @@ func (d *draft) removePage(id PageID) {
 	delete(d.pages, id)
 }
 
-func (d *draft) subtree(roots ...ElementID) []ElementID {
+func (t tables) subtree(roots ...ElementID) []ElementID {
 	ids := slices.Clone(roots)
 	for i := 0; i < len(ids); i++ {
-		ids = append(ids, d.elements[ids[i]].Children...)
+		ids = append(ids, t.elements[ids[i]].Children...)
 	}
 	return ids
 }
@@ -327,14 +353,31 @@ func newIDs(ids []ElementID) map[ElementID]ElementID {
 	return copies
 }
 
-func (d *draft) copyAs(copies map[ElementID]ElementID) {
+func (d *draft) copyFrom(from tables, as map[ElementID]ElementID) error {
+	for id, copied := range as {
+		if from.elements[id] == nil {
+			return ErrNotFound
+		}
+		if d.elements[copied] != nil {
+			return ErrDuplicateID
+		}
+	}
+	copies := newIDs(from.subtree(slices.Collect(maps.Keys(as))...))
+	maps.Copy(copies, as)
+	d.copyAs(copies, from)
+	return nil
+}
+
+func (d *draft) copyAs(copies map[ElementID]ElementID, from tables) {
 	for id, as := range copies {
-		row := clone(*d.elements[id])
+		row := clone(*from.elements[id])
 		retarget(row.Children, copies)
 		if link, ok := row.Click.(GoTo); ok {
 			if frame, inside := copies[link.Frame]; inside {
 				link.Frame = frame
 				row.Click = link
+			} else if d.elements[link.Frame] == nil {
+				row.Click = nil
 			}
 		}
 		d.elements[as] = &row

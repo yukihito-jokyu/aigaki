@@ -48,13 +48,13 @@ func everyKind() document.Contents {
 	return contents
 }
 
-var register = document.RegisterComponent{ID: "kinds", Component: "card", Root: "original", Name: "カード 1"}
+var register = document.RegisterComponent{ID: "kinds", Component: "card", Root: "original", Name: "カード 1", X: 500, Y: 40}
 
-func applyAndUndo(t *testing.T, contents document.Contents, operations ...document.Operation) document.Contents {
+func applyAndUndo(t *testing.T, contents document.Contents, operation document.Operation) document.Contents {
 	t.Helper()
 	doc := open(t, contents)
 	before := doc.Contents()
-	after, patch, err := doc.Apply(operations...)
+	after, patch, err := doc.Apply(operation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,10 +69,11 @@ func TestRegisteringMovesTheContentsAndLeavesAnInstance(t *testing.T) {
 
 	want := everyKind()
 	kinds := want.Elements["kinds"]
-	want.Elements["original"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: kinds.Children}
+	want.Elements["original"] = document.Element{Attributes: document.Attributes{Name: "カード 1", X: 500, Y: 40, Content: document.Group{}}, Children: kinds.Children}
+	want.Pages["other"] = document.Page{Children: ids{"kinds", "original"}}
 	kinds.Content, kinds.Children = document.Instance{Component: "card"}, nil
 	want.Elements["kinds"] = kinds
-	want.Components["card"] = document.Component{Name: "カード 1", Variants: []document.Variant{{Root: "original"}}}
+	want.Components["card"] = document.Component{Variants: []document.Variant{{Root: "original"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("登録した後 =\n%+v\nwant\n%+v", got, want)
 	}
@@ -194,7 +195,10 @@ func TestOwnTextsStayWhenTheOriginalChanges(t *testing.T) {
 		"文字の順番を変える":             document.StepElements{IDs: ids{"text"}},
 		"文字を複製する":               document.DuplicateElements{As: map[document.ElementID]document.ElementID{"text": "copied", "grouped": "labelled"}},
 		"文字を隠す":                 document.UpdateElement{ID: "text", Attributes: attributes(own, "text", func(a *document.Attributes) { a.Hidden = true })},
-		"ほかの要素を消す":              document.DeleteElement{ID: "ellipse"},
+		"ほかの要素を消す":              document.DeleteElements{IDs: ids{"ellipse"}},
+		"ほかの要素を文字のあるフレームへ入れる":   document.MoveElements{IDs: ids{"back"}, Parent: document.InElement("rectangle")},
+		"原本を別のページへ移す":           document.MoveElements{IDs: ids{"original"}, Parent: document.InPage("page")},
+		"原本を画面の中へ移す":            document.MoveElements{IDs: ids{"original"}, Parent: document.InElement("detail")},
 	} {
 		if got := applyAndUndo(t, own, operation); !reflect.DeepEqual(textsOf(got, "kinds"), want) || textsOf(got, "again") != nil {
 			t.Errorf("%s: 個別の文字 = %q と %q, want %q となし", name, textsOf(got, "kinds"), textsOf(got, "again"), want)
@@ -206,9 +210,16 @@ func TestOwnTextsStayWhenTheOriginalChanges(t *testing.T) {
 	}
 	framed := apply(t, own, document.MoveElements{IDs: ids{"text"}, Parent: document.InElement("flow")})
 	for name, id := range map[string]document.ElementID{"文字": "text", "役割のある文字": "grouped", "文字を入れたグループ": "group", "文字を入れたフレーム": "flow"} {
-		t.Run(name+"を消す", func(t *testing.T) { refuse(t, framed, document.ErrReference, 0, document.DeleteElement{ID: id}) })
+		t.Run(name+"を消す", func(t *testing.T) { refuse(t, framed, document.ErrReference, 0, document.DeleteElements{IDs: ids{id}}) })
 	}
-	cleared := apply(t, own, document.ChangeTexts{ID: "kinds", Texts: texts{"text": ""}}, document.DeleteElement{ID: "text"})
+	for name, operation := range map[string]document.Operation{
+		"文字をページへ移す":        document.MoveElements{IDs: ids{"text"}, Parent: document.InPage("other")},
+		"文字のあるグループをページへ移す": document.MoveElements{IDs: ids{"group"}, Parent: document.InPage("page")},
+		"文字を外の要素とグループにする":  document.GroupElements{IDs: ids{"text", "back"}, As: "new"},
+	} {
+		t.Run(name, func(t *testing.T) { refuse(t, own, document.ErrReference, 0, operation) })
+	}
+	cleared := apply(t, own, document.ChangeTexts{ID: "kinds", Texts: texts{"text": ""}}, document.DeleteElements{IDs: ids{"text"}})
 	if got := textsOf(cleared, "kinds"); !reflect.DeepEqual(got, texts{"label": "保存"}) {
 		t.Errorf("元に戻してから原本の文字を消した後の、個別の文字 = %q", got)
 	}
@@ -225,22 +236,22 @@ func TestDeletingOriginalTextsAlsoDeletesTheOwnTexts(t *testing.T) {
 		document.DuplicatePage{ID: "other", As: "copied", Name: "other"},
 	)
 	placed = locked(placed, "locked")
-	copies := placed.Pages["copied"].Children
+	copied := slices.DeleteFunc(slices.Clone(placed.Pages["copied"].Children), func(id document.ElementID) bool {
+		_, instance := placed.Elements[id].Content.(document.Instance)
+		return !instance || placed.Elements[id].Name == "カード 1"
+	})
 	own := func(contents document.Contents) (found []texts) {
-		for _, id := range append(ids{"kinds", "locked", "again"}, copies...) {
+		for _, id := range append(ids{"kinds", "locked", "again"}, copied...) {
 			found = append(found, textsOf(contents, id))
 		}
 		return found
 	}
-	erase := func(ids ...document.ElementID) (operations []document.Operation) {
-		for _, id := range ids {
-			operations = append(operations, document.DeleteElement{ID: id, WithTexts: true})
-		}
-		return operations
+	erase := func(ids ...document.ElementID) document.Operation {
+		return document.DeleteElements{IDs: ids, WithTexts: true}
 	}
 	set := texts{"text": "設定"}
 	for name, c := range map[string]struct {
-		erased []document.Operation
+		erased document.Operation
 		first  texts
 		locked texts
 	}{
@@ -253,47 +264,40 @@ func TestDeletingOriginalTextsAlsoDeletesTheOwnTexts(t *testing.T) {
 		"個別の文字のある、すべての文字": {erase("text", "group"), nil, nil},
 	} {
 		want := []texts{c.first, c.locked, nil, c.first, c.locked, nil}
-		if got := own(applyAndUndo(t, placed, c.erased...)); !reflect.DeepEqual(got, want) {
+		if got := own(applyAndUndo(t, placed, c.erased)); !reflect.DeepEqual(got, want) {
 			t.Errorf("原本の%sを消した後の、個別の文字 = %q, want %q", name, got, want)
 		}
 	}
-	emptied, _, _ := open(t, placed).Apply(erase("text", "group")...)
-	if _, patch, err := emptied.Apply(document.ChangeTexts{ID: "kinds", Texts: texts{"plain": ""}}); err != nil || !patch.Empty() {
-		t.Errorf("個別の文字がすべて消えた部品で、欄を空のまま離れると、変更になる（%v）", err)
-	}
-	refuse(t, locked(placed, "flow"), document.ErrLocked, 0, erase("text")...)
-	refuse(t, placed, document.ErrStructure, 0, erase("root")...)
+	refuse(t, locked(placed, "flow"), document.ErrLocked, 0, erase("text"))
+	refuse(t, registered, document.ErrReference, 0, erase("flow"))
+	refuse(t, sample(), document.ErrReference, 0, erase("root"))
 	shaped := withTwoTexts(t)
 	label := shaped.Elements["grouped"]
 	label.Content = document.Text{Text: "図形の識別子と同じ役割の文字", Role: "ellipse"}
 	shaped.Elements["grouped"] = label
 	shaped = apply(t, shaped, document.ChangeTexts{ID: "kinds", Texts: texts{"ellipse": "保存"}})
-	if got := textsOf(applyAndUndo(t, shaped, erase("grouped")...), "kinds"); got != nil {
+	if got := textsOf(applyAndUndo(t, shaped, erase("grouped")), "kinds"); got != nil {
 		t.Errorf("図形の識別子と同じ役割の文字を消した後の、個別の文字 = %q", got)
 	}
-	if got := apply(t, sample(), erase("title")...); !reflect.DeepEqual(textsOf(got, "button"), texts{"label": "保存"}) {
+	states := sample()
+	component, page, button := states.Components["button"], states.Pages["page2"], states.Elements["button"]
+	component.Variants = append(component.Variants, document.Variant{Choice: []string{"無効"}, Root: "off"})
+	page.Children = append(page.Children, "off")
+	button.Content = document.Instance{Component: "button", Choice: []string{"通常"}, Texts: texts{"label": "保存", "note": "準備中"}}
+	states.Components["button"], states.Pages["page2"], states.Elements["button"] = component, page, button
+	states.Elements["off"] = document.Element{Attributes: document.Attributes{Name: "ボタン", Content: document.Group{}}, Children: ids{"offLabel", "note"}}
+	states.Elements["offLabel"] = states.Elements["label"]
+	states.Elements["note"] = document.Element{Attributes: attributes(states, "label", func(a *document.Attributes) { a.Content = document.Text{Text: "注", Role: "note"} })}
+	for _, c := range []struct {
+		erased document.ElementID
+		want   texts
+	}{{"label", texts{"label": "保存", "note": "準備中"}}, {"note", texts{"label": "保存"}}} {
+		if got := textsOf(applyAndUndo(t, states, erase(c.erased)), "button"); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("原本が 2 つある部品の、片方の原本の %q を消した後の、個別の文字 = %q, want %q", c.erased, got, c.want)
+		}
+	}
+	if got := apply(t, sample(), erase("title")); !reflect.DeepEqual(textsOf(got, "button"), texts{"label": "保存"}) {
 		t.Errorf("ページの文字を消した後の、個別の文字 = %q", textsOf(got, "button"))
-	}
-}
-
-func TestOnlyUnusedOriginalsAreDeleted(t *testing.T) {
-	registered := apply(t, everyKind(), register)
-	if !registered.Elements["kinds"].Hidden || !registered.Elements["path"].Locked {
-		t.Fatal("置いた部品が非表示でないか、原本の中にロック中の要素がない")
-	}
-	refuse(t, registered, document.ErrReference, 0, document.DeleteComponent{ID: "card"})
-	refuse(t, locked(registered, "kinds"), document.ErrReference, 0, document.DeleteComponent{ID: "card"})
-	refuse(t, registered, document.ErrNotFound, 0, document.DeleteComponent{ID: "none"})
-	unused := apply(t, registered, document.DeleteElement{ID: "kinds"})
-	want := everyKind()
-	other := want.Pages["other"]
-	other.Children = nil
-	want.Pages["other"] = other
-	for _, id := range append(ids{"kinds"}, "flow", "filling", "rectangle", "over", "ellipse", "line", "polygon", "path", "text", "image", "group", "grouped") {
-		delete(want.Elements, id)
-	}
-	if got := applyAndUndo(t, unused, document.DeleteComponent{ID: "card"}); !reflect.DeepEqual(got.Elements, want.Elements) || !reflect.DeepEqual(got.Components, want.Components) {
-		t.Errorf("原本を削除した後 = %+v と %+v", got.Elements, got.Components)
 	}
 }
 
@@ -305,7 +309,7 @@ func TestCopiesKeepTheirOwnTexts(t *testing.T) {
 		document.ChangeTexts{ID: "copy", Texts: texts{"text": "登録"}},
 	)
 	var got []texts
-	for _, id := range copied.Pages["copied"].Children {
+	for _, id := range copied.Pages["copied"].Children[:3] {
 		got = append(got, textsOf(copied, id))
 	}
 	if want := []texts{{"text": "ログイン"}, {"text": "ログイン"}, nil}; !reflect.DeepEqual(got, want) {
@@ -313,6 +317,12 @@ func TestCopiesKeepTheirOwnTexts(t *testing.T) {
 	}
 	if first, second := textsOf(copied, "kinds"), textsOf(copied, "copy"); !reflect.DeepEqual(first, texts{"text": "ログイン"}) || !reflect.DeepEqual(second, texts{"text": "登録"}) {
 		t.Errorf("写しを変えた後の、個別の文字 = %q と %q", first, second)
+	}
+
+	remembered := open(t, own).Copy(ids{"kinds"}, nil)
+	pasted := apply(t, own, document.ChangeTexts{ID: "kinds", Texts: texts{"text": "設定"}}, paste(remembered, "other", copies{"kinds": "pasted"}))
+	if first, second := textsOf(pasted, "kinds"), textsOf(pasted, "pasted"); !reflect.DeepEqual(first, texts{"text": "設定"}) || !reflect.DeepEqual(second, texts{"text": "ログイン"}) {
+		t.Errorf("コピーした後に変えた部品と、貼り付けた部品の、個別の文字 = %q と %q", first, second)
 	}
 }
 
@@ -378,17 +388,19 @@ func TestComponentOperationsRefuseInvalidTargets(t *testing.T) {
 		"ない要素の登録":         {everyKind(), of("missing"), document.ErrNotFound},
 		"使用中の部品の識別子での登録":  {everyKind(), change(func(op *document.RegisterComponent) { op.Component = "button" }), document.ErrDuplicateID},
 		"使用中の要素の識別子での登録":  {everyKind(), change(func(op *document.RegisterComponent) { op.Root = "back" }), document.ErrDuplicateID},
-		"ページと同じ識別子での登録":   {everyKind(), change(func(op *document.RegisterComponent) { op.Root = "other" }), document.ErrDuplicateID},
-		"原本と同じ識別子のページの追加": {registered, document.CreatePage{ID: "original"}, document.ErrDuplicateID},
 		"置いた部品と同じ識別子での登録": {everyKind(), change(func(op *document.RegisterComponent) { op.Root = "kinds" }), document.ErrDuplicateID},
 		"空の部品の識別子での登録":    {everyKind(), change(func(op *document.RegisterComponent) { op.Component = "" }), document.ErrValue},
 		"空の要素の識別子での登録":    {everyKind(), change(func(op *document.RegisterComponent) { op.Root = "" }), document.ErrValue},
+		"原本を含むグループの登録": {
+			apply(t, registered, document.GroupElements{IDs: ids{"original"}, As: "around"}),
+			document.RegisterComponent{ID: "around", Component: "new", Root: "new", Name: "外"}, document.ErrStructure,
+		},
 		"フレームの登録":         {everyKind(), of("screen"), document.ErrType},
 		"図形の登録":           {everyKind(), of("back"), document.ErrType},
 		"置いた部品の登録":        {everyKind(), of("last"), document.ErrType},
 		"共通部品を含むグループの登録":  {holding, of("outer"), document.ErrStructure},
 		"原本の中のグループの登録":    {registered, document.RegisterComponent{ID: "group", Component: "new", Root: "new", Name: "中"}, document.ErrStructure},
-		"原本の最上位の登録":       {registered, document.RegisterComponent{ID: "original", Component: "new", Root: "new", Name: "中"}, document.ErrType},
+		"原本の登録":           {registered, document.RegisterComponent{ID: "original", Component: "new", Root: "new", Name: "中"}, document.ErrType},
 		"ロック中のグループの登録":    {locked(everyKind(), "kinds"), of("kinds"), document.ErrLocked},
 		"親がロック中のグループの登録":  {locked(everyKind(), "screen"), of("outer"), document.ErrLocked},
 		"ない要素の解除":         {registered, document.DetachInstances{IDs: ids{"kinds", "missing"}}, document.ErrNotFound},
@@ -422,11 +434,165 @@ func TestOriginalIsAGroup(t *testing.T) {
 	}
 }
 
-func TestLockOnTheOriginalIsIgnored(t *testing.T) {
-	registered := locked(apply(t, everyKind(), register), "original")
-	got := apply(t, registered, document.DeleteElement{ID: "ellipse"})
-	if slices.Contains(got.Elements["original"].Children, "ellipse") {
-		t.Errorf("原本の一番上がロック中だと、中の要素を消せない: %v", got.Elements["original"].Children)
+func TestRegisteringPlacesTheOriginalOnThePage(t *testing.T) {
+	for name, c := range map[string]struct {
+		group    document.ElementID
+		page     document.PageID
+		children ids
+	}{
+		"ページの直下": {"kinds", "other", ids{"kinds", "original"}},
+		"フレームの中": {"outer", "page", ids{"back", "screen", "front", "original"}},
+		"グループの中": {"inner", "page", ids{"back", "screen", "front", "original"}},
+	} {
+		operation := register
+		operation.ID = c.group
+		if got := applyAndUndo(t, everyKind(), operation).Pages[c.page].Children; !slices.Equal(got, c.children) {
+			t.Errorf("%s: %s の子 = %v, want %v", name, c.page, got, c.children)
+		}
 	}
-	refuse(t, locked(registered, "ellipse"), document.ErrLocked, 0, document.MoveElements{IDs: ids{"ellipse"}, Parent: document.InElement("original")})
+}
+
+func TestDeletingTheOriginalDeletesTheComponent(t *testing.T) {
+	unlocked := everyKind()
+	path := unlocked.Elements["path"]
+	path.Locked = false
+	unlocked.Elements["path"] = path
+	registered := apply(t, unlocked, register)
+	framed := apply(t, registered, document.MoveElements{IDs: ids{"original"}, Parent: document.InElement("detail")})
+	free := document.MoveElements{IDs: ids{"original"}, Parent: document.InPage("other")}
+	for name, c := range map[string]struct {
+		contents  document.Contents
+		operation document.Operation
+		used      bool
+	}{
+		"使用中の原本":             {registered, document.DeleteElements{IDs: ids{"original"}}, true},
+		"使用中の原本が入った画面":       {framed, document.DeleteElements{IDs: ids{"detail"}}, true},
+		"使用中の原本があるページ":       {apply(t, framed, document.CreatePage{ID: "new"}, document.MoveElements{IDs: ids{"original"}, Parent: document.InPage("new")}), document.DeletePage{ID: "new"}, true},
+		"使っていない原本":           {apply(t, registered, document.DeleteElements{IDs: ids{"kinds"}}), document.DeleteElements{IDs: ids{"original"}}, false},
+		"使っていない原本が入った画面":     {apply(t, framed, document.DeleteElements{IDs: ids{"kinds"}}), document.DeleteElements{IDs: ids{"detail"}}, false},
+		"原本と、そのあとに置いた部品":     {registered, document.DeleteElements{IDs: ids{"original", "kinds"}}, false},
+		"置いた部品と、そのあとに原本":     {registered, document.DeleteElements{IDs: ids{"kinds", "original"}}, false},
+		"原本と置いた部品のすべてがあるページ": {apply(t, framed, free), document.DeletePage{ID: "other"}, false},
+	} {
+		if c.used {
+			t.Run(name, func(t *testing.T) { refuse(t, c.contents, document.ErrReference, 0, c.operation) })
+			continue
+		}
+		got := applyAndUndo(t, c.contents, c.operation)
+		if _, left := got.Components["card"]; left || got.Components["button"].Variants == nil {
+			t.Errorf("%s: 残った部品 = %+v, want button だけ", name, got.Components)
+		}
+	}
+}
+
+func TestDeletingOneOriginalLeavesTheOtherVariants(t *testing.T) {
+	contents := sample()
+	button := contents.Components["button"]
+	button.Variants = append(button.Variants, document.Variant{Choice: []string{"無効"}, Root: "disabled"})
+	contents.Components["button"] = button
+	contents.Elements["disabled"] = document.Element{Attributes: document.Attributes{Name: "無効", Content: document.Group{}}}
+	contents.Pages["page1"] = document.Page{Children: append(contents.Pages["page1"].Children, "disabled")}
+	got := applyAndUndo(t, contents, document.DeleteElements{IDs: ids{"disabled"}})
+	if want := sample().Components; !reflect.DeepEqual(got.Components, want) {
+		t.Errorf("残った部品 = %+v, want %+v", got.Components, want)
+	}
+}
+
+func TestCopiesOfTheOriginalArePlacedComponents(t *testing.T) {
+	registered := apply(t, everyKind(), register)
+	framed := apply(t, registered, document.MoveElements{IDs: ids{"original"}, Parent: document.InElement("detail")})
+	pasted := func(from document.Contents, id document.ElementID) document.Operation {
+		return paste(open(t, from).Copy(ids{id}, nil), "parts", copies{id: "copy"})
+	}
+	twice := func(id document.ElementID) document.Operation {
+		return document.DuplicateElements{As: copies{id: "copy"}}
+	}
+	for name, c := range map[string]struct {
+		got  document.Contents
+		find func(document.Contents) document.ElementID
+	}{
+		"原本の複製":         {apply(t, registered, twice("original")), func(document.Contents) document.ElementID { return "copy" }},
+		"原本が入った画面の複製":   {apply(t, framed, twice("detail")), func(c document.Contents) document.ElementID { return c.Elements["copy"].Children[0] }},
+		"原本の貼り付け":       {apply(t, registered, pasted(registered, "original")), func(document.Contents) document.ElementID { return "copy" }},
+		"原本が入った画面の貼り付け": {apply(t, framed, pasted(framed, "detail")), func(c document.Contents) document.ElementID { return c.Elements["copy"].Children[0] }},
+		"原本があるページの複製":   {apply(t, registered, document.DuplicatePage{ID: "other", As: "new"}), func(c document.Contents) document.ElementID { return c.Pages["new"].Children[1] }},
+		"原本が入った画面があるページの複製": {apply(t, framed, document.MoveElements{IDs: ids{"detail"}, Parent: document.InPage("other")}, document.DuplicatePage{ID: "other", As: "new"}), func(c document.Contents) document.ElementID {
+			return c.Elements[c.Pages["new"].Children[0]].Children[0]
+		}},
+	} {
+		row := c.got.Elements[c.find(c.got)]
+		if want := (document.Instance{Component: "card"}); !reflect.DeepEqual(row.Content, want) || row.Children != nil || row.Name != "カード 1" {
+			t.Errorf("%s = %+v, want 子のない、置いた部品", name, row)
+		}
+		if !reflect.DeepEqual(c.got.Components["card"], registered.Components["card"]) || c.got.Elements["original"].Children == nil {
+			t.Errorf("%s: 元の原本が変わった: %+v", name, c.got.Elements["original"])
+		}
+	}
+}
+
+func TestInstancesArePastedOutsideTheOriginal(t *testing.T) {
+	registered := apply(t, everyKind(), register)
+	inOther := document.MoveElements{IDs: ids{"last"}, Parent: document.InPage("other")}
+	for name, root := range map[string]document.ElementID{"置いた部品": "last", "原本": "original", "置いた部品があるフレーム": "screen"} {
+		copied := open(t, registered).Copy(ids{root}, nil)
+		got := apply(t, registered, inOther, paste(copied, "other", copies{root: "new"}, "flow"))
+		if !slices.Contains(got.Pages["other"].Children, "new") {
+			t.Errorf("%sを、原本の中のフレームを選んで貼り付けた: ページの子 = %v", name, got.Pages["other"].Children)
+		}
+	}
+	got := apply(t, registered, paste(open(t, registered).Copy(ids{"back"}, nil), "other", copies{"back": "new"}, "flow"))
+	if !slices.Contains(got.Elements["flow"].Children, "new") {
+		t.Errorf("原本の中のフレームを選んで、図形を貼り付けた: フレームの子 = %v", got.Elements["flow"].Children)
+	}
+}
+
+func TestGroupingAcrossTheOriginalStaysOutside(t *testing.T) {
+	registered := apply(t, everyKind(), register)
+	for _, order := range []ids{{"ellipse", "kinds"}, {"kinds", "ellipse"}} {
+		got := apply(t, registered, document.GroupElements{IDs: order, As: "around"})
+		if !slices.Contains(got.Pages["other"].Children, "around") {
+			t.Errorf("%v をグループにした: ページの子 = %v", order, got.Pages["other"].Children)
+		}
+	}
+}
+
+func TestLockedOriginalLeavesTheInstancesFree(t *testing.T) {
+	registered := locked(apply(t, everyKind(), register), "original")
+	refuse(t, registered, document.ErrLocked, 0, document.DeleteElements{IDs: ids{"ellipse"}})
+	got := apply(t, registered, document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン"}}, document.DetachInstances{IDs: ids{"kinds"}})
+	if got.Elements["kinds"].Locked || len(got.Elements["kinds"].Children) == 0 {
+		t.Errorf("原本がロック中のときの解除 = %+v", got.Elements["kinds"])
+	}
+}
+
+func TestOnlyChangesInsideTheOriginalReachTheOtherPages(t *testing.T) {
+	registered := apply(t, everyKind(), register, document.CreateElement{ID: "far", Parent: document.InPage("page"), Attributes: document.Attributes{Content: document.Instance{Component: "card"}}})
+	both := []document.PageID{"page", "other"}
+	root := func(change func(*document.Attributes)) document.Operation {
+		return document.UpdateElement{ID: "original", Attributes: attributes(registered, "original", change)}
+	}
+	deep := document.UpdateElement{ID: "over", Attributes: attributes(registered, "over", func(a *document.Attributes) { a.X = 99 })}
+	for name, c := range map[string]struct {
+		operations []document.Operation
+		want       []document.PageID
+	}{
+		"位置":        {[]document.Operation{root(func(a *document.Attributes) { a.X++ })}, both[1:]},
+		"名前":        {[]document.Operation{root(func(a *document.Attributes) { a.Name = "後" })}, both[1:]},
+		"表示":        {[]document.Operation{root(func(a *document.Attributes) { a.Hidden = true })}, both[1:]},
+		"ロック":       {[]document.Operation{root(func(a *document.Attributes) { a.Locked = true })}, both[1:]},
+		"中の要素":      {[]document.Operation{deep}, both},
+		"中の要素と位置":   {[]document.Operation{deep, root(func(a *document.Attributes) { a.X++ })}, both},
+		"中の並び":      {[]document.Operation{document.StepElements{IDs: ids{"flow"}, Forward: true}}, both},
+		"中の要素の削除":   {[]document.Operation{document.DeleteElements{IDs: ids{"ellipse"}}}, both},
+		"中のフレームへ追加": {[]document.Operation{document.CreateElement{ID: "new", Parent: document.InElement("flow"), Attributes: registered.Elements["over"].Attributes}}, both},
+	} {
+		before := open(t, registered)
+		after, _, err := before.Apply(c.operations...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := document.ChangedPages(before, after); !slices.Equal(got, c.want) {
+			t.Errorf("原本の%sを変えた: 変わったページ = %v, want %v", name, got, c.want)
+		}
+	}
 }

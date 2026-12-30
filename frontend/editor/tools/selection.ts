@@ -1,6 +1,6 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
-import type { LaidOut } from "../../render/layout.ts";
-import type { Letters } from "../../render/paragraph.ts";
+import { type LaidOut, laidOut } from "../../render/layout.ts";
+import type { Engine, Letters } from "../../render/paragraph.ts";
 import { besides, crosses, encircles, inkedAt, isDeepIn, nearestOn, placed } from "../../render/path.ts";
 import { around, endsOf, grown, type Look, MITER_LIMIT, type Node, type Point, type Rect, resolve, type Spacing } from "../../render/scene.ts";
 
@@ -15,7 +15,7 @@ export type Piece = { node: Node | Group; clip?: Rect; seen: Rect; within: strin
 
 export type Outline = Rect & { id: string; handles: readonly Corner[]; ends?: [Point, Point] };
 
-export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; letters?: Letters; spacing?: Spacing; screen: boolean; laid: boolean; resizable: boolean };
+export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; letters?: Letters; spacing?: Spacing; mode: string; screen: boolean; laid: boolean; resizable: boolean };
 
 export const LINE_REACH = 4;
 // 描画は 32 ビットの小数で行うので、これより薄い図形は、幅のない線として描かれる。
@@ -25,6 +25,11 @@ export function overlap(a: Rect, b: Rect): Rect {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
   return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
+}
+
+export function pull(start: number, length: number, from: number, size: number): number {
+  const [least, most] = [from - start, from + size - start - length].sort((a, b) => a - b) as [number, number];
+  return least > 0 ? Math.ceil(least) : most < 0 ? Math.floor(most) : 0;
 }
 
 export function movedBy(node: Node, { dx, dy }: { dx: number; dy: number }): Node {
@@ -115,6 +120,14 @@ export function piecesOf(document: LaidOut, page?: Page): Piece[] {
   } catch {
     return [];
   }
+}
+
+export const modeIn = ({ elements, mode }: Contents, page: Page | undefined, path: string[]): string =>
+  path.reduce((above, id) => elements![id]!.frame?.mode || above, page?.mode || mode);
+
+export function placedIn(mode: string, document: Contents, placed: { [id: string]: Element }, engine?: Engine): [LaidOut, Page] {
+  const page = { id: "", name: "", mode, children: Object.keys(placed) };
+  return [laidOut({ ...document, elements: { ...document.elements, ...placed }, pages: [...document.pages!, page] }, engine), page];
 }
 
 export function drawnIn(pieces: Piece[], whole = false): Map<string, Node[]> {
@@ -260,9 +273,11 @@ export function paintedAbove(pieces: Piece[], shape: Piece): Piece[] {
 
 export const sizeOf = ({ width, height }: Rect) => width * height;
 
-export function holderAt(pieces: Piece[], at: Point, placed: Node): Piece["node"] | undefined {
+export function holderAt(pieces: Piece[], at: Point, nodeIn: (holder: Piece) => Node): Piece["node"] | undefined {
   let into: Piece | undefined;
-  for (const holder of holdersAt(pieces, at).filter((holder) => meets(holder, placed))) {
+  for (const holder of holdersAt(pieces, at)) {
+    const placed = nodeIn(holder);
+    if (!meets(holder, placed)) continue;
     const endsBehind = !!into && !holder.within.includes(into.node.id);
     const isHidden = () => paintedAbove(pieces, holder).some((piece) => meets(piece, placed));
     const enters = holder.node.type === "frame" ? !isCovered(holder, at) : sizeOf(placed) < sizeOf(holder.node) && (endsBehind || !isHidden());
@@ -343,23 +358,32 @@ export function outlinesOf(document: Contents, pieces: Piece[], selected: string
   });
 }
 
+export function uncovered(document: LaidOut, id: string): LaidOut {
+  const holders = new Map(Object.entries(document.elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
+  const elements = { ...document.elements };
+  const above = (id = ""): string[] => (elements[id] ? [id, ...above(holders.get(id))] : []);
+  for (const covering of above(id)) elements[covering] = { ...elements[covering]!, hidden: false, locked: false };
+  return { ...document, elements };
+}
+
 function neat({ x, y, width, height }: Rect): Rect {
   const rounded = (value: number) => Math.round(value * 1e3) / 1e3;
   return { x: rounded(x), y: rounded(y), width: rounded(width), height: rounded(height) };
 }
 
 export function chosenOf(document: LaidOut, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
-  const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
-  const placed = new Set(page?.component === undefined ? page?.children : []);
+  const shown = new Map(pieces.map((piece) => [piece.node.id, piece]));
+  const placed = new Set(page?.children);
   const flowing = laidIn(document);
   return selected.flatMap((id) => {
-    const node = nodes.get(id);
-    if (!node) return [];
+    const piece = shown.get(id);
+    if (!piece) return [];
+    const { node, within } = piece;
     const element = document.elements![id]!;
     const letters = element.text && node.type === "text" ? node : undefined;
     const { fill = letters?.color, stroke, radius, spacing } = node as Look & { radius?: number; spacing?: Spacing };
     const screen = !!element.frame && placed.has(id);
-    return [{ ...element, ...neat(boxOf(document, id, node)), id, fill, stroke, radius, letters, spacing, screen, laid: flowing.has(id), resizable: resizable(document, id, node) }];
+    return [{ ...element, ...neat(boxOf(document, id, node)), id, fill, stroke, radius, letters, spacing, mode: modeIn(document, page, [...within, id]), screen, laid: flowing.has(id), resizable: resizable(document, id, node) }];
   });
 }
 

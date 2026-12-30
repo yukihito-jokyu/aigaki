@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { laidOut } from "../../render/layout.ts";
-import { corner, element, everyKind, layout, rectangle } from "../tools/sample.ts";
+import { corner, element, everyKind, file, layout, rectangle } from "../tools/sample.ts";
 import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import type { Face } from "./faces.ts";
-import { addPart, familyAll, fillAll, layOut, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPart, familyAll, fillAll, flowTo, layoutItemsOf, layOut, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -23,7 +23,7 @@ const color = (r: number) => ({ r, g: 0, b: 0, a: 255 });
 const ink = { color: { direct: { r: 29, g: 36, b: 51, a: 255 } }, width: 1 };
 
 test("1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す", () => {
-  assert.deepEqual(shown("screen"), ["位置 x y", "画面の大きさ width height", "背景", "自動配置 ＋"]);
+  assert.deepEqual(shown("screen"), ["位置 x y", "画面の大きさ width height", "背景", "ライトとダーク", "自動配置 ＋"]);
   assert.deepEqual(shown("shape"), [`${PLACE} cornerRadius opacity`, "塗り −", "線 ＋"]);
   assert.deepEqual(shown("circle"), [`${PLACE} opacity`, "塗り −", "線 ＋"]);
   assert.deepEqual(shown("falling"), [`${PLACE} opacity`, "線"]);
@@ -49,16 +49,16 @@ test("自動配置のフレームでは設定を開き、中に並ぶ要素で�
   const page = document.pages![0]!;
   const laid = laidOut(document);
   const of = (...ids: string[]) => names(chosenOf(laid, page, piecesOf(laid, page), ids));
-  assert.deepEqual(of("screen"), ["位置 x y", "画面の大きさ width height", "背景", "自動配置 −"]);
-  assert.deepEqual(of("card"), ["サイズ width height", "自動配置 −", "塗り"]);
-  assert.deepEqual(of("inner"), ["サイズ width height", "自動配置 ＋", "塗り"]);
-  assert.deepEqual(of("free"), [PLACE, "自動配置 ＋", "塗り"], "自動配置の中のグループの中");
-  assert.deepEqual(of("card", "free"), ["サイズ width height", "自動配置 −", "塗り"]);
+  assert.deepEqual(of("screen"), ["位置 x y", "画面の大きさ width height", "背景", "ライトとダーク", "自動配置 −"]);
+  assert.deepEqual(of("card"), ["サイズ width height", "自動配置 −", "塗り", "ライトとダーク"]);
+  assert.deepEqual(of("inner"), ["サイズ width height", "自動配置 ＋", "塗り", "ライトとダーク"]);
+  assert.deepEqual(of("free"), [PLACE, "自動配置 ＋", "塗り", "ライトとダーク"], "自動配置の中のグループの中");
+  assert.deepEqual(of("card", "free"), ["サイズ width height", "自動配置 −", "塗り", "ライトとダーク"]);
   assert.deepEqual(of("shape"), ["サイズ width height cornerRadius opacity", "塗り −", "線 ＋"]);
   assert.deepEqual(of("bare", "card"), ["サイズ width height", "塗り"]);
   assert.deepEqual([of("group"), of("button"), of("photo")], [["サイズ width height"], [], ["サイズ width height"]]);
   const [chosen] = chosenOf(laid, page, piecesOf(laid, page), ["screen"]);
-  assert.deepEqual(chosen!.spacing, { direction: "vertical", top: 1, right: 2, bottom: 3, left: 4, gap: 5 });
+  assert.deepEqual(chosen!.spacing, { direction: "vertical", wrap: false, columns: 0, top: 1, right: 2, bottom: 3, left: 4, gap: 5, rowGap: 0 });
   screen!.frame!.layout = layout("vertical", [0, 0, 0, 0], 0);
   screen!.children = ["label"];
   const written = laidOut(document);
@@ -71,8 +71,35 @@ test("自動配置は、縦、間隔 16、余白 0 で付ける。変えた設�
   assert.deepEqual(addPart(chosen, "layout"), { screen: { addLayout: added }, front: { addLayout: added } });
   assert.deepEqual(removePart(chosen, "layout"), { screen: { noLayout: true }, front: { noLayout: true } });
   const [screen, front] = chosen;
-  const spacing = { direction: "vertical", top: 0, right: 0, bottom: 0, left: 0, gap: 16 };
-  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { direction: "horizontal", gap: 3 }), { screen: { direction: "horizontal", gap: 3 } });
+  const spacing = { direction: "vertical", wrap: false, columns: 0, top: 0, right: 0, bottom: 0, left: 0, gap: 16, rowGap: 0 };
+  assert.deepEqual(layOut([{ ...screen!, spacing }, front!], { wrap: true, gap: { direct: 3 } }), { screen: { wrap: true, gap: { direct: 3 } } });
+  assert.deepEqual(flowTo([{ ...screen!, spacing }, front!], "horizontal"), { screen: { direction: "horizontal" } });
+});
+
+test("初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする", () => {
+  const [screen, front] = choose("screen", "front");
+  const spacing = { direction: "vertical", wrap: true, columns: 0, top: 0, right: 0, bottom: 0, left: 0, gap: 7, rowGap: 0 };
+  const frame = { mode: "", layout: layout("vertical", [0, 0, 0, 0], 7) };
+  const both = [{ ...screen!, frame, spacing }, { ...front!, spacing: { ...spacing, direction: "horizontal", columns: 3, rowGap: 9 } }];
+  assert.deepEqual(flowTo(both, "grid"), { screen: { direction: "grid", columns: 2, rowGap: { direct: 7 } }, front: { direction: "grid" } });
+  assert.deepEqual(flowTo([{ ...screen!, spacing: { ...spacing, direction: "grid", columns: 3 } }], "vertical"), { screen: { direction: "vertical" } }, "縦へ戻す");
+});
+
+test("初めてグリッドにするとき、間隔に変数を割り当てていれば、行間も同じ変数にする", () => {
+  const document = file({ screen: element(0, 0, 99, 99, { frame: { mode: "", layout: { ...layout("vertical", [0, 0, 0, 0], 0), gap: { variable: "v" } } } }) }, ["screen"], { numbers: { v: { name: "", light: 7, dark: 9 } } });
+  const laid = laidOut(document);
+  const chosen = chosenOf(laid, laid.pages![0], piecesOf(laid, laid.pages![0]), ["screen"]);
+  assert.deepEqual(flowTo(chosen, "grid"), { screen: { direction: "grid", columns: 2, rowGap: { variable: "v" } } });
+});
+
+test("グリッドでは列数、列間、行間を、縦と横では間隔と折り返しを出し、一緒に選ぶとどちらも出さない", () => {
+  const [screen, front] = choose("screen", "front");
+  const of = (...directions: string[]) =>
+    layoutItemsOf(directions.map((direction, at) => ({ ...[screen!, front!][at]!, spacing: { direction, wrap: false, columns: 2, top: 0, right: 0, bottom: 0, left: 0, gap: 0, rowGap: 0 } })));
+  const grid = ["columns", "columnGap", "rowGap"];
+  const line = ["gap", "wrap"];
+  assert.deepEqual([of("grid"), of("vertical"), of("horizontal"), of("grid", "grid"), of("vertical", "horizontal")], [grid, line, line, grid, line]);
+  assert.deepEqual([of("grid", "vertical"), of("horizontal", "grid")], [[], []]);
 });
 
 test("複数を選ぶと、すべてに当てはまる設定だけを出す", () => {
@@ -92,6 +119,7 @@ test("グループの位置と大きさは、枠の左上と大きさを、親�
   assert.deepEqual([group!.x, group!.y, group!.width, group!.height], [110, 10, 60, 20]);
   assert.deepEqual([shape!.x, shape!.width], [10, 50]);
   assert.deepEqual(lengthAll([group!, shape!], "width", 20), { group: { width: 20 }, shape: { width: 20 } });
+  assert.deepEqual(lengthAll([shape!], "cornerRadius", 8), { shape: { cornerRadius: { direct: 8 } } });
 });
 
 test("塗りと線は、付けるまで閉じておき、付けると開く", () => {
@@ -116,15 +144,15 @@ test("線の色と太さは、線のない図形にも、見える線を付け�
   const chosen = choose("shape", "star");
   chosen[1]!.stroke!.color.a = 9;
   assert.deepEqual(strokeAll(chosen, "#070000"), {
-    shape: { addStroke: ink, strokeColor: color(7) },
-    star: { addStroke: ink, strokeColor: { ...color(7), a: 9 } },
+    shape: { addStroke: ink, strokeColor: { direct: color(7) } },
+    star: { addStroke: ink, strokeColor: { direct: { ...color(7), a: 9 } } },
   });
   assert.deepEqual(widenAll(chosen, 6), { shape: { addStroke: ink, strokeWidth: 6 }, star: { addStroke: ink, strokeWidth: 6 } });
 });
 
 test("「＋」は見える塗りと線を付け、「−」は選んだすべてから外す", () => {
   const chosen = choose("shape", "star");
-  assert.deepEqual(addPart(chosen, "fill").star, { fill: { r: 217, g: 217, b: 217, a: 255 } });
+  assert.deepEqual(addPart(chosen, "fill").star, { fill: { direct: { r: 217, g: 217, b: 217, a: 255 } } });
   assert.deepEqual(addPart(chosen, "stroke"), { shape: { addStroke: ink }, star: { addStroke: ink } });
   assert.deepEqual([removePart(chosen, "fill"), removePart(chosen, "stroke")], [
     { shape: { noFill: true }, star: { noFill: true } },
@@ -145,8 +173,8 @@ test("画像の名前と元の大きさは、画像を 1 個だけ選んだと�
 
 test("まとめて色を変えても、それぞれの透明度を残す", () => {
   assert.deepEqual(fillAll(choose("screen", "front"), "#0a6c96"), {
-    screen: { fill: { r: 10, g: 108, b: 150, a: 4 } },
-    front: { fill: { r: 10, g: 108, b: 150, a: 255 } },
+    screen: { fill: { direct: { r: 10, g: 108, b: 150, a: 4 } } },
+    front: { fill: { direct: { r: 10, g: 108, b: 150, a: 255 } } },
   });
 });
 

@@ -34,7 +34,7 @@ export const drop = {
 
 export const layout = (direction: string, [top, right, bottom, left]: number[], gap: number): Layout => {
   const px = (direct: number | undefined) => ({ direct: direct! });
-  return { direction, padding: { top: px(top), right: px(right), bottom: px(bottom), left: px(left) }, gap: px(gap) };
+  return { direction, padding: { top: px(top), right: px(right), bottom: px(bottom), left: px(left) }, gap: px(gap), rowGap: px(0) };
 };
 
 type EveryValue<T> = { [Item in keyof T]-?: T[Item][] };
@@ -50,7 +50,7 @@ export const SIZES = [0, 1e-7, 0.5, 15, 40];
 
 // 種類か、種類ごとの項目を足すと、ここが tsc で失敗する。直し方: 描いた所と押せる所を比べる値を並べる。
 export const everyValue: { [Kind in Node["type"]]: EveryValue<NonNullable<Element[Kind]>> } = {
-  frame: { mode: [""], fill: look.fill, layout: [undefined, layout("vertical", [5, 5, 5, 5], 5)] },
+  frame: { mode: [""], fill: look.fill, layout: [undefined, layout("vertical", [5, 5, 5, 5], 5), { ...layout("grid", [5, 5, 5, 5], 5), columns: 2 }] },
   rectangle: { ...look, cornerRadius: [{ direct: 0 }, { direct: 10 }] },
   ellipse: look,
   line: { stroke: strokes, opacity: look.opacity, rising: [false, true] },
@@ -80,19 +80,21 @@ export const everyValue: { [Kind in Node["type"]]: EveryValue<NonNullable<Elemen
 
 export const picture = (width: number, height: number) => ({ asset: "photo", type: "png", file: "写真.png", width, height });
 
-const originalsIn = (elements: { [id: string]: Element }, { components }: Partial<Contents>): Page[] =>
-  Object.entries(components ?? {}).flatMap(([component, variants]) =>
-    (variants ?? []).map(({ root }) => ({ id: root, name: component, mode: "", children: elements[root]?.children ?? null, component })),
-  );
+const rootsOf = ({ components }: Partial<Contents>): string[] => Object.values(components ?? {}).flatMap((variants) => (variants ?? []).map(({ root }) => root));
+
+const partsBeside = (children: string[], rest: Partial<Contents>): Page[] => {
+  const roots = rootsOf(rest).filter((root) => !children.includes(root));
+  return roots.length > 0 ? [{ id: "parts", name: "部品", mode: "", children: roots }] : [];
+};
 
 export const file = (elements: { [id: string]: Element }, children: string[], rest: Partial<Contents> = {}): Contents => ({
   id: "file",
   name: "",
   mode: "light",
-  pages: [{ id: "page", name: "", mode: "", children }, ...originalsIn(elements, rest)],
+  pages: [{ id: "page", name: "", mode: "", children }, ...partsBeside(children, rest)],
   elements,
   components: {},
-  colors: { accent: { light: color(2), dark: color(3) } },
+  colors: { accent: { name: "", light: color(2), dark: color(3) } },
   numbers: {},
   ...rest,
 });
@@ -100,10 +102,11 @@ export const file = (elements: { [id: string]: Element }, children: string[], re
 // 下の 2 つの結果は、Go の RegisterComponent と DetachInstances が作る文書と同じ形にする。
 export function registered(document: Contents, id: string): Contents {
   const group = document.elements![id]!;
-  const original = element(0, 0, 0, 0, { group: {}, children: group.children });
+  const original = element(5000, 0, 0, 0, { name: "部品", group: {}, children: group.children });
+  const [page, ...others] = document.pages!;
   return {
     ...document,
-    pages: [...document.pages!, { id: "original", name: "部品", mode: "", children: group.children, component: "made" }],
+    pages: [{ ...page!, children: [...page!.children!, "original"] }, ...others],
     elements: { ...document.elements, [id]: { ...group, group: null, children: null, instance: { component: "made", choice: null, texts: null } }, original },
     components: { ...document.components, made: [{ choice: null, root: "original" }] },
   };
@@ -119,15 +122,20 @@ export function detached(document: Contents, id: string, sizes: { [text: string]
     elements[as] = { ...elements[from]!, ...(own && { text: { ...text, text: own }, ...sizes[from] }), children: children?.map(copy) ?? null };
     return as;
   };
-  const children = document.pages!.find(({ component }) => component === instance.instance!.component)!.children!.map(copy);
+  const children = document.elements![document.components![instance.instance!.component]![0]!.root]!.children!.map(copy);
   return { ...document, elements: { ...elements, [id]: { ...instance, instance: null, group: {}, children } } };
 }
 
-export function asOriginal(document: Contents): Contents {
+export function inGroup(document: Contents): Contents {
   const [page, ...others] = document.pages!;
-  const root = element(0, 0, 0, 0, { group: {}, children: page!.children });
-  return { ...document, pages: [{ ...page!, component: "edited" }, ...others], elements: { ...document.elements, [page!.id]: root } };
+  const edited = element(0, 0, 0, 0, { group: {}, children: page!.children });
+  return { ...document, pages: [{ ...page!, children: ["edited"] }, ...others], elements: { ...document.elements, edited } };
 }
+
+export const asOriginal = (document: Contents): Contents => ({
+  ...inGroup(document),
+  components: { ...document.components, edited: [{ choice: null, root: "edited" }] },
+});
 
 export const everyKind = () =>
   file(

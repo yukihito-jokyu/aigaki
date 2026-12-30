@@ -192,6 +192,38 @@ func TestFilesOfTheThirdVersionWithOnlyPathsOpenAndKeepTheVersion(t *testing.T) 
 	savesInTheNewVersion(t, path, 3, contents, originals)
 }
 
+func TestFilesOfTheThirdVersionWithoutWrappingOrGridsOpenAndKeepTheVersion(t *testing.T) {
+	contents, originals := sample()
+	layout := contents.Elements["settings"].Content.(document.Frame).Layout
+	layout.Direction, layout.Wrap, layout.Columns, layout.RowGap = document.Horizontal, false, 0, document.Value[float64]{}
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 3), originals)
+	for _, e := range unpack(t, path) {
+		for _, added := range []string{"wrap", "columns", "rowGap"} {
+			if strings.Contains(string(e.content), `"`+added+`":`) {
+				t.Errorf("%s に、使わないときは省くはずの %s がある", e.header.Name, added)
+			}
+		}
+	}
+	savesInTheNewVersion(t, path, 3, contents, originals)
+}
+
+func TestFilesWithoutComponentsOpenAndAreSavedInTheSameForm(t *testing.T) {
+	contents, originals := sample()
+	contents.Components = map[document.ComponentID]document.Component{}
+	contents.Pages["page1"] = document.Page{Name: "設定", Mode: document.Dark, Children: []document.ElementID{"settings"}}
+	contents.Pages["page2"] = document.Page{Name: "ログイン", Children: []document.ElementID{"login"}}
+	for _, id := range []document.ElementID{"button", "normal", "panel", "note", "label", "disabled"} {
+		delete(contents.Elements, id)
+	}
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 3), originals)
+	if at := slices.IndexFunc(unpack(t, path), func(e entry) bool { return e.header.Name == "components.json" }); string(unpack(t, path)[at].content) != "{}" {
+		t.Errorf("components.json = %s, want {}", unpack(t, path)[at].content)
+	}
+	savesInTheNewVersion(t, path, 3, contents, originals)
+}
+
 func savesInTheNewVersion(t *testing.T, path string, version int, contents document.Contents, originals images) {
 	t.Helper()
 	pack(t, path, replaceIn("manifest.json", `"formatVersion":3`, fmt.Sprintf(`"formatVersion":%d`, version))(unpack(t, path)))
@@ -323,7 +355,7 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 	if _, err := s.Open(editing, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Apply("editing", 0, document.DeleteElement{ID: "title1"}); err != nil {
+	if _, err := s.Apply("editing", 0, document.DeleteElements{IDs: []document.ElementID{"title1"}}); err != nil {
 		t.Fatal(err)
 	}
 	before := s.List()
@@ -379,12 +411,17 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 			return with("pages/%E7%A9%BA.json", []byte(`{"name":"","children":[]}`))(e)
 		}, document.ErrDuplicateID.Error()},
 		{"色と数値の変数の識別子の重複", replaceIn("variables.json", `"radius":{`, `"brand":{`), document.ErrDuplicateID.Error()},
-		{"共通部品の識別子の重複", replaceIn("components.json", `{"button":{`, `{"button":{"name":"","axes":[],"variants":[]},"button":{`), "duplicate"},
+		{"共通部品の識別子の重複", replaceIn("components.json", `{"button":{`, `{"button":{"axes":[],"variants":[]},"button":{`), "duplicate"},
 		{"数値の変数の識別子の重複", replaceIn("variables.json", `"numbers":{`, `"numbers":{"radius":{"name":"","light":1,"dark":1},`), "duplicate"},
 		{"遷移先がない", replaceIn(page2, `"frame":"settings"`, `"frame":"なし"`), document.ErrReference.Error()},
 		{"変数がない", replaceIn(page2, `"variable":"radius"`, `"variable":"なし"`), document.ErrReference.Error()},
 		{"画像の参照先がない", replaceIn(page2, `"asset":"png"`, `"asset":"なし"`), document.ErrReference.Error()},
 		{"部品がない", replaceIn(page2, `"component":"button"`, `"component":"なし"`), document.ErrReference.Error()},
+		{"原本がない", replaceIn("components.json", `"root":"normal"`, `"root":"なし"`), document.ErrReference.Error()},
+		{"原本の中身を共通部品に書いた、前の形", func(e []entry) []entry {
+			e = replaceIn("components.json", `"axes":`, `"name":"ボタン","axes":`)(e)
+			return replaceIn("components.json", `"root":"normal"`, `"root":{"id":"normal","name":"","x":0,"y":0,"width":0,"height":0,"group":{}}`)(e)
+		}, "components.json"},
 		{"負の大きさ", replaceIn(page1, `"width":390`, `"width":-390`), document.ErrValue.Error()},
 		{"フォルダの外を指す名前", with("../外.json", nil), `"../外.json" は、この形式にないファイルです`},
 		{"絶対パスの名前", with("/tmp/外", nil), "この形式にないファイルです"},
@@ -494,39 +531,45 @@ func TestFilesSharingTheSameDataAreRefused(t *testing.T) {
 func TestDamagedBytesNeverChangeTheDocument(t *testing.T) {
 	t.Parallel()
 	contents, originals := sample()
-	folder := t.TempDir()
-	path, broken := filepath.Join(folder, "file.aigaki"), filepath.Join(folder, "broken.aigaki")
+	path := filepath.Join(t.TempDir(), "file.aigaki")
 	version := snapshot(t, contents, 7)
 	write(t, path, version, originals)
 	whole, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	put := func(content []byte) error {
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	put := func(at int, content ...byte) {
 		t.Helper()
-		if err := os.WriteFile(broken, content, 0o600); err != nil {
+		if _, err := file.WriteAt(content, int64(at)); err != nil {
 			t.Fatal(err)
 		}
-		_, err := opened(broken, designfile.Read)
-		return err
 	}
-	for size := range len(whole) {
-		if put(whole[:size]) == nil {
+	for size := len(whole) - 1; size >= 0; size-- {
+		if err := file.Truncate(int64(size)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := opened(path, designfile.Read); err == nil {
 			t.Fatalf("%d バイトのうち %d バイトで切れたファイルを読めた", len(whole), size)
 		}
 	}
+	put(0, whole...)
 	refused := 0
-	for i := range whole {
-		changed := bytes.Clone(whole)
-		changed[i] ^= 0xff
-		if put(changed) != nil {
+	for i, original := range whole {
+		put(i, original^0xff)
+		if _, err := opened(path, designfile.Read); err != nil {
 			refused++
-			continue
+		} else {
+			holds(t, path, version, originals)
 		}
-		holds(t, broken, version, originals)
+		put(i, original)
 	}
-	if refused < len(whole)/2 {
-		t.Errorf("1 バイトの違いを %d / %d しか拒んでいない", refused, len(whole))
+	if refused < len(whole)/2 || refused == len(whole) {
+		t.Errorf("1 バイト変えた %d 個のうち、%d 個を拒んだ。半分より少なければ違いを見逃し、全部なら壊したファイルを元に戻していない", len(whole), refused)
 	}
 	t.Logf("1 バイト変えた %d 個のうち、%d 個を拒み、残りは中身が同じだった", len(whole), refused)
 }

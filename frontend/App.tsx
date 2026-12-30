@@ -9,18 +9,19 @@ import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { editorOf, leaving, noticeOf, returnTo, type Screen, switching, withMissing } from "./files/switching.ts";
 import { fileAccess, type Permission } from "./sync/access.ts";
-import { followConversion, undoInField, undoTarget } from "./sync/commands.ts";
+import { dropStrayPresses, followConversion, undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, indexWrites, lostByQuitting, modalToShow, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 const converting = followConversion(document);
+dropStrayPresses(document);
 
 const ignore = () => {};
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "files" });
-  const [{ whenLeaving, whenConfirmed, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
+  const [{ whenLeaving, whenConfirmed, unlessRefused, dropQuit, choose, leaveFor, stay }] = useState(() => leaving(setScreen));
   const [seen, setSeen] = useState<number[]>([]);
   const [chosen, setChosen] = useState<number>();
   const [copying, setCopying] = useState<Pick<Save, "document" | "alert">>();
@@ -136,15 +137,19 @@ export function App() {
             lost={lost.map(({ document }) => document.name)}
             chosen={chosen === failure.alert}
             onRetry={() => {
+              dropQuit();
               answered(failure);
-              documents.save(failure.document.id).catch(ignore);
+              whenConfirmed(async () => {})()
+                .catch(ignore)
+                .then(() => documents.save(failure.document.id))
+                .catch(ignore);
             }}
-            onSaveAs={() => setCopying(failure)}
+            onSaveAs={() => dropQuit().then(() => setCopying(failure))}
             onReturn={() => {
               const shown = editing?.document.id === failure.document.id;
               returnTo(failure.document.id, documents, shown ? stay : edit).then(() => answered(failure), ignore);
             }}
-            onQuit={() => documents.quitWithoutSaving(lost.map(({ document }) => document.id)).catch(ignore)}
+            onQuit={() => unlessRefused(() => documents.quitWithoutSaving(lost.map(({ document }) => document.id))).catch(ignore)}
           />
         )
       )}

@@ -7,7 +7,7 @@ const focused = (type: "button" | "text" | "radio") => ({
   matches: (selector: string) => selector.startsWith("input") && type !== "button" && !selector.includes(`:not([type=${type}])`),
 });
 
-const page = (type?: Parameters<typeof focused>[0]) => ({ activeElement: type ? focused(type) : null, querySelector: () => null });
+const page = (type?: Parameters<typeof focused>[0]) => ({ activeElement: type ? focused(type) : null, querySelector: () => null, getSelection: () => null });
 
 test("取り消しとやり直しは、文字の入力欄に入力中なら入力欄に、それ以外ではファイルに行う", () => {
   for (const command of ["undo", "redo"]) {
@@ -23,8 +23,8 @@ test("保存は、取り消しとして扱わない", () => {
   for (const command of ["save", "saveAs"]) assert.equal(undoTarget(command, focused("text")), undefined, command);
 });
 
-test("複製、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない", () => {
-  for (const command of ["duplicate", "delete", "group", "ungroup"]) {
+test("複製、コピー、貼り付け、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない", () => {
+  for (const command of ["duplicate", "copy", "paste", "delete", "group", "ungroup"]) {
     assert.equal(elementCommand(command, page("text")), undefined, command);
     assert.equal(elementCommand(command, { ...page(), activeElement: textarea }), undefined, command);
     assert.equal(elementCommand(command, page("radio")), command);
@@ -38,6 +38,19 @@ test("削除のキーは、修飾キーなしの delete だけにする", () => 
   const key = (key: string, held = {}) => commandOfKey({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held });
   assert.deepEqual([key("Backspace"), key("Delete"), key("d"), key("Enter")], ["delete", "delete", undefined, undefined]);
   for (const held of ["metaKey", "ctrlKey", "altKey", "shiftKey"]) assert.equal(key("Backspace", { [held]: true }), undefined, held);
+});
+
+test("⌘C でコピー、⌘V で貼り付ける。大文字でも同じにし、⌘ を押していないときと、ほかの修飾キーも押しているときは効かせない。ツールは替えない", () => {
+  const key = (key: string, held = {}) => commandOfKey({ key, metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, ...held });
+  assert.deepEqual(["c", "v", "C", "V", "x", "d", "r", "Backspace"].map((name) => key(name)), ["copy", "paste", "copy", "paste", undefined, undefined, undefined, undefined]);
+  for (const held of [{ metaKey: false }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }]) assert.deepEqual([key("c", held), key("v", held)], [undefined, undefined], JSON.stringify(held));
+  assert.deepEqual([toolCommand("copy", page()), toolCommand("paste", page())], [undefined, undefined]);
+});
+
+test("画面の文字を選んでいる間の ⌘C は、文字のコピーに任せる。貼り付けと、文字を選んでいないときの ⌘C は、要素に行う", () => {
+  const selecting = (type: string) => ({ ...page(), getSelection: () => ({ type }) });
+  assert.deepEqual(["Range", "Caret", "None"].map((type) => elementCommand("copy", selecting(type))), [undefined, "copy", "copy"]);
+  assert.deepEqual([elementCommand("paste", selecting("Range")), toolCommand("copy", selecting("Range"))], ["paste", undefined]);
 });
 
 test("R、O、L で図形のツールを選ぶ。大文字でも選び、修飾キーを押しているときと、文字の入力欄に入力中は選ばない", () => {
@@ -176,12 +189,12 @@ test("変換中かどうかは、変換の始まりから、終わるか欄を�
   assert.deepEqual([after("compositionstart"), after("focusout")], [true, false], "変換の途中で欄を離れた");
 });
 
-test("編集画面の値を確定するとき、入力中の欄からは焦点を外し、手前のダイアログの欄には残す", () => {
-  const left = (type: "button" | "text", inDialog: boolean) => {
+test("編集画面の値を確定するとき、入力中の欄からは焦点を外し、手前のダイアログの欄と、書体を探す欄には残す", () => {
+  const left = (type: "button" | "text", place?: "dialog *" | "[role=combobox]") => {
     let done = false;
-    const matches = (selector: string) => (selector === "dialog *" ? inDialog : focused(type).matches(selector));
+    const matches = (selector: string) => (place && selector.includes(place)) || focused(type).matches(selector);
     leaveDraft({ matches, blur: () => (done = true) });
     return done;
   };
-  assert.deepEqual([left("text", false), left("text", true), left("button", false)], [true, false, false]);
+  assert.deepEqual([left("text"), left("text", "dialog *"), left("text", "[role=combobox]"), left("button")], [true, false, false, false]);
 });

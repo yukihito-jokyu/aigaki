@@ -25,8 +25,6 @@ export function traced(stroke: Stroke, cursor: Point, view: View): Stroke {
   return { ...stroke, cursor, points: last && distance(last, at) * view.zoom < SAME ? stroke.points : [...stroke.points, at] };
 }
 
-export const drawnTo = (stroke: Stroke, cursor: Point, view: View, pressing: boolean) => (pressing ? traced(stroke, cursor, view) : undefined);
-
 export function strokeOf(target: Target | undefined, { points, pen }: Stroke, zoom: number, shape: (points: Point[], zoom: number) => Vertex[]): Step {
   const { drawing } = pen;
   if (!target || !drawing || !points.some((at) => distance(points[0]!, at) * zoom >= SMALLEST_DRAG)) return { pen: {}, selected: [] };

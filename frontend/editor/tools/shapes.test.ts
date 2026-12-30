@@ -7,7 +7,7 @@ import type { Tool } from "./frames.ts";
 import { draggedRects, dragTo, pressAt, release } from "./gestures.ts";
 import { drop, element, everyKind, file, kinds, picture, rectangle, stroke } from "./sample.ts";
 import { elementAt, outlinesOf, piecesOf } from "./selection.ts";
-import { type Drawn, droppedInstance, NEW_FILL, NEW_STROKE, nameOfNew, newFrame, type Placed, SHAPES, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
+import { besideGroup, type Drawn, droppedInstance, NEW_FILL, NEW_STROKE, nameOfNew, newFrame, type Placed, SHAPES, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 
@@ -68,7 +68,7 @@ const nested = () =>
       locked: element(0, 200, 50, 50, { frame: { mode: "" }, locked: true }),
       group: element(200, 200, 0, 0, { children: ["grouped"] }),
       grouped: element(0, 0, 50, 50, { frame: { mode: "" } }),
-      root: element(0, 0, 0, 0, { group: {}, children: ["panel"] }),
+      root: element(0, 0, 0, 0, { name: "ボタン", group: {}, children: ["panel"] }),
       panel: element(0, 0, 30, 30, { frame: { mode: "" } }),
     },
     ["back"],
@@ -95,27 +95,67 @@ test("図形は、押した所で一番手前のフレームの中に、その�
 test("部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする", () => {
   const dropped = (document: Contents, x: number, y: number) => {
     const page = document.pages![0]!;
-    const drawn = droppedInstance(document, "button", { x, y }, pieces(document));
+    const drawn = droppedInstance(document, page, "button", { x, y }, pieces(document));
     const placed = withDrawn(document, page, { ...drawn, id: "new" });
     const [outline] = outlinesOf(placed, pieces(placed), ["new"], false);
     return { drawn, box: outline && [outline.x, outline.y, outline.width, outline.height], name: nameOfNew(document, page, drawn) };
   };
   const instance = { component: "button", choice: null, texts: null };
-  assert.deepEqual(dropped(nested(), 10, 20), { drawn: { x: -5, y: 5, width: 0, height: 0, instance }, box: [-5, 5, 30, 30], name: "button" });
+  assert.deepEqual(dropped(nested(), 10, 20), { drawn: { x: -5, y: 5, width: 0, height: 0, instance }, box: [-5, 5, 30, 30], name: "ボタン" });
   const parents = ([[10, 10], [110, 120], [160, 170], [220, 220], [110, 310], [310, 320]] as const).map((at) => dropped(nested(), ...at).drawn.parent);
   assert.deepEqual(parents, [undefined, "back", "cover", "inner", "back", "grouped"], "図形と同じ親");
   assert.deepEqual(dropped(nested(), 170, 180).box, [155.5, 165.5, 30, 30], "親の中で、整数の位置");
 
   const spread = nested();
   Object.assign(spread.elements!.panel!, { x: 7.25, y: -300 });
-  assert.deepEqual(dropped(spread, 170, 180), { drawn: { parent: "cover", x: -2.25, y: 315, width: 0, height: 0, instance }, box: [155.5, 165.5, 30, 30], name: "button" }, "原本の中身が、離れた所にある");
+  assert.deepEqual(dropped(spread, 170, 180), { drawn: { parent: "cover", x: -2.25, y: 315, width: 0, height: 0, instance }, box: [155.5, 165.5, 30, 30], name: "ボタン" }, "原本の中身が、離れた所にある");
 
   const small = nested();
   Object.assign(small.elements!.cover!, { width: 25, height: 25 });
   assert.equal(dropped(small, 155, 155).drawn.parent, "inner", "部品より小さい長方形");
   const unseen = nested();
   unseen.elements!.panel!.hidden = true;
-  assert.deepEqual(dropped(unseen, 10, 20), { drawn: { x: 10, y: 20, width: 0, height: 0, instance }, box: undefined, name: "button" }, "中身がすべて非表示");
+  assert.deepEqual(dropped(unseen, 10, 20), { drawn: { x: 10, y: 20, width: 0, height: 0, instance }, box: undefined, name: "ボタン" }, "中身がすべて非表示");
+});
+
+test("部品を原本の中で離したら、原本の中のフレームと図形をないものとして、後ろのフレームの中に置く。原本がページの直下にあれば、ページに置く", () => {
+  const document = nested();
+  Object.assign(document.elements!, { edited: element(0, 0, 0, 0, { group: {}, children: ["inner"] }) });
+  document.elements!.back!.children = ["edited", "locked", "group"];
+  const parentAt = (x: number, y: number) => droppedInstance(document, document.pages![0]!, "button", { x, y }, pieces(document)).parent;
+  assert.deepEqual([parentAt(160, 170), parentAt(220, 220)], ["cover", "inner"], "原本でないグループの中");
+  document.components!.edited = [{ choice: null, root: "edited" }];
+  assert.deepEqual([parentAt(160, 170), parentAt(220, 220)], ["back", "back"]);
+  document.pages![0]!.children = ["root"];
+  Object.assign(document.elements!.root!, { x: 0, y: 0 });
+  assert.equal(parentAt(15, 15), undefined);
+});
+
+test("登録した原本は、グループの右へ 40 離し、上の端をそろえて置く。見えている要素との間が 40 より狭ければ、なくなるまで右へずらす", () => {
+  const at = (more: { [id: string]: Element } = {}, group: Partial<Element> = {}) => {
+    const elements = { group: element(100, 200, 0, 0, { group: {}, children: ["back", "mark"], ...group }), back: element(0, 0, 60, 30, rectangle()), mark: element(50, 10, 30, 10, rectangle()), ...more };
+    const document = file(elements, ["group", ...Object.keys(more)]);
+    return besideGroup(document, document.pages![0]!, "group");
+  };
+  const box = (x: number, y: number, width = 50, height = 30, more: Partial<Element> = {}) => element(x, y, width, height, { ...rectangle(), ...more });
+  assert.deepEqual(at(), { x: 220, y: 200 }, "右に何もない");
+  assert.deepEqual(at({ one: box(230, 210) }), { x: 320, y: 200 }, "重なる 1 つ");
+  assert.deepEqual(at({ two: box(350, 210), one: box(230, 210) }), { x: 440, y: 200 }, "ずらした先で重なる 2 つ目");
+  assert.deepEqual(at({ one: box(339, 200) }), { x: 429, y: 200 }, "右との間が 39");
+  assert.deepEqual(at({ one: box(340, 200) }), { x: 220, y: 200 }, "右との間が 40");
+  assert.deepEqual([at({ one: box(220, 269) }), at({ one: box(220, 131) })], [{ x: 310, y: 200 }, { x: 310, y: 200 }], "上下の間が 39");
+  assert.deepEqual([at({ one: box(220, 270) }), at({ one: box(220, 130) })], [{ x: 220, y: 200 }, { x: 220, y: 200 }], "上下の間が 40");
+  assert.deepEqual(at({ one: box(230, 210, 50, 30, { hidden: true }) }), { x: 220, y: 200 }, "非表示");
+  assert.deepEqual(at({ one: box(230, 210, 50, 30, { locked: true }) }), { x: 320, y: 200 }, "ロック中");
+  assert.deepEqual(at({ one: box(230.1, 210, 50.2) }), { x: 320.3, y: 200 }, "端数");
+  assert.deepEqual(at({ a: box(219.99999999999997, 200, 0.1), b: box(260, 200, 1 / 3), c: box(300.33333333333337, 200, 0.7) }).x, 341.033333, "端数が続いても終わる");
+  assert.deepEqual(at({}, { children: ["mark"] }), { x: 170, y: 200 }, "枠の左上が、グループの原点とずれる");
+  assert.deepEqual(at({ one: box(230, 210) }, { children: ["mark"] }), { x: 270, y: 200 }, "原点がずれていて、重なる");
+  const screen = element(10, 20, 390, 844, { frame: { mode: "" }, children: ["group"] });
+  const inside = file({ screen, group: element(100, 200, 0, 0, { group: {}, children: ["back"] }), back: box(0, 0, 60, 30) }, ["screen"]);
+  assert.deepEqual(besideGroup(inside, inside.pages![0]!, "group"), { x: 440, y: 220 }, "画面の中のグループは、画面の右");
+  inside.elements!.group!.x = 500;
+  assert.deepEqual(besideGroup(inside, inside.pages![0]!, "group"), { x: 610, y: 220 }, "画面からはみ出したグループ");
 });
 
 const onScreen = (look: Partial<Element>, more: { [id: string]: Element } = {}) =>

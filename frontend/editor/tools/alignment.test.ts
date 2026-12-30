@@ -19,7 +19,7 @@ const HOLDERS = Object.entries({ フレーム: { frame: { mode: "" } }, ...kinds
 
 const travel = (press: Press, document: LaidOut, zoom = 1) => {
   const { ids, into } = landingOf(press, document, pieces(document))!;
-  return snapped(press, stopsOf(pieces(document), ids, into), zoom);
+  return snapped(press, stopsOf(pieces(document), ids, into), zoom, document);
 };
 
 function carry(document: Contents, ids: string[], dx: number, dy: number, zoom = 1, grabbed = 0.5) {
@@ -593,13 +593,15 @@ test("重なった入れ物の中の要素を揃えると、中心が中に残�
   }
 });
 
-test("自動配置に並んだ図形の中の要素を揃えると、並びの中では図形に残して揃えた所に置き、並びの外へ出たら外へ移す。並んだフレームからは、並びの中へ移す", () => {
+test("自動配置に並んだ図形の中の要素を揃えると、並びの中では図形に残して揃えた所に置き、並びの外へ出たら外へ移す。並んだフレームからは、並びの中へ移す。図形の中のフレームからは、図形の中へ移す", () => {
   for (const [kind, look] of HOLDERS) {
     const document = laidOut(
       file(
         {
           list: frame(0, 0, 300, 300, ["card"], { frame: { mode: "", layout: layout("vertical", [10, 10, 10, 10], 10) } }),
-          card: element(0, 0, 100, 100, { ...look, children: ["dot"] }),
+          card: element(0, 0, 100, 100, { ...look, children: ["dot", "photo"] }),
+          photo: frame(30, 30, 40, 40, ["tag"]),
+          tag: shape(10, 10, 20, 20),
           dot: shape(40, 40, 20, 20),
           at200: shape(200, 400, 20, 20),
           at400: shape(400, 400, 20, 20),
@@ -609,7 +611,10 @@ test("自動配置に並んだ図形の中の要素を揃えると、並びの�
     );
     const end = { axis: "x", to: "end" } as const;
     const changes = arranged(document, pieces(document), ["dot", "at200"], end);
-    if (look === HOLDERS[0]![1]) assert.deepEqual(newParents(changes), { dot: "list" });
+    const nested = arranged(document, pieces(document), ["tag", "at200"], end);
+    const holder = look === HOLDERS[0]![1] ? "list" : "card";
+    assert.deepEqual(newParents(nested), { tag: holder }, kind);
+    if (holder === "list") assert.deepEqual(newParents(changes), { dot: "list" });
     else assert.deepEqual([newParents(changes), boxOf(laidOut(withRects(document, changes)), "dot").x], [{}, 200], kind);
     checkInSight(document, [[kind, ["dot", "at400"], end, { dot: 400 }, { dot: "" }]]);
   }

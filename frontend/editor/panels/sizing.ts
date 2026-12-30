@@ -43,7 +43,7 @@ export const widenText = (chosen: Chosen[], to: string) =>
 export function refusalOf<Failure extends { reason: string }>(failure: Failure, { cause }: Error, { elements }: Contents): Failure {
   const { parent, child, side } = Object(cause) as { parent?: string; child?: string; side?: string };
   if (!parent || !child || !side) return failure;
-  const nameOf = (id: string) => `「${elements?.[id]?.name}」`;
+  const nameOf = (id: string) => (elements?.[id] ? `「${elements[id].name}」` : "貼り付ける要素");
   const size = SIDES[side];
   const reason = `${nameOf(parent)}の${size}は「内容に合わせる」、その中の${nameOf(child)}の${size}は「親に合わせる」なので、大きさが決まりません。どちらかの${size}を「固定」にしてください。`;
   return { ...failure, reason };

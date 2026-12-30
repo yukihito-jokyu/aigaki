@@ -139,11 +139,13 @@ func TestFailuresChangeNothing(t *testing.T) {
 		want error
 	}{
 		"3 件のうち 1 件の失敗": {func() (session.Snapshot, error) {
-			return s.Apply("a", 3, rename("途中"), document.DeleteElement{ID: "missing"}, create("new"))
+			return s.Apply("a", 3, rename("途中"), document.DeleteElements{IDs: []document.ElementID{"missing"}}, create("new"))
 		}, document.ErrNotFound},
 		"古い番号の変更": {func() (session.Snapshot, error) { return s.Apply("a", 2, rename("古い")) }, session.ErrRevisionConflict},
 		"古い番号の作成": {func() (session.Snapshot, error) { return s.Apply("a", 2, create("new")) }, session.ErrRevisionConflict},
-		"古い番号の削除": {func() (session.Snapshot, error) { return s.Apply("a", 2, document.DeleteElement{ID: "shape"}) }, session.ErrRevisionConflict},
+		"古い番号の削除": {func() (session.Snapshot, error) {
+			return s.Apply("a", 2, document.DeleteElements{IDs: []document.ElementID{"shape"}})
+		}, session.ErrRevisionConflict},
 		"古い番号の移動": {func() (session.Snapshot, error) {
 			return s.Apply("a", 2, document.MoveElements{IDs: []document.ElementID{"shape"}, Parent: document.InPage("page"), Index: 0})
 		}, session.ErrRevisionConflict},
@@ -176,7 +178,7 @@ func TestFailuresChangeNothing(t *testing.T) {
 func TestCreateUpdateAndDeleteAreUndoneAndRedone(t *testing.T) {
 	s := start(t, "a")
 	versions := []document.Contents{contents("a")}
-	for i, operation := range []document.Operation{create("new"), rename("1"), document.DeleteElement{ID: "shape"}} {
+	for i, operation := range []document.Operation{create("new"), rename("1"), document.DeleteElements{IDs: []document.ElementID{"shape"}}} {
 		versions = append(versions, must(t)(s.Apply("a", i, operation)).Document.Contents())
 	}
 	for i := 1; i < len(versions); i++ {
@@ -244,7 +246,7 @@ func TestChangeWithoutEffectLeavesHistoryAlone(t *testing.T) {
 	must(t)(s.Undo("a", 1))
 	before := s.state(t, "a")
 
-	must(t)(s.Apply("a", 2, rename("0"), create("new"), document.DeleteElement{ID: "new"}))
+	must(t)(s.Apply("a", 2, rename("0"), create("new"), document.DeleteElements{IDs: []document.ElementID{"new"}}))
 	must(t)(s.Apply("a", 2))
 
 	if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
@@ -287,6 +289,32 @@ func TestHistoryLastsUntilTheFileIsClosed(t *testing.T) {
 	}
 	if got := s.state(t, "a"); !reflect.DeepEqual(got, before) {
 		t.Errorf("%+v, want %+v", got, before)
+	}
+}
+
+func TestCopiedElementsStayInTheFile(t *testing.T) {
+	s := start(t, "a", "b")
+	remembered := func(id document.FileID, revision int, copy bool) int {
+		t.Helper()
+		found, err := s.Remember(id, revision, func(now document.Document, before document.Copied) document.Copied {
+			if copy {
+				return now.Copy([]document.ElementID{"shape"}, nil)
+			}
+			return before
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(found.Roots)
+	}
+	remembered("a", 0, true)
+	must(t)(s.Apply("a", 0, rename("1")))
+	if a, b := remembered("a", 1, false), remembered("b", 0, false); a != 1 || b != 0 || len(s.changes) != 1 {
+		t.Errorf("コピーした要素 = %d 個と、別のファイルに %d 個、通知 %d 件, want 1 個と 0 個、1 件", a, b, len(s.changes))
+	}
+	must(t)(s.Switch("a", 1, contents("c")))
+	if c := remembered("c", 0, false); c != 0 {
+		t.Errorf("別名で保存したファイルに、コピーした要素が %d 個残った", c)
 	}
 }
 

@@ -133,10 +133,11 @@ func everyKind() document.Contents {
 	}
 	return document.Contents{
 		ID:       "file",
-		Settings: document.Settings{Mode: document.Light, PageOrder: []document.PageID{"page", "other"}},
+		Settings: document.Settings{Mode: document.Light, PageOrder: []document.PageID{"page", "other", "parts"}},
 		Pages: map[document.PageID]document.Page{
 			"page":  {Children: ids{"screen", "detail", "front"}},
 			"other": {Children: ids{"far", "logo"}},
+			"parts": {Children: ids{"original"}},
 		},
 		Elements: map[document.ElementID]document.Element{
 			"screen":   {Attributes: place(-100, 200, document.Frame{Fill: &red}, nil), Children: ids{"linked", "group", "nested", "circle", "rule", "star"}},
@@ -165,16 +166,21 @@ func everyKind() document.Contents {
 
 func checkEdit(t *testing.T, name string, run func(*screen.Documents) (int, error), change func(map[document.ElementID]document.Element, map[document.PageID]document.Page)) {
 	t.Helper()
-	files, documents := openContents(t, everyKind())
+	checkEditOf(t, name, everyKind, run, func(want document.Contents) { change(want.Elements, want.Pages) })
+}
+
+func checkEditOf(t *testing.T, name string, before func() document.Contents, run func(*screen.Documents) (int, error), change func(document.Contents)) {
+	t.Helper()
+	files, documents := openContents(t, before())
 	revision := must[int](t)(run(documents))
-	want := everyKind()
-	change(want.Elements, want.Pages)
+	want := before()
+	change(want)
 	if got := contentsOf(t, files); revision != 1 || !reflect.DeepEqual(got, want) {
 		t.Errorf("%s: 番号 %d の %+v, want 番号 1 の %+v", name, revision, got, want)
 	}
 	undone := must[screen.Step](t)(documents.Undo("file", revision))
-	if got := contentsOf(t, files); !reflect.DeepEqual(got, everyKind()) {
-		t.Errorf("%s: 1 回取り消した後が %+v, want %+v", name, got, everyKind())
+	if got := contentsOf(t, files); !reflect.DeepEqual(got, before()) {
+		t.Errorf("%s: 1 回取り消した後が %+v, want %+v", name, got, before())
 	}
 	must[screen.Step](t)(documents.Redo("file", undone.Revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, want) {
@@ -188,7 +194,8 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 	added := &screen.Stroke{Color: screen.Value[screen.Color]{Direct: &screen.Color{R: 255, A: 128}}, Width: 2}
 	fill := document.Direct(document.Color{R: 5, G: 6, B: 7, A: 8})
 	bound := document.Stroke{Color: document.FromVariable[document.Color]("accent"), Width: 1}
-	color := &screen.Color{R: 5, G: 6, B: 7, A: 8}
+	color := &screen.Value[screen.Color]{Direct: &screen.Color{R: 5, G: 6, B: 7, A: 8}}
+	length := direct(12.5)
 	lineHeight, right, auto := document.Direct(12.5), "right", true
 	texts := func(change func(*document.Text)) map[document.ElementID]func(*document.Attributes) {
 		return map[document.ElementID]func(*document.Attributes){"text": func(a *document.Attributes) {
@@ -286,7 +293,7 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 				a.Content = document.Path{Stroke: &bound, Opacity: 12.5, Points: make([]document.Vertex, 2)}
 			},
 		}},
-		{"角丸", changes{"linked": {CornerRadius: &height}}, map[document.ElementID]func(*document.Attributes){"linked": func(a *document.Attributes) {
+		{"角丸", changes{"linked": {CornerRadius: &length}}, map[document.ElementID]func(*document.Attributes){"linked": func(a *document.Attributes) {
 			a.Content = document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 60, CornerRadius: document.Direct(12.5)}
 		}}},
 		{"角の数", changes{"star": {Sides: &sides}}, map[document.ElementID]func(*document.Attributes){"star": func(a *document.Attributes) { a.Content = document.Polygon{Stroke: &bound, Opacity: 100, Sides: 8} }}},
@@ -301,7 +308,7 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 		{"文字の色", changes{"text": {Fill: color}}, texts(func(text *document.Text) { text.Color = fill })},
 		{"文字の内容", changes{"text": {Text: &name}}, texts(func(text *document.Text) { text.Text = "後" })},
 		{"文字の書体", changes{"text": {Font: &name}}, texts(func(text *document.Text) { text.Font = "後" })},
-		{"文字の大きさ", changes{"text": {FontSize: &height}}, texts(func(text *document.Text) { text.FontSize = document.Direct(12.5) })},
+		{"文字の大きさ", changes{"text": {FontSize: &length}}, texts(func(text *document.Text) { text.FontSize = document.Direct(12.5) })},
 		{"文字の行間", changes{"text": {LineHeight: &height}}, texts(func(text *document.Text) { text.LineHeight = &lineHeight })},
 		{"文字の揃え", changes{"text": {Align: &right}}, texts(func(text *document.Text) { text.Align = document.AlignRight })},
 		{"文字の幅の種類", changes{"text": {AutoWidth: &auto}}, texts(func(text *document.Text) { text.AutoWidth = true })},
@@ -576,6 +583,33 @@ func TestElementLeavesAFrameAtTheGuideInOneChange(t *testing.T) {
 	}
 }
 
+func TestChildrenLeaveTheParentThatMoves(t *testing.T) {
+	at := func(x, y float64, content document.Content, children ...document.ElementID) document.Element {
+		return document.Element{Attributes: document.Attributes{X: x, Y: y, Content: content}, Children: children}
+	}
+	files, documents := openPage(t, map[document.ElementID]document.Element{
+		"screen": at(0, 0, document.Frame{}, "card"),
+		"card":   at(100, 100, document.Rectangle{CornerRadius: document.Direct(0.0)}, "title", "button", "mark"),
+		"title":  at(10, 10, document.Rectangle{CornerRadius: document.Direct(0.0)}),
+		"button": at(150, 30, document.Rectangle{CornerRadius: document.Direct(0.0)}),
+		"mark":   at(160, 40, document.Rectangle{CornerRadius: document.Direct(0.0)}),
+	}, "screen")
+	before := contentsOf(t, files)
+
+	revision := must[int](t)(documents.MoveElements("file", 0, ids{"card"}, 150, 0, copies{"mark": "", "button": ""}, nil))
+	got := contentsOf(t, files)
+	if want := (ids{"screen", "button", "mark"}); !slices.Equal(got.Pages["page"].Children, want) || !slices.Equal(got.Elements["card"].Children, ids{"title"}) {
+		t.Errorf("ページの子 = %v, want %v。親の子 = %v, want [title]", got.Pages["page"].Children, want, got.Elements["card"].Children)
+	}
+	if card, button := got.Elements["card"], got.Elements["button"]; card.X != 250 || button.X != 400 || button.Y != 130 {
+		t.Errorf("親の X = %v, want 250。外へ出した要素 = %v, %v, want 400, 130", card.X, button.X, button.Y)
+	}
+	must[screen.Step](t)(documents.Undo("file", revision))
+	if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
+		t.Errorf("1 回取り消した後が %+v, want %+v", got, before)
+	}
+}
+
 func TestFrameKeepsItsIncomingLinksWhenItLeaves(t *testing.T) {
 	contents := everyKind()
 	row := contents.Elements["front"]
@@ -629,6 +663,100 @@ func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 	must[screen.Step](t)(documents.Undo("file", must[screen.Step](t)(documents.Undo("file", again)).Revision))
 	if got := contentsOf(t, files); !reflect.DeepEqual(got, original) {
 		t.Errorf("2 回取り消した後 = %+v, want %+v", got, original)
+	}
+}
+
+func TestPasteFollowsTheSelectionAndTheLaidOutPlaces(t *testing.T) {
+	contents := everyKind()
+	nested := contents.Elements["nested"]
+	nested.Width, nested.Height = 200, 100
+	contents.Elements["nested"] = nested
+	files, documents := openContents(t, contents)
+	revision := 0
+	paste := func(from, as, parent document.ElementID, laid map[document.ElementID]screen.Rect, selected ...document.ElementID) [2]float64 {
+		t.Helper()
+		revision = must[int](t)(documents.PasteElements("file", revision, copies{from: as}, "page", selected, 16, laid))
+		got := contentsOf(t, files)
+		siblings := got.Pages["page"].Children
+		if parent != "page" {
+			siblings = got.Elements[parent].Children
+		}
+		if !slices.Contains(siblings, as) {
+			t.Errorf("%s の中 = %v, want %s がある", parent, siblings, as)
+		}
+		return [2]float64{got.Elements[as].X, got.Elements[as].Y}
+	}
+	must[ids](t)(documents.CopyElements("file", 0, ids{"front"}, nil))
+	places := [][2]float64{paste("front", "new1", "page", nil, "front"), paste("front", "new2", "page", nil, "new1"), paste("front", "new3", "nested", nil, "nested"), paste("front", "new4", "nested", nil, "new3")}
+	if want := [][2]float64{{16.5, 16.25}, {32.5, 32.25}, {0.5, 0.25}, {16.5, 16.25}}; !reflect.DeepEqual(places, want) {
+		t.Errorf("続けて貼り付けた位置 = %v, want %v", places, want)
+	}
+	if got := contentsOf(t, files); !slices.Equal(got.Pages["page"].Children, ids{"screen", "detail", "front", "new1", "new2"}) || !slices.Equal(got.Elements["nested"].Children, ids{"photo", "new3", "new4"}) {
+		t.Errorf("続けて貼り付けた順 = %v と %v", got.Pages["page"].Children, got.Elements["nested"].Children)
+	}
+
+	laid := map[document.ElementID]screen.Rect{"nested": {X: 300, Y: 400, Width: 20, Height: 30}}
+	must[ids](t)(documents.CopyElements("file", revision, ids{"nested"}, laid))
+	if at := paste("nested", "nested2", "screen", laid, "nested"); at != [2]float64{316, 416} {
+		t.Errorf("並べた後の元と同じ所に貼り付けた位置 = %v, want 316, 416", at)
+	}
+}
+
+func TestPasteReturnsWhatWasCopiedInOneChange(t *testing.T) {
+	files, documents := openContents(t, everyKind())
+	paste := func(revision int, page document.PageID, as copies) int {
+		t.Helper()
+		return must[int](t)(documents.PasteElements("file", revision, as, page, nil, 16, nil))
+	}
+	if revision := paste(0, "page", copies{"far": "new"}); revision != 0 {
+		t.Errorf("コピーする前の貼り付け = %d 番, want 0 番", revision)
+	}
+	laid := map[document.ElementID]screen.Rect{"nested": {X: 300, Y: 400, Width: 20, Height: 30}}
+	if copied := must[ids](t)(documents.CopyElements("file", 0, ids{"photo", "none", "nested", "far"}, laid)); !slices.Equal(copied, ids{"nested", "far"}) {
+		t.Errorf("コピーした要素 = %v, want nested と far", copied)
+	}
+	if copied := must[ids](t)(documents.CopyElements("file", 0, ids{"none"}, nil)); !slices.Equal(copied, ids{"nested", "far"}) {
+		t.Errorf("ない要素をコピーした後の、覚えている要素 = %v, want 前のまま", copied)
+	}
+	name := "変えた後"
+	must[int](t)(documents.ChangeElements("file", 0, changes{"nested": {Name: &name}, "photo": {Name: &name}}, nil))
+	changed := must[int](t)(documents.DeleteElements("file", 1, ids{"far"}, nil, false))
+	before := contentsOf(t, files)
+	as := copies{"photo": "photo2", "none": "none2", "nested": "nested2", "far": "far2"}
+	pasted := paste(changed, "other", as)
+
+	got, original := contentsOf(t, files), everyKind()
+	if want := (ids{"logo", "nested2", "far2"}); !slices.Equal(got.Pages["other"].Children, want) {
+		t.Errorf("貼り付けたページの子 = %v, want %v", got.Pages["other"].Children, want)
+	}
+	nested := original.Elements["nested"].Attributes
+	nested.X, nested.Y, nested.Width, nested.Height = 200, 600, 20, 30
+	if row := got.Elements["nested2"]; !reflect.DeepEqual(row.Attributes, nested) || len(row.Children) != 1 || !reflect.DeepEqual(got.Elements[row.Children[0]], original.Elements["photo"]) {
+		t.Errorf("貼り付けたフレーム = %+v, want %+v と写真", row, nested)
+	}
+	if !reflect.DeepEqual(got.Elements["far2"], original.Elements["far"]) || len(got.Elements) != len(before.Elements)+3 {
+		t.Errorf("消した要素の貼り付け = %+v, 要素は %d 個", got.Elements["far2"], len(got.Elements))
+	}
+	if step := must[screen.Step](t)(documents.Undo("file", pasted)); !reflect.DeepEqual(contentsOf(t, files), before) {
+		t.Errorf("1 回取り消した後（%d 番） = %+v, want %+v", step.Revision, contentsOf(t, files), before)
+	}
+
+	files.StartSave("file", true)
+	files.FinishSave("file", true, nil)
+	reopen, err := files.Close("file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopen()
+	if now := must[session.Snapshot](t)(files.Get("file")).Revision; paste(now, "other", as) == now {
+		t.Error("閉じるのを断られたファイルで、コピーした要素が貼り付かない")
+	}
+	files.StartSave("file", true)
+	files.FinishSave("file", true, nil)
+	must[func()](t)(files.Close("file"))
+	opened := must[session.Snapshot](t)(files.Open(everyKind(), 0))
+	if now := opened.Revision; paste(now, "page", as) != now {
+		t.Error("ファイルを閉じても、コピーした要素が残った")
 	}
 }
 
@@ -693,7 +821,7 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		contents.Elements[id] = row
 		return contents
 	}
-	name, negative, one, sides, rising, nested := "後", -1.0, 1.0, 5, true, document.ElementID("nested")
+	name, dark, negative, one, corner, sides, rising, nested := "後", "dark", -1.0, 1.0, direct(1), 5, true, document.ElementID("nested")
 	refused := func(changes changes) func(*screen.Documents) (int, error) {
 		return func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, changes, nil) }
 	}
@@ -711,6 +839,14 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"古い番号で複製する", func(d *screen.Documents) (int, error) {
 			return d.DuplicateElements("file", 0, copies{"far": "new"}, 1, 1)
 		}, session.ErrRevisionConflict},
+		{"古い番号でコピーする", func(d *screen.Documents) (int, error) {
+			_, err := d.CopyElements("file", 0, ids{"far"}, nil)
+			return 0, err
+		}, session.ErrRevisionConflict},
+		{"古い番号で貼り付ける", func(d *screen.Documents) (int, error) {
+			must[ids](t)(d.CopyElements("file", 1, ids{"far"}, nil))
+			return d.PasteElements("file", 0, copies{"far": "new"}, "page", nil, 16, nil)
+		}, session.ErrRevisionConflict},
 		{"古い番号で削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, ids{"far"}, nil, false) }, session.ErrRevisionConflict},
 		{"ロック中の親の中を変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("photo"), nil) }, document.ErrLocked},
 		{"ロック中の要素も動かす", func(d *screen.Documents) (int, error) {
@@ -722,7 +858,7 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"もうないフレームへ移す", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "none"}, nil)
 		}, document.ErrNotFound},
-		{"共通部品の原本へ移す", func(d *screen.Documents) (int, error) {
+		{"ほかのページの原本へ移す", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "part"}, nil)
 		}, document.ErrNotFound},
 		{"ほかのページのフレームへ移す", func(d *screen.Documents) (int, error) {
@@ -747,19 +883,29 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 			return d.DeleteElements("file", 1, ids{"far", "detail"}, nil, false)
 		}, document.ErrReference},
 		{"塗りのない種類に塗りを付ける", func(d *screen.Documents) (int, error) {
-			return d.ChangeElements("file", 1, changes{"photo": {Fill: &screen.Color{}}}, nil)
+			return d.ChangeElements("file", 1, changes{"photo": {Fill: &screen.Value[screen.Color]{Direct: &screen.Color{}}}}, nil)
 		}, document.ErrType},
 		{"文字ではない種類の文字を変える", func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 1, changes{"far": {Text: new(string)}}, nil)
 		}, document.ErrType},
-		{"直線に塗りを付ける", refused(changes{"rule": {Fill: &screen.Color{}}}), document.ErrType},
+		{"直線に塗りを付ける", refused(changes{"rule": {Fill: &screen.Value[screen.Color]{Direct: &screen.Color{}}}}), document.ErrType},
 		{"文字の色を外す", refused(changes{"text": {NoFill: true}}), document.ErrType},
 		{"直線の線を外す", refused(changes{"rule": {NoStroke: true}}), document.ErrType},
 		{"フレームに線を付ける", refused(changes{"screen": {AddStroke: &screen.Stroke{}}}), document.ErrType},
 		{"フレームに不透明度を付ける", refused(changes{"screen": {Opacity: &one}}), document.ErrType},
-		{"楕円に角丸を付ける", refused(changes{"circle": {CornerRadius: &one}}), document.ErrType},
+		{"楕円に角丸を付ける", refused(changes{"circle": {CornerRadius: &corner}}), document.ErrType},
 		{"長方形に角の数を付ける", refused(changes{"front": {Sides: &sides}}), document.ErrType},
 		{"長方形に直線の向きを付ける", refused(changes{"front": {Rising: &rising}}), document.ErrType},
+		{"長方形にモードを付ける", refused(changes{"front": {Mode: &dark}}), document.ErrType},
+		{"楕円にモードを付ける", refused(changes{"circle": {Mode: &dark}}), document.ErrType},
+		{"直線にモードを付ける", refused(changes{"rule": {Mode: &dark}}), document.ErrType},
+		{"多角形にモードを付ける", refused(changes{"star": {Mode: &dark}}), document.ErrType},
+		{"パスにモードを付ける", refused(changes{"logo": {Mode: &dark}}), document.ErrType},
+		{"文字にモードを付ける", refused(changes{"text": {Mode: &dark}}), document.ErrType},
+		{"画像にモードを付ける", refused(changes{"photo": {Mode: &dark}}), document.ErrType},
+		{"グループにモードを付ける", refused(changes{"group": {Mode: &dark}}), document.ErrType},
+		{"置いた部品にモードを付ける", refused(changes{"button": {Mode: &dark}}), document.ErrType},
+		{"ロック中のフレームのモードも変える", refused(changes{"screen": {Mode: &dark}, "nested": {Mode: &dark}}), document.ErrLocked},
 		{"種類のない要素を置く", func(d *screen.Documents) (int, error) {
 			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page"})
 		}, document.ErrType},
@@ -770,6 +916,13 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"大きさが負である", func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 1, changes{"far": {Width: &negative}}, nil)
 		}, document.ErrValue},
+		{"開いていないファイルからコピーする", func(d *screen.Documents) (int, error) {
+			_, err := d.CopyElements("closed", 1, ids{"far"}, nil)
+			return 0, err
+		}, session.ErrNotOpen},
+		{"開いていないファイルに貼り付ける", func(d *screen.Documents) (int, error) {
+			return d.PasteElements("closed", 1, copies{"far": "new"}, "page", nil, 16, nil)
+		}, session.ErrNotOpen},
 		{"ファイルを開いていない", func(d *screen.Documents) (int, error) { return d.ChangeElements("closed", 1, rename("far"), nil) }, session.ErrNotOpen},
 	} {
 		files, documents := openContents(t, lock(everyKind(), "nested"))

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { WarningIcon } from "../../files/icons.tsx";
 import type { View } from "../canvas/view.ts";
 import { fading, labelAt, type Reason, type Stuck } from "./unmovable.ts";
 
@@ -34,6 +35,7 @@ export function Unmovable({ stuck, reason: { frame, name, box }, view, onFree, o
   return (
     <div ref={label} className="unmovable">
       <p role="alert">
+        <WarningIcon />
         「<bdi>{name}</bdi>」の自動配置で並んでいるため、動かせません。
       </p>
       <button type="button" className="button" onClick={() => onFree(frame)}>

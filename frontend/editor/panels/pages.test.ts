@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowed, clickOpens, dragHeld, dragOn, dragTo, openChanged, openPage, pressPage, shownPage, withoutOriginals, withShownPage } from "./pages.ts";
+import { allowed, clickOpens, dragOn, dragTo, openChanged, openPage, pressPage, shownPage, withShownPage } from "./pages.ts";
 
 const inOrder = (ids: string[]) => ids.map((id) => ({ id, name: "", mode: "", children: null }));
 
@@ -18,34 +18,6 @@ const follow = (steps: (string | string[])[]) => {
 
 test("ファイルを開くと先頭のページを出し、選ぶとそのページに変わる", () => {
   assert.deepEqual(follow([[], ["a", "b", "c"], "c", "a", "b"]), [undefined, "a", "c", "a", "b"]);
-});
-
-test("ページの一覧には、共通部品の原本を出さない", () => {
-  const pages = [...inOrder(["a", "b"]), { id: "root", name: "ボタン", mode: "", children: null, component: "button" }];
-  assert.deepEqual(withoutOriginals(pages), inOrder(["a", "b"]));
-});
-
-const root = (id: string) => ({ id, name: "", mode: "", children: null, component: id });
-
-test("原本を離れたら、見ていた順から原本を除く。ページを削除しても、原本へは戻らない", () => {
-  const pages = [...inOrder(["a", "b", "c"]), root("x"), root("y")];
-  assert.deepEqual(withShownPage(["x", "b", "a"], pages), ["x", "b", "a"], "原本を出している間");
-  assert.deepEqual(withShownPage(["c", "x", "b", "a"], pages), ["c", "b", "a"], "ページの行を押した後");
-  assert.deepEqual(withShownPage(["y", "x", "b", "a"], pages), ["y", "b", "a"], "別の原本を開いた後");
-  assert.equal(shownPage(withShownPage(["x", "b", "a"], inOrder(["a", "b"])), inOrder(["a", "b"]))?.id, "b", "登録を取り消して、出している原本がなくなった後");
-  assert.deepEqual(withShownPage(["gone", "x", "b", "a"], pages), ["gone", "x", "b", "a"], "追加したページが文書に入る前");
-  const opened = ["b", "a"];
-  assert.equal(withShownPage(opened, pages), opened, "除くものがなければ、同じ配列を返す");
-});
-
-test("取り消しで原本が変わると、部品を置いたページのうち、最後に見ていたページを出す。どこにも置いていなければ、原本を出す", () => {
-  const pages = [...inOrder(["a", "b", "c"]), root("x")];
-  const after = (opened: string[], changed: string[]) => shownPage(openChanged(opened, changed), pages)?.id;
-  assert.equal(after(["b", "a", "c"], ["b", "c", "x"]), "b", "部品を置いたページを出しているとき");
-  assert.equal(after(["a", "c", "b"], ["b", "c", "x"]), "c", "部品を置いていないページを出しているとき");
-  assert.equal(after(["a"], ["b", "c", "x"]), "b", "どれも見ていないとき");
-  assert.equal(after(["x", "a"], ["b", "c", "x"]), "x", "原本を出しているとき");
-  assert.equal(after(["a", "b"], ["x"]), "x", "どこにも置いていない部品");
 });
 
 test("ページを並べ替えても、出しているページは変わらない", () => {
@@ -153,11 +125,6 @@ test("押したまま一覧だけが動いても、ドラッグにしない。�
   const scrolled = dragTo(pressed, ROWS, 17, -100);
   assert.deepEqual([scrolled.moved, scrolled.drop], [false, undefined]);
   assert.deepEqual(dragTo(scrolled, ROWS, 20, -100).drop, { by: 2, line: 132 });
-});
-
-test("左のボタンを押していない移動では、ドラッグをやめる。右のボタンも一緒に押していても続ける", () => {
-  const drag = pressPage(inOrder(["a", "b"]), "a", 0);
-  assert.deepEqual([0, 1, 2, 3].map((buttons) => dragHeld(drag, buttons)), [undefined, drag, undefined, drag]);
 });
 
 test("ドラッグの後のクリックでは切り替えず、押しただけのクリックと、キーボードでは切り替える", () => {

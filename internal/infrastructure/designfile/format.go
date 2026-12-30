@@ -106,8 +106,11 @@ type frameJSON struct {
 
 type layoutJSON struct {
 	Direction document.Direction  `json:"direction"`
+	Wrap      bool                `json:"wrap,omitzero"`
+	Columns   int                 `json:"columns,omitzero"`
 	Padding   paddingJSON         `json:"padding"`
 	Gap       *valueJSON[float64] `json:"gap"`
+	RowGap    *valueJSON[float64] `json:"rowGap,omitzero"`
 }
 
 type paddingJSON struct {
@@ -198,7 +201,6 @@ type valueJSON[T document.Color | float64] struct {
 }
 
 type componentJSON struct {
-	Name     string        `json:"name"`
 	Axes     []axisJSON    `json:"axes"`
 	Variants []variantJSON `json:"variants"`
 }
@@ -209,8 +211,8 @@ type axisJSON struct {
 }
 
 type variantJSON struct {
-	Choice []string    `json:"choice"`
-	Root   elementJSON `json:"root"`
+	Choice []string           `json:"choice"`
+	Root   document.ElementID `json:"root"`
 }
 
 type variablesJSON struct {
@@ -249,7 +251,7 @@ func encode(format int, version session.Snapshot, savedAt time.Time) ([]item, er
 		value any
 	}{
 		{documentName, documentJSON{c.Settings.Name, c.Settings.Mode, c.Settings.PageOrder, convert(c.Assets, func(a document.Asset) assetJSON { return assetJSON(a) })}},
-		{componentsName, convert(c.Components, func(component document.Component) componentJSON { return encodeComponent(c, component) })},
+		{componentsName, convert(c.Components, encodeComponent)},
 		{variablesName, variablesJSON{
 			convert(c.Colors, func(v document.Variable[document.Color]) variableJSON[document.Color] {
 				return variableJSON[document.Color](v)
@@ -293,14 +295,13 @@ func convert[K comparable, From, To any](from map[K]From, to func(From) To) map[
 	return converted
 }
 
-func encodeComponent(c document.Contents, component document.Component) componentJSON {
-	encoded := componentJSON{Name: component.Name}
+func encodeComponent(component document.Component) componentJSON {
+	var encoded componentJSON
 	for _, axis := range component.Axes {
 		encoded.Axes = append(encoded.Axes, axisJSON(axis))
 	}
 	for _, variant := range component.Variants {
-		root := encodeElements(c, []document.ElementID{variant.Root})[0]
-		encoded.Variants = append(encoded.Variants, variantJSON{variant.Choice, root})
+		encoded.Variants = append(encoded.Variants, variantJSON(variant))
 	}
 	return encoded
 }
@@ -370,11 +371,17 @@ func encodeLayout(layout *document.Layout) *layoutJSON {
 		return nil
 	}
 	padding := layout.Padding
-	return &layoutJSON{
-		layout.Direction,
-		paddingJSON{encodeValue(padding.Top), encodeValue(padding.Right), encodeValue(padding.Bottom), encodeValue(padding.Left)},
-		encodeValue(layout.Gap),
+	encoded := &layoutJSON{
+		Direction: layout.Direction,
+		Wrap:      layout.Wrap,
+		Columns:   layout.Columns,
+		Padding:   paddingJSON{encodeValue(padding.Top), encodeValue(padding.Right), encodeValue(padding.Bottom), encodeValue(padding.Left)},
+		Gap:       encodeValue(layout.Gap),
 	}
+	if layout.RowGap != document.Direct(0.0) {
+		encoded.RowGap = encodeValue(layout.RowGap)
+	}
+	return encoded
 }
 
 func encodeStroke(stroke *document.Stroke) *strokeJSON {
@@ -514,8 +521,11 @@ func decodeLayout(layout *layoutJSON) *document.Layout {
 	padding := layout.Padding
 	return &document.Layout{
 		Direction: layout.Direction,
+		Wrap:      layout.Wrap,
+		Columns:   layout.Columns,
 		Padding:   document.Padding{Top: decodeValue(padding.Top), Right: decodeValue(padding.Right), Bottom: decodeValue(padding.Bottom), Left: decodeValue(padding.Left)},
 		Gap:       decodeValue(layout.Gap),
+		RowGap:    decodeValue(layout.RowGap),
 	}
 }
 

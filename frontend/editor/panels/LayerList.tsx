@@ -1,11 +1,12 @@
 import { memo, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { COMPONENT, LayerIcon } from "../../files/icons.tsx";
 import type { Element } from "../../render/document.ts";
+import { dragHandlers } from "../tools/drag.ts";
 import { toggled } from "../tools/selection.ts";
 import { ToolIcon } from "../tools/ToolBar.tsx";
 import { Ghost } from "./Ghost.tsx";
 import { type Box, grab } from "./grab.ts";
-import { ancestorsOf, clickedRow, dragOn, type Drop, dropAt, endsDrag, type Fix, heightIn, heldRow, type Layer, type Layers, lineIn, menuRow, opening, picked, pulled, type RowPress, rowsOf } from "./layers.ts";
+import { ancestorsOf, clickedRow, dragOn, type Drop, dropAt, endsDrag, type Fix, heightIn, heldRow, type Layer, type Layers, lineIn, marked, menuRow, opening, picked, pulled, type RowPress, rowsOf } from "./layers.ts";
 import { scrollStep } from "./scroll.ts";
 
 const INDENT = 18;
@@ -27,12 +28,13 @@ function KindIcon({ element }: { element: Element }) {
 
 type RowProps = { layer: Layer; opened: boolean; current: boolean; target: boolean };
 
-const Row = memo(function Row({ layer: { id, element, within, covered, fix }, opened, current, target }: RowProps) {
+const Row = memo(function Row({ layer: { id, element, within, original, covered, fix }, opened, current, target }: RowProps) {
   const left = within.length * INDENT;
   const { name, hidden, locked, children } = element;
   const holding = !!children?.length;
+  const part = !!element.instance || original !== undefined;
   return (
-    <div className={`layer${covered ? " covered" : ""}${target ? " target" : ""}`} data-id={id}>
+    <div className={`layer${covered ? " covered" : part ? " part" : ""}${target ? " target" : ""}`} data-id={id}>
       <button type="button" className="row" aria-current={current} style={{ paddingLeft: 12 + left, paddingRight: 12 + (Number(hidden) + Number(locked)) * 20 }}>
         {holding ? <LayerIcon path={opened ? OPENED : CLOSED} /> : <KindIcon element={element} />}
         <span className="name">{name}</span>
@@ -87,7 +89,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
   const press = dragOn(pressed, rows, covered);
   if (press !== pressed) setPressed(press);
   const moving = !!press?.moved;
-  const chosen = useMemo(() => new Set(selected), [selected]);
+  const chosen = useMemo(() => new Set(marked(layers, selected)), [layers, selected]);
   const drop = moving ? dropAt(layers, rows, opened, press.ids, press.at) : undefined;
 
   useLayoutEffect(() => {
@@ -135,23 +137,31 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
     carry.current = grab({ left, top, width }, event);
     setPressed({ id: layer.id, ids, from: event.clientY, at: heightOf(event.clientY), moved: false, rows });
   };
-  const move = (event: PointerEvent) => {
-    if (!press) return;
-    cursor.current = event.clientY;
-    const next = pulled(press, event, heightOf(event.clientY));
-    if (next?.moved && !press.moved) {
+  const follow = ({ clientY }: PointerEvent) => {
+    const next = press && pulled(press, clientY, heightOf(clientY));
+    if (next?.moved && !press!.moved) {
       dragged.current = true;
-      list.current!.setPointerCapture(event.pointerId);
-      onSelect(press.ids);
+      onSelect(next.ids);
     }
+    return next;
+  };
+  const move = (event: PointerEvent) => {
+    const next = follow(event);
+    if (!next) return;
+    cursor.current = event.clientY;
+    if (next.moved && !moving) list.current!.setPointerCapture(event.pointerId);
     setPressed(next);
-    setGhost(next && carry.current!(event));
+    setGhost(carry.current!(event));
+  };
+  const cancel = () => {
+    takePressedOn();
+    setPressed(undefined);
   };
   const finish = (event: PointerEvent) => {
     setPressed(undefined);
-    if (!press?.moved) return;
-    const to = dropAt(layers, rows, opened, press.ids, heightOf(event.clientY));
-    if (to) onPlace(press.ids, to);
+    const next = follow(event);
+    const to = next?.moved && dropAt(layers, rows, opened, next.ids, next.at);
+    if (to) onPlace(next.ids, to);
   };
   const click = (event: MouseEvent) => {
     const button = (event.target as HTMLElement).closest("button");
@@ -175,10 +185,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
         className="layer-rows"
         aria-label="レイヤー"
         ref={list}
-        onPointerDown={start}
-        onPointerMove={move}
-        onPointerUp={finish}
-        onPointerCancel={() => setPressed(undefined)}
+        {...dragHandlers({ start, move, finish, cancel })}
         onScroll={() => setPressed((now) => now && { ...now, at: heightOf(cursor.current) })}
         onClick={click}
         onContextMenu={(event) => {
@@ -192,7 +199,7 @@ export function LayerList({ layers, selected, covered, onSelect, onMenu, onPlace
             key={layer.id}
             layer={layer}
             opened={opened.has(layer.id)}
-            current={!layer.fixed && chosen.has(layer.id)}
+            current={chosen.has(layer.id)}
             target={!!drop?.inside && drop.row === index}
           />
         ))}

@@ -95,7 +95,6 @@ type Storage interface {
 	Copies() ([]Copy, error)
 	SaveCopy(CopyName, session.Snapshot, map[document.AssetID][]byte, time.Time) error
 	CopyImage(CopyName, document.AssetID, document.AssetType) (io.ReadCloser, error)
-	KeepCopy(CopyName) error
 	RemoveCopy(CopyName) error
 }
 
@@ -104,6 +103,7 @@ type Workspace struct {
 	session *session.Session
 	mu      sync.Mutex
 	unsaved []Copy
+	unread  bool
 
 	copying sync.Mutex
 	copies  map[document.FileID]written
@@ -342,8 +342,10 @@ func (w *Workspace) OpenFile(id document.FileID) (session.Snapshot, error) {
 	}
 	contents := version.Document.Contents()
 	held := maps.Clone(contents.Assets)
-	contents.DropUnusedAssets()
-	w.keepForCopies(id, contents.Assets, held)
+	if !w.unread {
+		contents.DropUnusedAssets()
+		w.keepForCopies(id, contents.Assets, held)
+	}
 	return w.session.Open(contents, version.Revision)
 }
 
@@ -429,6 +431,10 @@ func (w *Workspace) AskToQuit() (quit int) {
 }
 
 func (w *Workspace) SaveAll(quit int) (ok bool) {
+	defer func() {
+		w.protect(w.failedAndNotTried)
+		ok = ok && quit == w.session.AskToQuit()
+	}()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	defer w.session.StopQuitting()
@@ -440,7 +446,7 @@ func (w *Workspace) SaveAll(quit int) (ok bool) {
 		w.save(w.session, file.Document.ID(), true)
 	}
 	files, _ = w.session.Saves()
-	return w.session.KeepQuitting(quit) && !slices.ContainsFunc(files, func(f session.Save) bool { return f.State == session.Failed })
+	return !slices.ContainsFunc(files, func(f session.Save) bool { return f.State == session.Failed })
 }
 
 func (w *Workspace) AllSaved() bool {
@@ -451,6 +457,15 @@ func (w *Workspace) AllSaved() bool {
 		return false
 	}
 	defer w.mu.Unlock()
+	if !w.copying.TryLock() {
+		return false
+	}
+	defer w.copying.Unlock()
+	for _, copied := range w.copies {
+		if !copied.stuck {
+			return false
+		}
+	}
 	files, _ := w.session.Saves()
 	return !slices.ContainsFunc(files, func(f session.Save) bool { return f.Saved != f.Revision })
 }

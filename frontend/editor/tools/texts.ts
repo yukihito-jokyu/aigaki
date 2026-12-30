@@ -1,9 +1,9 @@
 import type { Contents, Element, Page, Snapshot, Text } from "../../render/document.ts";
 import { type LaidOut, laidOut, laidOutWithFonts } from "../../render/layout.ts";
-import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
+import { type Engine, fits, type Letters, sizeOf } from "../../render/paragraph.ts";
 import type { PathShape } from "../../render/path.ts";
-import { everyText, type Rect } from "../../render/scene.ts";
-import { type Editing, onRefused, type Sent } from "../../sync/editing.ts";
+import { everyText, lettersOf, type Rect } from "../../render/scene.ts";
+import { type Editing, onRefused, type Queued, type QueuedRevision, type Sent } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
 import { numbered } from "./frames.ts";
 import { frameAt, type Piece, piecesAt, type Point } from "./selection.ts";
@@ -29,8 +29,8 @@ const NEW_TEXT: Text = {
 
 const LETTERS = ["text", "font", "fontSize", "lineHeight", "align", "autoWidth"] as const;
 
-const lettersIn = (change: ElementChange): Partial<Letters> =>
-  Object.fromEntries(LETTERS.flatMap((item) => (change[item] === undefined ? [] : [[item, change[item]]])));
+const lettersIn = (change: ElementChange): Partial<Text> =>
+  Object.fromEntries(LETTERS.flatMap((item) => (change[item] === undefined ? [] : [[item, item === "lineHeight" ? { direct: change[item] } : change[item]]])));
 
 const resizes = (change: ElementChange) => change.width !== undefined || change.height !== undefined || Object.keys(lettersIn(change)).length > 0;
 
@@ -40,12 +40,14 @@ export const touchesText = ({ elements }: Contents, changes: Changes) =>
 function rewritten(document: LaidOut, changes: Changes) {
   const wanted = Object.entries(changes).filter(([id, change]) => document.elements?.[id]?.text && resizes(change));
   if (wanted.length === 0) return [];
-  const nodes = new Map(everyText(document).map((node) => [node.id, node]));
+  const elements = { ...document.elements };
+  for (const [id, change] of wanted) elements[id] = { ...elements[id]!, text: { ...elements[id]!.text!, ...lettersIn(change) } };
+  const nodes = new Map(everyText({ ...document, elements }).map((node) => [node.id, node]));
   return wanted.flatMap(([id, change]) => {
     const node = nodes.get(id);
     if (!node) return [];
     const width = change.width === node.width ? undefined : change.width;
-    const letters: Letters = { ...node, ...lettersIn(change), ...(width !== undefined && { autoWidth: false }) };
+    const letters: Letters = { ...node, ...(width !== undefined && { autoWidth: false }) };
     return [{ id, change, letters, width: Math.max(1, width ?? node.width) }];
   });
 }
@@ -60,15 +62,39 @@ export function fitted(engine: Engine, document: LaidOut, changes: Changes): Cha
 
 export class Unfit extends Error {}
 
+const shown = (engine: Engine, letters: Letters, width: number) => fits(letters, sizeOf(engine, letters, width));
+
+const UNREADABLE = "この値では、文字を表示できません。";
+
 export async function fit(engine: Engine, document: LaidOut, changes: Changes): Promise<Changes> {
-  await engine.fonts.prepare(rewritten(document, changes).map(({ letters }) => letters));
+  const texts = rewritten(document, changes);
+  await engine.fonts.prepare(texts.map(({ letters }) => letters));
   const sized = fitted(engine, document, changes);
-  for (const [id, { font = "", fontSize, lineHeight }] of Object.entries(changes)) {
+  for (const { change, letters, width } of texts) {
+    const { font = "", fontSize, lineHeight } = change;
+    const variable = document.numbers?.[fontSize?.variable ?? ""];
+    const sizes = variable ? [variable.light, variable.dark] : [letters.fontSize];
     if (!engine.fonts.has(font)) throw new Unfit(`「${font}」の書体を読み込めませんでした。`);
-    const { height } = sized[id]!;
-    if ((fontSize ?? lineHeight) !== undefined && height !== undefined && !(height > 0 && height < Infinity)) throw new Unfit("この値では、文字を表示できません。");
+    if ((fontSize ?? lineHeight) !== undefined && !sizes.every((fontSize) => shown(engine, { ...letters, fontSize }, width))) throw new Unfit(UNREADABLE);
   }
   return sized;
+}
+
+const sizedBy = ({ fontSize, lineHeight }: Text, variable: string) => fontSize.variable === variable || lineHeight?.variable === variable;
+
+export async function fitVariable(engine: Engine, document: LaidOut, variable: string, value: number): Promise<void> {
+  const numbers = { ...document.numbers, [variable]: { ...document.numbers![variable]!, light: value, dark: value } };
+  const texts = everyText({ ...document, numbers }).filter(({ id }) => sizedBy(document.elements![id]!.text!, variable));
+  await engine.fonts.prepare(texts);
+  if (!texts.every((text) => shown(engine, text, Math.max(1, text.width)))) throw new Unfit(UNREADABLE);
+}
+
+export function sizeAt(engine: Engine, document: LaidOut, id: string, variable: string, mode: string) {
+  const { text, width } = document.elements![id]!;
+  if (!text || !sizedBy(text, variable)) return undefined;
+  const letters = lettersOf(document, text, mode);
+  const size = sizeOf(engine, letters, Math.max(1, width));
+  return fits(letters, size) ? size : undefined;
 }
 
 type Change = Partial<Rect> & { text?: string; autoWidth?: boolean; rising?: boolean; path?: PathShape };
@@ -105,7 +131,7 @@ export function writeAt(document: Contents, page: Page, pieces: Piece[], at: Poi
 export function rewrite(document: Contents, page: Page, node: Piece["node"]): Writing | undefined {
   const element = document.elements![node.id];
   if (!element?.text) return undefined;
-  const [parent] = Object.entries(document.elements!).find(([id, element]) => id !== page.id && element!.children?.includes(node.id)) ?? [];
+  const [parent] = Object.entries(document.elements!).find(([, element]) => element!.children?.includes(node.id)) ?? [];
   return {
     id: node.id,
     page: page.id,
@@ -181,14 +207,14 @@ export function keeping(edits: Editing, show: (kept: Kept) => void) {
 }
 
 type Send = {
-  create: (revision: number, text: NewText) => Promise<number>;
-  change: (revision: number, changes: Changes) => Promise<number>;
-  remove: (revision: number, ids: string[]) => Promise<number>;
+  create: (revision: QueuedRevision, text: NewText) => Promise<number>;
+  change: (revision: QueuedRevision, changes: Changes) => Promise<number>;
+  remove: (revision: QueuedRevision, ids: string[]) => Promise<number>;
 };
 
-type Load = () => Promise<Snapshot>;
+type Load = () => Promise<Queued<Snapshot>>;
 
-async function sendLatest(engine: Engine, load: Load, prepare: (document: LaidOut, revision: number) => Promise<() => Promise<number>>): Promise<number> {
+async function sendLatest(engine: Engine, load: Load, prepare: (document: LaidOut, revision: QueuedRevision) => Promise<() => Promise<number>>): Promise<number> {
   for (let now = await load(); ; ) {
     const send = await prepare(await laidOutWithFonts(engine, now.document), now.revision);
     const { document, revision } = await load();

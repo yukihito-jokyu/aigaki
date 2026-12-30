@@ -269,9 +269,10 @@ button {
 .sidebar .access {
   position: sticky;
   bottom: 0;
-  margin: auto calc(-1 * var(--scrollbar)) 0 -12px;
-  padding: 0 var(--scrollbar) 16px 12px;
+  margin: auto 0 0 -12px;
+  padding: 0 0 16px 12px;
   background: var(--surface);
+  box-shadow: var(--scrollbar) 0 var(--surface);
 }
 
 .icon {
@@ -769,6 +770,11 @@ button {
   color: var(--ink-soft);
 }
 
+.layer.part .name,
+.layer.part:not(:has(.toggle)) .row svg {
+  color: var(--component);
+}
+
 .layer.target .row {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -836,9 +842,21 @@ button {
   pointer-events: none;
 }
 
-.component {
+.component,
+.variable {
   padding-block: 6px;
+}
+
+.component {
   cursor: grab;
+}
+
+:is(.component, .variable, .uses) .name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .places,
@@ -852,6 +870,17 @@ button {
   flex: none;
 }
 
+.variable .places {
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer-rows section + section {
+  margin-top: 16px;
+}
+
 .layer-rows p {
   margin: 10px 0 0;
   color: var(--ink-soft);
@@ -861,8 +890,6 @@ button {
   flex: 1;
   min-width: 0;
   position: relative;
-  display: flex;
-  flex-direction: column;
   background: var(--bg-soft);
 }
 
@@ -875,54 +902,9 @@ button {
   margin: 0;
 }
 
-.original-bar {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
-  margin: 24px 24px 0;
-  padding: 10px 10px 10px 20px;
-  border-radius: 26px;
-  background: var(--surface);
-}
-
-.original-bar p {
-  flex: 1 1 140px;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-  margin: 0;
-}
-
-.original-bar b,
-.component .name {
-  display: -webkit-box;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.original-bar span {
-  color: var(--ink-soft);
-}
-
-.original-bar .button {
-  flex: none;
-}
-
-.original-bar + .refresh-failed {
-  position: static;
-  margin: 24px 24px 0;
-}
-
 .canvas {
-  flex: 1;
-  min-height: 0;
-  position: relative;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
 }
 
@@ -959,6 +941,7 @@ button {
 }
 
 .frame,
+.holder,
 .outline,
 .area {
   position: absolute;
@@ -973,6 +956,10 @@ button {
   color: var(--ink-soft);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.holder {
+  outline: 2px solid var(--accent);
 }
 
 .outline {
@@ -1190,15 +1177,25 @@ button {
   gap: 6px 12px;
   padding: 6px 6px 6px 16px;
   border-radius: 22px;
-  background: var(--surface);
-  box-shadow: var(--shadow-stage);
+  background: rgba(255, 255, 255, 0.6);
+  -webkit-backdrop-filter: blur(8px) saturate(1.6);
+  backdrop-filter: blur(8px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), var(--shadow-stage);
   user-select: none;
   -webkit-user-select: none;
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .unmovable {
+    background: var(--surface);
+  }
+}
+
 .unmovable p {
+  position: relative;
   flex: 1 1 160px;
   margin: 0;
+  padding-left: 26px;
   text-wrap: pretty;
 }
 
@@ -1209,6 +1206,12 @@ button {
   text-overflow: ellipsis;
   vertical-align: bottom;
   white-space: nowrap;
+}
+
+.unmovable p svg {
+  position: absolute;
+  top: -1px;
+  left: 0;
 }
 
 .unmovable .button {
@@ -1279,6 +1282,19 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.settings .uses {
+  gap: 2px;
+}
+
+.settings .uses p {
+  margin-top: 6px;
+}
+
+.uses .section-head span {
+  flex: none;
+  color: var(--ink-soft);
 }
 
 .section-head .button {
@@ -1400,6 +1416,32 @@ button {
   text-align: right;
 }
 
+.field .bind {
+  flex: none;
+  width: 20px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 -6px 0 -5px;
+  padding: 0;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.field .bind.bound {
+  color: var(--accent);
+}
+
+.field .bind.bound path {
+  fill: currentColor;
+}
+
+.field .bind:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .field .chosen {
   flex: 1;
   min-width: 0;
@@ -1476,7 +1518,7 @@ button {
   margin-top: 2px;
 }
 
-.choices .row:focus {
+.choices .row:is(:focus, [data-at]) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -1494,6 +1536,61 @@ button {
 
 .choices .row[aria-disabled="true"]:not([aria-selected="true"]) {
   background: transparent;
+}
+
+.choices .places {
+  max-width: 75%;
+}
+
+.choices.searched {
+  width: 256px;
+  height: min(332px, var(--room));
+  overflow: hidden;
+}
+
+.choices.searched:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choices.searched input {
+  flex: none;
+  height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 16px;
+  outline: none;
+  background: var(--bg-soft);
+  color: inherit;
+  font: inherit;
+}
+
+.choices.searched input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+.choices.searched p {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--ink-soft);
+}
+
+.choices .rows {
+  flex: 1;
+  min-height: 0;
+  margin-bottom: -8px;
+  padding-bottom: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 8px;
+}
+
+.unseen {
+  position: absolute;
+  clip-path: inset(50%);
 }
 
 .long-field {
@@ -1577,6 +1674,45 @@ label.field {
   box-shadow: var(--shadow-stage);
 }
 
+.picker:has(> .segments) {
+  height: 326px;
+}
+
+.picker p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.variable-rows {
+  max-height: 188px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: -16px;
+  padding-right: 16px;
+  overflow-y: auto;
+}
+
+.variable-rows .row {
+  flex: none;
+}
+
+.picker .row[aria-pressed="true"] {
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.picker .free {
+  position: relative;
+}
+
+.picker .free::before {
+  position: absolute;
+  inset: -7px 0 auto;
+  border-top: 1px solid var(--line);
+  content: "";
+}
+
 .square,
 .hue {
   position: relative;
@@ -1619,13 +1755,21 @@ label.field {
 }
 
 .color {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   margin-left: auto;
 }
 
+.color .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .swatch {
+  flex: none;
   width: 14px;
   height: 14px;
   border: 1px solid var(--line);
@@ -1704,6 +1848,12 @@ label.field {
 .times dd {
   margin: 0;
   text-align: right;
+}
+
+.times .swatch {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: -2px;
 }
 
 .quit {

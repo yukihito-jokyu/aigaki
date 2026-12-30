@@ -1,13 +1,15 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Color } from "../../render/document.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
+import { VariableIcon } from "../../files/icons.tsx";
 import { ChoiceList } from "./ChoiceList.tsx";
-import { canOpen, opening, type Option, shownOf } from "./choosing.ts";
+import { canOpen, LOADING, opening, type Option, shownOf } from "./choosing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { readHex, shownHex } from "./color.ts";
 import { fitHeight } from "./scroll.ts";
+import { SearchList } from "./SearchList.tsx";
 import { hintOf, MIXED, type Mixed, spokenOf } from "./values.ts";
-
-const UNKNOWN = "\u0000";
+import type { Binding, NumberBinding } from "./variables.ts";
 
 function useDraft(edits: Editing) {
   const [text, setText] = useState<string>();
@@ -17,7 +19,10 @@ function useDraft(edits: Editing) {
     setText(next);
     hold(save, () => setText((now) => (now === next ? undefined : now)));
   };
-  return { text, change, confirm };
+  const leaveField = () => {
+    if (!document.querySelector("dialog[open]")) confirm();
+  };
+  return { text, change, confirm: leaveField };
 }
 
 type FieldProps<T> = {
@@ -25,6 +30,7 @@ type FieldProps<T> = {
   value: T | Mixed | undefined;
   unit?: string;
   edits: Editing;
+  binding?: NumberBinding;
   read: (text: string) => T | undefined;
   onSave: (value: T) => Sent | undefined;
 };
@@ -35,12 +41,35 @@ export function Field<T extends string | number>({ edits, ...rest }: FieldProps<
 
 type DraftFieldProps<T> = Omit<FieldProps<T>, "edits"> & { draft: ReturnType<typeof useDraft> };
 
-function DraftField<T extends string | number>({ label, value, unit, draft, read, onSave }: DraftFieldProps<T>) {
+function DraftField<T extends string | number>({ label, value, unit, binding, draft, read, onSave }: DraftFieldProps<T>) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const variable = binding?.options.find(({ value }) => value === binding.bound)?.name;
   return (
     <form onSubmit={leave}>
       <Labeled label={label}>
         <DraftInput label={label} value={value} unit={unit} draft={draft} read={read} onSave={onSave} />
+        {binding && (
+          <button
+            ref={button}
+            type="button"
+            className={binding.bound === undefined ? "bind" : "bind bound"}
+            tabIndex={0}
+            title={variable ?? (canOpen(binding.options) ? "変数から選ぶ" : "使える数値の変数がありません")}
+            aria-label={variable ? `${label}の変数、${variable}` : `${label}の変数`}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            disabled={!canOpen(binding.options)}
+            onClick={() => setOpen(!open)}
+            onKeyDown={(event) => opening(event, () => setOpen(true))}
+          >
+            <VariableIcon />
+          </button>
+        )}
       </Labeled>
+      {binding && open && (
+        <ChoiceList label={`${label}の変数`} value={binding.bound ?? MIXED} options={binding.options} field={button} onChoose={binding.onChoose} onClose={() => setOpen(false)} />
+      )}
     </form>
   );
 }
@@ -74,7 +103,7 @@ function DraftInput<T extends string | number>({ label, value, unit = "", draft,
   );
 }
 
-type SizeFieldProps = Omit<FieldProps<number>, "unit"> & { sizing: string | Mixed; options: Option[]; onSizing: (sizing: string) => void };
+type SizeFieldProps = Omit<FieldProps<number>, "unit" | "binding"> & { sizing: string | Mixed; options: Option[]; onSizing: (sizing: string) => void };
 
 export function SizeField({ label, value, sizing, options, edits, read, onSave, onSizing }: SizeFieldProps) {
   const draft = useDraft(edits);
@@ -111,12 +140,14 @@ type ChoiceProps = {
   value: string | Mixed;
   options: Option[];
   loading?: string;
+  search?: boolean;
   onChoose: (value: string) => void;
 };
 
-export function Choice({ label, value, options, loading, onChoose }: ChoiceProps) {
+export function Choice({ label, value, options, loading, search, onChoose }: ChoiceProps) {
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLButtonElement>(null);
+  const List = search ? SearchList : ChoiceList;
   return (
     <>
       <button
@@ -136,10 +167,10 @@ export function Choice({ label, value, options, loading, onChoose }: ChoiceProps
         <Chevron />
       </button>
       {open && (
-        <ChoiceList
+        <List
           label={label}
           value={value}
-          options={loading ? [...options, { value: UNKNOWN, name: loading, disabled: true }] : options}
+          options={loading ? [...options, { value: LOADING, name: loading, disabled: true }] : options}
           field={field}
           onChoose={onChoose}
           onClose={() => setOpen(false)}
@@ -155,15 +186,23 @@ const Chevron = () => (
   </svg>
 );
 
-type ColorFieldProps = { label: string; value: string | Mixed | undefined; edits: Editing; onSave: (hex: string) => Sent };
+type ColorFieldProps = {
+  label: string;
+  value: string | Mixed | undefined;
+  edits: Editing;
+  binding?: Binding<Color>;
+  onSave: (hex: string) => Sent;
+  onName?: (hex: string) => void;
+};
 
-export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
+export function ColorField({ label, value, edits, binding, onSave, onName }: ColorFieldProps) {
   const draft = useDraft(edits);
   const { text, change, confirm } = draft;
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLDivElement>(null);
   const shown = shownHex(text, value === MIXED ? undefined : value);
   const mixed = shown === undefined && value === MIXED;
+  const variable = text === undefined ? binding?.variables.find(({ id }) => id === binding.bound) : undefined;
   const close = () => {
     confirm();
     setOpen(false);
@@ -182,7 +221,7 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
         <span>{label}</span>
         <span className="color">
           {!mixed && <span className="swatch" style={{ background: shown }} />}
-          {mixed ? hintOf(value) : (shown?.toUpperCase() ?? "なし")}
+          <span className="name">{variable?.name ?? (mixed ? hintOf(value) : (shown?.toUpperCase() ?? "なし"))}</span>
           <Chevron />
         </span>
       </button>
@@ -191,6 +230,7 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
           hex={shown}
           drafting={text !== undefined}
           field={field}
+          binding={binding}
           onPick={(hex, onSent) =>
             change(hex.toUpperCase(), () => {
               onSent();
@@ -199,6 +239,15 @@ export function ColorField({ label, value, edits, onSave }: ColorFieldProps) {
           }
           onConfirm={confirm}
           onClose={close}
+          onName={
+            onName && shown !== undefined
+              ? () => {
+                  field.current!.querySelector("button")!.focus();
+                  close();
+                  onName(shown);
+                }
+              : undefined
+          }
         >
           <DraftField label="色" value={mixed ? value : (shown?.toUpperCase() ?? "")} draft={draft} read={readHex} onSave={onSave} />
         </ColorPicker>

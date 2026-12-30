@@ -1,7 +1,10 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
+import type { LaidOut } from "../../render/layout.ts";
+import type { Engine } from "../../render/paragraph.ts";
 import { around, cornersOf, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
-import { drawnIn, encloses, flows, holds, isInSight, isScreen, movedBy, outermost, overlap, type Piece, type Point, showsIn } from "../tools/selection.ts";
+import { holdsComponent, originalsIn } from "../tools/originals.ts";
+import { drawnIn, encloses, flows, holds, isInSight, isScreen, modeIn, movedBy, outermost, overlap, type Piece, piecesOf, placedIn, type Point, pull, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -9,6 +12,8 @@ export type Layer = {
   id: string;
   element: Element;
   within: string[];
+  original?: string;
+  holdsComponent: boolean;
   behind?: string;
   front?: string;
   holds: boolean;
@@ -21,6 +26,7 @@ export type Layers = ReadonlyMap<string, Layer>;
 
 export function layersOf(document: Contents, page?: Page): Layers {
   const layers = new Map<string, Layer>();
+  const originals = originalsIn(document);
   const visit = (ids: string[], within: string[], above: { locked: boolean; hidden: boolean }) => {
     const rows = ids.map((id, index) => ({ id, index }));
     for (const { id, index } of flows(document.elements![within.at(-1) ?? ""]) ? rows : rows.reverse()) {
@@ -30,6 +36,8 @@ export function layersOf(document: Contents, page?: Page): Layers {
         id,
         element,
         within,
+        original: originals.get(id),
+        holdsComponent: holdsComponent(document, originals, id),
         behind: ids[index - 1],
         front: ids[index + 1],
         holds: holds(element) || !!element.group,
@@ -50,6 +58,9 @@ export function layersOf(document: Contents, page?: Page): Layers {
 
 export const rowsOf = (layers: Layers, opened: ReadonlySet<string>): Layer[] =>
   [...layers.values()].filter(({ within }) => within.every((id) => opened.has(id)));
+
+export const originalAround = (layers: Layers, id: string): Layer | undefined =>
+  [...(layers.get(id)?.within ?? []), id].flatMap((id) => layers.get(id) ?? []).find(({ original }) => original !== undefined);
 
 export const ancestorsOf = (layers: Layers, ids: string[]): string[] => [...new Set(ids.flatMap((id) => layers.get(id)?.within ?? []))];
 
@@ -79,8 +90,7 @@ export function heldRow(layers: Layers, { id, ids }: RowPress): Layer {
 
 export type RowPress = { id: string; ids: string[]; from: number; at: number; moved: boolean; rows: Layer[] };
 
-export const pulled = (press: RowPress, { buttons, clientY }: { buttons: number; clientY: number }, at: number): RowPress | undefined =>
-  buttons & 1 ? { ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG } : undefined;
+export const pulled = (press: RowPress, clientY: number, at: number): RowPress => ({ ...press, at, moved: press.moved || Math.abs(clientY - press.from) >= SMALLEST_DRAG });
 
 export function dragOn(press: RowPress | undefined, rows: Layer[], covered: boolean): RowPress | undefined {
   if (covered || !press) return undefined;
@@ -119,6 +129,7 @@ export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string
   const enters = inside || (holds && below && opened.has(id) && !!element.children?.length);
   const parents = enters ? [...within, id] : within;
   if (parents.some((above) => moved.has(above) || layers.get(above)!.element.locked)) return undefined;
+  if (parents.some((above) => layers.get(above)!.original !== undefined) && moving.some((id) => layers.get(id)?.holdsComponent)) return undefined;
   const holder = layers.get(holderIn(layers, parents) ?? "")?.element;
   if (holder && !holder.frame && moving.flatMap((id) => layers.get(id) ?? []).some((layer) => isScreen(layer.element, layer.within))) return undefined;
   const parent = parents.at(-1);
@@ -200,11 +211,6 @@ function roomIn(layers: Layers, path: string[]): { room?: Rect; clip?: Rect; sha
   return { room, clip, shape };
 }
 
-function pull(start: number, length: number, from: number, size: number): number {
-  const [least, most] = [from - start, from + size - start - length].sort((a, b) => a - b) as [number, number];
-  return least > 0 ? Math.ceil(least) : most < 0 ? Math.floor(most) : 0;
-}
-
 function spotsIn(room: Rect, clip: Rect | undefined, box: Rect, shaped = false): Point[] {
   const [x, y] = [pull(box.x, box.width, room.x, room.width), pull(box.y, box.height, room.y, room.height)];
   const center = shaped ? { x: Math.round(room.x + (room.width - box.width) / 2 - box.x), y: Math.round(room.y + (room.height - box.height) / 2 - box.y) } : { x, y };
@@ -219,65 +225,107 @@ function mostOf<T>(some: T[], count: (one: T) => number): T[] {
   return some.filter((_, index) => counts[index] === most);
 }
 
-export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { parent, before }: Pick<Drop, "parent" | "before">): { [id: string]: Point } {
+const SIDE = 16;
+const MAX_CELLS = 16;
+
+type Rest = { seen: Rect; order: number };
+
+function cellsOver(area: Rect) {
+  const rows = Array.from({ length: SIDE }, () => Array.from({ length: SIDE }, (): Rest[] => []));
+  const [all, large]: Rest[][] = [[], []];
+  const cellAt = (at: number, from: number, size: number) => Math.min(Math.max(Math.floor(((at - from) / (size || 1)) * SIDE), 0), SIDE - 1);
+  const cellsAt = ({ x, y, width, height }: Rect): Rest[][] | undefined => {
+    const [left, right] = [cellAt(x, area.x, area.width), cellAt(x + width, area.x, area.width)];
+    const [top, bottom] = [cellAt(y, area.y, area.height), cellAt(y + height, area.y, area.height)];
+    if ((right - left + 1) * (bottom - top + 1) > MAX_CELLS) return undefined;
+    const found: Rest[][] = [];
+    for (let row = top; row <= bottom; row++) for (let column = left; column <= right; column++) found.push(rows[row]![column]!);
+    return found;
+  };
+  return {
+    put: (rest: Rest) => [all, ...(cellsAt(rest.seen) ?? [large])].forEach((cell) => cell.push(rest)),
+    inside: (rect: Rect) => cellsAt(rect) ?? [all],
+    outside: (rect: Rect) => [large, ...(cellsAt(rect)?.slice(0, 1) ?? [])],
+  };
+}
+
+function piecesMovedInto(document: LaidOut, page: Page, layers: Layers, ids: string[], path: string[], engine?: Engine): Piece[] {
+  const apart = ids.map((id): [string, Element] => {
+    const above = layers.get(id)!.within.map((parent) => layers.get(parent)!.element);
+    const [x, y] = [above.reduce((sum, { x }) => sum + x, 0), above.reduce((sum, { y }) => sum + y, 0)];
+    return [`around ${id}`, { name: "", x, y, width: 0, height: 0, hidden: false, locked: false, children: [id], group: {} }];
+  });
+  return piecesOf(...placedIn(modeIn(document, page, path), document, Object.fromEntries(apart), engine));
+}
+
+export function shiftsInto(document: LaidOut, page: Page, pieces: Piece[], ids: string[], { parent, before }: Pick<Drop, "parent" | "before">, engine?: Engine): { [id: string]: Point } {
+  const layers = layersOf(document, page);
   const path = parent === undefined ? [] : [...layers.get(parent)!.within, parent];
   const { room, clip, shape } = roomIn(layers, path);
   if (!room || flows(layers.get(parent!)!.element)) return {};
   const isShown = shape && shownOn(shape);
-  const [drawn, whole] = [drawnIn(pieces), drawnIn(pieces, true)];
-  const entering = outermost(pieces, ids).filter((id) => drawn.has(id) && holderIn(layers, layers.get(id)!.within) !== holderIn(layers, path));
+  const shown = drawnIn(pieces);
+  const entering = outermost(pieces, ids).filter((id) => shown.has(id) && holderIn(layers, layers.get(id)!.within) !== holderIn(layers, path));
+  if (entering.length === 0) return {};
+  const moved = piecesMovedInto(document, page, layers, entering, path, engine);
+  const [drawn, whole] = [drawnIn(moved), drawnIn(moved, true)];
+  const orders = new Map(entering.map((id, order) => [id, order]));
   const isIn = ({ node, within }: Piece, id?: string) => id !== undefined && (node.id === id || within.includes(id));
-  const others = pieces.filter((piece) => piece.node.type !== "group" && !entering.some((id) => isIn(piece, id)));
+  const others = pieces.filter(({ node, within }) => node.type !== "group" && ![node.id, ...within].some((id) => orders.has(id)));
   const next = others.findIndex((piece) => isIn(piece, before));
   const at = next < 0 ? others.map((piece) => isIn(piece, parent)).lastIndexOf(true) + 1 || others.length : next;
-  const seenIn = (some: Piece[]): Rect[] => some.filter(isInSight).map(({ seen }) => seen);
-  const [back, fore] = [seenIn(others.slice(0, at)), seenIn(others.slice(at))];
-  const placed = new Map<string, Rect[]>();
+  const [behind, front] = [cellsOver(clip ?? room), cellsOver(clip ?? room)];
+  others.forEach((piece, index) => isInSight(piece) && (index < at ? behind : front).put({ seen: piece.seen, order: index < at ? -1 : Infinity }));
   const still = { x: 0, y: 0 };
 
   const place = (ids: string[], beside?: Point): { by: Point; kept: string[] } => {
-    const order = entering.indexOf(ids[0]!);
-    const settled = (some: string[]) => some.flatMap((id) => placed.get(id) ?? []);
-    const [behind, front] = [[...back, ...settled(entering.slice(0, order))], [...fore, ...settled(entering.slice(order))]];
-    const own = ids.flatMap((id) => drawn.get(id)!);
-    const box = around(ids.flatMap((id) => whole.get(id)!))!;
+    const from = orders.get(ids[0]!)!;
+    const [own, all] = [ids.flatMap((id) => drawn.get(id)!), ids.flatMap((id) => whole.get(id)!)];
+    const box = around(all)!;
     const fits = box.width <= room.width && box.height <= room.height;
-    const moved = (nodes: Node[], by: Point) => nodes.map((node) => movedBy(node, { dx: by.x, dy: by.y }));
-    const isSeen = (nodes: Node[], range: Rect, by: Point) => moved(nodes, by).some((node) => showsIn(range, node));
-    const enters = (by: Point) => isSeen(own, room, by) && (!isShown || moved(own, by).some(isShown));
+    const moved = (node: Node, by: Point) => movedBy(node, { dx: by.x, dy: by.y });
+    const isSeen = (nodes: Node[], range: Rect, by: Point) => nodes.some((node) => showsIn(range, moved(node, by)));
+    const enters = (by: Point) => isSeen(own, room, by) && (!isShown || own.some((node) => isShown(moved(node, by))));
     const shows = (id: string, by: Point) => !clip || isSeen(drawn.get(id)!, clip, by);
-    const parts = (nodes: Node[], by: Point): Rect[] => moved(nodes, by).flatMap((node) => (!clip ? node : showsIn(clip, node) ? overlap(node, clip) : []));
-    const isCovered = (part: Rect) => front.some((other) => encloses(other, part));
-    const hides = (id: string, by: Point) => parts(whole.get(id)!, by).some((part) => behind.some((other) => encloses(part, other)) || isCovered(part));
+    const parts = (nodes: Node[], by: Point): Rect[] => {
+      const found: Rect[] = [];
+      for (const node of nodes) {
+        const at = moved(node, by);
+        if (!clip || showsIn(clip, at)) found.push(clip ? overlap(at, clip) : at);
+      }
+      return found;
+    };
+    const isCovered = (part: Rect) => front.outside(part).some((cell) => cell.some(({ seen, order }) => order > from && encloses(seen, part)));
+    const hides = (id: string, by: Point) => parts(whole.get(id)!, by).some((part) => behind.inside(part).some((cell) => cell.some(({ seen, order }) => order < from && encloses(part, seen))) || isCovered(part));
     const settle = (by: Point, kept = ids) => {
-      for (const id of kept) placed.set(id, parts(whole.get(id)!, by));
+      for (const id of kept) for (const seen of parts(whole.get(id)!, by)) for (const side of [behind, front]) side.put({ seen, order: orders.get(id)! });
       return { by, kept };
     };
     if (enters(still) && ids.every((id) => shows(id, still))) return settle(still);
 
-    const spotsOf = (shaped: boolean) => [fits ? box : around(own)!, own[0]!].flatMap((box) => spotsIn(room, clip, box, shaped)).concat(clip ? spotsIn(clip, clip, box) : []);
+    const tight = fits || own.length === all.length ? box : around(own)!;
+    const boxes = all.length > 1 ? [tight, own[0]!] : [box];
+    const spotsOf = (shaped: boolean) => boxes.flatMap((box) => spotsIn(room, clip, box, shaped)).concat(clip && !(tight === box && clip === room) ? spotsIn(clip, clip, box) : []);
     const plain = spotsOf(false);
     const spots = shape && !plain.some(enters) ? spotsOf(true) : plain;
     const far = (by: Point) => (beside ? Math.hypot(by.x - beside.x, by.y - beside.y) : 0);
-    const unique = [...new Map([beside ?? still, ...spots].map((by) => [`${by.x},${by.y}`, by])).values()].sort((a, b) => far(a) - far(b));
-    const tries = unique.filter(enters).map((by) => ({ by, kept: ids.filter((id) => !parts(drawn.get(id)!, by).every(isCovered)) }));
-    const uncut = (by: Point) => ids.filter((id) => !clip || moved(whole.get(id)!, by).every((node) => encloses(clip, node)));
+    const nearest = [beside ?? still, ...spots].sort((a, b) => far(a) - far(b));
+    const tries = nearest.filter(enters).map((by) => ({ by, kept: ids.filter((id) => !parts(drawn.get(id)!, by).every(isCovered)) }));
+    const uncut = (by: Point) => ids.filter((id) => !clip || whole.get(id)!.every((node) => encloses(clip, moved(node, by))));
     const best = mostOf(mostOf(tries, ({ kept }) => kept.length), ({ by }) => uncut(by).length);
     const free = best.find(({ by, kept }) => kept.length > 0 && !kept.some((id) => hides(id, by)));
-    if (ids.length === 1) return settle(free?.by ?? unique.find((by) => shows(ids[0]!, by)) ?? still);
+    if (ids.length === 1) return settle(free?.by ?? nearest.find((by) => shows(ids[0]!, by)) ?? still);
     const { by, kept } = free ?? best[0] ?? { by: still, kept: [] };
     return settle(by, kept);
   };
-  if (entering.length === 0) return {};
   const { by, kept } = place(entering);
-  return Object.fromEntries(entering.map((id) => [id, kept.includes(id) ? by : place([id], by).by]));
+  const together = new Set(kept);
+  return Object.fromEntries(entering.map((id) => [id, together.has(id) ? by : place([id], by).by]));
 }
 
 export type Action = "rename" | "duplicate" | "group" | "ungroup" | "register" | "detach" | "forward" | "backward" | "hide" | "lock" | "delete" | Fix;
 
-const holdsInstance = (layers: Layers, id: string) => [...layers.values()].some(({ element, within }) => element.instance && within.includes(id));
-
-export function actionsOf(layers: Layers, ids: string[], inOriginal = false): Action[] {
+export function actionsOf(layers: Layers, ids: string[]): Action[] {
   const chosen = ids.flatMap((id) => layers.get(id) ?? []);
   const [first, ...others] = chosen;
   if (!first) return [];
@@ -288,8 +336,8 @@ export function actionsOf(layers: Layers, ids: string[], inOriginal = false): Ac
     ...(others.length === 0 ? (["rename"] as const) : []),
     "duplicate",
     "group",
-    ...(chosen.some(({ element }) => element.group) ? (["ungroup"] as const) : []),
-    ...(others.length === 0 && first.element.group && !inOriginal && !holdsInstance(layers, first.id) ? (["register"] as const) : []),
+    ...(chosen.some(({ element, original }) => element.group && original === undefined) ? (["ungroup"] as const) : []),
+    ...(others.length === 0 && first.element.group && !first.holdsComponent && !originalAround(layers, first.id) ? (["register"] as const) : []),
     ...(detachable(layers, ids).length > 0 ? (["detach"] as const) : []),
     ...(movable("front") ? (["forward"] as const) : []),
     ...(movable("behind") ? (["backward"] as const) : []),
@@ -300,6 +348,9 @@ export function actionsOf(layers: Layers, ids: string[], inOriginal = false): Ac
 }
 
 export const editable = (layers: Layers, ids: string[]): string[] => ids.filter((id) => layers.get(id)?.fixed === false);
+
+export const marked = (layers: Layers, ids: string[]): string[] =>
+  ids.length === 1 && layers.get(ids[0]!)?.original !== undefined ? ids : editable(layers, ids);
 
 export function targetsIn(layers: Layers, ids: string[]): string[] {
   const wanted = new Set(ids);
@@ -319,13 +370,22 @@ export function detachable(layers: Layers, ids: string[]): string[] {
   return chosen.every((id) => layers.get(id)!.element.instance) ? chosen : [];
 }
 
-export function regrouped(before: Layers, layers: Layers, selected: string[]): string[] {
-  const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.has(above) && layers.get(above)!.element.group);
+type Made = ReadonlyMap<string, string[]>;
+
+export const forgetArrived = (made: Map<string, string[]>, layers: Layers) => made.forEach((_, id) => layers.has(id) && made.delete(id));
+
+type Shown = { page: string | undefined; layers: Layers };
+
+export function regrouped(before: Shown, { page, layers }: Shown, selected: string[], made: Made = new Map()): string[] {
+  if (before.page !== page) return selected;
+  const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.layers.has(above) && !made.has(above) && layers.get(above)!.element.group);
   return selected.some(groupOf) ? [...new Set(selected.map((id) => groupOf(id) ?? id))] : selected;
 }
 
-export const ungrouped = (layers: Layers, ids: string[]): string[] =>
+export const ungrouped = (layers: Layers, ids: string[], made: Made = new Map()): string[] =>
   ids.flatMap((id) => {
-    const element = layers.get(id)?.element;
-    return element?.group ? (element.children ?? []) : [id];
+    const layer = layers.get(id);
+    if (!layer) return made.get(id) ?? [id];
+    const { element, original } = layer;
+    return element.group && original === undefined ? (element.children ?? []) : [id];
   });

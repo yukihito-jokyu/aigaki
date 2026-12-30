@@ -6,17 +6,20 @@ import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Page } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
-import { resolve, textsIn } from "../../render/scene.ts";
+import { sizeOf } from "../../render/paragraph.ts";
+import { lettersOf, resolve, textsIn } from "../../render/scene.ts";
 import { undoTarget } from "../../sync/commands.ts";
-import { editing } from "../../sync/editing.ts";
+import { editing, type QueuedRevision } from "../../sync/editing.ts";
+import { type Asking, askingOf, deletingVariable } from "../panels/variables.ts";
 import { pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
-import { asOriginal, element, everyKind, file, layout, rectangle } from "./sample.ts";
+import { asOriginal, element, everyKind, file, inGroup, layout, rectangle } from "./sample.ts";
 import { elementAt, piecesOf, unitsIn } from "./selection.ts";
 import {
   type Changes,
   finishing,
   fit,
   fitted,
+  fitVariable,
   keeping,
   type NewText,
   NONE_KEPT,
@@ -24,6 +27,7 @@ import {
   rewritePressed,
   save,
   saveChanges,
+  sizeAt,
   touchesText,
   withText,
   withWriting,
@@ -79,7 +83,7 @@ function openFile(document: Contents, using = engine) {
   };
   const load = async () => now;
   const checked = async (revision: number, ids: string[], act: () => number) => {
-    if (revision !== now.revision) throw new Error("変更番号が違う");
+    if (revision !== now.revision) throw new Error("変更番号が違うので、打った文字が残らない。直し方: tools/texts.ts の sendLatest で、書体を読む間に番号が変わったら、文書を読み直す");
     if (ids.some((id) => now.document.elements![id]!.locked)) throw new Error("ロック中");
     return act();
   };
@@ -168,7 +172,7 @@ test("自動配置の中の文字を書くと、打った文字に合わせて�
   const added = withWriting(engine, laid, { ...place(laid, 120, 110), id: "new", text: "あ" });
   assert.deepEqual([added.elements!.screen!.children, placed(added, "new")], [["label", "shape", "new"], [10, 76 + line, 16, 24]], "書いている新しい文字は、最後に並べる");
 
-  const { label: sent } = await fit(engine, laid, { label: { fontSize: 32 } });
+  const { label: sent } = await fit(engine, laid, { label: { fontSize: { direct: 32 } } });
   assert.deepEqual([sent!.width, sent!.autoWidth, sent!.widthBy], [180, false, undefined], "親に合わせたまま、いまの幅で測る");
 });
 
@@ -289,12 +293,78 @@ test("非表示の文字と、共通部品の原本の文字も、書体を変�
 test("読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる", async () => {
   const opened = openFile(everyKind());
   await assert.rejects(opened.change({ label: { font: "Missing" } }), /「Missing」の書体を読み込めませんでした/);
-  for (const change of [{ fontSize: 9999999999 }, { fontSize: 1e39 }, { lineHeight: 1e39 }]) await assert.rejects(opened.change({ label: { lineHeight: 24, ...change } }), /表示できません/, JSON.stringify(change));
+  for (const change of [{ fontSize: { direct: 9999999999 } }, { fontSize: { direct: 1e39 } }, { lineHeight: 1e39 }]) await assert.rejects(opened.change({ label: { lineHeight: 24, ...change } }), /表示できません/, JSON.stringify(change));
   assert.deepEqual(opened.sent, []);
   opened.elsewhere((document) => ({ ...document, elements: { ...document.elements, label: { ...document.elements!.label!, text: { ...document.elements!.label!.text!, font: "Missing" } } } }));
   assert.equal((await fit(engine, opened.now(), { label: { text: "打った文字" } })).label!.font, undefined, "書体の指定には触れない");
   await opened.write({ ...open(opened.now(), "label"), text: "打った文字" });
   assert.equal(opened.now().elements!.label!.text!.text, "打った文字");
+});
+
+test("変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる", async () => {
+  const label = everyKind().elements!.label!;
+  const sized = (more: object) => ({ ...label, text: { ...label.text!, lineHeight: { direct: 24 }, ...more } });
+  const on = (texts: { [id: string]: ReturnType<typeof sized> }, page: string[], other: string[], root: string[] = [], mode = ""): Contents => ({
+    ...file({ ...texts, root: element(0, 0, 0, 0, { group: {}, children: root }) }, page, { numbers: { size: { name: "", light: 16, dark: 16 }, spare: { name: "", light: 16, dark: 16 } } }),
+    pages: [{ id: "page", name: "", mode, children: page }, { id: "other", name: "", mode, children: [...other, "root"] }],
+    components: { card: [{ choice: null, root: "root" }] },
+  });
+  const [size, spacing] = [sized({ fontSize: { variable: "size" } }), sized({ lineHeight: { variable: "size" } })];
+  const using = {
+    "出しているページ": on({ note: size }, ["note"], []),
+    "ほかのページ": on({ note: size }, [], ["note"]),
+    "行間": on({ note: spacing }, ["note"], []),
+    "行間のない文字": on({ note: sized({ fontSize: { variable: "size" }, lineHeight: null }) }, ["note"], []),
+    "非表示": on({ note: { ...size, hidden: true } }, ["note"], []),
+    "共通部品の原本": on({ note: size }, [], [], ["note"]),
+    "ダークのページ": on({ note: size }, ["note"], [], [], "dark"),
+  };
+  for (const [where, document] of Object.entries(using)) {
+    for (const value of [0, 1e39]) await assert.rejects(fitVariable(engine, document, "size", value), /表示できません/, `${where} ${value}`);
+    await fitVariable(engine, document, "size", 40);
+    await fitVariable(engine, document, "spare", 0);
+  }
+  await fitVariable(engine, on({ spacing }, ["spacing"], []), "size", 9999999999);
+  await assert.rejects(fitVariable(engine, on({ spacing, size }, ["spacing", "size"], []), "size", 9999999999), /表示できません/, "使える文字の後");
+});
+
+test("文字の大きさか行間に使う変数を消すとき、残す値で測った幅と高さを一緒に送り、消した後も、消す前と同じ大きさで描く。色だけに使う文字と、表示できない値の文字では送らない", async () => {
+  const label = everyKind().elements!.label!;
+  const sized = (more: object) => ({ ...label, width: 60.1234567, height: 5, text: { ...label.text!, text: "お知らせの見出し", lineHeight: null, ...more } });
+  const use = { variable: "size" };
+  const texts = { letters: sized({ fontSize: use }), spacing: sized({ lineHeight: use }), folded: sized({ fontSize: use, autoWidth: false }), both: { ...sized({ fontSize: use, lineHeight: use }), hidden: true, locked: true } };
+  for (const mode of ["light", "dark"]) {
+    const numbers = { size: { name: "", light: 20.5, dark: 41 } };
+    const document = laidOut({ ...file(texts, Object.keys(texts), { numbers }), pages: [{ id: "page", name: "", mode, children: Object.keys(texts) }] }, engine);
+    let sent: { [id: string]: { mode: string; size?: { width: number; height: number } } } = {};
+    const send = (seen?: Asking) => deletingVariable("size", seen, () => {}, async (revision, uses) => ((sent = uses), revision))({ document, revision: 1 as QueuedRevision }, {}, engine);
+    await send(askingOf(document, "size"));
+    const value = { direct: numbers.size[mode as "light" | "dark"] };
+    for (const [id, before] of Object.entries(texts)) {
+      const text = { ...before.text, fontSize: before.text.fontSize === use ? value : before.text.fontSize, lineHeight: before.text.lineHeight === use ? value : before.text.lineHeight };
+      const after = laidOut({ ...document, elements: { ...document.elements, [id]: { ...before, text, ...sent[id]!.size } }, numbers: {} }, engine).elements![id]!;
+      const drawn = document.elements![id]!;
+      assert.deepEqual([after.width, after.height], [drawn.width, drawn.height], `${id} ${mode}`);
+      const { width, height } = sizeOf(engine, lettersOf(document, text, mode), 60.123457);
+      assert.deepEqual([after.width, after.height], [width, height], `${id} ${mode} を直接の値で測った大きさ`);
+    }
+  }
+  const colored = laidOut(file({ word: sized({ color: use }), shape: element(0, 0, 1, 1, rectangle()) }, ["word", "shape"], { numbers: { none: { name: "", light: 0, dark: 0 } } }), engine);
+  assert.equal(sizeAt(engine, colored, "word", "size", "light"), undefined);
+  assert.equal(sizeAt(engine, colored, "shape", "size", "light"), undefined);
+  const unseen = laidOut(file({ word: sized({ fontSize: { variable: "none" } }) }, ["word"], { numbers: { none: { name: "", light: 0, dark: 0 } } }), engine);
+  assert.equal(sizeAt(engine, unseen, "word", "none", "light"), undefined);
+});
+
+test("ライトかダークの片方でも、文字を表示できない値になる変数は、文字の大きさに割り当てない", async () => {
+  const numbers = Object.fromEntries([0, 16, 1e39].flatMap((light) => [0, 16, 1e39].map((dark) => [`${light} ${dark}`, { name: "", light, dark }])));
+  for (const mode of ["light", "dark"]) {
+    for (const variable of Object.keys(numbers)) {
+      const sized = fit(engine, { ...everyKind(), numbers, mode }, { label: { fontSize: { variable } } });
+      if (variable === "16 16") assert.deepEqual((await sized).label!.fontSize, { variable });
+      else await assert.rejects(sized, /表示できません/, `${mode} の所で、ライトとダークが ${variable}`);
+    }
+  }
 });
 
 const textarea = { matches: (selector: string) => selector.includes("textarea") };
@@ -360,7 +430,7 @@ test("文字の大きさは、中身に合わせて文書に書く。幅を変�
   };
   assert.deepEqual(await change(true, { text: "あいうえお" }), [80, 24, true]);
   assert.deepEqual(await change(false, { text: "あいうえお" }), [48, 48, false]);
-  assert.deepEqual(await change(true, { fontSize: 32 }), [96, 24, true]);
+  assert.deepEqual(await change(true, { fontSize: { direct: 32 } }), [96, 24, true]);
   assert.deepEqual(await change(true, { lineHeight: 30 }), [48, 30, true]);
   assert.deepEqual(await change(true, { width: 32 }), [32, 48, false]);
   assert.deepEqual(await change(true, { width: 48 }), [48, 24, true], "幅が変わらない");
@@ -369,13 +439,28 @@ test("文字の大きさは、中身に合わせて文書に書く。幅を変�
   assert.deepEqual(await change(true, { align: "right" }), [48, 24, true]);
 });
 
+test("文字の大きさに変数を割り当てると、文字を置いた所のモードの値で測る", async () => {
+  const document: Contents = {
+    ...file(
+      {
+        night: element(0, 0, 300, 100, { frame: { mode: "dark" }, children: ["note"] }),
+        note: element(0, 0, 48, 24, { text: { ...everyKind().elements!.label!.text!, text: "あいう", lineHeight: { direct: 24 }, autoWidth: true } }),
+      },
+      ["night"],
+    ),
+    numbers: { size: { name: "", light: 16, dark: 32 } },
+  };
+  const { width, fontSize } = (await fit(engine, document, { note: { fontSize: { variable: "size" } } })).note!;
+  assert.deepEqual([width, fontSize], [96, { variable: "size" }]);
+});
+
 test("文字の上の辺は動かさない。位置だけを変えるなら、大きさを計算しない", async () => {
   const document = everyKind();
   const changes = await fit(engine, document, { label: { y: 0, height: 30, x: 5, width: 40 }, shape: { width: 9 } });
   assert.deepEqual([changes.label!.y, changes.label!.x, changes.label!.width, changes.shape], [undefined, 5, 40, { width: 9 }]);
   assert.deepEqual(await fit(engine, document, { label: { x: 1, y: 2 } }), { label: { x: 1, y: 2 } });
   assert.equal(touchesText(document, { label: { x: 1 }, shape: { width: 1 } }), false);
-  assert.equal(touchesText(document, { label: { fontSize: 1 } }), true);
+  assert.equal(touchesText(document, { label: { fontSize: { direct: 1 } } }), true);
 });
 
 test("文字の角を引いて、フレームの中に見える行がなくなったら、文字をフレームの外へ移す", async () => {
@@ -442,12 +527,12 @@ test("閉じたグループの中の文字は、初めのダブルクリック�
   assert.deepEqual(doubleClick(105, 235), { selected: ["shape"], writing: undefined }, "文字でない要素");
 });
 
-test("原本の文字も、ページの文字と同じ親と位置で書き直す。原本の一番外側にある文字は、親のない文字とする", () => {
+test("原本の文字も、ほかのグループの中の文字と同じ親と位置で書き直す", () => {
   const document = everyKind();
   const { label, front } = document.elements!;
   document.elements!.front = { ...front!, rectangle: null, text: label!.text };
-  for (const [id, parent] of [["label", "group"], ["front", undefined]] as const) {
+  for (const [id, parent] of [["label", "group"], ["front", "edited"]] as const) {
     const writing = open(asOriginal(document), id);
-    assert.deepEqual([writing.parent, writing], [parent, open(document, id)], id);
+    assert.deepEqual([writing.parent, writing], [parent, open(inGroup(document), id)], id);
   }
 });

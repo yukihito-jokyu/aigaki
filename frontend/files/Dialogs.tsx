@@ -12,16 +12,19 @@ function Modal({ title, returnsFocus, onCancel, children }: ModalProps) {
     const opened = dialog.current!;
     return returnsFocus ? () => opened.close() : undefined;
   }, [returnsFocus]);
+  useEffect(() => {
+    const answer = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.keyCode === 229 || event.defaultPrevented) return;
+      // ダイアログの背景は画面全体を覆うので、左上の点には、いちばん上のダイアログがある。
+      if (!dialog.current?.contains(document.elementFromPoint(0, 0))) return;
+      event.preventDefault();
+      onCancel?.();
+    };
+    window.addEventListener("keydown", answer);
+    return () => window.removeEventListener("keydown", answer);
+  });
   return (
-    <dialog
-      ref={dialog}
-      className="modal"
-      aria-labelledby={heading}
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel?.();
-      }}
-    >
+    <dialog ref={dialog} className="modal" aria-labelledby={heading}>
       <h2 id={heading}>{title}</h2>
       {children}
     </dialog>
@@ -44,7 +47,7 @@ export function ArrivedDialog({ title, chosen = false, busy = false, onCancel, a
   return (
     <Modal title={title} returnsFocus onCancel={closed ? undefined : onCancel}>
       {children}
-      <fieldset className="answers-lock" disabled={closed} style={{ pointerEvents: closed ? "none" : undefined }}>
+      <fieldset className="answers-lock" disabled={closed}>
         {answers}
       </fieldset>
     </Modal>
@@ -102,45 +105,42 @@ export function NameDialog({ title, action, name: initial, failed, returnsFocus,
   );
 }
 
-export type Confirming = { title: string; text: string; rows?: Rows; cancel?: string; action: string; run: () => Promise<void> };
+export type Confirming = { title: string; text: string; action: string; run: () => Promise<void> };
 
-export function ConfirmDialog({ title, text, rows, cancel = "やめる", action, run, arrived = false, onClose }: Confirming & { arrived?: boolean; onClose: () => void }) {
+type ConfirmDialogProps = Confirming & { rows?: Rows; other?: { name: string; run: () => void }; onClose: () => void };
+
+export function ConfirmDialog({ title, text, rows = [], action, run, other, onClose }: ConfirmDialogProps) {
   const [running, setRunning] = useState(false);
   const confirm = () => {
     setRunning(true);
     run().finally(onClose);
   };
-  const shown = (
-    <>
-      <p>{text}</p>
-      {rows && <Times rows={rows} />}
-    </>
-  );
-  const answers = (
-    <div className="actions">
-      <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={onClose}>
-        {cancel}
-      </button>
-      <button type="button" className="button" tabIndex={0} disabled={running} onClick={confirm}>
-        {action}
-      </button>
-    </div>
-  );
-  return arrived ? (
-    <ArrivedDialog title={title} busy={running} onCancel={onClose} answers={answers}>
-      {shown}
-    </ArrivedDialog>
-  ) : (
+  return (
     <Modal title={title} onCancel={running ? undefined : onClose}>
-      {shown}
-      {answers}
+      <p>{text}</p>
+      {rows.length > 0 && <Times rows={rows} />}
+      <div className="actions">
+        <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={onClose}>
+          やめる
+        </button>
+        {other && (
+          <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={other.run}>
+            {other.name}
+          </button>
+        )}
+        <button type="button" className="button" tabIndex={0} disabled={running} onClick={confirm}>
+          {action}
+        </button>
+      </div>
     </Modal>
   );
 }
 
-export type Failure = { title: string; reason: string };
+export type Failure = { title: string; reason: string; rows?: Rows };
 
-export function FailureDialog({ title, reason, typed = [], onClose, children }: Failure & { typed?: string[]; onClose: () => void; children?: ReactNode }) {
+type FailureDialogProps = Failure & { typed?: string[]; close?: string; next?: { name: string; run: () => void }; onClose: () => void; children?: ReactNode };
+
+export function FailureDialog({ title, reason, rows, typed = [], close = "閉じる", next, onClose, children }: FailureDialogProps) {
   return (
     <ArrivedDialog
       title={title}
@@ -148,13 +148,19 @@ export function FailureDialog({ title, reason, typed = [], onClose, children }: 
       answers={
         <div className="actions">
           {children}
-          <button type="button" className="button" tabIndex={0} onClick={onClose}>
-            閉じる
+          <button type="button" className={next ? "button quiet" : "button"} tabIndex={0} onClick={onClose}>
+            {close}
           </button>
+          {next && (
+            <button type="button" className="button" tabIndex={0} onClick={next.run}>
+              {next.name}
+            </button>
+          )}
         </div>
       }
     >
       <p>{reason}</p>
+      {rows && <Times rows={rows} />}
       {typed.map((text, i) => (
         <textarea key={i} className="long-field" aria-label="打った文字" readOnly value={text} onFocus={({ target }) => target.select()} />
       ))}

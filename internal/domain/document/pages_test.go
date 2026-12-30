@@ -18,7 +18,10 @@ func TestPageEditsChangeOnlyTheirPage(t *testing.T) {
 			c.Pages["new"] = document.Page{Name: "新しいページ"}
 		}},
 		"名前の変更": {document.RenamePage{ID: "page2", Name: "変えた名前"}, []document.PageID{"page1", "page2"}, func(c *document.Contents) {
-			c.Pages["page2"] = document.Page{Name: "変えた名前", Mode: document.Dark, Children: []document.ElementID{"button"}}
+			c.Pages["page2"] = document.Page{Name: "変えた名前", Mode: document.Dark, Children: []document.ElementID{"button", "root"}}
+		}},
+		"モードの変更": {document.ChangePageMode{ID: "page2", Mode: document.Light}, []document.PageID{"page1", "page2"}, func(c *document.Contents) {
+			c.Pages["page2"] = document.Page{Name: "部品", Mode: document.Light, Children: []document.ElementID{"button", "root"}}
 		}},
 		"上への移動": {document.MovePage{ID: "page2", Index: 0}, []document.PageID{"page2", "page1"}, func(*document.Contents) {}},
 		"下への移動": {document.MovePage{ID: "page1", Index: 1}, []document.PageID{"page2", "page1"}, func(*document.Contents) {}},
@@ -81,7 +84,7 @@ func TestLocksDoNotStopDeletingThePage(t *testing.T) {
 func TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks(t *testing.T) {
 	contents := sample()
 	contents.Elements["other"] = document.Element{Attributes: frame("別のページ")}
-	contents.Pages["page2"] = document.Page{Name: "部品", Children: []document.ElementID{"button", "other"}}
+	contents.Pages["page2"] = document.Page{Name: "部品", Children: []document.ElementID{"button", "other", "root"}}
 	contents.Elements["title"] = document.Element{Attributes: attributes(contents, "title", func(a *document.Attributes) { a.Click = goTo("other") })}
 	contents.Pages["page1"] = document.Page{Name: "画面", Mode: document.Dark, Children: contents.Pages["page1"].Children}
 
@@ -153,6 +156,7 @@ func TestInvalidPageOperationsAreRefused(t *testing.T) {
 		"末尾より下への移動":                {sample(), nil, document.MovePage{ID: "page2", Index: 2}, document.ErrStructure},
 		"最後の 1 ページの削除":             {sample(), []document.Operation{document.DeletePage{ID: "page1"}}, document.DeletePage{ID: "page2"}, document.ErrStructure},
 		"別のページから遷移するフレームがあるページの削除": {linked, nil, document.DeletePage{ID: "page1"}, document.ErrReference},
+		"別のページで使う原本があるページの削除":      {layers(), nil, document.DeletePage{ID: "parts"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {
 			refuse(t, test.contents, test.reason, len(test.before), append(test.before, test.operation)...)
