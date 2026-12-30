@@ -4213,7 +4213,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"足した項目の名前を、使っている名前と重ねない", variantList, "numbered(\"項目\", names.axes)", "\"項目1\"", "項目を足すと、部品のすべての原本が、その項目の「選択肢1」を持つ。項目の名前は、まだない一番小さい番号にする"},
 	{"項目の名前を変えても、項目の順番は変わらない", variantList, "return { ...names, axes: replaced(names.axes, at, name) };", "return { ...names, axes: [...names.axes.filter((_, index) => index !== at), name] };", "項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る"},
 	{"項目の名前を空白だけにしても、項目をなくす", variantList, "if (name.trim()) return", "if (name) return", "項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る"},
-	{"項目をなくすと、その項目の選択肢もなくす", variantList, "choices: everyChoice(names, without) });", "choices: names.choices });", "項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る"},
+	{"項目をなくすと、その項目の選択肢もなくす", variantList, "choices: everyChoice(names, without) }, ", "choices: names.choices }, ", "項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る"},
 	{"項目をなくして同じ組み合わせになるなら、断る", variantList, "  if (new Set(choices).size < choices.length) throw", "  if (choices.length < 0) throw", "項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る"},
 	{"名前を打っている間に項目が変わっていたら、項目を書き換えない", variantList, "  stillAt(names, at, before);\n", "", "項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る"},
 	{"選択肢の名前は、選んでいる原本だけを変える", variantList, "{ ...names.choices, [original]: replaced(names.choices[original]!, at, option) }", "everyChoice(names, (choice) => (choice[at] === names.choices[original]![at] ? replaced(choice, at, option) : choice))", "選択肢の名前は、選んでいる原本だけを変え、ほかの接続が変えた名前は残す。同じ組み合わせになるか、項目が変わっていたら、断る"},
@@ -4262,6 +4262,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"項目の名前を変えても、続けて選択肢の欄に打てる", partFields, "key={`${axes.length}-${at}`}", "key={`${name}-${at}`}", "項目の数が変わると、項目と選択肢の欄を作り直し、打っていた欄を、別の項目の欄に替えない。名前が変わっただけなら、作り直さない"},
 	{"項目が多くても、選んだ組み合わせを読めるようにする", "frontend/app.css", ".variant .field > span:first-child {\n  flex: 0 99999 auto;", ".variant .field > span:first-child {\n  flex: none;", "組み合わせの欄は、入りきらなければ、見出しから先に縮める。カーソルを重ねると、見出しも、選んだ組み合わせも、全部を出す"},
 	{"組み合わせの欄にカーソルを重ねると、選んだ組み合わせの全部を出す", partFields, " title={`${choice.label}\\n${shownOf(choice.options, choice.value)}`}", "", "組み合わせの欄は、入りきらなければ、見出しから先に縮める。カーソルを重ねると、見出しも、選んだ組み合わせも、全部を出す"},
+	{"項目をなくせないときは、要らない原本を消すことを書く", variantList, "\"この項目をなくすと、同じ組み合わせが2つになります。先に、要らない原本を消してください。\"", "\"同じ組み合わせが2つになります。別の名前にしてください。\"", "項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

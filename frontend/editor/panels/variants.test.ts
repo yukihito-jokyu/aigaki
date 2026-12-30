@@ -55,7 +55,6 @@ const refused = (run: () => unknown) => {
   }
 };
 
-const TWICE = "同じ組み合わせが2つになります。別の名前にしてください。";
 const MOVED = "この項目は、いま変わったところです。もう一度試してください。";
 
 test("項目を足すと、部品のすべての原本が、その項目の「選択肢1」を持つ。項目の名前は、まだない一番小さい番号にする", () => {
@@ -70,7 +69,7 @@ test("項目の名前を変えても、選択肢は変わらない。ほかの�
   assert.deepEqual([named(0, "状態", "見た目"), named(1, "大きさ", "サイズ"), named(1, "大きさ", "状態")], [["見た目", "大きさ"], ["状態", "サイズ"], ["状態", "状態"]].map((axes) => ({ component: "button", axes, choices: { on, off, small } })));
   for (const blank of ["", " 　"]) assert.deepEqual(withAxisNamed(states({}, { axes: { button: ["状態", "大きさ"] }, components: { button: [{ choice: on, root: "on" }, { choice: ["無効", "小"], root: "off" }] } }), "on", 0, "状態", blank), { component: "button", axes: ["大きさ"], choices: { on: ["中"], off: ["小"] } });
   assert.deepEqual(withAxisNamed(states({}, { axes: { badge: ["色"] }, components: { badge: [{ choice: ["赤"], root: "mark" }] } }), "mark", 0, "色", ""), { component: "badge", axes: [], choices: { mark: [] } });
-  assert.equal(refused(() => withAxisNamed(sized(), "on", 0, "状態", "")), TWICE);
+  assert.equal(refused(() => withAxisNamed(sized(), "on", 0, "状態", "")), "この項目をなくすと、同じ組み合わせが2つになります。先に、要らない原本を消してください。");
   assert.equal(refused(() => withAxisNamed(sized(), "on", 0, "見た目", "種類")), MOVED);
   assert.equal(refused(() => withAxisNamed(states(), "on", 1, "大きさ", "")), MOVED);
 });
@@ -78,7 +77,7 @@ test("項目の名前を変えても、選択肢は変わらない。ほかの�
 test("選択肢の名前は、選んでいる原本だけを変え、ほかの接続が変えた名前は残す。同じ組み合わせになるか、項目が変わっていたら、断る", () => {
   assert.deepEqual(withOptionNamed(sized(), "off", 0, "状態", "停止"), { component: "button", axes: ["状態", "大きさ"], choices: { on: ["通常", "中"], off: ["停止", "中"], small: ["無効", "小"] } });
   assert.deepEqual(withOptionNamed(sized(), "small", 1, "大きさ", "中央"), { component: "button", axes: ["状態", "大きさ"], choices: { on: ["通常", "中"], off: ["無効", "中"], small: ["無効", "中央"] } });
-  assert.equal(refused(() => withOptionNamed(sized(), "off", 0, "状態", "通常")), TWICE);
+  assert.equal(refused(() => withOptionNamed(sized(), "off", 0, "状態", "通常")), "同じ組み合わせが2つになります。別の名前にしてください。");
   assert.equal(refused(() => withOptionNamed(sized(), "off", 0, "大きさ", "停止")), MOVED);
 });
 

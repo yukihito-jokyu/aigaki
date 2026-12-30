@@ -25,9 +25,9 @@ const replaced = (list: string[], at: number, name: string) => list.map((now, in
 
 const everyChoice = (names: Names, change: (choice: string[]) => string[]) => Object.fromEntries(Object.entries(names.choices).map(([root, choice]) => [root, change(choice)]));
 
-function distinct(names: Names): Names {
+function distinct(names: Names, reason: string): Names {
   const choices = Object.values(names.choices).map((choice) => JSON.stringify(choice));
-  if (new Set(choices).size < choices.length) throw new Unfit("同じ組み合わせが2つになります。別の名前にしてください。");
+  if (new Set(choices).size < choices.length) throw new Unfit(reason);
   return names;
 }
 
@@ -45,13 +45,13 @@ export function withAxisNamed(document: Contents, original: string, at: number, 
   stillAt(names, at, before);
   if (name.trim()) return { ...names, axes: replaced(names.axes, at, name) };
   const without = (list: string[]) => list.filter((_, index) => index !== at);
-  return distinct({ ...names, axes: without(names.axes), choices: everyChoice(names, without) });
+  return distinct({ ...names, axes: without(names.axes), choices: everyChoice(names, without) }, "この項目をなくすと、同じ組み合わせが2つになります。先に、要らない原本を消してください。");
 }
 
 export function withOptionNamed(document: Contents, original: string, at: number, axis: string, option: string): Names {
   const names = namesOf(document, original);
   stillAt(names, at, axis);
-  return distinct({ ...names, choices: { ...names.choices, [original]: replaced(names.choices[original]!, at, option) } });
+  return distinct({ ...names, choices: { ...names.choices, [original]: replaced(names.choices[original]!, at, option) } }, "同じ組み合わせが2つになります。別の名前にしてください。");
 }
 
 export function newChoice(document: Contents, original: string, at: number): string[] {
