@@ -112,7 +112,7 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
     const page = shown.pages?.find(({ id }) => id === pageId);
     const text = page && textsOf(shown, page).find(({ id }) => id === from.id);
     const untouched = page?.id === from.page && !from.text && !typed.text;
-    const writing = text ? rewrite(shown, page, text) : untouched ? from : undefined;
+    const writing = text ? typed.text && rewrite(shown, page, text) : untouched ? from : undefined;
     if (writing) start(writing, typed);
   }, [covered]);
 

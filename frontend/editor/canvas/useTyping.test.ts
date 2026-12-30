@@ -171,6 +171,32 @@ test("打っている途中にダイアログが出たら、確定し、閉じ�
   assert.deepEqual([field() === second, second.removed], [true, true]);
 });
 
+test("前からある文字を全部消したら、文書にまだ残っていても、ダイアログを閉じた後に書き始めない", async () => {
+  const host = { current: new FakeElement() as unknown as HTMLElement };
+  const element = { name: "題", x: 0, y: 0, width: 90, height: 24, text: { text: "ボタン", fontSize: { direct: 16 }, lineHeight: { direct: 24 }, color: { direct: { r: 0, g: 0, b: 0, a: 255 } } } };
+  const document = { pages: [{ id: "p", children: ["a"] }], elements: { a: element } } as unknown as Contents;
+  const edits = editing(async () => {});
+  const written: string[] = [];
+  let typing!: ReturnType<typeof useTyping>;
+  function Screen({ covered }: { covered: boolean }) {
+    typing = useTyping(host, undefined, document, "p", undefined, edits, [], ({ text }) => written.push(text), covered);
+    return null;
+  }
+  const root = createRoot(new FakeElement() as unknown as HTMLElement);
+  const show = (covered: boolean) => flushSync(() => root.render(createElement(Screen, { covered })));
+  show(false);
+  flushSync(() => typing.start({ id: "a", page: "p", text: "ボタン" } as Writing));
+  const field = made.at(-2)!;
+  field.value = "";
+  flushSync(() => field.dispatchEvent(new Event("input")));
+  await edits.save(async () => {});
+  show(true);
+  const fields = made.length;
+  flushSync(() => field.dispatchEvent(new Event("blur")));
+  show(false);
+  assert.deepEqual([written, field.removed, made.length], [[""], true, fields], "原本の文字を ⌘S で空にして「文字を消す」を押すと、消した文字がキャンバスに残り、続けて打つと文書にも戻る。直し方: useTyping.ts で、全部消していたら書き始めない");
+});
+
 test("まだ何も打っていない新しい文字は、ダイアログを閉じた後に書き始める。打った後になくなった文字と、ページが替わった後は、書き始めない", () => {
   const cases: [name: string, text: string, typed: string, pageAfter: string, starts: boolean][] = [
     ["何も打っていない", "", "", "p", true],
