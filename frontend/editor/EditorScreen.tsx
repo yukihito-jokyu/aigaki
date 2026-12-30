@@ -725,7 +725,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           onClose={() => setDeleting(undefined)}
         />
       )}
-      {asked && (
+      {asked && !refused && (
         <ConfirmDialog
           key={shownIn(asked)}
           title={asked.title}

@@ -386,7 +386,7 @@ test("編集画面は、「変数を削除」で、最新の文書から作っ�
     "const askDeletion = (id: string, seen?: Asking) =>",
     "change(onLaid(deletingVariable(id, seen, setAsked, (revision, uses) => deleteVariable(fileId, revision, id, uses)))).catch(ignore);",
     "const asking = !!deletingId || !!asked || !!refused;",
-    "{asked && (",
+    "{asked && !refused && (",
     "key={shownIn(asked)}",
     "title={asked.title}",
     "text={asked.text}",
