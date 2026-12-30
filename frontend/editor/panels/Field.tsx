@@ -15,14 +15,28 @@ function useDraft(edits: Editing) {
   const [text, setText] = useState<string>();
   const [{ hold, confirm }] = useState(() => edits.draft());
   useEffect(() => confirm, [confirm]);
-  const change = (next: string, save: () => Sent | undefined) => {
+  const typing = useRef(false);
+  const arrived = useRef<string>(undefined);
+  const refused = useRef(false);
+  const drop = (dropped: string | undefined) => setText((now) => (now === dropped ? undefined : now));
+  const change = (next: string, save: () => Sent | undefined, typed = true) => {
+    typing.current = typed;
+    arrived.current = undefined;
     setText(next);
-    hold(save, () => setText((now) => (now === next ? undefined : now)));
+    hold(save, (refusal) => {
+      refused.current = typing.current && !!refusal;
+      if (typing.current && !refusal) arrived.current = next;
+      else drop(next);
+    });
   };
   const leaveField = () => {
-    if (!document.querySelector("dialog[open]")) confirm();
+    if (document.querySelector("dialog[open]")) return;
+    typing.current = false;
+    refused.current = false;
+    confirm();
+    drop(arrived.current);
   };
-  return { text, change, confirm: leaveField };
+  return { text, change, confirm: leaveField, refused };
 }
 
 type FieldProps<T> = {
@@ -80,11 +94,11 @@ const leave = (event: FormEvent<HTMLFormElement>) => {
 };
 
 function DraftInput<T extends string | number>({ label, value, unit = "", draft, read, onSave }: DraftFieldProps<T>) {
-  const { text, change, confirm } = draft;
+  const { text, change, confirm, refused } = draft;
   const shown = text ?? (value === MIXED || value === undefined ? "" : `${value}${unit}`);
   const input = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
-    if (text === undefined && document.activeElement === input.current) input.current!.select();
+    if (text === undefined && (refused.current || document.activeElement === input.current)) input.current!.select();
   }, [shown]);
   const type = (text: string) =>
     change(text, () => {
@@ -234,10 +248,14 @@ export function ColorField({ label, value, edits, binding, onSave, onName }: Col
           field={field}
           binding={binding}
           onPick={(hex, onSent) =>
-            change(hex.toUpperCase(), () => {
-              onSent();
-              return onSave(hex);
-            })
+            change(
+              hex.toUpperCase(),
+              () => {
+                onSent();
+                return onSave(hex);
+              },
+              false,
+            )
           }
           onConfirm={confirm}
           onClose={close}

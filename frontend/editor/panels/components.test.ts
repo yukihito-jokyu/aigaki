@@ -218,7 +218,7 @@ test("編集画面は、置いた部品を 1 つだけ選んだときに文字�
     "return send(onLaid(({ document, revision }) => detachInstances(fileId, revision, ids, ownSizes(document, ids))));",
     "ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}",
   ]);
-  assert.deepEqual(linesOf("TextFields.tsx", /onText\(/), ["if (readName(text)) onText(chosen[0]!.id, text);"], "文字の要素の欄は、空にしても送らない");
+  assert.deepEqual(linesOf("TextFields.tsx", /onText\(/), ["onSave={(text) => (readName(text) ? onText(chosen[0]!.id, text) : undefined)}"], "文字の要素の欄は、空にしても送らない");
 });
 
 test("部品の行は、どの向きへも少し動かすとドラッグになる。ダイアログが出たか、部品がなくなったら、やめる", () => {

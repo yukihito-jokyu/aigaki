@@ -259,8 +259,8 @@ test("「もう一度保存」は、欄に残した値を確定してから保�
   const retry = app.match(/onRetry=\{\(\) => \{([^]*?)\n {12}\}\}/)?.[1]?.replace(/\s/g, "");
   assert.equal(
     retry,
-    "dropQuit();answered(failure);whenConfirmed(async()=>{})().catch(ignore).then(()=>documents.save(failure.document.id)).catch(ignore);",
-    "知らせが出ている間、打った値は欄に残っている。確定せずに保存すると、「保存済み」と出たのに、その値が入っていない。直し方: 確定を待ち、断られても documents.save を呼ぶ",
+    "dropQuit();whenConfirmed(async()=>{})().catch(ignore).then(()=>{answered(failure);returndocuments.save(failure.document.id);}).catch(ignore);",
+    "知らせが出ている間、打った値は欄に残っている。確定せずに保存すると、「保存済み」と出たのに、その値が入っていない。確定より先に知らせを閉じると、戻ったキャンバスの文字を、後の確定が閉じ、続けて打った delete で要素が消える。直し方: 確定を待ち、断られても、知らせを閉じてから documents.save を呼ぶ",
   );
 });
 

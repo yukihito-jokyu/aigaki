@@ -118,6 +118,17 @@ test("ない書体のダイアログは、Escape でも左のボタンと同じ�
   ]);
 });
 
+test("書体の欄は、一覧が届くまで読み込んでいると伝え、届くか読めなければ、受け取ったものに替える", () => {
+  assert.deepEqual(linesOf("TextFields.tsx", /useFaces\(|setFaces|loading=/), [
+    "export function useFaces() {",
+    'const [faces, setFaces] = useState<{ found?: Face[]; loading?: string }>({ loading: "ほかの書体を読み込んでいます…" });',
+    "useEffect(() => listenFonts(setFaces), []);",
+    "const { found, loading } = useFaces();",
+    "loading={loading}",
+  ]);
+  assert.deepEqual(linesOf("MissingFonts.tsx", /useFaces\(|loading=/), ["const { found: faces = [], loading } = useFaces();", "loading={loading}"]);
+});
+
 test("編集画面は、開いた文書の書体を調べ、使えない書体を知らせる。続けたら閉じるだけで、選び直したら変えてから閉じる", () => {
   assert.deepEqual(linesOf("../EditorScreen.tsx", /onMissing\(|checkingOnce\(|check\(file|<MissingFonts|unusable|saveReplaced\(/), [
     "const [check] = useState(() => checkingOnce(missingFonts, onMissing));",

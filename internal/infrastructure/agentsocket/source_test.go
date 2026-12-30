@@ -150,7 +150,7 @@ func TestOnlyTheBundledHelperStartedByAProductIsAccepted(t *testing.T) {
 			var response agent.Response
 			detached(t, &response, c.runs(helper, other), c.role, folder, argument)
 			if response.Error != agent.SourceRejected || !strings.Contains(response.Reason, c.reason.Error()) {
-				t.Errorf("応答 = %+v, want 「%v」", response, c.reason)
+				t.Errorf("応答 = %+v, want 「%v」。偽の親の場合の直し方: 製品と同じ識別子なのに署名を確かめられない親がいたら、先の親を調べずに、その場で断る", response, c.reason)
 			}
 		})
 	}
