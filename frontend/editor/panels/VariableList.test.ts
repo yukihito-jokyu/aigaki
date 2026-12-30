@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import { deletion } from "../../files/library.ts";
 
 const vite = await createServer({ root: join(import.meta.dirname, "../.."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
@@ -27,6 +28,7 @@ const during = (seen: typeof made, show: () => string) => {
 
 const { VariableList } = await vite.ssrLoadModule("/editor/panels/VariableList.tsx");
 const { VariableFields } = await vite.ssrLoadModule("/editor/panels/VariableFields.tsx");
+const { ConfirmDialog } = await vite.ssrLoadModule("/files/Dialogs.tsx");
 const words = (markup: string) => markup.replace(/<[^>]*>/g, "|").split("|").filter(Boolean);
 const navy = { id: "navy", name: "紺", value: { r: 0, g: 0, b: 128, a: 255 } };
 const gap = { id: "gap", name: "余白", value: 16 };
@@ -52,13 +54,25 @@ test("変数の右の欄は、名前、値、使っている場所の合計と�
   assert.match(number, /value="16"/);
 });
 
-test("変数の右の欄の「変数を削除」を押すと、その変数を消す", () => {
+test("変数の右の欄の「変数を削除」を押すと、その変数を消すかを聞く", () => {
   let deleted = 0;
   during(
     (type, { children, onClick }) => type === "button" && children === "変数を削除" && onClick(),
     () => renderToStaticMarkup(createElement(VariableFields, { variable: gap, places: [], edits: { draft: () => ({}) }, onDelete: () => deleted++ })),
   );
   assert.equal(deleted, 1);
+});
+
+test("変数を消す前に聞く窓は、「変数を削除」でだけ消し、「やめる」では何も送らずに閉じる", () => {
+  const pressed = (name: string) => {
+    const did: string[] = [];
+    during(
+      (type, { children, onClick }) => type === "button" && children === name && did.length === 0 && onClick(),
+      () => renderToStaticMarkup(createElement(ConfirmDialog, { ...deletion("変数", "紺"), run: async () => did.push("消す"), onClose: () => did.push("閉じる") })),
+    );
+    return did;
+  };
+  assert.deepEqual([pressed("やめる"), pressed("変数を削除")], [["閉じる"], ["消す"]]);
 });
 
 test("変数の一覧の作り方は、色も数値も 1 つもないときだけ出す", () => {

@@ -140,7 +140,6 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   if (known !== opened) setOpened(known);
   const page = shownPage(known, pages);
   const deleting = pages.find(({ id }) => id === deletingId);
-  if (deletingId && !deleting) setDeleting(undefined);
   const { selected, chosen, stuck } = workingOn(working, page?.id);
   if (working.page !== page?.id) setWorking(workingOn(working, page?.id));
   const setSelected = (next: string[] | ((now: string[]) => string[])) =>
@@ -169,6 +168,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;
   const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);
   const variables = useMemo(() => (file ? variablesOf(file.document) : { colors: [], numbers: [] }), [file]);
+  const deletingVariable = [...variables.colors, ...variables.numbers].find(({ id }) => id === deletingId);
+  if (deletingId && !deleting && !deletingVariable) setDeleting(undefined);
   const variable = listing === "variables" ? pressedIn(variables, pressedVariable, selected) : undefined;
 
   const change = (send: Send, failure = NOT_CHANGED) => {
@@ -270,7 +271,12 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         return changeVariable(fileId, revision, id, to);
       }),
     );
-  const removeVariable = (id: string) => void change(deletingUnused(source.load, id, (revision) => deleteVariable(fileId, revision, id))).catch(ignore);
+  const unlessUsed = (id: string, remove: Send) => change(deletingUnused(source.load, id, remove)).catch(ignore);
+  const askDeletion = (id: string) =>
+    unlessUsed(id, async (revision) => {
+      setDeleting(id);
+      return revision;
+    });
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
     const { laid, rects, engine } = await laying(revision);
@@ -506,7 +512,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   useEffect(() => edits.noticing(!!refused), [edits, refused]);
   useEffect(() => dropSelectedText(document), [selected]);
 
-  const asking = !!deleting || !!refused;
+  const asking = !!deletingId || !!refused;
   useEffect(() => {
     onAsking(asking);
     return () => onAsking(false);
@@ -692,7 +698,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
           variable={
             variable && (
-              <VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => removeVariable(variable.id)} />
+              <VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => askDeletion(variable.id)} />
             )
           }
         />
@@ -704,6 +710,13 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         <ConfirmDialog
           {...deletion("ページ", deleting.name)}
           run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? []))}
+          onClose={() => setDeleting(undefined)}
+        />
+      )}
+      {deletingVariable && (
+        <ConfirmDialog
+          {...deletion("変数", deletingVariable.name)}
+          run={() => unlessUsed(deletingVariable.id, (revision) => deleteVariable(fileId, revision, deletingVariable.id))}
           onClose={() => setDeleting(undefined)}
         />
       )}
