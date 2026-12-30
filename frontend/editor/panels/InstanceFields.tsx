@@ -32,7 +32,7 @@ export function AxisFields({ axes, edits, onAxis, onAxisName, onOption, onAdd }:
         </button>
       </div>
       {axes.map(({ name, option }, at) => (
-        <div key={at} className="axis">
+        <div key={`${axes.length}-${at}`} className="axis">
           <Field label="項目" value={name} edits={edits} read={(name) => name} onSave={(name) => onAxisName(at, name)} />
           <Field label="選択肢" value={option} edits={edits} read={readName} onSave={(option) => onOption(at, option)} />
           <button type="button" className="icon" aria-label={`${name}の選択肢を足す`} onClick={() => onAdd(at)}>

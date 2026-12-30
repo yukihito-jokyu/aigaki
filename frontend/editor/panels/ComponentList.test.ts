@@ -97,6 +97,13 @@ test("項目の欄は、空にしても送り、選択肢の欄は、空にす�
   assert.deepEqual(sent, [["項目", 1, ""], ["選択肢", 1, "大"], ["＋", 1], ["足す"]]);
 });
 
+test("項目の数が変わると、項目と選択肢の欄を作り直し、打っていた欄を、別の項目の欄に替えない。名前が変わっただけなら、作り直さない", () => {
+  const keysOf = (...names: string[]) => AxisFields({ axes: names.map((name) => ({ name, option: "中" })), edits: {} }).props.children[1].map(({ key }: { key: string }) => key);
+  const both = keysOf("状態", "大きさ");
+  assert.equal(both.includes(keysOf("大きさ")[0]), false);
+  assert.deepEqual(keysOf("見た目", "大きさ"), both);
+});
+
 test("組み合わせの欄は、入りきらなければ、見出しから先に縮める。カーソルを重ねると、見出しも、選んだ組み合わせも、全部を出す", () => {
   const options = [{ value: "on", name: "主役・通常" }, { value: "off", name: "控えめ・無効" }];
   const titleOf = (value: string) => renderToStaticMarkup(createElement(VariantField, { label: "種類・状態", value, options, onChoose() {} })).match(/^<section class="variant"><button[^>]*title="([^"]*)"/)?.[1];

@@ -4258,6 +4258,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"組み合わせが違う部品を一緒に選んだら、「原本を見る」を出さない", editor, "instances.map((id) => originalOf(file!.document, layers.get(id)!.element.instance!))", "instances.map((id) => layers.get(id)!.element.instance!.component)", "編集画面は、レイヤーと部品をタブで切り替え、部品の行と「原本を見る」で原本を出し、選んだ部品をまとめて解除する"},
 	{"2 つの項目に、同じ名前を付けられる", variantList, "if (name.trim()) return { ...names, axes: replaced(names.axes, at, name) };", "if (name.trim()) return { ...names, axes: replaced(names.axes, at, names.axes.includes(name) ? before : name) };", "項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る"},
 	{"同じ役割の文字が 2 つあれば、どちらにも個別の文字を出す", partsList, "    const own = ownText(texts, id, text);\n", "    const own = covered || !text.role ? ownText(texts, id, text) : undefined;\n", "組み合わせを替えると、同じ役割の文字には個別の文字が残り、ない文字の欄は出ない。元に戻すと、また出る。同じ役割の文字が 1 つの原本に 2 つあれば、両方に出る"},
+	{"項目がなくなった後に打ち足しても、別の項目の名前を変えない", partFields, "key={`${axes.length}-${at}`}", "key={at}", "項目の数が変わると、項目と選択肢の欄を作り直し、打っていた欄を、別の項目の欄に替えない。名前が変わっただけなら、作り直さない"},
+	{"項目の名前を変えても、続けて選択肢の欄に打てる", partFields, "key={`${axes.length}-${at}`}", "key={`${name}-${at}`}", "項目の数が変わると、項目と選択肢の欄を作り直し、打っていた欄を、別の項目の欄に替えない。名前が変わっただけなら、作り直さない"},
 	{"項目が多くても、選んだ組み合わせを読めるようにする", "frontend/app.css", ".variant .field > span:first-child {\n  flex: 0 99999 auto;", ".variant .field > span:first-child {\n  flex: none;", "組み合わせの欄は、入りきらなければ、見出しから先に縮める。カーソルを重ねると、見出しも、選んだ組み合わせも、全部を出す"},
 	{"組み合わせの欄にカーソルを重ねると、選んだ組み合わせの全部を出す", partFields, " title={`${choice.label}\\n${shownOf(choice.options, choice.value)}`}", "", "組み合わせの欄は、入りきらなければ、見出しから先に縮める。カーソルを重ねると、見出しも、選んだ組み合わせも、全部を出す"},
 }
