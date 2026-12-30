@@ -147,10 +147,29 @@ func TestPastedElementsNeverHideTheSameSpot(t *testing.T) {
 	contents = apply(t, layers(), change(layers(), "back", func(a *document.Attributes) { a.Width = 99 }), paste(copied, "page", copies{"back": "back6"}))
 	moved(0, copies{"back": "back6"})
 
+	copied = open(t, layers()).Copy(ids{"back"}, nil)
+	contents = apply(t, layers(), document.GroupElements{IDs: ids{"back"}, As: "around"}, paste(copied, "page", copies{"back": "back7"}))
+	moved(1, copies{"back": "back7"})
+
 	laid := document.LaidOut{"screen": {X: 10.3, Y: 20.7, Width: 120, Height: 40}}
 	hugging := open(t, layers()).Copy(ids{"screen"}, laid)
 	contents = apply(t, layers(), laid, paste(hugging, "page", copies{"screen": "screen1"}))
 	moved(1, copies{"screen": "screen1"})
+
+	copied = open(t, layers()).Copy(ids{"outer"}, nil)
+	contents = apply(t, layers(), change(layers(), "inside", func(a *document.Attributes) { a.Width = 99 }), paste(copied, "page", copies{"outer": "outer1"}))
+	moved(0, copies{"outer": "outer1"})
+	contents = apply(t, layers(), document.UngroupElements{IDs: ids{"outer"}}, document.GroupElements{IDs: ids{"inside", "inner"}, As: "again"}, paste(copied, "page", copies{"outer": "outer2"}))
+	moved(1, copies{"outer": "outer2"})
+	laid = document.LaidOut{"inside": {X: 0.7, Y: 0.9, Width: 120, Height: 40}}
+	contents = apply(t, layers(), laid, paste(open(t, layers()).Copy(ids{"outer"}, laid), "page", copies{"outer": "outer3"}))
+	moved(1, copies{"outer": "outer3"})
+	contents = apply(t, layers(), change(layers(), "inside", func(a *document.Attributes) { a.Width, a.Height = 10.1, 100.7 }))
+	copied = open(t, contents).Copy(ids{"outer"}, nil)
+	for i, as := range (ids{"outer4", "outer5", "outer6"}) {
+		contents = apply(t, contents, paste(copied, "page", copies{"outer": as}))
+		moved(float64(i+1), copies{"outer": as})
+	}
 
 	far := layers()
 	far.Elements["back"] = document.Element{Attributes: attributes(far, "back", func(a *document.Attributes) { a.X, a.Y = 1e300, 1e300 })}
@@ -170,6 +189,14 @@ func TestPasteGoesIntoTheSelectedFrame(t *testing.T) {
 		c.Elements["far"] = document.Element{Attributes: document.Attributes{Width: 40, Height: 30, Content: document.Frame{}}}
 		c.Elements["next"] = document.Element{Attributes: document.Attributes{X: 60, Y: 2.2, Width: 10, Height: 10, Content: document.Rectangle{}}}
 		c.Pages["other"] = document.Page{Children: ids{"far", "next"}}
+		return c
+	}
+	grouped := func(x, y, width, height float64) document.Contents {
+		c := wide(func(*document.Attributes) {})
+		c.Elements["pair"] = document.Element{Attributes: document.Attributes{X: x, Y: y, Content: document.Group{}}, Children: ids{"one", "two"}}
+		c.Elements["one"] = document.Element{Attributes: document.Attributes{X: 7, Y: 3, Width: 5, Height: 5, Content: document.Rectangle{}}}
+		c.Elements["two"] = document.Element{Attributes: document.Attributes{X: 2 + width, Y: -2 + height, Width: 5, Height: 5, Content: document.Rectangle{}}}
+		c.Pages["other"] = document.Page{Children: ids{"far", "next", "pair"}}
 		return c
 	}
 	as, zero := func(*document.Attributes) {}, document.Direct(0.0)
@@ -206,6 +233,13 @@ func TestPasteGoesIntoTheSelectedFrame(t *testing.T) {
 		{"貼る要素と同じ大きさのフレーム", wide(sized(10, 10)), ids{"front"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
 		{"貼る要素の 1 つと同じ大きさのフレーム", wide(as), ids{"front", "far"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2", "far2"}, []document.Rect{at(-84, 116.9), at(16, 16)}},
 		{"グループ", wide(func(a *document.Attributes) { a.Content = document.Group{} }), ids{"front"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
+		{"右の外のグループ", grouped(390, 5, 20, 10), ids{"pair"}, ids{"detail"}, "detail", ids{"pair2"}, []document.Rect{at(13, 5)}},
+		{"下の外のグループ", grouped(5, 390, 20, 10), ids{"pair"}, ids{"detail"}, "detail", ids{"pair2"}, []document.Rect{at(5, 17)}},
+		{"左の外のグループ", grouped(-300, 5, 20, 10), ids{"pair"}, ids{"detail"}, "detail", ids{"pair2"}, []document.Rect{at(-7, 5)}},
+		{"左上の値は外でも、中身が見えるグループ", grouped(-10, -5, 20, 10), ids{"pair"}, ids{"detail"}, "detail", ids{"pair2"}, []document.Rect{at(-10, -5)}},
+		{"中身がフレームより広く、低いグループ", grouped(0, 0, 41, 29), ids{"pair"}, ids{"detail"}, "detail", ids{"pair2"}, []document.Rect{at(0, 0)}},
+		{"中身がフレームより狭く、高いグループ", grouped(0, 0, 39, 31), ids{"pair"}, ids{"detail"}, "detail", ids{"pair2"}, []document.Rect{at(0, 0)}},
+		{"中身がフレームと同じ大きさのグループ", grouped(3, 4, 40, 30), ids{"pair"}, ids{"detail"}, "page", ids{"back", "screen", "front", "pair2"}, []document.Rect{at(3, 4)}},
 		{"2 つのフレーム", wide(as), ids{"front"}, ids{"detail", "screen"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
 		{"ロック中のフレーム", wide(func(a *document.Attributes) { a.Locked = true }), ids{"front"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
 		{"非表示のフレーム", wide(func(a *document.Attributes) { a.Hidden = true }), ids{"front"}, ids{"detail"}, "page", ids{"back", "screen", "front", "front2"}, []document.Rect{at(-84, 116.9)}},
@@ -228,6 +262,54 @@ func TestPasteGoesIntoTheSelectedFrame(t *testing.T) {
 	copied := open(t, wide(as)).Copy(ids{"screen"}, nil)
 	twins := apply(t, wide(as), document.DuplicateElements{As: copies{"screen": "twin"}, DX: 16, DY: 16})
 	checkChildren(t, "複製したフレーム", apply(t, twins, paste(copied, "page", copies{"screen": "new"}, "twin")), map[document.ElementID]ids{"page": {"back", "screen", "new", "twin", "front"}})
+
+	for _, id := range (ids{"pair", "original"}) {
+		for _, c := range []struct {
+			name  string
+			group document.Contents
+			in    document.ElementID
+			x, y  float64
+		}{{"右の外", grouped(390, 5, 20, 10), "detail", 13, 5}, {"フレームと同じ大きさ", grouped(3, 4, 40, 30), "page", 3, 4}} {
+			pair := c.group.Elements["pair"]
+			registered := apply(t, c.group, document.RegisterComponent{ID: "pair", Component: "card", Root: "original", Name: "カード", X: pair.X, Y: pair.Y})
+			got := apply(t, registered, paste(open(t, registered).Copy(ids{id}, nil), "page", copies{id: "new"}, "detail"))
+			if row := got.Elements["new"]; !slices.Contains(childrenOf(got, c.in), "new") || math.Abs(row.X-c.x) > 1e-6 || math.Abs(row.Y-c.y) > 1e-6 {
+				t.Errorf("%sの部品 %s を貼り付けた = %v, %v, want %s の中の %v, %v", c.name, id, row.X, row.Y, c.in, c.x, c.y)
+			}
+		}
+	}
+
+	short := grouped(-300, 5, 320, 10)
+	short.Elements["around"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"pair"}}
+	short.Pages["other"] = document.Page{Children: ids{"far", "next", "around"}}
+	short = apply(t, short, document.RegisterComponent{ID: "pair", Component: "card", Root: "original", Name: "カード"})
+	own := document.LaidOut{"pair/two": {X: 22, Y: 8, Width: 5, Height: 5}}
+	for id, x := range map[document.ElementID]float64{"pair": -7, "around": 293} {
+		for _, c := range []struct {
+			laid document.LaidOut
+			x    float64
+		}{{nil, short.Elements[id].X}, {own, x}} {
+			got := apply(t, short, paste(open(t, short).Copy(ids{id}, c.laid), "page", copies{id: "new"}, "detail"))
+			if x := got.Elements["new"].X; !slices.Contains(childrenOf(got, "detail"), "new") || x != c.x {
+				t.Errorf("置いた所での大きさが %v の部品 %s を貼り付けた X = %v, want detail の中の %v", c.laid, id, x, c.x)
+			}
+		}
+	}
+
+	hugging := grouped(390, 5, 20, 10)
+	hugging.Elements["two"] = document.Element{Attributes: document.Attributes{X: 22, Y: 8, Width: 5, Height: 5, WidthBy: document.HugContent, Content: document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: zero, Padding: document.Padding{Top: zero, Right: zero, Bottom: zero, Left: zero}}}}, Children: ids{"three"}}
+	hugging.Elements["three"] = document.Element{Attributes: document.Attributes{Width: 5, Height: 5, Content: document.Rectangle{}}}
+	for _, c := range []struct {
+		width float64
+		in    document.ElementID
+		x     float64
+	}{{15, "detail", 3}, {30, "page", 390}} {
+		copied = open(t, hugging).Copy(ids{"pair"}, document.LaidOut{"two": {X: 22, Y: 8, Width: c.width, Height: 25}})
+		got := apply(t, hugging, paste(copied, "page", copies{"pair": "new"}, "detail"))
+		if x := got.Elements["new"].X; !slices.Contains(childrenOf(got, c.in), "new") || x != c.x {
+			t.Errorf("中のフレームの幅が、並べると %v のグループは、%s の中の子 = %v、X = %v, want new が %v", c.width, c.in, childrenOf(got, c.in), x, c.x)
+		}
+	}
 
 	filled := wide(row)
 	filled.Elements["piece1"] = document.Element{Attributes: document.Attributes{WidthBy: document.FillParent, HeightBy: document.FillParent, Content: document.Rectangle{}}}

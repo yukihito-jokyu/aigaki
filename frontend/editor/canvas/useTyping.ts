@@ -15,8 +15,13 @@ export type Marks = { caret: Rect; selection: Rect[]; underline: Rect[] };
 
 export function useTyping(host: { current: HTMLElement | null }, engine: Engine | undefined, document: LaidOut, pageId: string | undefined, view: View | undefined, edits: Editing, arriving: Writing[], onWrite: (writing: Writing) => void, covered: boolean) {
   const [open, setOpen] = useState<Open>();
-  const [{ hold, confirm }] = useState(() => edits.draft());
+  const [draft] = useState(() => edits.draft());
   const field = useRef<Field>(undefined);
+  const hold = useRef(() => {});
+  const [confirm] = useState(() => () => {
+    if (field.current) hold.current();
+    draft.confirm();
+  });
   const goal = useRef<number>(undefined);
   const dragging = useRef(false);
   const interrupted = useRef<{ from: Writing; typed: Typed }>(undefined);
@@ -72,23 +77,28 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
       interrupted.current = { from, typed };
       return;
     }
+    const begun = { from };
     const opened = openField(host.current!, from.text, {
-      onType: (typed) =>
+      onType: (typed) => {
+        if (typed.text !== begun.from.text) hold.current();
         setOpen((open) => {
           if (!open) return open;
           const { writing } = open;
           const upstream = leansBack({ text: writing.text, focus: open.typed?.focus, upstream: open.upstream }, typed);
           return { writing: writing.text === typed.text ? writing : { ...writing, text: typed.text }, typed, upstream };
-        }),
+        });
+      },
       onKey: press,
       onLeave: () => {
-        if (now.current.covered) interrupted.current = { from, typed: opened.typed() };
+        if (now.current.covered) interrupted.current = { from: begun.from, typed: opened.typed() };
         confirm();
       },
     });
     field.current = opened;
     setOpen({ writing: from, upstream: false });
-    hold(finishing(from, close, (writing) => now.current.onWrite(writing)), () => {});
+    const finish = finishing(begun, (stay) => (stay ? opened.typed().text : close()), (writing) => now.current.onWrite(writing));
+    hold.current = () => draft.hold(finish, () => {});
+    hold.current();
     opened.focus();
     opened.select(typed.anchor, typed.focus);
   };
@@ -102,7 +112,7 @@ export function useTyping(host: { current: HTMLElement | null }, engine: Engine 
     const page = shown.pages?.find(({ id }) => id === pageId);
     const text = page && textsOf(shown, page).find(({ id }) => id === from.id);
     const untouched = page?.id === from.page && !from.text && !typed.text;
-    const writing = text ? rewrite(shown, page, text) : untouched ? from : undefined;
+    const writing = text ? typed.text && rewrite(shown, page, text) : untouched ? from : undefined;
     if (writing) start(writing, typed);
   }, [covered]);
 

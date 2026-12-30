@@ -167,8 +167,10 @@ const EDITOR = "../editor/EditorScreen.tsx";
 
 test("前の操作を追い越したことのある所は、順番を待つ処理を呼ぶ", () => {
   for (const [path, call, fix] of [
-    [EDITOR, 'if (command === "confirm" || command === "saveAs") {\n        leave();\n        edits.confirm()', "⌘Q と別名で保存では、edits.confirm で、確定前の値を送る"],
-    [EDITOR, "edits.save(() => saveFile(fileId))", "⌘S は、edits.save を通して、確定前の値が届いてから保存する"],
+    [EDITOR, 'if (command === "saveAs") {\n        leave();\n        edits.confirm()', "別名で保存では、欄を離れ、edits.confirm で、確定前の値を送る"],
+    [EDITOR, 'if (command === "confirm") void edits.settle()', "⌘Q では、欄を離れずに、edits.settle で、確定前の値がなくなるまで送る"],
+    [EDITOR, 'if (command === "save" && (!covered || refused)) {\n        edits.save(() => saveFile(fileId))', "⌘S は、欄を離れずに、edits.save を通して、確定前の値が届いてから保存する"],
+    [EDITOR, "whenLeaving(() => {\n        leave();\n        return edits.finish();", "編集画面を離れるときは、欄を離れ、edits.finish で、確定前の値を送る"],
     [EDITOR, "kept.arriving.reduce(withText, loaded.document)", "まだ届いていない文字を文書に重ねてから、描き、編集を始める"],
     [EDITOR, "const giveUp = () => setSelected(selectionBefore(copies, selected));", "複製できなかったときの選択は、selectionBefore で決める"],
     ["../editor/canvas/Canvas.tsx", "layered(settling, rects)", "仮の位置と大きさは、layered で、届く前のものに重ねる"],
@@ -281,6 +283,50 @@ test("保存は、確定前の値が届いてから行い、断られても行�
   hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
   await save(write);
   assert.deepEqual(accepted, ["保存"]);
+});
+
+test("編集を続けるのは、保存と、続けると頼んだ確定だけにする。ほかの操作では、値の入力を終える", async () => {
+  const { change } = file(5);
+  const { shown, draft, edit, step, save, settle, confirm, turnPage, finish } = editing();
+  shown(5);
+  const stays: Record<string, [() => Promise<unknown>, boolean]> = {
+    保存: [() => save(async () => {}), true],
+    終了: [() => settle(), true],
+    別名で保存: [() => confirm(), false],
+    ページの切り替え: [() => turnPage(), false],
+    一覧へ戻る: [() => finish(), false],
+    ほかの変更: [() => edit(change("複製")), false],
+    取り消し: [() => step(change("取り消し")), false],
+  };
+  for (const [name, [act, wanted]] of Object.entries(stays)) {
+    const seen: boolean[] = [];
+    draft().hold((stay) => void seen.push(stay), () => {});
+    await act();
+    assert.deepEqual(seen, [wanted], name);
+  }
+});
+
+test("終了の前は、返事を待つ間に打ち足した値も送り、断られても、知らせが出ていても、確定前の値がなくなるまで続ける", async () => {
+  const lock = () => Promise.reject(new Error("ロック中"));
+  const cases: Record<string, { first: (change: ReturnType<typeof file>["change"]) => (base: number) => Promise<number>; notice: boolean; accepted: string[]; state: DraftState }> = {
+    打ち足した: { first: (change) => change("70"), notice: false, accepted: ["70", "701"], state: "none" },
+    断られた後に打ち足した: { first: () => lock, notice: false, accepted: ["701"], state: "refused" },
+    断られた知らせが出ている: { first: (change) => change("70"), notice: true, accepted: ["70", "701"], state: "none" },
+  };
+  for (const [name, { first, notice, accepted: wanted, state }] of Object.entries(cases)) {
+    const { accepted, change } = file(5);
+    const reports: DraftState[] = [];
+    const { shown, settle, draft, edit, noticing } = editing((state) => reports.push(state));
+    shown(5);
+    noticing(notice);
+    const { hold } = draft();
+    hold(() => edit(first(change)), () => {});
+    const settling = settle();
+    hold(() => edit(change("701")), () => {});
+    await settling;
+    await settled();
+    assert.deepEqual([accepted, reports], [wanted, ["held", state]], `${name}: 「held」のまま残ると、Go は 2 秒で忘れ、次の終了で、打った値を聞かずに終わる`);
+  }
 });
 
 test("確定前の値があるか、断られたかを、変わるたびに順番に知らせる", async () => {

@@ -54,10 +54,10 @@ test("答えのボタンは、続けて押した 2 回目を受け取らない",
   const answers = drawn.find(({ props }) => props.className === "answers")!.props;
   const stopped = [0, 1, 2, 3].map((detail) => {
     let stops = false;
-    answers.onClickCapture({ detail, stopPropagation: () => (stops = true) });
+    answers.onClickCapture?.({ detail, stopPropagation: () => (stops = true) });
     return stops;
   });
-  assert.deepEqual(stopped, [false, false, true, true]);
+  assert.deepEqual(stopped, [false, false, true, true], "ダブルクリックの 2 回目で、読む前に答えてしまう。直し方: AccessQuestion.tsx の answers で、2 回目からの click を止める");
 });
 
 test("次の確認に替わったら、前の確認のボタンを使い回さない", () => {

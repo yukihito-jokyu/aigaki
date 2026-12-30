@@ -13,12 +13,20 @@ export const findFonts: Find = async (names) => (await list(`?${new URLSearchPar
 
 let listing: Promise<InstalledFont[]> | undefined;
 
-export function installedFonts(): Promise<InstalledFont[]> {
+function installedFonts(): Promise<InstalledFont[]> {
   listing ??= list().catch((error) => {
     listing = undefined;
     throw error;
   });
   return listing;
+}
+
+export function listenFonts(show: (listed: { found?: InstalledFont[]; loading?: string }) => void): () => void {
+  let closed = false;
+  installedFonts().then((found) => ({ found }), () => ({ loading: "ほかの書体は、まだ読み込めていません" })).then((listed) => !closed && show(listed));
+  return () => {
+    closed = true;
+  };
 }
 
 async function list(asked = ""): Promise<InstalledFont[]> {
