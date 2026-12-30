@@ -312,6 +312,9 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 	dark.Settings.Mode = document.Dark
 	states := apply(t, unlocked(withStates(t)), document.ChangePageMode{ID: "parts", Mode: document.Dark}, choose("kinds", off(nil)))
 	renamed := apply(t, states, document.NameVariants{ID: "card", Axes: []string{"状態"}, Choices: map[document.ElementID][]string{"original": {"通常"}, "off": {"停止"}}})
+	split := apply(t, states, document.NameVariants{ID: "card", Axes: []string{"状態", "大きさ"}, Choices: map[document.ElementID][]string{"original": {"通常", "中"}, "off": {"無効", "中"}}})
+	plain := apply(t, withTwoTexts(t), document.NameVariants{ID: "card", Axes: []string{"状態"}, Choices: map[document.ElementID][]string{"original": {"通常"}}})
+	joined := apply(t, plain, document.NameVariants{ID: "card", Choices: map[document.ElementID][]string{"original": nil}})
 	erased := apply(t, states, choose("kinds", on(nil)), document.DeleteElements{IDs: ids{"off"}, WithTexts: true})
 	for name, c := range map[string]struct {
 		contents, copied document.Contents
@@ -331,6 +334,8 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		"別モードで消した数の変数":     {dark, sized, "back", "page", copies{"back": "new"}, document.ErrReference},
 		"別モードで消した共通部品":     {dark, registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
 		"名前を変えた組み合わせ":      {renamed, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"項目を足した後の共通部品":     {split, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"項目をなくした後の共通部品":    {joined, plain, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
 		"消した組み合わせ":         {erased, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
 		"別モードで名前を変えた組み合わせ": {renamed, states, "kinds", "parts", copies{"kinds": "new"}, document.ErrReference},
 		"別モードで消した組み合わせ":    {erased, states, "kinds", "parts", copies{"kinds": "new"}, document.ErrReference},

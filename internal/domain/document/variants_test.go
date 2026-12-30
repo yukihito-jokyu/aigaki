@@ -318,7 +318,8 @@ func TestVariantChangesReachOnlyThePagesThatUseThem(t *testing.T) {
 		"置いた部品の切り替え": {states, document.UpdateElement{ID: "off-page", Attributes: document.Attributes{Content: on(nil)}}, []document.PageID{"page"}},
 		"組み合わせの追加":   {states, document.AddVariant{From: "off", Root: "new", Choice: []string{"新しい"}}, []document.PageID{"other"}},
 		"原本が 2 つのページにある部品への、組み合わせの追加": {apart, document.AddVariant{From: "off", Root: "new", Choice: []string{"新しい"}}, []document.PageID{"parts"}},
-		"項目の名前":  {states, named([]string{"見た目"}, choices{"original": {"通常"}, "off": {"無効"}}), []document.PageID{"other"}},
+		"項目の名前": {states, named([]string{"見た目"}, choices{"original": {"通常"}, "off": {"無効"}}), []document.PageID{"other"}},
+		"原本が 2 つのページにある部品の、項目の名前": {apart, named([]string{"見た目"}, choices{"original": {"通常"}, "off": {"無効"}}), []document.PageID{"other", "parts"}},
 		"選択肢の名前": {states, named([]string{"状態"}, choices{"original": {"通常"}, "off": {"停止"}}), []document.PageID{"page", "other"}},
 	} {
 		before := open(t, c.from)

@@ -171,10 +171,20 @@ test("組み合わせを替えると、同じ役割の文字には個別の文�
   assert.deepEqual(texts(["通常"]), Array(2).fill(["title", "ログイン", true]));
 });
 
+const editorLines = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8").split("\n").map((line) => line.trim());
+
+test("原本の名前を変えるダイアログには、選択肢を添えない、元の名前を出す", () => {
+  const at = editorLines.indexOf('case "rename": {');
+  assert.deepEqual(editorLines.slice(at + 1, at + 4), [
+    "const { id, element } = layers.get(ids[0]!)!;",
+    "return onNaming(",
+    "renaming(element.name, (name) => edits.edit((revision) => changeElements(fileId, revision, { [id]: { name } }, null))),",
+  ]);
+});
+
 test("編集画面は、名前も、足す組み合わせも、替える組み合わせも、最新の文書から作って送る。項目の欄は、出していた名前を付けて送る", () => {
-  const lines = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8").split("\n").map((line) => line.trim());
-  const from = lines.indexOf("const nameIn = (namesOf: (document: Contents) => Names) =>");
-  assert.deepEqual(lines.slice(from + 1, lines.indexOf("const act = (action: Action, ids: string[]) => {")), [
+  const from = editorLines.indexOf("const nameIn = (namesOf: (document: Contents) => Names) =>");
+  assert.deepEqual(editorLines.slice(from + 1, editorLines.indexOf("const act = (action: Action, ids: string[]) => {")), [
     "change(",
     "onLatest(source.load, ({ document, revision }) => {",
     "const { component, axes, choices } = namesOf(document);",
