@@ -2,6 +2,7 @@ type Table<T> = { [id: string]: T | undefined } | null;
 
 export type Color = { r: number; g: number; b: number; a: number };
 export type Modes<T> = { light: T; dark: T };
+export type Variable<T> = Modes<T> & { name: string };
 export type Value<T> = { variable?: string | null; direct?: T | null };
 
 export type Point = { x: number; y: number };
@@ -62,8 +63,8 @@ export type Contents = {
   pages: Page[] | null;
   elements: Table<Element>;
   components: Table<{ choice: string[] | null; root: string }[] | null>;
-  colors: Table<Modes<Color>>;
-  numbers: Table<Modes<number>>;
+  colors: Table<Variable<Color>>;
+  numbers: Table<Variable<number>>;
 };
 
 export type Snapshot = { document: Contents; revision: number };

@@ -20,126 +20,133 @@ type breakage struct {
 }
 
 const (
-	operations = "internal/domain/document/operations.go"
-	pasting    = "internal/domain/document/paste.go"
-	layering   = "internal/domain/document/layers.go"
-	apply      = "internal/domain/document/apply.go"
-	check      = "internal/domain/document/check.go"
-	patch      = "internal/domain/document/patch.go"
-	contents   = "internal/domain/document/document.go"
-	files      = "internal/usecase/session/session.go"
-	screen     = "internal/adapter/screen/documents.go"
-	saves      = "internal/adapter/screen/saves.go"
-	browsing   = "internal/adapter/screen/library.go"
-	drawn      = "internal/adapter/screen/contents.go"
-	framing    = "internal/adapter/screen/editing.go"
-	arranging  = "internal/adapter/screen/layers.go"
-	paging     = "internal/adapter/screen/pages.go"
-	saving     = "internal/infrastructure/designfile/write.go"
-	reading    = "internal/infrastructure/designfile/read.go"
-	format     = "internal/infrastructure/designfile/format.go"
-	attributes = "internal/infrastructure/designfile/attributes.go"
-	trashing   = "internal/infrastructure/designfile/trash.go"
-	managing   = "internal/usecase/workspace/workspace.go"
-	recovering = "internal/usecase/workspace/recovery.go"
-	copying    = "internal/infrastructure/appfolder/recovery.go"
-	offering   = "internal/adapter/screen/recovery.go"
-	drafts     = "internal/usecase/workspace/draft.go"
-	pictures   = "internal/usecase/workspace/images.go"
-	taking     = "internal/adapter/screen/images.go"
-	measuring  = "internal/infrastructure/appfolder/image.go"
-	appFolder  = "internal/infrastructure/appfolder/folder.go"
-	systemFont = "internal/infrastructure/fonts/fonts.go"
-	coreText   = "internal/infrastructure/fonts/coretext.go"
-	catalog    = "internal/infrastructure/appfolder/catalog.go"
-	failures   = "internal/infrastructure/appfolder/failure_test.go"
-	follow     = "frontend/sync/follow.ts"
-	saveLabels = "frontend/sync/saves.ts"
-	scene      = "frontend/render/scene.ts"
-	painter    = "frontend/render/painter.ts"
-	curves     = "frontend/render/path.ts"
-	holding    = "frontend/render/images.ts"
-	commands   = "frontend/sync/commands.ts"
-	edits      = "frontend/sync/editing.ts"
-	thumbnail  = "frontend/render/thumbnail.ts"
-	pixels     = "frontend/render/pixels.ts"
-	lettering  = "frontend/render/paragraph.ts"
-	fonts      = "frontend/render/fonts.ts"
-	texts      = "frontend/editor/tools/texts.ts"
-	caret      = "frontend/editor/canvas/caret.ts"
-	typing     = "frontend/editor/canvas/typing.ts"
-	writing    = "frontend/editor/canvas/useTyping.ts"
-	faces      = "frontend/editor/panels/faces.ts"
-	choosing   = "frontend/editor/panels/choosing.ts"
-	missing    = "frontend/editor/tools/missing.ts"
-	notices    = "frontend/editor/panels/notice.ts"
-	noticing   = "frontend/editor/panels/MissingFonts.tsx"
-	installed  = "frontend/render/installed.ts"
-	arriving   = "frontend/files/Dialogs.tsx"
-	fileList   = "frontend/files/library.ts"
-	switching  = "frontend/files/switching.ts"
-	moving     = "frontend/files/moving.ts"
-	webgl      = "frontend/render/webgl.ts"
-	canvas     = "frontend/editor/canvas/Canvas.tsx"
-	stage      = "frontend/editor/canvas/stage.ts"
-	view       = "frontend/editor/canvas/view.ts"
-	viewer     = "frontend/editor/canvas/viewer.ts"
-	remembered = "frontend/editor/canvas/remembered.ts"
-	editor     = "frontend/editor/EditorScreen.tsx"
-	frames     = "frontend/editor/tools/frames.ts"
-	labels     = "frontend/editor/tools/Frames.tsx"
-	selecting  = "frontend/editor/tools/selection.ts"
-	gestures   = "frontend/editor/tools/gestures.ts"
-	unmovable  = "frontend/editor/tools/unmovable.ts"
-	label      = "frontend/editor/tools/Unmovable.tsx"
-	penning    = "frontend/editor/tools/pen.ts"
-	dragging   = "frontend/editor/tools/drag.ts"
-	pencil     = "frontend/editor/tools/pencil.ts"
-	aligning   = "frontend/editor/tools/alignment.ts"
-	spots      = "frontend/editor/tools/pictures.ts"
-	shapes     = "frontend/editor/tools/shapes.ts"
-	values     = "frontend/editor/panels/values.ts"
-	pages      = "frontend/editor/panels/pages.ts"
-	pageRows   = "frontend/editor/panels/PageList.tsx"
-	colorRows  = "frontend/editor/panels/ColorPicker.tsx"
-	hues       = "frontend/editor/panels/color.ts"
-	picker     = "frontend/editor/panels/picker.ts"
-	designing  = "frontend/editor/panels/DesignPanel.tsx"
-	fields     = "frontend/editor/panels/Field.tsx"
-	sections   = "frontend/editor/panels/sections.ts"
-	layerList  = "frontend/editor/panels/layers.ts"
-	grabbing   = "frontend/editor/panels/grab.ts"
-	layerRows  = "frontend/editor/panels/LayerList.tsx"
-	scrolling  = "frontend/editor/panels/scroll.ts"
-	zooming    = "frontend/editor/canvas/zooming.ts"
-	escaping   = "frontend/editor/canvas/escape.ts"
-	changes    = "internal/file_changes_test.go"
-	builders   = "internal/dependencies_test.go"
-	bundled    = "internal/bundled_libraries_test.go"
-	parts      = "internal/breakage_parts_test.go"
-	singleRead = "internal/single_read_test.go"
-	strictRead = "internal/strict_input_test.go"
-	pointing   = "internal/usecase/workspace/target.go"
-	agents     = "internal/adapter/agent/agent.go"
-	helper     = "internal/infrastructure/agentsocket/client.go"
-	receiving  = "internal/infrastructure/agentsocket/server.go"
-	windowing  = "internal/infrastructure/wails/app.go"
-	tools      = "internal/infrastructure/mcpserver/server.go"
-	permitting = "internal/usecase/access/access.go"
-	identity   = "internal/infrastructure/agentsocket/source.go"
-	permitted  = "internal/adapter/screen/access.go"
-	accessText = "frontend/sync/access.ts"
-	sizing     = "frontend/editor/panels/sizing.ts"
-	flowing    = "frontend/render/layout.ts"
-	laidScreen = "internal/adapter/screen/layout.go"
-	laying     = "internal/domain/document/layout.go"
-	sharing    = "internal/domain/document/components.go"
-	sharingAt  = "internal/adapter/screen/components.go"
-	partsList  = "frontend/editor/panels/components.ts"
-	partRows   = "frontend/editor/panels/ComponentList.tsx"
-	menuRows   = "frontend/editor/panels/LayerMenu.tsx"
-	partFields = "frontend/editor/panels/InstanceFields.tsx"
-	originals  = "frontend/editor/tools/originals.ts"
+	operations   = "internal/domain/document/operations.go"
+	pasting      = "internal/domain/document/paste.go"
+	layering     = "internal/domain/document/layers.go"
+	apply        = "internal/domain/document/apply.go"
+	check        = "internal/domain/document/check.go"
+	patch        = "internal/domain/document/patch.go"
+	contents     = "internal/domain/document/document.go"
+	files        = "internal/usecase/session/session.go"
+	screen       = "internal/adapter/screen/documents.go"
+	saves        = "internal/adapter/screen/saves.go"
+	browsing     = "internal/adapter/screen/library.go"
+	drawn        = "internal/adapter/screen/contents.go"
+	framing      = "internal/adapter/screen/editing.go"
+	arranging    = "internal/adapter/screen/layers.go"
+	paging       = "internal/adapter/screen/pages.go"
+	saving       = "internal/infrastructure/designfile/write.go"
+	reading      = "internal/infrastructure/designfile/read.go"
+	format       = "internal/infrastructure/designfile/format.go"
+	attributes   = "internal/infrastructure/designfile/attributes.go"
+	trashing     = "internal/infrastructure/designfile/trash.go"
+	managing     = "internal/usecase/workspace/workspace.go"
+	recovering   = "internal/usecase/workspace/recovery.go"
+	copying      = "internal/infrastructure/appfolder/recovery.go"
+	offering     = "internal/adapter/screen/recovery.go"
+	drafts       = "internal/usecase/workspace/draft.go"
+	pictures     = "internal/usecase/workspace/images.go"
+	taking       = "internal/adapter/screen/images.go"
+	measuring    = "internal/infrastructure/appfolder/image.go"
+	appFolder    = "internal/infrastructure/appfolder/folder.go"
+	systemFont   = "internal/infrastructure/fonts/fonts.go"
+	coreText     = "internal/infrastructure/fonts/coretext.go"
+	catalog      = "internal/infrastructure/appfolder/catalog.go"
+	failures     = "internal/infrastructure/appfolder/failure_test.go"
+	follow       = "frontend/sync/follow.ts"
+	saveLabels   = "frontend/sync/saves.ts"
+	scene        = "frontend/render/scene.ts"
+	painter      = "frontend/render/painter.ts"
+	curves       = "frontend/render/path.ts"
+	holding      = "frontend/render/images.ts"
+	commands     = "frontend/sync/commands.ts"
+	edits        = "frontend/sync/editing.ts"
+	thumbnail    = "frontend/render/thumbnail.ts"
+	pixels       = "frontend/render/pixels.ts"
+	lettering    = "frontend/render/paragraph.ts"
+	fonts        = "frontend/render/fonts.ts"
+	texts        = "frontend/editor/tools/texts.ts"
+	caret        = "frontend/editor/canvas/caret.ts"
+	typing       = "frontend/editor/canvas/typing.ts"
+	writing      = "frontend/editor/canvas/useTyping.ts"
+	faces        = "frontend/editor/panels/faces.ts"
+	choosing     = "frontend/editor/panels/choosing.ts"
+	missing      = "frontend/editor/tools/missing.ts"
+	notices      = "frontend/editor/panels/notice.ts"
+	noticing     = "frontend/editor/panels/MissingFonts.tsx"
+	installed    = "frontend/render/installed.ts"
+	arriving     = "frontend/files/Dialogs.tsx"
+	fileList     = "frontend/files/library.ts"
+	switching    = "frontend/files/switching.ts"
+	moving       = "frontend/files/moving.ts"
+	webgl        = "frontend/render/webgl.ts"
+	canvas       = "frontend/editor/canvas/Canvas.tsx"
+	stage        = "frontend/editor/canvas/stage.ts"
+	view         = "frontend/editor/canvas/view.ts"
+	viewer       = "frontend/editor/canvas/viewer.ts"
+	remembered   = "frontend/editor/canvas/remembered.ts"
+	editor       = "frontend/editor/EditorScreen.tsx"
+	frames       = "frontend/editor/tools/frames.ts"
+	labels       = "frontend/editor/tools/Frames.tsx"
+	selecting    = "frontend/editor/tools/selection.ts"
+	gestures     = "frontend/editor/tools/gestures.ts"
+	unmovable    = "frontend/editor/tools/unmovable.ts"
+	label        = "frontend/editor/tools/Unmovable.tsx"
+	penning      = "frontend/editor/tools/pen.ts"
+	dragging     = "frontend/editor/tools/drag.ts"
+	pencil       = "frontend/editor/tools/pencil.ts"
+	aligning     = "frontend/editor/tools/alignment.ts"
+	spots        = "frontend/editor/tools/pictures.ts"
+	shapes       = "frontend/editor/tools/shapes.ts"
+	values       = "frontend/editor/panels/values.ts"
+	pages        = "frontend/editor/panels/pages.ts"
+	pageRows     = "frontend/editor/panels/PageList.tsx"
+	colorRows    = "frontend/editor/panels/ColorPicker.tsx"
+	hues         = "frontend/editor/panels/color.ts"
+	picker       = "frontend/editor/panels/picker.ts"
+	designing    = "frontend/editor/panels/DesignPanel.tsx"
+	fields       = "frontend/editor/panels/Field.tsx"
+	sections     = "frontend/editor/panels/sections.ts"
+	layerList    = "frontend/editor/panels/layers.ts"
+	grabbing     = "frontend/editor/panels/grab.ts"
+	layerRows    = "frontend/editor/panels/LayerList.tsx"
+	scrolling    = "frontend/editor/panels/scroll.ts"
+	zooming      = "frontend/editor/canvas/zooming.ts"
+	escaping     = "frontend/editor/canvas/escape.ts"
+	changes      = "internal/file_changes_test.go"
+	builders     = "internal/dependencies_test.go"
+	bundled      = "internal/bundled_libraries_test.go"
+	parts        = "internal/breakage_parts_test.go"
+	singleRead   = "internal/single_read_test.go"
+	strictRead   = "internal/strict_input_test.go"
+	pointing     = "internal/usecase/workspace/target.go"
+	agents       = "internal/adapter/agent/agent.go"
+	helper       = "internal/infrastructure/agentsocket/client.go"
+	receiving    = "internal/infrastructure/agentsocket/server.go"
+	windowing    = "internal/infrastructure/wails/app.go"
+	tools        = "internal/infrastructure/mcpserver/server.go"
+	permitting   = "internal/usecase/access/access.go"
+	identity     = "internal/infrastructure/agentsocket/source.go"
+	permitted    = "internal/adapter/screen/access.go"
+	accessText   = "frontend/sync/access.ts"
+	sizing       = "frontend/editor/panels/sizing.ts"
+	flowing      = "frontend/render/layout.ts"
+	laidScreen   = "internal/adapter/screen/layout.go"
+	laying       = "internal/domain/document/layout.go"
+	sharing      = "internal/domain/document/components.go"
+	sharingAt    = "internal/adapter/screen/components.go"
+	partsList    = "frontend/editor/panels/components.ts"
+	partRows     = "frontend/editor/panels/ComponentList.tsx"
+	menuRows     = "frontend/editor/panels/LayerMenu.tsx"
+	partFields   = "frontend/editor/panels/InstanceFields.tsx"
+	textFields   = "frontend/editor/panels/TextFields.tsx"
+	layoutFields = "frontend/editor/panels/LayoutFields.tsx"
+	varList      = "frontend/editor/panels/variables.ts"
+	varRows      = "frontend/editor/panels/VariableList.tsx"
+	varFields    = "frontend/editor/panels/VariableFields.tsx"
+	originals    = "frontend/editor/tools/originals.ts"
+	variables    = "internal/domain/document/variables.go"
+	varying      = "internal/adapter/screen/variables.go"
 )
 
 var breakages = []breakage{
@@ -500,8 +507,8 @@ var breakages = []breakage{
 	{"書体を読む間に進んだ変更番号で送る", texts, "if (revision === now.revision) return send();", "return send();", "書体を読む間にほかから変わっても、いまの文書を読み直して送る"},
 	{"読み込めない書体には変えない", texts, "if (!engine.fonts.has(font)) throw", "if (false) throw", "読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる"},
 	{"読み込めない書体の名前を、理由に出す", texts, "`「${font}」の書体を", "`書体を", "読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる"},
-	{"描けない大きさには変えない", texts, "!(height > 0 && height < Infinity)", "!(height > 0)", "読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる"},
-	{"高さがなくなる大きさには変えない", texts, "!(height > 0 && height < Infinity)", "!(height < Infinity)", "読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる"},
+	{"描けない大きさには変えない", lettering, "height > 0 && height < Infinity", "height > 0", "読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる"},
+	{"高さがなくなる大きさには変えない", lettering, "height > 0 && height < Infinity", "height < Infinity", "読み込めない書体と、描けない大きさには変えない。もとの書体がなくても、打った文字は入れる"},
 	{"親が残っていれば、その中に置き直す", texts, "  if (parent !== undefined && document.elements?.[parent]) return { parent, x: element.x, y: element.y };\n", "", "書いている途中に消えた文字は、見えていた場所に置き直す"},
 	{"親も消えていたら、見えていた場所のページの位置にする", texts, "{ x: element.x + origin.x, y: element.y + origin.y }", "{ x: element.x, y: element.y }", "書いている途中に消えた文字は、見えていた場所に置き直す"},
 	{"非表示の文字も、大きさを計算する", scene, "textsOf(document, page, true)", "textsOf(document, page)", "グループの大きさを変えると、中の文字は、非表示でも、位置と幅だけが同じ割合で変わる。高さは中身に合わせ、文字の大きさは変えない"},
@@ -512,7 +519,7 @@ var breakages = []breakage{
 	{"同じ幅のままなら、固定幅にしない", texts, "change.width === node.width ? undefined : change.width", "change.width", "文字の大きさは、中身に合わせて文書に書く。幅を変えると固定幅になる"},
 	{"高さを変えても、文字の上の辺を動かさない", texts, "height === undefined && y !== undefined", "y !== undefined", "文字の上の辺は動かさない。位置だけを変えるなら、大きさを計算しない"},
 	{"位置だけの変更で、大きさを計算しない", texts, "Object.keys(lettersIn(change)).length > 0", "true", "文字の上の辺は動かさない。位置だけを変えるなら、大きさを計算しない"},
-	{"非表示の文字と、共通部品の原本の文字も、大きさを計算する", texts, "everyText(document).map((node)", "everyText({ ...document, pages: document.pages!.slice(0, 1) }).map((node)", "非表示の文字と、共通部品の原本の文字も、書体を変えたら大きさを計算する"},
+	{"非表示の文字と、共通部品の原本の文字も、大きさを計算する", texts, "everyText({ ...document, elements }).map((node)", "everyText({ ...document, elements, pages: document.pages!.slice(0, 1) }).map((node)", "非表示の文字と、共通部品の原本の文字も、書体を変えたら大きさを計算する"},
 	{"選んだ文字の色を、右の欄に渡す", selecting, "letters?.color", "undefined", "選んだ文字は、色と、書体などの設定を、モードに合わせた値で持つ"},
 	{"共通部品には、文字の設定を出さない", selecting, "element.text && node.type === \"text\"", "node.type === \"text\"", "中身が文字 1 つだけでも、置いた共通部品には、文字の設定と色を出さない"},
 	{"変換を確定した Enter で、編集の操作をしない", caret, "isComposing || keyCode === 229", "isComposing", "変換中のキーでは、編集の操作をしない。変換を確定した直後に届く Enter も同じに扱う"},
@@ -909,7 +916,7 @@ var breakages = []breakage{
 	{"文字の色は、外せない", framing, "\t\tif fill == nil {\n\t\t\treturn nil\n\t\t}\n\t\tcontent.Color = *fill", "\t\tif fill == nil {\n\t\t\treturn content\n\t\t}\n\t\tcontent.Color = *fill", "TestRefusedEditChangesNothing"},
 	{"文字の内容だけを変えられる", framing, "text.Text = *c.Text", "_ = *c.Text", "TestChangeKeepsEverythingElse"},
 	{"文字の書体だけを変えられる", framing, "text.Font = *c.Font", "_ = *c.Font", "TestChangeKeepsEverythingElse"},
-	{"文字の大きさだけを変えられる", framing, "text.FontSize = document.Direct(*c.FontSize)", "_ = *c.FontSize", "TestChangeKeepsEverythingElse"},
+	{"文字の大きさだけを変えられる", framing, "text.FontSize = numberOf(*c.FontSize)", "_ = *c.FontSize", "TestChangeKeepsEverythingElse"},
 	{"文字の行間だけを変えられる", framing, "text.LineHeight = &height", "_ = &height", "TestChangeKeepsEverythingElse"},
 	{"文字の揃えだけを変えられる", framing, "text.Align = document.Align(*c.Align)", "_ = *c.Align", "TestChangeKeepsEverythingElse"},
 	{"文字の幅の種類だけを変えられる", framing, "text.AutoWidth = *c.AutoWidth", "_ = *c.AutoWidth", "TestChangeKeepsEverythingElse"},
@@ -1028,7 +1035,7 @@ func syncFolder(path string) error {
 	{"もうある線を、付け直さない", framing, "\tif now == nil {\n\t\tnow = strokeOf(c.AddStroke)", "\tif c.AddStroke != nil {\n\t\tnow = strokeOf(c.AddStroke)", "TestChangeKeepsEverythingElse"},
 	{"線の太さを変えても、色を残す", framing, "\tto := *now\n", "\tto := document.Stroke{Width: now.Width}\n", "TestChangeKeepsEverythingElse"},
 	{"不透明度を変えられる", framing, "\tcase document.Line:\n\t\tcontent.Opacity = opacity\n", "\tcase document.Line:\n", "TestChangeKeepsEverythingElse"},
-	{"角丸だけを変えられる", framing, "shape.CornerRadius = document.Direct(*c.CornerRadius)", "_ = *c.CornerRadius", "TestChangeKeepsEverythingElse"},
+	{"角丸だけを変えられる", framing, "shape.CornerRadius = numberOf(*c.CornerRadius)", "_ = *c.CornerRadius", "TestChangeKeepsEverythingElse"},
 	{"角の数だけを変えられる", framing, "shape.Sides = *c.Sides", "_ = *c.Sides", "TestChangeKeepsEverythingElse"},
 	{"パスの点を変えられる", framing, "path.Points, path.Closed = pointsOf(c.Path.Points), c.Path.Closed", "path.Closed = c.Path.Closed", "TestChangeKeepsEverythingElse"},
 	{"パスを開ける、閉じられる", framing, "path.Points, path.Closed = pointsOf(c.Path.Points), c.Path.Closed", "path.Points = pointsOf(c.Path.Points)", "TestChangeKeepsEverythingElse"},
@@ -1438,7 +1445,7 @@ func syncFolder(path string) error {
 	{"別のページの、グループの中の要素へ移っても、グループを選ばない", layerList, "  if (before.page !== page) return selected;\n", "", "別のページへ移って、グループの中の要素を選んだら、グループではなく、その要素を選んだままにする"},
 	{"別のページへ移ったことを、選び直す処理に伝える", editor, "const next = { page: page?.id, layers };", "const next = { page: shown.page, layers };", "別のページへ移って、グループの中の要素を選んだら、グループではなく、その要素を選んだままにする"},
 	{"グループの大きさは、枠の大きさを出す", selecting, "width: node.width, height: node.height };", "width, height };", "グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする"},
-	{"値を入れると、選んだすべてを変える", sections, "changeAll(chosen, () => ({ [item]: value }))", "changeAll(chosen.slice(0, 1), () => ({ [item]: value }))", "グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする"},
+	{"値を入れると、選んだすべてを変える", sections, "changeAll(chosen, () => ({ [item]:", "changeAll(chosen.slice(0, 1), () => ({ [item]:", "グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする"},
 	{"グループの枠のずれは、グループの位置から数える", selecting, "x: x + node.x - node.origin.x", "x: x + node.x", "グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする"},
 	{"グループ化のキーを、要素に行う", commands, "\"delete\", \"group\", \"ungroup\",", "\"delete\", \"ungroup\",", "複製、コピー、貼り付け、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない"},
 	{"解除のキーを、要素に行う", commands, "\"delete\", \"group\", \"ungroup\",", "\"delete\", \"group\",", "複製、コピー、貼り付け、削除、グループ化、解除は、文字の入力欄に入力中なら要素に行わない"},
@@ -3172,10 +3179,10 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"縦では、前の行間を使わない", flowing, "grid && axis === \"y\" ? spacing.rowGap", "axis === \"y\" && spacing.rowGap ? spacing.rowGap", "グリッドでは折り返しの設定を使わず、縦と横では列数と行間を使わない"},
 	{"グリッドの行が増えても、計算し直さない", flowing, "const rows = rowsOf();\n      const column", "const rows = rowsOf();\n      inColumns ||= !flows && rows.length > 1;\n      const column", "グリッドを並べた結果をもう一度並べても、変わらない。グリッドがあっても、計算し直さない"},
 	{"初めてのグリッドを、2 列にする", sections, "columns: 2,", "columns: 1,", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
-	{"初めてのグリッドの行間を、間隔と同じにする", sections, "rowGap: spacing!.gap", "rowGap: 0", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
+	{"初めてのグリッドの行間を、間隔と同じにする", sections, "rowGap: frame!.layout!.gap", "rowGap: { direct: 0 }", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
 	{"もう一度グリッドにすると、前の列数と行間のままにする", sections, " && !spacing!.columns", "", "初めてグリッドにすると、2 列で、行間を間隔と同じにする。列数があれば、前の列数と行間のままにする"},
 	{"縦と横に変えるときは、列数を送らない", sections, "direction === \"grid\" && !spacing!.columns", "!spacing!.columns", "自動配置は、縦、間隔 16、余白 0 で付ける。変えた設定は、自動配置のフレームだけに入れる"},
-	{"自動配置でないフレームに、変えた向きを入れない", sections, "changeAll(laidOnly(chosen), ({ spacing })", "changeAll(chosen, ({ spacing })", "自動配置は、縦、間隔 16、余白 0 で付ける。変えた設定は、自動配置のフレームだけに入れる"},
+	{"自動配置でないフレームに、変えた向きを入れない", sections, "changeAll(laidOnly(chosen), ({ frame, spacing })", "changeAll(chosen, ({ frame, spacing })", "自動配置は、縦、間隔 16、余白 0 で付ける。変えた設定は、自動配置のフレームだけに入れる"},
 	{"グリッドでは、列数、列間、行間の欄を出す", sections, "  if (grids.every(Boolean)) return [\"columns\", \"columnGap\", \"rowGap\"];\n", "", "グリッドでは列数、列間、行間を、縦と横では間隔と折り返しを出し、一緒に選ぶとどちらも出さない"},
 	{"グリッドと縦か横を一緒に選んだら、片方だけの欄を出さない", sections, "return grids.some(Boolean) ? [] : [\"gap\", \"wrap\"];", "return [\"gap\", \"wrap\"];", "グリッドでは列数、列間、行間を、縦と横では間隔と折り返しを出し、一緒に選ぶとどちらも出さない"},
 	{"自動配置の欄に、いまの行間を出す", scene, "rowGap: lengthOf(rowGap)", "rowGap: lengthOf(gap)", "自動配置のフレームでは設定を開き、中に並ぶ要素では、位置を出さない"},
@@ -3306,10 +3313,10 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"個別の文字の変更を、画面から受け取る", framing, "if change.Texts != nil {", "if false && change.Texts != nil {", "TestComponentEditsAreUndoneOnce"},
 	{"個別の文字の大きさを、画面から受け取る", sharingAt, "IDs: elements, Sizes: sizes}", "IDs: elements}", "TestComponentEditsAreUndoneOnce"},
 	{"役割のない文字は、要素の識別子で個別の文字を引く", scene, "role || id", "role", "共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える。役割のない文字は、要素の識別子で引く。原本の一番上の位置と表示は使わない"},
-	{"個別の文字があれば、自動配置のないファイルでも測る", flowing, " || Object.keys(element?.instance?.texts ?? {}).length > 0", "", "個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字のない所は変えない"},
-	{"個別の文字で測る", flowing, "{ ...part.text!, text: own }", "part.text", "個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字のない所は変えない"},
-	{"個別の文字を、置いた所のモードの設定で測る", flowing, "lettersOf(document, part.text!, modes.get(id)!)", "lettersOf(document, part.text!, document.mode)", "個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字のない所は変えない"},
-	{"自動配置の外と、非表示の、個別の文字の大きさも表に入れる", flowing, "    at(id);\n  }\n  const boxOf", "  }\n  const boxOf", "個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字のない所は変えない"},
+	{"個別の文字があれば、自動配置のないファイルでも測る", flowing, " || Object.keys(element?.instance?.texts ?? {}).length > 0", "", "個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字も変数もない所は変えない"},
+	{"個別の文字で測る", flowing, "{ ...part.text!, text: own }", "part.text", "個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字も変数もない所は変えない"},
+	{"個別の文字を、置いた所のモードの設定で測る", flowing, "lettersOf(document, part.text!, modes.get(id)!)", "lettersOf(document, part.text!, document.mode)", "個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字も変数もない所は変えない"},
+	{"自動配置の外と、非表示の、個別の文字の大きさも表に入れる", flowing, "    at(id);\n  }\n  const boxOf", "  }\n  const boxOf", "個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字も変数もない所は変えない"},
 	{"測り直した個別の文字の大きさで並べる", flowing, "parts.set(id, { ...part, width: tidy(width), height });", "rects.set(id, { ...rectOf(part), width: tidy(width), height });", "自動配置の中の個別の文字を測り直すと、その部品の中と、部品を置いた自動配置を並べ直す"},
 	{"個別の文字に要る書体も、読み込みを待つ", flowing, ", ...partsIn(document).parts.values()]", "]", "送る前の計算は、個別の文字に要る書体も読み込む"},
 	{"解除しても、個別の文字の見た目は変わらない", partsList, "height: part.height", "height: part.width", "個別の文字を付けた部品の連動を解除しても、描く内容と、右の欄の X と Y が変わらない"},
@@ -3378,7 +3385,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"文字の要素の欄は、空にしても送らない", "frontend/editor/panels/TextFields.tsx", "if (readName(text)) onText(", "onText(", "編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る"},
 	{"解除のときは、文字を測ってから大きさを送る", editor, "laidOutWithFonts(await loadEngine(), document) : laidOut(document));", "laidOut(document) : laidOut(document));", "編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る"},
 	{"個別の文字を、原本の書体で測る", flowing, "lettersOf(document, part.text!, modes.get(id)!)", "lettersOf(document, { ...part.text!, font: \"\" }, modes.get(id)!)", "個別の文字は、原本の書体と揃えで測り、原本の書体で描く"},
-	{"揃えのある個別の文字も測る", flowing, "    if (engine) {\n      const { width, height } = measured(engine, lettersOf", "    if (engine && !part.text!.align) {\n      const { width, height } = measured(engine, lettersOf", "個別の文字は、原本の書体と揃えで測り、原本の書体で描く"},
+	{"揃えのある個別の文字も測る", flowing, "    if (engine) {\n      const letters", "    if (engine && !part.text!.align) {\n      const letters", "個別の文字は、原本の書体と揃えで測り、原本の書体で描く"},
 	{"部品の中の文字を、原本の書体で描く", scene, "text: ownText(place.texts, id, text) ?? text.text,", "text: ownText(place.texts, id, text) ?? text.text,\n          ...(place.instance && { font: \"\" }),", "個別の文字は、原本の書体と揃えで測り、原本の書体で描く"},
 	{"まとめて解除しても、部品ごとの大きさを使う", sharingAt, "\t\tsizes[instance] = map[document.ElementID]document.Size{}\n", "\t\tsizes = map[document.ElementID]map[document.ElementID]document.Size{instance: {}}\n", "TestComponentEditsAreUndoneOnce"},
 	{"置いた部品の中を、置いた所ごとに並べた位置と大きさで描く", scene, "(instance && document.parts?.get(partOf(instance, id))) || ", "", "置いた部品の中の自動配置は、置いた所ごとに、そのモードの値で並べ、文字も折り返し直す。ほかの所と、原本の大きさは変えない"},
@@ -3840,6 +3847,121 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"欄で選んだ文字は、要素を選び直しても外さない", commands, "if (!isTyping(page.activeElement)) page", "page", "要素を選び直したら、画面の文字の選択を外す。欄で選んだ文字は外さない"},
 	{"別名で保存したファイルに、コピーした要素を引き継がない", files, "	opened := s.files[len(s.files)-1]\n", "	opened := s.files[len(s.files)-1]\n	if closing != nil {\n		opened.clip = closing.clip\n	}\n", "TestCopiedElementsStayInTheFile"},
 	{"古い番号の文書を、コピーしない", files, "	if base != file.Revision {\n		return document.Copied{}, ErrRevisionConflict\n	}\n", "", "TestRefusedEditChangesNothing"},
+	{"ない変数を変えても、作らない", variables, "\tif rows[op.ID] == nil {\n\t\treturn ErrNotFound\n\t}\n", "", "TestRefusedVariableEditsChangeNothing"},
+	{"同じ識別子の変数を、上書きしない", variables, "\tif rows[op.ID] != nil {\n\t\treturn ErrDuplicateID\n\t}\n", "", "TestRefusedVariableEditsChangeNothing"},
+	{"変数の値を入れると、ダークの値にも入る", varying, "to.Light, to.Dark = *value, *value", "to.Light = *value", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"変数の名前だけを変えても、値を消さない", varying, "to.Name = *name", "to = document.Variable[T]{Name: *name}", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"変数の値だけを変えても、名前を消さない", varying, "to.Light, to.Dark = *value, *value", "to = document.Variable[T]{Light: *value, Dark: *value}", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"新しい色の変数は、ダークの値も持つ", varying, "Light: color, Dark: color", "Light: color", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"新しい数値の変数は、ダークの値も持つ", varying, "Light: v.Number, Dark: v.Number", "Light: v.Number", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"変数を足すのと割り当てるのを、1 件の変更にする", varying, "{variable.create(), updates}", "{variable.create()}", "TestVariablesAreAddedAndChangedInOneChange"},
+	{"色の変数に数を送ると断る", varying, " || change.Number != nil", "", "TestRefusedVariableEditsChangeNothing"},
+	{"数値の変数に色を送ると断る", varying, " || change.Color != nil", "", "TestRefusedVariableEditsChangeNothing"},
+	{"塗りと文字の色に、変数を割り当てられる", framing, "if c.Fill != nil {", "if c.Fill != nil && c.Fill.Direct != nil {", "TestVariablesAreAssignedToEveryColorAndLength"},
+	{"線の色に、変数を割り当てられる", framing, "if c.StrokeColor != nil {", "if c.StrokeColor != nil && c.StrokeColor.Direct != nil {", "TestVariablesAreAssignedToEveryColorAndLength"},
+	{"角丸に、変数を割り当てられる", framing, "if c.CornerRadius != nil {", "if c.CornerRadius != nil && c.CornerRadius.Direct != nil {", "TestVariablesAreAssignedToEveryColorAndLength"},
+	{"文字の大きさに、変数を割り当てられる", framing, "if c.FontSize != nil {", "if c.FontSize != nil && c.FontSize.Direct != nil {", "TestVariablesAreAssignedToEveryColorAndLength"},
+	{"間隔と余白に、変数を割り当てられる", laidScreen, "if value != nil {", "if value != nil && value.Direct != nil {", "TestVariablesAreAssignedToEveryColorAndLength"},
+	{"画面は、色の変数の名前を受け取る", drawn, "Variable[Color]{variable.Name, ", "Variable[Color]{\"\", ", "TestScreenReceivesEverythingItDraws"},
+	{"画面は、数値の変数の名前を受け取る", drawn, "Variable[float64]{variable.Name, ", "Variable[float64]{\"\", ", "TestScreenReceivesEverythingItDraws"},
+	{"変数だけの取り消しとやり直しは、どのページの変更ともしない", patch, "return was != nil && ", "return maps.Equal(before.tables.colors, after.tables.colors) && was != nil && ", "TestStepsTellWhichPagesChanged"},
+	{"変数の名前、値、割り当てが、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tfor id, variable := range contents.Colors {\n\t\tvariable.Name = \"\"\n\t\tcontents.Colors[id] = variable\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestVariablesSurviveReopening"},
+	{"角丸の欄の数を、直接の値として送る", sections, "item === \"cornerRadius\" ? { direct: value } : value", "value", "グループの位置と大きさは、枠の左上と大きさを、親の座標で出す。値を入れると、選んだすべてを、その値にする"},
+	{"文字の大きさに割り当てる変数の値で、文字を測る", texts, "...lettersIn(change) } };", "...lettersIn({ ...change, fontSize: change.fontSize?.variable ? undefined : change.fontSize }) } };", "文字の大きさに変数を割り当てると、文字を置いた所のモードの値で測る"},
+	{"自動配置がなくても、大きさに変数を使う文字を測る", flowing, " || sizedByVariable(element!));", ");", "大きさか行間に変数を使う文字は、変数の値が変わると、幅が自動でも固定でも測り直す。非表示でもロック中でも測り、位置は変えない"},
+	{"行間だけに変数を使う文字も測る", flowing, " ?? text?.lineHeight?.variable", "", "大きさか行間に変数を使う文字は、変数の値が変わると、幅が自動でも固定でも測り直す。非表示でもロック中でも測り、位置は変えない"},
+	{"変数を使わない文字は、文書の大きさのままにする", flowing, "filter((id) => sizedByVariable(document.elements![id]!))", "filter((id) => document.elements![id]!.text)", "大きさか行間に変数を使う文字は、変数の値が変わると、幅が自動でも固定でも測り直す。非表示でもロック中でも測り、位置は変えない"},
+	{"変数で決まる文字の大きさは、置いた所のモードの値で測る", flowing, "lettersOf(document, part.text!, modes.get(id)!)", "lettersOf(document, part.text!, \"light\")", "置いた部品の中の、大きさに変数を使う文字は、置いた所のモードで測る"},
+	{"置いた部品の中の、大きさに変数を使う文字も測る", flowing, "own !== undefined || sizedByVariable(part)", "own !== undefined", "置いた部品の中の、大きさに変数を使う文字は、置いた所のモードで測る"},
+	{"変数で高くなった文字の次の要素を動かす", flowing, "parts.set(id, { ...part, width: tidy(width), height })", "parts.set(id, { ...part, width: tidy(width) })", "自動配置の中では、変数で文字が大きくなると、次の要素も動く。「親に合わせる」文字は、決まった幅で折り返す"},
+	{"「親に合わせる」文字を、文書の幅では測らない", flowing, "widthBy !== \"fill\" && (text?.", "(text?.", "変わっていない文字は、文書を読み直しても測り直さない。幅、文字、大きさ、行間、書体が変わったら測り直す"},
+	{"表示できない値の変数でも、文字の枠をなくさない", flowing, "if (fits(letters, { height })) ", "", "大きさの変数が 0 か、表示できない値の文字は、文書の大きさにする"},
+	{"大きさが 0 の変数でも、文字の枠をなくさない", lettering, "fontSize > 0 && height > 0", "height > 0", "大きさの変数が 0 か、表示できない値の文字は、文書の大きさにする"},
+	{"変数の値を変える前に、大きさに使っている文字を確かめる", texts, "fontSize.variable === variable || lineHeight", "lineHeight", "変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる"},
+	{"変数の値を変える前に、行間に使っている文字を確かめる", texts, "fontSize.variable === variable || lineHeight?.variable === variable", "fontSize.variable === variable", "変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる"},
+	{"変数の値を変える前に、ほかのページの文字も確かめる", texts, "everyText({ ...document, numbers })", "everyText({ ...document, numbers, pages: document.pages!.slice(0, 1) })", "変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる"},
+	{"変数の値を変える前に、使っている文字をすべて確かめる", texts, "!texts.every((text) => fits(", "!texts.slice(0, 1).every((text) => fits(", "変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる"},
+	{"変数の値を変える前に、新しい値で確かめる", texts, "light: value, dark: value", "dark: value", "変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる"},
+	{"文字の大きさに割り当てる変数の値も、表示できるかを確かめる", texts, "(fontSize ?? lineHeight) !== undefined", "(fontSize?.direct ?? lineHeight) !== undefined", "文字を表示できない値の変数は、文字の大きさに割り当てない"},
+	{"変数を名前の順に並べる", varList, "\n    .sort(byName)", "", "変数を、色と数値に分け、名前の順に並べ、同じ名前なら識別子の順にする。値は、ファイルのモードの値にする"},
+	{"変数の値は、ファイルのモードの値にする", varList, "{ [id]: variable }, mode)", "{ [id]: variable }, \"light\")", "変数を、色と数値に分け、名前の順に並べ、同じ名前なら識別子の順にする。値は、ファイルのモードの値にする"},
+	{"新しい色の変数は、色の名前だけを避ける", varList, "nameIn(\"色\", colors)", "nameIn(\"色\", numbers)", "新しい変数は、種類ごとに空いている最も小さい番号の名前にし、色は灰色、数値は 16 から始める"},
+	{"新しい数値の変数は、16 から始める", varList, "number: 16", "number: 0", "新しい変数は、種類ごとに空いている最も小さい番号の名前にし、色は灰色、数値は 16 から始める"},
+	{"要素を選んでいる間は、変数の設定を出さない", varList, "selected.length === 0 ? ", "true ? ", "最後に押した変数は、要素を選んでいる間と、なくなった後は出さない"},
+	{"右の欄に、数値の変数も出す", varList, "[...colors, ...numbers].find", "[...colors].find", "最後に押した変数は、要素を選んでいる間と、なくなった後は出さない"},
+	{"使っている場所に、塗りを数える", varList, "(frame ?? shape)?.fill ?? ", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、線を数える", varList, "    strokeColor: (shape ?? line)?.stroke?.color,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、角丸を数える", varList, "    cornerRadius: rectangle?.cornerRadius,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、文字の色を数える", varList, " ?? text?.color", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、文字の大きさを数える", varList, "    fontSize: text?.fontSize,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、文字の行間を数える", varList, "    lineHeight: text?.lineHeight,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、間隔を数える", varList, "    gap: layout?.gap,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、グリッドの行間を数える", varList, "    rowGap: layout?.rowGap,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、余白を数える", varList, "    padBottom: layout?.padding.bottom,\n", "", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、フレームの塗りを数える", varList, "(frame ?? shape)?.fill", "shape?.fill", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、直線の色を数える", varList, "(shape ?? line)?.stroke", "shape?.stroke", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、楕円、多角形、パスを数える", varList, "rectangle ?? ellipse ?? polygon ?? path", "rectangle", "使っている場所は、変数を使えるどの項目でも数える"},
+	{"使っている場所に、中の要素も数える", partsList, "ids: within(document, page.children).filter((id) => wanted", "ids: (page.children ?? []).filter((id) => wanted", "使っている場所は、ページの順に、要素ごとに 1 回だけ数える。非表示、ロック中、フレームとグループの中、原本の中も数え、置いた部品は数えない"},
+	{"使っている場所に、使っていないページを出さない", partsList, "\n    .filter(({ ids }) => ids.length > 0)", "", "使っている場所は、ページの順に、要素ごとに 1 回だけ数える。非表示、ロック中、フレームとグループの中、原本の中も数え、置いた部品は数えない"},
+	{"変数の一覧で、右の欄に出した変数に印を付ける", varRows, "variable.id === shown", "false", "変数の一覧は、色と数値の見出しに分け、色の丸と名前、名前と数を出し、右の欄に出した変数に印を付ける。1 つもなければ、作り方を書く"},
+	{"変数の一覧に、色の丸を出す", varRows, "hexOf(value)", "\"\"", "変数の一覧は、色と数値の見出しに分け、色の丸と名前、名前と数を出し、右の欄に出した変数に印を付ける。1 つもなければ、作り方を書く"},
+	{"変数の一覧に、数を出す", varRows, "<span className=\"places\">{value}</span>", "", "変数の一覧は、色と数値の見出しに分け、色の丸と名前、名前と数を出し、右の欄に出した変数に印を付ける。1 つもなければ、作り方を書く"},
+	{"変数がなければ、作り方を書く", varRows, "colors.length + numbers.length === 0 && ", "false && ", "変数の一覧は、色と数値の見出しに分け、色の丸と名前、名前と数を出し、右の欄に出した変数に印を付ける。1 つもなければ、作り方を書く"},
+	{"使っている場所の合計を出す", varFields, "places.reduce((total, { ids }) => total + ids.length, 0)", "places.length", "変数の右の欄は、名前、値、使っている場所の合計と、ページごとの数を出す。なければ「未使用」と出す"},
+	{"使っている場所の数を、ページごとに出す", varFields, "{placesLabel(ids.length)}", "", "変数の右の欄は、名前、値、使っている場所の合計と、ページごとの数を出す。なければ「未使用」と出す"},
+	{"数値の変数には、数の欄を出す", varFields, "typeof value === \"number\" ? (", "typeof value !== \"number\" ? (", "変数の右の欄は、名前、値、使っている場所の合計と、ページごとの数を出す。なければ「未使用」と出す"},
+	{"「変数」のタブを選んだら、変数の一覧を出す", editor, "{listing === \"variables\" && file && ", "{file && ", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
+	{"文字に使えない数を、変数に入れない", editor, "if (typeof to.number === \"number\") await fitVariable(await loadEngine(), document, id, to.number);\n        ", "", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
+	{"足した変数を、右の欄に出す", editor, "    showVariable(id);\n", "", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
+	{"使っている場所を押すと、その要素を選ぶ", editor, "onSee={showIn}", "onSee={ignore}", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
+	{"線の色を外すと、今の色が残る", varList, "  strokeColor: stroke?.color,\n", "  strokeColor: undefined,\n", "塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す"},
+	{"変数から外すと、直接の値になる", varList, "[[item, { direct: now[item] }]]", "[]", "塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す"},
+	{"線のない要素に線の色の変数を割り当てると、線も付く", varList, "...(items.includes(\"strokeColor\") && { addStroke: NEW_STROKE }), ", "", "塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す"},
+	{"選んだすべてに変数を割り当てる", varList, "changeAll(chosen, () => ({ ...(items", "changeAll(chosen.slice(0, 1), () => ({ ...(items", "複数を選ぶと、すべてに割り当て、外すときは、それぞれの今の色を残す。割り当てがそろっていなければ、どの変数も選ばれていないと見る"},
+	{"外すとき、色のない要素に色を付けない", varList, "now[item] === undefined ? [] : ", "", "複数を選ぶと、すべてに割り当て、外すときは、それぞれの今の色を残す。割り当てがそろっていなければ、どの変数も選ばれていないと見る"},
+	{"変数を割り当てた色を、もう一度変数にしない", varList, "boundOf(chosen, [item]) === undefined && ", "", "変数にできるのは、選んだ要素の色と不透明度がそろい、どれにも変数を割り当てていないときだけにする"},
+	{"色か不透明度が違うときは、変数にするボタンを出さない", varList, "common(colors.map((color) => JSON.stringify(color))) !== MIXED ? ", "true ? ", "変数にできるのは、選んだ要素の色と不透明度がそろい、どれにも変数を割り当てていないときだけにする"},
+	{"割り当てていれば、「変数から選ぶ」で開く", colorRows, "useState(binding?.bound !== undefined)", "useState(false)", "色を選ぶ画面は、変数を割り当てていれば「変数から選ぶ」、なければ「色を直接選ぶ」で開く。外す行は、割り当てているときだけ出す"},
+	{"変数を割り当てていなければ、外す行を出さない", colorRows, "{bound !== undefined && (", "{true && (", "色を選ぶ画面は、変数を割り当てていれば「変数から選ぶ」、なければ「色を直接選ぶ」で開く。外す行は、割り当てているときだけ出す"},
+	{"選ぶ画面で、いまの変数に印を付ける", colorRows, "aria-pressed={id === bound}", "aria-pressed={false}", "色を選ぶ画面は、変数を割り当てていれば「変数から選ぶ」、なければ「色を直接選ぶ」で開く。外す行は、割り当てているときだけ出す"},
+	{"色の変数がなければ、作り方を書く", colorRows, "variables.length === 0 && ", "false && ", "色を選ぶ画面は、変数を割り当てていれば「変数から選ぶ」、なければ「色を直接選ぶ」で開く。外す行は、割り当てているときだけ出す"},
+	{"変数の値を選ぶ画面には、切り替えを出さない", colorRows, "{binding && (\n", "{true && (\n", "色を選ぶ画面は、変数を割り当てていれば「変数から選ぶ」、なければ「色を直接選ぶ」で開く。外す行は、割り当てているときだけ出す"},
+	{"変数を割り当てた色の欄に、変数の名前を出す", fields, "variable?.name ?? ", "", "変数を割り当てた色の欄は、色の丸と変数の名前を出す。割り当てていないか、そろっていなければ、色の値を出す"},
+	{"変数から外すときは、最新の文書の値を残す", editor, "return changesOf(chosenOf(document, on, piecesOf(document, on), selected));", "return changesOf(chosenElements);", "編集画面は、変数から外すときと、色を変数にするときに、画面に出ている古い値ではなく、最新の文書の値と、名前を入れる前に選んだ要素を使う"},
+	{"色を変数にすると、選んだ要素に割り当てる", editor, "{ id, name, color }, assignAll(chosenElements, [item], id)", "{ id, name, color }, {}", "編集画面は、変数から外すときと、色を変数にするときに、画面に出ている古い値ではなく、最新の文書の値と、名前を入れる前に選んだ要素を使う"},
+	{"まとめた余白の割り当ては、4 辺すべてに入れる", varList, "items.map((item) => [item, { variable }])", "items.slice(0, 1).map((item) => [item, { variable }])", "数値の項目には変数を割り当て、外すと今の値を直接の値に残す。まとめた余白は 4 辺に、分けた欄は 1 辺に入れ、自動配置のない要素は変えない"},
+	{"自動配置のないフレームには、間隔の変数を割り当てない", varList, "chosen.filter((element) => items.every((item) => appliedTo(element)[item] !== undefined))", "chosen", "数値の項目には変数を割り当て、外すと今の値を直接の値に残す。まとめた余白は 4 辺に、分けた欄は 1 辺に入れ、自動配置のない要素は変えない"},
+	{"数の一覧の外す行で、変数から外す", varList, "value === FREE ? onFree() : ", "", "数値の項目には変数を割り当て、外すと今の値を直接の値に残す。まとめた余白は 4 辺に、分けた欄は 1 辺に入れ、自動配置のない要素は変えない"},
+	{"外すときは、最新の値を残す", varList, "onLatest((now) => freeAll(now, items))", "onChange(freeAll(chosen, items))", "数値の項目には変数を割り当て、外すと今の値を直接の値に残す。まとめた余白は 4 辺に、分けた欄は 1 辺に入れ、自動配置のない要素は変えない"},
+	{"負の数の変数を、角丸や間隔に選べなくする", varList, "value > 0 : value >= 0", "value > 0 : true", "範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す"},
+	{"0 の変数を、文字の大きさに選べなくする", varList, "item === \"fontSize\" ? value > 0 : ", "", "範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す"},
+	{"ダークの値だけが範囲の外の変数も、選べなくする", varList, "[light, dark].find((value) => !isUsable(value))", "[light].find((value) => !isUsable(value))", "範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す"},
+	{"ライトの値だけが範囲の外の変数も、選べなくする", varList, "[light, dark].find((value) => !isUsable(value))", "[dark].find((value) => !isUsable(value))", "範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す"},
+	{"割り当てていなければ、数の一覧に外す行を出さない", varList, "return bound === undefined ? rows : ", "return ", "範囲の外の値になる数値の変数は、理由を添えて選べなくする。外す行は、割り当てているときだけ、一番上に出す"},
+	{"数値の変数がなければ、数の欄にボタンを出さない", varList, "  if (numbers.length === 0) return undefined;\n", "", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"角丸の欄から、変数を選べる", designing, "binding={item === \"cornerRadius\" ? bindNumber(item) : undefined} ", "", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"文字の大きさの欄から、変数を選べる", textFields, " binding={bind(\"fontSize\")}", "", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"間隔の欄から、変数を選べる", layoutFields, "label=\"間隔\" value={lengthOf(\"gap\")} edits={edits} binding={bind(\"gap\")}", "label=\"間隔\" value={lengthOf(\"gap\")} edits={edits}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"列間の欄から、変数を選べる", layoutFields, "label=\"列間\" value={lengthOf(\"gap\")} edits={edits} binding={bind(\"gap\")}", "label=\"列間\" value={lengthOf(\"gap\")} edits={edits}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"行間の欄は、列間でなく行間の変数を選ぶ", layoutFields, "binding={bind(\"rowGap\")}", "binding={bind(\"gap\")}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"分けた余白の欄は、その 1 辺の変数を選ぶ", layoutFields, "binding={bind(pad)}", "binding={bind(\"padTop\")}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"初めてのグリッドの行間を、間隔の変数に合わせる", sections, "rowGap: frame!.layout!.gap", "rowGap: { direct: spacing!.gap }", "初めてグリッドにするとき、間隔に変数を割り当てていれば、行間も同じ変数にする"},
+	{"数の欄の変数のボタンに、変数の名前を持たせる", fields, "aria-label={variable ? `${label}の変数、${variable}` : `${label}の変数`}", "aria-label={`${label}の変数`}", "数の欄は、数値の変数があるときだけ、それぞれの項目に割り当てた変数の名前を持つボタンを出す"},
+	{"割り当てた数の欄の、変数のボタンを塗りつぶす", fields, "binding.bound === undefined ? \"bind\" : \"bind bound\"", "\"bind\"", "変数のボタンは、割り当てているときだけ塗りつぶし、カーソルを重ねると変数の名前を出す。使える変数がなければ、押せなくし、理由を出す"},
+	{"数の欄で、カーソルを重ねると変数の名前を出す", fields, "title={variable ?? (", "title={(", "変数のボタンは、割り当てているときだけ塗りつぶし、カーソルを重ねると変数の名前を出す。使える変数がなければ、押せなくし、理由を出す"},
+	{"使える変数がなければ、変数のボタンを押せなくする", fields, "            disabled={!canOpen(binding.options)}\n", "", "変数のボタンは、割り当てているときだけ塗りつぶし、カーソルを重ねると変数の名前を出す。使える変数がなければ、押せなくし、理由を出す"},
+	{"変数のボタンを押せない理由を出す", fields, "canOpen(binding.options) ? \"変数から選ぶ\" : \"使える数値の変数がありません\"", "\"変数から選ぶ\"", "変数のボタンは、割り当てているときだけ塗りつぶし、カーソルを重ねると変数の名前を出す。使える変数がなければ、押せなくし、理由を出す"},
+	{"値が 0 の変数を外しても、0 を残す", varList, "now[item] === undefined ? [] : ", "!now[item] ? [] : ", "値が 0 の変数を外すと、0 を直接の値に残す"},
+	{"変数の色を変えても、不透明度を残す", varFields, "withHex(hex, value)", "withHex(hex, undefined)", "変数の色を変えても、変数の不透明度は残す"},
+	{"ダークの所にある文字も、使えない値かを確かめる", texts, "light: value, dark: value", "light: value", "変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる"},
+	{"いまの色の変数をもう一度押しても、何も送らない", colorRows, "id !== bound && onAssign(id)", "onAssign(id)", "色の変数の行を押すと割り当て、いまの変数の行を押しても、何も送らない"},
+	{"変数から外しても、「色を直接選ぶ」に切り替えない", colorRows, "<VariableRows {...binding} />", "<VariableRows {...binding} onFree={() => (binding.onFree(), setChoosing(false))} />", "変数から外しても、「変数から選ぶ」のままにする。続けて押した 2 回目が、同じ位置に出た色の四角に当たらない"},
+	{"外す行で、変数から外す", colorRows, "tabIndex={0} onClick={onFree}", "tabIndex={0}", "変数から外しても、「変数から選ぶ」のままにする。続けて押した 2 回目が、同じ位置に出た色の四角に当たらない"},
+	{"色を変数にするとき、色を選ぶ画面を閉じる", fields, "                  close();\n                  onName(shown);", "                  onName(shown);", "「この色を変数にする」を押すと、入れた色を確定し、色を選ぶ画面を閉じてから、名前を聞く"},
+	{"変数を出している間、「デザイン」のタブを出さない", designing, "{!variable && (", "{(", "右の欄は、変数を出している間、「デザイン」のタブを出さない"},
+	{"変数が 1 つでもあれば、一覧の作り方を出さない", varRows, "colors.length + numbers.length === 0", "colors.length === 0", "変数の一覧の作り方は、色も数値も 1 つもないときだけ出す"},
+	{"取り消した変数を使う要素を、貼り付けない", check, "\t\treturn ErrType\n\tdefault:\n\t\treturn ErrReference\n", "\t\treturn ErrType\n\tdefault:\n\t\treturn nil\n", "TestPasteRefusesWhatTheDocumentCannotHold"},
+	{"変数から選べる色の画面の高さを、変えない", "frontend/app.css", ".picker:has(> .segments) {\n  height: 326px;\n}\n", "", "変数から選べる色の画面は、切り替えても、割り当てても、外しても、高さを変えない"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

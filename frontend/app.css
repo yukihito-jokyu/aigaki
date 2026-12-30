@@ -842,12 +842,16 @@ button {
   pointer-events: none;
 }
 
-.component {
+.component,
+.variable {
   padding-block: 6px;
+}
+
+.component {
   cursor: grab;
 }
 
-.component .name {
+:is(.component, .variable, .uses) .name {
   display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -864,6 +868,17 @@ button {
 
 .places {
   flex: none;
+}
+
+.variable .places {
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer-rows section + section {
+  margin-top: 16px;
 }
 
 .layer-rows p {
@@ -1269,6 +1284,19 @@ button {
   white-space: nowrap;
 }
 
+.settings .uses {
+  gap: 2px;
+}
+
+.settings .uses p {
+  margin-top: 6px;
+}
+
+.uses .section-head span {
+  flex: none;
+  color: var(--ink-soft);
+}
+
 .section-head .button {
   flex: none;
 }
@@ -1388,6 +1416,32 @@ button {
   text-align: right;
 }
 
+.field .bind {
+  flex: none;
+  width: 20px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 -6px 0 -5px;
+  padding: 0;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.field .bind.bound {
+  color: var(--accent);
+}
+
+.field .bind.bound path {
+  fill: currentColor;
+}
+
+.field .bind:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .field .chosen {
   flex: 1;
   min-width: 0;
@@ -1482,6 +1536,10 @@ button {
 
 .choices .row[aria-disabled="true"]:not([aria-selected="true"]) {
   background: transparent;
+}
+
+.choices .places {
+  max-width: 75%;
 }
 
 .choices.searched {
@@ -1616,6 +1674,45 @@ label.field {
   box-shadow: var(--shadow-stage);
 }
 
+.picker:has(> .segments) {
+  height: 326px;
+}
+
+.picker p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.variable-rows {
+  max-height: 188px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: -16px;
+  padding-right: 16px;
+  overflow-y: auto;
+}
+
+.variable-rows .row {
+  flex: none;
+}
+
+.picker .row[aria-pressed="true"] {
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.picker .free {
+  position: relative;
+}
+
+.picker .free::before {
+  position: absolute;
+  inset: -7px 0 auto;
+  border-top: 1px solid var(--line);
+  content: "";
+}
+
 .square,
 .hue {
   position: relative;
@@ -1658,13 +1755,21 @@ label.field {
 }
 
 .color {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   margin-left: auto;
 }
 
+.color .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .swatch {
+  flex: none;
   width: 14px;
   height: 14px;
   border: 1px solid var(--line);

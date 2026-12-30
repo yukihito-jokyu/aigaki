@@ -1,18 +1,19 @@
-import type { Color, Layout, Stroke } from "../../render/document.ts";
+import type { Color, Layout, Stroke, Value } from "../../render/document.ts";
 import type { Letters } from "../../render/paragraph.ts";
 import type { PathShape } from "../../render/path.ts";
 import type { Rect } from "../../render/scene.ts";
 
-export type ElementChange = Partial<Rect & Letters> & {
+export type ElementChange = Partial<Rect & Omit<Letters, "fontSize">> & {
   name?: string;
-  fill?: Color;
+  fill?: Value<Color>;
   noFill?: boolean;
   addStroke?: Stroke;
-  strokeColor?: Color;
+  strokeColor?: Value<Color>;
   strokeWidth?: number;
   noStroke?: boolean;
   opacity?: number;
-  cornerRadius?: number;
+  cornerRadius?: Value<number>;
+  fontSize?: Value<number>;
   sides?: number;
   rising?: boolean;
   path?: PathShape;
@@ -24,12 +25,12 @@ export type ElementChange = Partial<Rect & Letters> & {
   direction?: string;
   wrap?: boolean;
   columns?: number;
-  gap?: number;
-  rowGap?: number;
-  padTop?: number;
-  padRight?: number;
-  padBottom?: number;
-  padLeft?: number;
+  gap?: Value<number>;
+  rowGap?: Value<number>;
+  padTop?: Value<number>;
+  padRight?: Value<number>;
+  padBottom?: Value<number>;
+  padLeft?: Value<number>;
   texts?: { [role: string]: string };
 };
 

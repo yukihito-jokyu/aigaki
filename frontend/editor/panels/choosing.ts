@@ -1,7 +1,7 @@
 import { converting } from "../canvas/caret.ts";
 import { hintOf, MIXED, type Mixed } from "./values.ts";
 
-export type Option = { value: string; name: string; disabled?: boolean };
+export type Option = { value: string; name: string; note?: string; disabled?: boolean };
 
 export const LOADING = "\u0000";
 

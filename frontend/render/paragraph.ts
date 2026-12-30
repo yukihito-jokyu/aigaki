@@ -47,6 +47,8 @@ export function sizeOf(engine: Engine, letters: Letters, width: number): { width
   return size;
 }
 
+export const fits = ({ fontSize }: Letters, { height }: { height: number }) => fontSize > 0 && height > 0 && height < Infinity;
+
 export type Caret = Point & { height: number; line: number };
 
 export type Place = { at: number; upstream: boolean };

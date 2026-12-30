@@ -187,6 +187,13 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"登録", edit(func(d *screen.Documents) (int, error) {
 			return d.RegisterComponent("file", 0, "group", "card", "root", "カード", 0, 0)
 		}), pages{"page"}, pages{"page"}},
+		{"変数の値だけ", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "accent", screen.VariableChange{Color: &screen.Color{R: 1}})
+		}), pages{}, pages{}},
+		{"変数の追加と割り当て", edit(func(d *screen.Documents) (int, error) {
+			bound := document.VariableID("new")
+			return d.CreateVariable("file", 0, screen.NewVariable{ID: "new", Color: &screen.Color{}}, changes{"logo": {Fill: &screen.Value[screen.Color]{Variable: &bound}}})
+		}), pages{"other"}, pages{"other"}},
 		{"個別の文字", edit(func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 0, changes{"twice on other": {Texts: map[document.TextRole]string{"words": "個別"}}}, nil)
 		}), pages{"other"}, pages{"other"}},

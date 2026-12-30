@@ -5,6 +5,7 @@ import type { Chosen } from "../tools/selection.ts";
 import { Choice, Field } from "./Field.tsx";
 import { flowTo, layoutItemsOf, layOut } from "./sections.ts";
 import { common, type ElementChange, readColumns, readLength } from "./values.ts";
+import type { BindNumber } from "./variables.ts";
 
 const DIRECTIONS = [
   { direction: "vertical", name: "縦" },
@@ -24,9 +25,9 @@ const PADDINGS = [
   { side: "right", pad: "padRight", label: "右" },
 ] as const;
 
-type LayoutFieldsProps = { chosen: Chosen[]; edits: Editing; onChange: (changes: { [id: string]: ElementChange }) => Sent };
+type LayoutFieldsProps = { chosen: Chosen[]; edits: Editing; bind: BindNumber; onChange: (changes: { [id: string]: ElementChange }) => Sent };
 
-export function LayoutFields({ chosen, edits, onChange }: LayoutFieldsProps) {
+export function LayoutFields({ chosen, edits, bind, onChange }: LayoutFieldsProps) {
   const spacings = chosen.flatMap(({ spacing }) => spacing ?? []);
   const direction = common(spacings.map(({ direction }) => direction));
   const items = layoutItemsOf(chosen);
@@ -45,13 +46,13 @@ export function LayoutFields({ chosen, edits, onChange }: LayoutFieldsProps) {
       </div>
       <div className="two">
         {items.includes("columns") && <Field label="列数" value={lengthOf("columns")} edits={edits} read={readColumns} onSave={(columns) => save({ columns })} />}
-        {items.includes("gap") && <Field label="間隔" value={lengthOf("gap")} edits={edits} read={readLength} onSave={(gap) => save({ gap })} />}
-        <Field label="余白" value={padding} edits={edits} read={readLength} onSave={(all) => save({ padTop: all, padRight: all, padBottom: all, padLeft: all })} />
-        {items.includes("columnGap") && <Field label="列間" value={lengthOf("gap")} edits={edits} read={readLength} onSave={(gap) => save({ gap })} />}
-        {items.includes("rowGap") && <Field label="行間" value={lengthOf("rowGap")} edits={edits} read={readLength} onSave={(rowGap) => save({ rowGap })} />}
+        {items.includes("gap") && <Field label="間隔" value={lengthOf("gap")} edits={edits} binding={bind("gap")} read={readLength} onSave={(gap) => save({ gap: { direct: gap } })} />}
+        <Field label="余白" value={padding} edits={edits} binding={bind("padTop", "padRight", "padBottom", "padLeft")} read={readLength} onSave={(all) => save({ padTop: { direct: all }, padRight: { direct: all }, padBottom: { direct: all }, padLeft: { direct: all } })} />
+        {items.includes("columnGap") && <Field label="列間" value={lengthOf("gap")} edits={edits} binding={bind("gap")} read={readLength} onSave={(gap) => save({ gap: { direct: gap } })} />}
+        {items.includes("rowGap") && <Field label="行間" value={lengthOf("rowGap")} edits={edits} binding={bind("rowGap")} read={readLength} onSave={(rowGap) => save({ rowGap: { direct: rowGap } })} />}
         {apart &&
           PADDINGS.map(({ side, pad, label }) => (
-            <Field key={side} label={label} value={lengthOf(side)} edits={edits} read={readLength} onSave={(length) => save({ [pad]: length })} />
+            <Field key={side} label={label} value={lengthOf(side)} edits={edits} binding={bind(pad)} read={readLength} onSave={(length) => save({ [pad]: { direct: length } })} />
           ))}
       </div>
       <button type="button" className="button quiet" aria-expanded={apart} onClick={() => setApart(!apart)}>
