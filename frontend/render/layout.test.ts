@@ -311,7 +311,7 @@ test("原本は、ページのモードの間隔と色で出す。画面の中�
   assert.deepEqual([lastIn("light", "light", "dark"), lastIn("dark", "dark", "light")], [[40, dark], [24, light]], "画面");
 });
 
-test("ファイル、ページ、画面、中のフレームのモードのどの組み合わせでも、色と間隔が、内側から最初に見つかったモードの値になる。置いた部品も同じで、直接の色は変わらない", () => {
+test("ファイル、ページ、画面、中のフレームのモードのどの組み合わせでも、色と間隔と、「親に合わせる」文字に合わせる幅が、内側から最初に見つかったモードの値になる。置いた部品も同じで、直接の色は変わらない", () => {
   const [light, dark] = [{ r: 1, g: 1, b: 1, a: 255 }, { r: 2, g: 2, b: 2, a: 255 }];
   const ink = { variable: "ink" };
   const filled = (mode: string, fill: Value<Color>, more: Partial<Element> = {}) => element({ x: 0, y: 0, frame: { mode, fill, layout: flow("horizontal", [0, 0, 0, 0], { variable: "gap" }) }, ...more }, { width: 90, height: 90 });
@@ -323,9 +323,11 @@ test("ファイル、ページ、画面、中のフレームのモードのど�
         inner: filled(inner, ink, { children: ["placed"] }),
         placed: element({ x: 0, y: 0, instance: { component: "card", choice: null, texts: null } }),
         root: element({ x: 0, y: 0, group: {}, children: ["row"] }),
-        row: filled("", ink, { children: ["dot", "last"] }),
+        row: filled("", ink, { children: ["dot", "last", "note"] }),
         dot: shape({ width: 10, height: 10 }),
         last: shape({ width: 5, height: 5 }),
+        note: column({ width: "hug", height: "hug" }, ["words"]),
+        words: element({ text: { text: "あ", role: "", color: black, fontSize: { variable: "gap" }, font: "", lineHeight: null, align: "", autoWidth: false } }, { width: "fill" }),
       },
       {
         mode: base,
@@ -335,10 +337,10 @@ test("ファイル、ページ、画面、中のフレームのモードのど�
       },
     );
     const nodes = (all: Node[]): Node[] => all.flatMap((node) => [node, ...("children" in node ? nodes(node.children) : [])]);
-    const [around, plain, inside, row, dot, last] = nodes(resolve(laidOut(document, engine), document.pages![0]!));
+    const [around, plain, inside, row, dot, last, note] = nodes(resolve(laidOut(document, engine), document.pages![0]!));
     const fill = (node?: Node) => node && "fill" in node && node.fill;
     assert.deepEqual(fill(plain), black, "直接の色");
-    return [fill(around), inside!.x - plain!.x - 10, fill(inside), fill(row), last!.x - dot!.x - 10];
+    return [fill(around), inside!.x - plain!.x - 10, fill(inside), fill(row), last!.x - dot!.x - 10, note && "width" in note && note.width];
   };
   for (const base of ["light", "dark"])
     for (const page of ["", "light", "dark"])
@@ -346,7 +348,7 @@ test("ファイル、ページ、画面、中のフレームのモードのど�
         for (const inner of ["", "light", "dark"]) {
           const outside = screen || page || base;
           const [shown, within] = [outside, inner || outside].map((mode) => (mode === "dark" ? [dark, 20] : [light, 4]));
-          assert.deepEqual(drawn(base, page, screen, inner), [...shown!, within![0], ...within!], `ファイル ${base}、ページ ${page}、画面 ${screen}、中 ${inner}`);
+          assert.deepEqual(drawn(base, page, screen, inner), [...shown!, within![0], ...within!, within![1]], `ファイル ${base}、ページ ${page}、画面 ${screen}、中 ${inner}`);
         }
 });
 
