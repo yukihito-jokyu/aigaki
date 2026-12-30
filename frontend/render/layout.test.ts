@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element, Layout, Value } from "./document.ts";
-import { foreseen, laidOut, laidOutWithFonts, laidRects, staysFrom, withFonts } from "./layout.ts";
+import { foreseen, laidOut, laidOutWithFonts, laidRects, partRects, staysFrom, withFonts } from "./layout.ts";
 import { createEngine } from "./painter.ts";
 import { partOf, type Node, resolve } from "./scene.ts";
 
@@ -470,7 +470,7 @@ test("置いた部品の中の、大きさに変数を使う文字は、置い�
   assert.deepEqual([widthOf("one"), widthOf("two"), laid.elements!.words!.width], [80, 200, 80]);
 });
 
-test("置いた部品の中は、原本と違う位置と大きさだけを送る", () => {
+test("コピーと貼り付けには、置いた部品の中の、原本と違う位置と大きさだけを添える", () => {
   const document = withOriginal(
     { one: instance({ words: "あいう" }), two: instance(), words: written("あ", true, { width: 16, height: 24 }), dot: shape({ width: 9, height: 9 }) },
     ["one", "two"],
@@ -480,15 +480,20 @@ test("置いた部品の中は、原本と違う位置と大きさだけを送�
   document.elements!.label = written("あ", true, { width: 16, height: 24 });
   document.elements!.one!.instance!.texts!.label = "あい";
   const laid = laidOut(document, engine);
-  assert.deepEqual(laidRects(document, laid), {
-    list: { x: 5, y: 6, width: 26, height: 24 },
-    label: { x: 0, y: 0, width: 16, height: 24 },
-    dot: { x: 17, y: 0, width: 9, height: 9 },
+  assert.deepEqual(Object.keys(laidRects(document, laid)).sort(), ["dot", "label", "list"], "ほかの操作に添える値には、部品の中を入れない");
+  assert.deepEqual(partRects(laid), {
     "one/list": { x: 5, y: 6, width: 42, height: 24 },
     "one/label": { x: 0, y: 0, width: 32, height: 24 },
     "one/dot": { x: 33, y: 0, width: 9, height: 9 },
     "one/words": { x: 3, y: 4, width: 48, height: 24 },
   });
+  const sized = withOriginal(
+    { night: element({ frame: { mode: "dark" }, children: ["two"] }, { width: 300, height: 300 }), one: instance(), two: instance(), words: bySize({ width: 80, height: 24 }, true) },
+    ["one", "night"],
+    ["words"],
+    size(16, 40),
+  );
+  assert.deepEqual(partRects(laidOut(sized, engine)), { "two/words": { x: 3, y: 4, width: 200, height: 24 } }, "変数の値が、置いた所のモードで違う");
 });
 
 test("自動配置の中では、変数で文字が大きくなると、次の要素も動く。「親に合わせる」文字は、決まった幅で折り返す", () => {

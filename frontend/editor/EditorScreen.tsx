@@ -4,7 +4,7 @@ import { ConfirmDialog, type Failure, FailureDialog, type Naming, renaming, type
 import { deletion } from "../files/library.ts";
 import type { Color, Contents } from "../render/document.ts";
 import { sizeSeen, sourceOf } from "../render/images.ts";
-import { foreseen, type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout, staysFrom } from "../render/layout.ts";
+import { foreseen, type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout, partRects, staysFrom } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
 import { originalOf } from "../render/scene.ts";
@@ -189,6 +189,10 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     return { laid, rects: laidRects(document, laid), engine: needsLayout(document) ? await loadEngine() : undefined };
   };
   const laidAt = async (revision: number) => (await laying(revision)).rects;
+  const boxesAt = async (revision: number) => {
+    const { laid, rects } = await laying(revision);
+    return { ...rects, ...partRects(laid) };
+  };
   const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
     onLatest(source.load, async ({ document, revision }) => {
       const laid = await lay(document);
@@ -353,7 +357,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const copy = (ids: string[]) => {
     copied.current = ids;
     const send: Send = async (revision) => {
-      const remembered = await copyElements(fileId, revision, ids, await laidAt(revision));
+      const remembered = await copyElements(fileId, revision, ids, await boxesAt(revision));
       if (copied.current === ids) copied.current = remembered;
       return revision;
     };
@@ -362,7 +366,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const paste = () => {
     if (!copied.current || !page) return false;
     const send = async (revision: QueuedRevision, as: { [id: string]: string }) => {
-      const next = await pasteElements(fileId, revision, as, page.id, selected, BESIDE, await laidAt(revision));
+      const next = await pasteElements(fileId, revision, as, page.id, selected, BESIDE, await boxesAt(revision));
       if (next !== revision) edits.whenShown(next, () => reveal.current?.());
       return next;
     };
