@@ -65,7 +65,7 @@ import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.
 import { refusalOf } from "./panels/sizing.ts";
 import { VariableFields } from "./panels/VariableFields.tsx";
 import { VariableList } from "./panels/VariableList.tsx";
-import { assignAll, type Bindable, deletedByKey, deletingUnused, InUse, newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
+import { assignAll, type Bindable, deletingUnused, InUse, newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, newParents, positioned, reshaped } from "./tools/gestures.ts";
@@ -143,7 +143,6 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   if (known !== opened) setOpened(known);
   const page = shownPage(known, pages);
   const deleting = pages.find(({ id }) => id === deletingId);
-  if (deletingId && !deleting) setDeleting(undefined);
   const { selected, chosen, stuck } = workingOn(working, page?.id);
   if (working.page !== page?.id) setWorking(workingOn(working, page?.id));
   const setSelected = (next: string[] | ((now: string[]) => string[])) =>
@@ -174,6 +173,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const variables = useMemo(() => (file ? variablesOf(file.document, page) : NO_VARIABLES), [file, page]);
   const first = pieces.find(({ node }) => node.id === chosenElements[0]?.id);
   const offered = useMemo(() => (file ? variablesOf(file.document, page, first) : NO_VARIABLES), [file, page, first]);
+  const deletingVariable = [...variables.colors, ...variables.numbers].find(({ id }) => id === deletingId);
+  if (deletingId && !deleting && !deletingVariable) setDeleting(undefined);
   const variable = listing === "variables" ? pressedIn(variables, pressedVariable, selected) : undefined;
 
   const change = (send: Send, failure = NOT_CHANGED) => {
@@ -275,7 +276,12 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         return changeVariable(fileId, revision, id, to);
       }),
     );
-  const removeVariable = (id: string) => void change(deletingUnused(source.load, id, (revision) => deleteVariable(fileId, revision, id))).catch(ignore);
+  const unlessUsed = (id: string, remove: Send) => change(deletingUnused(source.load, id, remove)).catch(ignore);
+  const askDeletion = (id: string) =>
+    unlessUsed(id, async (revision) => {
+      setDeleting(id);
+      return revision;
+    });
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
     const { laid, rects, engine } = await laying(revision);
@@ -472,7 +478,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     if (editable(layers, ids).length > 0) setSelected(ids);
     setMenu({ ids: menuTargets(layers, ids), x, y });
   };
-  const editSelected = (command: string | undefined, held = false) => {
+  const editSelected = (command: string | undefined) => {
     if (!file) return false;
     const chosenCommand = elementCommand(command, document);
     const step = commanded(chosenCommand, drawnPath.current?.(), pen);
@@ -480,7 +486,6 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       draw(step)?.catch(ignore);
       return true;
     }
-    if (deletedByKey(chosenCommand, variable, held, removeVariable)) return true;
     const ids = targetsIn(layers, selected);
     if (chosenCommand === "paste") return paste();
     if (!chosenCommand || ids.length === 0) return false;
@@ -512,7 +517,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   useEffect(() => edits.noticing(!!refused), [edits, refused]);
   useEffect(() => dropSelectedText(document), [selected]);
 
-  const asking = !!deleting || !!refused;
+  const asking = !!deletingId || !!refused;
   useEffect(() => {
     onAsking(asking);
     return () => onAsking(false);
@@ -555,7 +560,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       if (drawing) setChosen(drawing);
       const left = pen && !covered && !refused && leavesPen(event, document.activeElement, !!document.querySelector(".menu"));
       if (left) leavePen();
-      if (drawing || left || editSelected(command, event.repeat)) event.preventDefault();
+      if (drawing || left || editSelected(command)) event.preventDefault();
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
@@ -707,7 +712,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
           variable={
             variable && (
-              <VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => removeVariable(variable.id)} />
+              <VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => askDeletion(variable.id)} />
             )
           }
         />
@@ -719,6 +724,13 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         <ConfirmDialog
           {...deletion("ページ", deleting.name)}
           run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? []))}
+          onClose={() => setDeleting(undefined)}
+        />
+      )}
+      {deletingVariable && (
+        <ConfirmDialog
+          {...deletion("変数", deletingVariable.name)}
+          run={() => unlessUsed(deletingVariable.id, (revision) => deleteVariable(fileId, revision, deletingVariable.id))}
           onClose={() => setDeleting(undefined)}
         />
       )}

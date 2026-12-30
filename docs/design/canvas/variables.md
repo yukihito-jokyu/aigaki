@@ -42,20 +42,22 @@ sequenceDiagram
     画面->>画面: 18. そのページを開き、使っている要素を選ぶ
 
     Note over 利用者,Go: 変数を消す
-    利用者->>画面: 19. 右の欄の「変数を削除」か、delete を押す
+    利用者->>画面: 19. 右の欄の「変数を削除」を押す
     画面->>画面: 20. 最新の文書で、使っている場所を数える
     alt 使っていない
-        画面->>Go: 21. 変数の識別子と、数えた文書の番号を送る
-        Go->>Go: 22. 番号と文書全体を確かめ、変数の行だけを消す
+        画面-->>利用者: 21. 削除してよいかを聞く
+        利用者->>画面: 22. 窓の「変数を削除」を押す
+        画面->>Go: 23. 20 と同じに数え直し、使っていなければ、変数の識別子と、数えた文書の番号を送る
+        Go->>Go: 24. 番号と文書全体を確かめ、変数の行だけを消す
     else 使用中
-        画面-->>利用者: 23. 何も送らず、使っている数をページごとに出す
+        画面-->>利用者: 25. 何も送らず、使っている数をページごとに出す
     end
 
     Note over 利用者,Go: ライトとダークを切り替える
-    利用者->>画面: 24. 右の欄の「ライトとダーク」で、ファイル、ページ、画面のどれかのモードを押す
-    画面->>Go: 25. 対象と、ライト、ダーク、上に合わせる、のどれかを送る
-    Go->>Go: 26. 対象の 1 行のモードだけを書き直し、文書全体を確かめる
-    Go-->>画面: 27. 文書。後は 6 と 7 と同じである
+    利用者->>画面: 26. 右の欄の「ライトとダーク」で、ファイル、ページ、画面のどれかのモードを押す
+    画面->>Go: 27. 対象と、ライト、ダーク、上に合わせる、のどれかを送る
+    Go->>Go: 28. 対象の 1 行のモードだけを書き直し、文書全体を確かめる
+    Go-->>画面: 29. 文書。後は 6 と 7 と同じである
 ```
 
 | ステップ | ファイル |
@@ -64,18 +66,19 @@ sequenceDiagram
 | 2 | `frontend/editor/tools/texts.ts` の `fitVariable` |
 | 17、20 の数 | `frontend/editor/panels/variables.ts` の `usesOf` |
 | 9、12、15 の値の用意 | `frontend/editor/panels/variables.ts` の `assignAll` と `freeAll`、`frontend/editor/EditorScreen.tsx` の `changeLatest` と `nameColor` |
-| 19 | `frontend/editor/panels/VariableFields.tsx`、`frontend/editor/panels/variables.ts` の `deletedByKey` |
-| 20、23 | `frontend/editor/panels/variables.ts` の `deletingUnused`。窓は `frontend/files/Dialogs.tsx` の `FailureDialog` |
-| 3、9、12、16、21 の受け取り | `internal/adapter/screen/variables.go`、`internal/adapter/screen/editing.go`、`internal/adapter/screen/layout.go` |
-| 4、13、22 | `internal/domain/document/variables.go` |
+| 19 | `frontend/editor/panels/VariableFields.tsx` |
+| 20、23、25 | `frontend/editor/panels/variables.ts` の `deletingUnused`。25 の窓は `frontend/files/Dialogs.tsx` の `FailureDialog` |
+| 21 | `frontend/files/Dialogs.tsx` の `ConfirmDialog`。文は `frontend/files/library.ts` の `deletion` |
+| 3、9、12、16、23 の受け取り | `internal/adapter/screen/variables.go`、`internal/adapter/screen/editing.go`、`internal/adapter/screen/layout.go` |
+| 4、13、24 | `internal/domain/document/variables.go` |
 | 5 の変数の名前と値 | `internal/adapter/screen/contents.go` |
 | 6 | `frontend/render/scene.ts` の `pick`、`frontend/render/layout.ts` |
 | 8、11、14 | `frontend/editor/panels/ColorPicker.tsx`、`frontend/editor/panels/Field.tsx`、`frontend/editor/panels/ChoiceList.tsx` |
 | 10 | `internal/domain/document/check.go` |
 | 18 | `frontend/editor/EditorScreen.tsx` の `showIn` |
-| 24 | `frontend/editor/panels/ModeFields.tsx` |
-| 25 の受け取り | ファイルとページは `internal/adapter/screen/pages.go`、画面は `internal/adapter/screen/editing.go` |
-| 26 | `internal/domain/document/operations.go` |
+| 26 | `frontend/editor/panels/ModeFields.tsx` |
+| 27 の受け取り | ファイルとページは `internal/adapter/screen/pages.go`、画面は `internal/adapter/screen/editing.go` |
+| 28 | `internal/domain/document/operations.go` |
 
 ## 決めたこと
 
@@ -188,13 +191,13 @@ sequenceDiagram
 
 | 決定 | 理由 |
 |---|---|
-| 右の欄の一番下に「変数を削除」を置く。使っていなければ、確かめずに消す | ⌘Z 1 回で、名前、ライトとダークの値、識別子ごと戻る |
-| 右の欄に変数が出ている間は、delete でも、その変数を消す。欄に入力中は、欄の文字だけを消す。止める場面は、[editing.md](editing.md) の「ほかの部品が出ている間のキー」と同じにする | 要素を 1 つでも選んでいれば、右の欄に変数は出ない。1 回の delete で、要素と変数の両方は消えない |
-| delete を押したままにした繰り返しでは、変数を消さない | 「変数」のタブを出したまま要素を消すと、右の欄は、前に押した変数に戻る。押し続けると、その変数も続けて消える |
-| 使用中なら、文書を変えずに、「「紺」は使用中なので削除できません」の窓に、使っている数をページごとに出す。「使っている場所を見る」を押すと、最後に見ていたページから、使っている要素を選ぶ | 使用中の原本と、同じ窓と同じ動きにする（[components.md](components.md)） |
+| 右の欄の一番下に「変数を削除」を置く。使っていなければ、変数の名前を出して、削除してよいかを聞く。「やめる」か Escape では、何も変わらない | 押し間違いで消えない。窓は、ページの削除の確認と同じ部品と動きにする（[editing.md](editing.md)） |
+| 消した変数は、⌘Z 1 回で、名前、ライトとダークの値、識別子ごと戻る。聞く窓に、戻せることを書く | 消すのは 1 件の変更である |
+| delete では、変数を消さない | 変数の行を押すと、ページやキャンバスの何もない所を押した後も、右の欄にその変数が残る。ペンの点を消し切った後にも戻る。要素や点を消すつもりの delete で、変数が消える |
+| 使用中なら、聞く窓を挟まず、文書を変えずに、「「紺」は使用中なので削除できません」の窓に、使っている数をページごとに出す。「使っている場所を見る」を押すと、最後に見ていたページから、使っている要素を選ぶ | 使用中の原本と、同じ窓と同じ動きにする（[components.md](components.md)） |
 | 使用中かどうかは、右の欄の「使っている場所」と同じ数え方にする | 右の欄が「未使用」なのに、消せないことがない |
-| 使っている場所は、画面に出ている数ではなく、送る直前の最新の文書で数える。その文書の番号を付けて送り、Go は、番号が違うか、使っている要素が残れば断る | 数えた後に、ほかの接続が割り当てても、使用中の変数は消えない |
-| 送る前に、もうなくなっていた変数は、何も送らず、何も知らせない | 続けて 2 回押しても、消えた後に失敗の知らせが出ない |
+| 使っている場所は、画面に出ている数ではなく、聞く前と、送る直前に、最新の文書で数える。その文書の番号を付けて送り、Go は、番号が違うか、使っている要素が残れば断る | 聞く窓が出ている間や、数えた後に、ほかの接続が割り当てても、使用中の変数は消えない |
+| 送る前に、もうなくなっていた変数は、何も送らず、何も知らせない。聞く窓が出ている間になくなったら、窓を閉じる | もう消えているので、することがない。ページの削除の確認と同じにする |
 
 ### 色を選ぶ画面と、数の欄
 
@@ -261,8 +264,6 @@ sequenceDiagram
 | 変数を割り当てた欄に色か数を入れると、確かめずに、変数から外れる | 触る | `frontend/editor/panels/Field.tsx` |
 | 使っている場所の行を押すと、要素が選ばれ、右の欄が変数から要素の設定に替わる | 触る | `frontend/editor/EditorScreen.tsx` の `showIn` |
 | 変数を使っていないページで値の変更を取り消しても、使っているページに替わらない | 触る | `internal/domain/document/patch.go` の `ChangedPages` |
-| 右の欄に変数が出ていれば、最後に押したのがページの行でも、delete でその変数を消す | 触る | `frontend/editor/panels/variables.ts` の `deletedByKey` |
-| delete を押したままにした繰り返しでは、変数を消さない | 触る | `frontend/editor/panels/variables.ts` の `deletedByKey` |
 | 使用中の窓の文は「先に、使っている場所を消すか、変数から外してください。」にする | 触る | `frontend/editor/panels/variables.ts` の `deletingUnused` |
 
 ## 失敗したとき

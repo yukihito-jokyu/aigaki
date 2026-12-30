@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
@@ -8,7 +9,7 @@ import { color, element, file, layout, rectangle } from "../tools/sample.ts";
 import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import { MIXED } from "./values.ts";
 import type { QueuedRevision } from "../../sync/editing.ts";
-import { assignAll, boundOf, deletedByKey, deletingUnused, freeAll, InUse, type Length, nameable, newVariable, numberBindingOf, pressedIn, usesOf, variablesOf } from "./variables.ts";
+import { assignAll, boundOf, deletingUnused, freeAll, InUse, type Length, nameable, newVariable, numberBindingOf, pressedIn, usesOf, variablesOf } from "./variables.ts";
 
 const tone = (name: string, light: number, dark = light) => ({ name, light: color(light), dark: color(dark) });
 const amount = (name: string, light: number, dark = light) => ({ name, light, dark });
@@ -251,7 +252,7 @@ const editorLines = (wanted: RegExp) =>
   readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8").split("\n").map((line) => line.trim()).filter((line) => wanted.test(line));
 
 test("編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る", () => {
-  assert.deepEqual(editorLines(/[vV]ariable(s|List|Fields)?\b/).filter((line) => !/^(import|createVariable|changeVariable|deleteVariable)\b|assignAll|^name: |^variables=|removeVariable = |deletedByKey\(/.test(line)), [
+  assert.deepEqual(editorLines(/[vV]ariable(s|List|Fields)?\b/).filter((line) => !/^(import|createVariable|changeVariable|deleteVariable)\b|assignAll|^name: |^variables=|[dD]eletingVariable/.test(line)), [
     "const NO_VARIABLES: Variables = { colors: [], numbers: [] };",
     'const [listing, setListing] = useState<"layers" | "components" | "variables">("layers");',
     "const [pressedVariable, setPressedVariable] = useState<string>();",
@@ -269,7 +270,7 @@ test("編集画面は、「変数」のタブに一覧を出し、押すか足�
     '{listing === "variables" && file && <VariableList {...variables} shown={variable?.id} onShow={showVariable} onAdd={addVariable} />}',
     "variable={",
     "variable && (",
-    "<VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => removeVariable(variable.id)} />",
+    "<VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => askDeletion(variable.id)} />",
   ]);
 });
 
@@ -281,25 +282,34 @@ test("編集画面は、右の欄で選ぶ変数の値を、選んだ最初の�
   ]);
 });
 
-test("delete は、右の欄に変数が出ているときだけ、その変数を消し、要素には渡さない。要素を選んでいるとき、ほかの操作、押したままの繰り返しでは消さない", () => {
-  const shown = variablesOf(file({}, [], { colors: { v: tone("紺", 1) } }));
-  const pressed = (command: string | undefined, selected: string[] = [], held = false) => {
-    const removed: string[] = [];
-    const taken = deletedByKey(command, pressedIn(shown, "v", selected), held, (id) => removed.push(id));
-    return [taken, ...removed];
+test("delete では、右の欄に変数が出ていても、その変数を消さない", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
+  const editSelected = editor.match(/const editSelected = [\s\S]*?\n  };\n/)![0];
+  const did: string[] = [];
+  const known = {
+    file: {}, document: {}, drawnPath: {}, pen: undefined, layers: {}, selected: [], variable: { id: "v" },
+    elementCommand: (command: string) => command, commanded: () => undefined, targetsIn: () => [],
+    act: () => did.push("要素"), askDeletion: () => did.push("変数"),
   };
-  assert.deepEqual([pressed("delete"), pressed("delete", [], true)], [[true, "v"], [true]]);
-  assert.deepEqual([pressed("delete", ["shape"]), pressed("duplicate"), pressed("copy"), pressed(undefined)], Array(4).fill([false]));
+  const press = new Function(...Object.keys(known), `${stripTypeScriptTypes(editSelected)} return editSelected;`)(...Object.values(known));
+  assert.deepEqual([press("delete"), did], [false, []]);
 });
 
-test("編集画面は、「変数を削除」と delete キーで、右の欄に出した変数を、最新の文書で確かめてから消し、使用中なら知らせる", () => {
-  assert.deepEqual(editorLines(/deletedByKey\(|removeVariable = |instanceof InUse|editSelected\(command, |editSelected = /), [
+test("編集画面は、「変数を削除」で、使用中かを最新の文書で確かめてから、削除してよいかを聞き、「変数を削除」でもう一度確かめて消す。使用中なら知らせる", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
+  assert.deepEqual(editorLines(/unlessUsed|askDeletion = |[dD]eletingVariable|instanceof InUse|const asking/), [
+    "const deletingVariable = [...variables.colors, ...variables.numbers].find(({ id }) => id === deletingId);",
+    "if (deletingId && !deleting && !deletingVariable) setDeleting(undefined);",
     "const refusal = error instanceof InUse ? error.refusal : error instanceof Unfit ? { ...failure, reason: error.message } : failure;",
-    "const removeVariable = (id: string) => void change(deletingUnused(source.load, id, (revision) => deleteVariable(fileId, revision, id))).catch(ignore);",
-    "const editSelected = (command: string | undefined, held = false) => {",
-    "if (deletedByKey(chosenCommand, variable, held, removeVariable)) return true;",
-    "if (drawing || left || editSelected(command, event.repeat)) event.preventDefault();",
+    "const unlessUsed = (id: string, remove: Send) => change(deletingUnused(source.load, id, remove)).catch(ignore);",
+    "const askDeletion = (id: string) =>",
+    "unlessUsed(id, async (revision) => {",
+    "const asking = !!deletingId || !!refused;",
+    "{deletingVariable && (",
+    '{...deletion("変数", deletingVariable.name)}',
+    "run={() => unlessUsed(deletingVariable.id, (revision) => deleteVariable(fileId, revision, deletingVariable.id))}",
   ]);
+  assert.match(editor, /askDeletion = .*\n.*\n      setDeleting\(id\);\n      return revision;\n/);
 });
 
 test("編集画面は、変数から外すときと、色を変数にするときに、画面に出ている古い値ではなく、最新の文書の値と、名前を入れる前に選んだ要素を使う", () => {

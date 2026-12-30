@@ -71,12 +71,6 @@ export const deletingUnused = (load: () => Promise<{ document: Contents; revisio
     return remove(revision);
   });
 
-export function deletedByKey(command: string | undefined, variable: { id: string } | undefined, held: boolean, remove: (id: string) => void): boolean {
-  if (command !== "delete" || !variable) return false;
-  if (!held) remove(variable.id);
-  return true;
-}
-
 type Bound = { bound: string | Mixed | undefined; onAssign: (variable: string) => void; onFree: () => void };
 export type Binding<T> = Bound & { variables: Listed<T>[] };
 
