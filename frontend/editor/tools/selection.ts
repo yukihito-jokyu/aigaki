@@ -15,7 +15,7 @@ export type Piece = { node: Node | Group; clip?: Rect; seen: Rect; within: strin
 
 export type Outline = Rect & { id: string; handles: readonly Corner[]; ends?: [Point, Point] };
 
-export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; letters?: Letters; spacing?: Spacing; screen: boolean; laid: boolean; resizable: boolean };
+export type Chosen = Element & { id: string; fill?: Color; stroke?: Look["stroke"]; radius?: number; letters?: Letters; spacing?: Spacing; mode: string; screen: boolean; laid: boolean; resizable: boolean };
 
 export const LINE_REACH = 4;
 // 描画は 32 ビットの小数で行うので、これより薄い図形は、幅のない線として描かれる。
@@ -372,17 +372,18 @@ function neat({ x, y, width, height }: Rect): Rect {
 }
 
 export function chosenOf(document: LaidOut, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
-  const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
+  const shown = new Map(pieces.map((piece) => [piece.node.id, piece]));
   const placed = new Set(page?.children);
   const flowing = laidIn(document);
   return selected.flatMap((id) => {
-    const node = nodes.get(id);
-    if (!node) return [];
+    const piece = shown.get(id);
+    if (!piece) return [];
+    const { node, within } = piece;
     const element = document.elements![id]!;
     const letters = element.text && node.type === "text" ? node : undefined;
     const { fill = letters?.color, stroke, radius, spacing } = node as Look & { radius?: number; spacing?: Spacing };
     const screen = !!element.frame && placed.has(id);
-    return [{ ...element, ...neat(boxOf(document, id, node)), id, fill, stroke, radius, letters, spacing, screen, laid: flowing.has(id), resizable: resizable(document, id, node) }];
+    return [{ ...element, ...neat(boxOf(document, id, node)), id, fill, stroke, radius, letters, spacing, mode: modeIn(document, page, [...within, id]), screen, laid: flowing.has(id), resizable: resizable(document, id, node) }];
   });
 }
 

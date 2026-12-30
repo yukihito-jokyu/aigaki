@@ -12,22 +12,30 @@ export function ModeFields({ file, page, onFile, onPage, chosen, onChange }: Mod
   return (
     <>
       <ModeField label="ファイル全体" value={file} onChoose={onFile} />
-      <ModeField label="このページ" above="全体に合わせる" value={page} onChoose={onPage} />
+      <ModeField label="このページ" above="全体に合わせる" value={page} shown={page || file} onChoose={onPage} />
       {chosen.length > 0 && (
-        <ModeField label={name} above={above} value={common(chosen.map(({ frame }) => frame!.mode))} onChoose={(mode) => onChange(changeAll(chosen, () => ({ mode }))).catch(() => {})} />
+        <ModeField
+          label={name}
+          above={above}
+          value={common(chosen.map(({ frame }) => frame!.mode))}
+          shown={common(chosen.map(({ mode }) => mode))}
+          onChoose={(mode) => onChange(changeAll(chosen, () => ({ mode }))).catch(() => {})}
+        />
       )}
       <p>変数を使う色と数値だけが変わります。</p>
     </>
   );
 }
 
-type ModeFieldProps = { label: string; above?: string; value: string | Mixed; onChoose: (mode: string) => void };
+type ModeFieldProps = { label: string; above?: string; value: string | Mixed; shown?: string | Mixed; onChoose: (mode: string) => void };
 
-function ModeField({ label, above, value, onChoose }: ModeFieldProps) {
+function ModeField({ label, above, value, shown, onChoose }: ModeFieldProps) {
+  const now = value === "" && MODES.find(({ mode }) => mode === shown);
+  const title = now ? `${label}（いまは${now.name}）` : label;
   return (
     <>
-      <p>{label}</p>
-      <div className="segments" role="group" aria-label={spokenOf(label, value)}>
+      <p>{title}</p>
+      <div className="segments" role="group" aria-label={spokenOf(title, value)}>
         {[...(above ? [{ mode: "", name: above }] : []), ...MODES].map(({ mode, name }) => (
           <button key={mode} type="button" tabIndex={0} aria-pressed={mode === value} onClick={() => onChoose(mode)}>
             {name}
