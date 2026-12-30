@@ -147,6 +147,10 @@ func TestPastedElementsNeverHideTheSameSpot(t *testing.T) {
 	contents = apply(t, layers(), change(layers(), "back", func(a *document.Attributes) { a.Width = 99 }), paste(copied, "page", copies{"back": "back6"}))
 	moved(0, copies{"back": "back6"})
 
+	copied = open(t, layers()).Copy(ids{"back"}, nil)
+	contents = apply(t, layers(), document.GroupElements{IDs: ids{"back"}, As: "around"}, paste(copied, "page", copies{"back": "back7"}))
+	moved(1, copies{"back": "back7"})
+
 	laid := document.LaidOut{"screen": {X: 10.3, Y: 20.7, Width: 120, Height: 40}}
 	hugging := open(t, layers()).Copy(ids{"screen"}, laid)
 	contents = apply(t, layers(), laid, paste(hugging, "page", copies{"screen": "screen1"}))
