@@ -63,7 +63,7 @@ import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.
 import { refusalOf } from "./panels/sizing.ts";
 import { VariableFields } from "./panels/VariableFields.tsx";
 import { VariableList } from "./panels/VariableList.tsx";
-import { assignAll, type Bindable, deletedByKey, deletingUnused, InUse, newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
+import { assignAll, type Bindable, deletingUnused, InUse, newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, newParents, positioned, reshaped } from "./tools/gestures.ts";
@@ -467,7 +467,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     if (editable(layers, ids).length > 0) setSelected(ids);
     setMenu({ ids: menuTargets(layers, ids), x, y });
   };
-  const editSelected = (command: string | undefined, held = false) => {
+  const editSelected = (command: string | undefined) => {
     if (!file) return false;
     const chosenCommand = elementCommand(command, document);
     const step = commanded(chosenCommand, drawnPath.current?.(), pen);
@@ -475,7 +475,6 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       draw(step)?.catch(ignore);
       return true;
     }
-    if (deletedByKey(chosenCommand, variable, held, removeVariable)) return true;
     const ids = targetsIn(layers, selected);
     if (chosenCommand === "paste") return paste();
     if (!chosenCommand || ids.length === 0) return false;
@@ -550,7 +549,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       if (drawing) setChosen(drawing);
       const left = pen && !covered && !refused && leavesPen(event, document.activeElement, !!document.querySelector(".menu"));
       if (left) leavePen();
-      if (drawing || left || editSelected(command, event.repeat)) event.preventDefault();
+      if (drawing || left || editSelected(command)) event.preventDefault();
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);

@@ -3974,13 +3974,9 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"もうない変数を消しても、断りを出さない", varList, "    if (!variable) return revision;\n", "    if (!variable) throw new Error(\"\");\n", "使っていない変数は、確かめずに、最新の番号で 1 回だけ消す。もうない変数は、何も送らず、断りも出さない"},
 	{"右の欄の「変数を削除」で消す", varFields, " onClick={onDelete}", "", "変数の右の欄の「変数を削除」を押すと、その変数を消す"},
 	{"「変数を削除」を、右の欄に出した変数につなぐ", editor, "onDelete={() => removeVariable(variable.id)}", "onDelete={ignore}", "編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る"},
-	{"delete で、右の欄に出した変数を消す", varList, "if (command !== \"delete\" || !variable) return false;", "return false;", "delete は、右の欄に変数が出ているときだけ、その変数を消し、要素には渡さない。要素を選んでいるとき、ほかの操作、押したままの繰り返しでは消さない"},
-	{"ほかの操作では、変数を消さない", varList, "if (command !== \"delete\" || !variable)", "if (!variable)", "delete は、右の欄に変数が出ているときだけ、その変数を消し、要素には渡さない。要素を選んでいるとき、ほかの操作、押したままの繰り返しでは消さない"},
-	{"delete のキーを、変数につなぐ", editor, "    if (deletedByKey(chosenCommand, variable, held, removeVariable)) return true;\n", "", "編集画面は、「変数を削除」と delete キーで、右の欄に出した変数を、最新の文書で確かめてから消し、使用中なら知らせる"},
-	{"押したままの delete で、変数を消さない", varList, "if (!held) remove(variable.id);", "remove(variable.id);", "delete は、右の欄に変数が出ているときだけ、その変数を消し、要素には渡さない。要素を選んでいるとき、ほかの操作、押したままの繰り返しでは消さない"},
-	{"押したままかどうかを、キーから渡す", editor, "editSelected(command, event.repeat)", "editSelected(command)", "編集画面は、「変数を削除」と delete キーで、右の欄に出した変数を、最新の文書で確かめてから消し、使用中なら知らせる"},
-	{"変数が使用中の知らせを出す", editor, "error instanceof InUse ? error.refusal : ", "", "編集画面は、「変数を削除」と delete キーで、右の欄に出した変数を、最新の文書で確かめてから消し、使用中なら知らせる"},
-	{"変数を消すのを取り消しても、出しているページを替えない", patch, "return was != nil && !inside[id]", "return was != nil && len(after.tables.colors) <= len(before.tables.colors) && !inside[id]", "TestStepsTellWhichPagesChanged"},
+	{"delete で、変数を消さない", editor, "    const ids = targetsIn(layers, selected);\n    if (chosenCommand === \"paste\")", "    if (chosenCommand === \"delete\" && variable) return removeVariable(variable.id), true;\n    const ids = targetsIn(layers, selected);\n    if (chosenCommand === \"paste\")", "delete では、右の欄に変数が出ていても、その変数を消さない"},
+	{"変数が使用中の知らせを出す", editor, "error instanceof InUse ? error.refusal : ", "", "編集画面は、「変数を削除」で、右の欄に出した変数を、最新の文書で確かめてから消し、使用中なら知らせる"},
+	{"変数を消すのを取り消しても、出しているページを替えない", patch, "return was != nil && !inside[id]", "return was != nil && (len(inside) > 0 || len(after.tables.colors) <= len(before.tables.colors)) && !inside[id]", "TestStepsTellWhichPagesChanged"},
 	{"消した変数を使う要素を、貼り付けない", variables, "\tdelete(d.colors, op.ID)\n", "", "TestPasteRefusesWhatTheDocumentCannotHold"},
 }
 
