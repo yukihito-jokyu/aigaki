@@ -3320,7 +3320,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"横に並べる自動配置を付けると、左から右の順に並べ替える", laying, "\t\tacross = Height\n", "\t\tacross = Width\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"並べ替えるときに、非表示の要素も元の位置の順に入れる", laying, "\t\tfound = append(found, seen{child, d.box(child)})\n", "\t\tif d.shown(child) {\n\t\t\tfound = append(found, seen{child, d.box(child)})\n\t\t} else {\n\t\t\tfound = append(found, seen{child, Rect{}})\n\t\t}\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"ロック中の要素があっても、自動配置を付けられる", laying, "\t\tfound = append(found, seen{child, d.box(child)})\n", "\t\tif err := d.writable(child); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tfound = append(found, seen{child, d.box(child)})\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
-	{"グループは、グループの位置ではなく、中身を囲む枠で比べる", laying, "\tdrawn := d.drawn(id)\n", "\tdrawn := d.drawn(id)[:0]\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
+	{"グループは、グループの位置ではなく、中身を囲む枠で比べる", laying, "\tdrawn := d.drawn(id, \"\")\n", "\tdrawn := d.drawn(id, \"\")[:0]\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"グループの枠は、中身の全部を囲む", laying, "\t\t\tbox = box.with(one)\n", "\t\t\t_ = one\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"図形は、はみ出た中身を数えずに比べる", laying, "\tif _, wraps := d.held(d.elements[id]); wraps {\n\t\tfor", "\t{\n\t\tfor", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
 	{"共通部品の変えた文字の長さを、並べ替えで比べる枠に入れない", laying, "\t\tfound = append(found, seen{child, d.box(child)})\n", "\t\tbox := d.box(child)\n\t\tif placed, ok := d.elements[child].Content.(Instance); ok && len(placed.Texts) > 0 {\n\t\t\tbox.Height *= 3\n\t\t}\n\t\tfound = append(found, seen{child, box})\n", "TestAddingTheLayoutKeepsTheOrderOnScreen"},
