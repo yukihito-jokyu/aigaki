@@ -65,16 +65,16 @@ test("変数の右の欄の「変数を削除」を押すと、その変数を�
   assert.equal(deleted, 1);
 });
 
-test("変数を消す前に聞く窓は、「変数を削除」でだけ消し、「やめる」では何も送らずに閉じる", () => {
+test("変数を消す前に聞く窓は、「変数を削除」でだけ消し、「やめる」では何も送らずに閉じ、「使っている場所を見る」では消さずに移る", () => {
   const pressed = (name: string) => {
     const did: string[] = [];
     during(
       (type, { children, onClick }) => type === "button" && children === name && did.length === 0 && onClick(),
-      () => renderToStaticMarkup(createElement(ConfirmDialog, { ...deletion("変数", "紺"), run: async () => did.push("消す"), onClose: () => did.push("閉じる") })),
+      () => renderToStaticMarkup(createElement(ConfirmDialog, { ...deletion("変数", "紺"), run: async () => did.push("消す"), other: { name: "使っている場所を見る", run: () => did.push("見る") }, onClose: () => did.push("閉じる") })),
     );
     return did;
   };
-  assert.deepEqual([pressed("やめる"), pressed("変数を削除")], [["閉じる"], ["消す"]]);
+  assert.deepEqual([pressed("やめる"), pressed("使っている場所を見る"), pressed("変数を削除")], [["閉じる"], ["見る"], ["消す"]]);
 });
 
 test("変数の一覧の作り方は、色も数値も 1 つもないときだけ出す", () => {

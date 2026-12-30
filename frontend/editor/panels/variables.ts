@@ -1,10 +1,14 @@
+import { deletion } from "../../files/library.ts";
 import type { Color, Contents, Element, Page, Value, Variable } from "../../render/document.ts";
-import { pick } from "../../render/scene.ts";
-import { onLatest, type QueuedRevision, type Send, type Sent } from "../../sync/editing.ts";
+import type { LaidOut } from "../../render/layout.ts";
+import type { Engine } from "../../render/paragraph.ts";
+import { originalOf, pick } from "../../render/scene.ts";
+import type { Queued, QueuedRevision, Sent } from "../../sync/editing.ts";
 import { numbered } from "../tools/frames.ts";
 import type { Chosen, Piece } from "../tools/selection.ts";
 import { NEW_FILL, NEW_STROKE } from "../tools/shapes.ts";
-import { byName, inUse, type Places, placesWhere } from "./components.ts";
+import { sizeAt } from "../tools/texts.ts";
+import { byName, type Places, placesLabel, placesWhere } from "./components.ts";
 import type { Option } from "./choosing.ts";
 import { changeAll } from "./sections.ts";
 import { common, type ElementChange, MIXED, type Mixed, MODES } from "./values.ts";
@@ -54,22 +58,77 @@ function valuesOf({ frame, rectangle, ellipse, polygon, path, line, text }: Elem
 
 export const usesOf = (document: Contents, id: string): Places => placesWhere(document, (element) => Object.values(valuesOf(element)).some((value) => value?.variable === id));
 
-export class InUse extends Error {
-  readonly refusal: ReturnType<typeof inUse>;
-  constructor(refusal: ReturnType<typeof inUse>) {
-    super(refusal.title);
-    this.refusal = refusal;
-  }
+type Scope = { mode: string; kept: string; follows?: string };
+
+function scopesIn(document: Contents): Map<string, Scope> {
+  const originals = new Set(Object.values(document.components ?? {}).flatMap((variants) => variants!.map(({ root }) => root)));
+  const scopes = new Map<string, Scope>();
+  const visit = (ids: string[] | null, around: Scope) => {
+    for (const id of ids ?? []) {
+      const { frame, children } = document.elements![id]!;
+      const own = frame?.mode;
+      const scope = own ? { mode: own, kept: own } : originals.has(id) ? { mode: around.mode, kept: document.mode, follows: id } : around;
+      scopes.set(id, scope);
+      visit(children, scope);
+    }
+  };
+  for (const { children, mode } of document.pages ?? []) visit(children, { mode: mode || document.mode, kept: mode || document.mode });
+  return scopes;
 }
 
-export const deletingUnused = (load: () => Promise<{ document: Contents; revision: number }>, id: string, remove: (revision: QueuedRevision) => Promise<number>): Send =>
-  onLatest(load, async ({ document, revision }) => {
-    const variable = document.colors?.[id] ?? document.numbers?.[id];
-    if (!variable) return revision;
-    const places = usesOf(document, id);
-    if (places.length > 0) throw new InUse(inUse([variable.name], "変数から外して", places));
-    return remove(revision);
-  });
+export type Asking = {
+  id: string;
+  title: string;
+  text: string;
+  action: string;
+  rows: [label: string, value: Color | number | string][];
+  places: Places;
+  modes: { [user: string]: string };
+};
+
+export function askingOf(document: Contents, id: string): Asking | undefined {
+  const variable: Variable<Color | number> | undefined = document.colors?.[id] ?? document.numbers?.[id];
+  if (!variable) return undefined;
+  const { title, text, action } = deletion("変数", variable.name);
+  const places = usesOf(document, id);
+  const users = places.flatMap(({ ids }) => ids);
+  const scopes = scopesIn(document);
+  const modes = Object.fromEntries(users.map((user) => [user, scopes.get(user)!.kept]));
+  const following = new Set(users.map((user) => scopes.get(user)!.follows));
+  const differs = JSON.stringify(variable.light) !== JSON.stringify(variable.dark);
+  const changed = placesWhere(document, ({ instance }, part) => differs && scopes.get(part)!.mode !== document.mode && following.has(instance ? originalOf(document, instance) : part));
+  const parts = changed.flatMap(({ ids }) => ids).length;
+  const base = MODES.find(({ mode }) => mode === document.mode)!.name;
+  const looks = parts === 0 ? "見た目は変わりません。" : `共通部品は${base}の値になり、${parts}か所で見た目が変わります。`;
+  return {
+    id,
+    title,
+    text: users.length === 0 ? text : `使っている${users.length}か所を、次の値に置き換えます。${looks}置き換えた所は、ライトとダークを切り替えても変わらなくなります。${text}`,
+    action,
+    rows: [
+      ...MODES.flatMap(({ mode, name }): Asking["rows"] => {
+        const count = users.filter((user) => modes[user] === mode).length;
+        return count === 0 ? [] : [[`${name}の値にする${count}か所`, variable[mode]]];
+      }),
+      ...changed.map(({ page, ids }): Asking["rows"][number] => [`「${page.name}」で見た目が変わる部品`, placesLabel(ids.length)]),
+    ],
+    places,
+    modes,
+  };
+}
+
+export const shownIn = ({ id, title, text, rows }: Asking) => JSON.stringify([id, title, text, rows]);
+
+type Uses = { [user: string]: { mode: string; size?: ReturnType<typeof sizeAt> } };
+
+export const deletingVariable =
+  (id: string, seen: Asking | undefined, ask: (now: Asking | undefined) => void, remove: (revision: QueuedRevision, uses: Uses) => Promise<number>) =>
+  async ({ document, revision }: Queued<{ document: LaidOut }>, _rects: unknown, engine?: Engine): Promise<number> => {
+    const now = askingOf(document, id);
+    if (!now || !seen || shownIn(now) !== shownIn(seen)) return ask(now), revision;
+    const uses = Object.entries(now.modes).map(([user, mode]) => [user, { mode, size: engine && sizeAt(engine, document, user, id, mode) }]);
+    return remove(revision, Object.fromEntries(uses));
+  };
 
 type Bound = { bound: string | Mixed | undefined; onAssign: (variable: string) => void; onFree: () => void };
 export type Binding<T> = Bound & { variables: Listed<T>[] };

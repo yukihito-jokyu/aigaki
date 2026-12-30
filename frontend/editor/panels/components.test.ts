@@ -332,6 +332,7 @@ test("編集画面は、要素かページを消せなかったら、使用中�
     "closeRefusal();",
     "remove(ids, rows);",
     "run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? []))}",
+    'other={asked.places.length > 0 ? { name: "使っている場所を見る", run: () => (setAsked(undefined), seePlaces(asked.places)) } : undefined}',
     '<FailureDialog {...erasing(refused.rows)} next={{ name: "文字を消す", run: () => erase(refused) }} onClose={closeRefusal} />',
     'next={refused.places && { name: "使っている場所を見る", run: () => seePlaces(refused.places!) }}',
     "onClose={closeRefusal}",

@@ -63,9 +63,10 @@ import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import { refusalOf } from "./panels/sizing.ts";
+import { hexOf } from "./panels/values.ts";
 import { VariableFields } from "./panels/VariableFields.tsx";
 import { VariableList } from "./panels/VariableList.tsx";
-import { assignAll, type Bindable, deletingUnused, InUse, newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
+import { type Asking, assignAll, type Bindable, deletingVariable, newVariable, pressedIn, shownIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, newParents, positioned, reshaped } from "./tools/gestures.ts";
@@ -127,6 +128,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [refused, setRefused] = useState<Refusal | LosesTexts>();
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
   const [deletingId, setDeleting] = useState<string>();
+  const [asked, setAsked] = useState<Asking>();
   const [opened, setOpened] = useState<string[]>([]);
   const drawnPath = useRef<() => Target | undefined>(null);
   const [starts] = useState(startOrder);
@@ -173,15 +175,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const variables = useMemo(() => (file ? variablesOf(file.document, page) : NO_VARIABLES), [file, page]);
   const first = pieces.find(({ node }) => node.id === chosenElements[0]?.id);
   const offered = useMemo(() => (file ? variablesOf(file.document, page, first) : NO_VARIABLES), [file, page, first]);
-  const deletingVariable = [...variables.colors, ...variables.numbers].find(({ id }) => id === deletingId);
-  if (deletingId && !deleting && !deletingVariable) setDeleting(undefined);
+  if (deletingId && !deleting) setDeleting(undefined);
+  if (asked && ![...variables.colors, ...variables.numbers].some(({ id }) => id === asked.id)) setAsked(undefined);
   const variable = listing === "variables" ? pressedIn(variables, pressedVariable, selected) : undefined;
 
   const change = (send: Send, failure = NOT_CHANGED) => {
     setStuck(undefined);
     return onRefused(edits.edit(send), (error) => {
       if (error instanceof LosesTexts) return flushSync(() => setRefused((now) => now ?? error));
-      const refusal = error instanceof InUse ? error.refusal : error instanceof Unfit ? { ...failure, reason: error.message } : failure;
+      const refusal = error instanceof Unfit ? { ...failure, reason: error.message } : failure;
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
   };
@@ -276,12 +278,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         return changeVariable(fileId, revision, id, to);
       }),
     );
-  const unlessUsed = (id: string, remove: Send) => change(deletingUnused(source.load, id, remove)).catch(ignore);
-  const askDeletion = (id: string) =>
-    unlessUsed(id, async (revision) => {
-      setDeleting(id);
-      return revision;
-    });
+  const askDeletion = (id: string, seen?: Asking) =>
+    change(onLaid(deletingVariable(id, seen, setAsked, (revision, uses) => deleteVariable(fileId, revision, id, uses)))).catch(ignore);
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
     const { laid, rects, engine } = await laying(revision);
@@ -517,7 +515,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   useEffect(() => edits.noticing(!!refused), [edits, refused]);
   useEffect(() => dropSelectedText(document), [selected]);
 
-  const asking = !!deletingId || !!refused;
+  const asking = !!deletingId || !!asked || !!refused;
   useEffect(() => {
     onAsking(asking);
     return () => onAsking(false);
@@ -727,11 +725,16 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           onClose={() => setDeleting(undefined)}
         />
       )}
-      {deletingVariable && (
+      {asked && (
         <ConfirmDialog
-          {...deletion("変数", deletingVariable.name)}
-          run={() => unlessUsed(deletingVariable.id, (revision) => deleteVariable(fileId, revision, deletingVariable.id, {}))}
-          onClose={() => setDeleting(undefined)}
+          key={shownIn(asked)}
+          title={asked.title}
+          text={asked.text}
+          rows={asked.rows.map(([label, value]) => [label, typeof value === "object" ? <><span className="swatch" style={{ background: hexOf(value) }} />{hexOf(value).toUpperCase()}</> : value])}
+          action={asked.action}
+          run={() => askDeletion(asked.id, asked)}
+          other={asked.places.length > 0 ? { name: "使っている場所を見る", run: () => (setAsked(undefined), seePlaces(asked.places)) } : undefined}
+          onClose={() => setAsked((now) => (now === asked ? undefined : now))}
         />
       )}
       {unusable.length > 0 && (
