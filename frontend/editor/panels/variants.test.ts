@@ -64,10 +64,10 @@ test("項目を足すと、部品のすべての原本が、その項目の「�
   assert.deepEqual(withAxis(states({}, { axes: { button: ["項目1"] } }), "on").axes, ["項目1", "項目2"]);
 });
 
-test("項目の名前を変えても、選択肢は変わらない。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る", () => {
+test("項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る", () => {
   const { on, off, small } = { on: ["通常", "中"], off: ["無効", "中"], small: ["無効", "小"] };
   const named = (at: number, before: string, name: string) => withAxisNamed(sized(), "off", at, before, name);
-  assert.deepEqual([named(0, "状態", "見た目"), named(1, "大きさ", "サイズ")], [["見た目", "大きさ"], ["状態", "サイズ"]].map((axes) => ({ component: "button", axes, choices: { on, off, small } })));
+  assert.deepEqual([named(0, "状態", "見た目"), named(1, "大きさ", "サイズ"), named(1, "大きさ", "状態")], [["見た目", "大きさ"], ["状態", "サイズ"], ["状態", "状態"]].map((axes) => ({ component: "button", axes, choices: { on, off, small } })));
   for (const blank of ["", " 　"]) assert.deepEqual(withAxisNamed(states({}, { axes: { button: ["状態", "大きさ"] }, components: { button: [{ choice: on, root: "on" }, { choice: ["無効", "小"], root: "off" }] } }), "on", 0, "状態", blank), { component: "button", axes: ["大きさ"], choices: { on: ["中"], off: ["小"] } });
   assert.deepEqual(withAxisNamed(states({}, { axes: { badge: ["色"] }, components: { badge: [{ choice: ["赤"], root: "mark" }] } }), "mark", 0, "色", ""), { component: "badge", axes: [], choices: { mark: [] } });
   assert.equal(refused(() => withAxisNamed(sized(), "on", 0, "状態", "")), TWICE);
@@ -159,7 +159,7 @@ test("原本の文字を外へ動かせなかった理由は、同じ役割の�
   assert.deepEqual([reason("title"), reason("flow")], [undefined, undefined]);
 });
 
-test("組み合わせを替えると、同じ役割の文字には個別の文字が残り、ない文字の欄は出ない。元に戻すと、また出る", () => {
+test("組み合わせを替えると、同じ役割の文字には個別の文字が残り、ない文字の欄は出ない。元に戻すと、また出る。同じ役割の文字が 1 つの原本に 2 つあれば、両方に出る", () => {
   const document = states();
   const texts = (choice: string[]) => {
     const { instance } = document.elements!.second!;
@@ -168,6 +168,8 @@ test("組み合わせを替えると、同じ役割の文字には個別の文�
   };
   const off = [["title", "ログイン", true], ["note", "在庫なし", true]];
   assert.deepEqual([texts(["無効"]), texts(["通常"]), texts(["無効"])], [off, [["title", "ログイン", true]], off]);
+  document.elements!.on!.children = ["title", "title2"];
+  assert.deepEqual(texts(["通常"]), Array(2).fill(["title", "ログイン", true]));
 });
 
 test("編集画面は、名前も、足す組み合わせも、替える組み合わせも、最新の文書から作って送る。項目の欄は、出していた名前を付けて送る", () => {

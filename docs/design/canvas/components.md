@@ -195,7 +195,7 @@ sequenceDiagram
 - すべての項目の組み合わせを、自動で作ること。要るものだけを 1 つずつ足す。
 - 項目と組み合わせの並べ替え。
 - 文字の役割を、人が付け替えること。足した後の原本に描いた文字は、その組み合わせだけの文字になる。
-- レイヤーの一覧で、同じ部品の別の原本へ移した文字の役割を、付け直すこと。同じ役割の文字が 1 つの原本に 2 つ並び、1 つの欄を変えると、両方が変わる。
+- 同じ部品の別の原本へ移した文字の役割を、付け直すこと。
 
 ### 消す前の確認と、使用中の知らせ
 
@@ -259,6 +259,8 @@ sequenceDiagram
 | 「選択肢」の欄を書き直すと、選んでいる原本の名前だけが変わる。同じ選択肢を使うほかの原本も、まとめて変える形にもできる | 触る | `frontend/editor/panels/variants.ts` |
 | 「項目」の欄を空にすると、その項目をなくす | 触る | `frontend/editor/panels/variants.ts` |
 | 組み合わせを足すと、写した元の右に、同じ中身の原本が出て、選ばれる。名前は「選択肢2」のように付く | 触る | `frontend/editor/EditorScreen.tsx` |
+| レイヤーの一覧で、同じ部品の別の原本へ文字を移すと、同じ役割の文字が 1 つの原本に 2 つ並び、1 つの欄を変えると両方が変わる。移すのを断る形にもできる | 触る | `internal/domain/document/check.go` の `definitions` |
+| 1 つの部品の 2 つの項目に、同じ名前を付けられる。断る形にもできる | 触る | `frontend/editor/panels/variants.ts` |
 | 部品の名前は最初の原本の名前にし、原本は「ボタン（無効）」のように呼ぶ | 触る | `frontend/editor/panels/components.ts`、`frontend/editor/panels/LayerList.tsx` |
 | 原本と置いた部品の名前は同じ紫にし、行の先頭の矢印とひし形で見分ける | 触る | `frontend/theme.css`、`frontend/editor/panels/LayerList.tsx` |
 

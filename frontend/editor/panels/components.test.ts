@@ -238,9 +238,10 @@ const linesOf = (path: string, wanted: RegExp) =>
     .map((line) => line.trim());
 
 test("編集画面は、レイヤーと部品をタブで切り替え、部品の行と「原本を見る」で原本を出し、選んだ部品をまとめて解除する", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /const (original|component|components|edited|named|variants) |(original|edited|axes|variants)=|pages=|listing === "(layers|components)"|onDrop=|detachInstances\(|actionsOf\(|detachable\(|targetsIn\(|setMenu\(\{|onDetach=/), [
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /const (original|component|components|edited|named|variants|\[root, \.\.\.others\]) |(original|edited|axes|variants)=|pages=|listing === "(layers|components)"|onDrop=|detachInstances\(|actionsOf\(|detachable\(|targetsIn\(|setMenu\(\{|onDetach=/), [
     "const actions = menu ? actionsOf(layers, menu.ids) : [];",
     "const instances = detachable(layers, selected);",
+    "const [root, ...others] = new Set(instances.map((id) => originalOf(file!.document, layers.get(id)!.element.instance!)));",
     "const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);",
     "const component = others.length === 0 && components.find(({ originals }) => originals.some((one) => one.root === root));",
     "const original = component ? { name: component.name, onShow: () => showOriginal(root!) } : undefined;",
