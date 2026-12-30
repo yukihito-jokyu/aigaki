@@ -17,6 +17,7 @@ export type ElementChange = Partial<Rect & Omit<Letters, "fontSize">> & {
   sides?: number;
   rising?: boolean;
   path?: PathShape;
+  mode?: string;
   widthBy?: string;
   heightBy?: string;
   addLayout?: Layout;

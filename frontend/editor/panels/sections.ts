@@ -35,7 +35,8 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
   const layout: Section[] = chosen.length > 0 && chosen.every(({ frame }) => frame)
     ? [{ title: "自動配置", items: [], part: "layout", open: chosen.some(({ spacing }) => spacing), removable: true }]
     : [];
-  return [...place, ...(screen ? [] : layout), ...(filled ? [fill] : []), ...(chosen.every(shapeOf) ? [stroke] : []), ...(screen ? layout : [])];
+  const modes: Section[] = layout.length > 0 ? [{ title: "ライトとダーク", items: [] }] : [];
+  return [...place, ...(screen ? [] : layout), ...(filled ? [fill] : []), ...modes, ...(chosen.every(shapeOf) ? [stroke] : []), ...(screen ? layout : [])];
 }
 
 export const paintsOf = (chosen: Chosen[]) => sectionsOf(chosen).filter(({ part }) => part);

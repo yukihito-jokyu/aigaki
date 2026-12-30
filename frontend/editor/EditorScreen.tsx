@@ -11,6 +11,8 @@ import { originalOf } from "../render/scene.ts";
 import { commandOfKey, dropSelectedText, elementCommand, leaveDraft, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
+  changeFileMode,
+  changePageMode,
   changeVariable,
   chooseImage,
   copyElements,
@@ -693,6 +695,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           edited={editedIn(components, layers, marked(layers, selected))}
           original={original}
           ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
+          modes={
+            file &&
+            page && {
+              file: file.document.mode,
+              page: page.mode,
+              onFile: (mode) => changePages((revision) => changeFileMode(fileId, revision, mode)),
+              onPage: (mode) => changePages((revision) => changePageMode(fileId, revision, page.id, mode)),
+            }
+          }
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
           variable={
             variable && (

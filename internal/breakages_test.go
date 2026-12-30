@@ -143,6 +143,7 @@ const (
 	layoutFields = "frontend/editor/panels/LayoutFields.tsx"
 	varList      = "frontend/editor/panels/variables.ts"
 	varRows      = "frontend/editor/panels/VariableList.tsx"
+	modeFields   = "frontend/editor/panels/ModeFields.tsx"
 	varFields    = "frontend/editor/panels/VariableFields.tsx"
 	originals    = "frontend/editor/tools/originals.ts"
 	variables    = "internal/domain/document/variables.go"
@@ -3877,6 +3878,17 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"ないページのモードを変えると断る", operations, "func (op ChangePageMode) apply(d *draft) error {\n	if d.pages[op.ID] == nil {\n		return ErrNotFound\n", "func (op ChangePageMode) apply(d *draft) error {\n	if d.pages[op.ID] == nil {\n		return nil\n", "TestRefusedModesChangeNothing"},
 	{"フレームのモードを変えても、塗りは変わらない", framing, "frame.Mode = document.Mode(*c.Mode)", "frame.Mode, frame.Fill = document.Mode(*c.Mode), nil", "TestModesAreChangedWithoutTouchingAnythingElse"},
 	{"ページのモードの変更を、そのページの中身の変更とする", patch, "was.Mode == after.tables.pages[id].Mode && ", "", "TestStepsTellWhichPagesChanged"},
+	{"画面の中のフレームは、外側に合わせると書く", modeFields, "chosen.every(({ screen }) => screen)", "true", "画面を選ぶと、ファイル全体、このページ、この画面のモードを出す。何も選んでいなければ、ファイル全体とこのページだけを出す"},
+	{"画面と中のフレームを一緒に選んだら、外側に合わせると書く", modeFields, "chosen.every(({ screen }) => screen)", "chosen.some(({ screen }) => screen)", "画面を選ぶと、ファイル全体、このページ、この画面のモードを出す。何も選んでいなければ、ファイル全体とこのページだけを出す"},
+	{"選んだフレームのモードが違えば、どれも押した形にしない", modeFields, "value={common(chosen.map(({ frame }) => frame!.mode))}", "value={chosen[0]!.frame!.mode}", "画面を選ぶと、ファイル全体、このページ、この画面のモードを出す。何も選んでいなければ、ファイル全体とこのページだけを出す"},
+	{"何も選んでいなければ、この画面のモードを出さない", modeFields, "{chosen.length > 0 && (", "{(", "画面を選ぶと、ファイル全体、このページ、この画面のモードを出す。何も選んでいなければ、ファイル全体とこのページだけを出す"},
+	{"選んだモードを、押した形にする", modeFields, "aria-pressed={mode === value}", "aria-pressed={mode === \"light\"}", "画面を選ぶと、ファイル全体、このページ、この画面のモードを出す。何も選んでいなければ、ファイル全体とこのページだけを出す"},
+	{"何も選んでいないときも、ファイル全体とこのページのモードを出す", designing, "{modes && (\n              <div", "{modes && false && (\n              <div", "画面を選ぶと、ファイル全体、このページ、この画面のモードを出す。何も選んでいなければ、ファイル全体とこのページだけを出す"},
+	{"フレームだけを選んだときに、モードの欄を出す", sections, "layout.length > 0 ? [{ title: \"ライトとダーク\"", "chosen.length > 0 ? [{ title: \"ライトとダーク\"", "フレームでない要素を選んだときと、変数を出しているときは、モードの欄を出さない"},
+	{"このページの段を押しても、ファイル全体を変えない", modeFields, "value={page} onChoose={onPage}", "value={page} onChoose={onFile}", "モードの欄を押すと、押した段だけを、押したモードにする。画面の段は、選んだすべてのフレームを変える"},
+	{"選んだすべてのフレームのモードを変える", modeFields, "changeAll(chosen, ", "changeAll(chosen.slice(0, 1), ", "モードの欄を押すと、押した段だけを、押したモードにする。画面の段は、選んだすべてのフレームを変える"},
+	{"上に合わせるを押すと、上のモードを写さず、モードなしにする", modeFields, "{ mode: \"\", name: above }", "{ mode: \"light\", name: above }", "モードの欄を押すと、押した段だけを、押したモードにする。画面の段は、選んだすべてのフレームを変える"},
+	{"ページのモードの変更を、出しているページに送る", editor, "changePageMode(fileId, revision, page.id, mode)", "changePageMode(fileId, revision, pages[0]!.id, mode)", "編集画面は、出しているページのモードと、ファイルの基本モードを、右の欄に渡して送る"},
 	{"ファイルの基本モードの変更は、どのページの変更ともしない", patch, "return was != nil && ", "return before.tables.settings.Mode == after.tables.settings.Mode && was != nil && ", "TestStepsTellWhichPagesChanged"},
 	{"モードが、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tfor id, page := range contents.Pages {\n\t\tpage.Mode = document.Inherit\n\t\tcontents.Pages[id] = page\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestModesSurviveReopening"},
 	{"変数の名前、値、割り当てが、開き直しても残る", managing, "\treturn w.session.Open(contents, version.Revision)\n", "\tfor id, variable := range contents.Colors {\n\t\tvariable.Name = \"\"\n\t\tcontents.Colors[id] = variable\n\t}\n\treturn w.session.Open(contents, version.Revision)\n", "TestVariablesSurviveReopening"},

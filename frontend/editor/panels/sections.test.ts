@@ -23,7 +23,7 @@ const color = (r: number) => ({ r, g: 0, b: 0, a: 255 });
 const ink = { color: { direct: { r: 29, g: 36, b: 51, a: 255 } }, width: 1 };
 
 test("1 個を選ぶと、種類に合う設定だけを出す。ページの直下のフレームは、画面の大きさと背景として出す", () => {
-  assert.deepEqual(shown("screen"), ["位置 x y", "画面の大きさ width height", "背景", "自動配置 ＋"]);
+  assert.deepEqual(shown("screen"), ["位置 x y", "画面の大きさ width height", "背景", "ライトとダーク", "自動配置 ＋"]);
   assert.deepEqual(shown("shape"), [`${PLACE} cornerRadius opacity`, "塗り −", "線 ＋"]);
   assert.deepEqual(shown("circle"), [`${PLACE} opacity`, "塗り −", "線 ＋"]);
   assert.deepEqual(shown("falling"), [`${PLACE} opacity`, "線"]);
@@ -49,11 +49,11 @@ test("自動配置のフレームでは設定を開き、中に並ぶ要素で�
   const page = document.pages![0]!;
   const laid = laidOut(document);
   const of = (...ids: string[]) => names(chosenOf(laid, page, piecesOf(laid, page), ids));
-  assert.deepEqual(of("screen"), ["位置 x y", "画面の大きさ width height", "背景", "自動配置 −"]);
-  assert.deepEqual(of("card"), ["サイズ width height", "自動配置 −", "塗り"]);
-  assert.deepEqual(of("inner"), ["サイズ width height", "自動配置 ＋", "塗り"]);
-  assert.deepEqual(of("free"), [PLACE, "自動配置 ＋", "塗り"], "自動配置の中のグループの中");
-  assert.deepEqual(of("card", "free"), ["サイズ width height", "自動配置 −", "塗り"]);
+  assert.deepEqual(of("screen"), ["位置 x y", "画面の大きさ width height", "背景", "ライトとダーク", "自動配置 −"]);
+  assert.deepEqual(of("card"), ["サイズ width height", "自動配置 −", "塗り", "ライトとダーク"]);
+  assert.deepEqual(of("inner"), ["サイズ width height", "自動配置 ＋", "塗り", "ライトとダーク"]);
+  assert.deepEqual(of("free"), [PLACE, "自動配置 ＋", "塗り", "ライトとダーク"], "自動配置の中のグループの中");
+  assert.deepEqual(of("card", "free"), ["サイズ width height", "自動配置 −", "塗り", "ライトとダーク"]);
   assert.deepEqual(of("shape"), ["サイズ width height cornerRadius opacity", "塗り −", "線 ＋"]);
   assert.deepEqual(of("bare", "card"), ["サイズ width height", "塗り"]);
   assert.deepEqual([of("group"), of("button"), of("photo")], [["サイズ width height"], [], ["サイズ width height"]]);

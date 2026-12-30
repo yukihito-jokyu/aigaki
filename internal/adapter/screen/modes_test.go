@@ -71,10 +71,13 @@ func TestModesAreChangedWithoutTouchingAnythingElse(t *testing.T) {
 		}
 		for _, from := range place.modes {
 			for _, to := range place.modes {
+				files, documents := openContents(t, in(from))
 				if from == to {
+					if revision := must[int](t)(place.run(documents, 0, string(to))); revision != 0 {
+						t.Errorf("%sを %q のまま押しただけで、番号が %d になった", name, to, revision)
+					}
 					continue
 				}
-				files, documents := openContents(t, in(from))
 				revision := must[int](t)(place.run(documents, 0, string(to)))
 				if got := contentsOf(t, files); revision != 1 || !reflect.DeepEqual(got, in(to)) {
 					t.Errorf("%sを %q から %q に変えた後が、番号 %d の %+v, want 番号 1 の %+v", name, from, to, revision, got, in(to))
