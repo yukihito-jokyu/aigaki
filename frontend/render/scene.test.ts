@@ -150,16 +150,18 @@ test("図形の塗りと線の色の変数も、モードの値になり、形�
   ]);
 });
 
-test("共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える", () => {
+test("共通部品は、選んだ組み合わせの原本を配置先の位置に置き、配置先の文字に替える。役割のない文字は、要素の識別子で引く。原本の一番上の位置と表示は使わない", () => {
   const nodes = listed(
     file(
       ["placed"],
       {
-        placed: element({ x: 200, y: 100, instance: { component: "button", choice: ["無効"], texts: { label: "保存" } } }),
-        normal: element({ frame: { mode: "" } }),
-        disabled: element({ x: 900, y: 900, frame: { mode: "" }, children: ["label", "note"] }),
-        label: text("label", { x: 8, y: 9 }),
+        placed: element({ x: 200, y: 100, instance: { component: "button", choice: ["無効"], texts: { label: "保存", plain: "役割のない文字" } } }),
+        normal: element({ group: {} }),
+        disabled: element({ x: 900, y: 900, hidden: true, group: {}, children: ["panel"] }),
+        panel: element({ frame: { mode: "" }, children: ["words", "note", "plain"] }),
+        words: text("label", { x: 8, y: 9 }),
         note: text("constructor"),
+        plain: text(""),
       },
       {
         components: {
@@ -178,8 +180,29 @@ test("共通部品は、選んだ組み合わせの原本を配置先の位置�
       [200, 100, "frame"],
       [208, 109, "保存"],
       [200, 100, "原本の文字"],
+      [200, 100, "役割のない文字"],
     ],
   );
+});
+
+test("置いた部品の中では、部品を描かない。原本の中に同じ部品が入った、検査を通る前の文書でも、描く処理が終わる", () => {
+  const instance = (component: string, x: number) => element({ x, instance: { component, choice: null, texts: null } });
+  const nodes = listed(
+    file(
+      ["placed", "root"],
+      {
+        placed: instance("card", 100),
+        root: element({ x: 500, group: {}, children: ["back", "itself", "other"] }),
+        back: rectangle({ direct: red }),
+        itself: instance("card", 20),
+        other: instance("mark", 30),
+        markRoot: element({ group: {}, children: ["dot"] }),
+        dot: rectangle({ direct: blue }),
+      },
+      { components: { card: [{ choice: null, root: "root" }], mark: [{ choice: null, root: "markRoot" }] } },
+    ),
+  );
+  assert.deepEqual(nodes.map(({ id, x }) => [id, x]), [["placed", 100], ["back", 500], ["itself", 520], ["other", 530]]);
 });
 
 test("描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる", () => {
@@ -193,7 +216,8 @@ test("描く要素は、どの要素のものかと、自分か祖先がロッ�
         inGroup: rectangle({ direct: red }),
         locked: element({ locked: true, image: picture }),
         button: element({ instance: { component: "button", choice: null, texts: null } }),
-        root: element({ locked: true, frame: { mode: "" }, children: ["label"] }),
+        root: element({ locked: true, group: {}, children: ["panel"] }),
+        panel: element({ locked: true, frame: { mode: "" }, children: ["label"] }),
         label: text("label", { locked: true }),
         sealed: element({ locked: true, frame: { mode: "" }, children: ["inSealed", "sealedButton", "card"] }),
         inSealed: text("", {}),

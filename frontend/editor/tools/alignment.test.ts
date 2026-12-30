@@ -19,7 +19,7 @@ const HOLDERS = Object.entries({ フレーム: { frame: { mode: "" } }, ...kinds
 
 const travel = (press: Press, document: LaidOut, zoom = 1) => {
   const { ids, into } = landingOf(press, document, pieces(document))!;
-  return snapped(press, stopsOf(pieces(document), ids, into), zoom);
+  return snapped(press, stopsOf(pieces(document), ids, into), zoom, document);
 };
 
 function carry(document: Contents, ids: string[], dx: number, dy: number, zoom = 1, grabbed = 0.5) {
@@ -761,7 +761,7 @@ test("部品がいくつかの形に分かれる共通部品は、揃えて、�
         slot: element(400, 0, 20, 200, { ...look, children: ["twin"] }),
         twin: element(-10, 50, 1, 1, { instance: { component: "pair", choice: null, texts: null } }),
         side: shape(365, 300, 20, 20),
-        root: element(0, 0, 0, 0, { children: ["left", "right"] }),
+        root: element(0, 0, 0, 0, { group: {}, children: ["left", "right"] }),
         left: shape(0, 0, 30, 20),
         right: shape(60, 0, 30, 20),
         near: shape(60, 300, 20, 20),

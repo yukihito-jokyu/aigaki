@@ -10,8 +10,10 @@ import (
 type Layout struct {
 	Direction Direction
 	Wrap      bool
+	Columns   int
 	Padding   Padding
 	Gap       Value[float64]
+	RowGap    Value[float64]
 }
 
 type Direction string
@@ -19,13 +21,17 @@ type Direction string
 const (
 	Vertical   Direction = "vertical"
 	Horizontal Direction = "horizontal"
+	Grid       Direction = "grid"
 )
 
 func (l Layout) along() Side {
-	if l.Direction == Horizontal {
+	switch l.Direction {
+	case Horizontal:
 		return Width
+	case Vertical:
+		return Height
 	}
-	return Height
+	return ""
 }
 
 type Padding struct {
@@ -92,6 +98,10 @@ func laysOut(content Content) bool {
 	return ok && frame.Layout != nil
 }
 
+func inGrid(content Content) bool {
+	return laysOut(content) && content.(Frame).Layout.Direction == Grid
+}
+
 func (d *draft) rect(id ElementID) Rect {
 	if laid, ok := d.laid[id]; ok {
 		return laid
@@ -114,29 +124,33 @@ func (d *draft) settle(id ElementID, sides ...Side) *Element {
 	return &row
 }
 
-func (d *draft) settleLayouts(frames []ElementID) {
-	beside := map[ElementID]Side{}
-	for _, id := range frames {
-		parent := d.places[id].element
-		if d.elements[parent] == nil || !laysOut(d.elements[parent].Content) {
-			continue
+func (d *draft) settleAround(freed []UpdateElement) {
+	for _, update := range freed {
+		var around, moving []ElementID
+		for id := d.places[update.ID].element; len(around)+1 != update.StaysFrom && d.elements[id] != nil && laysOut(d.elements[id].Content); id = d.places[id].element {
+			around = append(around, id)
+			if layout := d.elements[id].Content.(Frame).Layout; update.StaysFrom > 0 || layout.Direction == Grid || layout.Wrap || d.followsContent(id, layout.along()) {
+				moving = around
+			}
 		}
-		layout := d.elements[parent].Content.(Frame).Layout
-		side := layout.along()
-		if d.elements[id].sizing(side) != FillParent || !layout.Wrap && !d.followsContent(parent, side) {
-			continue
-		}
-		for _, sibling := range d.elements[parent].Children {
-			if row := d.elements[sibling]; row.sizing(side) == FillParent && !row.Hidden {
-				beside[sibling] = side
+		for _, id := range moving {
+			side := d.elements[id].Content.(Frame).Layout.along()
+			if side == "" {
+				continue
+			}
+			for _, child := range d.elements[id].Children {
+				if row := d.elements[child]; row.sizing(side) == FillParent && !row.Hidden {
+					d.settle(child, side)
+				}
 			}
 		}
 	}
-	for id, side := range beside {
-		d.settle(id, side)
-	}
-	for _, id := range frames {
-		frame := d.settle(id)
+}
+
+func (d *draft) settleLayouts(freed []UpdateElement) {
+	d.settleAround(freed)
+	for _, update := range freed {
+		frame := d.settle(update.ID)
 		frame.WidthBy, frame.HeightBy = Fixed, Fixed
 		for _, child := range frame.Children {
 			d.settle(child, Width, Height)
@@ -217,7 +231,7 @@ func (d *draft) box(id ElementID) Rect {
 		return d.rect(id)
 	}
 	box := drawn[0]
-	if _, group := d.elements[id].Content.(Group); group {
+	if _, wraps := d.held(d.elements[id]); wraps {
 		for _, one := range drawn {
 			box = box.with(one)
 		}
@@ -227,19 +241,14 @@ func (d *draft) box(id ElementID) Rect {
 
 func (d *draft) drawn(id ElementID) (found []Rect) {
 	at, row := d.rect(id), d.elements[id]
-	if instance, ok := row.Content.(Instance); ok {
-		variants := d.components[instance.Component].Variants
-		chosen := slices.IndexFunc(variants, func(variant Variant) bool { return slices.Equal(variant.Choice, instance.Choice) })
-		root := d.elements[variants[chosen].Root]
-		at.Width, at.Height = root.Width, root.Height
-	}
-	if _, group := row.Content.(Group); !group {
+	children, wraps := d.held(row)
+	if !wraps {
 		found = append(found, at)
 	}
 	if _, frame := row.Content.(Frame); frame {
 		return found
 	}
-	for _, child := range row.Children {
+	for _, child := range children {
 		if !d.shown(child) {
 			continue
 		}
@@ -256,6 +265,40 @@ func (d *draft) followsContent(id ElementID, side Side) bool {
 		id = d.places[id].element
 	}
 	return d.elements[id] != nil && d.elements[id].sizing(side) == HugContent
+}
+
+func (d *draft) fillColumns(grid ElementID) {
+	if d.widthFromContent(grid) {
+		return
+	}
+	for _, id := range d.elements[grid].Children {
+		row := *d.elements[id]
+		if row.Locked || row.WidthBy != Fixed {
+			continue
+		}
+		switch content := row.Content.(type) {
+		case Frame, Rectangle:
+		case Text:
+			content.AutoWidth = false
+			row.Content = content
+		default:
+			continue
+		}
+		row.WidthBy = FillParent
+		d.elements[id] = &row
+	}
+}
+
+func (d *draft) widthFromContent(id ElementID) bool {
+	for d.elements[id] != nil && d.elements[id].WidthBy == FillParent {
+		id = d.places[id].element
+		if parent := d.elements[id]; parent != nil && laysOut(parent.Content) {
+			if layout := parent.Content.(Frame).Layout; layout.Wrap && layout.along() == Width {
+				return true
+			}
+		}
+	}
+	return d.followsContent(id, Width)
 }
 
 func (d *draft) keepUndecided(before tables) {
@@ -278,7 +321,7 @@ func (d *draft) keepUndecided(before tables) {
 func (t tables) decided(id ElementID, side Side) bool {
 	row := t.elements[id]
 	return laysOut(row.Content) && slices.ContainsFunc(row.Children, func(child ElementID) bool {
-		if !t.shown(child) {
+		if !t.shown(child) || t.flat(child, side, false) {
 			return false
 		}
 		_, text := t.elements[child].Content.(Text)
@@ -299,18 +342,21 @@ func (t tables) inside(id ElementID) (found []ElementID) {
 
 func (t tables) shown(id ElementID) bool {
 	row := t.elements[id]
-	_, group := row.Content.(Group)
-	return !row.Hidden && (!group || slices.ContainsFunc(row.Children, t.shown))
+	children, wraps := t.held(row)
+	return !row.Hidden && (!wraps || slices.ContainsFunc(children, t.shown))
 }
 
 func (c *checker) layout(layout *Layout) error {
 	if layout == nil {
 		return nil
 	}
-	if layout.Direction != Vertical && layout.Direction != Horizontal {
+	if !slices.Contains([]Direction{Vertical, Horizontal, Grid}, layout.Direction) {
 		return fmt.Errorf("並べる向き %q: %w", layout.Direction, ErrValue)
 	}
-	for _, length := range []Value[float64]{layout.Padding.Top, layout.Padding.Right, layout.Padding.Bottom, layout.Padding.Left, layout.Gap} {
+	if layout.Columns < 0 || layout.Direction == Grid && layout.Columns == 0 {
+		return fmt.Errorf("列数 %d: %w", layout.Columns, ErrValue)
+	}
+	for _, length := range []Value[float64]{layout.Padding.Top, layout.Padding.Right, layout.Padding.Bottom, layout.Padding.Left, layout.Gap, layout.RowGap} {
 		if err := c.length(length); err != nil {
 			return err
 		}
@@ -383,7 +429,7 @@ func (c *checker) unsized(row *Element, side Side) ElementID {
 	var first ElementID
 	for _, id := range row.Children {
 		lacking := c.lacking(id, side)
-		if lacking == "" && !flows {
+		if lacking == "" && !flows && !c.flat(id, side, true) {
 			return ""
 		}
 		if first == "" {
@@ -405,4 +451,28 @@ func (c *checker) lacking(id ElementID, side Side) ElementID {
 		return id
 	}
 	return c.unsized(row, side)
+}
+
+func (t tables) flat(id ElementID, side Side, countHidden bool) bool {
+	start, end := t.span(id, side, countHidden)
+	return end <= start
+}
+
+func (t tables) span(id ElementID, side Side, countHidden bool) (start, end float64) {
+	row := t.elements[id]
+	at, end := Rect{row.X, row.Y, row.Width, row.Height}.span(side)
+	if children, wraps := t.held(row); wraps {
+		start, end = math.Inf(1), math.Inf(-1)
+		for _, child := range children {
+			if countHidden || t.shown(child) {
+				from, to := t.span(child, side, countHidden)
+				start, end = min(start, at+from), max(end, at+to)
+			}
+		}
+		return start, end
+	}
+	if _, text := row.Content.(Text); text || row.sizing(side) != Fixed {
+		end = at + 1
+	}
+	return at, end
 }

@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
+import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../../render/document.ts";
 import { type LaidOut, laidOut } from "../../render/layout.ts";
+import { createEngine } from "../../render/painter.ts";
 import { type Node, type Rect, resolve } from "../../render/scene.ts";
-import type { Arrangement } from "./alignment.ts";
-import { arranged, dragTo, positioned, pressAt, type Rects, release, withRects } from "./gestures.ts";
-import { element, everyKind, file, layout, rectangle } from "./sample.ts";
-import { drawnIn, flows, meets, outlinesOf, piecesAt, piecesOf, type Point } from "./selection.ts";
+import { ownSizes } from "../panels/components.ts";
+import { type Arrangement, stopsOf } from "./alignment.ts";
+import { arranged, draggedRects, dragTo, holdersOf, landingOf, positioned, type Press, pressAt, type Rects, release, snapped, withRects } from "./gestures.ts";
+import { detached, element, everyKind, file, layout, rectangle, registered } from "./sample.ts";
+import { chosenOf, drawnIn, flows, meets, outlinesOf, piecesAt, piecesOf, type Point } from "./selection.ts";
 
 type Random = ReturnType<typeof randomFrom>;
 type Start = { document: LaidOut; before: Map<string, Point>; chosen: string[] };
@@ -33,11 +39,12 @@ function randomFrom(seed: number) {
 }
 
 const { elements, components } = everyKind();
-const { root, caption, front, ...kinds } = elements as { [id: string]: Element };
+const { root, panel, caption, front, ...kinds } = elements as { [id: string]: Element };
 const INSIDE_PARTS = {
   root: root!,
+  panel: panel!,
   caption: caption!,
-  pair: element(0, 0, 0, 0, { children: ["left", "right"] }),
+  pair: element(0, 0, 0, 0, { group: {}, children: ["left", "right"] }),
   left: element(0, 0, 20, 30, rectangle(10)),
   right: element(120, 120, 20, 30, rectangle()),
 };
@@ -141,13 +148,19 @@ function pathsIn(document: Contents): Map<string, string[]> {
   return paths;
 }
 
-function drag({ document, before, chosen }: Start, { between, pick }: Random): Moved {
+function pull({ document, before, chosen }: Start, { between, pick }: Random) {
   const at = before.get(chosen[0]!)!;
   const zoom = pick([0.5, 1, 2]);
   const to = pick([{ x: at.x + between(-250, 250), y: at.y + between(-250, 250) }, pick([...before.values()])]);
   const press = dragTo(pressAt("select", at, pieces(document), chosen, false, undefined, zoom), to, zoom);
+  return { press, zoom, how: `x ${at.x}、y ${at.y} を押し、x ${to.x}、y ${to.y} で離す。倍率 ${zoom}` };
+}
+
+function drag(start: Start, random: Random): Moved {
+  const { document } = start;
+  const { press, zoom, how } = pull(start, random);
   const released = release(press, zoom, document, pieces(document));
-  return { how: `x ${at.x}、y ${at.y} を押し、x ${to.x}、y ${to.y} で離す。倍率 ${zoom}`, after: laidOut(withRects(document, "move" in released ? released.rects : {})) };
+  return { how, after: laidOut(withRects(document, "move" in released ? released.rects : {})) };
 }
 
 const arrange =
@@ -283,4 +296,155 @@ test("動かす前に見えて押せた要素は、動かした後にも、見�
 test("自動配置があっても、見えなくなるのは、要素が入るか、抜けるか、大きさが変わって並べ直した、自動配置の中の要素だけにする", () => {
   const cases = ["ドラッグ: 要素が list へ入る", leaves("ドラッグ", "list の中の要素"), leaves("大きさの変更", "list の中の要素"), ...Object.keys(OPERATIONS).map((name) => leaves(name, "list "))];
   checkEveryOperation(WITH_LISTS, TIMES / 4, cases);
+});
+
+function withModes({ elements, ...rest }: Contents, { pick }: Random): LaidOut {
+  const varied = Object.entries(elements!).map(([id, one]) => {
+    const { frame, rectangle } = one!;
+    return [id, {
+      ...one!,
+      ...(frame && { frame: { ...frame, mode: pick(["", "light", "dark"]), ...(frame.layout && { layout: { ...frame.layout, gap: { variable: "gap" } } }) } }),
+      ...(rectangle && { rectangle: { ...rectangle, fill: { variable: "accent" } } }),
+    }];
+  });
+  return laidOut({ ...rest, elements: Object.fromEntries(varied), numbers: { gap: { light: 3, dark: 40 } } });
+}
+
+const drawn = (nodes: Node[]): unknown[] => nodes.map(({ id: _, locked: _locked, ...node }) => ({ ...node, ...("children" in node && { children: drawn(node.children) }) }));
+
+test("グループを登録しても、続けて連動を解除しても、描く内容と、右の欄の X と Y が変わらない", () => {
+  const { button: _button, split: _split, ...inside } = WITH_LISTS;
+  const random = randomFrom(SEED);
+  const kindsIn = Object.keys(inside).map((kind) => `${kind} を入れて登録`);
+  const untried = new Set([...kindsIn, "light のグループ", "dark のグループ", "自動配置の中のグループ", "自動配置の外のグループ"]);
+  for (let i = 0; i < TIMES / 4; i++) {
+    const document = withModes(placed(random, inside), random);
+    const looks = (document: LaidOut) => drawn(resolve(document, pageOf(document)));
+    for (const [id, within] of pathsIn(document)) {
+      if (!document.elements![id]!.group || resolve(document, { ...pageOf(document), children: [id] }).length === 0) continue;
+      const placeOf = (document: LaidOut) => chosenOf(document, pageOf(document), pieces(document), [id]).map(({ x, y, laid }) => ({ x, y, laid }));
+      const part = laidOut(registered(document, id));
+      const besideOriginal = (after: LaidOut) => drawn(resolve(after, { ...pageOf(after), children: pageOf(after).children!.filter((id) => id !== "original") }));
+      const apart = laidOut(detached(part, id));
+      for (const [name, after] of Object.entries({ 登録: part, 解除: apart })) {
+        const how = [`${name}の後、${id} の見た目か位置が変わった`, "前:", ...listed(document), "後:", ...listed(after)].join("\n");
+        assert.deepEqual(besideOriginal(after), looks(document), how);
+        assert.deepEqual(placeOf(after), placeOf(document), how);
+      }
+      for (const [inner, path] of pathsIn(document)) if (path.includes(id)) untried.delete(`${kindOf(inner)} を入れて登録`);
+      untried.delete(`${within.map((above) => document.elements![above]!.frame?.mode).filter(Boolean).at(-1) ?? "light"} のグループ`);
+      untried.delete(`自動配置の${flows(document.elements![within.at(-1) ?? ""]) ? "中" : "外"}のグループ`);
+    }
+  }
+  assert.deepEqual([...untried], [], "1 回も試していない場合がある。直し方: TIMES を増やす");
+});
+
+test("個別の文字を付けた部品の連動を解除しても、描く内容と、右の欄の X と Y が変わらない", async () => {
+  const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
+  const { button: _button, split: _split, ...inside } = WITH_LISTS;
+  const letters = { text: "もとの文字", color: { direct: rectangle().rectangle.fill.direct }, role: "", font: "", align: "", autoWidth: false };
+  const random = randomFrom(SEED + 1);
+  const { pick, between } = random;
+  const WIDTHS = ["自動", "固定", "親に合わせる"];
+  const untried = new Set([...WIDTHS.flatMap((width) => ["短い", "長い", "複数行の"].map((own) => `幅が${width}の、${own}文字`)), "自動配置の中のグループ", "自動配置の外のグループ", "light のグループ", "dark のグループ", "非表示の文字", "個別の文字のない文字"]);
+  for (let i = 0; i < TIMES / 4; i++) {
+    const varied = withModes(placed(random, { ...inside, words: element(0, 0, 0, 0), more: element(0, 0, 0, 0) }), random);
+    const elements = { ...varied.elements };
+    for (const [id, within] of pathsIn(varied)) {
+      if (!["words", "more"].includes(kindOf(id))) continue;
+      const text = { ...letters, align: pick(["", "center", "right"]), autoWidth: pick([true, false]), fontSize: pick([{ direct: 16 }, { variable: "size" }]) };
+      const fills = flows(elements[within.at(-1) ?? ""]) && pick([true, false]);
+      elements[id] = { ...elements[id]!, text: { ...text, autoWidth: text.autoWidth && !fills }, ...(fills && { widthBy: "fill" }) };
+    }
+    const document = laidOut({ ...varied, elements, numbers: { ...varied.numbers, size: { light: 10, dark: 20 } } }, engine);
+    for (const [id, within] of pathsIn(document)) {
+      const texts = [...pathsIn(document)].filter(([inner, path]) => path.includes(id) && document.elements![inner]!.text).map(([inner]) => inner);
+      if (!document.elements![id]!.group || texts.length === 0) continue;
+      const own = Object.fromEntries(texts.filter(() => between(1, 4) > 1).map((inner) => [inner, pick(["字", "とても長い文字に変えたところ", "一行目\n二行目\n三行目"])]));
+      const made = registered(document, id);
+      const written = { ...made, elements: { ...made.elements, [id]: { ...made.elements![id]!, instance: { component: "made", choice: null, texts: own } } } };
+      const part = laidOut(written, engine);
+      const copied = detached(written, id, ownSizes(part, [id])[id]);
+      const apart = laidOut(copied, engine);
+      const looks = (document: LaidOut) => drawn(resolve(document, pageOf(document)));
+      const allShown = (document: Contents) => looks(laidOut({ ...document, elements: Object.fromEntries(Object.entries(document.elements!).map(([id, one]) => [id, { ...one!, hidden: false }])) }, engine));
+      const placeOf = (document: LaidOut) => chosenOf(document, pageOf(document), pieces(document), [id]).map(({ x, y, laid }) => ({ x, y, laid }));
+      const how = [`解除の後、${id} の見た目か位置が変わった。個別の文字は ${JSON.stringify(own)}`, "前:", ...listed(document), "後:", ...listed(apart)].join("\n");
+      assert.deepEqual(looks(apart), looks(part), how);
+      assert.deepEqual(allShown(copied), allShown(written), `すべて表示に戻すと違う。${how}`);
+      if (placeOf(part).length > 0) assert.deepEqual(placeOf(apart), placeOf(part), how);
+      for (const inner of texts) {
+        const { text, widthBy, hidden } = document.elements![inner]!;
+        const changed = own[inner];
+        if (changed === undefined) untried.delete("個別の文字のない文字");
+        else untried.delete(`幅が${widthBy === "fill" ? "親に合わせる" : text!.autoWidth ? "自動" : "固定"}の、${changed.includes("\n") ? "複数行の" : changed.length === 1 ? "短い" : "長い"}文字`);
+        if (changed !== undefined && hidden) untried.delete("非表示の文字");
+      }
+      untried.delete(`${within.map((above) => document.elements![above]!.frame?.mode).filter(Boolean).at(-1) ?? "light"} のグループ`);
+      untried.delete(`自動配置の${flows(document.elements![within.at(-1) ?? ""]) ? "中" : "外"}のグループ`);
+    }
+  }
+  assert.deepEqual([...untried], [], "1 回も試していない場合がある。直し方: TIMES を増やす");
+});
+
+function drawnWhile(press: Press, zoom: number, document: LaidOut, snaps = true): LaidOut {
+  const shown = pieces(document);
+  const landing = landingOf(press, document, shown);
+  const travel = landing && snaps ? snapped(press, stopsOf(shown, landing.ids, landing.into), zoom, document) : undefined;
+  return laidOut(withRects(document, draggedRects(press, document, shown, travel)));
+}
+
+const idsOf = (nodes: { id: string }[]) => nodes.map(({ id }) => id).sort();
+
+function holdersIn(document: Contents, moved: string[]): string[] {
+  const paths = pathsIn(document);
+  const outer = moved.filter((id) => !paths.get(id)!.some((above) => moved.includes(above)));
+  return [...new Set(outer.flatMap((id) => paths.get(id)!.filter((above) => !document.elements![above]!.group).slice(-1)))].sort();
+}
+
+test("ドラッグの途中に囲む所は、離した後に、動かした要素が入っている所と、いつも同じ", () => {
+  const random = randomFrom(SEED);
+  const kinds = [...HOLDERS.filter((kind) => kind !== "group"), "list"];
+  const untried = new Set([...kinds.flatMap((kind) => [`${kind} へ入る`, `${kind} に残る`]), "ページに置く", "グループの中に残る", "2 つ以上に分かれる", "合わせて置くと、入る所が変わる"]);
+  for (let i = 0; i < TIMES / 4; i++) {
+    const document = placed(random, WITH_LISTS);
+    const before = pressableIfUncovered(document);
+    if (before.size === 0) continue;
+    const { press, zoom, how } = pull({ document, before, chosen: random.some([...before.keys()]) }, random);
+    if (press.kind !== "move" || !press.moved) continue;
+    const marked = holdersOf(press, pieces(drawnWhile(press, zoom, document)));
+    const released = release(press, zoom, document, pieces(document));
+    const after = laidOut(withRects(document, "move" in released ? released.rects : {}));
+    const [was, now] = [holdersIn(document, press.ids), holdersIn(after, press.ids)];
+    const boxes = new Map(pieces(after).map(({ node }) => [node.id, node]));
+    assert.deepEqual(
+      [idsOf(marked), marked],
+      [now, marked.map(({ id }) => boxes.get(id))],
+      "ドラッグの途中に囲んだ所と、離した後に入っている所か、その大きさが違う。直し方: frontend/editor/tools/gestures.ts の holdersOf で、入る先を計算し直さず、Canvas.tsx が描いている文書の要素の一覧から、動かした要素のすぐ外のフレームか図形を読む\n" +
+        [`動かした要素: ${press.ids.join("、")}`, how, `囲んだ所: ${idsOf(marked).join("、")}`, "前:", ...listed(document), "後:", ...listed(after)].join("\n"),
+    );
+    for (const id of now) untried.delete(`${kindOf(id)} ${was.includes(id) ? "に残る" : "へ入る"}`);
+    if (now.length === 0) untried.delete("ページに置く");
+    if (now.length > 1) untried.delete("2 つ以上に分かれる");
+    if (now.length > 0 && press.ids.some((id) => pathsIn(after).get(id)!.at(-1)?.startsWith("group"))) untried.delete("グループの中に残る");
+    if (!isDeepStrictEqual(now, holdersIn(drawnWhile(press, zoom, document, false), press.ids))) untried.delete("合わせて置くと、入る所が変わる");
+  }
+  assert.deepEqual([...untried], [], "囲む所が違う場合のうち、1 回も試していないものがある。直し方: moving.test.ts の placed で、位置と大きさの範囲を変えるか、TIMES を増やす");
+});
+
+test("押しただけのときと、動かすほかのドラッグと、やめた後は、どこも囲まない", () => {
+  const document = laidOut(file({ screen: element(0, 0, 200, 200, { frame: { mode: "" }, children: ["shape"] }), shape: element(20, 20, 40, 40, rectangle()) }, ["screen"]));
+  const [from, to] = [{ x: 30, y: 30 }, { x: 60, y: 60 }];
+  const press = (tool: Parameters<typeof pressAt>[0], at = from, handle?: Parameters<typeof pressAt>[5]) => pressAt(tool, at, pieces(document), [], false, handle, 1);
+  const marked = (now?: Press) => idsOf(holdersOf(now, pieces(document)));
+  assert.deepEqual(marked(dragTo(press("select"), to, 1)), ["screen"]);
+  const others: { [name: string]: Press | undefined } = {
+    やめた後: undefined,
+    押しただけ: press("select"),
+    大きさを変える: dragTo(press("select", from, { id: "shape", corner: "se" }), to, 1),
+    範囲で選ぶ: dragTo(press("select", { x: 300, y: 300 }), to, 1),
+    置く: dragTo(press("rectangle"), to, 1),
+    文字を置く: dragTo(press("text"), to, 1),
+  };
+  for (const [name, now] of Object.entries(others)) assert.deepEqual(marked(now), [], name);
 });

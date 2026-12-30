@@ -133,10 +133,10 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "other", Frame: &screen.Frame{}})
 		}), pages{"other"}, pages{"other"}},
 		{"直下の要素の削除", edit(func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 0, ids{"far"}, nil)
+			return d.DeleteElements("file", 0, ids{"far"}, nil, false)
 		}), pages{"other"}, pages{"other"}},
 		{"深い要素の削除", edit(func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 0, ids{"text"}, nil)
+			return d.DeleteElements("file", 0, ids{"text"}, nil, false)
 		}), pages{"page"}, pages{"page"}},
 		{"重なり順", apply(document.MoveElements{IDs: ids{"front"}, Parent: document.InPage("page"), Index: 0}), pages{"page"}, pages{"page"}},
 		{"一覧で移すこと", edit(func(d *screen.Documents) (int, error) {
@@ -147,7 +147,7 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 			return d.StepElements("file", 0, ids{"rule"}, true)
 		}), pages{"page"}, pages{"page"}},
 		{"グループ", edit(func(d *screen.Documents) (int, error) {
-			return d.GroupElements("file", 0, ids{"far"}, "new", "グループ1", nil)
+			return d.GroupElements("file", 0, ids{"far"}, "new", "グループ1", nil, 1)
 		}), pages{"other"}, pages{"other"}},
 		{"グループの解除", edit(func(d *screen.Documents) (int, error) {
 			return d.UngroupElements("file", 0, ids{"group"}, nil)
@@ -165,11 +165,58 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"ページの並べ替え", edit(func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "other", -1) }), pages{}, pages{}},
 		{"ページの名前", edit(func(d *screen.Documents) (int, error) { return d.RenamePage("file", 0, "other", "変えた名前") }), pages{}, pages{}},
 		{"ファイルの名前", apply(document.RenameFile{Name: "変えた名前"}), pages{}, pages{}},
-		{"共通部品の元", edit(func(d *screen.Documents) (int, error) {
-			return d.ChangeElements("file", 0, changes{"original": {X: &x}}, nil)
+		{"共通部品の原本", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"part": {X: &x}}, nil)
+		}), pages{"page", "parts"}, pages{"page", "parts"}},
+		{"原本の中への要素の追加", edit(func(d *screen.Documents) (int, error) {
+			into := document.ElementID("part")
+			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "parts", Parent: &into, Frame: &screen.Frame{}})
+		}), pages{"page", "parts"}, pages{"page", "parts"}},
+		{"原本の移動", edit(func(d *screen.Documents) (int, error) {
+			return d.MoveElements("file", 0, ids{"original"}, 1, 1, nil, nil)
+		}), pages{"parts"}, pages{"parts"}},
+		{"どこにも置いていない部品の原本", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"spare": {X: &x}}, nil)
+		}), pages{"parts"}, pages{"parts"}},
+		{"複数の部品の原本", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"spare": {X: &x}, "part": {X: &x}}, nil)
+		}), pages{"page", "parts"}, pages{"page", "parts"}},
+		{"2 つのページに置き、片方が非表示の部品の原本", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"inside": {X: &x}}, nil)
+		}), pages{"page", "other", "parts"}, pages{"page", "other", "parts"}},
+		{"登録", edit(func(d *screen.Documents) (int, error) {
+			return d.RegisterComponent("file", 0, "group", "card", "root", "カード", 0, 0)
+		}), pages{"page"}, pages{"page"}},
+		{"変数の値だけ", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "accent", screen.VariableChange{Color: &screen.Color{R: 1}})
 		}), pages{}, pages{}},
+		{"変数の追加と割り当て", edit(func(d *screen.Documents) (int, error) {
+			bound := document.VariableID("new")
+			return d.CreateVariable("file", 0, screen.NewVariable{ID: "new", Color: &screen.Color{}}, changes{"logo": {Fill: &screen.Value[screen.Color]{Variable: &bound}}})
+		}), pages{"other"}, pages{"other"}},
+		{"個別の文字", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"twice on other": {Texts: map[document.TextRole]string{"words": "個別"}}}, nil)
+		}), pages{"other"}, pages{"other"}},
+		{"置いた部品の移動", edit(func(d *screen.Documents) (int, error) {
+			return d.MoveElements("file", 0, ids{"button"}, 1, 1, nil, nil)
+		}), pages{"page"}, pages{"page"}},
 	} {
-		files, documents := openContents(t, everyKind())
+		contents := everyKind()
+		contents.Components["unused"] = document.Component{Variants: []document.Variant{{Root: "unused"}}}
+		contents.Elements["unused"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"spare"}}
+		contents.Elements["spare"] = contents.Elements["part"]
+		contents.Components["twice"] = document.Component{Variants: []document.Variant{{Root: "twice"}}}
+		contents.Elements["twice"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"inside", "words"}}
+		contents.Elements["words"] = contents.Elements["text"]
+		contents.Elements["inside"] = contents.Elements["part"]
+		contents.Pages["parts"] = document.Page{Children: ids{"original", "unused", "twice"}}
+		for i, id := range contents.Settings.PageOrder[:2] {
+			page, placed := contents.Pages[id], document.ElementID("twice on "+id)
+			page.Children = append(page.Children, placed)
+			contents.Pages[id] = page
+			contents.Elements[placed] = document.Element{Attributes: document.Attributes{Hidden: i == 1, Content: document.Instance{Component: "twice"}}}
+		}
+		files, documents := openContents(t, contents)
 		revision := must[int](t)(c.run(files, documents))
 		undone := must[screen.Step](t)(documents.Undo("file", revision))
 		if !slices.Equal(undone.Changed, c.undone) {

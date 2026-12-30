@@ -3,14 +3,14 @@ package screen
 import "aigaki/internal/domain/document"
 
 type Contents struct {
-	ID         document.FileID                        `json:"id"`
-	Name       string                                 `json:"name"`
-	Mode       string                                 `json:"mode"`
-	Pages      []Page                                 `json:"pages"`
-	Elements   map[document.ElementID]Element         `json:"elements"`
-	Components map[document.ComponentID][]Variant     `json:"components"`
-	Colors     map[document.VariableID]Modes[Color]   `json:"colors"`
-	Numbers    map[document.VariableID]Modes[float64] `json:"numbers"`
+	ID         document.FileID                           `json:"id"`
+	Name       string                                    `json:"name"`
+	Mode       string                                    `json:"mode"`
+	Pages      []Page                                    `json:"pages"`
+	Elements   map[document.ElementID]Element            `json:"elements"`
+	Components map[document.ComponentID][]Variant        `json:"components"`
+	Colors     map[document.VariableID]Variable[Color]   `json:"colors"`
+	Numbers    map[document.VariableID]Variable[float64] `json:"numbers"`
 }
 
 type Page struct {
@@ -52,8 +52,10 @@ type Frame struct {
 type Layout struct {
 	Direction string         `json:"direction"`
 	Wrap      bool           `json:"wrap,omitempty"`
+	Columns   int            `json:"columns,omitempty"`
 	Padding   Padding        `json:"padding"`
 	Gap       Value[float64] `json:"gap"`
+	RowGap    Value[float64] `json:"rowGap"`
 }
 
 type Padding struct {
@@ -158,9 +160,10 @@ type Color struct {
 	A uint8 `json:"a"`
 }
 
-type Modes[T any] struct {
-	Light T `json:"light"`
-	Dark  T `json:"dark"`
+type Variable[T any] struct {
+	Name  string `json:"name"`
+	Light T      `json:"light"`
+	Dark  T      `json:"dark"`
 }
 
 type Value[T any] struct {
@@ -176,12 +179,12 @@ func contents(doc document.Document) Contents {
 		Mode:       string(from.Settings.Mode),
 		Elements:   make(map[document.ElementID]Element, len(from.Elements)),
 		Components: map[document.ComponentID][]Variant{},
-		Colors:     map[document.VariableID]Modes[Color]{},
-		Numbers:    map[document.VariableID]Modes[float64]{},
+		Colors:     map[document.VariableID]Variable[Color]{},
+		Numbers:    map[document.VariableID]Variable[float64]{},
 	}
 	for _, id := range from.Settings.PageOrder {
 		page := from.Pages[id]
-		to.Pages = append(to.Pages, Page{id, page.Name, string(page.Mode), page.Children})
+		to.Pages = append(to.Pages, Page{ID: id, Name: page.Name, Mode: string(page.Mode), Children: page.Children})
 	}
 	for id, row := range from.Elements {
 		to.Elements[id] = element(row, from.Assets)
@@ -192,10 +195,10 @@ func contents(doc document.Document) Contents {
 		}
 	}
 	for id, variable := range from.Colors {
-		to.Colors[id] = Modes[Color]{Color(variable.Light), Color(variable.Dark)}
+		to.Colors[id] = Variable[Color]{variable.Name, Color(variable.Light), Color(variable.Dark)}
 	}
 	for id, variable := range from.Numbers {
-		to.Numbers[id] = Modes[float64]{variable.Light, variable.Dark}
+		to.Numbers[id] = Variable[float64]{variable.Name, variable.Light, variable.Dark}
 	}
 	return to
 }

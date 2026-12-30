@@ -17,8 +17,8 @@ func layers() document.Contents {
 	}
 	return document.Contents{
 		ID:       "file",
-		Settings: document.Settings{Mode: document.Light, PageOrder: []document.PageID{"page", "other"}},
-		Pages:    map[document.PageID]document.Page{"page": {Children: ids{"back", "screen", "front"}}, "other": {}},
+		Settings: document.Settings{Mode: document.Light, PageOrder: []document.PageID{"page", "other", "parts"}},
+		Pages:    map[document.PageID]document.Page{"page": {Children: ids{"back", "screen", "front"}}, "other": {}, "parts": {Children: ids{"root"}}},
 		Elements: map[document.ElementID]document.Element{
 			"back":   at(0.1, 0.2, document.Rectangle{}),
 			"screen": at(10.3, 20.7, document.Frame{}, "first", "outer", "last", "detail"),
@@ -233,10 +233,8 @@ func TestLayerOperationsRefuseInvalidTargets(t *testing.T) {
 		"ない親の中への移動":      {document.MoveElements{IDs: ids{"back"}, Parent: document.InElement("missing")}, document.ErrNotFound},
 		"使用中の識別子でのグループ化": {document.GroupElements{IDs: ids{"back"}, As: "front"}, document.ErrDuplicateID},
 		"空のグループ化":        {document.GroupElements{As: "group"}, document.ErrStructure},
-		"原本の最上位のグループ化":   {document.GroupElements{IDs: ids{"root"}, As: "group"}, document.ErrStructure},
-		"原本の最上位の解除":      {document.UngroupElements{IDs: ids{"root"}}, document.ErrStructure},
-		"原本の最上位の順番":      {document.StepElements{IDs: ids{"root"}}, document.ErrStructure},
-		"配置を原本の中でまとめる":   {document.GroupElements{IDs: ids{"last", "part"}, As: "group"}, document.ErrStructure},
+		"原本の解除":          {document.UngroupElements{IDs: ids{"root"}}, document.ErrReference},
+		"置いた部品を原本の中へ移動":  {document.MoveElements{IDs: ids{"last"}, Parent: document.InElement("root")}, document.ErrStructure},
 		"グループでない要素の解除":   {document.UngroupElements{IDs: ids{"screen"}}, document.ErrType},
 	} {
 		t.Run(name, func(t *testing.T) { refuse(t, layers(), c.reason, 0, c.operation) })

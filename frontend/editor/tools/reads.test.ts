@@ -7,17 +7,18 @@ import { laidOut, laidRects } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import type { Element } from "../../render/document.ts";
 import type { Node } from "../../render/scene.ts";
-import { actionsOf, ancestorsOf, clickedRow, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, menuRow, opening, picked, pulled, regrouped, type RowPress, rowsOf, sameRows, shiftsInto, ungrouped } from "../panels/layers.ts";
+import { actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, marked, menuRow, menuTargets, opening, picked, pulled, originalAround, regrouped, type RowPress, rowsOf, sameRows, shiftsInto, targetsIn, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
-import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, isOutOfView, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, holdersOf, isOutOfView, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { holdsComponent, isInOriginal, originalsIn } from "./originals.ts";
 import { beyond, canClose, closing, commanded, distance, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
 import { begun, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
 import { cents, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
 import { drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
-import { asDrawn, boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holdersAt, holds, isAt, isCovered, isInSight, isScreen, laidIn, meets, menuTargets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, ratioOf, showsIn, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
-import { type Drawn, drawnElement, nameOfNew, newFrame, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
+import { asDrawn, boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holdersAt, holds, isAt, isCovered, isInSight, isScreen, laidIn, meets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, ratioOf, showsIn, sizeOf, targetsOf, toggled, uncovered, unitsIn } from "./selection.ts";
+import { type Drawn, drawnElement, droppedInstance, nameOfNew, newFrame, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
 import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
 import { arrangedInVain, draggedInVain, fading, labelAt, reasonFor } from "./unmovable.ts";
 
@@ -58,11 +59,13 @@ function everythingSelected(screens: number) {
     [`item${number}`, element(number, 0, 1, 1, rectangle())],
     [`part${number}`, element(number, 0, 1, 1, rectangle())],
     [`tile${number}`, element(number, 0, 1, 1, { image: picture(1, 1) })],
+    [`use${number}`, element(number, 0, 0, 0, { instance: { component: "badge", choice: null, texts: null } })],
   ]);
   const curve = element(0, 400, 30, 40, { path: { opacity: 100, ...drop } });
   const list = element(0, 200, screens, 100, { frame: { mode: "" }, children: numbers.map((number) => `item${number}`) });
-  const group = element(0, 400, 0, 0, { group: {}, children: numbers.flatMap((number) => [`part${number}`, `tile${number}`]) });
-  const document = file({ ...Object.fromEntries(elements), list, group, curve }, ["curve", "list", "group", ...numbers.map((number) => `screen${number}`)]);
+  const group = element(0, 400, 0, 0, { group: {}, children: numbers.flatMap((number) => [`part${number}`, `tile${number}`, `use${number}`]) });
+  const original = { root: element(0, 0, 0, 0, { group: {}, children: ["mark"] }), mark: element(0, 0, 1, 1, rectangle()) };
+  const document = file({ ...Object.fromEntries(elements), list, group, curve, ...original }, ["curve", "list", "group", ...numbers.map((number) => `screen${number}`)], { components: { badge: [{ choice: null, root: "root" }] } });
   const page = document.pages![0]!;
   const pieces = piecesOf(document, page);
   const selected = [...Object.keys(document.elements!), ...numbers.map((number) => `gone${number}`)];
@@ -99,6 +102,10 @@ const STROKE = { points: TRAIL, cursor: TRAIL[2]!, page: "page", pen: { drawing:
 type Sample = ReturnType<typeof everythingSelected>;
 
 const calls: { [name: string]: (sample: Sample) => unknown } = {
+  originalsIn: ({ document }) => originalsIn(document),
+  holdsComponent: ({ document }) => Object.keys(document.elements!).map((id) => holdsComponent(document, originalsIn(document), id)),
+  isInOriginal: ({ document, pieces }) => pieces.map(({ within }) => isInOriginal(originalsIn(document), within)),
+  originalAround: ({ layers, selected }) => selected.map((id) => originalAround(layers, id)),
   piecesOf: ({ document, page }) => piecesOf(document, page),
   contains: ({ pieces, at }) => pieces.map(({ seen }) => contains(seen, at)),
   showsIn: ({ pieces }) => pieces.map(({ node, seen }) => showsIn(seen, node)),
@@ -124,22 +131,22 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   encloses: ({ outlines }) => outlines.map((rect) => encloses(rect, rect)),
   sizeOf: ({ outlines }) => outlines.map(sizeOf),
   boxesOf: ({ pieces }) => boxesOf(pieces),
-  boxOf: ({ document, pieces }) => pieces.map(({ node }) => boxOf(document.elements![node.id]!, node)),
+  boxOf: ({ document, pieces }) => pieces.map(({ node }) => boxOf(document, node.id, node)),
   ratioOf: ({ document, pieces }) => pieces.map(({ node }) => ratioOf(document, node)),
   toggled: ({ selected }) => toggled(selected, selected.at(-1)!),
   enclosed: ({ pieces, selected, presses }) => enclosed(pieces, areaOf(presses[1]!), unitsIn(pieces, selected)),
   outermost: ({ pieces, selected }) => outermost(pieces, selected),
   outlinesOf: ({ document, pieces, selected }) => outlinesOf(document, pieces, selected, true),
+  uncovered: ({ document, selected }) => uncovered(document, selected[0]!),
   chosenOf: ({ document, page, pieces, selected }) => chosenOf(document, page, pieces, selected),
   asDrawn: ({ document, page, pieces, selected }) => {
     const chosen = chosenOf(document, page, pieces, selected);
     return asDrawn(chosen, chosen);
   },
   targetsOf: ({ document, pieces, selected }) => targetsOf(document, pieces, selected),
-  menuTargets: ({ document, pieces, selected }) => menuTargets(document, pieces, selected),
   stopsOf: ({ pieces, presses }) => presses.map((press) => press.kind === "move" && stopsOf(pieces, outermost(pieces, press.ids), ["", "list"])),
   snap: ({ stops }) => snap(stops, 0, 0, 1),
-  snapped: ({ presses, stops }) => presses.map((press) => snapped(press, stops, 1)),
+  snapped: ({ presses, stops, document }) => presses.map((press) => snapped(press, stops, 1, document)),
   shifted: ({ pieces }) => pieces.map(({ node }) => shifted(node.x, 1)),
   labelOf: ({ outlines, stops }) => labelOf(outlines[0]!, snap(stops, 0, 0, 1).guides),
   distancesOf: ({ pieces, selected }) => ARRANGEMENTS.map((arrangement) => distancesOf(pieces, outermost(pieces, selected), arrangement)),
@@ -164,6 +171,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   dragInView: ({ presses, at }) => presses.map((press) => dragInView({ press, cursor: at }, { x: 0, y: 0, zoom: 1 })),
   draggedRects: ({ document, pieces, presses }) => presses.map((press) => draggedRects(press, document, pieces)),
   fixed: ({ document, selected }) => fixed(document.elements![selected[0]!]!, { width: 1 }),
+  holdersOf: ({ pieces, presses }) => presses.map((press) => holdersOf(press, pieces)),
   landingOf: ({ flowing, flowingPieces, presses }) => presses.map((press) => landingOf(press, flowing, flowingPieces)),
   areaOf: ({ presses }) => presses.map(areaOf),
   release: ({ flowing, flowingPieces, presses }) => presses.map((press) => release(press, 1, flowing, flowingPieces)),
@@ -174,6 +182,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   withRects: ({ document, rects }) => withRects(document, rects),
   drawnFrame: ({ presses }) => drawnFrame(presses[0]!, 1),
   drawnElement: ({ pieces, presses }) => presses.map((press) => press.kind === "place" && drawnElement(press, 1, pieces)),
+  droppedInstance: ({ document, pieces, at }) => droppedInstance(document, "badge", at, pieces),
   newFrame: ({ outlines }) => outlines.map(newFrame),
   nameOfNew: ({ document, page, drawns }) => drawns.map((drawn) => nameOfNew(document, page, drawn)),
   withDrawn: ({ document, page, drawns }) => drawns.map((drawn) => withDrawn(document, page, { ...drawn, id: "new" })),
@@ -252,10 +261,14 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   dropAt: ({ layers, rows, opened, row }) => [0, 1.5, rows.length].map((at) => dropAt(layers, rows, opened, row.ids, at)),
   actionsOf: ({ layers, selected }) => actionsOf(layers, selected),
   editable: ({ layers, selected }) => editable(layers, selected),
+  marked: ({ layers, selected }) => marked(layers, selected),
+  targetsIn: ({ layers, selected }) => targetsIn(layers, selected),
+  menuTargets: ({ layers, selected }) => menuTargets(layers, selected),
+  detachable: ({ layers, selected }) => detachable(layers, selected),
   clickedRow: () => clickedRow({ pressed: "list", under: "list" }),
   menuRow: () => menuRow({ pressed: "list", under: "list" }),
   forgetArrived: ({ layers, selected }) => forgetArrived(new Map(selected.map((id) => [id, []])), layers),
-  regrouped: ({ layers, selected }) => regrouped(new Map(), layers, selected),
+  regrouped: ({ page, layers, selected }) => regrouped({ page: page.id, layers: new Map() }, { page: page.id, layers }, selected),
   ungrouped: ({ layers, selected }) => ungrouped(layers, selected),
   draggedInVain: ({ flowing, flowingPieces, selected }) => draggedInVain(flowing, flowingPieces, selected, "item0"),
   arrangedInVain: ({ flowing, flowingPieces, selected }) => arrangedInVain(flowing, flowingPieces, selected),
@@ -308,7 +321,7 @@ test("一覧で、画面とほぼ同じ大きさの要素を移しても、同�
   assert.ok(reads <= 100_000, `100 個を、100 個ある画面へ移すと、${reads} 回読む。直し方: 多くの升にかかる要素は、升ごとではなく、1 つの一覧で 1 回だけ調べる`);
 });
 
-const NOT_WHILE_MOVING = ["shiftsInto", "Unfit", "fit", "saveChanges", "save", "keeping", "finishing", "fontsIn", "checkingOnce", "placesOf", "choosable", "replaced", "saveReplaced", "lookAt"];
+const NOT_WHILE_MOVING = ["shiftsInto", "Unfit", "fit", "fitVariable", "saveChanges", "save", "keeping", "finishing", "fontsIn", "checkingOnce", "placesOf", "choosable", "replaced", "saveReplaced", "lookAt", "besideGroup"];
 
 test("frontend/editor/tools と、レイヤーの一覧の関数は、すべて読む回数の見本に入れる", async () => {
   const sources = [...globSync("*.ts", { cwd: import.meta.dirname, exclude: ["*.test.ts", "sample.ts"] }), "../panels/layers.ts"];

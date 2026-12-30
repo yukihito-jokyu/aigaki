@@ -9,12 +9,13 @@ import { RecoverDialog, type Unsaved } from "./files/RecoverDialog.tsx";
 import { SaveFailed } from "./files/SaveDialogs.tsx";
 import { editorOf, leaving, noticeOf, returnTo, type Screen, switching, withMissing } from "./files/switching.ts";
 import { fileAccess, type Permission } from "./sync/access.ts";
-import { followConversion, undoInField, undoTarget } from "./sync/commands.ts";
+import { dropStrayPresses, followConversion, undoInField, undoTarget } from "./sync/commands.ts";
 import * as documents from "./sync/documents.ts";
 import { failureToShow, indexWrites, lostByQuitting, modalToShow, type Save } from "./sync/saves.ts";
 import { useLatest } from "./sync/useLatest.ts";
 
 const converting = followConversion(document);
+dropStrayPresses(document);
 
 const ignore = () => {};
 

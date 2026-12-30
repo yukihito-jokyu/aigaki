@@ -343,12 +343,20 @@ export function outlinesOf(document: Contents, pieces: Piece[], selected: string
   });
 }
 
+export function uncovered(document: LaidOut, id: string): LaidOut {
+  const holders = new Map(Object.entries(document.elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
+  const elements = { ...document.elements };
+  const above = (id = ""): string[] => (elements[id] ? [id, ...above(holders.get(id))] : []);
+  for (const covering of above(id)) elements[covering] = { ...elements[covering]!, hidden: false, locked: false };
+  return { ...document, elements };
+}
+
 function neat({ x, y, width, height }: Rect): Rect {
   const rounded = (value: number) => Math.round(value * 1e3) / 1e3;
   return { x: rounded(x), y: rounded(y), width: rounded(width), height: rounded(height) };
 }
 
-export function chosenOf(document: Contents, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
+export function chosenOf(document: LaidOut, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
   const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
   const placed = new Set(page?.children);
   const flowing = laidIn(document);
@@ -359,7 +367,7 @@ export function chosenOf(document: Contents, page: Page | undefined, pieces: Pie
     const letters = element.text && node.type === "text" ? node : undefined;
     const { fill = letters?.color, stroke, radius, spacing } = node as Look & { radius?: number; spacing?: Spacing };
     const screen = !!element.frame && placed.has(id);
-    return [{ ...element, ...neat(boxOf(element, node)), id, fill, stroke, radius, letters, spacing, screen, laid: flowing.has(id), resizable: resizable(document, id, node) }];
+    return [{ ...element, ...neat(boxOf(document, id, node)), id, fill, stroke, radius, letters, spacing, screen, laid: flowing.has(id), resizable: resizable(document, id, node) }];
   });
 }
 
@@ -368,7 +376,9 @@ export function asDrawn(chosen: Chosen[], drawn: Chosen[]): Chosen[] {
   return chosen.map((element) => elements.get(element.id) ?? element);
 }
 
-export function boxOf({ x, y, width, height }: Element, node: Piece["node"]): Rect {
+export function boxOf(document: LaidOut, id: string, node: Piece["node"]): Rect {
+  const { instance, x, y, width, height } = document.elements![id]!;
+  if (instance) return around(resolve(document, { id: "", name: "", mode: "", children: [id] }))!;
   if (node.type !== "group") return { x, y, width, height };
   return { x: x + node.x - node.origin.x, y: y + node.y - node.origin.y, width: node.width, height: node.height };
 }
@@ -385,11 +395,6 @@ export const targetsOf = (document: Contents, pieces: Piece[], selected: string[
   ...outermost(pieces, selected),
   ...selected.filter((id) => !document.elements?.[id]),
 ];
-
-export function menuTargets(document: Contents, pieces: Piece[], ids: string[]): string[] {
-  const targets = targetsOf(document, pieces, ids);
-  return targets.length > 0 ? targets : ids;
-}
 
 const insideOf = (document: Contents, id: string): string[] =>
   (document.elements![id]!.children ?? []).flatMap((child) => [child, ...insideOf(document, child)]);

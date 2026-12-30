@@ -2,7 +2,7 @@ import type { Page } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import { type Node, type Rect, resolve } from "../../render/scene.ts";
 import { recall, remember } from "./remembered.ts";
-import { center, fit, nextZoom, type Point, pan, type Size, type View, zoomTo } from "./view.ts";
+import { bring, center, fit, nextZoom, type Point, pan, type Size, type View, zoomTo } from "./view.ts";
 import type { Zoom } from "./zooming.ts";
 
 export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | undefined, onChange: (view: View) => void) {
@@ -40,6 +40,7 @@ export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | 
     zoomStep: (direction: Zoom, at?: Point) =>
       change((view, size) => zoomTo(view, nextZoom(view.zoom, direction), at ?? center(size))),
     actualSize: () => change((view, size) => zoomTo(view, 1, center(size))),
+    bring: (rect: Rect) => change((view, size) => bring(rect, view, size)),
     fit: (content = shown?.content) => change((_, size) => fit(content, size)),
   };
 }

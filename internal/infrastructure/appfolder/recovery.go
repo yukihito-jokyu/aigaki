@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,14 +16,8 @@ import (
 	"aigaki/internal/usecase/workspace"
 )
 
-const kept = ".kept"
-
 func (f *Folder) copyPath(name workspace.CopyName) string {
-	mark := ""
-	if name.Kept {
-		mark = kept
-	}
-	return filepath.Join(f.recovery, string(name.File), string(name.ID)+mark+extension)
+	return filepath.Join(f.recovery, string(name.File), string(name.ID)+extension)
 }
 
 func (f *Folder) Copies() ([]workspace.Copy, error) {
@@ -36,6 +29,7 @@ func (f *Folder) Copies() ([]workspace.Copy, error) {
 		return nil, err
 	}
 	var copies []workspace.Copy
+	var missed error
 	for _, folder := range folders {
 		file := document.FileID(folder.Name())
 		if !document.IsGenerated(file) {
@@ -44,18 +38,15 @@ func (f *Folder) Copies() ([]workspace.Copy, error) {
 		path := filepath.Join(f.recovery, folder.Name())
 		entries, err := os.ReadDir(path)
 		if err := errors.Join(err, designfile.RemoveUnfinished(path)); err != nil {
-			log.Printf("%s を調べられません: %v", path, err)
+			missed = errors.Join(missed, err)
 		}
 		for _, entry := range entries {
-			name, found := strings.CutSuffix(entry.Name(), extension)
-			if !found {
-				continue
+			if id, found := strings.CutSuffix(entry.Name(), extension); found {
+				copies = append(copies, f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id)}))
 			}
-			id, marked := strings.CutSuffix(name, kept)
-			copies = append(copies, f.readCopy(workspace.CopyName{File: file, ID: workspace.CopyID(id), Kept: marked}))
 		}
 	}
-	return copies, nil
+	return copies, missed
 }
 
 func (f *Folder) readCopy(name workspace.CopyName) workspace.Copy {
@@ -65,14 +56,17 @@ func (f *Folder) readCopy(name workspace.CopyName) workspace.Copy {
 	}
 	defer opened.Close()
 	version, at, err := designfile.ReadCopy(opened)
-	if err == nil && version.Document.ID() != name.File {
-		err = designfile.ErrOtherFile
+	if err != nil {
+		return workspace.Copy{CopyName: name, Failure: err}
+	}
+	if version.Document.ID() != name.File {
+		return workspace.Copy{CopyName: name, Failure: designfile.ErrOtherFile}
 	}
 	held := map[document.AssetID]bool{}
 	for id, asset := range version.Document.Contents().Assets {
 		held[id] = designfile.Holds(opened, id, asset.Type)
 	}
-	return workspace.Copy{CopyName: name, Snapshot: version, SavedAt: at, Held: held, Failure: err}
+	return workspace.Copy{CopyName: name, Snapshot: version, SavedAt: at, Held: held}
 }
 
 func (f *Folder) CopyImage(name workspace.CopyName, id document.AssetID, kind document.AssetType) (io.ReadCloser, error) {
@@ -91,12 +85,6 @@ func (f *Folder) SaveCopy(name workspace.CopyName, version session.Snapshot, ima
 		return err
 	}
 	return designfile.WriteCopy(path, version, images, at)
-}
-
-func (f *Folder) KeepCopy(name workspace.CopyName) error {
-	marked := name
-	marked.Kept = true
-	return designfile.KeepCopy(f.copyPath(name), f.copyPath(marked))
 }
 
 func (f *Folder) RemoveCopy(name workspace.CopyName) error {

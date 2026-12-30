@@ -41,7 +41,7 @@ func TestEditsChangeOnlyTheirTargets(t *testing.T) {
 	got := apply(t, sample(),
 		document.CreateElement{ID: "new", Parent: document.InElement("list"), Index: 1, Attributes: rectangle("新しい図形")},
 		rename(sample(), "title", "見出し 2"),
-		document.DeleteElement{ID: "card"},
+		document.DeleteElements{IDs: ids{"card"}},
 		document.MoveElements{IDs: []document.ElementID{"open"}, Parent: document.InElement("list"), Index: 0},
 		document.MoveElements{IDs: []document.ElementID{"title"}, Parent: document.InPage("page2"), Index: 1},
 	)
@@ -53,7 +53,7 @@ func TestEditsChangeOnlyTheirTargets(t *testing.T) {
 	delete(want.Elements, "photo")
 	delete(want.Elements, "home")
 	want.Elements["list"] = document.Element{Attributes: want.Elements["list"].Attributes, Children: []document.ElementID{"open", "new"}}
-	want.Pages["page2"] = document.Page{Name: "部品", Mode: document.Dark, Children: []document.ElementID{"button", "title"}}
+	want.Pages["page2"] = document.Page{Name: "部品", Mode: document.Dark, Children: []document.ElementID{"button", "title", "root"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Contents() =\n%+v\nwant\n%+v", got, want)
 	}
@@ -64,7 +64,7 @@ func TestOneFailureDiscardsTheWholeBatch(t *testing.T) {
 		rename(sample(), "title", "途中"),
 		document.CreateElement{ID: "new", Parent: document.InPage("page1"), Attributes: rectangle("途中")},
 	}
-	bad := document.DeleteElement{ID: "missing"}
+	bad := document.DeleteElements{IDs: ids{"missing"}}
 	for index := range 3 {
 		refuse(t, sample(), document.ErrNotFound, index, slices.Insert(slices.Clone(good), index, document.Operation(bad))...)
 	}
@@ -108,9 +108,9 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 		"末尾を越える順番":      {create(page, 3, rectangle("")), document.ErrStructure},
 		"同じ親の末尾を越える移動":  {document.MoveElements{IDs: []document.ElementID{"list"}, Parent: page, Index: 2}, document.ErrStructure},
 		"原本の中への部品の移動":   {document.MoveElements{IDs: []document.ElementID{"button"}, Parent: document.InElement("root")}, document.ErrStructure},
-		"原本の最上位の削除":     {document.DeleteElement{ID: "root"}, document.ErrStructure},
-		"行き先のフレームの削除":   {document.DeleteElement{ID: "detail"}, document.ErrReference},
-		"個別の文言がある文字の削除": {document.DeleteElement{ID: "label"}, document.ErrReference},
+		"使用中の原本の削除":     {document.DeleteElements{IDs: ids{"root"}}, document.ErrReference},
+		"行き先のフレームの削除":   {document.DeleteElements{IDs: ids{"detail"}}, document.ErrReference},
+		"個別の文言がある文字の削除": {document.DeleteElements{IDs: ids{"label"}}, document.ErrReference},
 		"ない行き先":         {update("open", func(a *document.Attributes) { a.Click = goTo("missing") }), document.ErrReference},
 		"ない変数":          {update("open", fill("missing")), document.ErrReference},
 		"ない画像":          {update("photo", func(a *document.Attributes) { a.Content = document.Image{Asset: "missing"} }), document.ErrReference},
@@ -143,7 +143,7 @@ func TestInvalidOperationsAreRefused(t *testing.T) {
 
 func TestLinkedFrameIsDeletedTogetherWithItsLinks(t *testing.T) {
 	unlink := document.UpdateElement{ID: "open", Attributes: attributes(sample(), "open", func(a *document.Attributes) { a.Click = nil })}
-	remove := document.DeleteElement{ID: "detail"}
+	remove := document.DeleteElements{IDs: ids{"detail"}}
 
 	got := apply(t, sample(), unlink, remove)
 
@@ -163,15 +163,15 @@ func TestLockedElementsCannotBeEdited(t *testing.T) {
 	}{
 		"変更":           {"title", rename(locked(sample(), "title"), "title", "変更")},
 		"解除と同時の変更":     {"title", rename(sample(), "title", "変更")},
-		"削除":           {"title", document.DeleteElement{ID: "title"}},
+		"削除":           {"title", document.DeleteElements{IDs: ids{"title"}}},
 		"移動":           {"title", document.MoveElements{IDs: []document.ElementID{"title"}, Parent: document.InPage("page2")}},
 		"親がロック中の変更":    {"list", rename(sample(), "photo", "変更")},
-		"親がロック中の削除":    {"list", document.DeleteElement{ID: "photo"}},
+		"親がロック中の削除":    {"list", document.DeleteElements{IDs: ids{"photo"}}},
 		"親がロック中の移動":    {"list", document.MoveElements{IDs: []document.ElementID{"photo"}, Parent: document.InPage("page2")}},
 		"ロック中の親の中への作成": {"list", document.CreateElement{ID: "new", Parent: document.InElement("card"), Attributes: rectangle("")}},
 		"ロック中の親の中への移動": {"list", document.MoveElements{IDs: []document.ElementID{"button"}, Parent: document.InElement("list")}},
 		"ロック中の親の中での複製": {"list", document.DuplicateElements{As: map[document.ElementID]document.ElementID{"photo": "new"}}},
-		"ロック中の子孫がある削除": {"photo", document.DeleteElement{ID: "list"}},
+		"ロック中の子孫がある削除": {"photo", document.DeleteElements{IDs: ids{"list"}}},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -201,7 +201,7 @@ func TestLockedElementsCannotBeEdited(t *testing.T) {
 	})
 	t.Run("ロック中の子は親と一緒に動く", func(t *testing.T) {
 		got := apply(t, locked(sample(), "photo"), document.MoveElements{IDs: []document.ElementID{"card"}, Parent: document.InPage("page2")})
-		if !got.Elements["photo"].Locked || !slices.Equal(got.Pages["page2"].Children, []document.ElementID{"card", "button"}) {
+		if !got.Elements["photo"].Locked || !slices.Equal(got.Pages["page2"].Children, []document.ElementID{"card", "button", "root"}) {
 			t.Errorf("Contents() = %+v", got)
 		}
 	})
@@ -278,7 +278,7 @@ func TestShapesAndGroupsAreCopiedAndDeletedWithTheirChildren(t *testing.T) {
 			t.Errorf("%s: 複製した要素の子 = %v, want 印の複製 1 つ", parent, inside)
 		}
 
-		got = apply(t, before, document.DeleteElement{ID: "open"})
+		got = apply(t, before, document.DeleteElements{IDs: ids{"open"}})
 		for _, id := range []document.ElementID{"open", "mark"} {
 			if element, left := got.Elements[id]; left {
 				t.Errorf("%s: 要素を削除しても、%s が残った: %+v", parent, id, element)
@@ -315,7 +315,7 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 		"使われていない数でない変数": {func(c *document.Contents) { c.Numbers["unused"] = document.Variable[float64]{Dark: math.Inf(1)} }, document.ErrValue},
 		"幅のない画像":        {func(c *document.Contents) { c.Assets["photo"] = document.Asset{Type: document.PNG, Height: 1} }, document.ErrValue},
 		"高さのない画像":       {func(c *document.Contents) { c.Assets["photo"] = document.Asset{Type: document.PNG, Width: 1} }, document.ErrValue},
-		"役割のない文字への個別の文言": {func(c *document.Contents) {
+		"空の役割への個別の文字": {func(c *document.Contents) {
 			label, button := c.Elements["label"], c.Elements["button"]
 			label.Content = document.Text{}
 			button.Content = document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"": "保存"}}
@@ -329,9 +329,26 @@ func TestNewRefusesBrokenDocuments(t *testing.T) {
 			c.Elements["label"] = label
 		}, document.ErrValue},
 		"バリアントのない部品": {func(c *document.Contents) { c.Components["empty"] = document.Component{} }, document.ErrValue},
+		"ない原本": {func(c *document.Contents) {
+			c.Components["again"] = document.Component{Variants: []document.Variant{{Root: "missing"}}}
+		}, document.ErrReference},
+		"どのページにもない原本": {func(c *document.Contents) { c.Pages["page2"] = document.Page{Children: ids{"button"}} }, document.ErrStructure},
+		"2 つの部品が指す原本": {func(c *document.Contents) {
+			c.Components["again"] = document.Component{Variants: []document.Variant{{Root: "root"}}}
+		}, document.ErrDuplicateID},
+		"2 つの組み合わせが指す原本": {func(c *document.Contents) {
+			button := c.Components["button"]
+			button.Variants = append(button.Variants, document.Variant{Choice: []string{"無効"}, Root: "root"})
+			c.Components["button"] = button
+		}, document.ErrDuplicateID},
+		"原本の中の原本": {func(c *document.Contents) {
+			c.Elements["inside"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}}
+			children(c, "root", "panel", "inside")
+			c.Components["again"] = document.Component{Variants: []document.Variant{{Root: "inside"}}}
+		}, document.ErrStructure},
 		"原本の中の部品": {func(c *document.Contents) {
-			c.Pages["page2"] = document.Page{}
-			children(c, "root", "label", "button")
+			c.Pages["page2"] = document.Page{Children: ids{"root"}}
+			children(c, "root", "panel", "button")
 		}, document.ErrStructure},
 	}
 	for name, test := range tests {

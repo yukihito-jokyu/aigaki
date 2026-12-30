@@ -121,6 +121,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
       viewer.zoomStep(direction, over ? inCanvas(cursor) : undefined);
     },
     actualSize: viewer.actualSize,
+    bring: viewer.bring,
     fit: viewer.fit,
     close() {
       closing.abort();

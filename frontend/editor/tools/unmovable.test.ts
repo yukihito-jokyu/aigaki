@@ -137,7 +137,7 @@ const linesOf = (path: string, wanted: RegExp) =>
     .map((line) => line.trim());
 
 test("編集画面は、揃えるか等間隔にした後に理由を出し、選択か文書を変えるか、取り消すと消す。揃えるボタンは並んだ要素も数えて出し、解除のボタンは名前を出したフレームの自動配置を外す", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /[sS]tuck\b|const setSelected|const change = |const arrange = |^ +change\(send\)|undoTarget\(|onFree=|units=/), [
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /[sS]tuck\b|const setSelected|const change = |const arrange = |change\(send, notMoved\(|undoTarget\(|onFree=|units=/), [
     "const { selected, chosen, stuck } = workingOn(working, page?.id);",
     "const setSelected = (next: string[] | ((now: string[]) => string[])) =>",
     'setWorking((now) => ({ ...now, selected: typeof next === "function" ? next(now.selected) : next, pen: undefined, stuck: undefined }));',
@@ -145,7 +145,7 @@ test("編集画面は、揃えるか等間隔にした後に理由を出し、�
     "const change = (send: Send, failure = NOT_CHANGED) => {",
     "setStuck(undefined);",
     "const arrange = (arrangement: Arrangement) => {",
-    "change(send).catch(ignore);",
+    "change(send, notMoved(selected)).catch(ignore);",
     "setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });",
     'if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;',
     "setStuck(undefined);",

@@ -175,7 +175,6 @@ func (Image) content()     {}
 func (Instance) content()  {}
 
 type Component struct {
-	Name     string
 	Axes     []Axis
 	Variants []Variant
 }

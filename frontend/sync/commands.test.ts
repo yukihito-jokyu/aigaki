@@ -189,12 +189,12 @@ test("変換中かどうかは、変換の始まりから、終わるか欄を�
   assert.deepEqual([after("compositionstart"), after("focusout")], [true, false], "変換の途中で欄を離れた");
 });
 
-test("編集画面の値を確定するとき、入力中の欄からは焦点を外し、手前のダイアログの欄には残す", () => {
-  const left = (type: "button" | "text", inDialog: boolean) => {
+test("編集画面の値を確定するとき、入力中の欄からは焦点を外し、手前のダイアログの欄と、書体を探す欄には残す", () => {
+  const left = (type: "button" | "text", place?: "dialog *" | "[role=combobox]") => {
     let done = false;
-    const matches = (selector: string) => (selector === "dialog *" ? inDialog : focused(type).matches(selector));
+    const matches = (selector: string) => (place && selector.includes(place)) || focused(type).matches(selector);
     leaveDraft({ matches, blur: () => (done = true) });
     return done;
   };
-  assert.deepEqual([left("text", false), left("text", true), left("button", false)], [true, false, false]);
+  assert.deepEqual([left("text"), left("text", "dialog *"), left("text", "[role=combobox]"), left("button")], [true, false, false, false]);
 });

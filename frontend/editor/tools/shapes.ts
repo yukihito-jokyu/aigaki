@@ -1,14 +1,18 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
-import { cornersOf, endsOf, type Node, type Rect } from "../../render/scene.ts";
+import type { LaidOut } from "../../render/layout.ts";
+import { tidy } from "../../render/path.ts";
+import { around, cornersOf, endsOf, type Node, type Rect, resolve } from "../../render/scene.ts";
 import type { Queued, QueuedRevision } from "../../sync/editing.ts";
+import { shifted } from "./alignment.ts";
 import { drawnFrame, nextName, numbered, pageOf, type Tool } from "./frames.ts";
-import { holderAt, type Piece, type Point } from "./selection.ts";
+import { isInOriginal, originalsIn } from "./originals.ts";
+import { holderAt, type Piece, piecesOf, type Point } from "./selection.ts";
 
 export type Shape = "rectangle" | "ellipse" | "line" | "polygon";
 
 export type Placing = { tool: Exclude<Tool, "select" | "pen" | "pencil" | "text"> };
 
-export type Drawn = Rect & { parent?: string } & Pick<Element, "frame" | Shape | "path">;
+export type Drawn = Rect & { parent?: string } & Pick<Element, "frame" | Shape | "path" | "instance">;
 
 export type Placed = { page: string; drawn: Drawn & { id: string } };
 
@@ -57,7 +61,33 @@ export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Po
   return { ...rect, ...(parent && { parent: parent.id }), ...look };
 }
 
+const originalNamed = ({ elements, components }: Contents, component: string) => elements![components![component]![0]!.root]!;
+
+export function droppedInstance(document: LaidOut, component: string, at: Point, pieces: Piece[]): Drawn {
+  const { children } = originalNamed(document, component);
+  const box = around(resolve(document, { id: "", name: "", mode: "", children })) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const placed = { ...box, x: at.x - box.width / 2, y: at.y - box.height / 2 };
+  const originals = originalsIn(document);
+  const outside = pieces.map((piece) => (isInOriginal(originals, piece.within) ? { ...piece, holds: false } : piece));
+  const parent = holderAt(outside, at, nodeOf(placed, {}));
+  const inside = (axis: "x" | "y") => shifted(Math.round(placed[axis] - (parent?.[axis] ?? 0)), -box[axis]);
+  return { x: inside("x"), y: inside("y"), width: 0, height: 0, ...(parent && { parent: parent.id }), instance: { component, choice: null, texts: null } };
+}
+
+const APART = 40;
+
+export function besideGroup(document: LaidOut, page: Page, id: string): Point {
+  const group = piecesOf(document, page).find(({ node }) => node.id === id)?.node;
+  const { x, y, width, height, origin } = group?.type === "group" ? group : { x: 0, y: 0, width: 0, height: 0, origin: { x: 0, y: 0 } };
+  const level = resolve(document, page).filter((node) => node.y < y + height + APART && node.y + node.height + APART > y);
+  let left = x + width + APART;
+  const near = () => level.filter((node) => node.x < left + width + APART && node.x + node.width + APART > left);
+  for (let found = near(); found.length > 0; found = near()) left = Math.max(...found.map((node) => node.x + node.width + APART));
+  return { x: tidy(left + origin.x - x), y: origin.y };
+}
+
 export function nameOfNew(document: Contents, page: Page, drawn: Drawn): string {
+  if (drawn.instance) return originalNamed(document, drawn.instance.component).name;
   const name = drawn.path ? "パス" : SHAPES.find(({ shape }) => drawn[shape])?.name;
   return name ? numbered(name, Object.values(document.elements ?? {}).map((element) => element!.name)) : nextName(document, page);
 }
