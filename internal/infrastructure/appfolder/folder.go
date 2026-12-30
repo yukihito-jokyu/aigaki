@@ -136,6 +136,9 @@ func (f *Folder) Load(id document.FileID) (session.Snapshot, error) {
 
 func (f *Folder) Image(from document.FileID, id document.AssetID, kind document.AssetType) (io.ReadCloser, error) {
 	content, err := readBody(f, from, func(body *designfile.Opened) ([]byte, error) {
+		if !designfile.Holds(body, id, kind) {
+			return nil, fmt.Errorf("画像 %q: %w", id, workspace.ErrNotFound)
+		}
 		return designfile.ReadImage(body, id, kind)
 	})
 	return io.NopCloser(bytes.NewReader(content)), err

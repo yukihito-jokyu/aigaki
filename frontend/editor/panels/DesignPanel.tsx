@@ -28,7 +28,7 @@ type DesignPanelProps = {
   onPosition: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
   onReplace: (image: string) => void;
-  onText: (id: string, text: string) => void;
+  onText: (id: string, text: string) => Sent | undefined;
   path?: { target: Target; pen: Pen };
   onStep: (step: Step) => Sent | undefined;
   onDone: () => void;
@@ -141,7 +141,7 @@ function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, 
       )}
       {path && <PathFields {...path} edits={edits} onStep={onStep} />}
       {(path ? paintsOf(chosen) : sectionsOf(drawn)).map(({ title, items, part, open, removable }) => (
-        <section key={title}>
+        <section key={items.includes("x") ? "x" : title}>
           <div className="section-head">
             <h2 className={part && !open ? "closed" : undefined}>{title}</h2>
             {part && removable && (

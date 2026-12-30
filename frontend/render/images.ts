@@ -10,6 +10,7 @@ export type Pictures = ReturnType<typeof createPictures>;
 
 const MOST_BYTES = 256 * 2 ** 20;
 const LONGEST_SIDE = 8192;
+const RETRY_AFTER = 1000;
 
 const SIGNATURES = [
   [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
@@ -44,7 +45,7 @@ function plan(used: Used[], limit: number): Map<string, number> {
 
 export function createPictures(decode: Decode, limit = MOST_BYTES) {
   const held = new Map<string, { image?: Image; parts: number; bytes: number }>();
-  const missed = new Set<string>();
+  const missed = new Map<string, number>();
   let used = new Map<string, Used>();
   let loading = false;
   let closed = false;
@@ -63,7 +64,7 @@ export function createPictures(decode: Decode, limit = MOST_BYTES) {
   return {
     begin() {
       used = new Map();
-      missed.clear();
+      for (const [source, at] of missed) if (performance.now() - at > RETRY_AFTER) missed.delete(source);
     },
     use(picture: Picture, scale: number): Image | undefined {
       used.set(picture.source, { ...picture, scale: Math.max(scale, used.get(picture.source)?.scale ?? 0) });
@@ -77,7 +78,7 @@ export function createPictures(decode: Decode, limit = MOST_BYTES) {
       const size = sizeOf(used.get(source)!, parts);
       loading = true;
       const image = await decode(source, size).catch(() => {
-        missed.add(source);
+        missed.set(source, performance.now());
       });
       loading = false;
       if (closed) {
