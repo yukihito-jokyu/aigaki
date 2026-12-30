@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fileLabel, firstPress, granted, levelLabel, type Permission, type Permissions } from "../sync/access.ts";
+import { fileLabel, granted, levelLabel, type Permission, type Permissions } from "../sync/access.ts";
 import { revokeAccess, setAccess } from "../sync/documents.ts";
 import type { Latest } from "../sync/follow.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
@@ -82,7 +82,7 @@ export function PermissionRow({ permission, onChange, onRevoke }: PermissionRowP
           {menu && (
             <Menu onClose={() => setMenu(false)}>
               {Object.entries(granted).map(([choice, label]) => (
-                <button key={choice} type="button" className="row" aria-current={choice === level} onClick={(press) => firstPress(press) && onChange(choice)}>
+                <button key={choice} type="button" className="row" aria-current={choice === level} onClick={() => onChange(choice)}>
                   {label}
                 </button>
               ))}
@@ -92,7 +92,7 @@ export function PermissionRow({ permission, onChange, onRevoke }: PermissionRowP
       </td>
       <td>
         {level in granted && (
-          <button type="button" className="button revoke" aria-label={`${product}の${label}を解除`} onClick={(press) => firstPress(press) && onRevoke()}>
+          <button type="button" className="button revoke" aria-label={`${product}の${label}を解除`} onClick={onRevoke}>
             解除
           </button>
         )}

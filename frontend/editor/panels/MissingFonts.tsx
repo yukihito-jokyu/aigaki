@@ -55,6 +55,7 @@ export function ReplaceFonts({ missing, answer: { step, fonts, failed }, onLeave
                     label="書体"
                     value={family}
                     loading={found ? undefined : "ほかの書体を読み込んでいます…"}
+                    search
                     options={[{ value: "", name: font }, ...familiesOf(faces).map((family) => ({ value: family, name: family }))]}
                     onChoose={(family) => onChoose(font, inFamily(faces, family, { font, now }))}
                   />

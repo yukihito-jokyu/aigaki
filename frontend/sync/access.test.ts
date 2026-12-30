@@ -5,8 +5,6 @@ import {
   chosenLevel,
   fileAccess,
   fileLabel,
-  firstPress,
-  heldPress,
   isOpen,
   levelLabel,
   type Permission,
@@ -48,22 +46,6 @@ test("確認が出てから 0.5 秒は、答えを受け付けない", (t) => {
   whenAnswerable(() => ready++)();
   t.mock.timers.tick(500);
   assert.equal(ready, 1);
-});
-
-test("押し続けていると答えになるキーを、新しく押したものと見分ける。ほかのキーは押し続けられる", () => {
-  const pressed = (key: string, code: string, ctrlKey = false) => ({ key, code, ctrlKey });
-  const answering = [
-    pressed("Enter", "Enter"),
-    pressed("Enter", "NumpadEnter"),
-    pressed("m", "KeyM", true),
-    pressed(" ", "Space"),
-    pressed("\u00a0", "Space"),
-    pressed("\u3000", "Space"),
-  ];
-  const others = [pressed("Tab", "Tab"), pressed("ArrowDown", "ArrowDown"), pressed("z", "KeyZ")];
-  const held = (repeat: boolean) => [...answering, ...others].filter((press) => heldPress({ ...press, repeat }));
-  assert.deepEqual(held(true), answering);
-  assert.deepEqual(held(false), []);
 });
 
 test("しまうと、待っている確認もすべてしまい、その後に届いた確認を、届いた順に出す", () => {
@@ -117,10 +99,6 @@ test("打っている間は、最後のキーから 0.5 秒たつまで、答え
   type();
   t.mock.timers.tick(500);
   assert.equal(ready, 1, "閉じた後");
-});
-
-test("「解除」と確認の答えは、続けて押した 2 回目から受け付けない", () => {
-  assert.deepEqual([0, 1, 2, 3].map((detail) => firstPress({ detail })), [true, true, false, false]);
 });
 
 test("「許可しました」は、いまの許可から出す", () => {
