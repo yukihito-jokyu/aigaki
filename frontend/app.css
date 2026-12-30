@@ -1225,10 +1225,14 @@ button {
   flex-direction: column;
   gap: 20px;
   padding: 16px;
-  padding-right: var(--scrollbar);
+  padding-right: 2px;
   overflow-y: auto;
   border-left: 1px solid var(--line);
   background: var(--surface);
+}
+
+.panel > * {
+  max-width: 255px;
 }
 
 .panel :is(button, input, textarea) {
