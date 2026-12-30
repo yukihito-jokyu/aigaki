@@ -3912,12 +3912,13 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"変数の色を変えても、不透明度を残す", varFields, "withHex(hex, value)", "withHex(hex, undefined)", "変数の色を変えても、変数の不透明度は残す"},
 	{"ダークの所にある文字も、使えない値かを確かめる", texts, "light: value, dark: value", "light: value", "変数の値を変える前に、大きさか行間に使っている文字が、ファイルのどこにあっても、表示できるかを確かめる"},
 	{"いまの色の変数をもう一度押しても、何も送らない", colorRows, "id !== bound && onAssign(id)", "onAssign(id)", "色の変数の行を押すと割り当て、いまの変数の行を押しても、何も送らない"},
-	{"変数から外すと、「色を直接選ぶ」に切り替わる", colorRows, "(binding.onFree(), setChoosing(false))", "binding.onFree()", "変数から外すと、外してから、「色を直接選ぶ」に切り替わる"},
-	{"切り替えるだけでなく、変数から外す", colorRows, "(binding.onFree(), setChoosing(false))", "setChoosing(false)", "変数から外すと、外してから、「色を直接選ぶ」に切り替わる"},
+	{"変数から外しても、「色を直接選ぶ」に切り替えない", colorRows, "<VariableRows {...binding} />", "<VariableRows {...binding} onFree={() => (binding.onFree(), setChoosing(false))} />", "変数から外しても、「変数から選ぶ」のままにする。続けて押した 2 回目が、同じ位置に出た色の四角に当たらない"},
+	{"外す行で、変数から外す", colorRows, "tabIndex={0} onClick={onFree}", "tabIndex={0}", "変数から外しても、「変数から選ぶ」のままにする。続けて押した 2 回目が、同じ位置に出た色の四角に当たらない"},
 	{"色を変数にするとき、色を選ぶ画面を閉じる", fields, "                  close();\n                  onName(shown);", "                  onName(shown);", "「この色を変数にする」を押すと、入れた色を確定し、色を選ぶ画面を閉じてから、名前を聞く"},
 	{"変数を出している間、「デザイン」のタブを出さない", designing, "{!variable && (", "{(", "右の欄は、変数を出している間、「デザイン」のタブを出さない"},
 	{"変数が 1 つでもあれば、一覧の作り方を出さない", varRows, "colors.length + numbers.length === 0", "colors.length === 0", "変数の一覧の作り方は、色も数値も 1 つもないときだけ出す"},
 	{"取り消した変数を使う要素を、貼り付けない", check, "\t\treturn ErrType\n\tdefault:\n\t\treturn ErrReference\n", "\t\treturn ErrType\n\tdefault:\n\t\treturn nil\n", "TestPasteRefusesWhatTheDocumentCannotHold"},
+	{"変数から選べる色の画面の高さを、変えない", "frontend/app.css", ".picker:has(> .segments) {\n  height: 326px;\n}\n", "", "変数から選べる色の画面は、切り替えても、割り当てても、外しても、高さを変えない"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

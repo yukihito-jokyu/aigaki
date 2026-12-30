@@ -105,7 +105,7 @@ export function ColorPicker({ hex = "#ffffff", drafting, field, binding, onPick,
           </button>
         </div>
       )}
-      {binding && choosing ? <VariableRows {...binding} onFree={() => (binding.onFree(), setChoosing(false))} /> : direct}
+      {binding && choosing ? <VariableRows {...binding} /> : direct}
     </div>
   );
 }

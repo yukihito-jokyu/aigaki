@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -64,15 +65,24 @@ test("色の変数の行を押すと割り当て、いまの変数の行を押�
   assert.deepEqual(sent, ["paper"]);
 });
 
-test("変数から外すと、外してから、「色を直接選ぶ」に切り替わる", () => {
+test("変数から外しても、「変数から選ぶ」のままにする。続けて押した 2 回目が、同じ位置に出た色の四角に当たらない", () => {
   let freed = 0;
   const markup = during(
     (type, { onFree }) => type === VariableRows && onFree(),
     () => renderToStaticMarkup(createElement(ColorPicker, { hex: "#000000", binding: { variables, bound: "navy", onFree: () => freed++ } })),
   );
   assert.equal(freed, 1);
-  assert.match(markup, /role="slider"/);
-  assert.doesNotMatch(markup, /変数から外す/);
+  assert.doesNotMatch(markup, /role="slider"/);
+  during(
+    (_, { className, onClick }) => className === "row free" && onClick(),
+    () => renderToStaticMarkup(createElement(VariableRows, { variables, bound: "navy", onFree: () => freed++ })),
+  );
+  assert.equal(freed, 2);
+});
+
+test("変数から選べる色の画面は、切り替えても、割り当てても、外しても、高さを変えない", () => {
+  const css = readFileSync(join(import.meta.dirname, "../../app.css"), "utf8");
+  assert.match(css, /\n\.picker:has\(> \.segments\) \{\n  height: 326px;\n\}/, "小さい窓では、色の画面を欄の上に出す。高さが変わると中身が上下に動き、続けて押した 2 回目が、別の行か色の四角に当たる。直し方: frontend/app.css で、中身の一番高いときに合わせた高さに決める");
 });
 
 test("「この色を変数にする」を押すと、入れた色を確定し、色を選ぶ画面を閉じてから、名前を聞く", (t) => {

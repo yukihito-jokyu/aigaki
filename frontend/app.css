@@ -1623,6 +1623,10 @@ label.field {
   box-shadow: var(--shadow-stage);
 }
 
+.picker:has(> .segments) {
+  height: 326px;
+}
+
 .picker p {
   margin: 0;
   color: var(--ink-soft);
