@@ -141,10 +141,11 @@ export type ChoiceProps = {
   options: Option[];
   loading?: string;
   search?: boolean;
+  title?: string;
   onChoose: (value: string) => void;
 };
 
-export function Choice({ label, value, options, loading, search, onChoose }: ChoiceProps) {
+export function Choice({ label, value, options, loading, search, title, onChoose }: ChoiceProps) {
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLButtonElement>(null);
   const List = search ? SearchList : ChoiceList;
@@ -154,6 +155,7 @@ export function Choice({ label, value, options, loading, search, onChoose }: Cho
         ref={field}
         type="button"
         className="field"
+        title={title}
         tabIndex={0}
         aria-label={value === MIXED ? spokenOf(label, value) : undefined}
         aria-haspopup="listbox"

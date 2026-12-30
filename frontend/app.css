@@ -1462,6 +1462,18 @@ button {
   white-space: nowrap;
 }
 
+.variant .field > span:first-child {
+  flex: 0 99999 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.variant .field .chosen {
+  flex: 1 1 auto;
+}
+
 .sizing {
   position: relative;
   grid-column: 1 / -1;

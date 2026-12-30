@@ -1,5 +1,6 @@
 import { PlusIcon } from "../../files/icons.tsx";
 import type { Editing, Sent } from "../../sync/editing.ts";
+import { shownOf } from "./choosing.ts";
 import type { InstanceText, Original as Edited } from "./components.ts";
 import { Choice, type ChoiceProps, Field, LongField } from "./Field.tsx";
 import { readName } from "./values.ts";
@@ -44,8 +45,8 @@ export function AxisFields({ axes, edits, onAxis, onAxisName, onOption, onAdd }:
 }
 
 export const VariantField = (choice: ChoiceProps) => (
-  <section>
-    <Choice {...choice} />
+  <section className="variant">
+    <Choice {...choice} title={`${choice.label}\n${shownOf(choice.options, choice.value)}`} />
   </section>
 );
 

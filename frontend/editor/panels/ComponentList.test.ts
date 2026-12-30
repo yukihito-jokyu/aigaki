@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createElement } from "react";
@@ -14,7 +15,7 @@ const { ComponentList } = await vite.ssrLoadModule("/editor/panels/ComponentList
 const { DesignPanel } = await vite.ssrLoadModule("/editor/panels/DesignPanel.tsx");
 const words = (markup: string) => markup.replace(/<[^>]*>/g, "|").split("|").filter(Boolean);
 
-const { AxisFields, DetachField, InstanceTexts } = await vite.ssrLoadModule("/editor/panels/InstanceFields.tsx");
+const { AxisFields, DetachField, InstanceTexts, VariantField } = await vite.ssrLoadModule("/editor/panels/InstanceFields.tsx");
 
 test("部品の一覧には、名前と使っている数、置き方、原本の見方を出し、選んだ原本に印を付ける。部品がなければ、登録の仕方を書く", () => {
   const listed = (components: object[]) => renderToStaticMarkup(createElement(ComponentList, { components, selected: ["root"] }));
@@ -94,6 +95,14 @@ test("項目の欄は、空にしても送り、選択肢の欄は、空にす�
   button.props.onClick();
   section.props.children[0].props.children[1].props.onClick();
   assert.deepEqual(sent, [["項目", 1, ""], ["選択肢", 1, "大"], ["＋", 1], ["足す"]]);
+});
+
+test("組み合わせの欄は、入りきらなければ、見出しから先に縮める。カーソルを重ねると、見出しも、選んだ組み合わせも、全部を出す", () => {
+  const options = [{ value: "on", name: "主役・通常" }, { value: "off", name: "控えめ・無効" }];
+  const titleOf = (value: string) => renderToStaticMarkup(createElement(VariantField, { label: "種類・状態", value, options, onChoose() {} })).match(/^<section class="variant"><button[^>]*title="([^"]*)"/)?.[1];
+  assert.deepEqual([titleOf("on"), titleOf("off")], ["種類・状態\n主役・通常", "種類・状態\n控えめ・無効"]);
+  const css = readFileSync(join(import.meta.dirname, "../../app.css"), "utf8");
+  assert.ok(css.includes(".variant .field > span:first-child {\n  flex: 0 99999 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.variant .field .chosen {\n  flex: 1 1 auto;\n}"));
 });
 
 test("右の欄は、組み合わせの一覧を「原本を見る」のすぐ下、文字の欄の上に出す。中身が見えない部品を選んだときも出す", () => {
