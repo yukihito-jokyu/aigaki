@@ -88,7 +88,7 @@ func (op PasteElements) apply(d *draft) error {
 		_, chosen = d.elements[into.element].Content.(Frame)
 		chosen = chosen && !slices.ContainsFunc(op.Copied.Roots, func(r CopiedRoot) bool { return r.Box.Width >= size.Width && r.Box.Height >= size.Height })
 	}
-	ids, pasted, resized, taken := []ElementID{}, map[ElementID]CopiedRoot{}, map[ElementID]bool{}, d.taken()
+	ids, pasted, resized, reboxed, taken := []ElementID{}, map[ElementID]CopiedRoot{}, map[ElementID]bool{}, map[ElementID]bool{}, d.taken()
 	for _, root := range op.Copied.Roots {
 		as, parent, at := op.As[root.ID], root.Parent, root.InParent
 		if as == "" {
@@ -108,12 +108,15 @@ func (op PasteElements) apply(d *draft) error {
 			return err
 		}
 		root.Parent = parent
-		ids, pasted[as], resized[as] = append(ids, as), root, root.Mode != d.modeIn(parent) && d.resizes(as)
+		ids, pasted[as] = append(ids, as), root
+		if root.Mode != d.modeIn(parent) {
+			resized[as], reboxed[as] = d.resizes(as), d.reboxes(as)
+		}
 	}
 	if chosen && len(ids) > 0 {
 		d.bringInto(into.element, ids, pasted, resized)
 	}
-	d.stepAside(ids, pasted, resized, taken, op.Step)
+	d.stepAside(ids, pasted, resized, reboxed, taken, op.Step)
 	return nil
 }
 
@@ -176,6 +179,28 @@ func (d *draft) boxOf(id ElementID, root CopiedRoot) Rect {
 	return root.Box.moved(at.X-root.InParent.X, at.Y-root.InParent.Y)
 }
 
+// グループと部品を囲む枠は、図形からはみ出した文字も囲む。はみ出すかは、Go では測れないので、文字の大きさが変われば、枠も変わるとみなす。
+func (d *draft) reboxes(id ElementID) bool {
+	if Holds(d.elements[id].Content) {
+		return d.resizes(id)
+	}
+	var inside func(ElementID) bool
+	inside = func(id ElementID) bool {
+		row := d.elements[id]
+		children := row.Children
+		switch content := row.Content.(type) {
+		case Frame:
+			children = nil
+		case Instance:
+			if made := d.components[content.Component]; made != nil && offers(made.Variants, content.Choice) {
+				children, _ = d.held(row)
+			}
+		}
+		return d.resizes(id) || slices.ContainsFunc(children, inside)
+	}
+	return inside(id)
+}
+
 func (d *draft) bringInto(frame ElementID, ids []ElementID, pasted map[ElementID]CopiedRoot, resized map[ElementID]bool) {
 	size, box := d.rect(frame), d.boxOf(ids[0], pasted[ids[0]])
 	for _, id := range ids {
@@ -209,21 +234,18 @@ func (d *draft) taken() map[spot]bool {
 	for id, in := range d.places {
 		at := d.box(id).moved(0, 0)
 		taken[spot{in, at}] = true
-		if d.resizes(id) {
+		if d.reboxes(id) {
 			taken[spot{in, at.corner()}] = true
 		}
 	}
 	return taken
 }
 
-func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, resized map[ElementID]bool, taken map[spot]bool, step float64) {
+func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, resized, reboxed map[ElementID]bool, taken map[spot]bool, step float64) {
 	by := 0.0
 	covered := func(id ElementID) bool {
-		at := d.boxOf(id, pasted[id]).moved(by, by)
-		if resized[id] {
-			at = at.corner()
-		}
-		return taken[spot{pasted[id].Parent, at}]
+		at, in := d.boxOf(id, pasted[id]).moved(by, by), pasted[id].Parent
+		return !resized[id] && taken[spot{in, at}] || reboxed[id] && taken[spot{in, at.corner()}]
 	}
 	for tries := len(taken); tries > 0 && slices.ContainsFunc(ids, covered); tries-- {
 		by += step
