@@ -119,6 +119,7 @@ const (
 	parts      = "internal/breakage_parts_test.go"
 	singleRead = "internal/single_read_test.go"
 	strictRead = "internal/strict_input_test.go"
+	unverified = "internal/unchecked_failure_test.go"
 	pointing   = "internal/usecase/workspace/target.go"
 	agents     = "internal/adapter/agent/agent.go"
 	helper     = "internal/infrastructure/agentsocket/client.go"
@@ -2398,6 +2399,30 @@ func syncFolder(path string) error {
 	{"渡された Decoder で読むのも見つける", strictRead, `"(*encoding/json.Decoder).Decode", `, "", "TestLooseInputIsFound"},
 	{"JSON を読まなくなった関数を、読んでよい関数に残さない", strictRead, "!used[function]", "false", "TestLooseInputIsFound"},
 	{"知らない項目を断らない読み方を止めたら、直し方を伝える", strictRead, "append(problems, strictInputFix)", "problems", "TestLooseInputIsFound"},
+	{"「成功して、かつ」の if の後ろは、失敗したときも通るとみなす", unverified, "return yes, join(first, second)", "_ = first\n			return yes, second", "TestUncheckedFailuresAreFound"},
+	{"構造体のメソッドの中で、空のポインタをたどる使い方も見つける", unverified, "!(method && holdsNil(t))", "!(method && false)", "TestUncheckedFailuresAreFound"},
+	{"空でも落ちない、項目の読み出しは止めない", unverified, "!(method && holdsNil(t))", "!(method || holdsNil(t))", "TestUncheckedFailuresAreFound"},
+	{"空でも落ちない、マップと配列の読み出しは止めない", unverified, "case *types.Map, *types.Array:", "case nil:", "TestUncheckedFailuresAreFound"},
+	{"空でも使える time.Time を、落ちる値とみなさない", unverified, `t.String() == "time.Time"`, "false", "TestUncheckedFailuresAreFound"},
+	{"エラーを次の関数のエラーで上書きしたら、前の値は確かめていないとみなす", unverified, "			left[value] = value\n", "			left[value] = failure\n", "TestUncheckedFailuresAreFound"},
+	{"エラーを nil に戻しても、確かめたとみなさない", unverified, ` && !isIdent(from[0], "nil")`, "", "TestUncheckedFailuresAreFound"},
+	{"片方の枝だけでエラーを上書きしても、前の値は確かめていないとみなす", unverified, "ok && other != failure", "ok && other != failure && false", "TestUncheckedFailuresAreFound"},
+	{"値が nil でないと分かれば、使ってよいとみなす", unverified, "value == (e.Op == token.NEQ)", "!value && e.Op == token.EQL", "TestUncheckedFailuresAreFound"},
+	{"一緒に返った真偽値が真なら、使ってよいとみなす", unverified, "return now.without(failure), now", "_ = failure\n			return now, now", "TestUncheckedFailuresAreFound"},
+	{"成功したかを入れた変数が真なら、使ってよいとみなす", unverified, "				left[last] = failure\n", "				delete(left, last)\n", "TestUncheckedFailuresAreFound"},
+	{"アプリを終える処理の後ろは、通らないとみなす", unverified, `, "log.Fatal"`, "", "TestUncheckedFailuresAreFound"},
+	{"繰り返しの中で得た値を、次の回で使うのも見つける", unverified, "for range 2 {", "for range 1 {", "TestUncheckedFailuresAreFound"},
+	{"繰り返しを途中で抜けた後も調べる", unverified, "f.breaks = join(f.breaks, now)", "f.breaks = join(f.breaks, nil)", "TestUncheckedFailuresAreFound"},
+	{"終わりのない繰り返しの後ろは、抜けた所からだけ来るとみなす", unverified, "return now, unreachable\n	}\n	switch", "return now, now\n	}\n	switch", "TestUncheckedFailuresAreFound"},
+	{"switch の後ろの枝は、前の枝の条件が外れたとみなす", unverified, "enter, now = join(enter, yes), no", "_ = no\n				enter = join(enter, yes)", "TestUncheckedFailuresAreFound"},
+	{"select の枝の中も調べる", unverified, "f.steps(clause.Body, f.step(clause.Comm, now))", "f.step(clause.Comm, now)", "TestUncheckedFailuresAreFound"},
+	{"名前を付けた繰り返しの中も調べる", unverified, "return f.step(s.Stmt, now)", "return now", "TestUncheckedFailuresAreFound"},
+	{"関数の中で使うのも見つける", unverified, "			f.steps(n.Body.List, now)\n			return false\n		case *ast.BinaryExpr:", "			return false\n		case *ast.BinaryExpr:", "TestUncheckedFailuresAreFound"},
+	{"返った関数を呼ぶのも見つける", unverified, "				f.use(n.Fun, nil, now)\n", "", "TestUncheckedFailuresAreFound"},
+	{"添字で読むのも見つける", unverified, "		case *ast.IndexExpr:\n			f.use(n.X, nil, now)\n", "", "TestUncheckedFailuresAreFound"},
+	{"範囲を切り出すのも見つける", unverified, "		case *ast.SliceExpr:\n			f.use(n.X, nil, now)\n", "", "TestUncheckedFailuresAreFound"},
+	{"ポインタの先を読むのも見つける", unverified, "		case *ast.StarExpr:\n			f.use(n.X, nil, now)\n", "", "TestUncheckedFailuresAreFound"},
+	{"エラーを確かめる前に使うのを止めたら、直し方を伝える", unverified, "append(problems, uncheckedFix)", "problems", "TestUncheckedFailuresAreFound"},
 
 	{"保存していない変更があれば閉じない", files, "closing.Saved != closing.Revision", "false", "TestSavedRevisionTrailsTheCommittedOne"},
 	{"保存中に確定した変更を、保存済みに数えない", files, "Idle, file.attempted, 0", "Idle, file.Revision, 0", "TestSavedRevisionTrailsTheCommittedOne"},
