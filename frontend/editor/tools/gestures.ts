@@ -8,7 +8,7 @@ import { type Arrangement, type Distance, distancesOf, type Resized, shifted, sn
 import { pageOf, SMALLEST_DRAG, type Tool } from "./frames.ts";
 import { holdsComponent, isInOriginal, originalsIn } from "./originals.ts";
 import { cents, sized } from "./pictures.ts";
-import { boxesOf, boxOf, chosenOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, modeIn, movable, movedBy, outermost, overlap, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, pull, ratioOf, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
+import { boxesOf, boxOf, chosenOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, overlap, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, pull, ratioOf, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
 import { applied } from "./texts.ts";
 import { draggedInVain } from "./unmovable.ts";
@@ -417,17 +417,7 @@ function placesIn(pieces: Piece[]) {
   };
 }
 
-// 並びでない所の、違うモードの親へ移る要素。ほかの要素は、親が変わっても大きさが変わらない。
-function resizing(document: Contents, pieces: Piece[], rects: Rects): string[] {
-  const paths = new Map(pieces.map(({ node, within }) => [node.id, within]));
-  const page = document.pages![pageAround(document, pieces)];
-  const modeAt = (path: string[]) => modeIn(document, page, path);
-  return Object.keys(rects).filter((id) => {
-    const { into } = rects[id]!;
-    const path = paths.get(id);
-    return into !== undefined && !!path && !flows(document.elements![into]) && modeAt(path) !== modeAt(into ? [...paths.get(into)!, into] : []);
-  });
-}
+const enteredIn = ({ elements }: Contents, rects: Rects) => Object.keys(rects).filter((id) => rects[id]!.into !== undefined && !flows(elements![rects[id]!.into!]));
 
 const pageAround = (document: Contents, pieces: Piece[]) => document.pages!.findIndex(({ children }) => children?.includes(pieces[0]!.node.id));
 
@@ -450,7 +440,7 @@ const laidAfter = (document: LaidOut, engine?: Engine) => (rects: Rects): LaidOu
 function withLost(document: LaidOut, pieces: Piece[], rects: Rects, after: (rects: Rects) => LaidOut): Rects {
   const element = (id: string) => document.elements![id]!;
   const parents = parentsIn(document);
-  const entered = resizing(document, pieces, rects);
+  const entered = enteredIn(document, rects);
   const isCarrying = ({ node: { id }, within }: Piece) => {
     const parent = rects[id] && (rects[id].into ?? parents.get(id));
     return parent !== undefined && !flows(element(parent)) && !isScreen(element(id), within) && !!element(id).children?.length;
@@ -524,7 +514,7 @@ function carriedRects(press: Moving, by: Distance, document: LaidOut, pieces: Pi
 function resizedBy(press: Moving, document: LaidOut, pieces: Piece[], after: (rects: Rects) => LaidOut): Resized | undefined {
   const by = distanceOf(press);
   const rects = carriedRects(press, by, document, pieces);
-  const entered = resizing(document, pieces, rects);
+  const entered = enteredIn(document, rects);
   if (entered.length === 0) return undefined;
   const [was, now] = [boxesOf(pieces), boxesOf(piecesAround(after(rects), pageAround(document, pieces), new Set(entered)))];
   const boxes = new Map<string, Rect>();
@@ -567,7 +557,7 @@ function withLeaving(document: LaidOut, pieces: Piece[], id: string, rects: Rect
   const into = leaving[id]?.into;
   if (into === undefined) return rects;
   const left = layered(rects, leaving);
-  return into && resizing(document, pieces, left).length > 0 ? withLeaving(document, pieces, id, left, after) : left;
+  return into && enteredIn(document, left).length > 0 ? withLeaving(document, pieces, id, left, after) : left;
 }
 
 function leavingHolders(document: LaidOut, pieces: Piece[], id: string): Rects {
