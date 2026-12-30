@@ -1,5 +1,6 @@
 import type { Contents, Element } from "../../render/document.ts";
 import { type LaidOut, laidOut } from "../../render/layout.ts";
+import type { Engine } from "../../render/paragraph.ts";
 import { isFlat, type PathShape, tidy } from "../../render/path.ts";
 import type { Node, Rect } from "../../render/scene.ts";
 import { toDocument, type View } from "../canvas/view.ts";
@@ -428,7 +429,9 @@ function piecesAround(document: LaidOut, page: number, ids: Set<string>): Piece[
   return piecesOf({ ...document, elements: { ...document.elements, ...ways } }, { ...rest, children: roots });
 }
 
-function withLost(document: LaidOut, pieces: Piece[], rects: Rects, after = (rects: Rects): LaidOut => laidOut(withRects(document, rects))): Rects {
+const laidAfter = (document: LaidOut, engine?: Engine) => (rects: Rects): LaidOut => laidOut(withRects(document, rects), engine);
+
+function withLost(document: LaidOut, pieces: Piece[], rects: Rects, after: (rects: Rects) => LaidOut): Rects {
   const element = (id: string) => document.elements![id]!;
   const parents = parentsIn(document);
   const isCarrying = ({ node: { id }, within }: Piece) => {
@@ -456,17 +459,17 @@ function withLost(document: LaidOut, pieces: Piece[], rects: Rects, after = (rec
   return isFull ? withLost(document, pieces, found, after) : found;
 }
 
-export function arranged(document: LaidOut, pieces: Piece[], selected: string[], arrangement: Arrangement): Rects {
+export function arranged(document: LaidOut, pieces: Piece[], selected: string[], arrangement: Arrangement, engine?: Engine): Rects {
   const destination = destinationsInSight(pieces);
   const ids = movable(document, pieces, selected);
   const moves = new Map(distancesOf(pieces, ids, arrangement).map((move) => [move.id, { ...move, ...destination(move.id, move) }]));
-  return withLost(document, pieces, movedRects(document, pieces, ids.map((id) => moves.get(id) ?? { id, dx: 0, dy: 0, into: "", changes: false })));
+  return withLost(document, pieces, movedRects(document, pieces, ids.map((id) => moves.get(id) ?? { id, dx: 0, dy: 0, into: "", changes: false })), laidAfter(document, engine));
 }
 
-export const positioned = (document: LaidOut, pageId: string | undefined, changes: Rects): Rects =>
-  withLost(document, piecesOf(document, pageOf(document, pageId)), placedAt(document, pageId, changes));
+export const positioned = (document: LaidOut, pageId: string | undefined, changes: Rects, engine?: Engine): Rects =>
+  withLost(document, piecesOf(document, pageOf(document, pageId)), placedAt(document, pageId, changes, engine), laidAfter(document, engine));
 
-function placedAt(document: LaidOut, pageId: string | undefined, changes: Rects): Rects {
+function placedAt(document: LaidOut, pageId: string | undefined, changes: Rects, engine?: Engine): Rects {
   const page = pageOf(document, pageId);
   const pieces = piecesOf(document, page);
   const flowing = laidIn(document);
@@ -485,7 +488,7 @@ function placedAt(document: LaidOut, pageId: string | undefined, changes: Rects)
   });
   const rects = movedRects(document, pieces, moves);
   const inner = ids.filter((id) => !outer.has(id));
-  return inner.length === 0 ? rects : { ...rects, ...placedAt(laidOut(withRects(document, rects)), pageId, changesOf(inner)) };
+  return inner.length === 0 ? rects : { ...rects, ...placedAt(laidAfter(document, engine)(rects), pageId, changesOf(inner), engine) };
 }
 
 export function draggedRects(
@@ -493,7 +496,7 @@ export function draggedRects(
   document: LaidOut,
   pieces: Piece[],
   { dx, dy } = distanceOf(press),
-  after = (rects: Rects): LaidOut => laidOut(withRects(document, rects)),
+  after = laidAfter(document),
 ): Rects {
   if (!press.moved || (dx === 0 && dy === 0)) return {};
   const element = (id: string) => document.elements![id]!;

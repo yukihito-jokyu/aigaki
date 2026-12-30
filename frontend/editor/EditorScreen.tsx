@@ -183,17 +183,17 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     setRefused(undefined);
     discard();
   };
-  const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
-  const laying = async (revision: number) => {
-    const { document } = loaded!.revision === revision ? loaded! : await source.load();
-    const laid = await lay(document);
-    return { laid, rects: laidRects(document, laid), engine: needsLayout(document) ? await loadEngine() : undefined };
+  const lay = async (document: Contents) => {
+    const engine = needsLayout(document) ? await loadEngine() : undefined;
+    const laid = engine ? await laidOutWithFonts(engine, document) : laidOut(document);
+    return { laid, rects: laidRects(document, laid), engine };
   };
+  const laying = async (revision: number) => lay((loaded!.revision === revision ? loaded! : await source.load()).document);
   const laidAt = async (revision: number) => (await laying(revision)).rects;
-  const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
+  const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>, engine?: Engine) => Promise<number>) =>
     onLatest(source.load, async ({ document, revision }) => {
-      const laid = await lay(document);
-      return send({ document: laid, revision }, laidRects(document, laid));
+      const { laid, rects, engine } = await lay(document);
+      return send({ document: laid, revision }, rects, engine);
     });
   const place = (drawn: Drawn & { id: string }) => {
     const placed = [drawn.id];
@@ -372,15 +372,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     return true;
   };
   const arrange = (arrangement: Arrangement) => {
-    const send = onLaid(({ document, revision }, rects) => {
+    const send = onLaid(({ document, revision }, rects, engine) => {
       const now = piecesOf(document, pageOf(document, page?.id));
-      return changeElements(fileId, revision, arranged(document, now, selected, arrangement), rects);
+      return changeElements(fileId, revision, arranged(document, now, selected, arrangement, engine), rects);
     });
     change(send, notMoved(selected)).catch(ignore);
     setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });
   };
   const position = (changes: Changes) =>
-    change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)), notMoved(Object.keys(changes)));
+    change(onLaid(({ document, revision }, rects, engine) => changeElements(fileId, revision, positioned(document, page?.id, changes, engine), rects)), notMoved(Object.keys(changes)));
   const remove = (ids: string[], seen?: Rows) => {
     change((revision) => sendDeletion(revision, ids, seen), notDeleted(ids)).catch(ignore);
   };

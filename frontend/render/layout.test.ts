@@ -902,13 +902,17 @@ test("編集画面は、送る番号の文書と、文字を測る道具で、�
   const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
   const linesOf = (name: string) => editor.match(new RegExp(`const ${name} = .*?\\n {2}\\};`, "s"))?.[0].split("\n").slice(1, -1).map((line) => line.trim());
   assert.deepEqual(
-    linesOf("laying"),
+    linesOf("lay"),
     [
-      "const { document } = loaded!.revision === revision ? loaded! : await source.load();",
-      "const laid = await lay(document);",
-      "return { laid, rects: laidRects(document, laid), engine: needsLayout(document) ? await loadEngine() : undefined };",
+      "const engine = needsLayout(document) ? await loadEngine() : undefined;",
+      "const laid = engine ? await laidOutWithFonts(engine, document) : laidOut(document);",
+      "return { laid, rects: laidRects(document, laid), engine };",
     ],
-    "古い文書で確かめるか、文字を測れないと、動くのに「動かない」と送り、外側のカードが別の行へ移る。直し方: EditorScreen.tsx の laying を、この 3 行に戻す",
+    "文字を測れないと、動くのに「動かない」と送り、外側のカードが別の行へ移る。直し方: EditorScreen.tsx の lay を、この 3 行に戻す",
+  );
+  assert.ok(
+    editor.includes("  const laying = async (revision: number) => lay((loaded!.revision === revision ? loaded! : await source.load()).document);\n"),
+    "古い文書で確かめると、動くのに「動かない」と送り、外側のカードが別の行へ移る。直し方: EditorScreen.tsx の laying で、送る番号の文書を lay へ渡す",
   );
   const taking = "const { laid, rects, engine } = await laying(revision);";
   assert.deepEqual(
