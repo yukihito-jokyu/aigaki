@@ -611,3 +611,28 @@ func TestScreenReceivesTheOriginalOfAnImage(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAMissingImageIsAnsweredAsMissing(t *testing.T) {
+	p := startPlacing(t)
+	body := p.body(outsideID)
+	for _, c := range []struct {
+		when   string
+		change func() error
+		asset  string
+		want   int
+	}{
+		{"本体を読めない", func() error { return os.Chmod(body, 0) }, "photo", http.StatusInternalServerError},
+		{"本体を読めるようになった", func() error { return os.Chmod(body, 0o600) }, "photo", http.StatusOK},
+		{"本体に、その画像がない", func() error { return nil }, "ない", http.StatusNotFound},
+		{"本体が壊れた", func() error { return os.Truncate(body, 100) }, "photo", http.StatusInternalServerError},
+		{"本体がない", func() error { return os.Remove(body) }, "photo", http.StatusNotFound},
+	} {
+		check(t, c.change())
+		asked := url.Values{"file": {string(outsideID)}, "asset": {c.asset}, "type": {string(document.PNG)}}
+		answer := httptest.NewRecorder()
+		p.screen.ServeHTTP(answer, httptest.NewRequest(http.MethodGet, "/?"+asked.Encode(), nil))
+		if answer.Code != c.want {
+			t.Errorf("%sときの答え = %d, want %d。直し方: 画面は、404 の画像をもう取り直さない。404 は、画像がないと分かったときだけ返し、ほかの失敗は 500 で返す", c.when, answer.Code, c.want)
+		}
+	}
+}
