@@ -529,6 +529,7 @@ func TestPasteInAnotherModeNeverHidesTextOutsideItsShape(t *testing.T) {
 		{"並びの中の図形に文字があるグループ", at(40, 20, 0, 0, document.Group{}, "row"), elements{"row": row, "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, sameCorner, "text", small, document.Dark, 0},
 		{"同じモードの画面へ貼るグループ", group, elements{"shape": wide["shape"], "text": words, "badge": badge, "count": words}, badged, "text", kept, document.Light, 0},
 		{"1×1 の図形", at(40, 20, 1, 1, document.Rectangle{}), elements{"badge": badge, "count": words}, badged, "none", kept, document.Dark, 0},
+		{"1×1 の図形があるグループ", group, elements{"shape": wide["shape"], "text": words}, at(40, 20, 1, 1, document.Rectangle{}), "text", small, document.Dark, 0},
 	} {
 		contents := screensInModes(modes{document.Light, document.Inherit, document.Light, c.to}, c.piece)
 		maps.Copy(contents.Elements, c.inside)

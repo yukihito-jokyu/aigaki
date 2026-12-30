@@ -4054,6 +4054,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"グループの中でも、並びの中の図形にある文字では、枠が変わるとみなさない", pasting, "return d.resizes(child, false)", "return d.resizes(child, spills)", "TestPasteInAnotherModeNeverHidesTextOutsideItsShape"},
 	{"同じモードの画面へ貼り付けるグループは、大きさが違えば、左上の角がそろっても、ずらさない", pasting, "		if root.Mode != d.modeIn(parent) {\n", "		reboxed[as] = d.reboxes(as)\n		if root.Mode != d.modeIn(parent) {\n", "TestPasteInAnotherModeNeverHidesTextOutsideItsShape"},
 	{"変数を使わない 1×1 の図形は、大きさが変わる要素と左上の角がそろっても、ずらさない", pasting, "taken[spot{in, at, false}] ||", "(taken[spot{in, at, false}] || taken[spot{in, at, true}]) ||", "TestPasteInAnotherModeNeverHidesTextOutsideItsShape"},
+	{"大きさが変わる要素は、変数を使わない 1×1 の図形と左上の角がそろっても、ずらさない", pasting, "|| reboxed[id] && taken[spot{in, at.corner(), true}]", "|| reboxed[id] && (taken[spot{in, at.corner(), true}] || taken[spot{in, at.corner(), false}])", "TestPasteInAnotherModeNeverHidesTextOutsideItsShape"},
 	{"変数を使わない文字が図形からはみ出しても、枠が変わるとみなさない", pasting, "return spills && slices.ContainsFunc(row.Children, inside)", "return spills && len(row.Children) > 0", "TestPasteInAnotherModeNeverHidesTextOutsideItsShape"},
 	{"コピーした後になくなった組み合わせを、違うモードの画面へ貼り付けたら、参照先がないと断る", pasting, "offers(component.Variants, content.Choice) && ", "", "TestPasteInAnotherModeRefusesAMissingVariant"},
 	{"消した数値の変数を使う文字を、違うモードの所へ貼り付けたら、参照先がないと断る", pasting, "d.numbers[variable] != nil && ", "", "TestPasteRefusesWhatTheDocumentCannotHold"},
