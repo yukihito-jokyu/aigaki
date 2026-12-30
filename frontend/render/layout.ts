@@ -55,7 +55,8 @@ const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.width ===
 
 export function laidRects({ elements }: Contents, laid: LaidOut): { [id: string]: Rect } {
   const changed = Object.entries(laid.elements ?? {}).filter(([id, element]) => element !== elements![id]);
-  return Object.fromEntries(changed.map(([id, element]) => [id, rectOf(element!)]));
+  const parts = [...(laid.parts ?? [])].filter(([id, rect]) => !sameRect(rect, laid.elements![id.slice(id.indexOf("/") + 1)]!));
+  return Object.fromEntries([...changed.map(([id, element]) => [id, rectOf(element!)]), ...parts]);
 }
 
 const rectOf = ({ x, y, width, height }: Rect): Rect => ({ x, y, width, height });

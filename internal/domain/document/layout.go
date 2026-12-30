@@ -226,7 +226,7 @@ func split(sorted []seen, by Side) (parts [][]seen) {
 }
 
 func (d *draft) box(id ElementID) Rect {
-	drawn := d.drawn(id)
+	drawn := d.drawn(id, "")
 	if len(drawn) == 0 {
 		return d.rect(id)
 	}
@@ -239,8 +239,11 @@ func (d *draft) box(id ElementID) Rect {
 	return box
 }
 
-func (d *draft) drawn(id ElementID) (found []Rect) {
+func (d *draft) drawn(id, instance ElementID) (found []Rect) {
 	at, row := d.rect(id), d.elements[id]
+	if part, ok := d.laid[instance+"/"+id]; ok {
+		at = part
+	}
 	children, wraps := d.held(row)
 	if !wraps {
 		found = append(found, at)
@@ -248,11 +251,14 @@ func (d *draft) drawn(id ElementID) (found []Rect) {
 	if _, frame := row.Content.(Frame); frame {
 		return found
 	}
+	if _, ok := row.Content.(Instance); ok {
+		instance = id
+	}
 	for _, child := range children {
 		if !d.shown(child) {
 			continue
 		}
-		for _, inside := range d.drawn(child) {
+		for _, inside := range d.drawn(child, instance) {
 			inside.X, inside.Y = tidy(at.X+inside.X), tidy(at.Y+inside.Y)
 			found = append(found, inside)
 		}

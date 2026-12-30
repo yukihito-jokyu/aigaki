@@ -470,6 +470,27 @@ test("置いた部品の中の、大きさに変数を使う文字は、置い�
   assert.deepEqual([widthOf("one"), widthOf("two"), laid.elements!.words!.width], [80, 200, 80]);
 });
 
+test("置いた部品の中は、原本と違う位置と大きさだけを送る", () => {
+  const document = withOriginal(
+    { one: instance({ words: "あいう" }), two: instance(), words: written("あ", true, { width: 16, height: 24 }), dot: shape({ width: 9, height: 9 }) },
+    ["one", "two"],
+    ["list", "words"],
+  );
+  document.elements!.list = row({ width: "hug", height: "hug" }, ["label", "dot"], [0, 0, 0, 0], 1, { x: 5, y: 6 });
+  document.elements!.label = written("あ", true, { width: 16, height: 24 });
+  document.elements!.one!.instance!.texts!.label = "あい";
+  const laid = laidOut(document, engine);
+  assert.deepEqual(laidRects(document, laid), {
+    list: { x: 5, y: 6, width: 26, height: 24 },
+    label: { x: 0, y: 0, width: 16, height: 24 },
+    dot: { x: 17, y: 0, width: 9, height: 9 },
+    "one/list": { x: 5, y: 6, width: 42, height: 24 },
+    "one/label": { x: 0, y: 0, width: 32, height: 24 },
+    "one/dot": { x: 33, y: 0, width: 9, height: 9 },
+    "one/words": { x: 3, y: 4, width: 48, height: 24 },
+  });
+});
+
 test("自動配置の中では、変数で文字が大きくなると、次の要素も動く。「親に合わせる」文字は、決まった幅で折り返す", () => {
   const document = (light: number, words: Element) => file({ card: column({ width: 80, height: "hug" }, ["words", "next"], [0, 0, 0, 0], 5), words, next: shape({ width: 10, height: 10 }) }, size(light));
   const auto = bySize({ width: 80, height: 24 }, true);

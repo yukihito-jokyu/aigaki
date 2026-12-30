@@ -279,6 +279,23 @@ func TestPasteGoesIntoTheSelectedFrame(t *testing.T) {
 		}
 	}
 
+	short := grouped(-300, 5, 320, 10)
+	short.Elements["around"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"pair"}}
+	short.Pages["other"] = document.Page{Children: ids{"far", "next", "around"}}
+	short = apply(t, short, document.RegisterComponent{ID: "pair", Component: "card", Root: "original", Name: "カード"})
+	own := document.LaidOut{"pair/two": {X: 22, Y: 8, Width: 5, Height: 5}}
+	for id, x := range map[document.ElementID]float64{"pair": -7, "around": 293} {
+		for _, c := range []struct {
+			laid document.LaidOut
+			x    float64
+		}{{nil, short.Elements[id].X}, {own, x}} {
+			got := apply(t, short, paste(open(t, short).Copy(ids{id}, c.laid), "page", copies{id: "new"}, "detail"))
+			if x := got.Elements["new"].X; !slices.Contains(childrenOf(got, "detail"), "new") || x != c.x {
+				t.Errorf("置いた所での大きさが %v の部品 %s を貼り付けた X = %v, want detail の中の %v", c.laid, id, x, c.x)
+			}
+		}
+	}
+
 	hugging := grouped(390, 5, 20, 10)
 	hugging.Elements["two"] = document.Element{Attributes: document.Attributes{X: 22, Y: 8, Width: 5, Height: 5, WidthBy: document.HugContent, Content: document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: zero, Padding: document.Padding{Top: zero, Right: zero, Bottom: zero, Left: zero}}}}, Children: ids{"three"}}
 	hugging.Elements["three"] = document.Element{Attributes: document.Attributes{Width: 5, Height: 5, Content: document.Rectangle{}}}
