@@ -306,6 +306,10 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 	unused.Colors = inked.Colors
 	spaced.Numbers = map[document.VariableID]document.Variable[float64]{"round": {}}
 	spaced.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Rectangle{CornerRadius: document.FromVariable[float64]("round")}}}
+	sized, dark := layers(), layers()
+	sized.Numbers = spaced.Numbers
+	sized.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Text{FontSize: document.FromVariable[float64]("round")}}}
+	dark.Settings.Mode = document.Dark
 	for name, c := range map[string]struct {
 		contents, copied document.Contents
 		root             document.ElementID
@@ -321,6 +325,8 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		"消した色の変数":      {apply(t, unused, document.DeleteVariable{ID: "ink"}), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
 		"取り消した数値の変数":   {layers(), spaced, "back", "page", copies{"back": "new"}, document.ErrReference},
 		"登録を取り消した共通部品": {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
+		"別モードで消した数の変数": {dark, sized, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"別モードで消した共通部品": {dark, registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {
 			refuse(t, c.contents, c.reason, 0, paste(open(t, c.copied).Copy(ids{c.root}, nil), c.page, c.as))
