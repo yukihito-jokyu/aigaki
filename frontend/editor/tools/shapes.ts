@@ -1,12 +1,13 @@
 import type { Color, Contents, Element, Page } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
+import type { Engine } from "../../render/paragraph.ts";
 import { tidy } from "../../render/path.ts";
 import { around, cornersOf, endsOf, type Node, type Rect, resolve } from "../../render/scene.ts";
 import type { Queued, QueuedRevision } from "../../sync/editing.ts";
 import { shifted } from "./alignment.ts";
 import { drawnFrame, nextName, numbered, pageOf, type Tool } from "./frames.ts";
 import { isInOriginal, originalsIn } from "./originals.ts";
-import { holderAt, type Piece, piecesOf, type Point } from "./selection.ts";
+import { holderAt, modeIn, type Piece, piecesOf, placedIn, type Point } from "./selection.ts";
 
 export type Shape = "rectangle" | "ellipse" | "line" | "polygon";
 
@@ -55,7 +56,7 @@ export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Po
   const rising = (to.x - from.x) * (to.y - from.y) < 0;
   const look = tool === "line" ? { line: { ...LOOKS.line.line!, rising } } : LOOKS[tool];
   const onPage = rectIn({ x: 0, y: 0 });
-  const parent = onPage && tool !== "frame" ? holderAt(pieces, from, nodeOf(onPage, look)) : undefined;
+  const parent = onPage && tool !== "frame" ? holderAt(pieces, from, () => nodeOf(onPage, look)) : undefined;
   const rect = parent ? rectIn(parent) : onPage;
   if (!rect) return undefined;
   return { ...rect, ...(parent && { parent: parent.id }), ...look };
@@ -63,27 +64,39 @@ export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Po
 
 const originalNamed = ({ elements, components }: Contents, component: string) => elements![components![component]![0]!.root]!;
 
-export function droppedInstance(document: LaidOut, component: string, at: Point, pieces: Piece[]): Drawn {
-  const { children } = originalNamed(document, component);
-  const box = around(resolve(document, { id: "", name: "", mode: "", children })) ?? { x: 0, y: 0, width: 0, height: 0 };
-  const placed = { ...box, x: at.x - box.width / 2, y: at.y - box.height / 2 };
+export function droppedInstance(document: LaidOut, page: Page, component: string, at: Point, pieces: Piece[], engine?: Engine): Drawn {
+  const instance = { component, choice: null, texts: null };
+  const empty = { x: 0, y: 0, width: 0, height: 0 };
+  const boxes = new Map<string, Rect>();
+  const droppedIn = (holder?: Piece) => {
+    const mode = modeIn(document, page, holder ? [...holder.within, holder.node.id] : []);
+    const box = boxes.get(mode) ?? around(resolve(...placedIn(mode, document, { dropped: { ...ADDED, ...empty, instance } }, engine))) ?? empty;
+    boxes.set(mode, box);
+    return { box, placed: { ...box, x: at.x - box.width / 2, y: at.y - box.height / 2 } };
+  };
   const originals = originalsIn(document);
   const outside = pieces.map((piece) => (isInOriginal(originals, piece.within) ? { ...piece, holds: false } : piece));
-  const parent = holderAt(outside, at, nodeOf(placed, {}));
+  const parent = holderAt(outside, at, (holder) => nodeOf(droppedIn(holder).placed, {}));
+  const { box, placed } = droppedIn(outside.find(({ node }) => node === parent));
   const inside = (axis: "x" | "y") => shifted(Math.round(placed[axis] - (parent?.[axis] ?? 0)), -box[axis]);
-  return { x: inside("x"), y: inside("y"), width: 0, height: 0, ...(parent && { parent: parent.id }), instance: { component, choice: null, texts: null } };
+  return { ...empty, x: inside("x"), y: inside("y"), ...(parent && { parent: parent.id }), instance };
 }
 
 const APART = 40;
 
-export function besideGroup(document: LaidOut, page: Page, id: string): Point {
-  const group = piecesOf(document, page).find(({ node }) => node.id === id)?.node;
-  const { x, y, width, height, origin } = group?.type === "group" ? group : { x: 0, y: 0, width: 0, height: 0, origin: { x: 0, y: 0 } };
+export function besideGroup(document: LaidOut, page: Page, id: string, engine?: Engine): Point {
+  const nodeIn = (pieces: Piece[]) => {
+    const group = pieces.find(({ node }) => node.id === id)?.node;
+    return group?.type === "group" ? group : { x: 0, y: 0, width: 0, height: 0, origin: { x: 0, y: 0 } };
+  };
+  const { origin, ...group } = nodeIn(piecesOf(document, page));
+  const original = nodeIn(piecesOf(...placedIn(page.mode || document.mode, document, { [id]: document.elements![id]! }, engine)));
+  const [from, y, { width, height }] = [original.x - original.origin.x, origin.y + original.y - original.origin.y, original];
   const level = resolve(document, page).filter((node) => node.y < y + height + APART && node.y + node.height + APART > y);
-  let left = x + width + APART;
+  let left = group.x + group.width + APART;
   const near = () => level.filter((node) => node.x < left + width + APART && node.x + node.width + APART > left);
   for (let found = near(); found.length > 0; found = near()) left = Math.max(...found.map((node) => node.x + node.width + APART));
-  return { x: tidy(left + origin.x - x), y: origin.y };
+  return { x: tidy(left - from), y: origin.y };
 }
 
 export function nameOfNew(document: Contents, page: Page, drawn: Drawn): string {
@@ -92,11 +105,13 @@ export function nameOfNew(document: Contents, page: Page, drawn: Drawn): string 
   return name ? numbered(name, Object.values(document.elements ?? {}).map((element) => element!.name)) : nextName(document, page);
 }
 
+const ADDED = { name: "", hidden: false, locked: false, children: null };
+
 export function withDrawn(document: Contents, page: Page, { id, parent, ...drawn }: Drawn & { id: string }): Contents {
   const { elements, pages } = document;
   const holder = parent === undefined ? undefined : elements?.[parent];
   if (elements?.[id] || (parent !== undefined && !holder)) return document;
-  const element: Element = { name: "", hidden: false, locked: false, children: null, ...drawn };
+  const element: Element = { ...ADDED, ...drawn };
   const added = <T extends { children: string[] | null }>(to: T): T => ({ ...to, children: [...(to.children ?? []), id] });
   if (holder) return { ...document, elements: { ...elements, [id]: element, [parent!]: added(holder) } };
   return { ...document, elements: { ...elements, [id]: element }, pages: pages!.map((shown) => (shown.id === page.id ? added(shown) : shown)) };

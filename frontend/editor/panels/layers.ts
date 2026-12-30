@@ -1,8 +1,10 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
+import type { LaidOut } from "../../render/layout.ts";
+import type { Engine } from "../../render/paragraph.ts";
 import { around, cornersOf, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
 import { holdsComponent, originalsIn } from "../tools/originals.ts";
-import { drawnIn, encloses, flows, holds, isInSight, isScreen, movedBy, outermost, overlap, type Piece, type Point, showsIn } from "../tools/selection.ts";
+import { drawnIn, encloses, flows, holds, isInSight, isScreen, modeIn, movedBy, outermost, overlap, type Piece, piecesOf, placedIn, type Point, pull, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -209,11 +211,6 @@ function roomIn(layers: Layers, path: string[]): { room?: Rect; clip?: Rect; sha
   return { room, clip, shape };
 }
 
-function pull(start: number, length: number, from: number, size: number): number {
-  const [least, most] = [from - start, from + size - start - length].sort((a, b) => a - b) as [number, number];
-  return least > 0 ? Math.ceil(least) : most < 0 ? Math.floor(most) : 0;
-}
-
 function spotsIn(room: Rect, clip: Rect | undefined, box: Rect, shaped = false): Point[] {
   const [x, y] = [pull(box.x, box.width, room.x, room.width), pull(box.y, box.height, room.y, room.height)];
   const center = shaped ? { x: Math.round(room.x + (room.width - box.width) / 2 - box.x), y: Math.round(room.y + (room.height - box.height) / 2 - box.y) } : { x, y };
@@ -252,13 +249,26 @@ function cellsOver(area: Rect) {
   };
 }
 
-export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { parent, before }: Pick<Drop, "parent" | "before">): { [id: string]: Point } {
+function piecesMovedInto(document: LaidOut, page: Page, layers: Layers, ids: string[], path: string[], engine?: Engine): Piece[] {
+  const apart = ids.map((id): [string, Element] => {
+    const above = layers.get(id)!.within.map((parent) => layers.get(parent)!.element);
+    const [x, y] = [above.reduce((sum, { x }) => sum + x, 0), above.reduce((sum, { y }) => sum + y, 0)];
+    return [`around ${id}`, { name: "", x, y, width: 0, height: 0, hidden: false, locked: false, children: [id], group: {} }];
+  });
+  return piecesOf(...placedIn(modeIn(document, page, path), document, Object.fromEntries(apart), engine));
+}
+
+export function shiftsInto(document: LaidOut, page: Page, pieces: Piece[], ids: string[], { parent, before }: Pick<Drop, "parent" | "before">, engine?: Engine): { [id: string]: Point } {
+  const layers = layersOf(document, page);
   const path = parent === undefined ? [] : [...layers.get(parent)!.within, parent];
   const { room, clip, shape } = roomIn(layers, path);
   if (!room || flows(layers.get(parent!)!.element)) return {};
   const isShown = shape && shownOn(shape);
-  const [drawn, whole] = [drawnIn(pieces), drawnIn(pieces, true)];
-  const entering = outermost(pieces, ids).filter((id) => drawn.has(id) && holderIn(layers, layers.get(id)!.within) !== holderIn(layers, path));
+  const shown = drawnIn(pieces);
+  const entering = outermost(pieces, ids).filter((id) => shown.has(id) && holderIn(layers, layers.get(id)!.within) !== holderIn(layers, path));
+  if (entering.length === 0) return {};
+  const moved = piecesMovedInto(document, page, layers, entering, path, engine);
+  const [drawn, whole] = [drawnIn(moved), drawnIn(moved, true)];
   const orders = new Map(entering.map((id, order) => [id, order]));
   const isIn = ({ node, within }: Piece, id?: string) => id !== undefined && (node.id === id || within.includes(id));
   const others = pieces.filter(({ node, within }) => node.type !== "group" && ![node.id, ...within].some((id) => orders.has(id)));
@@ -308,7 +318,6 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
     const { by, kept } = free ?? best[0] ?? { by: still, kept: [] };
     return settle(by, kept);
   };
-  if (entering.length === 0) return {};
   const { by, kept } = place(entering);
   const together = new Set(kept);
   return Object.fromEntries(entering.map((id) => [id, together.has(id) ? by : place([id], by).by]));

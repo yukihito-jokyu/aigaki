@@ -104,7 +104,7 @@ test("長方形の中にも、一覧から入れて外へ出せる。中に入�
   }
 });
 
-const inside = (document: Contents, ids: string[], parent?: string, before?: string) => shiftsInto(layers(document), piecesOf(document, document.pages![0]), ids, { parent, before });
+const inside = (document: Contents, ids: string[], parent?: string, before?: string) => shiftsInto(document, document.pages![0]!, piecesOf(document, document.pages![0]), ids, { parent, before });
 
 const originOf = (document: Contents, id: string) =>
   [...layers(document).get(id)!.within, id].map((above) => document.elements![above]!).reduce((sum, { x, y }) => ({ x: sum.x + x, y: sum.y + y }), { x: 0, y: 0 });

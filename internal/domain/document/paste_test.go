@@ -327,3 +327,79 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		})
 	}
 }
+
+func TestPasteKeepsWhatShrinksInAnotherModeInSight(t *testing.T) {
+	size, same, plain, zero := document.FromVariable[float64]("size"), document.FromVariable[float64]("same"), document.Direct(16.0), document.Direct(0.0)
+	text := func(fontSize document.Value[float64], lineHeight *document.Value[float64]) document.Content {
+		return document.Text{Text: "お知らせ", Color: document.Direct(document.Color{A: 255}), FontSize: fontSize, LineHeight: lineHeight, AutoWidth: true}
+	}
+	row := func(gap, rowGap, top, right, bottom, left document.Value[float64]) document.Content {
+		padding := document.Padding{Top: top, Right: right, Bottom: bottom, Left: left}
+		return document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: gap, RowGap: rowGap, Padding: padding}}
+	}
+	still := row(zero, zero, zero, zero, zero, zero)
+	words := text(size, nil)
+	hugs := func(width, height document.Sizing) func(*document.Attributes) {
+		return func(a *document.Attributes) { a.WidthBy, a.HeightBy = width, height }
+	}
+	fixed := hugs(document.Fixed, document.Fixed)
+	type modes struct{ file, page, from, to document.Mode }
+	apart := modes{document.Light, document.Inherit, document.Light, document.Dark}
+	for _, c := range []struct {
+		name          string
+		content, item document.Content
+		sizing        func(*document.Attributes)
+		modes         modes
+		x, want       float64
+	}{
+		{"文字の大きさ", words, nil, fixed, apart, -100, 0},
+		{"行間", text(plain, &size), nil, fixed, apart, -100, 0},
+		{"左上が見える文字", words, nil, fixed, apart, 40, 40},
+		{"変数を使わない文字", text(plain, &plain), nil, fixed, apart, -100, -100},
+		{"ライトとダークが同じ変数の文字", text(same, &same), nil, fixed, apart, -100, -100},
+		{"中の文字", still, words, hugs(document.HugContent, document.Fixed), apart, -100, 0},
+		{"高さだけ内容に合わせる", still, words, hugs(document.Fixed, document.HugContent), apart, -100, 0},
+		{"中の部品の文字", still, document.Instance{Component: "made"}, hugs(document.HugContent, document.HugContent), apart, -100, 0},
+		{"間隔", row(size, zero, zero, zero, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0},
+		{"行の間隔", row(zero, size, zero, zero, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0},
+		{"上の余白", row(zero, zero, size, zero, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0},
+		{"右の余白", row(zero, zero, zero, size, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0},
+		{"下の余白", row(zero, zero, zero, zero, size, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0},
+		{"左の余白", row(zero, zero, zero, zero, zero, size), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0},
+		{"変数を使わない並び", still, text(plain, nil), hugs(document.HugContent, document.HugContent), apart, -100, -100},
+		{"大きさが固定の並び", still, words, fixed, apart, -100, -100},
+		{"図形", document.Rectangle{}, nil, fixed, apart, -100, -100},
+		{"同じモードの画面", words, nil, fixed, modes{document.Light, document.Inherit, document.Dark, document.Dark}, -100, -100},
+		{"どちらもページに合わせる", words, nil, fixed, modes{document.Light, document.Dark, document.Inherit, document.Inherit}, -100, -100},
+		{"ページと同じモードの画面", words, nil, fixed, modes{document.Light, document.Dark, document.Dark, document.Inherit}, -100, -100},
+		{"ページと違うモードの画面", words, nil, fixed, modes{document.Light, document.Dark, document.Light, document.Inherit}, -100, 0},
+		{"ファイルと同じモードの画面", words, nil, fixed, modes{document.Dark, document.Inherit, document.Dark, document.Inherit}, -100, -100},
+		{"ファイルと違うモードの画面", words, nil, fixed, modes{document.Dark, document.Inherit, document.Inherit, document.Light}, -100, 0},
+	} {
+		screen := func(mode document.Mode, children ids) document.Element {
+			return document.Element{Attributes: document.Attributes{Width: 390, Height: 600, Content: document.Frame{Mode: mode}}, Children: children}
+		}
+		piece := document.Element{Attributes: document.Attributes{X: c.x, Y: 20, Width: 192, Height: 38, Content: c.content}}
+		c.sizing(&piece.Attributes)
+		contents := document.Contents{
+			ID:         "file",
+			Settings:   document.Settings{Name: "見本", Mode: c.modes.file, PageOrder: []document.PageID{"page"}},
+			Pages:      map[document.PageID]document.Page{"page": {Name: "ページ", Mode: c.modes.page, Children: ids{"from", "to", "root"}}},
+			Components: map[document.ComponentID]document.Component{"made": {Variants: []document.Variant{{Root: "root"}}}},
+			Numbers:    map[document.VariableID]document.Variable[float64]{"size": {Name: "大きさ", Light: 32, Dark: 14}, "same": {Name: "同じ", Light: 32, Dark: 32}},
+			Elements: map[document.ElementID]document.Element{
+				"root":  {Attributes: document.Attributes{X: 900, Content: document.Group{}}, Children: ids{"label"}},
+				"label": {Attributes: document.Attributes{Width: 192, Height: 38, Content: words}},
+			},
+		}
+		if c.item != nil {
+			piece.Children = ids{"item"}
+			contents.Elements["item"] = document.Element{Attributes: document.Attributes{Width: 192, Height: 38, Content: c.item}}
+		}
+		contents.Elements["from"], contents.Elements["to"], contents.Elements["piece"] = screen(c.modes.from, ids{"piece"}), screen(c.modes.to, nil), piece
+		got := apply(t, contents, paste(open(t, contents).Copy(ids{"piece"}, nil), "page", copies{"piece": "new"}, "to"))
+		if row := got.Elements["new"]; row.X != c.want || row.Y != 20 || !slices.Equal(childrenOf(got, "to"), ids{"new"}) {
+			t.Errorf("%s: 貼り付けた位置 = %v, %v, want %v, 20", c.name, row.X, row.Y, c.want)
+		}
+	}
+}

@@ -5,7 +5,7 @@ import type { Engine } from "../../render/paragraph.ts";
 import { originalOf, pick } from "../../render/scene.ts";
 import type { Queued, QueuedRevision, Sent } from "../../sync/editing.ts";
 import { numbered } from "../tools/frames.ts";
-import type { Chosen, Piece } from "../tools/selection.ts";
+import { type Chosen, modeIn, type Piece } from "../tools/selection.ts";
 import { NEW_FILL, NEW_STROKE } from "../tools/shapes.ts";
 import { sizeAt } from "../tools/texts.ts";
 import { byName, type Places, placesLabel, placesWhere } from "./components.ts";
@@ -21,10 +21,9 @@ const listed = <T>(table: Contents["colors"] | Contents["numbers"], mode: string
     .map(([id, variable]) => ({ ...variable, id, value: pick<T>({ variable: id }, { [id]: variable }, mode) }))
     .sort(byName);
 
-export function variablesOf({ colors, numbers, elements, mode: base }: Contents, page?: Page, at?: Piece): Variables {
-  const around = at ? [...at.within, at.node.id] : [];
-  const mode = around.reduce((above, id) => elements![id]!.frame?.mode || above, page?.mode || base);
-  return { colors: listed<Color>(colors, mode), numbers: listed<number>(numbers, mode) };
+export function variablesOf(document: Contents, page?: Page, at?: Piece): Variables {
+  const mode = modeIn(document, page, at ? [...at.within, at.node.id] : []);
+  return { colors: listed<Color>(document.colors, mode), numbers: listed<number>(document.numbers, mode) };
 }
 
 export const pressedIn = ({ colors, numbers }: Variables, pressed: string | undefined, selected: string[]) =>

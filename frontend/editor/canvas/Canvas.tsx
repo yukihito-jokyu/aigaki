@@ -7,12 +7,11 @@ import { textsOf } from "../../render/scene.ts";
 import { onCommand, onFilesDropped } from "../../sync/documents.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
-import { stopsOf } from "../tools/alignment.ts";
 import { dragHandlers } from "../tools/drag.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
-import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, holdersOf, isOutOfView, landingOf, layered, newParents, panelDocument, pressAt, pressedAgain, type Rects, release, snapped, withRects } from "../tools/gestures.ts";
+import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, holdersOf, isOutOfView, landingOf, layered, newParents, panelDocument, pressAt, pressedAgain, type Rects, release, snapped, stopsAt, withRects } from "../tools/gestures.ts";
 import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "../tools/pen.ts";
 import { PenMarks } from "../tools/PenMarks.tsx";
 import { whileDrawing } from "../tools/pencil.ts";
@@ -123,7 +122,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   const fit = (rects: Rects) => (engine ? (fitted(engine, written, rects) as Rects) : rects);
   const changedTo = (rects: Rects) => laidOut(withRects(written, fit(rects)), engine);
   const landing = press && landingOf(press, written, pieces);
-  const stops = useMemo(() => landing && stopsOf(pieces, landing.ids, landing.into), [pieces, JSON.stringify(landing)]);
+  const stops = useMemo(() => press && landing && stopsAt(press, landing, written, pieces, changedTo), [pieces, JSON.stringify(landing)]);
   const travel = useMemo(() => (press && zoom ? snapped(press, stops, zoom, written) : undefined), [press, stops, zoom, written]);
   const document = useMemo(() => {
     if (page && drawn) return laidOut(withDrawn(written, page, drawn), engine);
@@ -195,7 +194,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   });
   useImperativeHandle(dropping, () => (component, at) => {
     if (!page || !view || !host.current!.contains(window.document.elementFromPoint(at.clientX, at.clientY))) return;
-    placeNew(droppedInstance(written, component, pointed(at, view), pieces));
+    placeNew(droppedInstance(written, page, component, pointed(at, view), pieces, engine));
   });
   useEffect(() =>
     onFilesDropped(({ received, x, y }) => {

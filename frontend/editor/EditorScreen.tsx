@@ -419,15 +419,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const placeLayers = (ids: string[], { parent, before }: Drop) => {
     const moving = editable(layers, ids);
-    const by = shiftsInto(layers, pieces, moving, { parent, before });
+    const by = shiftsInto(file!.document, page!, pieces, moving, { parent, before }, engine);
     change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision)), notMoved(moving)).catch(ignore);
   };
   const register = (id: string, name: string) => {
     const [component, root] = [crypto.randomUUID(), crypto.randomUUID()];
     const placed: string[] = [root];
     flushSync(() => setSelected(placed));
-    const send = onLaid(async ({ document, revision }) => {
-      const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id);
+    const send = onLaid(async ({ document, revision }, _rects, engine) => {
+      const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id, engine);
       const next = await registerComponent(fileId, revision, id, component, root, name, x, y);
       edits.whenShown(next, () => reveal.current?.(root));
       return next;

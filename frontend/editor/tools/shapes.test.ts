@@ -95,7 +95,7 @@ test("図形は、押した所で一番手前のフレームの中に、その�
 test("部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする", () => {
   const dropped = (document: Contents, x: number, y: number) => {
     const page = document.pages![0]!;
-    const drawn = droppedInstance(document, "button", { x, y }, pieces(document));
+    const drawn = droppedInstance(document, page, "button", { x, y }, pieces(document));
     const placed = withDrawn(document, page, { ...drawn, id: "new" });
     const [outline] = outlinesOf(placed, pieces(placed), ["new"], false);
     return { drawn, box: outline && [outline.x, outline.y, outline.width, outline.height], name: nameOfNew(document, page, drawn) };
@@ -122,7 +122,7 @@ test("部品を原本の中で離したら、原本の中のフレームと図�
   const document = nested();
   Object.assign(document.elements!, { edited: element(0, 0, 0, 0, { group: {}, children: ["inner"] }) });
   document.elements!.back!.children = ["edited", "locked", "group"];
-  const parentAt = (x: number, y: number) => droppedInstance(document, "button", { x, y }, pieces(document)).parent;
+  const parentAt = (x: number, y: number) => droppedInstance(document, document.pages![0]!, "button", { x, y }, pieces(document)).parent;
   assert.deepEqual([parentAt(160, 170), parentAt(220, 220)], ["cover", "inner"], "原本でないグループの中");
   document.components!.edited = [{ choice: null, root: "edited" }];
   assert.deepEqual([parentAt(160, 170), parentAt(220, 220)], ["back", "back"]);
