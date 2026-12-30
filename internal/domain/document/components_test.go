@@ -52,13 +52,14 @@ var register = document.RegisterComponent{ID: "kinds", Component: "card", Root: 
 
 func applyAndUndo(t *testing.T, contents document.Contents, operation document.Operation) document.Contents {
 	t.Helper()
-	before := open(t, contents)
-	after, patch, err := before.Apply(operation)
+	doc := open(t, contents)
+	before := doc.Contents()
+	after, patch, err := doc.Apply(operation)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), before.Contents()) {
-		t.Errorf("1 回取り消した後 = %+v, %v, want %+v", undone.Contents(), err, before.Contents())
+	if undone, err := patch.Undo(after); err != nil || !reflect.DeepEqual(undone.Contents(), before) {
+		t.Errorf("1 回取り消した後 = %+v, %v, want %+v", undone.Contents(), err, before)
 	}
 	return after.Contents()
 }
@@ -221,6 +222,82 @@ func TestOwnTextsStayWhenTheOriginalChanges(t *testing.T) {
 	cleared := apply(t, own, document.ChangeTexts{ID: "kinds", Texts: texts{"text": ""}}, document.DeleteElements{IDs: ids{"text"}})
 	if got := textsOf(cleared, "kinds"); !reflect.DeepEqual(got, texts{"label": "保存"}) {
 		t.Errorf("元に戻してから原本の文字を消した後の、個別の文字 = %q", got)
+	}
+}
+
+func TestDeletingOriginalTextsAlsoDeletesTheOwnTexts(t *testing.T) {
+	registered := withTwoTexts(t)
+	placed := apply(t, registered,
+		document.UpdateElement{ID: "rectangle", Attributes: attributes(registered, "rectangle", func(a *document.Attributes) { a.Click = nil })},
+		document.DuplicateElements{As: map[document.ElementID]document.ElementID{"kinds": "locked", "text": "plain", "grouped": "labelled"}},
+		document.MoveElements{IDs: ids{"text"}, Parent: document.InElement("flow")},
+		document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン", "label": "保存"}},
+		document.ChangeTexts{ID: "locked", Texts: texts{"text": "設定"}},
+		document.DuplicatePage{ID: "other", As: "copied", Name: "other"},
+	)
+	placed = locked(placed, "locked")
+	copied := slices.DeleteFunc(slices.Clone(placed.Pages["copied"].Children), func(id document.ElementID) bool {
+		_, instance := placed.Elements[id].Content.(document.Instance)
+		return !instance || placed.Elements[id].Name == "カード 1"
+	})
+	own := func(contents document.Contents) (found []texts) {
+		for _, id := range append(ids{"kinds", "locked", "again"}, copied...) {
+			found = append(found, textsOf(contents, id))
+		}
+		return found
+	}
+	erase := func(ids ...document.ElementID) document.Operation {
+		return document.DeleteElements{IDs: ids, WithTexts: true}
+	}
+	set := texts{"text": "設定"}
+	for name, c := range map[string]struct {
+		erased document.Operation
+		first  texts
+		locked texts
+	}{
+		"文字":              {erase("text"), texts{"label": "保存"}, nil},
+		"文字を入れたフレーム":      {erase("flow"), texts{"label": "保存"}, nil},
+		"同じ役割の文字の、片方":     {erase("grouped"), texts{"text": "ログイン", "label": "保存"}, set},
+		"同じ役割の文字の、両方":     {erase("grouped", "labelled"), texts{"text": "ログイン"}, set},
+		"文字を入れたグループ":      {erase("group"), texts{"text": "ログイン"}, set},
+		"個別の文字のない文字":      {erase("plain"), texts{"text": "ログイン", "label": "保存"}, set},
+		"個別の文字のある、すべての文字": {erase("text", "group"), nil, nil},
+	} {
+		want := []texts{c.first, c.locked, nil, c.first, c.locked, nil}
+		if got := own(applyAndUndo(t, placed, c.erased)); !reflect.DeepEqual(got, want) {
+			t.Errorf("原本の%sを消した後の、個別の文字 = %q, want %q", name, got, want)
+		}
+	}
+	refuse(t, locked(placed, "flow"), document.ErrLocked, 0, erase("text"))
+	refuse(t, registered, document.ErrReference, 0, erase("flow"))
+	refuse(t, sample(), document.ErrReference, 0, erase("root"))
+	shaped := withTwoTexts(t)
+	label := shaped.Elements["grouped"]
+	label.Content = document.Text{Text: "図形の識別子と同じ役割の文字", Role: "ellipse"}
+	shaped.Elements["grouped"] = label
+	shaped = apply(t, shaped, document.ChangeTexts{ID: "kinds", Texts: texts{"ellipse": "保存"}})
+	if got := textsOf(applyAndUndo(t, shaped, erase("grouped")), "kinds"); got != nil {
+		t.Errorf("図形の識別子と同じ役割の文字を消した後の、個別の文字 = %q", got)
+	}
+	states := sample()
+	component, page, button := states.Components["button"], states.Pages["page2"], states.Elements["button"]
+	component.Variants = append(component.Variants, document.Variant{Choice: []string{"無効"}, Root: "off"})
+	page.Children = append(page.Children, "off")
+	button.Content = document.Instance{Component: "button", Choice: []string{"通常"}, Texts: texts{"label": "保存", "note": "準備中"}}
+	states.Components["button"], states.Pages["page2"], states.Elements["button"] = component, page, button
+	states.Elements["off"] = document.Element{Attributes: document.Attributes{Name: "ボタン", Content: document.Group{}}, Children: ids{"offLabel", "note"}}
+	states.Elements["offLabel"] = states.Elements["label"]
+	states.Elements["note"] = document.Element{Attributes: attributes(states, "label", func(a *document.Attributes) { a.Content = document.Text{Text: "注", Role: "note"} })}
+	for _, c := range []struct {
+		erased document.ElementID
+		want   texts
+	}{{"label", texts{"label": "保存", "note": "準備中"}}, {"note", texts{"label": "保存"}}} {
+		if got := textsOf(applyAndUndo(t, states, erase(c.erased)), "button"); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("原本が 2 つある部品の、片方の原本の %q を消した後の、個別の文字 = %q, want %q", c.erased, got, c.want)
+		}
+	}
+	if got := apply(t, sample(), erase("title")); !reflect.DeepEqual(textsOf(got, "button"), texts{"label": "保存"}) {
+		t.Errorf("ページの文字を消した後の、個別の文字 = %q", textsOf(got, "button"))
 	}
 }
 

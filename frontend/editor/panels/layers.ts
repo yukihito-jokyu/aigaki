@@ -365,8 +365,11 @@ type Made = ReadonlyMap<string, string[]>;
 
 export const forgetArrived = (made: Map<string, string[]>, layers: Layers) => made.forEach((_, id) => layers.has(id) && made.delete(id));
 
-export function regrouped(before: Layers, layers: Layers, selected: string[], made: Made = new Map()): string[] {
-  const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.has(above) && !made.has(above) && layers.get(above)!.element.group);
+type Shown = { page: string | undefined; layers: Layers };
+
+export function regrouped(before: Shown, { page, layers }: Shown, selected: string[], made: Made = new Map()): string[] {
+  if (before.page !== page) return selected;
+  const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.layers.has(above) && !made.has(above) && layers.get(above)!.element.group);
   return selected.some(groupOf) ? [...new Set(selected.map((id) => groupOf(id) ?? id))] : selected;
 }
 

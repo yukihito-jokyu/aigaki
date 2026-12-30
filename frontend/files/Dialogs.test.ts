@@ -157,6 +157,7 @@ const { SaveFailed } = await load("/files/SaveDialogs.tsx");
 const { RecoverDialog } = await load("/files/RecoverDialog.tsx");
 const { MissingFonts, ReplaceFonts } = await load("/editor/panels/MissingFonts.tsx");
 const { Choice, ColorField, Field, LongField, SizeField } = await load("/editor/panels/Field.tsx");
+const { erasing } = await load("/editor/panels/components.ts");
 
 type Props = { onClick: () => void; onCancel?: (event: Event) => void; onSubmit: (event: object) => void; onChange: (event: object) => void; onKeyDown: (event: object) => void; onBlur?: () => void };
 const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))?.[1] as Props;
@@ -206,6 +207,7 @@ const arrived: Record<string, (close: () => void) => ReactNode> = {
   復旧の提案: (close) => createElement(RecoverDialog, { unsaved, recover: async () => {}, onClose: close }),
   使えない書体: (close) => createElement(MissingFonts, { missing, waiting: false, onContinue: close, onReplace: async () => {} }),
   操作の失敗: (close) => createElement(FailureDialog, { title: "変更できませんでした", reason: "もう一度試してください。", onClose: close }, createElement("button", { type: "button", onClick: close }, "ほかのファイルを選ぶ")),
+  原本の文字を消す前の確認: (close) => createElement(FailureDialog, { ...erasing([]), next: { name: "文字を消す", run: close }, onClose: close }),
 };
 
 for (const [name, draw] of Object.entries(arrived)) {
@@ -232,6 +234,21 @@ for (const [name, draw] of Object.entries(arrived)) {
     assert.ok(isBack(), "カーソルが元の欄に戻らない");
   });
 }
+
+test("使用中の原本の知らせと、原本の文字を消す前の確認は、ページごとの数を、同じ名前のページも 1 行ずつ出す。「閉じる」か「やめる」の右の、主のボタンから次へ進む", (t) => {
+  const ran: string[] = [];
+  const rows = [["設定", "1か所"], ["設定", "2か所"]];
+  const texts = (dialog: () => FakeNode | undefined) => ["dt", "dd", "button"].map((tag) => dialog()!.all(tag).map(({ textContent }) => textContent));
+  const inUse = open(t, () => createElement(FailureDialog, { title: "", reason: "", rows, next: { name: "使っている場所を見る", run: () => ran.push("見る") }, onClose: () => ran.push("閉じる") }));
+  assert.deepEqual(texts(inUse.dialog), [["設定", "設定"], ["1か所", "2か所"], ["閉じる", "使っている場所を見る"]]);
+  assert.deepEqual(inUse.dialog()!.all("button").map(({ attributes }) => attributes.get("class")), ["button quiet", "button"]);
+  inUse.wait(500);
+  for (const button of inUse.dialog()!.all("button")) flushSync(() => button.click());
+  assert.deepEqual(ran, ["閉じる", "見る"]);
+  t.mock.timers.reset();
+  const { dialog } = open(t, () => createElement(FailureDialog, { ...erasing(rows), next: { name: "文字を消す", run() {} }, onClose() {} }));
+  assert.deepEqual(texts(dialog), [["設定", "設定"], ["1か所", "2か所"], ["やめる", "文字を消す"]]);
+});
 
 test("右の欄の一覧を開いている間に出たら、一覧を閉じ、答えた後は、一覧を開いた欄に戻す", (t) => {
   const panel = (dialog: ReactNode) => createElement(Fragment, null, createElement(Choice, { label: "太さ", value: "a", options: [{ value: "a", name: "Regular" }], onChoose() {} }), dialog);

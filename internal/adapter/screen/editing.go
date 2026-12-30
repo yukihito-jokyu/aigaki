@@ -311,9 +311,9 @@ func (d *Documents) PasteElements(id document.FileID, revision int, as map[docum
 	})
 }
 
-func (d *Documents) DeleteElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect) (int, error) {
+func (d *Documents) DeleteElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect, withTexts bool) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
-		return []document.Operation{document.DeleteElements{IDs: outermost(now, elements)}}
+		return []document.Operation{document.DeleteElements{IDs: outermost(now, elements), WithTexts: withTexts}}
 	})
 }
 
