@@ -324,10 +324,11 @@ test("グループを登録しても、続けて連動を解除しても、描�
       if (!document.elements![id]!.group || resolve(document, { ...pageOf(document), children: [id] }).length === 0) continue;
       const placeOf = (document: LaidOut) => chosenOf(document, pageOf(document), pieces(document), [id]).map(({ x, y, laid }) => ({ x, y, laid }));
       const part = laidOut(registered(document, id));
+      const besideOriginal = (after: LaidOut) => drawn(resolve(after, { ...pageOf(after), children: pageOf(after).children!.filter((id) => id !== "original") }));
       const apart = laidOut(detached(part, id));
       for (const [name, after] of Object.entries({ 登録: part, 解除: apart })) {
         const how = [`${name}の後、${id} の見た目か位置が変わった`, "前:", ...listed(document), "後:", ...listed(after)].join("\n");
-        assert.deepEqual(looks(after), looks(document), how);
+        assert.deepEqual(besideOriginal(after), looks(document), how);
         assert.deepEqual(placeOf(after), placeOf(document), how);
       }
       for (const [inner, path] of pathsIn(document)) if (path.includes(id)) untried.delete(`${kindOf(inner)} を入れて登録`);

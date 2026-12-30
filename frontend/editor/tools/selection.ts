@@ -343,6 +343,14 @@ export function outlinesOf(document: Contents, pieces: Piece[], selected: string
   });
 }
 
+export function uncovered(document: LaidOut, id: string): LaidOut {
+  const holders = new Map(Object.entries(document.elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
+  const elements = { ...document.elements };
+  const above = (id = ""): string[] => (elements[id] ? [id, ...above(holders.get(id))] : []);
+  for (const covering of above(id)) elements[covering] = { ...elements[covering]!, hidden: false, locked: false };
+  return { ...document, elements };
+}
+
 function neat({ x, y, width, height }: Rect): Rect {
   const rounded = (value: number) => Math.round(value * 1e3) / 1e3;
   return { x: rounded(x), y: rounded(y), width: rounded(width), height: rounded(height) };
@@ -350,7 +358,7 @@ function neat({ x, y, width, height }: Rect): Rect {
 
 export function chosenOf(document: LaidOut, page: Page | undefined, pieces: Piece[], selected: string[]): Chosen[] {
   const nodes = new Map(pieces.map(({ node }) => [node.id, node]));
-  const placed = new Set(page?.component === undefined ? page?.children : []);
+  const placed = new Set(page?.children);
   const flowing = laidIn(document);
   return selected.flatMap((id) => {
     const node = nodes.get(id);

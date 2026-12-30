@@ -17,7 +17,7 @@ import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "..
 import { PenMarks } from "../tools/PenMarks.tsx";
 import { whileDrawing } from "../tools/pencil.ts";
 import { type Spot, spotAt } from "../tools/pictures.ts";
-import { type Chosen, chosenOf, type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, unitsIn } from "../tools/selection.ts";
+import { type Chosen, chosenOf, type Corner, elementAt, outlinesOf, pathAt, piecesOf, type Point, uncovered, unitsIn } from "../tools/selection.ts";
 import { type Drawn, drawnElement, droppedInstance, newFrame, type Placed, withDrawn, withoutPlaced, withPlaced } from "../tools/shapes.ts";
 import { fitted, rewritePressed, type Writing, writeAt } from "../tools/texts.ts";
 import { Unmovable } from "../tools/Unmovable.tsx";
@@ -49,7 +49,7 @@ type CanvasProps = {
   edits: Editing;
   drawnPath: Ref<() => Target | undefined>;
   middle: Ref<() => Point | undefined>;
-  reveal: Ref<() => void>;
+  reveal: Ref<(whole?: string) => void>;
   dropping: Ref<(component: string, at: { clientX: number; clientY: number }) => void>;
   onPlace: (placed: Drawn & { id: string }) => Sent;
   onStep: (step: Step) => Sent | undefined;
@@ -145,7 +145,6 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   const seen = panelDocument(press, written, document);
   const chosen = useMemo(() => chosenOf(seen, pageOf(seen, pageId), seen === written ? pieces : shown, selected), [seen, pageId, pieces, shown, selected]);
 
-  useLayoutEffect(() => stage?.measure(), [stage, pageId]);
   useLayoutEffect(() => stage?.show({ document }, shownPage), [stage, document, shownPage, engine]);
   useLayoutEffect(() => onFollow(chosen), [chosen]);
 
@@ -189,15 +188,14 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     const { clientWidth, clientHeight } = host.current!;
     return view && toDocument(view, { x: clientWidth / 2, y: clientHeight / 2 });
   });
-  useImperativeHandle(reveal, () => () => {
-    if (view && isOutOfView(outlines, view, host.current!)) stage?.fit();
+  useImperativeHandle(reveal, () => (whole) => {
+    const [at] = whole === undefined ? [] : outlinesOf(document, piecesOf(uncovered(document, whole), shownPage), [whole], false);
+    if (at) stage?.bring(at);
+    else if (view && isOutOfView(outlines, view, host.current!)) stage?.fit();
   });
   useImperativeHandle(dropping, () => (component, at) => {
     if (!page || !view || !host.current!.contains(window.document.elementFromPoint(at.clientX, at.clientY))) return;
-    const dropped = droppedInstance(written, component, pointed(at, view), pieces);
-    // 原本の中に同じ部品を仮に置くと、配置の計算が終わらない。
-    if (page.component === undefined) placeNew(dropped);
-    else onPlace({ ...dropped, id: crypto.randomUUID() }).catch(() => {});
+    placeNew(droppedInstance(written, component, pointed(at, view), pieces));
   });
   useEffect(() =>
     onFilesDropped(({ received, x, y }) => {

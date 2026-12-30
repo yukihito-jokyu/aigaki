@@ -48,7 +48,7 @@ func sample() document.Contents {
 		Settings: document.Settings{Name: "注文画面", Mode: document.Light, PageOrder: []document.PageID{"page1", "page2"}},
 		Pages: map[document.PageID]document.Page{
 			"page1": {Name: "画面", Children: []document.ElementID{"list", "detail"}},
-			"page2": {Name: "部品", Mode: document.Dark, Children: []document.ElementID{"button"}},
+			"page2": {Name: "部品", Mode: document.Dark, Children: []document.ElementID{"button", "root"}},
 		},
 		Elements: map[document.ElementID]document.Element{
 			"list":   {Attributes: list, Children: []document.ElementID{"title", "card", "open"}},
@@ -68,7 +68,6 @@ func sample() document.Contents {
 			"logo":   {Attributes: logo},
 		},
 		Components: map[document.ComponentID]document.Component{"button": {
-			Name:     "ボタン",
 			Axes:     []document.Axis{{Name: "状態", Options: []string{"通常", "無効"}}},
 			Variants: []document.Variant{{Choice: []string{"通常"}, Root: "root"}},
 		}},

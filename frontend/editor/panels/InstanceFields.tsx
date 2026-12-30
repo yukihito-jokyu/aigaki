@@ -1,16 +1,25 @@
 import type { Editing, Sent } from "../../sync/editing.ts";
-import type { InstanceText } from "./components.ts";
+import type { Component, InstanceText } from "./components.ts";
 import { LongField } from "./Field.tsx";
 
-export type Original = { name: string; onEdit: () => void };
+export function OriginalNote({ name, places }: Pick<Component, "name" | "places">) {
+  return (
+    <section>
+      <h2>{name}の原本</h2>
+      <p>{places === 0 ? "まだ、どこにも置いていません。" : `変えると、使っている${places}か所に反映されます。`}</p>
+    </section>
+  );
+}
 
-export function OriginalField({ name, onEdit }: Original) {
+export type Original = { name: string; onShow: () => void };
+
+export function OriginalField({ name, onShow }: Original) {
   return (
     <section>
       <div className="section-head">
         <h2>{name}</h2>
-        <button type="button" className="button quiet" onClick={onEdit}>
-          原本を編集
+        <button type="button" className="button quiet" onClick={onShow}>
+          原本を見る
         </button>
       </div>
     </section>

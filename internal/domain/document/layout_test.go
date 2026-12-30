@@ -174,7 +174,7 @@ func TestSizesAreCheckedAfterAllOperations(t *testing.T) {
 		"row":   sized(document.Rectangle{}, document.FillParent, ""),
 		"free":  sized(document.Frame{}, "", ""),
 	}, "card", "free")
-	drop := func(id document.ElementID) document.Operation { return document.DeleteElement{ID: id} }
+	drop := func(id document.ElementID) document.Operation { return document.DeleteElements{IDs: ids{id}} }
 	out := func(id document.ElementID) document.Operation {
 		return document.MoveElements{IDs: ids{id}, Parent: document.InPage("page1")}
 	}
@@ -273,7 +273,7 @@ func TestElementsWithoutLengthDoNotDecideTheSize(t *testing.T) {
 			full, bare := contentsWith(hug, "box"), contentsWith(fixed)
 			hide := document.UpdateElement{ID: "box", Attributes: attributes(full, "box", func(a *document.Attributes) { a.Hidden = true })}
 			hugged := document.UpdateElement{ID: "card", Attributes: by(bare.Elements["card"].Content, hug, seen).Attributes}
-			check("消す", full, c.want, "rest", document.DeleteElement{ID: "box"})
+			check("消す", full, c.want, "rest", document.DeleteElements{IDs: ids{"box"}})
 			check("外へ出す", full, c.want, "rest", document.MoveElements{IDs: ids{"box"}, Parent: document.InPage("page1")})
 			check("長さを 0 にする", full, c.want, "rest", document.UpdateElement{ID: "box", Attributes: by(shape, fixed, 0).Attributes})
 			check("親に合わせる", full, c.want, "box", document.UpdateElement{ID: "box", Attributes: by(shape, fill, 10).Attributes})
@@ -821,7 +821,7 @@ func TestEmptiedFrameKeepsItsLaidOutSize(t *testing.T) {
 	hidden := shape
 	hidden.Hidden = true
 	laid := document.LaidOut{"card": {X: 10, Y: 10, Width: 300, Height: 200}}
-	drop := func(id document.ElementID) document.Operation { return document.DeleteElement{ID: id} }
+	drop := func(id document.ElementID) document.Operation { return document.DeleteElements{IDs: ids{id}} }
 	out := func(to document.Parent, moved ...document.ElementID) document.Operation {
 		return document.MoveElements{IDs: moved, Parent: to}
 	}
@@ -873,7 +873,7 @@ func TestFrameKeepsItsLaidOutSizeWhenNothingDecidesIt(t *testing.T) {
 	text, image := sample().Elements["title"].Content, sample().Elements["photo"].Content
 	row := flow(document.Horizontal)
 	drop := func(document.Contents) []document.Operation {
-		return []document.Operation{document.DeleteElement{ID: "a"}}
+		return []document.Operation{document.DeleteElements{IDs: ids{"a"}}}
 	}
 	out := func(document.Contents) []document.Operation {
 		return []document.Operation{document.MoveElements{IDs: []document.ElementID{"a"}, Parent: document.InPage("page1")}}

@@ -7,7 +7,7 @@ import type { Element, Snapshot } from "../../render/document.ts";
 import { createPictures } from "../../render/images.ts";
 import { createEngine, createPainter } from "../../render/painter.ts";
 import { drawPixels } from "../../render/pixels.ts";
-import { around } from "../../render/scene.ts";
+import { around, type Rect } from "../../render/scene.ts";
 import { toDocument, type View } from "./view.ts";
 import { createViewer } from "./viewer.ts";
 
@@ -328,4 +328,33 @@ test("壊れた記録は使わず、全体を表示する", () => {
 
 test("画面で押した所は、表示中の倍率と位置を通して文書の点になる", () => {
   assert.deepEqual(toDocument({ x: -100, y: 50, zoom: 0.5 }, { x: 30, y: 40 }), { x: -40, y: 130 });
+});
+
+test("表示を動かして要素の全体を出すときは、倍率を変えず、端から 40、下だけは倍率のボタンの上まで 96 か、空けられる分だけ空ける。全体が見えていれば動かさず、画面より大きければ左上を出す", () => {
+  const viewer = open(memory(), file("a", ["page"]));
+  viewer.actualSize();
+  viewer.zoomBy(2, { x: 0, y: 0 });
+  const { x, y } = viewer.view()!;
+  const at = (x: number, y: number, width = 80, height = 40) => ({ x, y, width, height });
+  const cases: [string, Rect, number, number][] = [
+    ["ちょうど全体が見えている", at(0, 0, 500, 400), 0, 0],
+    ["端の近くで、全体が見えている", at(415, 312), 0, 0],
+    ["右が切れている", at(450, 100), 50, 0],
+    ["左が切れている", at(-30, 100), -50, 0],
+    ["下が切れている", at(100, 390), 0, 78],
+    ["下の端は見えているが、大きさの表示が倍率のボタンに隠れる", at(100, 313), 0, 1],
+    ["上が切れている", at(100, -10), 0, -30],
+    ["右下の、離れた所にある", at(900, 700), 500, 388],
+    ["両側に 40 は空けられない", at(30, 100, 480), 20, 0],
+    ["上下に、40 と 96 は空けられない", at(100, 30, 80, 366), 0, 20],
+    ["空けられる分だけ空いて、全体が見えている", at(100, 10, 80, 366), 0, 0],
+    ["画面より幅が大きい", at(300, 100, 600), 300, 0],
+    ["画面より高さが大きい", at(100, 50, 80, 500), 0, 50],
+  ];
+  for (const [name, rect, dx, dy] of cases) {
+    const back = viewer.view()!;
+    viewer.pan((x - back.x) * 2, (y - back.y) * 2);
+    viewer.bring({ ...rect, x: x + rect.x, y: y + rect.y });
+    assert.doesNotThrow(() => near(viewer.view(), { x: x + dx, y: y + dy, zoom: 2 }), name);
+  }
 });

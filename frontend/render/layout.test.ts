@@ -6,7 +6,7 @@ import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element, Layout, Value } from "./document.ts";
 import { foreseen, laidOut, laidOutWithFonts, laidRects, staysFrom, withFonts } from "./layout.ts";
 import { createEngine } from "./painter.ts";
-import { type Node, resolve } from "./scene.ts";
+import { partOf, type Node, resolve } from "./scene.ts";
 
 const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
 const CK = await CanvasKitInit();
@@ -289,21 +289,46 @@ test("グループと共通部品は、見えている中身の枠で並べる",
   ], "左の端の要素を外側へ動かすと、その要素の代わりに、ほかの要素が右へ動く");
 });
 
-test("原本は、ファイルの基本のモードの間隔と色で出す", () => {
+test("原本は、ページのモードの間隔と色で出す。画面の中にあれば、画面のモードにする", () => {
   const elements = {
-    root: element({ group: {}, children: ["row"] }),
+    root: element({ x: 0, y: 0, group: {}, children: ["row"] }),
     row: element({ x: 0, y: 0, frame: { mode: "", layout: flow("horizontal", [0, 0, 0, 0], { variable: "gap" }) }, children: ["dot", "last"] }, { width: 72, height: 10 }),
     dot: shape({ width: 20, height: 10 }),
     last: shape({ width: 5, height: 5 }, { rectangle: { opacity: 100, cornerRadius: px(0), fill: { variable: "ink" } } }),
   };
   const [light, dark] = [{ r: 1, g: 1, b: 1, a: 255 }, { r: 2, g: 2, b: 2, a: 255 }];
-  const lastIn = (mode: string) => {
-    const document = file(elements, { mode, colors: { ink: { light, dark } }, pages: [{ id: "root", name: "カード", mode: "", children: ["row"], component: "card" }], components: { card: [{ choice: null, root: "root" }] } });
-    const [row] = resolve(laidOut(document, engine), document.pages![0]!);
+  const lastIn = (mode: string, page = "", screen?: string) => {
+    const around = screen === undefined ? {} : { screen: element({ x: 0, y: 0, frame: { mode: screen }, children: ["root"] }) };
+    const children = screen === undefined ? ["root"] : ["screen"];
+    const document = file({ ...elements, ...around }, { mode, colors: { ink: { light, dark } }, pages: [{ id: "page", name: "", mode: page, children }], components: { card: [{ choice: null, root: "root" }] } });
+    const nodes = resolve(laidOut(document, engine), document.pages![0]!);
+    const [row] = nodes[0]!.id === "screen" && nodes[0]!.type === "frame" ? nodes[0]!.children : nodes;
     const last = row!.type === "frame" && row!.children[1]!;
     return last && last.type === "rectangle" && [last.x, last.fill];
   };
-  assert.deepEqual([lastIn("light"), lastIn("dark")], [[24, light], [40, dark]]);
+  assert.deepEqual([lastIn("light"), lastIn("dark")], [[24, light], [40, dark]], "ファイル");
+  assert.deepEqual([lastIn("light", "dark"), lastIn("dark", "light")], [[40, dark], [24, light]], "ページ");
+  assert.deepEqual([lastIn("light", "light", "dark"), lastIn("dark", "dark", "light")], [[40, dark], [24, light]], "画面");
+});
+
+test("原本の中に同じ部品が入った、検査を通る前の文書でも、並べる計算が終わる", () => {
+  const part = element({ x: 0, y: 0, instance: { component: "card", choice: null, texts: { words: "長い文字" } } });
+  const document = file(
+    {
+      flowing: column({ width: "hug", height: "hug" }, ["placed", "last"], [0, 0, 0, 0], 5),
+      placed: part,
+      last: shape({ width: 6, height: 6 }),
+      root: element({ x: 0, y: 0, group: {}, children: ["row"] }),
+      row: row({ width: "hug", height: "hug" }, ["dot", "words", "itself"]),
+      dot: shape({ width: 20, height: 10 }),
+      words: letters("字", { width: "hug", height: 1 }),
+      itself: part,
+    },
+    { pages: [{ id: "page", name: "", mode: "", children: ["flowing", "root"] }], components: { card: [{ choice: null, root: "root" }] } },
+  );
+  const laid = laidOut(document, engine);
+  assert.ok(laid.parts!.has(partOf("placed", "row")));
+  assert.ok(resolve(laid, document.pages![0]!).length > 0);
 });
 
 test("原本の中身をすべて動かすと、自動配置の外に置いた部品は同じだけ動き、自動配置の中に置いた部品と、次の要素は動かない", () => {
@@ -339,7 +364,7 @@ test("置いた部品の中の自動配置は、置いた所ごとに、その�
       flowing: column({ width: "hug", height: "hug" }, ["three", "last"], [0, 0, 0, 0], 5),
       three: element({ instance: { component: "card", choice: null, texts: null } }),
       last: shape({ width: 6, height: 6 }),
-      root: element({ group: {}, children: ["row", "loose"] }),
+      root: element({ x: 0, y: 0, group: {}, children: ["row", "loose"] }),
       row: element({ x: -5, y: 0, frame: { mode: "", layout: flow("horizontal", [0, 0, 0, 0], { variable: "gap" }) }, children: ["dot", "words"] }, { width: 72, height: "hug" }),
       dot: shape({ width: 20, height: 10 }),
       words: letters("あいう", { width: "fill", height: 1 }),
@@ -348,7 +373,7 @@ test("置いた部品の中の自動配置は、置いた所ごとに、その�
     {
       pages: [
         { id: "page", name: "", mode: "", children: ["light", "dark", "flowing"] },
-        { id: "root", name: "カード", mode: "", children: ["row", "loose"], component: "card" },
+        { id: "parts", name: "", mode: "", children: ["root"] },
       ],
       components: { card: [{ choice: null, root: "root" }] },
     },
@@ -370,7 +395,7 @@ const written = (text: string, autoWidth: boolean, sizes: Sizes, more: Partial<E
 const instance = (texts: { [role: string]: string } | null = null, more: Partial<Element> = {}) => element({ instance: { component: "card", choice: null, texts }, x: 10, y: 20, ...more });
 const withOriginal = (elements: Contents["elements"], children: string[], root: string[], more: Partial<Contents> = {}) =>
   file({ ...elements, root: element({ group: {}, children: root }) }, {
-    pages: [{ id: "page", name: "", mode: "", children }, { id: "root", name: "カード", mode: "", children: root, component: "card" }],
+    pages: [{ id: "page", name: "", mode: "", children }, { id: "parts", name: "", mode: "", children: ["root"] }],
     components: { card: [{ choice: null, root: "root" }] },
     numbers: { size: { light: 10, dark: 20 } },
     ...more,

@@ -1,12 +1,6 @@
 package screen
 
-import (
-	"cmp"
-	"maps"
-	"slices"
-
-	"aigaki/internal/domain/document"
-)
+import "aigaki/internal/domain/document"
 
 type Contents struct {
 	ID         document.FileID                        `json:"id"`
@@ -20,11 +14,10 @@ type Contents struct {
 }
 
 type Page struct {
-	ID        document.PageID      `json:"id"`
-	Name      string               `json:"name"`
-	Mode      string               `json:"mode"`
-	Children  []document.ElementID `json:"children"`
-	Component document.ComponentID `json:"component,omitempty"`
+	ID       document.PageID      `json:"id"`
+	Name     string               `json:"name"`
+	Mode     string               `json:"mode"`
+	Children []document.ElementID `json:"children"`
 }
 
 type Element struct {
@@ -195,14 +188,9 @@ func contents(doc document.Document) Contents {
 	for id, row := range from.Elements {
 		to.Elements[id] = element(row, from.Assets)
 	}
-	byName := func(a, b document.ComponentID) int {
-		return cmp.Or(cmp.Compare(from.Components[a].Name, from.Components[b].Name), cmp.Compare(a, b))
-	}
-	for _, id := range slices.SortedFunc(maps.Keys(from.Components), byName) {
-		component := from.Components[id]
+	for id, component := range from.Components {
 		for _, variant := range component.Variants {
 			to.Components[id] = append(to.Components[id], Variant(variant))
-			to.Pages = append(to.Pages, Page{ID: document.PageID(variant.Root), Name: component.Name, Children: from.Elements[variant.Root].Children, Component: id})
 		}
 	}
 	for id, variable := range from.Colors {

@@ -133,10 +133,11 @@ func everyKind() document.Contents {
 	}
 	return document.Contents{
 		ID:       "file",
-		Settings: document.Settings{Mode: document.Light, PageOrder: []document.PageID{"page", "other"}},
+		Settings: document.Settings{Mode: document.Light, PageOrder: []document.PageID{"page", "other", "parts"}},
 		Pages: map[document.PageID]document.Page{
 			"page":  {Children: ids{"screen", "detail", "front"}},
 			"other": {Children: ids{"far", "logo"}},
+			"parts": {Children: ids{"original"}},
 		},
 		Elements: map[document.ElementID]document.Element{
 			"screen":   {Attributes: place(-100, 200, document.Frame{Fill: &red}, nil), Children: ids{"linked", "group", "nested", "circle", "rule", "star"}},
@@ -840,10 +841,6 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 			must[ids](t)(d.CopyElements("file", 1, ids{"far"}, nil))
 			return d.PasteElements("file", 0, copies{"far": "new"}, "page", nil, 16, nil)
 		}, session.ErrRevisionConflict},
-		{"共通部品の原本に、共通部品を貼り付ける", func(d *screen.Documents) (int, error) {
-			must[ids](t)(d.CopyElements("file", 1, ids{"button"}, nil))
-			return d.PasteElements("file", 1, copies{"button": "new"}, "original", nil, 16, nil)
-		}, document.ErrStructure},
 		{"古い番号で削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, ids{"far"}, nil) }, session.ErrRevisionConflict},
 		{"ロック中の親の中を変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("photo"), nil) }, document.ErrLocked},
 		{"ロック中の要素も動かす", func(d *screen.Documents) (int, error) {
@@ -855,7 +852,7 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"もうないフレームへ移す", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "none"}, nil)
 		}, document.ErrNotFound},
-		{"共通部品の原本へ移す", func(d *screen.Documents) (int, error) {
+		{"ほかのページの原本へ移す", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "linked"}, 1, 1, copies{"linked": "part"}, nil)
 		}, document.ErrNotFound},
 		{"ほかのページのフレームへ移す", func(d *screen.Documents) (int, error) {

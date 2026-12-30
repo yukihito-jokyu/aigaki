@@ -770,6 +770,11 @@ button {
   color: var(--ink-soft);
 }
 
+.layer.part .name,
+.layer.part:not(:has(.toggle)) .row svg {
+  color: var(--component);
+}
+
 .layer.target .row {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -842,6 +847,14 @@ button {
   cursor: grab;
 }
 
+.component .name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .places,
 .menu .row span {
   flex: none;
@@ -862,8 +875,6 @@ button {
   flex: 1;
   min-width: 0;
   position: relative;
-  display: flex;
-  flex-direction: column;
   background: var(--bg-soft);
 }
 
@@ -876,54 +887,9 @@ button {
   margin: 0;
 }
 
-.original-bar {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
-  margin: 24px 24px 0;
-  padding: 10px 10px 10px 20px;
-  border-radius: 26px;
-  background: var(--surface);
-}
-
-.original-bar p {
-  flex: 1 1 140px;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-  margin: 0;
-}
-
-.original-bar b,
-.component .name {
-  display: -webkit-box;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.original-bar span {
-  color: var(--ink-soft);
-}
-
-.original-bar .button {
-  flex: none;
-}
-
-.original-bar + .refresh-failed {
-  position: static;
-  margin: 24px 24px 0;
-}
-
 .canvas {
-  flex: 1;
-  min-height: 0;
-  position: relative;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
 }
 

@@ -201,7 +201,6 @@ type valueJSON[T document.Color | float64] struct {
 }
 
 type componentJSON struct {
-	Name     string        `json:"name"`
 	Axes     []axisJSON    `json:"axes"`
 	Variants []variantJSON `json:"variants"`
 }
@@ -212,8 +211,8 @@ type axisJSON struct {
 }
 
 type variantJSON struct {
-	Choice []string    `json:"choice"`
-	Root   elementJSON `json:"root"`
+	Choice []string           `json:"choice"`
+	Root   document.ElementID `json:"root"`
 }
 
 type variablesJSON struct {
@@ -252,7 +251,7 @@ func encode(format int, version session.Snapshot, savedAt time.Time) ([]item, er
 		value any
 	}{
 		{documentName, documentJSON{c.Settings.Name, c.Settings.Mode, c.Settings.PageOrder, convert(c.Assets, func(a document.Asset) assetJSON { return assetJSON(a) })}},
-		{componentsName, convert(c.Components, func(component document.Component) componentJSON { return encodeComponent(c, component) })},
+		{componentsName, convert(c.Components, encodeComponent)},
 		{variablesName, variablesJSON{
 			convert(c.Colors, func(v document.Variable[document.Color]) variableJSON[document.Color] {
 				return variableJSON[document.Color](v)
@@ -296,14 +295,13 @@ func convert[K comparable, From, To any](from map[K]From, to func(From) To) map[
 	return converted
 }
 
-func encodeComponent(c document.Contents, component document.Component) componentJSON {
-	encoded := componentJSON{Name: component.Name}
+func encodeComponent(component document.Component) componentJSON {
+	var encoded componentJSON
 	for _, axis := range component.Axes {
 		encoded.Axes = append(encoded.Axes, axisJSON(axis))
 	}
 	for _, variant := range component.Variants {
-		root := encodeElements(c, []document.ElementID{variant.Root})[0]
-		encoded.Variants = append(encoded.Variants, variantJSON{variant.Choice, root})
+		encoded.Variants = append(encoded.Variants, variantJSON(variant))
 	}
 	return encoded
 }

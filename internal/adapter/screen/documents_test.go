@@ -107,7 +107,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		Settings: document.Settings{Name: "見本", Mode: document.Dark, PageOrder: []document.PageID{"p2", "p1"}},
 		Pages: map[document.PageID]document.Page{
 			"p1": {Name: "一覧", Mode: document.Light, Children: []document.ElementID{"group", "placed", "plain", "column"}},
-			"p2": {},
+			"p2": {Children: []document.ElementID{"root", "first", "second", "third"}},
 		},
 		Elements: map[document.ElementID]document.Element{
 			"group":  {Attributes: document.Attributes{Name: "まとまり", X: 1, Y: -2, Width: 3, Height: 4, Hidden: true, Locked: true, Content: document.Group{}}, Children: []document.ElementID{"shape", "photo", "circle", "rule", "star", "logo"}},
@@ -136,12 +136,11 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		},
 		Components: map[document.ComponentID]document.Component{
 			"button": {
-				Name:     "ボタン",
 				Axes:     []document.Axis{{Name: "状態", Options: []string{"通常", "無効"}}},
 				Variants: []document.Variant{{Choice: []string{"通常"}, Root: "root"}, {Choice: []string{"無効"}, Root: "first"}},
 			},
-			"b": {Name: "バッジ", Variants: []document.Variant{{Root: "second"}}},
-			"a": {Name: "バッジ", Variants: []document.Variant{{Root: "third"}}},
+			"b": {Variants: []document.Variant{{Root: "second"}}},
+			"a": {Variants: []document.Variant{{Root: "third"}}},
 		},
 		Colors:  map[document.VariableID]document.Variable[document.Color]{"accent": {Light: document.Color{R: 5}, Dark: document.Color{A: 6}}},
 		Numbers: map[document.VariableID]document.Variable[float64]{"radius": {Light: 7, Dark: 8}},
@@ -186,9 +185,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	}
 	file.Document.Elements = nil
 	const want = `{"document":{"id":"file","name":"見本","mode":"dark",` +
-		`"pages":[{"id":"p2","name":"","mode":"","children":null},{"id":"p1","name":"一覧","mode":"light","children":["group","placed","plain","column"]},` +
-		`{"id":"third","name":"バッジ","mode":"","children":null,"component":"a"},{"id":"second","name":"バッジ","mode":"","children":null,"component":"b"},` +
-		`{"id":"root","name":"ボタン","mode":"","children":["panel"],"component":"button"},{"id":"first","name":"ボタン","mode":"","children":null,"component":"button"}],"elements":null,` +
+		`"pages":[{"id":"p2","name":"","mode":"","children":["root","first","second","third"]},{"id":"p1","name":"一覧","mode":"light","children":["group","placed","plain","column"]}],"elements":null,` +
 		`"components":{"a":[{"choice":null,"root":"third"}],"b":[{"choice":null,"root":"second"}],"button":[{"choice":["通常"],"root":"root"},{"choice":["無効"],"root":"first"}]},` +
 		`"colors":{"accent":{"light":{"r":5,"g":0,"b":0,"a":0},"dark":{"r":0,"g":0,"b":0,"a":6}}},` +
 		`"numbers":{"radius":{"light":7,"dark":8}}},"revision":0}`

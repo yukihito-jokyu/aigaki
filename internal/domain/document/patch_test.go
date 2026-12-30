@@ -10,10 +10,10 @@ type replaceEverything struct{}
 
 func (replaceEverything) apply(d *draft) error {
 	d.settings = &Settings{Name: "後", Mode: Dark, PageOrder: []PageID{"b", "a"}}
-	d.pages["b"] = &Page{Name: "後", Children: []ElementID{"y"}}
+	d.pages["b"] = &Page{Name: "後", Children: []ElementID{"y", "z"}}
 	d.elements["y"] = &Element{Attributes: Attributes{Content: Group{}}}
 	d.elements["z"] = &Element{Attributes: Attributes{Content: Group{}}}
-	d.components["c"] = &Component{Name: "後", Variants: []Variant{{Root: "z"}}}
+	d.components["c"] = &Component{Variants: []Variant{{Root: "z"}}}
 	d.colors["color"] = &Variable[Color]{Name: "後"}
 	delete(d.numbers, "number")
 	d.assets["asset"] = &Asset{Type: JPEG, Width: 2, Height: 2}

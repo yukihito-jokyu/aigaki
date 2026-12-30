@@ -1,9 +1,11 @@
 package appfolder_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -575,6 +577,22 @@ func TestFailedRecoveryCanBeRetried(t *testing.T) {
 	refuses(t, "復元し終えたコピーの復元", err, workspace.ErrNotFound)
 }
 
+func withComponents(t *testing.T, body []byte, components string) []byte {
+	t.Helper()
+	var to bytes.Buffer
+	w := zip.NewWriter(&to)
+	for _, f := range must[*zip.Reader](t)(zip.NewReader(bytes.NewReader(body), int64(len(body)))).File {
+		if f.Name != "components.json" {
+			check(t, w.Copy(f))
+			continue
+		}
+		entry := must[io.Writer](t)(w.CreateHeader(&zip.FileHeader{Name: f.Name, Method: f.Method}))
+		must[int](t)(io.WriteString(entry, components))
+	}
+	check(t, w.Close())
+	return to.Bytes()
+}
+
 func TestDamagedCopyStopsNothingElse(t *testing.T) {
 	const otherID document.FileID = "OTHERAAAAAAAAAAAAAAAAAAAAA"
 	prepared := startSaving(t, t.TempDir())
@@ -597,6 +615,11 @@ func TestDamagedCopyStopsNothingElse(t *testing.T) {
 		{"別のファイルのものである", func(t *testing.T, path string) {
 			others := must[[]string](t)(filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(path)), string(otherID), "*")))
 			check(t, os.WriteFile(path, bytesOf(t, others[0]), 0o600))
+		}},
+		{"前の形の部品がある", func(t *testing.T, path string) {
+			damage(t, path, func(b []byte) []byte {
+				return withComponents(t, b, `{"button":{"name":"ボタン","axes":[],"variants":[{"choice":[],"root":{"id":"normal","name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"group":{},"children":[]}}]}}`)
+			})
 		}},
 		{"読む権限がない", func(t *testing.T, path string) { check(t, os.Chmod(path, 0)) }},
 	} {

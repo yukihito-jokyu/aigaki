@@ -185,6 +185,26 @@ test("共通部品は、選んだ組み合わせの原本を配置先の位置�
   );
 });
 
+test("置いた部品の中では、部品を描かない。原本の中に同じ部品が入った、検査を通る前の文書でも、描く処理が終わる", () => {
+  const instance = (component: string, x: number) => element({ x, instance: { component, choice: null, texts: null } });
+  const nodes = listed(
+    file(
+      ["placed", "root"],
+      {
+        placed: instance("card", 100),
+        root: element({ x: 500, group: {}, children: ["back", "itself", "other"] }),
+        back: rectangle({ direct: red }),
+        itself: instance("card", 20),
+        other: instance("mark", 30),
+        markRoot: element({ group: {}, children: ["dot"] }),
+        dot: rectangle({ direct: blue }),
+      },
+      { components: { card: [{ choice: null, root: "root" }], mark: [{ choice: null, root: "markRoot" }] } },
+    ),
+  );
+  assert.deepEqual(nodes.map(({ id, x }) => [id, x]), [["placed", 100], ["back", 500], ["itself", 520], ["other", 530]]);
+});
+
 test("描く要素は、どの要素のものかと、自分か祖先がロック中かを持つ。共通部品の中は、置いた部品のものになる", () => {
   const nodes = flat(
     listed(

@@ -7,24 +7,8 @@ test("部品をキャンバスの外で離したら、置かない", () => {
   const source = readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8");
   assert.match(
     source,
-    /if \(!page \|\| !view \|\| !host\.current!\.contains\(window\.document\.elementFromPoint\(at\.clientX, at\.clientY\)\)\) return;\n    const dropped = droppedInstance\(/,
+    /if \(!page \|\| !view \|\| !host\.current!\.contains\(window\.document\.elementFromPoint\(at\.clientX, at\.clientY\)\)\) return;\n    placeNew\(droppedInstance\(/,
     "部品の行がカーソルを捕まえているので、離した所がキャンバスの外でも、行に離した知らせが届く。直し方: 離した所にある要素が、キャンバスの中のときだけ、droppedInstance の結果を置く",
-  );
-});
-
-test("部品を原本の中で離したら、仮に置かず、Go にだけ送る", () => {
-  assert.match(
-    readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8"),
-    /if \(page\.component === undefined\) placeNew\(dropped\);\n    else onPlace\(/,
-    "原本の中に同じ部品を仮に置くと、配置の計算が、自分の中を終わりなくたどる。直し方: 原本を出しているときは、placeNew を通さない",
-  );
-});
-
-test("ページを替えたら、キャンバスの大きさを測り直してから出す", () => {
-  assert.match(
-    readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8"),
-    /useLayoutEffect\(\(\) => stage\?\.measure\(\), \[stage, pageId\]\);\n  useLayoutEffect\(\(\) => stage\?\.show\(/,
-    "原本を出すと、上に帯が入って、キャンバスが低くなる。大きさの変更の知らせは後から届くので、前の高さで全体を合わせてしまう。直し方: 測り直しを、show の前に置く",
   );
 });
 
@@ -67,5 +51,14 @@ test("離したら、ドラッグを終えて、囲む枠を消す", () => {
     readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8"),
     /\bfinish = \([^]*?\n {4}setHeld\(undefined\);\n {4}const released = release\(/,
     "離した後もドラッグが残り、枠が出たままになる。直し方: Canvas.tsx の finish で、release を呼ぶ前に setHeld(undefined) を呼ぶ",
+  );
+});
+
+test("登録した原本と、ロック中か非表示の原本は、全体が見える所まで表示を動かす。貼り付けた要素は、1 つも見えていないときだけ、ページの全体を出す", () => {
+  const source = readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8");
+  assert.match(
+    source,
+    /const \[at\] = whole === undefined \? \[\] : outlinesOf\(document, piecesOf\(uncovered\(document, whole\), shownPage\), \[whole\], false\);\n    if \(at\) stage\?\.bring\(at\);\n    else if \(view && isOutOfView\(outlines, view, host\.current!\)\) stage\?\.fit\(\);/,
+    "登録した原本が、画面の端で切れたままになるか、貼り付けたときの表示まで動く。直し方: reveal に渡された要素の枠だけを stage.bring へ渡し、渡されなければ、これまでどおり stage.fit を使う",
   );
 });

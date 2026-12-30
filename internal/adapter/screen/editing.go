@@ -313,23 +313,7 @@ func (d *Documents) PasteElements(id document.FileID, revision int, as map[docum
 
 func (d *Documents) DeleteElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
-		roots := outermost(now, elements)
-		deleted := slices.Clone(roots)
-		for i := 0; i < len(deleted); i++ {
-			deleted = append(deleted, now.Elements[deleted[i]].Children...)
-		}
-		var operations []document.Operation
-		for _, element := range deleted {
-			row := now.Elements[element].Attributes
-			if link, ok := row.Click.(document.GoTo); ok && slices.Contains(deleted, link.Frame) {
-				row.Click = nil
-				operations = append(operations, document.UpdateElement{ID: element, Attributes: row})
-			}
-		}
-		for _, element := range roots {
-			operations = append(operations, document.DeleteElement{ID: element})
-		}
-		return operations
+		return []document.Operation{document.DeleteElements{IDs: outermost(now, elements)}}
 	})
 }
 
@@ -557,27 +541,10 @@ func outermost(now document.Contents, elements []document.ElementID) []document.
 	for _, page := range now.Settings.PageOrder {
 		visit(now.Pages[page].Children)
 	}
-	for _, original := range originals(now) {
-		visit(now.Elements[original].Children)
-	}
 	return found
 }
 
-func originals(now document.Contents) []document.ElementID {
-	var roots []document.ElementID
-	for _, component := range now.Components {
-		for _, variant := range component.Variants {
-			roots = append(roots, variant.Root)
-		}
-	}
-	slices.Sort(roots)
-	return roots
-}
-
 func holding(now document.Contents, page document.PageID, parent *document.ElementID) (document.Parent, []document.ElementID) {
-	if original := document.ElementID(page); parent == nil && slices.Contains(originals(now), original) {
-		parent = &original
-	}
 	if parent != nil {
 		return document.InElement(*parent), now.Elements[*parent].Children
 	}

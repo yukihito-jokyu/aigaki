@@ -38,8 +38,7 @@ const everyPlace = (): Contents =>
       pages: [
         { id: "page", name: "", mode: "", children: ["screen"] },
         { id: "other", name: "", mode: "", children: ["locked"] },
-        { id: "normal", name: "ボタン", mode: "", children: ["caption"], component: "button" },
-        { id: "disabled", name: "ボタン", mode: "", children: ["unplaced"], component: "button" },
+        { id: "parts", name: "", mode: "", children: ["normal", "disabled"] },
       ],
       components: {
         button: [

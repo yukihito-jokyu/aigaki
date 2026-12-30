@@ -7,9 +7,8 @@ import (
 )
 
 type Parent struct {
-	page      PageID
-	element   ElementID
-	component ComponentID
+	page    PageID
+	element ElementID
 }
 
 func InPage(id PageID) Parent {
@@ -42,8 +41,8 @@ type UpdateElement struct {
 	StaysFrom  int
 }
 
-type DeleteElement struct {
-	ID ElementID
+type DeleteElements struct {
+	IDs []ElementID
 }
 
 type DuplicateElements struct {
@@ -131,27 +130,29 @@ func (d *draft) update(op UpdateElement) error {
 	return nil
 }
 
-func (op DeleteElement) apply(d *draft) error {
-	if err := d.writable(op.ID); err != nil {
-		return err
+func (op DeleteElements) apply(d *draft) error {
+	for _, id := range op.IDs {
+		if err := d.writable(id); err != nil {
+			return err
+		}
 	}
-	subtree := d.subtree(op.ID)
+	subtree := d.subtree(op.IDs...)
 	for _, id := range subtree {
 		if d.elements[id].Locked {
 			return ErrLocked
 		}
 	}
-	if err := d.remove(op.ID); err != nil {
-		return err
+	for _, id := range op.IDs {
+		if err := d.remove(id); err != nil {
+			return err
+		}
 	}
-	for _, id := range subtree {
-		delete(d.elements, id)
-	}
+	d.discard(subtree)
 	return nil
 }
 
 func (op DuplicateElements) apply(d *draft) error {
-	if err := d.copyFrom(d.tables, op.As); err != nil {
+	if err := d.copyFrom(d.withOriginalsPlaced(), op.As); err != nil {
 		return err
 	}
 	for id, as := range op.As {
@@ -192,8 +193,9 @@ func (op DuplicatePage) apply(d *draft) error {
 	if original == nil {
 		return ErrNotFound
 	}
-	copies := newIDs(d.subtree(original.Children...))
-	d.copyAs(copies, d.tables)
+	from := d.withOriginalsPlaced()
+	copies := newIDs(from.subtree(original.Children...))
+	d.copyAs(copies, from)
 	page := clone(*original)
 	page.Name = op.Name
 	retarget(page.Children, copies)
@@ -206,9 +208,7 @@ func (op DeletePage) apply(d *draft) error {
 		return ErrNotFound
 	}
 	d.removePage(op.ID)
-	for _, id := range d.subtree(page.Children...) {
-		delete(d.elements, id)
-	}
+	d.discard(d.subtree(page.Children...))
 	return nil
 }
 
@@ -223,7 +223,7 @@ func (d *draft) writable(id ElementID) error {
 		return ErrNotFound
 	}
 	for ; id != ""; id = d.places[id].element {
-		if d.elements[id].Locked && d.places[id].component == "" {
+		if d.elements[id].Locked {
 			return ErrLocked
 		}
 	}
@@ -232,8 +232,6 @@ func (d *draft) writable(id ElementID) error {
 
 func (d *draft) children(parent Parent) (*[]ElementID, error) {
 	switch {
-	case parent.component != "":
-		return nil, ErrStructure
 	case parent.element != "":
 		if err := d.writable(parent.element); err != nil {
 			return nil, err

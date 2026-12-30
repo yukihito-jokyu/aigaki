@@ -167,22 +167,26 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"ファイルの名前", apply(document.RenameFile{Name: "変えた名前"}), pages{}, pages{}},
 		{"共通部品の原本", edit(func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 0, changes{"part": {X: &x}}, nil)
-		}), pages{"page", "original"}, pages{"page", "original"}},
-		{"原本の直下の要素の追加", edit(func(d *screen.Documents) (int, error) {
-			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "original", Frame: &screen.Frame{}})
-		}), pages{"page", "original"}, pages{"page", "original"}},
+		}), pages{"page", "parts"}, pages{"page", "parts"}},
+		{"原本の中への要素の追加", edit(func(d *screen.Documents) (int, error) {
+			into := document.ElementID("part")
+			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "parts", Parent: &into, Frame: &screen.Frame{}})
+		}), pages{"page", "parts"}, pages{"page", "parts"}},
+		{"原本の移動", edit(func(d *screen.Documents) (int, error) {
+			return d.MoveElements("file", 0, ids{"original"}, 1, 1, nil, nil)
+		}), pages{"parts"}, pages{"parts"}},
 		{"どこにも置いていない部品の原本", edit(func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 0, changes{"spare": {X: &x}}, nil)
-		}), pages{"unused"}, pages{"unused"}},
+		}), pages{"parts"}, pages{"parts"}},
 		{"複数の部品の原本", edit(func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 0, changes{"spare": {X: &x}, "part": {X: &x}}, nil)
-		}), pages{"page", "original", "unused"}, pages{"page", "original", "unused"}},
+		}), pages{"page", "parts"}, pages{"page", "parts"}},
 		{"2 つのページに置き、片方が非表示の部品の原本", edit(func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 0, changes{"inside": {X: &x}}, nil)
-		}), pages{"page", "other", "twice"}, pages{"page", "other", "twice"}},
+		}), pages{"page", "other", "parts"}, pages{"page", "other", "parts"}},
 		{"登録", edit(func(d *screen.Documents) (int, error) {
-			return d.RegisterComponent("file", 0, "group", "card", "root", "カード")
-		}), pages{"page"}, pages{"page", "root"}},
+			return d.RegisterComponent("file", 0, "group", "card", "root", "カード", 0, 0)
+		}), pages{"page"}, pages{"page"}},
 		{"個別の文字", edit(func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 0, changes{"twice on other": {Texts: map[document.TextRole]string{"words": "個別"}}}, nil)
 		}), pages{"other"}, pages{"other"}},
@@ -198,7 +202,8 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		contents.Elements["twice"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"inside", "words"}}
 		contents.Elements["words"] = contents.Elements["text"]
 		contents.Elements["inside"] = contents.Elements["part"]
-		for i, id := range contents.Settings.PageOrder {
+		contents.Pages["parts"] = document.Page{Children: ids{"original", "unused", "twice"}}
+		for i, id := range contents.Settings.PageOrder[:2] {
 			page, placed := contents.Pages[id], document.ElementID("twice on "+id)
 			page.Children = append(page.Children, placed)
 			contents.Pages[id] = page

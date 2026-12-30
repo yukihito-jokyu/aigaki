@@ -5,6 +5,7 @@ import type { Node, Rect } from "../../render/scene.ts";
 import { toDocument, type View } from "../canvas/view.ts";
 import { type Arrangement, type Distance, distancesOf, shifted, snap, type Snapped, type Stops, stopsOf } from "./alignment.ts";
 import { pageOf, SMALLEST_DRAG, type Tool } from "./frames.ts";
+import { holdsComponent, isInOriginal, originalsIn } from "./originals.ts";
 import { cents, sized } from "./pictures.ts";
 import { boxesOf, boxOf, chosenOf, type Corner, drawnIn, elementAt, enclosed, flows, groupAround, holdersAt, isAt, isCovered, isScreen, laidIn, meets, movable, movedBy, outermost, overlap, type Outline, outlinesOf, painted, paintedAbove, paints, type Piece, piecesAt, piecesOf, type Point, ratioOf, sizeOf, targetsOf, toggled, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, type Placing } from "./shapes.ts";
@@ -211,11 +212,8 @@ export function reshaped(document: Contents, pieces: Piece[], changes: Rects): R
 
 const isFrame = ({ node }: Piece) => node.type === "frame";
 
-function parentsIn({ elements, pages }: Contents) {
-  const originals = new Set((pages ?? []).flatMap(({ id, component }) => (component === undefined ? [] : [id])));
-  const holders = Object.entries(elements ?? {}).filter(([id]) => !originals.has(id));
-  return new Map(holders.flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
-}
+const parentsIn = ({ elements }: Contents) =>
+  new Map(Object.entries(elements ?? {}).flatMap(([id, element]) => (element!.children ?? []).map((child) => [child, id] as const)));
 
 function isNear(parts: Piece[]): (piece: Piece) => boolean {
   const nodes = parts.map(({ node }) => node);
@@ -258,7 +256,7 @@ function destinationsAfter(press: Moving, by: Distance, document: Contents, piec
   }
 
   const entered = new Map(roots.map((id) => [id, [] as string[]]));
-  const destination = destinationsOf(press, by, grabbed, pieces);
+  const destination = destinationsOf(press, by, grabbed, document, pieces);
   const layers = new Map(pieces.map(({ node }, index) => [node.id, index]));
   const endsBehind = (shape: Piece, into: string) => into !== "" && !shape.within.includes(into) && layers.get(into)! < layers.get(shape.node.id)!;
   const endsInside = (shape: Piece, into: string) => into === shape.node.id || pieces[layers.get(into)!]?.within.includes(shape.node.id);
@@ -291,7 +289,8 @@ function destinationsAfter(press: Moving, by: Distance, document: Contents, piec
   return (id: string) => destination(id, entered.get(id)!);
 }
 
-function destinationsOf({ from, to }: Press, by: Distance, grabbed: Piece[], pieces: Piece[]) {
+function destinationsOf({ from, to }: Press, by: Distance, grabbed: Piece[], document: Contents, pieces: Piece[]) {
+  const originals = originalsIn(document);
   const parts = new Map<string, Piece[]>();
   for (const piece of pieces) parts.set(piece.node.id, [...(parts.get(piece.node.id) ?? []), piece]);
   const holder = (id: string) => parts.get(id)![0]!;
@@ -309,8 +308,9 @@ function destinationsOf({ from, to }: Press, by: Distance, grabbed: Piece[], pie
     const now = within.at(-1);
     const parent = holder(id).within.at(-1);
     const isBeside = (into: string) => !!parent && !!parts.get(parent)?.[0]!.flows && holder(into).within.includes(parent);
+    const isBarred = (into: string) => isInOriginal(originals, holder(into).within) && holdsComponent(document, originals, id);
     const follows = id === grabbed[0]?.node.id || kept !== now || !now || isAt(holder(now), from);
-    const next = follows ? entered.filter((into) => shows(into) && !isBeside(into)).at(-1) : undefined;
+    const next = follows ? entered.filter((into) => shows(into) && !isBeside(into) && !isBarred(into)).at(-1) : undefined;
     const into = next && !(kept && holder(kept).within.includes(next)) ? next : kept;
     return { into: into ?? "", changes: into !== now };
   };

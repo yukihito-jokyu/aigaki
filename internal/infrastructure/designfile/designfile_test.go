@@ -208,6 +208,22 @@ func TestFilesOfTheThirdVersionWithoutWrappingOrGridsOpenAndKeepTheVersion(t *te
 	savesInTheNewVersion(t, path, 3, contents, originals)
 }
 
+func TestFilesWithoutComponentsOpenAndAreSavedInTheSameForm(t *testing.T) {
+	contents, originals := sample()
+	contents.Components = map[document.ComponentID]document.Component{}
+	contents.Pages["page1"] = document.Page{Name: "設定", Mode: document.Dark, Children: []document.ElementID{"settings"}}
+	contents.Pages["page2"] = document.Page{Name: "ログイン", Children: []document.ElementID{"login"}}
+	for _, id := range []document.ElementID{"button", "normal", "panel", "note", "label", "disabled"} {
+		delete(contents.Elements, id)
+	}
+	path := filepath.Join(t.TempDir(), "file.aigaki")
+	write(t, path, snapshot(t, contents, 3), originals)
+	if at := slices.IndexFunc(unpack(t, path), func(e entry) bool { return e.header.Name == "components.json" }); string(unpack(t, path)[at].content) != "{}" {
+		t.Errorf("components.json = %s, want {}", unpack(t, path)[at].content)
+	}
+	savesInTheNewVersion(t, path, 3, contents, originals)
+}
+
 func savesInTheNewVersion(t *testing.T, path string, version int, contents document.Contents, originals images) {
 	t.Helper()
 	pack(t, path, replaceIn("manifest.json", `"formatVersion":3`, fmt.Sprintf(`"formatVersion":%d`, version))(unpack(t, path)))
@@ -339,7 +355,7 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 	if _, err := s.Open(editing, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Apply("editing", 0, document.DeleteElement{ID: "title1"}); err != nil {
+	if _, err := s.Apply("editing", 0, document.DeleteElements{IDs: []document.ElementID{"title1"}}); err != nil {
 		t.Fatal(err)
 	}
 	before := s.List()
@@ -395,12 +411,17 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 			return with("pages/%E7%A9%BA.json", []byte(`{"name":"","children":[]}`))(e)
 		}, document.ErrDuplicateID.Error()},
 		{"色と数値の変数の識別子の重複", replaceIn("variables.json", `"radius":{`, `"brand":{`), document.ErrDuplicateID.Error()},
-		{"共通部品の識別子の重複", replaceIn("components.json", `{"button":{`, `{"button":{"name":"","axes":[],"variants":[]},"button":{`), "duplicate"},
+		{"共通部品の識別子の重複", replaceIn("components.json", `{"button":{`, `{"button":{"axes":[],"variants":[]},"button":{`), "duplicate"},
 		{"数値の変数の識別子の重複", replaceIn("variables.json", `"numbers":{`, `"numbers":{"radius":{"name":"","light":1,"dark":1},`), "duplicate"},
 		{"遷移先がない", replaceIn(page2, `"frame":"settings"`, `"frame":"なし"`), document.ErrReference.Error()},
 		{"変数がない", replaceIn(page2, `"variable":"radius"`, `"variable":"なし"`), document.ErrReference.Error()},
 		{"画像の参照先がない", replaceIn(page2, `"asset":"png"`, `"asset":"なし"`), document.ErrReference.Error()},
 		{"部品がない", replaceIn(page2, `"component":"button"`, `"component":"なし"`), document.ErrReference.Error()},
+		{"原本がない", replaceIn("components.json", `"root":"normal"`, `"root":"なし"`), document.ErrReference.Error()},
+		{"原本の中身を共通部品に書いた、前の形", func(e []entry) []entry {
+			e = replaceIn("components.json", `"axes":`, `"name":"ボタン","axes":`)(e)
+			return replaceIn("components.json", `"root":"normal"`, `"root":{"id":"normal","name":"","x":0,"y":0,"width":0,"height":0,"group":{}}`)(e)
+		}, "components.json"},
 		{"負の大きさ", replaceIn(page1, `"width":390`, `"width":-390`), document.ErrValue.Error()},
 		{"フォルダの外を指す名前", with("../外.json", nil), `"../外.json" は、この形式にないファイルです`},
 		{"絶対パスの名前", with("/tmp/外", nil), "この形式にないファイルです"},

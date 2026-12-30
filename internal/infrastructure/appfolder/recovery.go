@@ -56,14 +56,17 @@ func (f *Folder) readCopy(name workspace.CopyName) workspace.Copy {
 	}
 	defer opened.Close()
 	version, at, err := designfile.ReadCopy(opened)
-	if err == nil && version.Document.ID() != name.File {
-		err = designfile.ErrOtherFile
+	if err != nil {
+		return workspace.Copy{CopyName: name, Failure: err}
+	}
+	if version.Document.ID() != name.File {
+		return workspace.Copy{CopyName: name, Failure: designfile.ErrOtherFile}
 	}
 	held := map[document.AssetID]bool{}
 	for id, asset := range version.Document.Contents().Assets {
 		held[id] = designfile.Holds(opened, id, asset.Type)
 	}
-	return workspace.Copy{CopyName: name, Snapshot: version, SavedAt: at, Held: held, Failure: err}
+	return workspace.Copy{CopyName: name, Snapshot: version, SavedAt: at, Held: held}
 }
 
 func (f *Folder) CopyImage(name workspace.CopyName, id document.AssetID, kind document.AssetType) (io.ReadCloser, error) {

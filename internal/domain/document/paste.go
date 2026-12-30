@@ -28,7 +28,7 @@ type PasteElements struct {
 }
 
 func (d Document) Copy(ids []ElementID, laid LaidOut) Copied {
-	now := draft{tables: d.tables, places: d.places, laid: laid}
+	now := draft{tables: d.tables.withOriginalsPlaced(), places: d.places, laid: laid}
 	copied := Copied{Elements: map[ElementID]Element{}, Assets: map[AssetID]Asset{}, Pasted: map[ElementID]ElementID{}}
 	for _, id := range ids {
 		at, from := now.rect(id), now.origin(d.places[id])
@@ -58,6 +58,15 @@ func (c Copied) PastedAs(as map[ElementID]ElementID, selected []ElementID) Copie
 	return c
 }
 
+func (c Copied) holdsInstance() bool {
+	for _, row := range c.Elements {
+		if _, ok := row.Content.(Instance); ok {
+			return true
+		}
+	}
+	return false
+}
+
 func (op PasteElements) apply(d *draft) error {
 	for id, asset := range op.Copied.Assets {
 		if err := (AddAsset{id, asset}).apply(d); err != nil {
@@ -68,10 +77,9 @@ func (op PasteElements) apply(d *draft) error {
 		return err
 	}
 	page, into := InPage(op.Page), InElement(op.Copied.Into)
-	if d.pages[op.Page] == nil {
-		page = InElement(ElementID(op.Page))
-	}
-	chosen := d.takes(into, op.Page)
+	shared := op.Copied.holdsInstance()
+	takes := func(parent Parent) bool { return d.takes(parent, op.Page) && !(shared && d.inOriginal(parent.element)) }
+	chosen := takes(into)
 	if chosen {
 		size := d.rect(into.element)
 		_, chosen = d.elements[into.element].Content.(Frame)
@@ -85,7 +93,7 @@ func (op PasteElements) apply(d *draft) error {
 		}
 		if chosen {
 			parent = into
-		} else if !d.takes(parent, op.Page) {
+		} else if !takes(parent) {
 			parent, at = page, root.OnPage
 		}
 		if holder := d.elements[parent.element]; parent != root.Parent || holder == nil || !laysOut(holder.Content) {
