@@ -273,9 +273,11 @@ export function paintedAbove(pieces: Piece[], shape: Piece): Piece[] {
 
 export const sizeOf = ({ width, height }: Rect) => width * height;
 
-export function holderAt(pieces: Piece[], at: Point, placed: Node): Piece["node"] | undefined {
+export function holderAt(pieces: Piece[], at: Point, nodeIn: (holder: Piece) => Node): Piece["node"] | undefined {
   let into: Piece | undefined;
-  for (const holder of holdersAt(pieces, at).filter((holder) => meets(holder, placed))) {
+  for (const holder of holdersAt(pieces, at)) {
+    const placed = nodeIn(holder);
+    if (!meets(holder, placed)) continue;
     const endsBehind = !!into && !holder.within.includes(into.node.id);
     const isHidden = () => paintedAbove(pieces, holder).some((piece) => meets(piece, placed));
     const enters = holder.node.type === "frame" ? !isCovered(holder, at) : sizeOf(placed) < sizeOf(holder.node) && (endsBehind || !isHidden());

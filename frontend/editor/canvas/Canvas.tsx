@@ -194,7 +194,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
   });
   useImperativeHandle(dropping, () => (component, at) => {
     if (!page || !view || !host.current!.contains(window.document.elementFromPoint(at.clientX, at.clientY))) return;
-    placeNew(droppedInstance(written, component, pointed(at, view), pieces));
+    placeNew(droppedInstance(written, page, component, pointed(at, view), pieces, engine));
   });
   useEffect(() =>
     onFilesDropped(({ received, x, y }) => {

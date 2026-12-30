@@ -10,6 +10,7 @@ import { shiftsInto } from "../panels/layers.ts";
 import { arranged, draggedRects, dragTo, landingOf, newParents, positioned, type Press, pressAt, type Rects, release, snapped, stopsAt, withRects } from "./gestures.ts";
 import { color, element, file, layout, rectangle } from "./sample.ts";
 import { boxesOf, piecesOf } from "./selection.ts";
+import { droppedInstance, withDrawn } from "./shapes.ts";
 
 const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
 
@@ -155,5 +156,15 @@ test("レイヤーの一覧で違うモードの画面へ移した要素は、�
       const page = document.pages![0]!;
       assert.deepEqual(shiftsInto(document, page, pieces(document), ["item"], { parent: "to" }, engine), by, `${kind}が${name}`);
     }
+  }
+});
+
+test("一覧から落とした部品は、入る先の大きさで、入る先を決め、中心をカーソルに合わせる", () => {
+  for (const [name, sizes, parent] of [["長方形より大きく出る", [14, 32], "to"], ["長方形より小さく出る", [32, 14], "shape"]] as const) {
+    const document = sample({ to: screen(500, 390, "dark", ["shape"]), shape: element(5, 105, 150, 50, rectangle()) }, ["to"], sizes);
+    const page = document.pages![0]!;
+    const drawn = droppedInstance(document, page, "part", { x: 580, y: 130 }, pieces(document), engine);
+    const { x, y, width, height } = boxOf(laidOut(withDrawn(document, page, { ...drawn, id: "new" }), engine), "new");
+    assert.deepEqual([drawn.parent, width, Math.abs(x + width / 2 - 580) <= 0.5, Math.abs(y + height / 2 - 130) <= 0.5], [parent, sizes[1] * 6, true, true], name);
   }
 });

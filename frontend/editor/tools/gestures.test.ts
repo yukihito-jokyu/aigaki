@@ -1537,7 +1537,7 @@ test("編集画面は、要素を移すか、部品を置くか、原本の置�
       "arranged(document, now, selected, arrangement, engine)",
       "shiftsInto(file!.document, page!, pieces, moving, { parent, before }, engine)",
     ],
-    "../canvas/Canvas.tsx": ["stopsAt(press, landing, written, pieces, changedTo)"],
+    "../canvas/Canvas.tsx": ["stopsAt(press, landing, written, pieces, changedTo)", "droppedInstance(written, page, component, pointed(at, view), pieces, engine)"],
   };
   for (const [path, sent] of Object.entries(calls)) {
     const source = readFileSync(join(import.meta.dirname, path), "utf8");
