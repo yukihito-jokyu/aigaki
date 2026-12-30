@@ -53,6 +53,7 @@ type ElementChange struct {
 	LineHeight   *float64            `json:"lineHeight,omitempty"`
 	Align        *string             `json:"align,omitempty"`
 	AutoWidth    *bool               `json:"autoWidth,omitempty"`
+	Mode         *string             `json:"mode,omitempty"`
 	Into         *document.ElementID `json:"into,omitempty"`
 	WidthBy      *string             `json:"widthBy,omitempty"`
 	HeightBy     *string             `json:"heightBy,omitempty"`
@@ -381,6 +382,9 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	}
 	if c.Path != nil {
 		to.Content = with(to.Content, func(path *document.Path) { path.Points, path.Closed = pointsOf(c.Path.Points), c.Path.Closed })
+	}
+	if c.Mode != nil {
+		to.Content = with(to.Content, func(frame *document.Frame) { frame.Mode = document.Mode(*c.Mode) })
 	}
 	if c.WidthBy != nil {
 		to.WidthBy = document.Sizing(*c.WidthBy)

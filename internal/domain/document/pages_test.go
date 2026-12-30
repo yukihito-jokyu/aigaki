@@ -20,6 +20,9 @@ func TestPageEditsChangeOnlyTheirPage(t *testing.T) {
 		"名前の変更": {document.RenamePage{ID: "page2", Name: "変えた名前"}, []document.PageID{"page1", "page2"}, func(c *document.Contents) {
 			c.Pages["page2"] = document.Page{Name: "変えた名前", Mode: document.Dark, Children: []document.ElementID{"button", "root"}}
 		}},
+		"モードの変更": {document.ChangePageMode{ID: "page2", Mode: document.Light}, []document.PageID{"page1", "page2"}, func(c *document.Contents) {
+			c.Pages["page2"] = document.Page{Name: "部品", Mode: document.Light, Children: []document.ElementID{"button", "root"}}
+		}},
 		"上への移動": {document.MovePage{ID: "page2", Index: 0}, []document.PageID{"page2", "page1"}, func(*document.Contents) {}},
 		"下への移動": {document.MovePage{ID: "page1", Index: 1}, []document.PageID{"page2", "page1"}, func(*document.Contents) {}},
 		"削除": {document.DeletePage{ID: "page1"}, []document.PageID{"page2"}, func(c *document.Contents) {
