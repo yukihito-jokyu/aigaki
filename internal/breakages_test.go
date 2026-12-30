@@ -1629,7 +1629,7 @@ func syncFolder(path string) error {
 	{"ドラッグの直後も、キーボードで行を選べる", layerList, "dragged && detail > 0", "dragged", "ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける"},
 	{"ドラッグの終わりのクリックで、行を選び直さない", layerList, "dragged && detail > 0", "false", "ドラッグの終わりのクリックだけを無視し、キーボードで押したときは受ける"},
 	{"入れ子が深すぎる文書でも、一覧の処理で止まらない", layerList, "  } catch {\n    return new Map();\n  }", "  } catch (error) {\n    throw error;\n  }", "一覧を作れない文書でも、画面を止めない"},
-	{"選べなくなった要素の設定を出さない", selecting, "const piece = shown.get(id);", "const node = nodes.get(id) ?? (document.elements![id] && ({} as Node));", "文書から消えた要素と、選べなくなった要素は、選んでいないものとする"},
+	{"選べなくなった要素の設定を出さない", selecting, "const piece = shown.get(id);", "const piece = shown.get(id) ?? (document.elements![id] && ({ node: {}, within: [] } as unknown as Piece));", "文書から消えた要素と、選べなくなった要素は、選んでいないものとする"},
 	{"文書が届く前の複製も、続けて複製できる", selecting, "  ...selected.filter((id) => !document.elements?.[id]),\n", "", "複製と削除の対象には、まだ文書が届いていない複製も入れる。選べなくなった要素は入れない"},
 	{"もうない要素を、選んだ要素ごとに全要素から探さない", selecting, "!document.elements?.[id]),", "!document.elements?.[id] && !pieces.some(({ node }) => node.id === id)),", "すべてを選んだまま要素を 2 倍にしても、カーソルの処理が読む回数は、およそ 2 倍で済む"},
 	{"選べなくなった要素を、複製と削除の対象にしない", selecting, "selected.filter((id) => !document.elements?.[id])", "selected.filter((id) => !pieces.some(({ node }) => node.id === id))", "複製と削除の対象には、まだ文書が届いていない複製も入れる。選べなくなった要素は入れない"},
