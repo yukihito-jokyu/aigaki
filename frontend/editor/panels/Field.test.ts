@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createElement } from "react";
@@ -25,7 +26,7 @@ test("数の欄は、数値の変数があるときだけ、それぞれの項�
     const document = laidOut(file({ user: element(0, 0, 99, 99, look) }, ["user"], { numbers: NUMBERS }));
     const chosen = chosenOf(document, document.pages![0], piecesOf(document, document.pages![0]), ["user"]);
     const markup = renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, variables: variablesOf(file({}, [], { numbers })), edits: { draft: () => ({}) } }));
-    return [...markup.matchAll(/<button[^>]*aria-label="([^"]*の変数[^"]*)"/g)].map(([, label]) => label);
+    return [...markup.matchAll(/<button[^>]*aria-label="([^"]*の変数[^"]*)"[^>]*>変数<\/button>/g)].map(([, label]) => label);
   };
   const round = { rectangle: { ...rectangle().rectangle, cornerRadius: by("radius") } };
   assert.deepEqual(buttons(round), ["角丸の変数、radius"]);
@@ -44,6 +45,14 @@ test("変数のボタンは、割り当てているときだけ塗りつぶし�
   assert.deepEqual(shown(button(undefined)), ["bind", "変数から選ぶ", undefined]);
   assert.deepEqual(shown(button(MIXED)), ["bind bound", "変数から選ぶ", undefined]);
   assert.deepEqual(shown(button(undefined, options.slice(1))), ["bind", "使える数値の変数がありません", 'disabled=""']);
+});
+
+test("数の欄の変数のボタンは、割り当てていなければ枠だけにし、割り当てていれば塗りつぶす。欄に入らない数は「…」で略す", () => {
+  const styles = readFileSync(join(import.meta.dirname, "../../app.css"), "utf8");
+  const declared = (selector: string) => styles.split(`\n${selector} {\n`)[1]!.split("}")[0]!.split("\n").map((line) => line.trim());
+  assert.ok(["border: 1px solid;", "background: transparent;"].every((line) => declared(".field .bind").includes(line)));
+  assert.ok(["background: var(--accent);", "color: var(--on-accent);"].every((line) => declared(".field .bind.bound").includes(line)));
+  assert.ok(declared(".field:has(.bind) input").includes("text-overflow: ellipsis;"));
 });
 
 test("右の欄は、変数を出している間、「デザイン」のタブを出さない", () => {
