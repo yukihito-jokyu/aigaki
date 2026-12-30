@@ -35,7 +35,7 @@ export function useFaces(): Face[] | undefined {
   return faces;
 }
 
-type TextFieldsProps = { chosen: Chosen[]; edits: Editing; bind: BindNumber; onChange: (changes: Changes) => Sent; onText: (id: string, text: string) => void };
+type TextFieldsProps = { chosen: Chosen[]; edits: Editing; bind: BindNumber; onChange: (changes: Changes) => Sent; onText: (id: string, text: string) => Sent | undefined };
 
 export function TextFields({ chosen, edits, bind, onChange, onText }: TextFieldsProps) {
   const found = useFaces();
@@ -59,10 +59,7 @@ export function TextFields({ chosen, edits, bind, onChange, onText }: TextFields
             label="文字の内容"
             value={letters[0]!.text}
             edits={edits}
-            onSave={(text) => {
-              if (readName(text)) onText(chosen[0]!.id, text);
-              return undefined;
-            }}
+            onSave={(text) => (readName(text) ? onText(chosen[0]!.id, text) : undefined)}
           />
         </section>
       )}
