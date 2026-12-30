@@ -50,7 +50,7 @@ func laidOut() document.Contents {
 }
 
 func TestLayoutSettingsChangeOneByOne(t *testing.T) {
-	horizontal, grid, hug, fill, fixed, columns, length := "horizontal", "grid", "hug", "fill", "", 2, 12.5
+	horizontal, grid, hug, fill, fixed, columns, width, length := "horizontal", "grid", "hug", "fill", "", 2, 12.5, direct(12.5)
 	twelve := document.Direct(12.5)
 	layout := func(change func(*document.Layout)) func(*document.Element) {
 		return func(row *document.Element) {
@@ -84,7 +84,7 @@ func TestLayoutSettingsChangeOneByOne(t *testing.T) {
 		"幅を固定にする": {screen.ElementChange{WidthBy: &fixed}, "card", func(row *document.Element) {
 			row.X, row.Y, row.Width, row.Height, row.WidthBy = 4, 1, 294, 147, document.Fixed
 		}},
-		"幅を固定にして、大きさを変える": {screen.ElementChange{WidthBy: &fixed, Width: &length}, "card", func(row *document.Element) {
+		"幅を固定にして、大きさを変える": {screen.ElementChange{WidthBy: &fixed, Width: &width}, "card", func(row *document.Element) {
 			row.X, row.Y, row.Width, row.Height, row.WidthBy = 4, 1, 12.5, 147, document.Fixed
 		}},
 		"変えていない大きさ": {screen.ElementChange{Name: &fill}, "card", func(row *document.Element) { row.Name = "fill" }},
@@ -109,7 +109,7 @@ func TestLayoutSettingsChangeOneByOne(t *testing.T) {
 }
 
 func TestTurningIntoAGridFillsTheColumnsInOneChange(t *testing.T) {
-	contents, two, twelve, horizontal, grid := withCard(), 2, 12.0, "horizontal", "grid"
+	contents, two, twelve, horizontal, grid := withCard(), 2, direct(12), "horizontal", "grid"
 	nested, card := contents.Elements["nested"], contents.Elements["card"]
 	nested.Content = document.Frame{Layout: column()}
 	contents.Elements["nested"] = nested

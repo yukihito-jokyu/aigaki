@@ -91,11 +91,11 @@ func (c ElementChange) layout(now *document.Layout) *document.Layout {
 	if c.Columns != nil {
 		to.Columns = *c.Columns
 	}
-	for length, value := range map[*document.Value[float64]]*float64{
+	for length, value := range map[*document.Value[float64]]*Value[float64]{
 		&to.Gap: c.Gap, &to.RowGap: c.RowGap, &to.Padding.Top: c.PadTop, &to.Padding.Right: c.PadRight, &to.Padding.Bottom: c.PadBottom, &to.Padding.Left: c.PadLeft,
 	} {
 		if value != nil {
-			*length = document.Direct(*value)
+			*length = numberOf(*value)
 		}
 	}
 	return &to

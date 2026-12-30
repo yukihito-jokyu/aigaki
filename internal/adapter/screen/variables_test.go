@@ -1,0 +1,183 @@
+package screen_test
+
+import (
+	"errors"
+	"math"
+	"reflect"
+	"testing"
+
+	"aigaki/internal/adapter/screen"
+	"aigaki/internal/domain/document"
+	"aigaki/internal/usecase/session"
+)
+
+func withVariables() document.Contents {
+	contents := laidOut()
+	contents.Colors["ink"] = document.Variable[document.Color]{Name: "紺", Light: document.Color{B: 90, A: 255}, Dark: document.Color{B: 200, A: 255}}
+	contents.Numbers["size"] = document.Variable[float64]{Name: "角", Light: 4, Dark: 8}
+	return contents
+}
+
+type binding struct {
+	id     document.ElementID
+	change screen.ElementChange
+	want   document.Content
+}
+
+func bindings(color, number document.VariableID) map[string]binding {
+	ink, size := &screen.Value[screen.Color]{Variable: &color}, &screen.Value[float64]{Variable: &number}
+	fill, length := document.FromVariable[document.Color](color), document.FromVariable[float64](number)
+	accent, inked := document.Stroke{Color: document.FromVariable[document.Color]("accent"), Width: 1}, document.Stroke{Color: fill, Width: 1}
+	four, points := document.Direct(4.0), make([]document.Vertex, 2)
+	spaced := func(change func(*document.Layout)) document.Content {
+		layout := column()
+		change(layout)
+		return document.Frame{Layout: layout}
+	}
+	return map[string]binding{
+		"フレームの塗り": {"detail", screen.ElementChange{Fill: ink}, document.Frame{Mode: document.Dark, Fill: &fill}},
+		"長方形の塗り":  {"linked", screen.ElementChange{Fill: ink}, document.Rectangle{Fill: &fill, Stroke: &accent, Opacity: 60, CornerRadius: four}},
+		"楕円の塗り":   {"circle", screen.ElementChange{Fill: ink}, document.Ellipse{Fill: &fill, Opacity: 100}},
+		"多角形の塗り":  {"star", screen.ElementChange{Fill: ink}, document.Polygon{Fill: &fill, Stroke: &accent, Opacity: 100, Sides: 5}},
+		"パスの塗り":   {"logo", screen.ElementChange{Fill: ink}, document.Path{Fill: &fill, Stroke: &accent, Opacity: 100, Points: points}},
+		"文字の色":    {"text", screen.ElementChange{Fill: ink}, document.Text{Text: "注文", Color: fill, FontSize: document.Direct(16.0)}},
+		"長方形の線の色": {"linked", screen.ElementChange{StrokeColor: ink}, document.Rectangle{Fill: &red, Stroke: &inked, Opacity: 60, CornerRadius: four}},
+		"楕円の線の色":  {"circle", screen.ElementChange{AddStroke: &screen.Stroke{Width: 1}, StrokeColor: ink}, document.Ellipse{Fill: &red, Stroke: &inked, Opacity: 100}},
+		"多角形の線の色": {"star", screen.ElementChange{StrokeColor: ink}, document.Polygon{Stroke: &inked, Opacity: 100, Sides: 5}},
+		"パスの線の色":  {"logo", screen.ElementChange{StrokeColor: ink}, document.Path{Stroke: &inked, Opacity: 100, Points: points}},
+		"直線の色":    {"rule", screen.ElementChange{StrokeColor: ink}, document.Line{Stroke: inked, Opacity: 100}},
+		"角丸":      {"linked", screen.ElementChange{CornerRadius: size}, document.Rectangle{Fill: &red, Stroke: &accent, Opacity: 60, CornerRadius: length}},
+		"文字の大きさ":  {"text", screen.ElementChange{FontSize: size}, document.Text{Text: "注文", Color: red, FontSize: length}},
+		"間隔":      {"nested", screen.ElementChange{Gap: size}, spaced(func(to *document.Layout) { to.Gap = length })},
+		"グリッドの行間": {"nested", screen.ElementChange{RowGap: size}, spaced(func(to *document.Layout) { to.RowGap = length })},
+		"上の余白":    {"nested", screen.ElementChange{PadTop: size}, spaced(func(to *document.Layout) { to.Padding.Top = length })},
+		"右の余白":    {"nested", screen.ElementChange{PadRight: size}, spaced(func(to *document.Layout) { to.Padding.Right = length })},
+		"下の余白":    {"nested", screen.ElementChange{PadBottom: size}, spaced(func(to *document.Layout) { to.Padding.Bottom = length })},
+		"左の余白":    {"nested", screen.ElementChange{PadLeft: size}, spaced(func(to *document.Layout) { to.Padding.Left = length })},
+	}
+}
+
+func assigned(contents document.Contents, bound binding) {
+	row := contents.Elements[bound.id]
+	row.Content = bound.want
+	contents.Elements[bound.id] = row
+}
+
+func TestVariablesAreAssignedToEveryColorAndLength(t *testing.T) {
+	for item, bound := range bindings("ink", "size") {
+		checkEditOf(t, item, withVariables,
+			func(d *screen.Documents) (int, error) {
+				return d.ChangeElements("file", 0, changes{bound.id: bound.change}, nil)
+			},
+			func(want document.Contents) { assigned(want, bound) })
+	}
+	for item, bound := range bindings("size", "ink") {
+		refuseVariableEdit(t, "種類が違う"+item, document.ErrType, func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 1, changes{bound.id: bound.change}, nil)
+		})
+	}
+}
+
+func refuseVariableEdit(t *testing.T, reason string, want error, run func(*screen.Documents) (int, error)) {
+	t.Helper()
+	files, documents := openContents(t, withVariables())
+	must[session.Snapshot](t)(files.Apply("file", 0, document.RenameFile{Name: "進めた"}))
+	before := contentsOf(t, files)
+	if _, err := run(documents); !errors.Is(err, want) {
+		t.Errorf("%s: %v, want %v", reason, err, want)
+	}
+	if after := must[session.Snapshot](t)(files.Get("file")); after.Revision != 1 || !reflect.DeepEqual(after.Document.Contents(), before) {
+		t.Errorf("%s: 断ったのに、番号 %d の %+v になった", reason, after.Revision, after.Document.Contents())
+	}
+	must[screen.Step](t)(documents.Undo("file", 1))
+	if got := contentsOf(t, files); !reflect.DeepEqual(got, withVariables()) {
+		t.Errorf("%s: 断った変更が履歴に残り、1 回取り消した後が %+v になった", reason, got)
+	}
+}
+
+func TestVariablesAreAddedAndChangedInOneChange(t *testing.T) {
+	name, twelve, color := "後", 12.5, screen.Color{R: 1, G: 2, B: 3, A: 4}
+	red := document.Color{R: 1, G: 2, B: 3, A: 4}
+	added := bindings("new", "size")
+	for item, c := range map[string]struct {
+		run  func(*screen.Documents) (int, error)
+		want func(document.Contents)
+	}{
+		"色を足す": {func(d *screen.Documents) (int, error) {
+			return d.CreateVariable("file", 0, screen.NewVariable{ID: "new", Name: "色1", Color: &color}, nil)
+		}, func(want document.Contents) {
+			want.Colors["new"] = document.Variable[document.Color]{Name: "色1", Light: red, Dark: red}
+		}},
+		"数値を足す": {func(d *screen.Documents) (int, error) {
+			return d.CreateVariable("file", 0, screen.NewVariable{ID: "new", Name: "数値1", Number: 16}, nil)
+		}, func(want document.Contents) {
+			want.Numbers["new"] = document.Variable[float64]{Name: "数値1", Light: 16, Dark: 16}
+		}},
+		"色を足して、複数の要素に割り当てる": {func(d *screen.Documents) (int, error) {
+			return d.CreateVariable("file", 0, screen.NewVariable{ID: "new", Name: "色1", Color: &color}, changes{"detail": added["フレームの塗り"].change, "rule": added["直線の色"].change})
+		}, func(want document.Contents) {
+			want.Colors["new"] = document.Variable[document.Color]{Name: "色1", Light: red, Dark: red}
+			assigned(want, added["フレームの塗り"])
+			assigned(want, added["直線の色"])
+		}},
+		"色の名前": {func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "ink", screen.VariableChange{Name: &name})
+		}, func(want document.Contents) {
+			want.Colors["ink"] = document.Variable[document.Color]{Name: "後", Light: document.Color{B: 90, A: 255}, Dark: document.Color{B: 200, A: 255}}
+		}},
+		"色の値": {func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "ink", screen.VariableChange{Color: &color})
+		}, func(want document.Contents) {
+			want.Colors["ink"] = document.Variable[document.Color]{Name: "紺", Light: red, Dark: red}
+		}},
+		"数値の名前": {func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "size", screen.VariableChange{Name: &name})
+		}, func(want document.Contents) {
+			want.Numbers["size"] = document.Variable[float64]{Name: "後", Light: 4, Dark: 8}
+		}},
+		"数値の値": {func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "size", screen.VariableChange{Number: &twelve})
+		}, func(want document.Contents) {
+			want.Numbers["size"] = document.Variable[float64]{Name: "角", Light: 12.5, Dark: 12.5}
+		}},
+	} {
+		checkEditOf(t, item, withVariables, c.run, c.want)
+	}
+}
+
+func TestRefusedVariableEditsChangeNothing(t *testing.T) {
+	name, broken, number, color := "後", math.NaN(), 1.0, screen.Color{}
+	change := func(id document.VariableID, change screen.VariableChange) func(*screen.Documents) (int, error) {
+		return func(d *screen.Documents) (int, error) { return d.ChangeVariable("file", 1, id, change) }
+	}
+	create := func(variable screen.NewVariable, changes changes) func(*screen.Documents) (int, error) {
+		return func(d *screen.Documents) (int, error) { return d.CreateVariable("file", 1, variable, changes) }
+	}
+	for reason, c := range map[string]struct {
+		want error
+		run  func(*screen.Documents) (int, error)
+	}{
+		"ない変数の名前":         {document.ErrNotFound, change("none", screen.VariableChange{Name: &name})},
+		"ない変数の色":          {document.ErrNotFound, change("none", screen.VariableChange{Color: &color})},
+		"ない変数の数":          {document.ErrNotFound, change("none", screen.VariableChange{Number: &number})},
+		"色の変数に数":          {document.ErrNotFound, change("ink", screen.VariableChange{Number: &number})},
+		"数値の変数に色":         {document.ErrNotFound, change("size", screen.VariableChange{Color: &color})},
+		"色の変数に色と数":        {document.ErrNotFound, change("ink", screen.VariableChange{Color: &color, Number: &number})},
+		"数値の変数に色と数":       {document.ErrNotFound, change("size", screen.VariableChange{Color: &color, Number: &number})},
+		"有限でない数":          {document.ErrValue, change("size", screen.VariableChange{Number: &broken})},
+		"色の変数と同じ識別子の色":    {document.ErrDuplicateID, create(screen.NewVariable{ID: "ink", Color: &color}, nil)},
+		"数値の変数と同じ識別子の数":   {document.ErrDuplicateID, create(screen.NewVariable{ID: "size"}, nil)},
+		"数値の変数と同じ識別子の色":   {document.ErrDuplicateID, create(screen.NewVariable{ID: "size", Color: &color}, nil)},
+		"色の変数と同じ識別子の数":    {document.ErrDuplicateID, create(screen.NewVariable{ID: "ink"}, nil)},
+		"識別子のない変数":        {document.ErrValue, create(screen.NewVariable{Color: &color}, nil)},
+		"割り当てる要素の 1 つがない": {document.ErrNotFound, create(screen.NewVariable{ID: "new", Color: &color}, changes{"rule": bindings("new", "")["直線の色"].change, "none": {}})},
+		"古い番号で足す": {session.ErrRevisionConflict, func(d *screen.Documents) (int, error) {
+			return d.CreateVariable("file", 0, screen.NewVariable{ID: "new"}, nil)
+		}},
+		"古い番号で変える": {session.ErrRevisionConflict, func(d *screen.Documents) (int, error) {
+			return d.ChangeVariable("file", 0, "ink", screen.VariableChange{Name: &name})
+		}},
+	} {
+		refuseVariableEdit(t, reason, c.want, c.run)
+	}
+}

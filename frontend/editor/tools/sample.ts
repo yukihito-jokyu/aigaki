@@ -94,7 +94,7 @@ export const file = (elements: { [id: string]: Element }, children: string[], re
   pages: [{ id: "page", name: "", mode: "", children }, ...partsBeside(children, rest)],
   elements,
   components: {},
-  colors: { accent: { light: color(2), dark: color(3) } },
+  colors: { accent: { name: "", light: color(2), dark: color(3) } },
   numbers: {},
   ...rest,
 });

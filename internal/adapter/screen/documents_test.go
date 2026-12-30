@@ -142,8 +142,8 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 			"b": {Variants: []document.Variant{{Root: "second"}}},
 			"a": {Variants: []document.Variant{{Root: "third"}}},
 		},
-		Colors:  map[document.VariableID]document.Variable[document.Color]{"accent": {Light: document.Color{R: 5}, Dark: document.Color{A: 6}}},
-		Numbers: map[document.VariableID]document.Variable[float64]{"radius": {Light: 7, Dark: 8}},
+		Colors:  map[document.VariableID]document.Variable[document.Color]{"accent": {Name: "紺", Light: document.Color{R: 5}, Dark: document.Color{A: 6}}},
+		Numbers: map[document.VariableID]document.Variable[float64]{"radius": {Name: "角", Light: 7, Dark: 8}},
 		Assets:  map[document.AssetID]document.Asset{"asset": {Type: document.JPEG, Width: 5, Height: 6}},
 	}, 0)
 	if err != nil {
@@ -187,8 +187,8 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	const want = `{"document":{"id":"file","name":"見本","mode":"dark",` +
 		`"pages":[{"id":"p2","name":"","mode":"","children":["root","first","second","third"]},{"id":"p1","name":"一覧","mode":"light","children":["group","placed","plain","column"]}],"elements":null,` +
 		`"components":{"a":[{"choice":null,"root":"third"}],"b":[{"choice":null,"root":"second"}],"button":[{"choice":["通常"],"root":"root"},{"choice":["無効"],"root":"first"}]},` +
-		`"colors":{"accent":{"light":{"r":5,"g":0,"b":0,"a":0},"dark":{"r":0,"g":0,"b":0,"a":6}}},` +
-		`"numbers":{"radius":{"light":7,"dark":8}}},"revision":0}`
+		`"colors":{"accent":{"name":"紺","light":{"r":5,"g":0,"b":0,"a":0},"dark":{"r":0,"g":0,"b":0,"a":6}}},` +
+		`"numbers":{"radius":{"name":"角","light":7,"dark":8}}},"revision":0}`
 	if got, err := json.Marshal(file); err != nil || string(got) != want {
 		t.Errorf("Get() = %s, %v, want %s", got, err, want)
 	}

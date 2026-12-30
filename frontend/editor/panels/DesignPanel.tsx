@@ -1,4 +1,5 @@
-import { type Ref, useImperativeHandle, useState } from "react";
+import { type ReactNode, type Ref, useImperativeHandle, useState } from "react";
+import type { Color } from "../../render/document.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import type { Pen, Step, Target } from "../tools/pen.ts";
 import { asDrawn, type Chosen } from "../tools/selection.ts";
@@ -12,13 +13,17 @@ import { addPart, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, pi
 import { PathFields } from "./PathFields.tsx";
 import { resizeAll, sizeBy, sizingOf, sizingsOf } from "./sizing.ts";
 import { TextFields } from "./TextFields.tsx";
-import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides } from "./values.ts";
+import { common, type ElementChange, hexOf, readLength, readName, readOpacity, readPosition, readSides, withHex } from "./values.ts";
+import { appliedTo, type Bindable, bindingOf, type BindNumber, type ChangeLatest, nameable, numberBindingOf, type Variables } from "./variables.ts";
 
 type DesignPanelProps = {
   chosen: Chosen[];
   units: number;
   edits: Editing;
+  variables: Variables;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
+  onLatest: ChangeLatest;
+  onName: (item: Bindable, color: Color) => void;
   onPosition: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
   onReplace: (image: string) => void;
@@ -30,17 +35,20 @@ type DesignPanelProps = {
   original?: Original;
   ownTexts?: OwnTexts;
   onDetach?: () => void;
+  variable?: ReactNode;
 };
 
 export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(drawn: Chosen[]) => void> }) {
-  const { chosen, edits, edited, original, ownTexts, onDetach } = props;
+  const { chosen, edits, edited, original, ownTexts, onDetach, variable } = props;
   const [drawn, setDrawn] = useState<Chosen[]>([]);
   useImperativeHandle(ref, () => setDrawn, []);
   return (
     <aside className="panel" aria-label="選択した要素の設定">
-      <div className="tabs">
-        <span>デザイン</span>
-      </div>
+      {!variable && (
+        <div className="tabs">
+          <span>デザイン</span>
+        </div>
+      )}
       {chosen.length > 0 ? (
         <Settings key={chosen.map(({ id }) => id).join()} {...props} drawn={asDrawn(chosen, drawn)} />
       ) : onDetach ? (
@@ -54,7 +62,7 @@ export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(dr
           <OriginalNote {...edited} />
         </div>
       ) : (
-        <p>画面や要素を選ぶと、ここに設定が出ます。</p>
+        (variable ?? <p>画面や要素を選ぶと、ここに設定が出ます。</p>)
       )}
     </aside>
   );
@@ -70,9 +78,23 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, original, ownTexts, onDetach }: DesignPanelProps & { drawn: Chosen[] }) {
+function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, onName, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, original, ownTexts, onDetach }: DesignPanelProps & { drawn: Chosen[] }) {
   const name = path ? undefined : nameOf(chosen);
   const picture = pictureOf(chosen);
+  const bindNumber: BindNumber = (...items) => numberBindingOf(chosen, items, variables.numbers, { onChange, onLatest });
+  const colorField = (item: "fill" | "strokeColor", onSave: (hex: string) => Sent) => {
+    const like = nameable(chosen, item);
+    return (
+      <ColorField
+        label="色"
+        value={common(chosen.map((element) => appliedTo(element)[item]).map((color) => color && hexOf(color)))}
+        edits={edits}
+        binding={{ variables: variables.colors, ...bindingOf(chosen, [item], { onChange, onLatest }) }}
+        onSave={onSave}
+        onName={like && ((hex) => onName(item, withHex(hex, like)))}
+      />
+    );
+  };
   return (
     <div className="settings">
       {edited && <OriginalNote {...edited} />}
@@ -82,7 +104,7 @@ function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange
       {original && <OriginalField {...original} />}
       {ownTexts && <InstanceTexts {...ownTexts} edits={edits} />}
       {units > 1 && <Arrange units={units} onArrange={onArrange} />}
-      {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} onChange={onChange} onText={onText} />}
+      {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} bind={bindNumber} onChange={onChange} onText={onText} />}
       {picture && (
         <section>
           <h2>画像</h2>
@@ -126,7 +148,7 @@ function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange
               {items.map((item) => {
                 const value = common(drawn.map((element) => valueOf(element, item)));
                 const field = { ...FIELDS[item], edits };
-                if (item !== "width" && item !== "height") return <Field key={item} {...field} value={value} onSave={(value) => (item === "x" || item === "y" ? onPosition : onChange)(lengthAll(chosen, item, value))} />;
+                if (item !== "width" && item !== "height") return <Field key={item} {...field} binding={item === "cornerRadius" ? bindNumber(item) : undefined} value={value} onSave={(value) => (item === "x" || item === "y" ? onPosition : onChange)(lengthAll(chosen, item, value))} />;
                 const save = (length: number) => onChange(resizeAll(chosen, item, length));
                 const options = sizingsOf(drawn, item);
                 if (options.length === 1) return <Field key={item} {...field} value={value} onSave={save} />;
@@ -144,22 +166,10 @@ function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange
               })}
             </div>
           )}
-          {part === "fill" && open && (
-            <ColorField
-              label="色"
-              value={common(chosen.map(({ fill }) => fill && hexOf(fill)))}
-              edits={edits}
-              onSave={(hex) => onChange(fillAll(chosen, hex))}
-            />
-          )}
+          {part === "fill" && open && colorField("fill", (hex) => onChange(fillAll(chosen, hex)))}
           {part === "stroke" && open && (
             <div className="two stroke">
-              <ColorField
-                label="色"
-                value={common(chosen.map(({ stroke }) => stroke && hexOf(stroke.color)))}
-                edits={edits}
-                onSave={(hex) => onChange(strokeAll(chosen, hex))}
-              />
+              {colorField("strokeColor", (hex) => onChange(strokeAll(chosen, hex)))}
               <Field
                 label="太さ"
                 value={common(chosen.map(({ stroke }) => stroke?.width))}
@@ -169,7 +179,7 @@ function Settings({ chosen, drawn, units, edits, onChange, onPosition, onArrange
               />
             </div>
           )}
-          {part === "layout" && open && <LayoutFields chosen={chosen} edits={edits} onChange={onChange} />}
+          {part === "layout" && open && <LayoutFields chosen={chosen} edits={edits} bind={bindNumber} onChange={onChange} />}
           {title === "画面の大きさ" && !chosen[0]!.spacing && (
             <p>
               変えても、中の要素の大きさは

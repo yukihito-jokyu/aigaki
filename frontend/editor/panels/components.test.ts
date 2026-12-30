@@ -236,7 +236,7 @@ const linesOf = (path: string, wanted: RegExp) =>
     .map((line) => line.trim());
 
 test("編集画面は、レイヤーと部品をタブで切り替え、部品の行と「原本を見る」で原本を出し、選んだ部品をまとめて解除する", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /const (original|components) |(original|edited)=|pages=|listing [=&]|onDrop=|detachInstances\(|actionsOf\(|detachable\(|targetsIn\(|setMenu\(\{|onDetach=/), [
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /const (original|components) |(original|edited)=|pages=|listing === "(layers|components)"|onDrop=|detachInstances\(|actionsOf\(|detachable\(|targetsIn\(|setMenu\(\{|onDetach=/), [
     "const actions = menu ? actionsOf(layers, menu.ids) : [];",
     "const instances = detachable(layers, selected);",
     "const original = others.length === 0 && root !== undefined ? { name: file!.document.elements![root]!.name, onShow: () => showOriginal(root) } : undefined;",
