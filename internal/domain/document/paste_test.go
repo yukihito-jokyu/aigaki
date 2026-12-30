@@ -499,6 +499,10 @@ func TestPasteInAnotherModeNeverHidesTextOutsideItsShape(t *testing.T) {
 	apart, sameCorner := at(300, 300, 9, 9, document.Rectangle{}), at(40, 20, 84, 17, words.Content)
 	small, large := document.Size{Width: 60, Height: 17}, document.Size{Width: 290, Height: 90}
 	kept, group := document.Size{Width: 128, Height: 38}, at(40, 20, 0, 0, document.Group{}, "shape")
+	badge, badged := at(0, 0, 90, 30, document.Rectangle{}, "count"), at(40, 20, 0, 0, document.Group{}, "badge")
+	zero := document.Direct(0.0)
+	row := at(0, 0, 100, 40, document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: zero, RowGap: zero, Padding: document.Padding{Top: zero, Right: zero, Bottom: zero, Left: zero}}}, "shape")
+	row.WidthBy = document.HugContent
 	for _, c := range []struct {
 		name   string
 		piece  document.Element
@@ -506,22 +510,27 @@ func TestPasteInAnotherModeNeverHidesTextOutsideItsShape(t *testing.T) {
 		back   document.Element
 		text   document.ElementID
 		size   document.Size
+		to     document.Mode
 		aside  int
 	}{
-		{"文字がはみ出すグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, apart, "text", small, 0},
-		{"貼り付けると文字がはみ出すグループ", group, elements{"shape": at(0, 0, 200, 80, document.Ellipse{}, "text"), "text": words}, apart, "text", large, 0},
-		{"文字がはみ出すグループを入れたグループ", at(40, 20, 0, 0, document.Group{}, "group"), elements{"group": at(0, 0, 0, 0, document.Group{}, "shape"), "shape": at(0, 0, 100, 40, document.Polygon{Sides: 6}, "text"), "text": words}, apart, "text", small, 0},
-		{"文字がはみ出す部品", at(40, 20, 0, 0, document.Instance{Component: "button"}), elements{"origin": at(900, 200, 0, 0, document.Group{}, "shape"), "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, apart, "/text", small, 0},
-		{"左上の角が画面の外にあるグループ", at(-100, 20, 0, 0, document.Group{}, "shape"), elements{"shape": at(0, 0, 200, 80, document.Rectangle{}, "text"), "text": words}, apart, "text", small, 0},
-		{"左上の角が画面の外にある部品", at(-100, 20, 0, 0, document.Instance{Component: "button"}), wide, apart, "/text", small, 0},
-		{"同じ大きさの図形があるグループ", group, elements{"shape": at(0, 0, 200, 80, document.Rectangle{}, "text"), "text": words}, at(40, 20, 200, 80, document.Rectangle{}), "text", small, 1},
-		{"同じ大きさの図形がある部品", at(40, 20, 0, 0, document.Instance{Component: "button"}), wide, at(40, 20, 200, 80, document.Rectangle{}), "/text", small, 1},
-		{"変数を使わない文字がはみ出すグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": still}, sameCorner, "text", kept, 0},
-		{"ライトとダークが同じ変数の文字がはみ出すグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": same}, sameCorner, "text", kept, 0},
-		{"固定のフレームの中に文字があるグループ", group, elements{"shape": at(0, 0, 100, 40, document.Frame{}, "text"), "text": words}, sameCorner, "text", small, 0},
-		{"文字がはみ出す図形", at(40, 20, 100, 40, document.Rectangle{}, "text"), elements{"text": words}, sameCorner, "text", small, 0},
+		{"文字がはみ出すグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, apart, "text", small, document.Dark, 0},
+		{"貼り付けると文字がはみ出すグループ", group, elements{"shape": at(0, 0, 200, 80, document.Ellipse{}, "text"), "text": words}, apart, "text", large, document.Dark, 0},
+		{"文字がはみ出すグループを入れたグループ", at(40, 20, 0, 0, document.Group{}, "group"), elements{"group": at(0, 0, 0, 0, document.Group{}, "shape"), "shape": at(0, 0, 100, 40, document.Polygon{Sides: 6}, "text"), "text": words}, apart, "text", small, document.Dark, 0},
+		{"文字がはみ出す部品", at(40, 20, 0, 0, document.Instance{Component: "button"}), elements{"origin": at(900, 200, 0, 0, document.Group{}, "shape"), "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, apart, "/text", small, document.Dark, 0},
+		{"左上の角が画面の外にあるグループ", at(-100, 20, 0, 0, document.Group{}, "shape"), elements{"shape": at(0, 0, 200, 80, document.Rectangle{}, "text"), "text": words}, apart, "text", small, document.Dark, 0},
+		{"左上の角が画面の外にある部品", at(-100, 20, 0, 0, document.Instance{Component: "button"}), wide, apart, "/text", small, document.Dark, 0},
+		{"同じ大きさの図形があるグループ", group, elements{"shape": at(0, 0, 200, 80, document.Rectangle{}, "text"), "text": words}, at(40, 20, 200, 80, document.Rectangle{}), "text", small, document.Dark, 1},
+		{"同じ大きさの図形がある部品", at(40, 20, 0, 0, document.Instance{Component: "button"}), wide, at(40, 20, 200, 80, document.Rectangle{}), "/text", small, document.Dark, 1},
+		{"変数を使わない文字がはみ出すグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": still}, sameCorner, "text", kept, document.Dark, 0},
+		{"ライトとダークが同じ変数の文字がはみ出すグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": same}, sameCorner, "text", kept, document.Dark, 0},
+		{"固定のフレームの中に文字があるグループ", group, elements{"shape": at(0, 0, 100, 40, document.Frame{}, "text"), "text": words}, sameCorner, "text", small, document.Dark, 0},
+		{"文字がはみ出す図形", at(40, 20, 100, 40, document.Rectangle{}, "text"), elements{"text": words}, sameCorner, "text", small, document.Dark, 0},
+		{"文字がはみ出す部品を入れたグループ", at(40, 20, 0, 0, document.Group{}, "placed"), elements{"placed": at(0, 0, 0, 0, document.Instance{Component: "button"}), "origin": wide["origin"], "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, apart, "-placed/text", small, document.Dark, 0},
+		{"並びの中の図形に文字があるグループ", at(40, 20, 0, 0, document.Group{}, "row"), elements{"row": row, "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, sameCorner, "text", small, document.Dark, 0},
+		{"同じモードの画面へ貼るグループ", group, elements{"shape": wide["shape"], "text": words, "badge": badge, "count": words}, badged, "text", kept, document.Light, 0},
+		{"1×1 の図形", at(40, 20, 1, 1, document.Rectangle{}), elements{"badge": badge, "count": words}, badged, "none", kept, document.Dark, 0},
 	} {
-		contents := screensInModes(modes{document.Light, document.Inherit, document.Light, document.Dark}, c.piece)
+		contents := screensInModes(modes{document.Light, document.Inherit, document.Light, c.to}, c.piece)
 		maps.Copy(contents.Elements, c.inside)
 		if _, ok := c.inside["origin"]; ok {
 			page := contents.Pages["page"]
