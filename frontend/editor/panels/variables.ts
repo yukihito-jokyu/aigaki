@@ -58,7 +58,7 @@ function valuesOf({ frame, rectangle, ellipse, polygon, path, line, text }: Elem
 
 export const usesOf = (document: Contents, id: string): Places => placesWhere(document, (element) => Object.values(valuesOf(element)).some((value) => value?.variable === id));
 
-type Scope = { mode: string; kept: string; follows?: string };
+type Scope = { mode: string; follows?: string };
 
 function scopesIn(document: Contents): Map<string, Scope> {
   const originals = new Set(Object.values(document.components ?? {}).flatMap((variants) => variants!.map(({ root }) => root)));
@@ -67,12 +67,12 @@ function scopesIn(document: Contents): Map<string, Scope> {
     for (const id of ids ?? []) {
       const { frame, children } = document.elements![id]!;
       const own = frame?.mode;
-      const scope = own ? { mode: own, kept: own } : originals.has(id) ? { mode: around.mode, kept: document.mode, follows: id } : around;
+      const scope = own ? { mode: own } : originals.has(id) ? { mode: around.mode, follows: id } : around;
       scopes.set(id, scope);
       visit(children, scope);
     }
   };
-  for (const { children, mode } of document.pages ?? []) visit(children, { mode: mode || document.mode, kept: mode || document.mode });
+  for (const { children, mode } of document.pages ?? []) visit(children, { mode: mode || document.mode });
   return scopes;
 }
 
@@ -93,7 +93,12 @@ export function askingOf(document: Contents, id: string): Asking | undefined {
   const places = usesOf(document, id);
   const users = places.flatMap(({ ids }) => ids);
   const scopes = scopesIn(document);
-  const modes = Object.fromEntries(users.map((user) => [user, scopes.get(user)!.kept]));
+  const modes = Object.fromEntries(
+    users.map((user) => {
+      const { mode, follows } = scopes.get(user)!;
+      return [user, follows ? document.mode : mode];
+    }),
+  );
   const following = new Set(users.map((user) => scopes.get(user)!.follows));
   const differs = JSON.stringify(variable.light) !== JSON.stringify(variable.dark);
   const changed = placesWhere(document, ({ instance }, part) => differs && scopes.get(part)!.mode !== document.mode && following.has(instance ? originalOf(document, instance) : part));
