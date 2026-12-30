@@ -4339,6 +4339,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"組み合わせの欄にカーソルを重ねると、選んだ組み合わせの全部を出す", partFields, " title={`${choice.label}\\n${shownOf(choice.options, choice.value)}`}", "", "組み合わせの欄は、入りきらなければ、見出しから先に縮める。カーソルを重ねると、見出しも、選んだ組み合わせも、全部を出す"},
 	{"項目をなくせないときは、要らない原本を消すことを書く", variantList, "\"この項目をなくすと、同じ組み合わせが2つになります。先に、要らない原本を消してください。\"", "\"同じ組み合わせが2つになります。別の名前にしてください。\"", "項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る"},
 	{"コピーする部品の中の大きさは、選んだ組み合わせで測る", flowing, "document.elements![originalOf(document, instance)]!.children ?? []", "document.elements![document.components![instance.component]![0]!.root]!.children ?? []", "組み合わせを替えた部品では、選んだ原本の中の、個別の文字で変わった大きさだけを、コピーと貼り付けに添える"},
+	{"項目の欄を空にした ⌘S の後に、別の項目の欄へカーソルを残さない", partFields, "key={`${axes.length}-${at}`}", "key={at}", "項目の欄を空にした ⌘S で、その項目がなくなったら、カーソルを欄から外す。名前を直した ⌘S では、欄に残す"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}
