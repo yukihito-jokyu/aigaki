@@ -27,7 +27,7 @@ var tolerated = []tolerance{
 	{agentsocket + ".answer", agentsocket + ".peer", "相手を確かめ直せなければ、相手が変わったときと同じに断る（connection.md）"},
 	{"(*" + workspaces + ".Workspace).SavedAt", "(" + workspaces + ".Storage).Index", "画面に「確かめられません」と出す（autosave.md）"},
 	{"(*" + workspaces + ".Workspace).Unsaved", "(" + workspaces + ".Storage).Index", "名前はコピーから出し、日時は「確かめられません」と出す"},
-	{"(*" + workspaces + ".Workspace).findUnsaved", "(" + workspaces + ".Storage).Copies", "起動は続ける。調べられなかったコピーの扱いは、まだ決めていない（autosave.md）。ファイルごとのフォルダを調べられない失敗は、Copies がログに書くだけなので、この試験では見つからない"},
+	{"(*" + workspaces + ".Workspace).findUnsaved", "(" + workspaces + ".Storage).Copies", "起動は続ける。調べられなかったコピーは残し、調べられる起動で提案する。その起動では、どのファイルの画像も除かない（autosave.md）"},
 	{"(*" + workspaces + ".Workspace).AutoSave", "(*" + workspaces + ".Workspace).save", "本体を書けない失敗は、session が覚え、画面に出る。索引を書けない失敗は、保存済みにする（autosave.md）"},
 	{"(*" + workspaces + ".Workspace).SaveAll", "(*" + workspaces + ".Workspace).save", "本体を書けない失敗は、session が覚え、最後にまとめて調べる。索引を書けない失敗は、保存済みにする（autosave.md）"},
 }
