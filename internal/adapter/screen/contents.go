@@ -9,6 +9,7 @@ type Contents struct {
 	Pages      []Page                                    `json:"pages"`
 	Elements   map[document.ElementID]Element            `json:"elements"`
 	Components map[document.ComponentID][]Variant        `json:"components"`
+	Axes       map[document.ComponentID][]string         `json:"axes"`
 	Colors     map[document.VariableID]Variable[Color]   `json:"colors"`
 	Numbers    map[document.VariableID]Variable[float64] `json:"numbers"`
 }
@@ -179,6 +180,7 @@ func contents(doc document.Document) Contents {
 		Mode:       string(from.Settings.Mode),
 		Elements:   make(map[document.ElementID]Element, len(from.Elements)),
 		Components: map[document.ComponentID][]Variant{},
+		Axes:       map[document.ComponentID][]string{},
 		Colors:     map[document.VariableID]Variable[Color]{},
 		Numbers:    map[document.VariableID]Variable[float64]{},
 	}
@@ -192,6 +194,9 @@ func contents(doc document.Document) Contents {
 	for id, component := range from.Components {
 		for _, variant := range component.Variants {
 			to.Components[id] = append(to.Components[id], Variant(variant))
+		}
+		for _, axis := range component.Axes {
+			to.Axes[id] = append(to.Axes[id], axis.Name)
 		}
 	}
 	for id, variable := range from.Colors {

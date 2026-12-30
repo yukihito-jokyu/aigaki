@@ -158,7 +158,8 @@ func (d *draft) resizes(id ElementID) bool {
 		padding := content.Layout.Padding
 		return varies(content.Layout.Gap, content.Layout.RowGap, padding.Top, padding.Right, padding.Bottom, padding.Left) || slices.ContainsFunc(row.Children, d.resizes)
 	case Instance:
-		return d.components[content.Component] != nil && d.resizes(d.components[content.Component].Variants[0].Root)
+		component := d.components[content.Component]
+		return component != nil && offers(component.Variants, content.Choice) && d.resizes(d.original(content))
 	}
 	return slices.ContainsFunc(row.Children, d.resizes)
 }

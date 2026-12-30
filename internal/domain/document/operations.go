@@ -239,6 +239,7 @@ func (op DeletePage) apply(d *draft) error {
 	}
 	d.removePage(op.ID)
 	d.discard(d.subtree(page.Children...))
+	d.dropLostTexts()
 	return nil
 }
 
@@ -372,6 +373,10 @@ func (d *draft) copyAs(copies map[ElementID]ElementID, from tables) {
 	for id, as := range copies {
 		row := clone(*from.elements[id])
 		retarget(row.Children, copies)
+		if text, ok := row.Content.(Text); ok {
+			text.Role = ""
+			row.Content = text
+		}
 		if link, ok := row.Click.(GoTo); ok {
 			if frame, inside := copies[link.Frame]; inside {
 				link.Frame = frame

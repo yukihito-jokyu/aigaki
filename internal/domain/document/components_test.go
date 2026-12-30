@@ -205,8 +205,8 @@ func TestOwnTextsStayWhenTheOriginalChanges(t *testing.T) {
 		}
 	}
 	copied := apply(t, own, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"text": "copied", "grouped": "labelled"}})
-	if plain, labelled := copied.Elements["copied"].Content.(document.Text).Role, copied.Elements["labelled"].Content.(document.Text).Role; plain != "" || labelled != "label" {
-		t.Errorf("複製した文字の役割 = %q と %q", plain, labelled)
+	if plain, labelled := copied.Elements["copied"].Content.(document.Text).Role, copied.Elements["labelled"].Content.(document.Text).Role; plain != "" || labelled != "" {
+		t.Errorf("複製した文字の役割 = %q と %q, want なし", plain, labelled)
 	}
 	framed := apply(t, own, document.MoveElements{IDs: ids{"text"}, Parent: document.InElement("flow")})
 	for name, id := range map[string]document.ElementID{"文字": "text", "役割のある文字": "grouped", "文字を入れたグループ": "group", "文字を入れたフレーム": "flow"} {
@@ -231,6 +231,7 @@ func TestDeletingOriginalTextsAlsoDeletesTheOwnTexts(t *testing.T) {
 		document.UpdateElement{ID: "rectangle", Attributes: attributes(registered, "rectangle", func(a *document.Attributes) { a.Click = nil })},
 		document.DuplicateElements{As: map[document.ElementID]document.ElementID{"kinds": "locked", "text": "plain", "grouped": "labelled"}},
 		document.MoveElements{IDs: ids{"text"}, Parent: document.InElement("flow")},
+		document.UpdateElement{ID: "labelled", Attributes: registered.Elements["grouped"].Attributes},
 		document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン", "label": "保存"}},
 		document.ChangeTexts{ID: "locked", Texts: texts{"text": "設定"}},
 		document.DuplicatePage{ID: "other", As: "copied", Name: "other"},
@@ -344,7 +345,7 @@ func TestDetachingWritesTheOwnTexts(t *testing.T) {
 	changed := func(from document.ElementID, text string, width, height float64) document.Attributes {
 		return attributes(own, from, func(a *document.Attributes) {
 			content := a.Content.(document.Text)
-			content.Text = text
+			content.Text, content.Role = text, ""
 			a.Content, a.Width, a.Height = content, width, height
 		})
 	}
@@ -353,7 +354,7 @@ func TestDetachingWritesTheOwnTexts(t *testing.T) {
 		"グループの中の、役割のある文字": {find("kinds", 8, 0), changed("grouped", "保存", 32, 26)},
 		"画像":         {find("kinds", 7), own.Elements["image"].Attributes},
 		"大きさが届かない文字": {find("again", 6), changed("text", "設定", 30, 20)},
-		"変えていない文字":   {find("again", 8, 0), own.Elements["grouped"].Attributes},
+		"変えていない文字":   {find("again", 8, 0), changed("grouped", "役割のある文字", 30, 20)},
 		"原本の文字":      {got.Elements["text"].Attributes, own.Elements["text"].Attributes},
 	} {
 		if !reflect.DeepEqual(c.got, c.want) {
@@ -424,12 +425,14 @@ func TestComponentOperationsRefuseInvalidTargets(t *testing.T) {
 
 func TestOriginalIsAGroup(t *testing.T) {
 	for name, content := range map[string]document.Content{"フレーム": document.Frame{}, "長方形": document.Rectangle{}, "文字": document.Text{}} {
-		contents := layers()
-		contents.Elements["root"] = document.Element{Attributes: document.Attributes{Content: content}}
-		delete(contents.Elements, "part")
-		delete(contents.Elements, "piece")
-		if _, err := document.New(contents); !errors.Is(err, document.ErrType) {
-			t.Errorf("一番上が%sの原本 = %v, want %v", name, err, document.ErrType)
+		for _, id := range (ids{"original", "off"}) {
+			contents := withStates(t)
+			original := contents.Elements[id]
+			original.Content = content
+			contents.Elements[id] = original
+			if _, err := document.New(contents); !errors.Is(err, document.ErrType) {
+				t.Errorf("一番上が%sの原本 %s = %v, want %v", name, id, err, document.ErrType)
+			}
 		}
 	}
 }
@@ -493,7 +496,8 @@ func TestDeletingOneOriginalLeavesTheOtherVariants(t *testing.T) {
 	contents.Elements["disabled"] = document.Element{Attributes: document.Attributes{Name: "無効", Content: document.Group{}}}
 	contents.Pages["page1"] = document.Page{Children: append(contents.Pages["page1"].Children, "disabled")}
 	got := applyAndUndo(t, contents, document.DeleteElements{IDs: ids{"disabled"}})
-	if want := sample().Components; !reflect.DeepEqual(got.Components, want) {
+	button.Axes, button.Variants = []document.Axis{{Name: "状態", Options: []string{"通常"}}}, button.Variants[:1]
+	if want := (map[document.ComponentID]document.Component{"button": button}); !reflect.DeepEqual(got.Components, want) {
 		t.Errorf("残った部品 = %+v, want %+v", got.Components, want)
 	}
 }
@@ -506,6 +510,12 @@ func TestCopiesOfTheOriginalArePlacedComponents(t *testing.T) {
 	}
 	twice := func(id document.ElementID) document.Operation {
 		return document.DuplicateElements{As: copies{id: "copy"}}
+	}
+	states := withStates(t)
+	for name, operation := range map[string]document.Operation{"複製": twice("off"), "貼り付け": pasted(states, "off")} {
+		if got := apply(t, states, operation).Elements["copy"].Content; !reflect.DeepEqual(got, off(nil)) {
+			t.Errorf("2 つ目の組み合わせの原本の%s = %+v, want %+v", name, got, off(nil))
+		}
 	}
 	for name, c := range map[string]struct {
 		got  document.Contents
@@ -539,6 +549,12 @@ func TestInstancesArePastedOutsideTheOriginal(t *testing.T) {
 		if !slices.Contains(got.Pages["other"].Children, "new") {
 			t.Errorf("%sを、原本の中のフレームを選んで貼り付けた: ページの子 = %v", name, got.Pages["other"].Children)
 		}
+	}
+	states := withStates(t)
+	flow := states.Elements["off"].Children[0]
+	second := apply(t, states, inOther, paste(open(t, states).Copy(ids{"last"}, nil), "other", copies{"last": "new"}, flow))
+	if !slices.Contains(second.Pages["other"].Children, "new") {
+		t.Errorf("置いた部品を、2 つ目の組み合わせの原本の中のフレームを選んで貼り付けた: ページの子 = %v", second.Pages["other"].Children)
 	}
 	got := apply(t, registered, paste(open(t, registered).Copy(ids{"back"}, nil), "other", copies{"back": "new"}, "flow"))
 	if !slices.Contains(got.Elements["flow"].Children, "new") {
