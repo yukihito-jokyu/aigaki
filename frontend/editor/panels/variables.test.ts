@@ -119,7 +119,7 @@ const deletion = async (document: Contents, id = "v") => {
   return { removed, at };
 };
 
-test("使っていない変数は、確かめずに、最新の番号で 1 回だけ消す。もうない変数は、何も送らず、断りも出さない", async () => {
+test("使っていない変数は、最新の番号で 1 回だけ消す。もうない変数は、何も送らず、断りも出さない", async () => {
   const unused = file({ other: element(0, 0, 1, 1, { rectangle: { ...rectangle().rectangle, fill: by("w") } }) }, ["other"], { colors: { v: tone("紺", 1), w: tone("青", 2) }, numbers: { gap: amount("余白", 8) } });
   assert.deepEqual([await deletion(unused), await deletion(unused, "gap"), await deletion(unused, "gone")], [{ removed: [7], at: 8 }, { removed: [7], at: 8 }, { removed: [], at: 7 }]);
 });
