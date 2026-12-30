@@ -99,7 +99,7 @@ export function askingOf(document: Contents, id: string): Asking | undefined {
   const changed = placesWhere(document, ({ instance }, part) => differs && scopes.get(part)!.mode !== document.mode && following.has(instance ? originalOf(document, instance) : part));
   const parts = changed.flatMap(({ ids }) => ids).length;
   const base = MODES.find(({ mode }) => mode === document.mode)!.name;
-  const looks = parts === 0 ? "見た目は変わりません。" : `共通部品は${base}の値になり、${parts}か所で見た目が変わります。`;
+  const looks = parts === 0 ? "見た目は変わりません。" : `共通部品は${base}の値になり、部品${parts}か所の見た目が変わります。`;
   return {
     id,
     title,
