@@ -2414,7 +2414,7 @@ func syncFolder(path string) error {
 	{"nil と比べる式の中も調べる", unverified, `id != nil && isIdent(e.Y, "nil")`, `isIdent(e.Y, "nil")`, "TestUncheckedFailuresAreFound"},
 	{"抜けた後ろの、来ない所は調べない", unverified, "	if now == nil {\n		return now\n	}\n", "", "TestUncheckedFailuresAreFound"},
 	{"構造体のメソッドの中で、空のポインタをたどる使い方も見つける", unverified, "!(method && holdsNil(t))", "!(method && false)", "TestUncheckedFailuresAreFound"},
-	{"中にインターフェースを持つ構造体も、落ちる値とみなす", unverified, "*types.Pointer, *types.Interface", "*types.Pointer", "TestUncheckedFailuresAreFound"},
+	{"中にインターフェースを持つ構造体も、落ちる値とみなす", unverified, "case *types.Pointer, *types.Interface:\n			return true", "case *types.Pointer:\n			return true", "TestUncheckedFailuresAreFound"},
 	{"構造体を関数に渡すのも見つける", unverified, "						f.use(given, nil, now)\n", "", "TestUncheckedFailuresAreFound"},
 	{"構造体を写すだけの型変換と append は止めない", unverified, "f.info.Types[n.Fun].IsValue()", "true", "TestUncheckedFailuresAreFound"},
 	{"ポインタと、ポインタのない構造体は、関数に渡しても止めない", unverified, "t != nil && holdsNil(t)", "t != nil", "TestUncheckedFailuresAreFound"},
