@@ -151,24 +151,75 @@ func TestVariablesAreAddedAndChangedInOneChange(t *testing.T) {
 			want.Numbers["size"] = document.Variable[float64]{Name: "角", Light: 4, Dark: 12.5}
 		}},
 		"使っていない色を消す": {func(d *screen.Documents) (int, error) {
-			return d.DeleteVariable("file", 0, "ink")
+			return d.DeleteVariable("file", 0, "ink", nil)
 		}, func(want document.Contents) { delete(want.Colors, "ink") }},
 		"使っていない数値を消す": {func(d *screen.Documents) (int, error) {
-			return d.DeleteVariable("file", 0, "size")
+			return d.DeleteVariable("file", 0, "size", nil)
 		}, func(want document.Contents) { delete(want.Numbers, "size") }},
 	} {
 		checkEditOf(t, item, withVariables, c.run, c.want)
 	}
 }
 
-func TestVariablesInUseAreNotDeleted(t *testing.T) {
+func change(contents document.Contents, id document.ElementID, change func(*document.Element)) {
+	row := contents.Elements[id]
+	change(&row)
+	contents.Elements[id] = row
+}
+
+func TestVariablesInUseAreReplacedByTheirValuesInOneChange(t *testing.T) {
+	ink, size := document.FromVariable[document.Color]("ink"), document.FromVariable[float64]("size")
+	night, day, eight, four := document.Direct(document.Color{B: 200, A: 255}), document.Direct(document.Color{B: 90, A: 255}), document.Direct(8.0), document.Direct(4.0)
+	written := func(letters, height document.Value[float64]) document.Text {
+		return document.Text{Text: "注文", Color: red, FontSize: letters, LineHeight: &height}
+	}
+	accent := document.Stroke{Color: document.FromVariable[document.Color]("accent"), Width: 1}
+	used := func() document.Contents {
+		contents := withVariables()
+		change(contents, "far", func(row *document.Element) { row.Content = document.Rectangle{Fill: &ink, CornerRadius: size} })
+		change(contents, "part", func(row *document.Element) { row.Content = document.Rectangle{Fill: &ink, Stroke: &accent} })
+		change(contents, "front", func(row *document.Element) { row.Content, row.Hidden = document.Rectangle{Fill: &ink}, true })
+		change(contents, "text", func(row *document.Element) { row.Content = written(size, size) })
+		change(contents, "nested", func(row *document.Element) {
+			layout := column()
+			layout.Gap, layout.Padding.Left = size, size
+			row.Content, row.Locked = document.Frame{Layout: layout}, true
+		})
+		return contents
+	}
+	light, dark := screen.VariableUse{Mode: "light"}, screen.VariableUse{Mode: "dark"}
+	checkEditOf(t, "色", used, func(d *screen.Documents) (int, error) {
+		return d.DeleteVariable("file", 0, "ink", map[document.ElementID]screen.VariableUse{"far": dark, "part": light, "front": light})
+	}, func(want document.Contents) {
+		delete(want.Colors, "ink")
+		change(want, "far", func(row *document.Element) { row.Content = document.Rectangle{Fill: &night, CornerRadius: size} })
+		change(want, "part", func(row *document.Element) { row.Content = document.Rectangle{Fill: &day, Stroke: &accent} })
+		change(want, "front", func(row *document.Element) { row.Content = document.Rectangle{Fill: &day} })
+	})
+	checkEditOf(t, "数値と、文字の幅と高さ", used, func(d *screen.Documents) (int, error) {
+		sized := screen.VariableUse{Mode: "dark", Size: &screen.Size{Width: 12.5, Height: 9}}
+		return d.DeleteVariable("file", 0, "size", map[document.ElementID]screen.VariableUse{"far": sized, "text": sized, "nested": light})
+	}, func(want document.Contents) {
+		delete(want.Numbers, "size")
+		change(want, "far", func(row *document.Element) { row.Content = document.Rectangle{Fill: &ink, CornerRadius: eight} })
+		change(want, "text", func(row *document.Element) { row.Content, row.Width, row.Height = written(eight, eight), 12.5, 9 })
+		change(want, "nested", func(row *document.Element) {
+			layout := column()
+			layout.Gap, layout.Padding.Left = four, four
+			row.Content = document.Frame{Layout: layout}
+		})
+	})
+}
+
+func TestVariablesAreNotDeletedWhileAnyUseIsLeft(t *testing.T) {
 	refuse := func(item string, variable document.VariableID, id document.ElementID, content document.Content, more document.Attributes) {
 		used := withVariables()
 		row := used.Elements[id]
 		row.Content, row.Hidden, row.Locked = content, more.Hidden, more.Locked
 		used.Elements[id] = row
 		files, documents := openContents(t, used)
-		if _, err := documents.DeleteVariable("file", 0, variable); !errors.Is(err, document.ErrReference) || !reflect.DeepEqual(contentsOf(t, files), used) {
+		others := map[document.ElementID]screen.VariableUse{"screen": {Mode: "light"}}
+		if _, err := documents.DeleteVariable("file", 0, variable, others); !errors.Is(err, document.ErrReference) || !reflect.DeepEqual(contentsOf(t, files), used) {
 			t.Errorf("%s: %v, want %v。その後は %+v", item, err, document.ErrReference, contentsOf(t, files))
 		}
 	}
@@ -220,10 +271,16 @@ func TestRefusedVariableEditsChangeNothing(t *testing.T) {
 			return d.CreateVariable("file", 0, screen.NewVariable{ID: "new"}, nil)
 		}},
 		"ない変数を消す": {document.ErrNotFound, func(d *screen.Documents) (int, error) {
-			return d.DeleteVariable("file", 1, "none")
+			return d.DeleteVariable("file", 1, "none", nil)
 		}},
 		"古い番号で消す": {session.ErrRevisionConflict, func(d *screen.Documents) (int, error) {
-			return d.DeleteVariable("file", 0, "ink")
+			return d.DeleteVariable("file", 0, "ink", nil)
+		}},
+		"ない要素の変数を置き換える": {document.ErrNotFound, func(d *screen.Documents) (int, error) {
+			return d.DeleteVariable("file", 1, "ink", map[document.ElementID]screen.VariableUse{"screen": {Mode: "light"}, "none": {Mode: "light"}})
+		}},
+		"どちらのモードの値かを決めずに置き換える": {document.ErrValue, func(d *screen.Documents) (int, error) {
+			return d.DeleteVariable("file", 1, "ink", map[document.ElementID]screen.VariableUse{"screen": {}})
 		}},
 		"古い番号で変える": {session.ErrRevisionConflict, func(d *screen.Documents) (int, error) {
 			return d.ChangeVariable("file", 0, "ink", screen.VariableChange{Name: &name})

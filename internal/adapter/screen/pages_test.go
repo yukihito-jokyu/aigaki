@@ -198,7 +198,10 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"変数の値だけ", edit(func(d *screen.Documents) (int, error) {
 			return d.ChangeVariable("file", 0, "accent", screen.VariableChange{Color: &screen.ModeValues[screen.Color]{Dark: &screen.Color{R: 1}}})
 		}), pages{}, pages{}},
-		{"使っていない変数の削除", edit(func(d *screen.Documents) (int, error) { return d.DeleteVariable("file", 0, "unused") }), pages{}, pages{}},
+		{"使っていない変数の削除", edit(func(d *screen.Documents) (int, error) { return d.DeleteVariable("file", 0, "unused", nil) }), pages{}, pages{}},
+		{"使っている変数の削除", edit(func(d *screen.Documents) (int, error) {
+			return d.DeleteVariable("file", 0, "used", map[document.ElementID]screen.VariableUse{"rule": {Mode: "light"}})
+		}), pages{"page"}, pages{"page"}},
 		{"変数の追加と割り当て", edit(func(d *screen.Documents) (int, error) {
 			bound := document.VariableID("new")
 			return d.CreateVariable("file", 0, screen.NewVariable{ID: "new", Color: &screen.Color{}}, changes{"logo": {Fill: &screen.Value[screen.Color]{Variable: &bound}}})
@@ -211,7 +214,10 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		}), pages{"page"}, pages{"page"}},
 	} {
 		contents := everyKind()
-		contents.Colors["unused"] = document.Variable[document.Color]{}
+		contents.Colors["unused"], contents.Colors["used"] = document.Variable[document.Color]{}, document.Variable[document.Color]{}
+		change(contents, "rule", func(row *document.Element) {
+			row.Content = document.Line{Stroke: document.Stroke{Color: document.FromVariable[document.Color]("used")}}
+		})
 		contents.Components["unused"] = document.Component{Variants: []document.Variant{{Root: "unused"}}}
 		contents.Elements["unused"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"spare"}}
 		contents.Elements["spare"] = contents.Elements["part"]

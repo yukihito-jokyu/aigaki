@@ -730,7 +730,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       {deletingVariable && (
         <ConfirmDialog
           {...deletion("変数", deletingVariable.name)}
-          run={() => unlessUsed(deletingVariable.id, (revision) => deleteVariable(fileId, revision, deletingVariable.id))}
+          run={() => unlessUsed(deletingVariable.id, (revision) => deleteVariable(fileId, revision, deletingVariable.id, {}))}
           onClose={() => setDeleting(undefined)}
         />
       )}

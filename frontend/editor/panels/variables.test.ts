@@ -307,7 +307,7 @@ test("編集画面は、「変数を削除」で、使用中かを最新の文�
     "const asking = !!deletingId || !!refused;",
     "{deletingVariable && (",
     '{...deletion("変数", deletingVariable.name)}',
-    "run={() => unlessUsed(deletingVariable.id, (revision) => deleteVariable(fileId, revision, deletingVariable.id))}",
+    "run={() => unlessUsed(deletingVariable.id, (revision) => deleteVariable(fileId, revision, deletingVariable.id, {}))}",
   ]);
   assert.match(editor, /askDeletion = .*\n.*\n      setDeleting\(id\);\n      return revision;\n/);
 });
