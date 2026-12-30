@@ -299,6 +299,11 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 	written := layers()
 	written.Elements["part"] = document.Element{Attributes: document.Attributes{Content: document.Text{}}}
 	written = apply(t, written, document.ChangeTexts{ID: "last", Texts: map[document.TextRole]string{"part": "置いた所の文字"}})
+	inked, spaced := layers(), layers()
+	inked.Colors = map[document.VariableID]document.Variable[document.Color]{"ink": {}}
+	inked.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Ellipse{Fill: new(document.FromVariable[document.Color]("ink"))}}}
+	spaced.Numbers = map[document.VariableID]document.Variable[float64]{"round": {}}
+	spaced.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Rectangle{CornerRadius: document.FromVariable[float64]("round")}}}
 	for name, c := range map[string]struct {
 		contents, copied document.Contents
 		root             document.ElementID
@@ -310,6 +315,8 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		"コピーしていない要素":   {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
 		"ないページ":        {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
 		"原本にない文字":      {layers(), written, "last", "page", copies{"last": "new"}, document.ErrReference},
+		"取り消した色の変数":    {layers(), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"取り消した数値の変数":   {layers(), spaced, "back", "page", copies{"back": "new"}, document.ErrReference},
 		"登録を取り消した共通部品": {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {

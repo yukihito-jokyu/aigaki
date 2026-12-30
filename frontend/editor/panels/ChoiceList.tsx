@@ -57,14 +57,21 @@ export function ChoiceList({ label, value, options, field, onChoose, onClose }: 
       {options.map((option) => (
         <div
           key={option.value}
-          className="row"
+          className={option.note === undefined ? "row" : "row variable"}
           role="option"
           tabIndex={-1}
           aria-selected={option.value === value}
           aria-disabled={option.disabled}
           onClick={() => pick(option, value, close, onChoose)}
         >
-          {option.name}
+          {option.note === undefined ? (
+            option.name
+          ) : (
+            <>
+              <span className="name">{option.name}</span>
+              <span className="places">{option.note}</span>
+            </>
+          )}
         </div>
       ))}
     </div>

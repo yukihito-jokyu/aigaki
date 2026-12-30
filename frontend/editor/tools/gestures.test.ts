@@ -631,7 +631,7 @@ test("右の欄の X と Y は、送る順番が来てから読んだ文書で�
     [
       "change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)), notMoved(Object.keys(changes)));",
       "onPosition={position}",
-      'if (item !== "width" && item !== "height") return <Field key={item} {...field} value={value} onSave={(value) => (item === "x" || item === "y" ? onPosition : onChange)(lengthAll(chosen, item, value))} />;',
+      'if (item !== "width" && item !== "height") return <Field key={item} {...field} binding={item === "cornerRadius" ? bindNumber(item) : undefined} value={value} onSave={(value) => (item === "x" || item === "y" ? onPosition : onChange)(lengthAll(chosen, item, value))} />;',
     ],
     "X と Y の両方を onPosition へ渡し、onLaid の中で読み、並べた文書で計算する。画面の文書で計算すると、X のすぐ後に入れた Y が、先の X を元に戻す",
   );

@@ -28,7 +28,7 @@ test("右の欄は、原本か、その中を選ぶと、一番上に、部品�
   const document = laidOut(everyKind());
   const [page] = document.pages!;
   const chosen = chosenOf(document, page, piecesOf(document, page), ["shape"]);
-  const shown = (edited?: object) => words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, edits: { draft: () => ({}) }, edited }))).slice(1, 4);
+  const shown = (edited?: object) => words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, variables: { colors: [], numbers: [] }, edits: { draft: () => ({}) }, edited }))).slice(1, 4);
   assert.deepEqual(shown({ name: "ボタン", places: 8 }), ["ボタンの原本", "変えると、使っている8か所に反映されます。", "名前"]);
   assert.deepEqual(shown({ name: "ボタン", places: 0 }), ["ボタンの原本", "まだ、どこにも置いていません。", "名前"]);
   assert.equal(shown()[0], "名前");
@@ -44,7 +44,7 @@ test("右の欄は、置いた部品を選ぶと「原本を見る」と「連�
   const document = laidOut(everyKind());
   const [page] = document.pages!;
   const chosen = chosenOf(document, page, piecesOf(document, page), ["button"]);
-  const shown = (props: object) => words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, edits: { draft: () => ({}) }, ...props })));
+  const shown = (props: object) => words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, variables: { colors: [], numbers: [] }, edits: { draft: () => ({}) }, ...props })));
   const linked = shown({ original: { name: "ボタンの部品", onShow() {} }, onDetach() {} });
   assert.deepEqual([linked.slice(1, 4), linked.slice(-2)], [["名前", "ボタンの部品", "原本を見る"], ["連動を解除", "解除すると、原本を変えても変わりません。"]]);
   assert.deepEqual(shown({}).filter((text) => linked.slice(2, 4).includes(text) || linked.slice(-2).includes(text)), []);
@@ -59,7 +59,7 @@ test("右の欄は、置いた部品の文字の欄を「原本を見る」の�
   const chosen = chosenOf(document, page, piecesOf(document, page), ["button"]);
   const text = (name: string, own: boolean, hidden = false) => ({ id: name, role: name, name, text: `${name}の\n文字`, own, hidden });
   const shown = (...texts: object[]) => {
-    const markup = renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, edits: { draft: () => ({}) }, original: { name: "部品", onShow() {} }, ownTexts: { id: "button", texts }, onDetach() {} }));
+    const markup = renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, variables: { colors: [], numbers: [] }, edits: { draft: () => ({}) }, original: { name: "部品", onShow() {} }, ownTexts: { id: "button", texts }, onDetach() {} }));
     const all = words(markup.replaceAll('<p style="visibility:hidden">空にすると、原本の文字に戻ります。', "<p>（空き）"));
     return [...all.slice(all.indexOf("原本を見る") + 1, all.indexOf("位置")), ...[...markup.matchAll(/<textarea[^>]*aria-label="([^"]*)"/g)].map(([, label]) => label)];
   };

@@ -61,6 +61,8 @@ export const {
   PlaceImages: placeImages,
   ReplaceImage: replaceImage,
   ChangeElements: changeElements,
+  CreateVariable: createVariable,
+  ChangeVariable: changeVariable,
   MoveElements: moveElements,
   DuplicateElements: duplicateElements,
   CopyElements: copyElements,

@@ -1,6 +1,6 @@
 import type { Contents, Element } from "./document.ts";
 import type { Lettering } from "./fonts.ts";
-import { type Engine, type Letters, sizeOf } from "./paragraph.ts";
+import { type Engine, fits, type Letters, sizeOf } from "./paragraph.ts";
 import { tidy } from "./path.ts";
 import { around, lettersOf, originalOf, ownText, partOf, type Rect, spacingOf } from "./scene.ts";
 
@@ -21,8 +21,10 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 
 const chunked = <T>(items: T[], count: number): T[][] => Array.from({ length: Math.ceil(items.length / count) }, (_, at) => items.slice(at * count, (at + 1) * count));
 
+const sizedByVariable = ({ text, widthBy }: Element) => widthBy !== "fill" && (text?.fontSize.variable ?? text?.lineHeight?.variable) != null;
+
 export const needsLayout = ({ elements }: Contents) =>
-  Object.values(elements ?? {}).some((element) => element?.frame?.layout || Object.keys(element?.instance?.texts ?? {}).length > 0);
+  Object.values(elements ?? {}).some((element) => element?.frame?.layout || Object.keys(element?.instance?.texts ?? {}).length > 0 || sizedByVariable(element!));
 
 export function laidOut(document: Contents, engine?: Engine): LaidOut {
   if (!needsLayout(document)) return document as LaidOut;
@@ -90,14 +92,14 @@ let sizes = new Map<string, ReturnType<typeof sizeOf>>();
 
 function partsIn(document: Contents) {
   const parts = new Map<string, Element>();
-  const written: string[] = [];
+  const written = Object.keys(document.elements!).filter((id) => sizedByVariable(document.elements![id]!));
   for (const [id, element] of Object.entries(document.elements!)) {
     const { instance } = element!;
     if (!instance) continue;
     const copy = (from: string): string => {
       const part = document.elements![from]!;
       const own = part.text ? ownText(instance.texts, from, part.text) : undefined;
-      if (own !== undefined) written.push(partOf(id, from));
+      if (own !== undefined || sizedByVariable(part)) written.push(partOf(id, from));
       const text = own === undefined ? part.text : { ...part.text!, text: own };
       parts.set(partOf(id, from), { ...part, text, children: (part.children ?? []).map(copy) });
       return partOf(id, from);
@@ -138,10 +140,11 @@ function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Re
     return rects.get(id)!;
   };
   for (const id of written) {
-    const part = parts.get(id)!;
+    const part = elementOf(id);
     if (engine) {
-      const { width, height } = measured(engine, lettersOf(document, part.text!, modes.get(id)!), Math.max(1, part.width));
-      parts.set(id, { ...part, width: tidy(width), height });
+      const letters = lettersOf(document, part.text!, modes.get(id)!);
+      const { width, height } = measured(engine, letters, Math.max(1, part.width));
+      if (fits(letters, { height })) parts.set(id, { ...part, width: tidy(width), height });
     }
     at(id);
   }

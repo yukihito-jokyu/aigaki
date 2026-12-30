@@ -36,20 +36,20 @@ type ElementChange struct {
 	Y            *float64            `json:"y,omitempty"`
 	Width        *float64            `json:"width,omitempty"`
 	Height       *float64            `json:"height,omitempty"`
-	Fill         *Color              `json:"fill,omitempty"`
+	Fill         *Value[Color]       `json:"fill,omitempty"`
 	NoFill       bool                `json:"noFill,omitempty"`
 	AddStroke    *Stroke             `json:"addStroke,omitempty"`
-	StrokeColor  *Color              `json:"strokeColor,omitempty"`
+	StrokeColor  *Value[Color]       `json:"strokeColor,omitempty"`
 	StrokeWidth  *float64            `json:"strokeWidth,omitempty"`
 	NoStroke     bool                `json:"noStroke,omitempty"`
 	Opacity      *float64            `json:"opacity,omitempty"`
-	CornerRadius *float64            `json:"cornerRadius,omitempty"`
+	CornerRadius *Value[float64]     `json:"cornerRadius,omitempty"`
 	Sides        *int                `json:"sides,omitempty"`
 	Rising       *bool               `json:"rising,omitempty"`
 	Path         *PathShape          `json:"path,omitempty"`
 	Text         *string             `json:"text,omitempty"`
 	Font         *string             `json:"font,omitempty"`
-	FontSize     *float64            `json:"fontSize,omitempty"`
+	FontSize     *Value[float64]     `json:"fontSize,omitempty"`
 	LineHeight   *float64            `json:"lineHeight,omitempty"`
 	Align        *string             `json:"align,omitempty"`
 	AutoWidth    *bool               `json:"autoWidth,omitempty"`
@@ -62,12 +62,12 @@ type ElementChange struct {
 	Direction    *string             `json:"direction,omitempty"`
 	Wrap         *bool               `json:"wrap,omitempty"`
 	Columns      *int                `json:"columns,omitempty"`
-	Gap          *float64            `json:"gap,omitempty"`
-	RowGap       *float64            `json:"rowGap,omitempty"`
-	PadTop       *float64            `json:"padTop,omitempty"`
-	PadRight     *float64            `json:"padRight,omitempty"`
-	PadBottom    *float64            `json:"padBottom,omitempty"`
-	PadLeft      *float64            `json:"padLeft,omitempty"`
+	Gap          *Value[float64]     `json:"gap,omitempty"`
+	RowGap       *Value[float64]     `json:"rowGap,omitempty"`
+	PadTop       *Value[float64]     `json:"padTop,omitempty"`
+	PadRight     *Value[float64]     `json:"padRight,omitempty"`
+	PadBottom    *Value[float64]     `json:"padBottom,omitempty"`
+	PadLeft      *Value[float64]     `json:"padLeft,omitempty"`
 
 	Texts map[document.TextRole]string `json:"texts,omitempty"`
 }
@@ -359,8 +359,7 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 		to.Height = *c.Height
 	}
 	if c.Fill != nil {
-		fill := document.Direct(document.Color(*c.Fill))
-		to.Content = filled(to.Content, &fill)
+		to.Content = filled(to.Content, fillOf(c.Fill))
 	}
 	if c.NoFill {
 		to.Content = filled(to.Content, nil)
@@ -372,7 +371,7 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 		to.Content = faded(to.Content, *c.Opacity)
 	}
 	if c.CornerRadius != nil {
-		to.Content = with(to.Content, func(shape *document.Rectangle) { shape.CornerRadius = document.Direct(*c.CornerRadius) })
+		to.Content = with(to.Content, func(shape *document.Rectangle) { shape.CornerRadius = numberOf(*c.CornerRadius) })
 	}
 	if c.Sides != nil {
 		to.Content = with(to.Content, func(shape *document.Polygon) { shape.Sides = *c.Sides })
@@ -439,7 +438,7 @@ func (c ElementChange) stroke(now *document.Stroke) *document.Stroke {
 	}
 	to := *now
 	if c.StrokeColor != nil {
-		to.Color = document.Direct(document.Color(*c.StrokeColor))
+		to.Color = colorOf(*c.StrokeColor)
 	}
 	if c.StrokeWidth != nil {
 		to.Width = *c.StrokeWidth
@@ -480,7 +479,7 @@ func (c ElementChange) written(content document.Content) document.Content {
 		text.Font = *c.Font
 	}
 	if c.FontSize != nil {
-		text.FontSize = document.Direct(*c.FontSize)
+		text.FontSize = numberOf(*c.FontSize)
 	}
 	if c.LineHeight != nil {
 		height := document.Direct(*c.LineHeight)

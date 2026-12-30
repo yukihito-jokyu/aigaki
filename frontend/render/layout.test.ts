@@ -401,7 +401,7 @@ const withOriginal = (elements: Contents["elements"], children: string[], root: 
     ...more,
   });
 
-test("個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字のない所は変えない", () => {
+test("個別の文字は、原本の設定と、置いた所のモードで測り直す。自動配置のないファイルでも、非表示の文字でも測る。左上と、個別の文字も変数もない所は変えない", () => {
   const own = { auto: "あいう", fixed: "あいう", inside: "いろは", sized: "あいう" };
   const document = withOriginal(
     {
@@ -436,7 +436,57 @@ test("個別の文字は、原本の設定と、置いた所のモードで測�
   assert.deepEqual(original, [["auto", "あ", 16], ["fixed", "あ", 32], ["sized", "あ", 10]], "原本");
   assert.deepEqual(textsIn(0).filter(([id]) => id === "one"), [["one", "あいう", 48], ["one", "あいう", 32], ["one", "あいう", 30]]);
   assert.deepEqual(laid.elements, document.elements, "文書の要素は変えない");
+  const plain = withOriginal({ one: instance({ auto: "あいう" }), auto: written("あ", true, { width: 16, height: 24 }) }, ["one"], ["auto"]);
+  assert.equal(laidOut(plain, engine).parts?.get("one/auto")?.width, 48, "変数を使う文字がないファイル");
   assert.deepEqual([...laidOut(document).parts!].filter(([id]) => id.endsWith("/auto")).map(([, { width, height }]) => [width, height]), [[16, 24], [16, 24]], "文字を測れない間は、原本の大きさにする");
+});
+
+const size = (light: number, dark = light) => ({ numbers: { size: { name: "", light, dark } } });
+const bySize = (sizes: Sizes, autoWidth: boolean, more: Partial<Element> = {}) => written("あいうえお", autoWidth, sizes, more, { variable: "size" });
+
+test("大きさか行間に変数を使う文字は、変数の値が変わると、幅が自動でも固定でも測り直す。非表示でもロック中でも測り、位置は変えない", () => {
+  const spaced = written("あいうえお", false, { width: 48, height: 24 });
+  spaced.text!.lineHeight = { variable: "size" };
+  const document = (light: number, dark = light) =>
+    file(
+      { auto: bySize({ width: 80, height: 24 }, true, { locked: true }), fixed: bySize({ width: 80, height: 24 }, false, { hidden: true }), spaced, plain: written("あいうえお", true, { width: 1, height: 1 }) },
+      { ...size(light, dark), pages: [{ id: "page", name: "", mode: "dark", children: ["auto", "fixed", "spaced", "plain"] }] },
+    );
+  const ids = ["auto", "fixed", "spaced", "plain"];
+  assert.deepEqual(placed(document(16), ...ids), [["auto", 3, 4, 80, 24], ["fixed", 3, 4, 80, 24], ["spaced", 3, 4, 48, 32], ["plain", 3, 4, 1, 1]]);
+  assert.deepEqual(placed(document(1, 40), ...ids), [["auto", 3, 4, 200, 24], ["fixed", 3, 4, 80, 72], ["spaced", 3, 4, 48, 80], ["plain", 3, 4, 1, 1]], "ページのモードの値で測る");
+  assert.equal(laidOut(document(40)).elements!.auto!.width, 80, "描画の準備ができる前は、文書の大きさを使う");
+});
+
+test("置いた部品の中の、大きさに変数を使う文字は、置いた所のモードで測る", () => {
+  const document = withOriginal(
+    { night: element({ frame: { mode: "dark" }, children: ["two"] }, { width: 300, height: 300 }), one: instance(), two: instance(), words: bySize({ width: 80, height: 24 }, true) },
+    ["one", "night"],
+    ["words"],
+    size(16, 40),
+  );
+  const laid = laidOut(document, engine);
+  const widthOf = (id: string) => laid.parts!.get(partOf(id, "words"))!.width;
+  assert.deepEqual([widthOf("one"), widthOf("two"), laid.elements!.words!.width], [80, 200, 80]);
+});
+
+test("自動配置の中では、変数で文字が大きくなると、次の要素も動く。「親に合わせる」文字は、決まった幅で折り返す", () => {
+  const document = (light: number, words: Element) => file({ card: column({ width: 80, height: "hug" }, ["words", "next"], [0, 0, 0, 0], 5), words, next: shape({ width: 10, height: 10 }) }, size(light));
+  const auto = bySize({ width: 80, height: 24 }, true);
+  assert.deepEqual([placed(document(16, auto), "words", "next"), placed(document(40, auto), "words", "next")], [[["words", 0, 0, 80, 24], ["next", 0, 29, 10, 10]], [["words", 0, 0, 200, 24], ["next", 0, 29, 10, 10]]]);
+  for (const text of [bySize({ width: 80, height: 24 }, false), bySize({ width: "fill", height: 24 }, false)])
+    assert.deepEqual([placed(document(16, text), "words", "next"), placed(document(40, text), "words", "next")], [[["words", 0, 0, 80, 24], ["next", 0, 29, 10, 10]], [["words", 0, 0, 80, 72], ["next", 0, 77, 10, 10]]]);
+});
+
+test("大きさの変数が 0 か、表示できない値の文字は、文書の大きさにする", () => {
+  for (const light of [0, 1e39]) {
+    const unspaced = bySize({ width: 80, height: 24 }, true);
+    unspaced.text!.lineHeight = null;
+    const document = withOriginal({ one: instance(), own: instance({ words: "かきくけこさ" }), spaced: bySize({ width: 80, height: 24 }, true), unspaced }, ["one", "own", "spaced", "unspaced"], ["words"], size(light));
+    document.elements!.words = bySize({ width: 80, height: 24 }, true);
+    assert.deepEqual(placed(document, "spaced", "unspaced", "words"), [["spaced", 3, 4, 80, 24], ["unspaced", 3, 4, 80, 24], ["words", 3, 4, 80, 24]], `${light}`);
+    for (const id of ["one", "own"]) assert.partialDeepStrictEqual(laidOut(document, engine).parts!.get(partOf(id, "words")), { x: 3, y: 4, width: 80, height: 24 }, `${id} ${light}`);
+  }
 });
 
 test("個別の文字は、原本の書体と揃えで測り、原本の書体で描く", () => {
