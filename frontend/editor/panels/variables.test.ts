@@ -201,6 +201,15 @@ test("原本の中は、ファイルの基本モードの値にし、個別に�
   assert.match(dark.text, /共通部品はダークの値になり、部品5か所の見た目が変わります。/);
 });
 
+test("組み合わせが 2 つある部品では、変数を使う組み合わせを置いた所だけを、見た目が変わる部品に数える", async () => {
+  const placed = (choice: string) => element(0, 0, 0, 0, { instance: { component: "card", choice: [choice], texts: null } });
+  const document = parts("light");
+  Object.assign(document.elements!, { same: placed("無効"), shade: placed("通常"), placed: placed("無効"), hidden: placed("通常"), locked: placed("通常") });
+  document.components = { ...document.components, card: [{ choice: ["通常"], root: "root4" }, { choice: ["無効"], root: "root" }], other: [{ choice: null, root: "root2" }] };
+  const { rows } = await askFor(document);
+  assert.deepEqual(rows.slice(2), [["「詳細」で見た目が変わる部品", "2か所"], ["「部品」で見た目が変わる部品", "1か所"]]);
+});
+
 test("ライトとダークの値が同じ変数は、消しても、見た目が変わる部品を出さない", async () => {
   const { text, rows } = await askFor(parts("light", { colors: { v: tone("紺", 7) } }));
   assert.deepEqual([rows, text.includes("見た目は変わりません。")], [[["ライトの値にする3か所", color(7)], ["ダークの値にする1か所", color(7)]], true]);

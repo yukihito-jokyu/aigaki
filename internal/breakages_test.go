@@ -4250,6 +4250,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"中身が見えない部品でも、組み合わせの一覧を出す", designing, "          {variants && <VariantField {...variants} />}\n", "", "右の欄は、組み合わせの一覧を「原本を見る」のすぐ下、文字の欄の上に出す。中身が見えない部品を選んだときも出す"},
 	{"レイヤーの行に、組み合わせを添えた名前を出す", layerRows, "const { hidden, locked, children } = element;", "const { hidden, locked, children } = element;\n  name = element.name;", "一覧の行は、組み合わせのある原本を「ボタン（無効）」のように呼ぶ。開け閉めと、表示とロックの印の説明も、同じ呼び名にする"},
 	{"ドラッグして置いた部品は、最初の組み合わせにする", shapes, "choice: document.components![component]![0]!.choice", "choice: document.components![component]!.at(-1)!.choice", "部品は、見た目の中心を、離した所に置く。入る親は図形と同じにし、枠の左上を整数にして、名前は部品の名前にする"},
+	{"変数を使わない組み合わせを置いた所は、見た目が変わる部品に数えない", varList, "instance ? originalOf(document, instance) : part", "instance ? document.components![instance.component]![0]!.root : part", "組み合わせが 2 つある部品では、変数を使う組み合わせを置いた所だけを、見た目が変わる部品に数える"},
 	{"原本の中だけを選んだときは、「選べる項目」を出さない", editor, "chosenElements[0]!.id === edited?.root ? edited.root", "edited ? edited.root", "編集画面は、レイヤーと部品をタブで切り替え、部品の行と「原本を見る」で原本を出し、選んだ部品をまとめて解除する"},
 	{"組み合わせを足す位置と名前を、最新の文書から決める", editor, "newChoice(document, from, at)", "newChoice(file!.document, from, at)", "登録するか、組み合わせを足すと、最新の文書から原本の位置を決めて送り、その原本を選ぶ。原本の全体が見える所まで表示を動かし、送れなければ選択を戻す"},
 	{"2 つ目の組み合わせの原本を選んでも、部品の行に印を付ける", partRows, "component.originals.some(({ root }) => selected.includes(root))", "selected.includes(component.originals[0]!.root)", "部品の一覧には、名前と使っている数、置き方、原本の見方を出し、選んだ原本に印を付ける。部品がなければ、登録の仕方を書く"},
