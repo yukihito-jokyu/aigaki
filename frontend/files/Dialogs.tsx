@@ -54,11 +54,13 @@ export function ArrivedDialog({ title, chosen = false, busy = false, onCancel, a
   );
 }
 
-export function Times({ rows }: { rows: [label: string, value: ReactNode][] }) {
+export type Rows = [label: string, value: ReactNode][];
+
+export function Times({ rows }: { rows: Rows }) {
   return (
     <dl className="times">
-      {rows.map(([label, value]) => (
-        <div key={label}>
+      {rows.map(([label, value], i) => (
+        <div key={i}>
           <dt>{label}</dt>
           <dd>{value}</dd>
         </div>
@@ -126,9 +128,11 @@ export function ConfirmDialog({ title, text, action, run, onClose }: Confirming 
   );
 }
 
-export type Failure = { title: string; reason: string };
+export type Failure = { title: string; reason: string; rows?: Rows };
 
-export function FailureDialog({ title, reason, typed = [], onClose, children }: Failure & { typed?: string[]; onClose: () => void; children?: ReactNode }) {
+type FailureDialogProps = Failure & { typed?: string[]; close?: string; next?: { name: string; run: () => void }; onClose: () => void; children?: ReactNode };
+
+export function FailureDialog({ title, reason, rows, typed = [], close = "閉じる", next, onClose, children }: FailureDialogProps) {
   return (
     <ArrivedDialog
       title={title}
@@ -136,13 +140,19 @@ export function FailureDialog({ title, reason, typed = [], onClose, children }: 
       answers={
         <div className="actions">
           {children}
-          <button type="button" className="button" tabIndex={0} onClick={onClose}>
-            閉じる
+          <button type="button" className={next ? "button quiet" : "button"} tabIndex={0} onClick={onClose}>
+            {close}
           </button>
+          {next && (
+            <button type="button" className="button" tabIndex={0} onClick={next.run}>
+              {next.name}
+            </button>
+          )}
         </div>
       }
     >
       <p>{reason}</p>
+      {rows && <Times rows={rows} />}
       {typed.map((text, i) => (
         <textarea key={i} className="long-field" aria-label="打った文字" readOnly value={text} onFocus={({ target }) => target.select()} />
       ))}

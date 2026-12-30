@@ -15,7 +15,7 @@ export const SIZES = [
 
 export const SMALLEST_DRAG = 4;
 
-export const isEmpty = (page: Page) => !page.children?.length;
+export const isEmpty = ({ children }: Page) => !children?.length;
 
 export const framesOf = (document: Contents, page: Page): (Element & { id: string })[] =>
   (page.children ?? []).map((id) => ({ id, ...document.elements![id]! })).filter(({ frame, hidden }) => frame && !hidden);

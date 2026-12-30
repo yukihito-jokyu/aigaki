@@ -65,6 +65,15 @@ test("一覧の見た目は、最初のページの全体を、枠に収まる�
   assert.deepEqual([at(20, 20), at(50, 20), at(80, 20)], [[255, 0, 0, 255], [0, 0, 0, 0], [0, 0, 255, 255]]);
 });
 
+test("一覧の見た目には、置いた部品と一緒に、原本も描く", async () => {
+  const { document } = snapshotOf({ placed: { ...square(0, 0), rectangle: null, instance: { component: "card", choice: null, texts: null } }, root: { ...square(600, 0), rectangle: null, group: {}, children: ["mark"] } });
+  const whole = { ...document, elements: { ...document.elements, mark: square(0, 255) }, components: { card: [{ choice: null, root: "root" }] } };
+  const { width, height, pixels } = (await drawThumbnail(engine, { document: whole, revision: 0 }, BOX, () => true))!;
+  const at = (x: number, y: number) => [...pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
+  assert.deepEqual([width, height], [100, 40]);
+  assert.deepEqual([at(20, 20), at(50, 20), at(80, 20)], [[255, 0, 0, 255], [0, 0, 0, 0], [255, 0, 0, 255]]);
+});
+
 test("縦長のデザインも、一覧の見た目の枠に収まる大きさに縮めて描く", async () => {
   const { width, height } = (await draw({ tall: { ...square(0, 255), height: 800 } }))!;
 
@@ -73,7 +82,7 @@ test("縦長のデザインも、一覧の見た目の枠に収まる大きさ�
 
 test("一覧の見た目は、自動配置で並べた後の大きさで描く", async () => {
   const none = { direct: 0 };
-  const card: Element = { ...square(0, 0), rectangle: null, heightBy: "hug", children: ["top", "words"], frame: { mode: "", layout: { direction: "vertical", padding: { top: none, right: none, bottom: none, left: none }, gap: { direct: 100 } } } };
+  const card: Element = { ...square(0, 0), rectangle: null, heightBy: "hug", children: ["top", "words"], frame: { mode: "", layout: { direction: "vertical", padding: { top: none, right: none, bottom: none, left: none }, gap: { direct: 100 }, rowGap: none } } };
   const text = { text: "あ", role: "", color: { direct: { r: 0, g: 0, b: 0, a: 255 } }, fontSize: { direct: 50 }, font: "", lineHeight: { direct: 60 }, align: "", autoWidth: false };
   const words: Element = { ...square(0, 0), rectangle: null, widthBy: "fill", text };
   const { document } = snapshotOf({ card });

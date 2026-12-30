@@ -1,6 +1,7 @@
 import type { Contents, Element, Page } from "../../render/document.ts";
 import { around, cornersOf, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
+import { holdsComponent, originalsIn } from "../tools/originals.ts";
 import { drawnIn, encloses, flows, holds, isInSight, isScreen, movedBy, outermost, overlap, type Piece, type Point, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
@@ -9,6 +10,8 @@ export type Layer = {
   id: string;
   element: Element;
   within: string[];
+  original?: string;
+  holdsComponent: boolean;
   behind?: string;
   front?: string;
   holds: boolean;
@@ -21,6 +24,7 @@ export type Layers = ReadonlyMap<string, Layer>;
 
 export function layersOf(document: Contents, page?: Page): Layers {
   const layers = new Map<string, Layer>();
+  const originals = originalsIn(document);
   const visit = (ids: string[], within: string[], above: { locked: boolean; hidden: boolean }) => {
     const rows = ids.map((id, index) => ({ id, index }));
     for (const { id, index } of flows(document.elements![within.at(-1) ?? ""]) ? rows : rows.reverse()) {
@@ -30,6 +34,8 @@ export function layersOf(document: Contents, page?: Page): Layers {
         id,
         element,
         within,
+        original: originals.get(id),
+        holdsComponent: holdsComponent(document, originals, id),
         behind: ids[index - 1],
         front: ids[index + 1],
         holds: holds(element) || !!element.group,
@@ -50,6 +56,9 @@ export function layersOf(document: Contents, page?: Page): Layers {
 
 export const rowsOf = (layers: Layers, opened: ReadonlySet<string>): Layer[] =>
   [...layers.values()].filter(({ within }) => within.every((id) => opened.has(id)));
+
+export const originalAround = (layers: Layers, id: string): Layer | undefined =>
+  [...(layers.get(id)?.within ?? []), id].flatMap((id) => layers.get(id) ?? []).find(({ original }) => original !== undefined);
 
 export const ancestorsOf = (layers: Layers, ids: string[]): string[] => [...new Set(ids.flatMap((id) => layers.get(id)?.within ?? []))];
 
@@ -118,6 +127,7 @@ export function dropAt(layers: Layers, rows: Layer[], opened: ReadonlySet<string
   const enters = inside || (holds && below && opened.has(id) && !!element.children?.length);
   const parents = enters ? [...within, id] : within;
   if (parents.some((above) => moved.has(above) || layers.get(above)!.element.locked)) return undefined;
+  if (parents.some((above) => layers.get(above)!.original !== undefined) && moving.some((id) => layers.get(id)?.holdsComponent)) return undefined;
   const holder = layers.get(holderIn(layers, parents) ?? "")?.element;
   if (holder && !holder.frame && moving.flatMap((id) => layers.get(id) ?? []).some((layer) => isScreen(layer.element, layer.within))) return undefined;
   const parent = parents.at(-1);
@@ -304,7 +314,7 @@ export function shiftsInto(layers: Layers, pieces: Piece[], ids: string[], { par
   return Object.fromEntries(entering.map((id) => [id, together.has(id) ? by : place([id], by).by]));
 }
 
-export type Action = "rename" | "duplicate" | "group" | "ungroup" | "forward" | "backward" | "hide" | "lock" | "delete" | Fix;
+export type Action = "rename" | "duplicate" | "group" | "ungroup" | "register" | "detach" | "forward" | "backward" | "hide" | "lock" | "delete" | Fix;
 
 export function actionsOf(layers: Layers, ids: string[]): Action[] {
   const chosen = ids.flatMap((id) => layers.get(id) ?? []);
@@ -317,7 +327,9 @@ export function actionsOf(layers: Layers, ids: string[]): Action[] {
     ...(others.length === 0 ? (["rename"] as const) : []),
     "duplicate",
     "group",
-    ...(chosen.some(({ element }) => element.group) ? (["ungroup"] as const) : []),
+    ...(chosen.some(({ element, original }) => element.group && original === undefined) ? (["ungroup"] as const) : []),
+    ...(others.length === 0 && first.element.group && !first.holdsComponent && !originalAround(layers, first.id) ? (["register"] as const) : []),
+    ...(detachable(layers, ids).length > 0 ? (["detach"] as const) : []),
     ...(movable("front") ? (["forward"] as const) : []),
     ...(movable("behind") ? (["backward"] as const) : []),
     "hide",
@@ -328,18 +340,43 @@ export function actionsOf(layers: Layers, ids: string[]): Action[] {
 
 export const editable = (layers: Layers, ids: string[]): string[] => ids.filter((id) => layers.get(id)?.fixed === false);
 
+export const marked = (layers: Layers, ids: string[]): string[] =>
+  ids.length === 1 && layers.get(ids[0]!)?.original !== undefined ? ids : editable(layers, ids);
+
+export function targetsIn(layers: Layers, ids: string[]): string[] {
+  const wanted = new Set(ids);
+  return ids.filter((id) => {
+    const layer = layers.get(id);
+    return !layer || (!layer.fixed && !layer.within.some((above) => wanted.has(above)));
+  });
+}
+
+export function menuTargets(layers: Layers, ids: string[]): string[] {
+  const targets = targetsIn(layers, ids);
+  return targets.length > 0 ? targets : ids;
+}
+
+export function detachable(layers: Layers, ids: string[]): string[] {
+  const chosen = editable(layers, ids);
+  return chosen.every((id) => layers.get(id)!.element.instance) ? chosen : [];
+}
+
 type Made = ReadonlyMap<string, string[]>;
 
 export const forgetArrived = (made: Map<string, string[]>, layers: Layers) => made.forEach((_, id) => layers.has(id) && made.delete(id));
 
-export function regrouped(before: Layers, layers: Layers, selected: string[], made: Made = new Map()): string[] {
-  const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.has(above) && !made.has(above) && layers.get(above)!.element.group);
+type Shown = { page: string | undefined; layers: Layers };
+
+export function regrouped(before: Shown, { page, layers }: Shown, selected: string[], made: Made = new Map()): string[] {
+  if (before.page !== page) return selected;
+  const groupOf = (id: string) => layers.get(id)?.within.find((above) => !before.layers.has(above) && !made.has(above) && layers.get(above)!.element.group);
   return selected.some(groupOf) ? [...new Set(selected.map((id) => groupOf(id) ?? id))] : selected;
 }
 
 export const ungrouped = (layers: Layers, ids: string[], made: Made = new Map()): string[] =>
   ids.flatMap((id) => {
-    const element = layers.get(id)?.element;
-    if (!element) return made.get(id) ?? [id];
-    return element.group ? (element.children ?? []) : [id];
+    const layer = layers.get(id);
+    if (!layer) return made.get(id) ?? [id];
+    const { element, original } = layer;
+    return element.group && original === undefined ? (element.children ?? []) : [id];
   });

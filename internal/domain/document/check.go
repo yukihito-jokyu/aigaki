@@ -11,6 +11,7 @@ type checker struct {
 	places map[ElementID]Parent
 	owners map[ElementID]ComponentID
 	roles  map[ComponentID]map[TextRole]bool
+	roots  map[ElementID]ComponentID
 }
 
 func checkAll(t tables) (map[ElementID]Parent, error) {
@@ -27,6 +28,7 @@ func check(t tables) (map[ElementID]Parent, error) {
 		places: make(map[ElementID]Parent, len(t.elements)),
 		owners: map[ElementID]ComponentID{},
 		roles:  map[ComponentID]map[TextRole]bool{},
+		roots:  map[ElementID]ComponentID{},
 	}
 	for _, step := range []func() error{c.pageOrder, c.structure, c.definitions, c.each(c.element), c.each(c.sizing)} {
 		if err := step(); err != nil {
@@ -60,6 +62,15 @@ func (c *checker) pageOrder() error {
 }
 
 func (c *checker) structure() error {
+	for id, component := range c.components {
+		c.roles[id] = map[TextRole]bool{}
+		for _, variant := range component.Variants {
+			if _, used := c.roots[variant.Root]; used {
+				return fmt.Errorf("原本 %q: %w", variant.Root, ErrDuplicateID)
+			}
+			c.roots[variant.Root] = id
+		}
+	}
 	for id, page := range c.pages {
 		if err := mode(page.Mode); err != nil {
 			return err
@@ -68,12 +79,13 @@ func (c *checker) structure() error {
 			return err
 		}
 	}
-	for id, component := range c.components {
-		c.roles[id] = map[TextRole]bool{}
-		for _, variant := range component.Variants {
-			if err := c.place([]ElementID{variant.Root}, Parent{component: id}, id); err != nil {
-				return err
-			}
+	for root := range c.roots {
+		row := c.elements[root]
+		if row == nil {
+			return fmt.Errorf("原本 %q: %w", root, ErrReference)
+		}
+		if _, group := row.Content.(Group); !group {
+			return fmt.Errorf("原本 %q: %w", root, ErrType)
 		}
 	}
 	if len(c.places) != len(c.elements) {
@@ -82,7 +94,7 @@ func (c *checker) structure() error {
 	return nil
 }
 
-func (c *checker) place(ids []ElementID, parent Parent, owner ComponentID) error {
+func (c *checker) place(ids []ElementID, parent Parent, around ComponentID) error {
 	for _, id := range ids {
 		row := c.elements[id]
 		if id == "" {
@@ -95,10 +107,17 @@ func (c *checker) place(ids []ElementID, parent Parent, owner ComponentID) error
 			return fmt.Errorf("要素 %q の親が 2 つある: %w", id, ErrStructure)
 		}
 		c.places[id] = parent
+		owner := around
+		if component, original := c.roots[id]; original {
+			if around != "" {
+				return fmt.Errorf("原本 %q が、原本の中にある: %w", id, ErrStructure)
+			}
+			owner = component
+		}
 		if owner != "" {
 			c.owners[id] = owner
-			if text, ok := row.Content.(Text); ok && text.Role != "" {
-				c.roles[owner][text.Role] = true
+			if text, ok := row.Content.(Text); ok {
+				c.roles[owner][text.roleOf(id)] = true
 			}
 		}
 		if err := c.place(row.Children, Parent{element: id}, owner); err != nil {

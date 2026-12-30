@@ -45,7 +45,7 @@ function panel(selected: string[], press?: Press, settling: Rects = {}, stored =
   const shown = pieces(written);
   const landing = press && landingOf(press, written, shown);
   const stops = landing && stopsOf(shown, landing.ids, landing.into);
-  const drawn = press ? laidOut(withRects(written, draggedRects(press, written, shown, snapped(press, stops, 1)))) : written;
+  const drawn = press ? laidOut(withRects(written, draggedRects(press, written, shown, snapped(press, stops, 1, written)))) : written;
   const elements = asDrawn(chosen(stored, selected), chosen(panelDocument(press, written, drawn), selected));
   const items = sectionsOf(elements).flatMap(({ items }) => items);
   return (["x", "y", "width", "height"] as Item[]).map((item) => (items.includes(item) ? common(elements.map((element) => valueOf(element, item))) : NONE));
@@ -127,7 +127,7 @@ test("キャンバスは、描いている要素を右の欄に渡し、Escape �
     "const chosen = useMemo(() => chosenOf(seen, pageOf(seen, pageId), seen === written ? pieces : shown, selected), [seen, pageId, pieces, shown, selected]);",
     "useLayoutEffect(() => onFollow(chosen), [chosen]);",
     "useEffect(() => onEscape(held, window, () => setHeld(undefined)), [!!held]);",
-  ]);
+  ], "直し方: ドラッグは、いまのページと一緒に frontend/editor/tools/frames.ts の pressOn に渡し、戻った値だけを使う");
   assert.deepEqual(lines("../EditorScreen.tsx", /.*\bpanel\b.*/g), [
     "const panel = useRef<(drawn: Chosen[]) => void>(null);",
     "onFollow={(drawn) => panel.current?.(drawn)}",

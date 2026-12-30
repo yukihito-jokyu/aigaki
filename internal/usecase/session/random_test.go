@@ -109,7 +109,7 @@ func (e *editor) operations(c document.Contents) (string, []document.Operation) 
 				operations = append(operations, document.UpdateElement{ID: other, Attributes: attributes})
 			}
 		}
-		return "削除", append(operations, document.DeleteElement{ID: id})
+		return "削除", append(operations, document.DeleteElements{IDs: []document.ElementID{id}})
 	}
 }
 
@@ -227,7 +227,7 @@ func TestRandomEditsStaySoundAndReversible(t *testing.T) {
 				opened := must(t)(s.Open(first, saved.Revision))
 				record(opened)
 				old := pick(e, issued[:len(issued)-1])
-				if _, err := s.Apply("a", old.Revision, document.DeleteElement{ID: "missing"}); !errors.Is(err, session.ErrRevisionConflict) {
+				if _, err := s.Apply("a", old.Revision, document.DeleteElements{IDs: []document.ElementID{"missing"}}); !errors.Is(err, session.ErrRevisionConflict) {
 					t.Fatalf("種 %d: 閉じる前の番号 %d の変更 = %v", seed, old.Revision, err)
 				}
 				history = []version{{opened.Document, first}}

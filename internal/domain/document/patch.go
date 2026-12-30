@@ -49,9 +49,22 @@ func (p Patch) write(d Document, forward bool) (Document, error) {
 }
 
 func ChangedPages(before, after Document) []PageID {
-	inside := map[PageID]bool{}
+	inside, within := map[PageID]bool{}, map[ElementID]bool{}
 	for id, row := range after.tables.elements {
-		if before.tables.elements[id] != row {
+		was := before.tables.elements[id]
+		if was == row {
+			continue
+		}
+		inside[after.pageOf(id)] = true
+		if was == nil || !slices.Equal(was.Children, row.Children) {
+			within[id] = true
+		}
+		for above := after.places[id].element; above != ""; above = after.places[above].element {
+			within[above] = true
+		}
+	}
+	for id, row := range after.tables.elements {
+		if instance, ok := row.Content.(Instance); ok && within[after.tables.original(instance)] {
 			inside[after.pageOf(id)] = true
 		}
 	}

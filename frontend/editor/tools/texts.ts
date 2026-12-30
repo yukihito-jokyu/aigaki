@@ -1,6 +1,6 @@
 import type { Contents, Element, Page, Snapshot, Text } from "../../render/document.ts";
 import { type LaidOut, laidOut, laidOutWithFonts } from "../../render/layout.ts";
-import { type Engine, type Letters, sizeOf } from "../../render/paragraph.ts";
+import { type Engine, fits, type Letters, sizeOf } from "../../render/paragraph.ts";
 import type { PathShape } from "../../render/path.ts";
 import { everyText, type Rect } from "../../render/scene.ts";
 import { type Editing, onRefused, type Queued, type QueuedRevision, type Sent } from "../../sync/editing.ts";
@@ -29,8 +29,8 @@ const NEW_TEXT: Text = {
 
 const LETTERS = ["text", "font", "fontSize", "lineHeight", "align", "autoWidth"] as const;
 
-const lettersIn = (change: ElementChange): Partial<Letters> =>
-  Object.fromEntries(LETTERS.flatMap((item) => (change[item] === undefined ? [] : [[item, change[item]]])));
+const lettersIn = (change: ElementChange): Partial<Text> =>
+  Object.fromEntries(LETTERS.flatMap((item) => (change[item] === undefined ? [] : [[item, item === "lineHeight" ? { direct: change[item] } : change[item]]])));
 
 const resizes = (change: ElementChange) => change.width !== undefined || change.height !== undefined || Object.keys(lettersIn(change)).length > 0;
 
@@ -40,12 +40,14 @@ export const touchesText = ({ elements }: Contents, changes: Changes) =>
 function rewritten(document: LaidOut, changes: Changes) {
   const wanted = Object.entries(changes).filter(([id, change]) => document.elements?.[id]?.text && resizes(change));
   if (wanted.length === 0) return [];
-  const nodes = new Map(everyText(document).map((node) => [node.id, node]));
+  const elements = { ...document.elements };
+  for (const [id, change] of wanted) elements[id] = { ...elements[id]!, text: { ...elements[id]!.text!, ...lettersIn(change) } };
+  const nodes = new Map(everyText({ ...document, elements }).map((node) => [node.id, node]));
   return wanted.flatMap(([id, change]) => {
     const node = nodes.get(id);
     if (!node) return [];
     const width = change.width === node.width ? undefined : change.width;
-    const letters: Letters = { ...node, ...lettersIn(change), ...(width !== undefined && { autoWidth: false }) };
+    const letters: Letters = { ...node, ...(width !== undefined && { autoWidth: false }) };
     return [{ id, change, letters, width: Math.max(1, width ?? node.width) }];
   });
 }
@@ -60,15 +62,28 @@ export function fitted(engine: Engine, document: LaidOut, changes: Changes): Cha
 
 export class Unfit extends Error {}
 
+const UNREADABLE = "この値では、文字を表示できません。";
+
 export async function fit(engine: Engine, document: LaidOut, changes: Changes): Promise<Changes> {
-  await engine.fonts.prepare(rewritten(document, changes).map(({ letters }) => letters));
+  const texts = rewritten(document, changes);
+  await engine.fonts.prepare(texts.map(({ letters }) => letters));
   const sized = fitted(engine, document, changes);
-  for (const [id, { font = "", fontSize, lineHeight }] of Object.entries(changes)) {
+  for (const { id, change, letters } of texts) {
+    const { font = "", fontSize, lineHeight } = change;
     if (!engine.fonts.has(font)) throw new Unfit(`「${font}」の書体を読み込めませんでした。`);
-    const { height } = sized[id]!;
-    if ((fontSize ?? lineHeight) !== undefined && height !== undefined && !(height > 0 && height < Infinity)) throw new Unfit("この値では、文字を表示できません。");
+    if ((fontSize ?? lineHeight) !== undefined && !fits(letters, { height: sized[id]!.height! })) throw new Unfit(UNREADABLE);
   }
   return sized;
+}
+
+export async function fitVariable(engine: Engine, document: LaidOut, variable: string, value: number): Promise<void> {
+  const numbers = { ...document.numbers, [variable]: { ...document.numbers![variable]!, light: value, dark: value } };
+  const texts = everyText({ ...document, numbers }).filter(({ id }) => {
+    const { fontSize, lineHeight } = document.elements![id]!.text!;
+    return fontSize.variable === variable || lineHeight?.variable === variable;
+  });
+  await engine.fonts.prepare(texts);
+  if (!texts.every((text) => fits(text, sizeOf(engine, text, Math.max(1, text.width))))) throw new Unfit(UNREADABLE);
 }
 
 type Change = Partial<Rect> & { text?: string; autoWidth?: boolean; rising?: boolean; path?: PathShape };

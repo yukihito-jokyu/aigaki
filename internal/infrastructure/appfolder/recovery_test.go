@@ -1,9 +1,11 @@
 package appfolder_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -264,6 +266,22 @@ func TestCopyIsRemovedOnceTheEditsAreSaved(t *testing.T) {
 		t.Errorf("保存できた後に残ったコピー = %d 件", len(copies))
 	}
 
+	for _, name := range []string{"消せないコピーに入る編集", "同じコピーに書き直す編集"} {
+		a.writing.refuseCopies(nil, syscall.EACCES)
+		a.failToSave(t, id, name)
+		a.writing.intercept(nil)
+		check(t, a.Save(id))
+		a.tick()
+		if copies := a.copies(t); len(copies) != 1 {
+			t.Errorf("保存できたが消せないコピー = %d 件, want 同じ起動の間は 1 件のまま", len(copies))
+		}
+		a.writing.refuseCopies(nil, nil)
+	}
+	a.tick()
+	if copies := a.copies(t); len(copies) != 0 {
+		t.Errorf("消せるようになった後に残ったコピー = %d 件", len(copies))
+	}
+
 	a.failToSave(t, id, "別名で保存する編集")
 	a.writing.intercept(nil)
 	must[session.Snapshot](t)(a.SaveAs(id, "別名"))
@@ -284,7 +302,8 @@ func TestCopyIsRemovedOnceTheEditsAreSaved(t *testing.T) {
 
 func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 	keepCopy := errors.New("コピーを消せない")
-	copies := func(a autosaved) string { return filepath.Join(a.path, "recovery", string(outsideID)) }
+	recovery := func(a autosaved) string { return filepath.Join(a.path, "recovery") }
+	copies := func(a autosaved) string { return filepath.Join(recovery(a), string(outsideID)) }
 	onlyCopy := func(a autosaved) string {
 		return filepath.Join(copies(a), must[[]os.DirEntry](t)(os.ReadDir(copies(a)))[0].Name())
 	}
@@ -322,12 +341,12 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 			return a, nil
 		}},
 		{"続きの編集まで保存できた後、コピーを消す前に止まる", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
-			a.failToSave(t, outsideID, "失敗した編集")
+			copied := a.failToSave(t, outsideID, "失敗した編集")
 			a.writing.refuseCopies(noSpace, keepCopy)
 			a.writing.intercept(nil)
 			a.edit(t, outsideID, "続きの編集")
 			a.until(t, outsideID, "保存済み", saved)
-			return a, nil
+			return a, &copied
 		}},
 		{"コピーより古い版だけを保存できて止まる", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			started, release := a.writing.hold(t)
@@ -347,7 +366,15 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 		{"「あとで」の後に、コピーより大きい番号を保存する", later(3, body, 0o600)},
 		{"起動のときに本体を読めず、その後に、コピーより大きい番号を保存する", later(3, body, 0)},
 		{"起動のときにコピーを読めず、その後に、コピーより大きい番号を保存する", later(3, onlyCopy, 0)},
-		{"起動のときに印を付けられず、その後に、同じ番号の別の内容を保存する", later(1, copies, 0o500)},
+		{"起動のときにコピーのフォルダを調べられず、その後に、コピーより大きい番号を保存する", later(3, recovery, 0)},
+		{"起動のときにファイルごとのフォルダを調べられず、その後に、コピーより大きい番号を保存する", later(3, copies, 0)},
+		{"起動のときにファイルごとのフォルダに書けず、その後に、コピーより大きい番号を保存する", later(3, copies, 0o500)},
+		{"前の版のアプリが、名前に印を付けたコピーが残っている", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
+			last := a.failToSave(t, outsideID, "復元したい編集")
+			path := onlyCopy(a)
+			check(t, os.Rename(path, strings.TrimSuffix(path, ".aigaki")+".kept.aigaki"))
+			return a, &last
+		}},
 		{"「保存せずに終了」を選ぶ", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			a.failToSave(t, outsideID, "捨てる編集")
 			a.screen().Discard([]document.FileID{outsideID})
@@ -404,7 +431,7 @@ func TestOnlyEditsMissingFromTheBodyAreOffered(t *testing.T) {
 			a.screen().Discard([]document.FileID{outsideID})
 			return a, nil
 		}},
-		{"前から印のあるコピーと同じ内容を、保存し直す", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
+		{"前の起動のコピーと同じ内容を、保存し直す", func(t *testing.T, a autosaved) (autosaved, *session.Snapshot) {
 			a.failToSave(t, outsideID, "同じ編集")
 			a = a.crash(t)
 			must[session.Snapshot](t)(a.OpenFile(outsideID))
@@ -550,6 +577,22 @@ func TestFailedRecoveryCanBeRetried(t *testing.T) {
 	refuses(t, "復元し終えたコピーの復元", err, workspace.ErrNotFound)
 }
 
+func withComponents(t *testing.T, body []byte, components string) []byte {
+	t.Helper()
+	var to bytes.Buffer
+	w := zip.NewWriter(&to)
+	for _, f := range must[*zip.Reader](t)(zip.NewReader(bytes.NewReader(body), int64(len(body)))).File {
+		if f.Name != "components.json" {
+			check(t, w.Copy(f))
+			continue
+		}
+		entry := must[io.Writer](t)(w.CreateHeader(&zip.FileHeader{Name: f.Name, Method: f.Method}))
+		must[int](t)(io.WriteString(entry, components))
+	}
+	check(t, w.Close())
+	return to.Bytes()
+}
+
 func TestDamagedCopyStopsNothingElse(t *testing.T) {
 	const otherID document.FileID = "OTHERAAAAAAAAAAAAAAAAAAAAA"
 	prepared := startSaving(t, t.TempDir())
@@ -572,6 +615,11 @@ func TestDamagedCopyStopsNothingElse(t *testing.T) {
 		{"別のファイルのものである", func(t *testing.T, path string) {
 			others := must[[]string](t)(filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(path)), string(otherID), "*")))
 			check(t, os.WriteFile(path, bytesOf(t, others[0]), 0o600))
+		}},
+		{"前の形の部品がある", func(t *testing.T, path string) {
+			damage(t, path, func(b []byte) []byte {
+				return withComponents(t, b, `{"button":{"name":"ボタン","axes":[],"variants":[{"choice":[],"root":{"id":"normal","name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"group":{},"children":[]}}]}}`)
+			})
 		}},
 		{"読む権限がない", func(t *testing.T, path string) { check(t, os.Chmod(path, 0)) }},
 	} {
@@ -598,6 +646,21 @@ func TestDamagedCopyStopsNothingElse(t *testing.T) {
 			}
 		})
 	}
+	t.Run("ファイルごとのフォルダを読めない", func(t *testing.T) {
+		folder := t.TempDir()
+		check(t, os.CopyFS(folder, os.DirFS(prepared.path)))
+		copies := filepath.Join(folder, "recovery", string(outsideID))
+		check(t, os.Chmod(copies, 0))
+		t.Cleanup(func() { os.Chmod(copies, 0o700) })
+		a := startSaving(t, folder)
+		if offered := a.Unsaved(); len(offered) != 1 {
+			t.Errorf("提案した復元 = %+v, want 読めるフォルダの 1 件だけ", offered)
+		}
+		check(t, os.Chmod(copies, 0o700))
+		if a = a.crash(t); len(a.Unsaved()) != 2 {
+			t.Errorf("フォルダを読めるようになった次の起動の提案 = %+v, want 2 件", a.Unsaved())
+		}
+	})
 }
 
 func TestCopyWithoutItsBody(t *testing.T) {
@@ -643,14 +706,14 @@ func TestStartGoesOnWhenCopiesCannotBeHandled(t *testing.T) {
 		return a, slices.Clone(faults.calls)
 	}
 	_, calls := startFailing(0)
-	for call, offers := range map[string]int{"Copies": 0, "Load": 0, "KeepCopy": 1} {
+	for _, call := range []string{"Copies", "Load"} {
 		at := slices.Index(calls, call) + 1
 		if at == 0 {
 			t.Fatalf("起動の呼び出し = %v, want %s がある", calls, call)
 		}
 		a, _ := startFailing(at)
-		if offered := a.Unsaved(); len(offered) != offers {
-			t.Errorf("%s が失敗した起動の提案 = %+v, want %d 件", call, offered, offers)
+		if offered := a.Unsaved(); len(offered) != 0 {
+			t.Errorf("%s が失敗した起動の提案 = %+v, want 0 件", call, offered)
 		}
 		if again := a.restart(t); len(again.Unsaved()) != 1 {
 			t.Errorf("%s が失敗した次の起動の提案 = %+v, want 1 件", call, again.Unsaved())

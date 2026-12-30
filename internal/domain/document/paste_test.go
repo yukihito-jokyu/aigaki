@@ -91,9 +91,9 @@ func TestPasteBringsBackWhatWasCopied(t *testing.T) {
 	}{
 		{"元のまま", layers(), "first", nil, nil, "page", "screen", ids{"first", "new", "outer", "last", "detail"}, document.Rect{X: 61.3, Y: 18.2, Width: 10, Height: 10}, ""},
 		{"元を変えた", layers(), "first", nil, []document.Operation{shift}, "page", "screen", ids{"first", "new", "outer", "last", "detail"}, document.Rect{X: 45.3, Y: 2.2, Width: 10, Height: 10}, ""},
-		{"元を消した", layers(), "first", nil, []document.Operation{document.DeleteElement{ID: "first"}}, "page", "screen", ids{"outer", "last", "detail", "new"}, document.Rect{X: 45.3, Y: 2.2, Width: 10, Height: 10}, ""},
+		{"元を消した", layers(), "first", nil, []document.Operation{document.DeleteElements{IDs: ids{"first"}}}, "page", "screen", ids{"outer", "last", "detail", "new"}, document.Rect{X: 45.3, Y: 2.2, Width: 10, Height: 10}, ""},
 		{"元を別のページへ移した", layers(), "first", nil, []document.Operation{document.MoveElements{IDs: ids{"first"}, Parent: document.InPage("other")}}, "page", "screen", ids{"outer", "last", "detail", "new"}, document.Rect{X: 45.3, Y: 2.2, Width: 10, Height: 10}, ""},
-		{"元の親を消した", layers(), "deep", nil, []document.Operation{document.DeleteElement{ID: "outer"}}, "page", "page", ids{"back", "screen", "front", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
+		{"元の親を消した", layers(), "deep", nil, []document.Operation{document.DeleteElements{IDs: ids{"outer"}}}, "page", "page", ids{"back", "screen", "front", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
 		{"元の親のグループを解除した", layers(), "deep", nil, []document.Operation{document.UngroupElements{IDs: ids{"inner"}}}, "page", "page", ids{"back", "screen", "front", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
 		{"元の親の親をロックした", layers(), "deep", nil, []document.Operation{change(layers(), "screen", func(a *document.Attributes) { a.Locked = true })}, "page", "page", ids{"back", "screen", "front", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
 		{"元の親を隠した", layers(), "first", nil, []document.Operation{hide("screen")}, "page", "page", ids{"back", "screen", "front", "new"}, document.Rect{X: 55.6, Y: 22.9, Width: 10, Height: 10}, ""},
@@ -101,10 +101,14 @@ func TestPasteBringsBackWhatWasCopied(t *testing.T) {
 		{"元の親がグループ", layers(), "deep", nil, nil, "page", "inner", ids{"deep", "new"}, document.Rect{X: 20.4, Y: -64.8, Width: 10, Height: 10}, ""},
 		{"元の親が図形", shape, "over", nil, nil, "page", "back", ids{"over", "new"}, document.Rect{X: 17, Y: 18, Width: 10, Height: 10}, ""},
 		{"元の親を別のページへ移した", layers(), "deep", nil, []document.Operation{document.MoveElements{IDs: ids{"outer"}, Parent: document.InPage("other")}}, "page", "page", ids{"back", "screen", "front", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
+		{"元の親を共通部品に登録した", layers(), "deep", nil, []document.Operation{document.RegisterComponent{ID: "inner", Component: "registered", Root: "original"}}, "page", "page", ids{"back", "screen", "front", "original", "new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
 		{"別のページ", layers(), "deep", nil, nil, "other", "other", ids{"new"}, document.Rect{X: -10.1, Y: -52.3, Width: 10, Height: 10}, ""},
+		{"原本の中の要素を、原本へ", layers(), "part", nil, nil, "parts", "root", ids{"part", "new", "piece"}, document.Rect{X: 17, Y: 17, Width: 10, Height: 10}, ""},
+		{"原本の中の要素を、ページへ", layers(), "part", nil, nil, "other", "other", ids{"new"}, document.Rect{X: 1, Y: 1, Width: 10, Height: 10}, ""},
+		{"置いた共通部品を、別のページへ", layers(), "last", nil, nil, "other", "other", ids{"new"}, document.Rect{X: 17.3, Y: 27.7, Width: 10, Height: 10}, ""},
 		{"自動配置の中", arranged(layers()), "first", laid, nil, "page", "screen", ids{"first", "new", "outer", "last", "detail"}, document.Rect{X: 61.3, Y: 18.2, Width: 10, Height: 10}, document.FillParent},
 		{"自動配置の中から、別のページへ", arranged(layers()), "first", laid, nil, "other", "other", ids{"new"}, document.Rect{X: 13.3, Y: 24.7, Width: 200, Height: 20}, ""},
-		{"親の自動配置を外した", arranged(layers()), "first", laid, []document.Operation{document.DeleteElement{ID: "first"}, document.UpdateElement{ID: "screen", Attributes: layers().Elements["screen"].Attributes}}, "page", "screen", ids{"outer", "last", "detail", "new"}, document.Rect{X: 3, Y: 4, Width: 200, Height: 20}, ""},
+		{"親の自動配置を外した", arranged(layers()), "first", laid, []document.Operation{document.DeleteElements{IDs: ids{"first"}}, document.UpdateElement{ID: "screen", Attributes: layers().Elements["screen"].Attributes}}, "page", "screen", ids{"outer", "last", "detail", "new"}, document.Rect{X: 3, Y: 4, Width: 200, Height: 20}, ""},
 	} {
 		copied := open(t, c.contents).Copy(ids{c.copied}, c.laid)
 		got := apply(t, c.contents, append(c.after, paste(copied, c.page, copies{c.copied: "new"}))...)
@@ -133,7 +137,7 @@ func TestPastedElementsNeverHideTheSameSpot(t *testing.T) {
 	moved(1, copies{"back": "back1", "front": "front1"})
 	contents = apply(t, contents, paste(copied, "page", copies{"back": "back2", "front": "front2"}))
 	moved(2, copies{"back": "back2", "front": "front2"})
-	contents = apply(t, contents, document.DeleteElement{ID: "back1"}, document.DeleteElement{ID: "back"}, paste(copied, "page", copies{"back": "back3", "front": "front3"}))
+	contents = apply(t, contents, document.DeleteElements{IDs: ids{"back1"}}, document.DeleteElements{IDs: ids{"back"}}, paste(copied, "page", copies{"back": "back3", "front": "front3"}))
 	moved(3, copies{"back": "back3", "front": "front3"})
 	contents = apply(t, contents, paste(copied, "other", copies{"back": "back4", "front": "front4"}))
 	moved(0, copies{"back": "back4", "front": "front4"})
@@ -250,7 +254,7 @@ func TestRepeatedPasteStaysInTheSameFrame(t *testing.T) {
 	}
 	put("a1", "detail")
 	put("a2", "a1")
-	contents = apply(t, contents, document.DeleteElement{ID: "a2"})
+	contents = apply(t, contents, document.DeleteElements{IDs: ids{"a2"}})
 	put("a3", "a2")
 	put("b1", "back")
 	put("b2", "b1")
@@ -284,13 +288,22 @@ func TestPasteBringsLinksAndImages(t *testing.T) {
 		t.Errorf("遷移 = %+v と %+v, want 一緒に貼り付けた要素と、残っている要素", link(got, "placed2"), link(got, open2(got)))
 	}
 
-	gone := apply(t, sample(), change(sample(), "open", func(a *document.Attributes) { a.Click = nil }), document.DeleteElement{ID: "detail"}, paste(copied, "page1", as))
+	gone := apply(t, sample(), change(sample(), "open", func(a *document.Attributes) { a.Click = nil }), document.DeleteElements{IDs: ids{"detail"}}, paste(copied, "page1", as))
 	if left := link(gone, open2(gone)); left != nil {
 		t.Errorf("行き先を消した後の遷移 = %+v, want なし", left)
 	}
 }
 
 func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
+	registered := apply(t, layers(), document.RegisterComponent{ID: "outer", Component: "registered", Root: "original"})
+	written := layers()
+	written.Elements["part"] = document.Element{Attributes: document.Attributes{Content: document.Text{}}}
+	written = apply(t, written, document.ChangeTexts{ID: "last", Texts: map[document.TextRole]string{"part": "置いた所の文字"}})
+	inked, spaced := layers(), layers()
+	inked.Colors = map[document.VariableID]document.Variable[document.Color]{"ink": {}}
+	inked.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Ellipse{Fill: new(document.FromVariable[document.Color]("ink"))}}}
+	spaced.Numbers = map[document.VariableID]document.Variable[float64]{"round": {}}
+	spaced.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Rectangle{CornerRadius: document.FromVariable[float64]("round")}}}
 	for name, c := range map[string]struct {
 		contents, copied document.Contents
 		root             document.ElementID
@@ -298,9 +311,13 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		as               copies
 		reason           error
 	}{
-		"使用中の識別子":    {layers(), layers(), "back", "page", copies{"back": "front"}, document.ErrDuplicateID},
-		"コピーしていない要素": {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
-		"ないページ":      {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
+		"使用中の識別子":      {layers(), layers(), "back", "page", copies{"back": "front"}, document.ErrDuplicateID},
+		"コピーしていない要素":   {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
+		"ないページ":        {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
+		"原本にない文字":      {layers(), written, "last", "page", copies{"last": "new"}, document.ErrReference},
+		"取り消した色の変数":    {layers(), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"取り消した数値の変数":   {layers(), spaced, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"登録を取り消した共通部品": {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {
 			refuse(t, c.contents, c.reason, 0, paste(open(t, c.copied).Copy(ids{c.root}, nil), c.page, c.as))

@@ -3,11 +3,11 @@ import type { Rect } from "../../render/scene.ts";
 import type { View } from "../canvas/view.ts";
 import { type Guide, labelOf } from "./alignment.ts";
 import { framesOf } from "./frames.ts";
-import type { Outline } from "./selection.ts";
+import type { Outline, Piece } from "./selection.ts";
 
-type FramesProps = { document: Contents; page: Page; view: View; outlines: Outline[]; area?: Rect; guides: Guide[] };
+type FramesProps = { document: Contents; page: Page; view: View; outlines: Outline[]; area?: Rect; guides: Guide[]; holders: Piece["node"][] };
 
-export function Frames({ document, page, view, outlines, area, guides }: FramesProps) {
+export function Frames({ document, page, view, outlines, area, guides, holders }: FramesProps) {
   const place = ({ x, y, width, height }: Rect) => ({
     left: (x - view.x) * view.zoom,
     top: (y - view.y) * view.zoom,
@@ -20,6 +20,9 @@ export function Frames({ document, page, view, outlines, area, guides }: FramesP
         <div key={frame.id} className="frame" style={place(frame)}>
           <span className="frame-name">{frame.name}</span>
         </div>
+      ))}
+      {holders.map((holder) => (
+        <div key={holder.id} className="holder" style={place(holder)} />
       ))}
       {guides.map((guide) => (
         <div key={`${guide.x} ${guide.y} ${guide.width}`} className="guide" style={place(guide)} />

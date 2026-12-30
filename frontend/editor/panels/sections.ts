@@ -55,22 +55,35 @@ export const changeAll = (chosen: Chosen[], changeOf: (element: Chosen) => Eleme
   Object.fromEntries(chosen.map((element) => [element.id, changeOf(element)]));
 
 export const lengthAll = (chosen: Chosen[], item: Item, value: number) =>
-  changeAll(chosen, () => ({ [item]: value }));
+  changeAll(chosen, () => ({ [item]: item === "cornerRadius" ? { direct: value } : value }));
 
-export const fillAll = (chosen: Chosen[], hex: string) => changeAll(chosen, ({ fill }) => ({ fill: withHex(hex, fill) }));
+export const fillAll = (chosen: Chosen[], hex: string) => changeAll(chosen, ({ fill }) => ({ fill: { direct: withHex(hex, fill) } }));
 
 export const strokeAll = (chosen: Chosen[], hex: string) =>
-  changeAll(chosen, ({ stroke }) => ({ addStroke: NEW_STROKE, strokeColor: withHex(hex, stroke?.color) }));
+  changeAll(chosen, ({ stroke }) => ({ addStroke: NEW_STROKE, strokeColor: { direct: withHex(hex, stroke?.color) } }));
 
 export const widenAll = (chosen: Chosen[], strokeWidth: number) => changeAll(chosen, () => ({ addStroke: NEW_STROKE, strokeWidth }));
 
 const NONE = { direct: 0 };
-const NEW_LAYOUT: Layout = { direction: "vertical", padding: { top: NONE, right: NONE, bottom: NONE, left: NONE }, gap: { direct: 16 } };
+const NEW_LAYOUT: Layout = { direction: "vertical", padding: { top: NONE, right: NONE, bottom: NONE, left: NONE }, gap: { direct: 16 }, rowGap: NONE };
 
-export const layOut = (chosen: Chosen[], change: Pick<ElementChange, "direction" | "wrap" | "gap" | "padTop" | "padRight" | "padBottom" | "padLeft">) =>
-  changeAll(chosen.filter(({ spacing }) => spacing), () => change);
+const laidOnly = (chosen: Chosen[]) => chosen.filter(({ spacing }) => spacing);
 
-const ADDED: { [part in Part]: ElementChange } = { fill: { fill: NEW_FILL.direct }, stroke: { addStroke: NEW_STROKE }, layout: { addLayout: NEW_LAYOUT } };
+export const layOut = (chosen: Chosen[], change: Pick<ElementChange, "wrap" | "columns" | "gap" | "rowGap" | "padTop" | "padRight" | "padBottom" | "padLeft">) =>
+  changeAll(laidOnly(chosen), () => change);
+
+export type LayoutItem = "columns" | "gap" | "columnGap" | "rowGap" | "wrap";
+
+export function layoutItemsOf(chosen: Chosen[]): LayoutItem[] {
+  const grids = laidOnly(chosen).map(({ spacing }) => spacing!.direction === "grid");
+  if (grids.every(Boolean)) return ["columns", "columnGap", "rowGap"];
+  return grids.some(Boolean) ? [] : ["gap", "wrap"];
+}
+
+export const flowTo = (chosen: Chosen[], direction: string) =>
+  changeAll(laidOnly(chosen), ({ frame, spacing }) => ({ direction, ...(direction === "grid" && !spacing!.columns && { columns: 2, rowGap: frame!.layout!.gap }) }));
+
+const ADDED: { [part in Part]: ElementChange } = { fill: { fill: NEW_FILL }, stroke: { addStroke: NEW_STROKE }, layout: { addLayout: NEW_LAYOUT } };
 const REMOVED: { [part in Part]: ElementChange } = { fill: { noFill: true }, stroke: { noStroke: true }, layout: { noLayout: true } };
 
 export const addPart = (chosen: Chosen[], part: Part) => changeAll(chosen, () => ADDED[part]);

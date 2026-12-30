@@ -26,9 +26,9 @@ const everyPlace = (): Contents =>
       hidden: letters("Gone-Regular"),
       placed: element(0, 0, 1, 1, { instance: { component: "button", choice: ["通常"], texts: null } }),
       again: element(0, 0, 1, 1, { instance: { component: "button", choice: ["通常"], texts: null } }),
-      normal: element(0, 0, 80, 30, { frame: { mode: "" }, children: ["caption"] }),
+      normal: element(0, 0, 0, 0, { group: {}, children: ["caption"] }),
       caption: letters("Gone-Regular"),
-      disabled: element(0, 0, 80, 30, { frame: { mode: "" }, children: ["unplaced"] }),
+      disabled: element(0, 0, 0, 0, { group: {}, children: ["unplaced"] }),
       unplaced: letters("Unplaced"),
       locked: element(0, 0, 0, 0, { group: {}, locked: true, children: ["inside"] }),
       inside: letters("Gone-Regular"),
@@ -38,6 +38,7 @@ const everyPlace = (): Contents =>
       pages: [
         { id: "page", name: "", mode: "", children: ["screen"] },
         { id: "other", name: "", mode: "", children: ["locked"] },
+        { id: "parts", name: "", mode: "", children: ["normal", "disabled"] },
       ],
       components: {
         button: [

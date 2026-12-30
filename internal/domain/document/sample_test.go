@@ -23,7 +23,7 @@ func sample() document.Contents {
 	brand := document.FromVariable[document.Color]("brand")
 	list, detail, card, photo, open, home := frame("一覧"), frame("詳細"), frame("カード"), rectangle("写真"), rectangle("開く"), rectangle("戻る")
 	length := document.Direct(8.0)
-	detail.Content = document.Frame{Fill: &brand, Layout: &document.Layout{Direction: document.Vertical, Padding: document.Padding{Top: length, Right: length, Bottom: length, Left: length}, Gap: length}}
+	detail.Content = document.Frame{Fill: &brand, Layout: &document.Layout{Direction: document.Vertical, Padding: document.Padding{Top: length, Right: length, Bottom: length, Left: length}, Gap: length, RowGap: length}}
 	card.Content = document.Group{}
 	photo.Content = document.Image{Asset: "photo"}
 	open.Click = goTo("detail")
@@ -48,7 +48,7 @@ func sample() document.Contents {
 		Settings: document.Settings{Name: "注文画面", Mode: document.Light, PageOrder: []document.PageID{"page1", "page2"}},
 		Pages: map[document.PageID]document.Page{
 			"page1": {Name: "画面", Children: []document.ElementID{"list", "detail"}},
-			"page2": {Name: "部品", Mode: document.Dark, Children: []document.ElementID{"button"}},
+			"page2": {Name: "部品", Mode: document.Dark, Children: []document.ElementID{"button", "root"}},
 		},
 		Elements: map[document.ElementID]document.Element{
 			"list":   {Attributes: list, Children: []document.ElementID{"title", "card", "open"}},
@@ -59,7 +59,8 @@ func sample() document.Contents {
 			"home":   {Attributes: home},
 			"open":   {Attributes: open},
 			"button": {Attributes: button},
-			"root":   {Attributes: frame("原本"), Children: []document.ElementID{"label", "circle", "rule", "star", "logo"}},
+			"root":   {Attributes: document.Attributes{Name: "ボタン", Content: document.Group{}}, Children: []document.ElementID{"panel"}},
+			"panel":  {Attributes: frame("原本"), Children: []document.ElementID{"label", "circle", "rule", "star", "logo"}},
 			"label":  {Attributes: label},
 			"circle": {Attributes: circle},
 			"rule":   {Attributes: rule},
@@ -67,7 +68,6 @@ func sample() document.Contents {
 			"logo":   {Attributes: logo},
 		},
 		Components: map[document.ComponentID]document.Component{"button": {
-			Name:     "ボタン",
 			Axes:     []document.Axis{{Name: "状態", Options: []string{"通常", "無効"}}},
 			Variants: []document.Variant{{Choice: []string{"通常"}, Root: "root"}},
 		}},

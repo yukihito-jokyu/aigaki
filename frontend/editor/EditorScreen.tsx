@@ -1,22 +1,26 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ConfirmDialog, FailureDialog, type Naming, renaming } from "../files/Dialogs.tsx";
+import { ConfirmDialog, type Failure, FailureDialog, type Naming, renaming, type Rows } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
-import type { Contents } from "../render/document.ts";
+import type { Color, Contents } from "../render/document.ts";
 import { sizeSeen, sourceOf } from "../render/images.ts";
-import { hasLayout, type LaidOut, laidOut, laidOutWithFonts, laidRects } from "../render/layout.ts";
+import { foreseen, type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout, staysFrom } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
+import { originalOf } from "../render/scene.ts";
 import { commandOfKey, dropSelectedText, elementCommand, leaveDraft, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
+  changeVariable,
   chooseImage,
   copyElements,
   createElement,
   createPage,
   createText,
+  createVariable,
   deleteElements,
   deletePage,
+  detachInstances,
   duplicateElements,
   duplicatePage,
   groupElements,
@@ -30,6 +34,7 @@ import {
   placeElements,
   placeImages,
   redo,
+  registerComponent,
   renameFile,
   renamePage,
   replaceImage,
@@ -45,23 +50,28 @@ import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
+import { ComponentList } from "./panels/ComponentList.tsx";
+import { componentsOf, editedIn, erasing, LosesTexts, losesTexts, originalInUse, ownSizes, type Places, textInUse, textsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
-import { type Action, actionsOf, type Drop, editable, forgetArrived, layersOf, regrouped, shiftsInto, ungrouped } from "./panels/layers.ts";
+import { type Action, actionsOf, detachable, type Drop, editable, forgetArrived, layersOf, marked, menuTargets, regrouped, shiftsInto, targetsIn, ungrouped } from "./panels/layers.ts";
 import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import { refusalOf } from "./panels/sizing.ts";
+import { VariableFields } from "./panels/VariableFields.tsx";
+import { VariableList } from "./panels/VariableList.tsx";
+import { assignAll, type Bindable, newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
-import { arranged, positioned, reshaped } from "./tools/gestures.ts";
+import { arranged, newParents, positioned, reshaped } from "./tools/gestures.ts";
 import { checkingOnce, placesOf, type Replacing, saveReplaced } from "./tools/missing.ts";
 import { commanded, isStarting, leaving, type Pen, pointKept, savePath, startOrder, type Step, type Target, targetOf } from "./tools/pen.ts";
 import { lookAt, notTaken, type Seen, type Spot, spotOfTool } from "./tools/pictures.ts";
-import { type Chosen, chosenOf, menuTargets, outermost, piecesOf, type Point, targetsOf } from "./tools/selection.ts";
-import { type Drawn, nameOfNew, saveDrawn } from "./tools/shapes.ts";
-import { type Changes, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
+import { type Chosen, chosenOf, outermost, piecesOf, type Point } from "./tools/selection.ts";
+import { besideGroup, type Drawn, nameOfNew, saveDrawn } from "./tools/shapes.ts";
+import { type Changes, fitVariable, keeping, NONE_KEPT, rewrite, saveChanges, save as saveWriting, touchesText, Unfit, withText, type Writing } from "./tools/texts.ts";
 import { ToolBar } from "./tools/ToolBar.tsx";
 import { arrangedInVain, type Stuck } from "./tools/unmovable.ts";
 
@@ -71,7 +81,9 @@ const BESIDE = 16;
 
 const NO_PEN: Pen = {};
 
-const NOT_CHANGED = { title: "変更できませんでした", reason: "もう一度試してください。" };
+type Refusal = Failure & { places?: Places };
+
+const NOT_CHANGED: Refusal = { title: "変更できませんでした", reason: "もう一度試してください。" };
 const NOT_COPIED = { ...NOT_CHANGED, title: "コピーできませんでした" };
 const TYPED = "打った文字は、まだファイルに入っていません。閉じる前にコピーできます。";
 const NOT_DELETED = {
@@ -108,7 +120,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [working, setWorking] = useState<Working>({ selected: [] });
   const [selectionBefore] = useState(fallbacks);
   const [check] = useState(() => checkingOnce(missingFonts, onMissing));
-  const [refused, setRefused] = useState<typeof NOT_CHANGED>();
+  const [refused, setRefused] = useState<Refusal | LosesTexts>();
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
   const [deletingId, setDeleting] = useState<string>();
   const [opened, setOpened] = useState<string[]>([]);
@@ -116,8 +128,11 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [starts] = useState(startOrder);
   const [made] = useState(() => new Map<string, string[]>());
   const middle = useRef<() => Point | undefined>(null);
-  const reveal = useRef<() => void>(null);
+  const reveal = useRef<(whole?: string) => void>(null);
   const copied = useRef<string[]>(null);
+  const dropping = useRef<(component: string, at: { clientX: number; clientY: number }) => void>(null);
+  const [listing, setListing] = useState<"layers" | "components" | "variables">("layers");
+  const [pressedVariable, setPressedVariable] = useState<string>();
 
   const pages = file?.document.pages ?? [];
   const known = withShownPage(opened, pages);
@@ -137,28 +152,43 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const layers = useMemo(() => (file ? layersOf(file.document, page) : new Map()), [file, page]);
   const actions = menu ? actionsOf(layers, menu.ids) : [];
   if (menu && actions.length === 0) setMenu(undefined);
-  const [shown, setShown] = useState(layers);
-  if (shown !== layers) {
-    setShown(layers);
-    setWorking((now) => ({ ...now, selected: regrouped(shown, layers, now.selected, made) }));
+  const [shown, setShown] = useState({ page: page?.id, layers });
+  if (shown.layers !== layers) {
+    const next = { page: page?.id, layers };
+    setShown(next);
+    setWorking((now) => ({ ...now, selected: regrouped(shown, next, now.selected, made) }));
   }
   useEffect(() => forgetArrived(made, layers), [made, layers]);
   const path = file && pen && tool === "pen" && targetOf(file.document, pieces, selected, pen);
   const unusable = file && missing.length > 0 ? placesOf(file.document, missing) : [];
   const chosenElements = file ? chosenOf(file.document, page, pieces, selected) : [];
+  const instances = detachable(layers, selected);
+  const [root, ...others] = new Set(instances.map((id) => originalOf(file!.document, layers.get(id)!.element.instance!)));
+  const original = others.length === 0 && root !== undefined ? { name: file!.document.elements![root]!.name, onShow: () => showOriginal(root) } : undefined;
+  const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;
+  const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);
+  const variables = useMemo(() => (file ? variablesOf(file.document) : { colors: [], numbers: [] }), [file]);
+  const variable = listing === "variables" ? pressedIn(variables, pressedVariable, selected) : undefined;
 
   const change = (send: Send, failure = NOT_CHANGED) => {
     setStuck(undefined);
     return onRefused(edits.edit(send), (error) => {
+      if (error instanceof LosesTexts) return flushSync(() => setRefused((now) => now ?? error));
       const refusal = error instanceof Unfit ? { ...failure, reason: error.message } : failure;
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
   };
-  const lay = async (document: Contents) => (hasLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
-  const laidAt = async (revision: number) => {
-    const { document } = loaded!.revision === revision ? loaded! : await source.load();
-    return laidRects(document, await lay(document));
+  const closeRefusal = () => {
+    setRefused(undefined);
+    discard();
   };
+  const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
+  const laying = async (revision: number) => {
+    const { document } = loaded!.revision === revision ? loaded! : await source.load();
+    const laid = await lay(document);
+    return { laid, rects: laidRects(document, laid), engine: needsLayout(document) ? await loadEngine() : undefined };
+  };
+  const laidAt = async (revision: number) => (await laying(revision)).rects;
   const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
     onLatest(source.load, async ({ document, revision }) => {
       const laid = await lay(document);
@@ -197,23 +227,86 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     if (received) take(received, (revision, [seen]) => replaceImage(fileId, revision, seen!, image));
   };
   const open = (id: string) => void edits.turnPage().then(() => setOpened((opened) => openPage(opened, id)), ignore);
-  const changePages = (send: Send) => change(send).catch(ignore);
+  const showIn = (id: string, ids: string[]) => {
+    const layers = layersOf(file!.document, pageOf(file!.document, id));
+    const fixed = ids.filter((id) => layers.get(id)?.fixed);
+    const show = () => {
+      flushSync(() => {
+        setOpened((opened) => openPage(opened, id));
+        setWorking({ page: id, selected: ids });
+        if (fixed.length > 0) setListing("layers");
+      });
+      requestAnimationFrame(() => reveal.current?.(fixed.length === ids.length ? ids[0] : undefined));
+    };
+    edits.turnPage().then(show, ignore);
+  };
+  const showOriginal = (root: string) => showIn(pages.find((page) => layersOf(file!.document, page).has(root))!.id, [root]);
+  const seePlaces = (places: Places) => {
+    flushSync(closeRefusal);
+    const last = known.find((id) => places.some(({ page }) => page.id === id));
+    const { page, ids } = places.find(({ page }) => page.id === last) ?? places[0]!;
+    showIn(page.id, ids);
+  };
+  const changePages = (send: Send, failure = NOT_CHANGED) => change(send, failure).catch(ignore);
   const addPage = (create: (revision: QueuedRevision, id: string) => Promise<number>) => {
     const id = crypto.randomUUID();
     changePages((revision) => create(revision, id));
     open(id);
   };
+  const showVariable = (id: string) => {
+    setSelected([]);
+    setPressedVariable(id);
+  };
+  const addVariable = (kind: keyof Variables) => {
+    const id = crypto.randomUUID();
+    showVariable(id);
+    change(onLatest(source.load, ({ document, revision }) => createVariable(fileId, revision, newVariable(document, id, kind), {}))).catch(ignore);
+  };
+  const editVariable = (id: string, to: Parameters<typeof changeVariable>[3]) =>
+    change(
+      onLaid(async ({ document, revision }) => {
+        if (typeof to.number === "number") await fitVariable(await loadEngine(), document, id, to.number);
+        return changeVariable(fileId, revision, id, to);
+      }),
+    );
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
-  const sendChanges = async (revision: QueuedRevision, changes: Changes) => changeElements(fileId, revision, changes, await laidAt(revision));
-  const sendDeletion = async (revision: QueuedRevision, ids: string[]) => deleteElements(fileId, revision, ids, await laidAt(revision));
+  const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
+    const { laid, rects, engine } = await laying(revision);
+    return changeElements(fileId, revision, foreseen(laid, changes, engine), rects);
+  };
+  const sendDeletion = async (revision: QueuedRevision, ids: string[], seen?: Rows) => {
+    const { laid, rects } = await laying(revision);
+    return deleteElements(fileId, revision, ids, rects, losesTexts(laid, ids, seen));
+  };
   const replaceFonts = async (fonts: Replacing) => {
     await edits.edit(async (revision) => saveReplaced(await loadEngine(), queuedLoad(source.load, revision), fonts, sendChanges));
     onMissing([]);
   };
+  const notMoved = (ids: string[]) => textInUse(file!.document, layers, ids) ?? NOT_CHANGED;
   const changeEach = (changes: Changes) =>
     change(async (revision) => {
       if (!touchesText(file!.document, changes)) return sendChanges(revision, changes);
       return saveChanges(await loadEngine(), queuedLoad(source.load, revision), () => changes, sendChanges);
+    }, notMoved(Object.keys(newParents(changes))));
+  const notDeleted = (ids: string[]) => originalInUse(file!.document, ids) ?? NOT_DELETED;
+  const changeLatest = (changesOf: (now: Chosen[]) => Changes) =>
+    change(async (revision) => {
+      const changesIn = (document: LaidOut) => {
+        const on = pageOf(document, page?.id);
+        return changesOf(chosenOf(document, on, piecesOf(document, on), selected));
+      };
+      return saveChanges(await loadEngine(), queuedLoad(source.load, revision), changesIn, sendChanges);
+    });
+  const nameColor = (item: Bindable, color: Color) =>
+    onNaming({
+      title: "色を変数にする",
+      action: "作る",
+      name: newVariable(file!.document, "", "colors").name,
+      failed: "変数を作れませんでした。",
+      save: (name) => {
+        const id = crypto.randomUUID();
+        return edits.edit((revision) => createVariable(fileId, revision, { id, name, color }, assignAll(chosenElements, [item], id)));
+      },
     });
   const write = (writing: Writing) =>
     keep(writing, () =>
@@ -242,19 +335,19 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const send = onLaid((now, rects) =>
       savePath(selected[0]!, edit, {
         change: (revision, changes) => changeElements(fileId, revision, changes, rects),
-        remove: (revision, ids) => deleteElements(fileId, revision, ids, rects),
+        remove: (revision, ids) => deleteElements(fileId, revision, ids, rects, false),
       })(now),
     );
     return change(send);
   };
   const move = (ids: string[], dx: number, dy: number, into: { [id: string]: string }) =>
-    change(async (revision) => moveElements(fileId, revision, ids, dx, dy, into, await laidAt(revision)));
-  const addCopies = (ids: string[], send: (revision: QueuedRevision, as: { [id: string]: string }) => Promise<number>, failure = NOT_CHANGED) => {
+    change(async (revision) => moveElements(fileId, revision, ids, dx, dy, into, await laidAt(revision)), notMoved(Object.keys(into)));
+  const addCopies = (ids: string[], send: (revision: QueuedRevision, as: { [id: string]: string }) => Promise<number>) => {
     const as = Object.fromEntries(ids.map((id) => [id, crypto.randomUUID() as string]));
     const copies = Object.values(as);
     const giveUp = () => setSelected(selectionBefore(copies, selected));
     flushSync(() => setSelected(copies));
-    change(whenUnchanged((revision) => send(revision, as), giveUp), failure).catch(giveUp);
+    change(whenUnchanged((revision) => send(revision, as), giveUp)).catch(giveUp);
   };
   const duplicate = (ids: string[]) => addCopies(ids, (revision, as) => duplicateElements(fileId, revision, as, BESIDE, BESIDE));
   const copy = (ids: string[]) => {
@@ -281,13 +374,17 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       const now = piecesOf(document, pageOf(document, page?.id));
       return changeElements(fileId, revision, arranged(document, now, selected, arrangement), rects);
     });
-    change(send).catch(ignore);
+    change(send, notMoved(selected)).catch(ignore);
     setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });
   };
   const position = (changes: Changes) =>
-    change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)));
-  const remove = (ids: string[]) => {
-    change((revision) => sendDeletion(revision, ids), NOT_DELETED).catch(ignore);
+    change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)), notMoved(Object.keys(changes)));
+  const remove = (ids: string[], seen?: Rows) => {
+    change((revision) => sendDeletion(revision, ids, seen), notDeleted(ids)).catch(ignore);
+  };
+  const erase = ({ ids, rows }: LosesTexts) => {
+    closeRefusal();
+    remove(ids, rows);
   };
   const group = (ids: string[]) => {
     const as = crypto.randomUUID();
@@ -296,17 +393,35 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const name = numbered("グループ", [...layers.values()].map(({ element }) => element.name));
     const giveUp = () => setSelected(selectionBefore(grouped, selected));
     flushSync(() => setSelected(grouped));
-    change(whenUnchanged(async (revision) => groupElements(fileId, revision, ids, as, name, await laidAt(revision)), giveUp)).catch(giveUp);
+    const send: Send = async (revision) => {
+      const { laid, rects, engine } = await laying(revision);
+      return groupElements(fileId, revision, ids, as, name, rects, staysFrom(laid, ids, engine));
+    };
+    change(whenUnchanged(send, giveUp), notMoved(ids)).catch(giveUp);
   };
   const ungroup = (ids: string[]) => {
+    const others = ids.filter((id) => layers.get(id)?.original === undefined);
+    if (others.length === 0) return;
     const inside = ungrouped(layers, ids, made);
     flushSync(() => setSelected(inside));
-    change(async (revision) => ungroupElements(fileId, revision, ids, await laidAt(revision)), NOT_UNGROUPED).catch(() => setSelected(selectionBefore(inside, selected)));
+    change(async (revision) => ungroupElements(fileId, revision, others, await laidAt(revision)), NOT_UNGROUPED).catch(() => setSelected(selectionBefore(inside, selected)));
   };
   const placeLayers = (ids: string[], { parent, before }: Drop) => {
     const moving = editable(layers, ids);
     const by = shiftsInto(layers, pieces, moving, { parent, before });
-    change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision))).catch(ignore);
+    change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision)), notMoved(moving)).catch(ignore);
+  };
+  const register = (id: string, name: string) => {
+    const [component, root] = [crypto.randomUUID(), crypto.randomUUID()];
+    const placed: string[] = [root];
+    flushSync(() => setSelected(placed));
+    const send = onLaid(async ({ document, revision }) => {
+      const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id);
+      const next = await registerComponent(fileId, revision, id, component, root, name, x, y);
+      edits.whenShown(next, () => reveal.current?.(root));
+      return next;
+    });
+    return onRefused(edits.edit(send), () => setSelected(selectionBefore(placed, selected)));
   };
   const act = (action: Action, ids: string[]) => {
     const send = (edit: Send) => void change(edit).catch(ignore);
@@ -323,6 +438,16 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
         return group(ids);
       case "ungroup":
         return ungroup(ids);
+      case "register":
+        return onNaming({
+          title: "共通部品に登録",
+          action: "登録",
+          name: layers.get(ids[0]!)!.element.name,
+          failed: "登録できませんでした。",
+          save: (name) => register(ids[0]!, name),
+        });
+      case "detach":
+        return send(onLaid(({ document, revision }) => detachInstances(fileId, revision, ids, ownSizes(document, ids))));
       case "forward":
       case "backward":
         return send((revision) => stepElements(fileId, revision, ids, action === "forward"));
@@ -338,7 +463,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const openMenu = (ids: string[], x: number, y: number) => {
     if (editable(layers, ids).length > 0) setSelected(ids);
-    setMenu({ ids: menuTargets(file!.document, pieces, ids), x, y });
+    setMenu({ ids: menuTargets(layers, ids), x, y });
   };
   const editSelected = (command: string | undefined) => {
     if (!file) return false;
@@ -348,7 +473,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       draw(step)?.catch(ignore);
       return true;
     }
-    const ids = targetsOf(file.document, pieces, selected);
+    const ids = targetsIn(layers, selected);
     if (chosenCommand === "paste") return paste();
     if (!chosenCommand || ids.length === 0) return false;
     if (chosenCommand === "copy") copy(ids);
@@ -479,7 +604,26 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
             onDelete={setDeleting}
           />
           <hr />
-          <LayerList layers={layers} selected={selected} covered={covered || !!refused} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
+          <div className="sidebar layers">
+            <div className="segments" role="group" aria-label="一覧の種類">
+              <button type="button" aria-pressed={listing === "layers"} onClick={() => setListing("layers")}>
+                レイヤー
+              </button>
+              <button type="button" aria-pressed={listing === "components"} onClick={() => setListing("components")}>
+                部品
+              </button>
+              <button type="button" aria-pressed={listing === "variables"} onClick={() => setListing("variables")}>
+                変数
+              </button>
+            </div>
+            <Activity mode={listing === "layers" ? "visible" : "hidden"}>
+              <LayerList layers={layers} selected={selected} covered={covered || !!refused} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
+            </Activity>
+            {listing === "components" && (
+              <ComponentList components={components} selected={selected} covered={covered || !!refused} onShow={showOriginal} onDrop={(id, at) => dropping.current?.(id, at)} />
+            )}
+            {listing === "variables" && file && <VariableList {...variables} shown={variable?.id} onShow={showVariable} onAdd={addVariable} />}
+          </div>
         </div>
         <main className="editor" aria-label="キャンバス">
           {latest.status === "failed" && (
@@ -499,6 +643,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               pen={pen}
               middle={middle}
               reveal={reveal}
+              dropping={dropping}
               onPlace={place}
               onStep={draw}
               onEdit={(id) => {
@@ -529,6 +674,9 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           units={outermost(pieces, selected).length}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
+          variables={variables}
+          onLatest={changeLatest}
+          onName={nameColor}
           onPosition={position}
           onArrange={arrange}
           onReplace={(image) => replace(image).catch(ignore)}
@@ -536,6 +684,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           path={path && !isStarting(path) ? { target: path, pen } : undefined}
           onStep={draw}
           onDone={() => setChosen("select")}
+          edited={editedIn(components, layers, marked(layers, selected))}
+          original={original}
+          ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
+          onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
+          variable={
+            variable && (
+              <VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} />
+            )
+          }
         />
       </div>
       {menu && actions.length > 0 && (
@@ -544,22 +701,23 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       {deleting && (
         <ConfirmDialog
           {...deletion("ページ", deleting.name)}
-          run={() => changePages((revision) => deletePage(fileId, revision, deleting.id))}
+          run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? []))}
           onClose={() => setDeleting(undefined)}
         />
       )}
       {unusable.length > 0 && (
         <MissingFonts missing={unusable} waiting={waiting || !!refused} onContinue={() => onMissing([])} onReplace={replaceFonts} />
       )}
-      {refused && (
+      {refused instanceof LosesTexts && (
+        <FailureDialog {...erasing(refused.rows)} next={{ name: "文字を消す", run: () => erase(refused) }} onClose={closeRefusal} />
+      )}
+      {refused && !(refused instanceof LosesTexts) && (
         <FailureDialog
           {...refused}
           reason={kept.refused.length > 0 ? TYPED : refused.reason}
           typed={kept.refused.map(({ text }) => text)}
-          onClose={() => {
-            setRefused(undefined);
-            discard();
-          }}
+          next={refused.places && { name: "使っている場所を見る", run: () => seePlaces(refused.places!) }}
+          onClose={closeRefusal}
         />
       )}
     </>
