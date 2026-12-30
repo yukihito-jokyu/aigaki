@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
-import type { Contents, Element, Layout, Value } from "./document.ts";
+import type { Color, Contents, Element, Layout, Value } from "./document.ts";
 import { foreseen, laidOut, laidOutWithFonts, laidRects, staysFrom, withFonts } from "./layout.ts";
 import { createEngine } from "./painter.ts";
 import { partOf, type Node, resolve } from "./scene.ts";
@@ -309,6 +309,45 @@ test("原本は、ページのモードの間隔と色で出す。画面の中�
   assert.deepEqual([lastIn("light"), lastIn("dark")], [[24, light], [40, dark]], "ファイル");
   assert.deepEqual([lastIn("light", "dark"), lastIn("dark", "light")], [[40, dark], [24, light]], "ページ");
   assert.deepEqual([lastIn("light", "light", "dark"), lastIn("dark", "dark", "light")], [[40, dark], [24, light]], "画面");
+});
+
+test("ファイル、ページ、画面、中のフレームのモードのどの組み合わせでも、色と間隔が、内側から最初に見つかったモードの値になる。置いた部品も同じで、直接の色は変わらない", () => {
+  const [light, dark] = [{ r: 1, g: 1, b: 1, a: 255 }, { r: 2, g: 2, b: 2, a: 255 }];
+  const ink = { variable: "ink" };
+  const filled = (mode: string, fill: Value<Color>, more: Partial<Element> = {}) => element({ x: 0, y: 0, frame: { mode, fill, layout: flow("horizontal", [0, 0, 0, 0], { variable: "gap" }) }, ...more }, { width: 90, height: 90 });
+  const drawn = (base: string, page: string, screen: string, inner: string) => {
+    const document = file(
+      {
+        screen: filled(screen, ink, { children: ["plain", "inner"] }),
+        plain: shape({ width: 10, height: 10 }, { rectangle: { opacity: 100, cornerRadius: px(0), fill: { direct: black } } }),
+        inner: filled(inner, ink, { children: ["placed"] }),
+        placed: element({ x: 0, y: 0, instance: { component: "card", choice: null, texts: null } }),
+        root: element({ x: 0, y: 0, group: {}, children: ["row"] }),
+        row: filled("", ink, { children: ["dot", "last"] }),
+        dot: shape({ width: 10, height: 10 }),
+        last: shape({ width: 5, height: 5 }),
+      },
+      {
+        mode: base,
+        colors: { ink: { light, dark } },
+        pages: [{ id: "page", name: "", mode: page, children: ["screen"] }, { id: "parts", name: "", mode: "", children: ["root"] }],
+        components: { card: [{ choice: null, root: "root" }] },
+      },
+    );
+    const nodes = (all: Node[]): Node[] => all.flatMap((node) => [node, ...("children" in node ? nodes(node.children) : [])]);
+    const [around, plain, inside, row, dot, last] = nodes(resolve(laidOut(document, engine), document.pages![0]!));
+    const fill = (node?: Node) => node && "fill" in node && node.fill;
+    assert.deepEqual(fill(plain), black, "直接の色");
+    return [fill(around), inside!.x - plain!.x - 10, fill(inside), fill(row), last!.x - dot!.x - 10];
+  };
+  for (const base of ["light", "dark"])
+    for (const page of ["", "light", "dark"])
+      for (const screen of ["", "light", "dark"])
+        for (const inner of ["", "light", "dark"]) {
+          const outside = screen || page || base;
+          const [shown, within] = [outside, inner || outside].map((mode) => (mode === "dark" ? [dark, 20] : [light, 4]));
+          assert.deepEqual(drawn(base, page, screen, inner), [...shown!, within![0], ...within!], `ファイル ${base}、ページ ${page}、画面 ${screen}、中 ${inner}`);
+        }
 });
 
 test("原本の中に同じ部品が入った、検査を通る前の文書でも、並べる計算が終わる", () => {

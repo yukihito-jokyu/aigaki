@@ -166,6 +166,16 @@ test("塗りと線の色には、どの種類の要素にも変数を割り当�
   assert.ok(assignAll(chosenIn({ plain: { ellipse: look({}) } }), ["strokeColor"], "w").plain!.addStroke, "線のない要素には、線も付ける");
 });
 
+test("原本の中の割り当てを外すと、違うモードの所に部品を置いていても、原本のある所のモードの値を残す", () => {
+  for (const [home, away, left] of [["light", "dark", 7], ["dark", "light", 9]] as const) {
+    const screen = (mode: string, child: string) => element(0, 0, 99, 99, { frame: { mode }, children: [child] });
+    const elements = { home: screen(home, "root"), away: screen(away, "placed"), root: element(0, 0, 9, 9, { group: {}, children: ["inside"] }), inside: element(0, 0, 9, 9, { ellipse: look({ fill: by("v") }) }), placed: element(0, 0, 9, 9, { instance: { component: "card" } }) };
+    const document = laidOut(file(elements, ["away", "home"], { colors: { v: tone("紺", 7, 9) }, components: { card: [{ choice: null, root: "root" }] } }));
+    const page = document.pages![0]!;
+    assert.deepEqual(freeAll(chosenOf(document, page, piecesOf(document, page), ["inside"]), ["fill"]), { inside: { fill: { direct: color(left) } } }, home);
+  }
+});
+
 test("複数を選ぶと、すべてに割り当て、外すときは、それぞれの今の色を残す。割り当てがそろっていなければ、どの変数も選ばれていないと見る", () => {
   const chosen = chosenIn({ one: { ellipse: look({ fill: by("v") }) }, two: { ellipse: look({ fill: { direct: color(3) } }) }, none: { ellipse: look({}) } }, seeThrough);
   assert.equal(boundOf(chosen, ["fill"]), MIXED);
