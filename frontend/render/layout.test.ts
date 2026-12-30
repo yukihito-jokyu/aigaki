@@ -537,6 +537,20 @@ test("コピーと貼り付けには、置いた部品の中の、原本と違�
   assert.deepEqual(partRects(laidOut(sized, engine)), { "two/words": { x: 3, y: 4, width: 200, height: 24 } }, "変数の値が、置いた所のモードで違う");
 });
 
+test("組み合わせを替えた部品では、選んだ原本の中の、個別の文字で変わった大きさだけを、コピーと貼り付けに添える", () => {
+  const label = written("あ", true, { width: 16, height: 24 });
+  const labeled = { ...label, text: { ...label.text!, role: "label" } };
+  const choosing = (choice: string) =>
+    withOriginal(
+      { one: element({ instance: { component: "card", choice: [choice], texts: { label: "あいう" } } }), normal: labeled, off: element({ group: {}, children: ["disabled"] }), disabled: labeled },
+      ["one"],
+      ["normal"],
+      { components: { card: [{ choice: ["通常"], root: "root" }, { choice: ["無効"], root: "off" }] } },
+    );
+  const rect = { x: 3, y: 4, width: 48, height: 24 };
+  assert.deepEqual(["通常", "無効"].map((choice) => partRects(laidOut(choosing(choice), engine))), [{ "one/normal": rect }, { "one/disabled": rect }]);
+});
+
 test("自動配置の中では、変数で文字が大きくなると、次の要素も動く。「親に合わせる」文字は、決まった幅で折り返す", () => {
   const document = (light: number, words: Element) => file({ card: column({ width: 80, height: "hug" }, ["words", "next"], [0, 0, 0, 0], 5), words, next: shape({ width: 10, height: 10 }) }, size(light));
   const auto = bySize({ width: 80, height: 24 }, true);

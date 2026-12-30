@@ -4273,6 +4273,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"名前だけを変えたら、原本があるページも変わったとする", patch, "\t\t\tinside[after.pageOf(variant.Root)] = true\n", "\t\t\t_ = variant\n", "TestVariantChangesReachOnlyThePagesThatUseThem"},
 	{"名前を変えていない部品の原本があるページは、変わったとしない", patch, "was == nil || was == component || ", "was == nil || ", "TestVariantChangesReachOnlyThePagesThatUseThem"},
 	{"組み合わせを足すか消したときは、ほかの原本があるページを、変わったとしない", patch, " || !slices.EqualFunc(was.Variants, component.Variants, func(a, b Variant) bool { return a.Root == b.Root })", "", "TestVariantChangesReachOnlyThePagesThatUseThem"},
+	{"貼り付ける部品の枠は、選んだ組み合わせの中身で測る", sharing, "return t.elements[t.original(content)].Children, true", "return t.elements[t.components[content.Component].Variants[0].Root].Children, true", "TestPasteKeepsWhatShrinksInAnotherModeInSight"},
 	{"貼り付けて大きさが変わるかは、選んだ組み合わせで決める", pasting, "d.resizes(d.original(content))", "d.resizes(component.Variants[1].Root)", "TestPasteKeepsWhatShrinksInAnotherModeInSight"},
 	{"コピーした後になくなった組み合わせを、違うモードの所へ貼り付けたら、参照先がないと断る", pasting, "offers(component.Variants, content.Choice) && ", "", "TestPasteRefusesWhatTheDocumentCannotHold"},
 	{"画面は、項目の名前を受け取る", drawn, "append(to.Axes[id], axis.Name)", "append(to.Axes[id], axis.Name[:0])", "TestScreenReceivesEverythingItDraws"},
@@ -4337,6 +4338,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"項目が多くても、選んだ組み合わせを読めるようにする", "frontend/app.css", ".variant .field > span:first-child {\n  flex: 0 99999 auto;", ".variant .field > span:first-child {\n  flex: none;", "組み合わせの欄は、入りきらなければ、見出しから先に縮める。カーソルを重ねると、見出しも、選んだ組み合わせも、全部を出す"},
 	{"組み合わせの欄にカーソルを重ねると、選んだ組み合わせの全部を出す", partFields, " title={`${choice.label}\\n${shownOf(choice.options, choice.value)}`}", "", "組み合わせの欄は、入りきらなければ、見出しから先に縮める。カーソルを重ねると、見出しも、選んだ組み合わせも、全部を出す"},
 	{"項目をなくせないときは、要らない原本を消すことを書く", variantList, "\"この項目をなくすと、同じ組み合わせが2つになります。先に、要らない原本を消してください。\"", "\"同じ組み合わせが2つになります。別の名前にしてください。\"", "項目の名前を変えても、選択肢は変わらない。ほかの項目と同じ名前も付けられる。空か空白だけにすると、その項目と選択肢をなくす。なくすと同じ組み合わせになるか、打っている間に項目が変わっていたら、断る"},
+	{"コピーする部品の中の大きさは、選んだ組み合わせで測る", flowing, "document.elements![originalOf(document, instance)]!.children ?? []", "document.elements![document.components![instance.component]![0]!.root]!.children ?? []", "組み合わせを替えた部品では、選んだ原本の中の、個別の文字で変わった大きさだけを、コピーと貼り付けに添える"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}
