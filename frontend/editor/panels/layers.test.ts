@@ -603,20 +603,21 @@ test("メニューには、選んだ要素に効く操作だけを出す", () =>
 
 test("コピーは、⌘C を押したときの中身を、順番を待って覚える。貼り付けは、複製と同じく増えた要素を先に選び、変えられなければ選択を戻し、増えた要素が見えていなければページの全体を出す", () => {
   const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
-  assert.deepEqual(editor.split("\n").filter((line) => /\b(?:copied|NOT_COPIED\)|copyElements\(|pasteElements\(|const reveal|next !== revision|addCopies|send\(revision, as\)|const copy|const paste|chosenCommand)/.test(line)).map((line) => line.trim()), [
+  assert.deepEqual(editor.split("\n").filter((line) => /\b(?:partRects\(|copied|NOT_COPIED\)|copyElements\(|pasteElements\(|const reveal|next !== revision|addCopies|send\(revision, as\)|const copy|const paste|chosenCommand)/.test(line)).map((line) => line.trim()), [
     "const reveal = useRef<(whole?: string) => void>(null);",
     "const copied = useRef<string[]>(null);",
+    "return { ...rects, ...partRects(laid) };",
     "const addCopies = (ids: string[], send: (revision: QueuedRevision, as: { [id: string]: string }) => Promise<number>) => {",
     "change(whenUnchanged((revision) => send(revision, as), giveUp)).catch(giveUp);",
     "const duplicate = (ids: string[]) => addCopies(ids, (revision, as) => duplicateElements(fileId, revision, as, BESIDE, BESIDE));",
     "const copy = (ids: string[]) => {",
     "copied.current = ids;",
-    "const remembered = await copyElements(fileId, revision, ids, await laidAt(revision));",
+    "const remembered = await copyElements(fileId, revision, ids, await boxesAt(revision));",
     "if (copied.current === ids) copied.current = remembered;",
     "change(send, NOT_COPIED).catch(() => (copied.current = null));",
     "const paste = () => {",
     "if (!copied.current || !page) return false;",
-    "const next = await pasteElements(fileId, revision, as, page.id, selected, BESIDE, await laidAt(revision));",
+    "const next = await pasteElements(fileId, revision, as, page.id, selected, BESIDE, await boxesAt(revision));",
     "if (next !== revision) edits.whenShown(next, () => reveal.current?.());",
     "addCopies(copied.current, send);",
     "const chosenCommand = elementCommand(command, document);",
