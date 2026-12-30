@@ -144,7 +144,7 @@ func (d *draft) resizes(id ElementID) bool {
 	varies := func(values ...Value[float64]) bool {
 		return slices.ContainsFunc(values, func(value Value[float64]) bool {
 			variable, bound := value.Variable()
-			return bound && d.numbers[variable].Light != d.numbers[variable].Dark
+			return bound && d.numbers[variable] != nil && d.numbers[variable].Light != d.numbers[variable].Dark
 		})
 	}
 	row := d.elements[id]
@@ -158,7 +158,7 @@ func (d *draft) resizes(id ElementID) bool {
 		padding := content.Layout.Padding
 		return varies(content.Layout.Gap, content.Layout.RowGap, padding.Top, padding.Right, padding.Bottom, padding.Left) || slices.ContainsFunc(row.Children, d.resizes)
 	case Instance:
-		return d.resizes(d.components[content.Component].Variants[0].Root)
+		return d.components[content.Component] != nil && d.resizes(d.components[content.Component].Variants[0].Root)
 	}
 	return slices.ContainsFunc(row.Children, d.resizes)
 }
