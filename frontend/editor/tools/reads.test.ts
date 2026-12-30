@@ -11,13 +11,13 @@ import { actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editabl
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
-import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, holdersOf, isOutOfView, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, withRects } from "./gestures.ts";
+import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, holdersOf, isOutOfView, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, stopsAt, withRects } from "./gestures.ts";
 import { holdsComponent, isInOriginal, originalsIn } from "./originals.ts";
 import { beyond, canClose, closing, commanded, distance, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
 import { begun, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
 import { cents, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
 import { drop, element, everyKind, file, kinds, layout, picture, rectangle, stroke } from "./sample.ts";
-import { asDrawn, boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holdersAt, holds, isAt, isCovered, isInSight, isScreen, laidIn, meets, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, ratioOf, showsIn, sizeOf, targetsOf, toggled, uncovered, unitsIn } from "./selection.ts";
+import { asDrawn, boxesOf, boxOf, chosenOf, contains, drawnIn, elementAt, enclosed, encloses, flows, frameAt, groupAround, holderAt, holdersAt, holds, isAt, isCovered, isInSight, isScreen, laidIn, meets, modeIn, movable, movedBy, outermost, outlinesOf, overlap, painted, paintedAbove, paints, pathAt, piecesAt, piecesOf, pull, ratioOf, showsIn, sizeOf, targetsOf, toggled, uncovered, unitsIn } from "./selection.ts";
 import { type Drawn, drawnElement, droppedInstance, nameOfNew, newFrame, saveDrawn, shapeShown, withDrawn, withoutPlaced, withPlaced } from "./shapes.ts";
 import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
 import { arrangedInVain, draggedInVain, fading, labelAt, reasonFor } from "./unmovable.ts";
@@ -126,6 +126,8 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   paintedAbove: ({ pieces }) => paintedAbove(pieces, pieces[0]!),
   meets: ({ pieces }) => pieces.map((piece) => piece.node.type !== "group" && meets(piece, piece.node)),
   drawnIn: ({ pieces }) => drawnIn(pieces, true),
+  pull: ({ outlines }) => outlines.map(({ x, width }) => pull(x, width, 0, 1)),
+  modeIn: ({ document, page, pieces }) => pieces.map(({ within }) => modeIn(document, page, within)),
   movedBy: ({ pieces }) => pieces.map(({ node }) => node.type !== "group" && movedBy(node, { dx: 1, dy: 1 })),
   overlap: ({ outlines }) => outlines.map((rect) => overlap(rect, rect)),
   encloses: ({ outlines }) => outlines.map((rect) => encloses(rect, rect)),
@@ -144,6 +146,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
     return asDrawn(chosen, chosen);
   },
   targetsOf: ({ document, pieces, selected }) => targetsOf(document, pieces, selected),
+  stopsAt: ({ flowing, flowingPieces, presses }) => presses.map((press) => press.kind === "move" && stopsAt(press, landingOf(press, flowing, flowingPieces)!, flowing, flowingPieces)),
   stopsOf: ({ pieces, presses }) => presses.map((press) => press.kind === "move" && stopsOf(pieces, outermost(pieces, press.ids), ["", "list"])),
   snap: ({ stops }) => snap(stops, 0, 0, 1),
   snapped: ({ presses, stops, document }) => presses.map((press) => snapped(press, stops, 1, document)),

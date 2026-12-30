@@ -1530,10 +1530,18 @@ test("原本と違うモードの所に置いた部品の中の、大きさに�
   }
 });
 
-test("編集画面は、揃える、等間隔、X と Y の欄で、文字を測る道具を渡して計算する", () => {
-  const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
-  for (const sent of ["positioned(document, page?.id, changes, engine)", "arranged(document, now, selected, arrangement, engine)"])
-    assert.ok(editor.includes(sent), sent);
+test("編集画面は、要素を移すか、部品を置くか、原本の置き場所を決めるどの操作でも、文字を測る道具を渡して計算する", () => {
+  const calls = {
+    "../EditorScreen.tsx": [
+      "positioned(document, page?.id, changes, engine)",
+      "arranged(document, now, selected, arrangement, engine)",
+    ],
+    "../canvas/Canvas.tsx": ["stopsAt(press, landing, written, pieces, changedTo)"],
+  };
+  for (const [path, sent] of Object.entries(calls)) {
+    const source = readFileSync(join(import.meta.dirname, path), "utf8");
+    for (const call of sent) assert.ok(source.includes(call), call);
+  }
 });
 
 test("動かした親の中で残すのは、少しでも見える要素、前から見えなかった要素、ロック中の要素、グループの中の要素、自動配置に並んだ要素にする", () => {
@@ -1598,6 +1606,20 @@ test("動かした親の外へ出す要素は、まだ重なる外側の図形�
   const full = drag(carrying({ far: short }), [110, 190], [[110 + 590, 10]]);
   assert.ok("move" in full);
   assert.deepEqual(newParents(full.rects), { card: "far" }, "入った自動配置で切り取られる");
+});
+
+test("動かした親の中のグループが、中身が出て空になっても、外へ出す所を探す計算が終わる", () => {
+  const document = carrying({ card: element(100, 180, 120, 60, { ...rectangle(), children: ["group"] }), group: element(0, 0, 0, 0, { group: {}, children: ["button"] }) });
+  let reads = 0;
+  const counted = {
+    ...document,
+    get pages() {
+      reads++;
+      return document.pages;
+    },
+  };
+  const rects = positioned(counted, "page", { card: { x: 260 }, button: { x: 900 } });
+  assert.deepEqual([newParents(rects), reads < 1000], [{ button: "" }, true], `${reads} 回読んだ`);
 });
 
 test("ページの直下の画面を動かしたときは、中の要素が見えなくなっても、画面の中に残す。離したときに別の画面の中へ入っても同じ", () => {

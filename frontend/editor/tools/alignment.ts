@@ -6,9 +6,10 @@ const LENGTHS = { x: "width", y: "height" } as const;
 export type Axis = keyof typeof LENGTHS;
 
 type Stop = { by: number; at: number; center: boolean; box: Rect };
-export type Stops = { moving: Rect; x: Stop[]; y: Stop[] };
-export type Guide = Rect & { center: boolean };
 export type Distance = { dx: number; dy: number };
+export type Resized = { boxes: Map<string, Rect>; slip: Distance };
+export type Stops = { moving: Rect; slip: Distance; x: Stop[]; y: Stop[] };
+export type Guide = Rect & { center: boolean };
 export type Snapped = Distance & { guides: Guide[] };
 
 export type Arrangement = { axis: Axis; to: "start" | "center" | "end" | "even" };
@@ -28,7 +29,7 @@ const linesOf = (box: Rect, axis: Axis) => {
   ];
 };
 
-export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops | undefined {
+export function stopsOf(pieces: Piece[], ids: string[], into: string[], resized?: Resized): Stops | undefined {
   const boxes = boxesOf(pieces);
   const moved = new Set(ids);
   const paths = new Map(pieces.map(({ node, within }) => [node.id, [...within, node.id]]));
@@ -41,7 +42,7 @@ export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops |
   const unitOf = unitsIn(pieces, ids);
   const unitInFrame = (piece: Piece) => unitOf({ ...piece, within: piece.within.slice(piece.within.lastIndexOf(frameOf(piece.within)) + 1) });
   const others = [...new Set(beside.map((piece) => (shared.has(piece.node.id) ? piece.node.id : unitInFrame(piece))))].map((id) => boxes.get(id)!);
-  const moving = around([...moved].map((id) => boxes.get(id)!));
+  const moving = around([...moved].map((id) => resized?.boxes.get(id) ?? boxes.get(id)!));
   if (!moving) return undefined;
   const along = (axis: Axis) => {
     const mine = linesOf(moving, axis);
@@ -51,7 +52,7 @@ export function stopsOf(pieces: Piece[], ids: string[], into: string[]): Stops |
       ),
     );
   };
-  return { moving, x: along("x"), y: along("y") };
+  return { moving, slip: resized?.slip ?? { dx: 0, dy: 0 }, x: along("x"), y: along("y") };
 }
 
 export function snap(stops: Stops, dx: number, dy: number, zoom: number): Snapped {
@@ -63,7 +64,7 @@ export function snap(stops: Stops, dx: number, dy: number, zoom: number): Snappe
     }
     return near.by;
   };
-  const by = { x: nearest("x", dx), y: nearest("y", dy) };
+  const by = { x: nearest("x", dx + stops.slip.dx), y: nearest("y", dy + stops.slip.dy) };
   const moved = { ...stops.moving, x: stops.moving.x + by.x, y: stops.moving.y + by.y };
   const guides = (["x", "y"] as const).flatMap((axis) => {
     const lines = new Map<number, Guide>();

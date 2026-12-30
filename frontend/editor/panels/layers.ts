@@ -2,7 +2,7 @@ import type { Contents, Element, Page } from "../../render/document.ts";
 import { around, cornersOf, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
 import { holdsComponent, originalsIn } from "../tools/originals.ts";
-import { drawnIn, encloses, flows, holds, isInSight, isScreen, movedBy, outermost, overlap, type Piece, type Point, showsIn } from "../tools/selection.ts";
+import { drawnIn, encloses, flows, holds, isInSight, isScreen, movedBy, outermost, overlap, type Piece, type Point, pull, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
@@ -207,11 +207,6 @@ function roomIn(layers: Layers, path: string[]): { room?: Rect; clip?: Rect; sha
     shape = isSeen ? outline : undefined;
   }
   return { room, clip, shape };
-}
-
-function pull(start: number, length: number, from: number, size: number): number {
-  const [least, most] = [from - start, from + size - start - length].sort((a, b) => a - b) as [number, number];
-  return least > 0 ? Math.ceil(least) : most < 0 ? Math.floor(most) : 0;
 }
 
 function spotsIn(room: Rect, clip: Rect | undefined, box: Rect, shaped = false): Point[] {

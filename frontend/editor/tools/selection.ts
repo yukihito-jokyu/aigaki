@@ -27,6 +27,11 @@ export function overlap(a: Rect, b: Rect): Rect {
   return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
 }
 
+export function pull(start: number, length: number, from: number, size: number): number {
+  const [least, most] = [from - start, from + size - start - length].sort((a, b) => a - b) as [number, number];
+  return least > 0 ? Math.ceil(least) : most < 0 ? Math.floor(most) : 0;
+}
+
 export function movedBy(node: Node, { dx, dy }: { dx: number; dy: number }): Node {
   const by = <T extends Point>(at: T): T => ({ ...at, x: at.x + dx, y: at.y + dy });
   if (node.type === "line") return { ...by(node), ends: [by(node.ends[0]), by(node.ends[1])] };
@@ -116,6 +121,9 @@ export function piecesOf(document: LaidOut, page?: Page): Piece[] {
     return [];
   }
 }
+
+export const modeIn = ({ elements, mode }: Contents, page: Page | undefined, path: string[]): string =>
+  path.reduce((above, id) => elements![id]!.frame?.mode || above, page?.mode || mode);
 
 export function drawnIn(pieces: Piece[], whole = false): Map<string, Node[]> {
   const types = new Map(pieces.map(({ node }) => [node.id, node.type]));
