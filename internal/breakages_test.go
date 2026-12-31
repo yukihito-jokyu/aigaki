@@ -4264,7 +4264,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"名前を変えると、非表示の部品も書き直す", combining, "!placed || instance.Component != op.ID {", "!placed || instance.Component != op.ID || row.Hidden {", "TestNamingVariantsKeepsTheOriginalOfEveryInstance"},
 	{"別の部品を置いた所は、書き直さない", combining, "!placed || instance.Component != op.ID {", "!placed {", "TestNamingVariantsKeepsTheOriginalOfEveryInstance"},
 	{"項目の名前を書き直す", combining, "Axis{Name: name}", "Axis{Name: name[:0]}", "TestNamingVariantsKeepsTheOriginalOfEveryInstance"},
-	{"選択肢の一覧に、同じ選択肢を 2 度入れない", combining, " && !slices.Contains(c.Axes[i].Options, variant.Choice[i])", "", "TestNamingVariantsKeepsTheOriginalOfEveryInstance"},
+	{"選択肢の一覧に、同じ選択肢を 2 度入れない", combining, "slices.Contains(c.Axes[i].Options, variant", "slices.Contains(c.Axes[i].Options[:0], variant", "TestNamingVariantsKeepsTheOriginalOfEveryInstance"},
 	{"選択肢の一覧を、組み合わせから作り直す", combining, "\tnamed.listOptions()\n", "", "TestNamingVariantsKeepsTheOriginalOfEveryInstance"},
 	{"ない部品の名前は変えられない", combining, "\tif d.components[op.ID] == nil {\n\t\treturn ErrNotFound\n\t}\n", "\tif d.components[op.ID] == nil {\n\t\treturn nil\n\t}\n", "TestVariantOperationsRefuseInvalidTargets"},
 	{"名前の表に、部品のすべての原本が要る", combining, "!given || ", "!given && len(op.Choices) == 0 || ", "TestVariantOperationsRefuseInvalidTargets"},
