@@ -21,6 +21,15 @@ test("低いウィンドウでも、編集画面の全体は伸びず、右の�
   ]);
 });
 
+test("小さいウィンドウでも、倍率の欄の字を折らず、キャンバスの中に収める", () => {
+  declares([[".zoom", "white-space: nowrap;", "「等倍」と「全体」が 2 行に折れ、下の字が欄の外に出る"]]);
+  assert.match(
+    styles,
+    /@media \(max-width: 800px\) \{\n {2}\.zoom > \* \{\n {4}padding: 0 8px;/,
+    "倍率の欄が、キャンバスの左の端で切れる。直し方: frontend/app.css の @media (max-width: 800px) の .zoom > * に padding: 0 8px; を書く",
+  );
+});
+
 test("確認に出すページや文字が多くても、枠の中だけがスクロールする", () => {
   declares([
     [".times", "max-height: 40vh;", "枠が伸びて、答えのボタンがウィンドウの外に出る"],

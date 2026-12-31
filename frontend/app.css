@@ -1148,6 +1148,7 @@ button {
   background: var(--surface);
   box-shadow: var(--shadow-paper);
   font-weight: 700;
+  white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1156,6 +1157,12 @@ button {
   height: 32px;
   padding: 0 14px;
   line-height: 32px;
+}
+
+@media (max-width: 800px) {
+  .zoom > * {
+    padding: 0 8px;
+  }
 }
 
 .zoom button {
