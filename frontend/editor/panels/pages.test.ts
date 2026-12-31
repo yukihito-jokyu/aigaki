@@ -32,7 +32,7 @@ test("追加したページは、文書に入ったときから出し、取り�
 
 test("ページを追加か複製するか、別のページへ移ったら、そのページが出る前に選択を外し、その後に届いた画像も、途中のページの原本も選ばない。確定できないか、ページを替えられなければ、前の選択に戻し、描いている途中の線も続けられる", () => {
   const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
-  assert.deepEqual(editor.match(/.*(?:\baddPage\b|\bcleared\b|const select\b|const (?:open|turn)\b|\b(?:open|placedOn|turn|turnPage)\(|\bonOpen=|\b(?:create|duplicate)Page\(|\bopenChanged\(|\bsetSelected\(\[\]\)).*/g)?.map((line) => line.trim()), [
+  assert.deepEqual(editor.match(/.*(?:\baddPage\b|\bcleared\b|const select\b|const (?:open|turn)\b|\b(?:open|openPage|placedOn|turn|turnPage)\(|\bonOpen=|\b(?:create|duplicate)Page\(|\bopenChanged\(|\bsetSelected\(\[\]\)).*/g)?.map((line) => line.trim()), [
     "if (placed) setWorking((now) => placedOn(now, spot, placed, selected));",
     "const turn = (id: string, show: (before: string[]) => void, added?: Promise<void>) => {",
     "const cleared: string[] = [];",
@@ -40,6 +40,7 @@ test("ページを追加か複製するか、別のページへ移ったら、�
     "if (id !== page?.id) select(() => cleared);",
     "Promise.all([added, edits.turnPage().then(() => show(id === page?.id ? selected : cleared))]).catch(() => select(selectionBefore(cleared, selected)));",
     "const open = (id: string, added?: Promise<void>) => turn(id, () => setOpened((opened) => openPage(opened, id)), added);",
+    "setOpened((opened) => openPage(opened, id));",
     "setWorking((now) => placedOn({ page: id, selected: now.selected }, { page: id }, ids, before));",
     "turn(id, show);",
     "const addPage = (create: (revision: QueuedRevision, id: string) => Promise<number>) => {",
