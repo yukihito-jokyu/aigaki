@@ -1072,13 +1072,16 @@ func besideLayouts(holder document.Content) document.Contents {
 	alone := sized(document.Rectangle{}, "", "")
 	alone.Hidden = true
 	contents := within(map[document.ElementID]document.Element{
-		"holder":   sized(holder, "", "", "box", "wide", "tall", "text", "auto", "hug", "unseen", "pair", "half", "nest", "bare", "shape", "original"),
+		"holder":   sized(holder, "", "", "box", "wide", "tall", "text", "auto", "hug", "deck", "unseen", "pair", "half", "nest", "bare", "shape", "original"),
 		"box":      sized(document.Rectangle{}, "", ""),
 		"wide":     sized(document.Rectangle{}, fill, ""),
 		"tall":     sized(document.Rectangle{}, "", fill),
 		"text":     sized(document.Text{FontSize: document.Direct(16.0)}, fill, ""),
 		"auto":     sized(document.Text{FontSize: document.Direct(16.0)}, "", ""),
 		"hug":      sized(flow(document.Vertical), document.HugContent, document.HugContent),
+		"deck":     sized(flow(document.Vertical), "", "", "leaf", "twig"),
+		"leaf":     sized(document.Rectangle{}, "", ""),
+		"twig":     sized(document.Rectangle{}, "", ""),
 		"unseen":   hidden,
 		"pair":     sized(document.Group{}, "", "", "left", "right"),
 		"left":     sized(document.Rectangle{}, "", ""),
@@ -1160,7 +1163,8 @@ func TestChangesThatLookTheSameAreNotChanges(t *testing.T) {
 			"グループの中のグループの中身と、残りを全部":     {"head": by(3, 4), "neck": by(3, 4), "tail": by(3, 4)},
 			"グループの中のグループと、残りを全部":        {"knot": by(3, 4), "tail": by(3, 4)},
 			"並んだ要素と、別のグループの中身を全部":       {"box": by(9, 9), "left": by(3, 4), "right": by(3, 4)},
-			"小数の誤差しか違わない量だけ、グループの中身を全部": {"left": by(0.3, 0), "right": by(0.30000000000000004, 0)},
+			"小数の誤差しか違わない量だけ、グループの中身を全部": {"left": by(0.3, 0.3), "right": by(0.30000000000000004, 0.30000000000000004)},
+			"並んだフレームと、その中の並んだ要素の 1 つ":   {"deck": by(3, 0), "leaf": by(3, 0)},
 		} {
 			check(change, !laysOut, moved(rects))
 			for _, id := range []document.ElementID{"holder", "room"} {
