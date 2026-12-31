@@ -227,7 +227,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const placeDropped = (received: string, spot: Spot) =>
     take(received, async (revision, seen) => {
       const { placed, revision: next } = await placeImages(fileId, revision, seen, spot, await laidAt(revision));
-      if (placed) setWorking((now) => placedOn(now, spot, placed));
+      if (placed) setWorking((now) => placedOn(now, spot, placed, selected));
       return next;
     });
   const placeChosen = async () => {
@@ -239,20 +239,20 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const received = await chooseImage();
     if (received) take(received, (revision, [seen]) => replaceImage(fileId, revision, seen!, image));
   };
-  const turn = (id: string, show: () => void, added?: Promise<void>) => {
+  const turn = (id: string, show: (before: string[]) => void, added?: Promise<void>) => {
     const cleared: string[] = [];
     const select = (next: (now: string[]) => string[]) => setWorking((now) => ({ ...now, selected: next(now.selected) }));
     if (id !== page?.id) select(() => cleared);
-    Promise.all([added, edits.turnPage().then(show)]).catch(() => select(selectionBefore(cleared, selected)));
+    Promise.all([added, edits.turnPage().then(() => show(id === page?.id ? selected : cleared))]).catch(() => select(selectionBefore(cleared, selected)));
   };
   const open = (id: string, added?: Promise<void>) => turn(id, () => setOpened((opened) => openPage(opened, id)), added);
   const showIn = (id: string, ids: string[]) => {
     const layers = layersOf(file!.document, pageOf(file!.document, id));
     const fixed = ids.filter((id) => layers.get(id)?.fixed);
-    const show = () => {
+    const show = (before: string[]) => {
       flushSync(() => {
         setOpened((opened) => openPage(opened, id));
-        setWorking({ page: id, selected: ids });
+        setWorking((now) => placedOn({ page: id, selected: now.selected }, { page: id }, ids, before));
         if (fixed.length > 0) setListing("layers");
       });
       requestAnimationFrame(() => reveal.current?.(fixed.length === ids.length ? ids[0] : undefined));

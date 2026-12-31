@@ -25,7 +25,8 @@ export type Working = { page?: string; selected: string[]; chosen?: Tool; pen?: 
 export const workingOn = (now: Working, page?: string): Working => (now.page === page ? now : { page, selected: [] });
 
 export const withTool = ({ stuck: _, ...now }: Working, chosen?: Tool): Working => ({ ...now, chosen, pen: chosen === now.chosen ? now.pen : undefined });
-export const placedOn = (now: Working, { page }: { page: string }, placed: string[]): Working => (now.page === page ? { page, selected: placed } : now);
+export const placedOn = (now: Working, { page }: { page: string }, placed: string[], before: string[]): Working =>
+  now.page === page && (now.selected === before || now.selected.length > 0) ? { page, selected: placed } : now;
 
 export const pressOn = <P extends { page: string }>(press: P | undefined, page?: string) => (press?.page === page ? press : undefined);
 

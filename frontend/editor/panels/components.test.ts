@@ -287,10 +287,10 @@ test("原本か、使っている場所へ移ると、そのページを出し�
   assert.deepEqual(linesFrom("const showIn = (id: string, ids: string[]) => {", 20), [
     "const layers = layersOf(file!.document, pageOf(file!.document, id));",
     "const fixed = ids.filter((id) => layers.get(id)?.fixed);",
-    "const show = () => {",
+    "const show = (before: string[]) => {",
     "flushSync(() => {",
     "setOpened((opened) => openPage(opened, id));",
-    "setWorking({ page: id, selected: ids });",
+    "setWorking((now) => placedOn({ page: id, selected: now.selected }, { page: id }, ids, before));",
     'if (fixed.length > 0) setListing("layers");',
     "});",
     "requestAnimationFrame(() => reveal.current?.(fixed.length === ids.length ? ids[0] : undefined));",

@@ -247,7 +247,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   numbered: ({ selected }) => numbered("画面", selected),
   workingOn: ({ page, selected }) => workingOn({ page: "other", selected }, page.id),
   pressOn: ({ page, presses }) => presses.map((press) => pressOn({ ...press, page: "other" }, page.id)),
-  placedOn: ({ page, selected }) => placedOn({ page: page.id, selected }, { page: page.id }, selected),
+  placedOn: ({ page, selected }) => placedOn({ page: page.id, selected }, { page: page.id }, selected, selected),
   pageOf: ({ document, page }) => pageOf(document, page.id),
   layersOf: ({ document, page }) => layersOf(document, page),
   rowsOf: ({ layers, opened }) => rowsOf(layers, opened),
