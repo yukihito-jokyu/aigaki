@@ -4502,6 +4502,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"長い名前を「…」で切る", "frontend/app.css", ".link-name span {\n  overflow: hidden;\n  text-overflow: ellipsis;\n", ".link-name span {\n", "長い名前は、「…」で切り、ページの名前は残す。名前は、測った大きさから置き、窓の大きさが変わると置き直す"},
 	{"移動先の名前が長くても、ページの名前を残す", "frontend/app.css", ".link-page {\n  flex: none;\n", ".link-page {\n", "長い名前は、「…」で切り、ページの名前は残す。名前は、測った大きさから置き、窓の大きさが変わると置き直す"},
 	{"窓の大きさが変わると、名前を置き直す", "frontend/editor/tools/Links.tsx", "    addEventListener(\"resize\", place);\n", "", "長い名前は、「…」で切り、ページの名前は残す。名前は、測った大きさから置き、窓の大きさが変わると置き直す"},
+	{"連動を解除しても、効いていた原本の動作を残す", sharing, "\t\t\trow.Click = d.elements[d.original(instance)].Click\n", "\t\t\trow.Click = nil\n", "TestDetachingKeepsTheActionInEffect"},
+	{"連動を解除しても、置いた部品の動作を、原本の動作に替えない", sharing, "\t\tif row.Click == nil {\n", "\t\tif row.Click != nil {\n", "TestDetachingKeepsTheActionInEffect"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

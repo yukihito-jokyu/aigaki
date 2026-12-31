@@ -76,6 +76,9 @@ func (op DetachInstances) apply(d *draft) error {
 			}
 		}
 		row.Content, row.Children = Group{}, slices.Clone(inside)
+		if row.Click == nil {
+			row.Click = d.elements[d.original(instance)].Click
+		}
 		retarget(row.Children, copies)
 		d.elements[id] = &row
 	}

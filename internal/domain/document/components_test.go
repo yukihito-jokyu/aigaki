@@ -129,6 +129,18 @@ func TestDetachingCopiesTheOriginalIntoTheInstances(t *testing.T) {
 	}
 }
 
+func TestDetachingKeepsTheActionInEffect(t *testing.T) {
+	registered := apply(t, everyKind(), register, document.DuplicateElements{As: map[document.ElementID]document.ElementID{"kinds": "again"}, DX: 100})
+	bare := apply(t, registered,
+		change(registered, "again", func(a *document.Attributes) { a.Click = nil }),
+		change(registered, "original", func(a *document.Attributes) { a.Click = goTo("screen") }),
+	)
+	got := applyAndUndo(t, bare, document.DetachInstances{IDs: ids{"kinds", "again"}})
+	if own, inherited := got.Elements["kinds"].Click, got.Elements["again"].Click; own != goTo("detail") || inherited != goTo("screen") {
+		t.Errorf("解除した後の動作 = %+v と %+v, want 自分の動作と、原本の動作", own, inherited)
+	}
+}
+
 type texts = map[document.TextRole]string
 
 func textsOf(contents document.Contents, id document.ElementID) texts {
