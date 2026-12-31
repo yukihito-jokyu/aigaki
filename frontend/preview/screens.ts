@@ -9,6 +9,7 @@ import type { Design } from "./design.ts";
 
 export type Screen = Node & { type: "frame" };
 export type Direction = "vertical" | "horizontal";
+export type Old = { base: Size; whole: Size };
 export type Spot = { zoom: number; place: Rect };
 export type Scrolled = { [frame: string]: number };
 export type Scroller = { id: string; room: number };
@@ -33,7 +34,9 @@ export function screenOf(document: LaidOut, id: string): Screen {
   return resolve(shown, { id: "", name: "", mode: modeIn(document, page, path), children: [id] })[0] as Screen;
 }
 
-export function placed(screens: Rect[], room: Size, old: Size = { width: 1, height: 1 }) {
+const NOTHING = { width: 1, height: 1 };
+
+export function placed(screens: Rect[], room: Size, old: Old = { base: NOTHING, whole: NOTHING }) {
   const centered = (sizes: Size[]): Rect => {
     const [width, height] = [Math.max(...sizes.map(({ width }) => width)), Math.max(...sizes.map(({ height }) => height))];
     return { x: Math.floor((room.width - width) / 2), y: Math.floor((room.height - height) / 2), width, height };
@@ -45,12 +48,14 @@ export function placed(screens: Rect[], room: Size, old: Size = { width: 1, heig
   });
   const sizes = places.map(({ place }) => place);
   return {
-    places: places.map((one, layer) => ({ ...one, behind: layer > 0 ? centered(sizes.slice(0, layer)) : undefined })),
-    base: centered([sizes[0]!, old]),
-    whole: centered([...sizes, old]),
-    leaving: centered([old]),
+    places: places.map((one, layer) => ({ ...one, behind: layer > 0 ? sizes.slice(0, layer) : undefined })),
+    base: centered([sizes[0]!, old.base]),
+    whole: centered([...sizes, old.whole]),
+    leaving: centered([old.whole]),
   };
 }
+
+export const outlineOf = (rects: Rect[]): string => rects.map(({ x, y, width, height }) => `M${x} ${y}h${width}v${height}h${-width}z`).join("");
 
 export const pointIn = (screen: Rect, { zoom, place }: Spot, at: Point): Point => ({ x: screen.x + (at.x - place.x) / zoom, y: screen.y + (at.y - place.y) / zoom });
 

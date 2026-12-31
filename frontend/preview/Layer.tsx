@@ -6,7 +6,7 @@ import type { Rect } from "../render/scene.ts";
 import { openSurface, type Surface } from "../render/surface.ts";
 import type { Design } from "./design.ts";
 import { type Motion, motionOf } from "./playing.ts";
-import { comingIn, type Screen, type Scrolled, screenOf, scrolledTo } from "./screens.ts";
+import { comingIn, outlineOf, type Screen, type Scrolled, screenOf, scrolledTo } from "./screens.ts";
 
 export const SHADE = "rgba(29, 36, 51, 0.45)";
 
@@ -20,7 +20,7 @@ type LayerProps = {
   scrolled?: Scrolled;
   place?: Rect;
   zoom?: number;
-  behind?: Rect;
+  behind?: Rect[];
   waiting: boolean;
   motion?: Motion;
   onDrawn: (screen: string) => void;
@@ -70,7 +70,7 @@ export function Layer({ engine, design, document, id, scrolled, place, zoom = 1,
 
   return (
     <>
-      {behind && <div ref={dark} className="shade" style={{ ...boxOf(behind), background: SHADE, visibility }} />}
+      {behind && <div ref={dark} className="shade" style={{ clipPath: `path("${outlineOf(behind)}")`, background: SHADE, visibility }} />}
       <div className={behind ? "screen over" : "screen"} hidden={!shown} style={{ visibility }}>
         <div ref={host} style={place && boxOf(place)} />
       </div>

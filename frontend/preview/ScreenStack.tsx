@@ -5,7 +5,7 @@ import type { Engine } from "../render/paragraph.ts";
 import type { Point, Rect } from "../render/scene.ts";
 import { boxOf, type Drawn, Layer, SHADE } from "./Layer.tsx";
 import { arrived, documentNow, drew, frontOf, hovers, isWaiting, motionIn, motionOf, type Playing, pressed, released, waited, wheeled, whenSlow } from "./playing.ts";
-import { clickAt, hoverAt, placed, pointIn, type Screen, type Spot, screenOf, scrolledTo, scrollersAt } from "./screens.ts";
+import { clickAt, hoverAt, type Old, outlineOf, placed, pointIn, type Screen, type Spot, screenOf, scrolledTo, scrollersAt } from "./screens.ts";
 
 type ScreenStackProps = {
   engine: Engine;
@@ -20,7 +20,7 @@ export function ScreenStack({ engine, playing, room, area, step, onFailure }: Sc
   const still = useRef<HTMLCanvasElement>(null);
   const pointer = useRef<Point>(undefined);
   const drawn = useRef<(Drawn | null | undefined)[]>([]);
-  const [old, setOld] = useState<Size>();
+  const [old, setOld] = useState<Old>();
   const [deepest, setDeepest] = useState(1);
   const { design, layers } = playing;
   const document = documentNow(playing);
@@ -67,19 +67,23 @@ export function ScreenStack({ engine, playing, room, area, step, onFailure }: Sc
   const freeze = () => {
     const copy = still.current!;
     const pixels = (length: number) => Math.round(length * devicePixelRatio);
+    const inPixels = (rect: Rect): Rect => {
+      const { x, y, width, height } = inWhole(rect);
+      return { x: pixels(x), y: pixels(y), width: pixels(width), height: pixels(height) };
+    };
     copy.width = pixels(whole.width);
     copy.height = pixels(whole.height);
     const context = copy.getContext("2d")!;
     context.fillStyle = SHADE;
     places.forEach(({ place, behind }, layer) => {
       const { canvas, draw } = drawn.current[layer]!.surface;
-      const [at, dark] = [inWhole(place), behind && inWhole(behind)];
-      if (dark) context.fillRect(pixels(dark.x), pixels(dark.y), pixels(dark.width), pixels(dark.height));
+      const { x, y } = inPixels(place);
+      if (behind) context.fill(new Path2D(outlineOf(behind.map(inPixels))));
       // WebGL の絵は、描いたのと同じ処理の中でしか写せない。
       draw();
-      context.drawImage(canvas, pixels(at.x), pixels(at.y));
+      context.drawImage(canvas, x, y);
     });
-    setOld(whole);
+    setOld({ base, whole });
   };
   const press = (event: MouseEvent) => {
     const id = pressedAt(event);
@@ -134,7 +138,7 @@ export function ScreenStack({ engine, playing, room, area, step, onFailure }: Sc
               scrolled={id === undefined ? undefined : playing.scrolled[id]}
               place={place && inWhole(place)}
               zoom={zoom}
-              behind={behind && inWhole(behind)}
+              behind={behind?.map(inWhole)}
               waiting={isFront && waiting}
               motion={isFront && !waiting ? motion : undefined}
               onDrawn={(id) => step((now) => drew(now, layer, id))}

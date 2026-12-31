@@ -960,6 +960,10 @@ button {
   position: absolute;
 }
 
+.shade {
+  inset: 0;
+}
+
 .screen[hidden] {
   display: none;
 }
