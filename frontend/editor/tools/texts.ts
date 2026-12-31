@@ -2,7 +2,7 @@ import type { Contents, Element, Page, Snapshot, Text } from "../../render/docum
 import { type LaidOut, laidOut, laidOutWithFonts } from "../../render/layout.ts";
 import { type Engine, fits, type Letters, sizeOf } from "../../render/paragraph.ts";
 import type { PathShape } from "../../render/path.ts";
-import { everyText, type Rect } from "../../render/scene.ts";
+import { everyText, lettersOf, type Rect } from "../../render/scene.ts";
 import { type Editing, onRefused, type Queued, type QueuedRevision, type Sent } from "../../sync/editing.ts";
 import type { ElementChange } from "../panels/values.ts";
 import { numbered } from "./frames.ts";
@@ -80,14 +80,21 @@ export async function fit(engine: Engine, document: LaidOut, changes: Changes): 
   return sized;
 }
 
+const sizedBy = ({ fontSize, lineHeight }: Text, variable: string) => fontSize.variable === variable || lineHeight?.variable === variable;
+
 export async function fitVariable(engine: Engine, document: LaidOut, variable: string, value: number): Promise<void> {
   const numbers = { ...document.numbers, [variable]: { ...document.numbers![variable]!, light: value, dark: value } };
-  const texts = everyText({ ...document, numbers }).filter(({ id }) => {
-    const { fontSize, lineHeight } = document.elements![id]!.text!;
-    return fontSize.variable === variable || lineHeight?.variable === variable;
-  });
+  const texts = everyText({ ...document, numbers }).filter(({ id }) => sizedBy(document.elements![id]!.text!, variable));
   await engine.fonts.prepare(texts);
   if (!texts.every((text) => shown(engine, text, Math.max(1, text.width)))) throw new Unfit(UNREADABLE);
+}
+
+export function sizeAt(engine: Engine, document: LaidOut, id: string, variable: string, mode: string) {
+  const { text, width } = document.elements![id]!;
+  if (!text || !sizedBy(text, variable)) return undefined;
+  const letters = lettersOf(document, text, mode);
+  const size = sizeOf(engine, letters, Math.max(1, width));
+  return fits(letters, size) ? size : undefined;
 }
 
 type Change = Partial<Rect> & { text?: string; autoWidth?: boolean; rising?: boolean; path?: PathShape };

@@ -107,7 +107,9 @@ export function NameDialog({ title, action, name: initial, failed, returnsFocus,
 
 export type Confirming = { title: string; text: string; action: string; run: () => Promise<void> };
 
-export function ConfirmDialog({ title, text, action, run, onClose }: Confirming & { onClose: () => void }) {
+type ConfirmDialogProps = Confirming & { rows?: Rows; other?: { name: string; run: () => void }; onClose: () => void };
+
+export function ConfirmDialog({ title, text, rows = [], action, run, other, onClose }: ConfirmDialogProps) {
   const [running, setRunning] = useState(false);
   const confirm = () => {
     setRunning(true);
@@ -116,10 +118,16 @@ export function ConfirmDialog({ title, text, action, run, onClose }: Confirming 
   return (
     <Modal title={title} onCancel={running ? undefined : onClose}>
       <p>{text}</p>
+      {rows.length > 0 && <Times rows={rows} />}
       <div className="actions">
         <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={onClose}>
           やめる
         </button>
+        {other && (
+          <button type="button" className="button quiet" tabIndex={0} disabled={running} onClick={other.run}>
+            {other.name}
+          </button>
+        )}
         <button type="button" className="button" tabIndex={0} disabled={running} onClick={confirm}>
           {action}
         </button>

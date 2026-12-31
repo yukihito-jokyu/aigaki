@@ -6,9 +6,11 @@ import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Page } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
-import { resolve, textsIn } from "../../render/scene.ts";
+import { sizeOf } from "../../render/paragraph.ts";
+import { lettersOf, resolve, textsIn } from "../../render/scene.ts";
 import { undoTarget } from "../../sync/commands.ts";
-import { editing } from "../../sync/editing.ts";
+import { editing, type QueuedRevision } from "../../sync/editing.ts";
+import { type Asking, askingOf, deletingVariable } from "../panels/variables.ts";
 import { pressAt, pressedAgain, release, reshaped, withRects } from "./gestures.ts";
 import { asOriginal, element, everyKind, file, inGroup, layout, rectangle } from "./sample.ts";
 import { elementAt, piecesOf, unitsIn } from "./selection.ts";
@@ -25,6 +27,7 @@ import {
   rewritePressed,
   save,
   saveChanges,
+  sizeAt,
   touchesText,
   withText,
   withWriting,
@@ -324,6 +327,34 @@ test("変数の値を変える前に、大きさか行間に使っている文�
   }
   await fitVariable(engine, on({ spacing }, ["spacing"], []), "size", 9999999999);
   await assert.rejects(fitVariable(engine, on({ spacing, size }, ["spacing", "size"], []), "size", 9999999999), /表示できません/, "使える文字の後");
+});
+
+test("文字の大きさか行間に使う変数を消すとき、残す値で測った幅と高さを一緒に送り、消した後も、消す前と同じ大きさで描く。色だけに使う文字と、表示できない値の文字では送らない", async () => {
+  const label = everyKind().elements!.label!;
+  const sized = (more: object) => ({ ...label, width: 60.1234567, height: 5, text: { ...label.text!, text: "お知らせの見出し", lineHeight: null, ...more } });
+  const use = { variable: "size" };
+  const texts = { letters: sized({ fontSize: use }), spacing: sized({ lineHeight: use }), folded: sized({ fontSize: use, autoWidth: false }), both: { ...sized({ fontSize: use, lineHeight: use }), hidden: true, locked: true } };
+  for (const mode of ["light", "dark"]) {
+    const numbers = { size: { name: "", light: 20.5, dark: 41 } };
+    const document = laidOut({ ...file(texts, Object.keys(texts), { numbers }), pages: [{ id: "page", name: "", mode, children: Object.keys(texts) }] }, engine);
+    let sent: { [id: string]: { mode: string; size?: { width: number; height: number } } } = {};
+    const send = (seen?: Asking) => deletingVariable("size", seen, () => {}, async (revision, uses) => ((sent = uses), revision))({ document, revision: 1 as QueuedRevision }, {}, engine);
+    await send(askingOf(document, "size"));
+    const value = { direct: numbers.size[mode as "light" | "dark"] };
+    for (const [id, before] of Object.entries(texts)) {
+      const text = { ...before.text, fontSize: before.text.fontSize === use ? value : before.text.fontSize, lineHeight: before.text.lineHeight === use ? value : before.text.lineHeight };
+      const after = laidOut({ ...document, elements: { ...document.elements, [id]: { ...before, text, ...sent[id]!.size } }, numbers: {} }, engine).elements![id]!;
+      const drawn = document.elements![id]!;
+      assert.deepEqual([after.width, after.height], [drawn.width, drawn.height], `${id} ${mode}`);
+      const { width, height } = sizeOf(engine, lettersOf(document, text, mode), 60.123457);
+      assert.deepEqual([after.width, after.height], [width, height], `${id} ${mode} を直接の値で測った大きさ`);
+    }
+  }
+  const colored = laidOut(file({ word: sized({ color: use }), shape: element(0, 0, 1, 1, rectangle()) }, ["word", "shape"], { numbers: { none: { name: "", light: 0, dark: 0 } } }), engine);
+  assert.equal(sizeAt(engine, colored, "word", "size", "light"), undefined);
+  assert.equal(sizeAt(engine, colored, "shape", "size", "light"), undefined);
+  const unseen = laidOut(file({ word: sized({ fontSize: { variable: "none" } }) }, ["word"], { numbers: { none: { name: "", light: 0, dark: 0 } } }), engine);
+  assert.equal(sizeAt(engine, unseen, "word", "none", "light"), undefined);
 });
 
 test("ライトかダークの片方でも、文字を表示できない値になる変数は、文字の大きさに割り当てない", async () => {

@@ -350,7 +350,7 @@ test("断られた知らせが出ている間は、ページの切り替えに�
   const found = [/const open = .*?edits\.(\w+)\(\)/, /edits\.noticing\((.*?)\)[,;]/, /const asking = (.*);/, /command === "save" && (.*)\) \{/].map((line) => editor.match(line)?.[1]);
   assert.deepEqual(
     found,
-    ["turnPage", "!!refused", "!!deletingId || !!refused", "(!covered || refused)"],
+    ["turnPage", "!!refused", "!!deletingId || !!asked || !!refused", "(!covered || refused)"],
     "断られた文字は知らせの中にしか残っていないので、離れると消える。直し方: ページは edits.turnPage を通して替え、refused を edits.noticing と onAsking の両方に伝える。⌘S は離れないので、知らせの間も保存する",
   );
 });

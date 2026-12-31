@@ -71,8 +71,17 @@ func updatedVariable[T document.Color | float64](id document.VariableID, to docu
 	return document.UpdateVariable[T]{ID: id, Variable: to}
 }
 
-func (d *Documents) DeleteVariable(id document.FileID, revision int, variable document.VariableID) (int, error) {
+type VariableUse struct {
+	Mode string `json:"mode"`
+	Size *Size  `json:"size,omitempty"`
+}
+
+func (d *Documents) DeleteVariable(id document.FileID, revision int, variable document.VariableID, uses map[document.ElementID]VariableUse) (int, error) {
+	kept := map[document.ElementID]document.VariableUse{}
+	for element, use := range uses {
+		kept[element] = document.VariableUse{Mode: document.Mode(use.Mode), Size: (*document.Size)(use.Size)}
+	}
 	return d.edit(id, revision, func(document.Contents) []document.Operation {
-		return []document.Operation{document.DeleteVariable{ID: variable}}
+		return []document.Operation{document.DeleteVariable{ID: variable, Uses: kept}}
 	})
 }
