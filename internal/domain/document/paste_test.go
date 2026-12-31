@@ -517,6 +517,12 @@ func TestPasteInAnotherModeNeverHidesTextOutsideItsShape(t *testing.T) {
 	zero := document.Direct(0.0)
 	row := at(0, 0, 100, 40, document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: zero, RowGap: zero, Padding: document.Padding{Top: zero, Right: zero, Bottom: zero, Left: zero}}}, "shape")
 	row.WidthBy = document.HugContent
+	size := document.FromVariable[float64]("size")
+	hugging := func(gap document.Value[float64], padding document.Padding) document.Element {
+		frame := at(5, 5, 128, 38, document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: gap, RowGap: zero, Padding: padding}})
+		frame.WidthBy = document.HugContent
+		return frame
+	}
 	for _, c := range []struct {
 		name   string
 		piece  document.Element
@@ -541,6 +547,8 @@ func TestPasteInAnotherModeNeverHidesTextOutsideItsShape(t *testing.T) {
 		{"文字がはみ出す図形", at(40, 20, 100, 40, document.Rectangle{}, "text"), elements{"text": words}, sameCorner, "text", small, document.Dark, 0},
 		{"文字がはみ出す部品を入れたグループ", at(40, 20, 0, 0, document.Group{}, "placed"), elements{"placed": at(0, 0, 0, 0, document.Instance{Component: "button"}), "origin": wide["origin"], "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, apart, "-placed/text", small, document.Dark, 0},
 		{"並びの中の図形に文字があるグループ", at(40, 20, 0, 0, document.Group{}, "row"), elements{"row": row, "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, sameCorner, "text", small, document.Dark, 0},
+		{"図形の中に、間隔が変数のフレームがあるグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": hugging(size, document.Padding{Top: zero, Right: zero, Bottom: zero, Left: zero})}, apart, "text", small, document.Dark, 0},
+		{"図形の中に、余白が変数のフレームがあるグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": hugging(zero, document.Padding{Top: zero, Right: size, Bottom: zero, Left: size})}, apart, "text", small, document.Dark, 0},
 		{"同じモードの画面へ貼るグループ", group, elements{"shape": wide["shape"], "text": words, "badge": badge, "count": words}, badged, "text", kept, document.Light, 0},
 		{"1×1 の図形", at(40, 20, 1, 1, document.Rectangle{}), elements{"badge": badge, "count": words}, badged, "none", kept, document.Dark, 0},
 		{"1×1 の図形があるグループ", group, elements{"shape": wide["shape"], "text": words}, at(40, 20, 1, 1, document.Rectangle{}), "text", small, document.Dark, 0},
