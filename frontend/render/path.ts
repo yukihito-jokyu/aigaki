@@ -48,13 +48,15 @@ function turns([from, after, before, to]: [Point, Point, Point, Point], axis: "x
   return [near / a, c / near].filter((t) => t > 0 && t < 1);
 }
 
-export function extentOf(shape: PathShape): Rect {
+const partsOf = (shape: PathShape | PathShape[]): PathShape[] => [shape].flat();
+
+export function extentOf(shape: PathShape | PathShape[]): Rect {
   const [low, high] = [{ x: Infinity, y: Infinity }, { x: -Infinity, y: -Infinity }];
   const include = (axis: "x" | "y", value: number) => {
     low[axis] = Math.min(low[axis], value);
     high[axis] = Math.max(high[axis], value);
   };
-  for (const side of sidesOf(shape)) {
+  for (const side of partsOf(shape).flatMap(sidesOf)) {
     for (const axis of ["x", "y"] as const) {
       include(axis, side[0][axis]);
       include(axis, side.at(-1)![axis]);
@@ -64,8 +66,6 @@ export function extentOf(shape: PathShape): Rect {
   const [x, y] = [cents(low.x), cents(low.y)];
   return { x, y, width: cents(cents(high.x) - x), height: cents(cents(high.y) - y) };
 }
-
-const partsOf = (shape: PathShape | PathShape[]): PathShape[] => [shape].flat();
 
 export const isFlat = ({ points, closed }: { points: Vertex[] | null; closed: boolean }, side: "width" | "height") => extentOf({ points: points!, closed })[side] === 0;
 

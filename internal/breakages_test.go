@@ -157,6 +157,7 @@ const (
 	textFields   = "frontend/editor/panels/TextFields.tsx"
 	layoutFields = "frontend/editor/panels/LayoutFields.tsx"
 	varList      = "frontend/editor/panels/variables.ts"
+	solids       = "frontend/render/combine.ts"
 	varRows      = "frontend/editor/panels/VariableList.tsx"
 	modeFields   = "frontend/editor/panels/ModeFields.tsx"
 	varFields    = "frontend/editor/panels/VariableFields.tsx"
@@ -658,6 +659,7 @@ var breakages = []breakage{
 	{"制御点も、点と同じ割合で動かす", curves, "...(at.before && { before: place(at.before) }),", "...(at.before && { before: at.before }),", "枠の大きさを変えると、点と制御点も同じ割合で動く。形の長さが 0 の向きには伸ばさない"},
 	{"辺を分けた所で、制御点を求め直す", curves, "return [[from, a, d, at], [at, e, c, to]];", "return [[from, after, d, at], [at, e, before, to]];", "辺を途中で分けても、線の形は変わらない"},
 	{"自分と交わって重なった所も、内側に数える", curves, "return turns !== 0;", "return turns % 2 !== 0;", "塗った内側と、線の太さの中の判定は、描く形と同じになる。直線と曲線、開いた線と閉じた図形、角となめらかのどれも同じにする"},
+	{"合わせた形の枠は、すべての輪郭を囲む", curves, "partsOf(shape).flatMap(sidesOf)", "partsOf(shape).slice(0, 1).flatMap(sidesOf)", "横 0〜100 と横 50〜150 の図形は、結合で 0〜150、型抜きで 0〜50、交差で 50〜100、除外で 0〜50 と 100〜150 が残る"},
 	{"合わせた形の内側かどうかを、すべての輪郭で決める", curves, "for (const lines of partsOf(shape).map(linesOf)) {", "for (const lines of partsOf(shape).slice(0, 1).map(linesOf)) {", "いくつかの輪郭を 1 つの形として、逆回りの内側だけを、穴とみなす"},
 	{"穴のふちも、合わせた形の線として調べる", curves, "partsOf(shape).flatMap(linesOf).some(", "partsOf(shape).slice(0, 1).flatMap(linesOf).some(", "いくつかの輪郭を 1 つの形として、逆回りの内側だけを、穴とみなす"},
 	{"穴のふちの近くを、合わせた形の深い所に数えない", curves, "const rounds = partsOf(shape).map(linesOf)", "const rounds = partsOf(shape).slice(0, 1).map(linesOf)", "いくつかの輪郭を 1 つの形として、逆回りの内側だけを、穴とみなす"},
@@ -1609,6 +1611,20 @@ func syncFolder(path string) error {
 	{"ずらした要素を、フレームの外へ出さない", layerList, "by === center || !clip || ", "by === center || !!clip || ", "一覧で移すと移した先のフレームの中に見えなくなる要素は、中の一番近い所へ寄せる。少しでも見えれば動かさない"},
 	{"一覧の行のしるしを、図形の種類ごとに分ける", layerRows, "DRAWN.find((kind) => element[kind])", "DRAWN.find((kind) => element[kind]) && \"rectangle\"", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
 	{"合わせた形の行に、パスのしるしを出す", layerRows, "element.path || element.combined ? PATH", "element.path ? PATH", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
+	{"型抜きは、背面から前面を引く", solids, "solid(contoursOf(back))[how](solid(contoursOf(front))", "solid(contoursOf(front))[how](solid(contoursOf(back))", "横 0〜100 と横 50〜150 の図形は、結合で 0〜150、型抜きで 0〜50、交差で 50〜100、除外で 0〜50 と 100〜150 が残る"},
+	{"自分と交わる図形の重なった所も、合わせる", solids, "fillRule: \"nonzero\"", "fillRule: \"evenodd\"", "どの組も、残る所は、元の 2 つの内側と外側から決まる所と同じになる"},
+	{"制御点は、点からの距離で計算に渡す", solids, "new paper.Point(to.x - at.x, to.y - at.y)", "new paper.Point(to.x, to.y)", "どの組も、残る所は、元の 2 つの内側と外側から決まる所と同じになる"},
+	{"穴のある形を、穴のまま合わせる", solids, "if (node.type === \"combined\") return node.contours;", "if (node.type === \"combined\") return node.contours.slice(0, 1);", "合わせる図形の輪郭は、描く形と同じになる"},
+	{"角丸も、描く形のまま合わせる", solids, "node.type === \"rectangle\" ? node.radius : 0", "0", "合わせる図形の輪郭は、描く形と同じになる"},
+	{"大きすぎる角丸は、短い辺の半分にする", solids, "Math.min(radius, width / 2, height / 2)", "Math.min(radius, width / 2)", "合わせる図形の輪郭は、描く形と同じになる"},
+	{"楕円を、描く形のまま合わせる", solids, "node.type === \"ellipse\" ? oval(node) :", "node.type === \"ellipse\" && node.id === \"\" ? oval(node) :", "合わせる図形の輪郭は、描く形と同じになる"},
+	{"角の丸みを、描く形にそろえる", solids, "const ROUND = (4 / 3) * (Math.SQRT2 - 1);", "const ROUND = 0.5;", "合わせる図形の輪郭は、描く形と同じになる"},
+	{"合わせた形の曲線を、まっすぐにしない", solids, "handleOut.isZero() ? undefined : reach(handleOut)", "undefined", "どの組も、残る所は、元の 2 つの内側と外側から決まる所と同じになる"},
+	{"曲線が 1 本で一周する輪郭を、点 2 つに分ける", solids, "  if (path.segments.length === 1) path.divideAt(path.length / 2);\n", "", "曲線が 1 本で一周する輪郭も、2 つ以上の点で返す"},
+	{"合わせた形の輪郭を、枠の左上からの位置で返す", solids, "x: tidy(x - box.x)", "x: tidy(x)", "曲線は曲線のまま残り、点は増やさず、枠の左上からの位置で返す。小数第 6 位に丸める"},
+	{"合わせた形の輪郭に、計算の誤差を残さない", solids, "x: tidy(x - box.x)", "x: x - box.x", "曲線は曲線のまま残り、点は増やさず、枠の左上からの位置で返す。小数第 6 位に丸める"},
+	{"残る形がないときに、大きさのない形を返さない", solids, "  if (!(box.width > 0 && box.height > 0)) return undefined;\n", "", "残る形がなければ、何も返さない。計算の誤差だけの細い形も、ないとみなす"},
+	{"細さが計算の誤差だけの形は、残らなかったとみなす", solids, "box.width > 0 && box.height > 0", "box.width >= 0 && box.height >= 0", "残る形がなければ、何も返さない。計算の誤差だけの細い形も、ないとみなす"},
 	{"パスの行のしるしも分ける", layerRows, "element.path || element.combined ? PATH : ", "", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
 	{"画像、共通部品、グループの行のしるしも分ける", layerRows, "element.image ? IMAGE : element.instance ? COMPONENT : GROUP", "GROUP", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
 	{"中身が空の原本に、置いた部品のしるしを出さない", layerRows, "<KindIcon element={element} />", "<KindIcon element={part ? { ...element, instance: { component: \"\", choice: null, texts: null } } : element} />", "中身を空にした原本の行には、置いた部品のひし形ではなく、グループのしるしを出す"},
