@@ -2,7 +2,7 @@ import type { Click } from "../render/document.ts";
 import type { LaidOut } from "../render/layout.ts";
 import { type Direction, type Scrolled, type Scroller, scrollOf } from "./screens.ts";
 
-export type Motion = { effect: string; seconds: number };
+export type Motion = { way: "replace" | "open" | "close"; effect: string; seconds: number };
 type Held = { [direction in Direction]?: string };
 type Phase = { is: "starting" } | { is: "ready"; pressed?: string; held?: Held } | { is: "waiting" | "moving"; motion: Motion };
 
@@ -20,12 +20,18 @@ export const motionIn = ({ phase }: Playing): Motion | undefined => ("motion" in
 
 const stopped = ({ phase }: Playing): Phase => (phase.is === "starting" ? phase : { is: "ready" });
 
+const landed = (playing: Playing): Playing["layers"] => {
+  const [behind, ...above] = playing.layers;
+  return motionIn(playing)?.way === "close" ? [behind, ...above.slice(0, -1)] : playing.layers;
+};
+
 export const restarted = (playing: Playing): Playing => ({ ...begun(playing.document, playing.start), turnedAt: playing.turnedAt, phase: stopped(playing) });
 
 export function reloaded(playing: Playing, document: LaidOut, first: string): Playing {
   const isLeft = (id: string) => !!document.elements![id]?.frame;
   const start = [playing.start, first].find(isLeft)!;
-  const [behind = start, ...above] = playing.layers.slice(0, [...playing.layers.map(isLeft), false].indexOf(false));
+  const layers = landed(playing);
+  const [behind = start, ...above] = layers.slice(0, [...layers.map(isLeft), false].indexOf(false));
   const kept = (scrolled: Scrolled) => Object.fromEntries(Object.entries(scrolled).filter(([id]) => scrollOf(document, id) === scrollOf(playing.document, id)));
   const scrolled = Object.fromEntries(Object.entries(playing.scrolled).map(([id, scrolled]) => [id, kept(scrolled)]));
   return { ...playing, document, start, layers: [behind, ...above], scrolled, phase: stopped(playing) };
@@ -45,12 +51,14 @@ export function whenSlow(act: () => void): () => void {
   return () => clearTimeout(timer);
 }
 
-export const arrived = (playing: Playing, motion: Motion): Playing => (motionIn(playing) === motion ? { ...playing, phase: { is: "ready" } } : playing);
+export const arrived = (playing: Playing, motion: Motion): Playing => (motionIn(playing) === motion ? { ...playing, layers: landed(playing), phase: { is: "ready" } } : playing);
 
 function moved(playing: Playing, { frame, overlay, effect, seconds }: Click): Playing {
-  if (!frame || overlay) return playing;
-  const motion = { effect, seconds: effect === "instant" ? 0 : seconds };
-  return { ...playing, layers: [frame], phase: { is: "waiting", motion } };
+  const { layers } = playing;
+  const how = { effect, seconds: effect === "instant" ? 0 : seconds };
+  if (!frame) return layers.length === 1 ? playing : { ...playing, phase: { is: "moving", motion: { way: "close", ...how } } };
+  if (!overlay) return { ...playing, layers: [frame], phase: { is: "waiting", motion: { way: "replace", ...how } } };
+  return layers.includes(frame) ? playing : { ...playing, layers: [...layers, frame], phase: { is: "waiting", motion: { way: "open", ...how } } };
 }
 
 export const pressed = (playing: Playing, id: string | undefined): Playing => (playing.phase.is === "ready" ? { ...playing, phase: { ...playing.phase, pressed: id } } : playing);
@@ -96,9 +104,10 @@ export function wheeled(playing: Playing, { timeStamp, deltaX, deltaY }: Turn, z
   };
 }
 
-export const motionOf = ({ effect, seconds }: Motion): { old: Keyframe[]; next: Keyframe[]; timing: KeyframeAnimationOptions } => ({
+export const motionOf = ({ way, effect, seconds }: Motion): { old: Keyframe[]; next: Keyframe[]; shade: Keyframe[]; timing: KeyframeAnimationOptions } => ({
   ...(effect === "slide"
     ? { old: [{ transform: "none" }, { transform: "translateX(-100%)" }], next: [{ transform: "translateX(100%)" }, { transform: "none" }] }
     : { old: [{ opacity: 1 }, { opacity: 0 }], next: [{ opacity: 0 }, { opacity: 1 }] }),
-  timing: { duration: seconds * 1000, easing: "ease-in-out", fill: "both" },
+  shade: [{ opacity: 0 }, { opacity: 1 }],
+  timing: { duration: seconds * 1000, easing: "ease-in-out", fill: "both", direction: way === "close" ? "reverse" : "normal" },
 });

@@ -933,26 +933,38 @@ button {
   white-space: nowrap;
 }
 
-.screens {
+.plate {
   position: absolute;
-  display: grid;
-  overflow: hidden;
-  isolation: isolate;
   box-shadow: var(--shadow-stage);
 }
 
+.screens {
+  position: absolute;
+  overflow: hidden;
+  isolation: isolate;
+}
+
 .screen {
-  grid-area: 1 / 1;
-  display: grid;
-  place-items: center;
+  position: absolute;
+  inset: 0;
   mix-blend-mode: plus-lighter;
+}
+
+.screen.over {
+  --bg-soft: #00000000;
+  mix-blend-mode: normal;
+}
+
+.screen > *,
+.shade {
+  position: absolute;
 }
 
 .screen[hidden] {
   display: none;
 }
 
-.screen canvas {
+.screen > div > canvas {
   display: block;
   width: 100%;
   height: 100%;

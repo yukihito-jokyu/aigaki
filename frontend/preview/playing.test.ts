@@ -14,31 +14,56 @@ const buttons = {
   instant: { ...fade, effect: "instant" },
   soon: { ...fade, seconds: 0 },
   back: { ...fade, frame: "list" },
-  overlay: { ...fade, overlay: true },
+  open: { ...fade, overlay: true },
+  over: { ...fade, frame: "other", overlay: true, effect: "slide" },
+  below: { ...fade, frame: "list", overlay: true },
   close: { effect: "fade", seconds: 0.2 },
+  leave: { effect: "instant", seconds: 0.2 },
 };
 const document = having({ list: frame, detail: frame, other: frame, ...Object.fromEntries(Object.entries(buttons).map(([id, click]) => [id, { click }])) });
 const list = drew(begun(document, "list"), "list");
 
 const press = (playing: Playing, down: string | undefined, up = down) => released(pressed(playing, down), up);
 const land = (playing: Playing) => arrived(playing, motionIn(playing)!);
+const go = (playing: Playing, ...ids: string[]) => ids.reduce((now, id) => land(press(now, id)), playing);
 
 test("押すと、設定した見せ方と時間で、移動先へ移る。即時は、時間を 0 秒にする", () => {
   const seen = (id: string) => [press(list, id).layers, motionIn(press(list, id))];
   assert.deepEqual(["fade", "slide", "instant", "soon"].map(seen), [
-    [["detail"], { effect: "fade", seconds: 0.2 }],
-    [["detail"], { effect: "slide", seconds: 1 }],
-    [["detail"], { effect: "instant", seconds: 0 }],
-    [["detail"], { effect: "fade", seconds: 0 }],
+    [["detail"], { way: "replace", effect: "fade", seconds: 0.2 }],
+    [["detail"], { way: "replace", effect: "slide", seconds: 1 }],
+    [["detail"], { way: "replace", effect: "instant", seconds: 0 }],
+    [["detail"], { way: "replace", effect: "fade", seconds: 0 }],
   ]);
 });
 
-test("動作のない所、上に重ねて開く、重ねた画面を閉じる、押した所と離した所の動作が違うときは、画面を替えない", () => {
+test("動作のない所と、押した所と離した所の動作が違うときは、画面を替えない", () => {
   const stays = (down: string | undefined, up = down) => assert.deepEqual(press(list, down, up), pressed(list, down), `${down} から ${up}`);
-  for (const id of [undefined, "overlay", "close"]) stays(id);
+  stays(undefined);
   stays("fade", "back");
   assert.deepEqual(released(pressed(list, "fade"), undefined), pressed(list, "fade"));
-  assert.equal(released(list, "fade").move, undefined);
+  assert.equal(released(list, "fade"), list);
+});
+
+test("上に重ねて開くと、いまの画面の上に重ねる。重ねた画面の上にも重ねられる。閉じると、一番手前の 1 枚だけを閉じる", () => {
+  const opening = press(list, "open");
+  assert.deepEqual([opening.layers, opening.phase], [["list", "detail"], { is: "waiting", motion: { way: "open", effect: "fade", seconds: 0.2 } }]);
+  assert.equal(drew(opening, "list"), opening, "後ろを描いても、始めない");
+  assert.deepEqual([drew(opening, "detail").phase.is, land(opening).phase, land(opening).layers], ["moving", { is: "ready" }, ["list", "detail"]]);
+  const both = go(list, "open", "over");
+  assert.deepEqual(both.layers, ["list", "detail", "other"]);
+  const closing = press(both, "close");
+  assert.deepEqual([closing.layers, closing.phase], [both.layers, { is: "moving", motion: { way: "close", effect: "fade", seconds: 0.2 } }], "着くまで残し、描くのを待たない");
+  assert.deepEqual([motionIn(press(both, "leave")), land(closing).layers, go(both, "close", "leave").layers], [{ way: "close", effect: "instant", seconds: 0 }, ["list", "detail"], ["list"]]);
+});
+
+test("重ねた画面がないときに閉じる動作と、もう出ている画面を重ねて開く動作では、何も起きない", () => {
+  const [open, both] = [go(list, "open"), go(list, "open", "over")];
+  for (const [now, id] of [[list, "close"], [list, "below"], [open, "open"], [open, "below"], [both, "open"], [both, "below"], [both, "over"]] as const) assert.deepEqual(press(now, id), pressed(now, id), `${now.layers} で ${id}`);
+});
+
+test("重ねた画面から「画面へ移動」すると、重ねた画面をすべて閉じて移る", () => {
+  for (const id of ["fade", "back"]) assert.deepEqual([press(go(list, "open", "over"), id).layers, motionIn(press(go(list, "open", "over"), id))!.way], [[(buttons as { [id: string]: Click })[id]!.frame], "replace"]);
 });
 
 test("動いている間に押し始めたら、着いてから離しても、何も起きない。着いたら、すぐにまた押せる", () => {
@@ -47,7 +72,7 @@ test("動いている間に押し始めたら、着いてから離しても、�
   const there = land(pressed(moving, "back"));
   assert.deepEqual([there.phase, released(there, "back").layers], [{ is: "ready" }, ["detail"]]);
   assert.deepEqual(press(there, "back").layers, ["list"]);
-  assert.equal(arrived(moving, { effect: "fade", seconds: 0.2 }), moving, "やめた動きの終わりは、いまの動きを終わらせない");
+  assert.equal(arrived(moving, { way: "replace", effect: "fade", seconds: 0.2 }), moving, "やめた動きの終わりは、いまの動きを終わらせない");
 });
 
 test("始めるときと移るときは、画面を画像まで描けるのを待つ。始めの画面を描くまでは、押せない。「最初から」と「読み込む」では待たない", () => {
@@ -75,6 +100,8 @@ test("「最初から」は、動きをやめて始めた画面に戻し、ス�
   const moving = { ...press(list, "fade"), scrolled: { list: { list: 30 } } };
   assert.deepEqual(restarted(moving), list);
   assert.equal(restarted(moving).document, document);
+  const both = go(list, "open", "over");
+  assert.deepEqual([both, press(both, "close"), press(go(list, "open"), "over")].map(restarted), [list, list, list], "重ねた画面も閉じる");
 });
 
 test("読み込むと、見ていた画面とスクロール位置を残し、動きをやめる。画面がなければ始めた画面、それもなければ最初の画面に替える", () => {
@@ -89,6 +116,14 @@ test("読み込むと、見ていた画面とスクロール位置を残し、�
   assert.deepEqual(left({ list: frame, other: frame }), { start: "list", layers: ["list"], scrolled });
   assert.deepEqual(left({ detail: frame, other: frame }), { start: "other", layers: ["detail"], scrolled });
   assert.deepEqual(left({ list: {}, detail: {}, other: frame }), { start: "other", layers: ["other"], scrolled });
+});
+
+test("読み込むと、重ねた画面を残す。なくなった画面は、その上に重ねた画面と一緒に閉じる。閉じる途中なら閉じ、開く途中なら開く", () => {
+  const both = go(list, "open", "over");
+  const left = (elements: object, playing = both) => reloaded(playing, having(elements), "third").layers;
+  const all = { list: frame, detail: frame, other: frame, third: frame };
+  assert.deepEqual([left(all), left(all, press(both, "close")), left(all, press(go(list, "open"), "over"))], [["list", "detail", "other"], ["list", "detail"], ["list", "detail", "other"]]);
+  assert.deepEqual([left({ ...all, other: {} }), left({ ...all, detail: {} }), left({ ...all, list: {} })], [["list", "detail"], ["list"], ["third"]]);
 });
 
 test("読み込んだ版で、スクロールの向きが変わったフレームは、先頭に戻す", () => {
@@ -153,6 +188,20 @@ test("動いている間と、前の画面から続く送りでは、スクロ�
   assert.deepEqual(roll(land(started), 100).scrolled, {}, "動いている間に始めた送りも、着いた画面に効かせない");
 });
 
+test("重ねた画面を開いている間は、重ねた画面だけを送る。後ろは、開く前の位置のままで、続きの送りも効かない。開き直しても、重ねた画面の位置を残す", () => {
+  const open = land(roll(press(roll(list, 0), "open"), 100));
+  const rolled = roll(roll(open, 200), 401);
+  assert.deepEqual([open.scrolled, rolled.scrolled], [{ list: { list: 10 } }, { list: { list: 10 }, detail: { detail: 10 } }]);
+  const closed = land(roll(press(rolled, "close"), 500));
+  assert.deepEqual([closed.scrolled, roll(closed, 600).scrolled, go(closed, "open").scrolled], [rolled.scrolled, rolled.scrolled, rolled.scrolled]);
+  assert.deepEqual(roll(closed, 701).scrolled, { list: { list: 20 }, detail: { detail: 10 } });
+});
+
+test("重ねた画面が、後ろの画面の中のフレームでも、そこで送った分で、後ろの絵を変えない", () => {
+  const open = go({ ...list, scrolled: { list: { detail: 5 } } }, "open");
+  assert.deepEqual(wheeled(open, { timeStamp: 0, deltaX: 0, deltaY: 10 }, 1, () => [{ id: "detail", room: 100 }]).scrolled, { list: { detail: 5 }, detail: { detail: 10 } });
+});
+
 test("送っている途中で「最初から」を押したら、間が空くまで、続きの送りを効かせない", () => {
   const again = restarted(roll(list, 0));
   const still = roll(again, 100);
@@ -164,12 +213,13 @@ test("ほかの画面へ行って戻っても、フレームごとのスクロ�
   assert.deepEqual(press(land(press(rolled, "instant")), "back").scrolled, { list: { list: 30, row: 5 } });
 });
 
-test("フェードは、前の画面を消しながら次の画面を出す。スライドは、次の画面が右から入り、前の画面を左へ押し出す。どちらも、設定した時間で、始めと終わりをゆっくりにする", () => {
-  const timing = (duration: number) => ({ duration, easing: "ease-in-out", fill: "both" });
-  assert.deepEqual(motionOf({ effect: "fade", seconds: 0.2 }), { old: [{ opacity: 1 }, { opacity: 0 }], next: [{ opacity: 0 }, { opacity: 1 }], timing: timing(200) });
-  assert.deepEqual(motionOf({ effect: "slide", seconds: 1 }), {
-    timing: timing(1000),
-    old: [{ transform: "none" }, { transform: "translateX(-100%)" }],
-    next: [{ transform: "translateX(100%)" }, { transform: "none" }],
-  });
+test("フェードは、前の画面を消しながら次の画面を出す。スライドは、次の画面が右から入り、前の画面を左へ押し出す。閉じるときは、逆に動かす。どれも、設定した時間で、始めと終わりをゆっくりにする", () => {
+  const timing = (duration: number, direction = "normal") => ({ duration, easing: "ease-in-out", fill: "both", direction });
+  const shade = [{ opacity: 0 }, { opacity: 1 }];
+  const fading = { old: [{ opacity: 1 }, { opacity: 0 }], next: [{ opacity: 0 }, { opacity: 1 }], shade };
+  const sliding = { old: [{ transform: "none" }, { transform: "translateX(-100%)" }], next: [{ transform: "translateX(100%)" }, { transform: "none" }], shade };
+  for (const [way, direction] of [["replace", "normal"], ["open", "normal"], ["close", "reverse"]] as const) {
+    assert.deepEqual(motionOf({ way, effect: "fade", seconds: 0.2 }), { ...fading, timing: timing(200, direction) });
+    assert.deepEqual(motionOf({ way, effect: "slide", seconds: 1 }), { ...sliding, timing: timing(1000, direction) });
+  }
 });

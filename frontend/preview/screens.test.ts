@@ -47,13 +47,27 @@ test("移動先のフレームを、置いてあるページと、外側のフ�
 test("画面は、周りに 48 空けて、中央に等倍で出す。入らなければ、全体が入る大きさに縮め、広げない。大きさの違う画面へ動く間は、2 つが入る枠にする", () => {
   const seen = (screen: number[], room: number[], leaving?: number[]) => {
     const size = ([width, height]: number[]) => ({ width: width!, height: height! });
-    const { zoom, size: shown, frame } = placed({ x: 900, y: 900, ...size(screen) }, size(room), leaving && size(leaving));
-    return [zoom, shown.width, shown.height, frame.left, frame.top, frame.width, frame.height];
+    const { places, base, whole, leaving: old } = placed([{ x: 900, y: 900, ...size(screen) }], size(room), leaving && size(leaving));
+    assert.deepEqual([base, places[0]!.behind, leaving && old], [whole, undefined, leaving && { ...size(leaving), x: (room[0]! - leaving[0]!) / 2, y: (room[1]! - leaving[1]!) / 2 }]);
+    const { zoom, place } = places[0]!;
+    return [zoom, place.width, place.height, whole.x, whole.y, whole.width, whole.height];
   };
   assert.deepEqual(seen([200, 100], [1000, 500]), [1, 200, 100, 400, 200, 200, 100]);
   assert.deepEqual(seen([200, 808], [1000, 500]), [0.5, 100, 404, 450, 48, 100, 404]);
   assert.deepEqual(seen([1808, 100], [1000, 500]), [0.5, 904, 50, 48, 225, 904, 50]);
   assert.deepEqual(seen([200, 100], [1000, 500], [100, 300]), [1, 200, 100, 400, 100, 200, 300]);
+});
+
+test("重ねた画面は、後ろの画面と同じ倍率で、中央に出す。入らなければ、その画面だけを縮める。暗くするのは、後ろに出ている画面の全部にする", () => {
+  const seen = (...screens: number[][]) => {
+    const { places, base, whole } = placed(screens.map(([width, height]) => ({ x: 900, y: 900, width: width!, height: height! })), { width: 1000, height: 500 });
+    const at = (rect?: { x: number; y: number; width: number; height: number }) => rect && [rect.x, rect.y, rect.width, rect.height];
+    return { places: places.map(({ zoom, place, behind }) => [zoom, at(place), at(behind)]), base: at(base), whole: at(whole) };
+  };
+  const list = [450, 48, 100, 404];
+  assert.deepEqual(seen([200, 808], [151, 100]), { places: [[0.5, list, undefined], [0.5, [462, 225, 76, 50], list]], base: list, whole: list });
+  assert.deepEqual(seen([200, 300], [100, 808]), { places: [[1, [400, 100, 200, 300], undefined], [0.5, [475, 48, 50, 404], [400, 100, 200, 300]]], base: [400, 100, 200, 300], whole: [400, 48, 200, 404] });
+  assert.deepEqual(seen([200, 300], [400, 100], [50, 50]).places.map(([, , behind]) => behind), [undefined, [400, 100, 200, 300], [300, 100, 400, 300]]);
 });
 
 test("フレームを送ると、中のすべての種類の要素が、同じだけ動く。フレームは動かず、ほかの所は変わらない", () => {

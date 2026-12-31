@@ -43,33 +43,46 @@ test("ボタン、押すこと、ホイール、動きの終わり、描けた�
     読み込んだ版: "setPlaying((now) => reloaded(now ?? begun(document, start), document, first));",
     置いた部品とほかのページの書体: "opened(await laidOutWithFonts(engine, wanted.document, true))",
     押し始め: "const id = pressedAt(event);\n    step((now) => pressed(now, id));",
-    離す: "const id = pressedAt(event);\n    if (released(playing, id) !== playing) freeze();\n    step((now) => released(now, id));",
+    離す: "const id = pressedAt(event);\n    if (motionIn(released(playing, id))?.way === \"replace\") freeze();\n    step((now) => released(now, id));",
+    一番手前だけを押す: "const seen = drawn.current[layers.length - 1];\n    return seen ? clickAt(document, seen.shown, pointed(event, seen), zoom) : undefined;",
+    送る画面: "const seen = drawn.current[layers.length - 1];\n      if (!seen) return;\n      const at = pointed(event, seen);",
+    前の画面の写し: "places.forEach(({ place, behind }, layer) => {",
+    写した暗さ: "if (dark) context.fillRect(pixels(dark.x), pixels(dark.y), pixels(dark.width), pixels(dark.height));",
+    重なりの順: "const id = layers[layer];",
+    閉じても描画先を残す: "if (layers.length > deepest) setDeepest(layers.length);",
+    残した描画先を使い回す: "{Array.from({ length: deepest }, (_, layer) => {",
+    一番手前だけが動く: "const isFront = layer === layers.length - 1;",
+    暗さの色: 'const SHADE = "rgba(29, 36, 51, 0.45)";',
+    重ねた画面の後ろの暗さ: '{behind && <div ref={dark} className="shade" style={{ ...boxOf(behind), background: SHADE, visibility }} />}',
     押した所: "onPointerDown={press} onClick={release}>",
-    ホイール: "step((now) => wheeled(now, event, zoom, (direction) => scrollersAt(document, screen, now.scrolled[front], pointed, direction)));",
-    送った後の絵: "useMemo(() => scrolledTo(document, screen, scrolled), [document, screen, scrolled]);",
+    ホイール: "step((now) => wheeled(now, event, zoom, (direction) => scrollersAt(document, seen.screen, now.scrolled[front], at, direction)));",
+    送った後の絵: "useMemo(() => screen && scrolledTo(document, screen, scrolled), [document, screen, scrolled]);",
     動きの終わり: "coming.onfinish = () => onArrived(motion);",
     着いた知らせ: "onArrived={(motion) => step((now) => arrived(now, motion))}",
-    前の画面の大きさ: "placed(shown, room, motion && oldSize);",
+    前の画面の大きさ: "placed(layers.map((id) => document.elements![id]!), room, replacing && old);",
     描けた画面: "onReady: ([screen]) => screen && onDrawn(screen.id)",
     描けた知らせ: "onDrawn={(id) => step((now) => drew(now, id))}",
     遅い画像: "if (waiting) return whenSlow(() => step((now) => drew(now, frontOf(now))));",
     終わるときの片付け: "return made.close;",
-    描けるまで隠す: '<div className="screen" style={{ visibility: waiting ? "hidden" : undefined }}>\n      <div ref={host}',
+    描けるまで待つ画面: "waiting={isFront && waiting}",
+    描けるまで隠す: 'const visibility = waiting ? "hidden" : undefined;',
+    隠す画面: '<div className={behind ? "screen over" : "screen"} hidden={!shown} style={{ visibility }}>\n        <div ref={host}',
   };
   for (const [name, source] of Object.entries(wired)) assert.ok((preview + stage + layer).includes(source), name);
 });
 
 test("描く準備か、文書の用意ができないか、描画先を失ったら、知らせる", () => {
-  assert.match(preview, /\n      \(\) => setFailed\(true\),\n/);
-  assert.match(preview, / onFailure=\{setFailed\} /);
-  assert.match(stage, /\n        onFailure=\{onFailure\}\n/);
+  assert.match(preview, /\n      \(\) => setUnready\(true\),\n/);
+  assert.match(preview, /const failed = unready \|\| playing\?\.layers\.some\(\(_, layer\) => lost\[layer\]\);/);
+  assert.match(preview, /onFailure=\{\(layer, failed\) => setLost\(\(now\) => \(now\[layer\] === failed \? now : \{ \.\.\.now, \[layer\]: failed \}\)\)\}/);
+  assert.match(stage, /onFailure=\{\(failed\) => onFailure\(layer, failed\)\}/);
   assert.match(layer, / onFailure, onReady: /);
 });
 
 test("「視差効果を減らす」を入れていても、設定した見せ方で動かす", () => {
-  assert.match(stage, /useLayoutEffect\(\(\) => \{\n    if \(!motion \|\| waiting\) return;\n    const \{ old, timing \} = motionOf\(motion\);\n.*\.animate\(old, timing\);\n/);
-  assert.match(stage, /\n        motion=\{waiting \? undefined : motion\}\n/);
-  assert.match(layer, /useLayoutEffect\(\(\) => \{\n    if \(!motion\) return;\n    const \{ next, timing \} = motionOf\(motion\);\n.*\.animate\(next, timing\);\n/);
+  assert.match(stage, /useLayoutEffect\(\(\) => \{\n    if \(!replacing \|\| waiting\) return;\n    const \{ old, timing \} = motionOf\(replacing\);\n.*\.animate\(old, timing\);\n/);
+  assert.match(stage, /motion=\{isFront && !waiting \? motion : undefined\}/);
+  assert.match(layer, /useLayoutEffect\(\(\) => \{\n    if \(!motion\) return;\n    const \{ next, shade, timing \} = motionOf\(motion\);\n.*\.animate\(next, timing\);\n.*\.animate\(shade, timing\);\n/);
 });
 
 test("プレビューは、文書を変える窓口を呼ばない", () => {
@@ -96,5 +109,9 @@ test("ウィンドウの幅が 900 以下なら、始めるボタンは印だけ
 test("動いている絵を、枠の外にも、ヘッダーの上にも出さない", () => {
   const styles = read("../app.css");
   assert.match(styles, /\n\.preview > \.editor \{\n  overflow: hidden;\n\}/);
-  assert.match(styles, /\n\.screens \{\n  position: absolute;\n  display: grid;\n  overflow: hidden;\n/);
+  assert.match(styles, /\n\.screens \{\n  position: absolute;\n  overflow: hidden;\n/);
+});
+
+test("重ねた画面の塗りのない所には、後ろが透けて見える", () => {
+  assert.match(read("../app.css"), /\n\.screen\.over \{\n  --bg-soft: #00000000;\n  mix-blend-mode: normal;\n\}/);
 });

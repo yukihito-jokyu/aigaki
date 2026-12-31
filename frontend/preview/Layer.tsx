@@ -1,26 +1,42 @@
-import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import type { Size, View } from "../editor/canvas/view.ts";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { View } from "../editor/canvas/view.ts";
+import type { LaidOut } from "../render/layout.ts";
 import type { Engine } from "../render/paragraph.ts";
+import type { Rect } from "../render/scene.ts";
 import { openSurface, type Surface } from "../render/surface.ts";
 import { type Motion, motionOf } from "./playing.ts";
-import type { Screen } from "./screens.ts";
+import { type Screen, type Scrolled, screenOf, scrolledTo } from "./screens.ts";
+
+export const SHADE = "rgba(29, 36, 51, 0.45)";
+
+export type Drawn = { surface: Surface; screen: Screen; shown: Screen };
 
 type LayerProps = {
   engine: Engine;
-  screen: Screen;
-  place: Size & { zoom: number };
+  document: LaidOut;
+  id?: string;
+  scrolled?: Scrolled;
+  place?: Rect;
+  zoom?: number;
+  behind?: Rect;
   waiting: boolean;
   motion?: Motion;
   onDrawn: (screen: string) => void;
   onFailure: (failed: boolean) => void;
   onArrived: (motion: Motion) => void;
-  ref: Ref<Surface>;
+  ref: Ref<Drawn | undefined>;
 };
 
-export function Layer({ engine, screen, place: { zoom, width, height }, waiting, motion, onDrawn, onFailure, onArrived, ref }: LayerProps) {
+export const boxOf = ({ x: left, y: top, width, height }: Rect) => ({ left, top, width, height });
+
+export function Layer({ engine, document, id, scrolled, place, zoom = 1, behind, waiting, motion, onDrawn, onFailure, onArrived, ref }: LayerProps) {
   const host = useRef<HTMLDivElement>(null);
+  const dark = useRef<HTMLDivElement>(null);
   const view = useRef<View>(undefined);
   const [surface, setSurface] = useState<Surface>();
+  const screen = useMemo(() => (id === undefined ? undefined : screenOf(document, id)), [document, id]);
+  const shown = useMemo(() => screen && scrolledTo(document, screen, scrolled), [document, screen, scrolled]);
+  const visibility = waiting ? "hidden" : undefined;
 
   useEffect(() => {
     const made = openSurface(host.current!, engine, { view: () => view.current, onFailure, onReady: ([screen]) => screen && onDrawn(screen.id) });
@@ -28,26 +44,33 @@ export function Layer({ engine, screen, place: { zoom, width, height }, waiting,
     return made.close;
   }, []);
 
-  useImperativeHandle(ref, () => surface!, [surface]);
+  useImperativeHandle(ref, () => (surface && screen && shown ? { surface, screen, shown } : undefined), [surface, screen, shown]);
 
   useLayoutEffect(() => {
-    if (!surface) return;
-    view.current = { x: screen.x, y: screen.y, zoom };
-    surface.show([screen]);
+    if (!surface || !shown) return;
+    view.current = { x: shown.x, y: shown.y, zoom };
+    surface.show([shown]);
     surface.redraw();
-  }, [surface, screen, zoom]);
+  }, [surface, shown, zoom]);
 
   useLayoutEffect(() => {
     if (!motion) return;
-    const { next, timing } = motionOf(motion);
+    const { next, shade, timing } = motionOf(motion);
     const coming = host.current!.parentElement!.animate(next, timing);
+    const darkening = dark.current?.animate(shade, timing);
     coming.onfinish = () => onArrived(motion);
-    return () => coming.cancel();
+    return () => {
+      coming.cancel();
+      darkening?.cancel();
+    };
   }, [motion]);
 
   return (
-    <div className="screen" style={{ visibility: waiting ? "hidden" : undefined }}>
-      <div ref={host} style={{ width, height }} />
-    </div>
+    <>
+      {behind && <div ref={dark} className="shade" style={{ ...boxOf(behind), background: SHADE, visibility }} />}
+      <div className={behind ? "screen over" : "screen"} hidden={!shown} style={{ visibility }}>
+        <div ref={host} style={place && boxOf(place)} />
+      </div>
+    </>
   );
 }

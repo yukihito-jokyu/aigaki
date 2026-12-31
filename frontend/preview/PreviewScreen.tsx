@@ -19,7 +19,9 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
   const [playing, setPlaying] = useState<Playing>();
   const [room, setRoom] = useState<Size>();
   const [attempt, setAttempt] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const [unready, setUnready] = useState(false);
+  const [lost, setLost] = useState<{ [layer: number]: boolean }>({});
+  const failed = unready || playing?.layers.some((_, layer) => lost[layer]);
   const step = (next: (now: Playing) => Playing) => setPlaying((now) => now && next(now));
 
   useEffect(() => {
@@ -32,10 +34,11 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
       ({ engine, document }) => {
         const first = firstOf(document);
         if (first === undefined) return onEnd();
+        setUnready(false);
         setEngine(engine);
         setPlaying((now) => reloaded(now ?? begun(document, start), document, first));
       },
-      () => setFailed(true),
+      () => setUnready(true),
     );
   }, [wanted, attempt]);
 
@@ -81,7 +84,7 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
       </header>
       <main className="editor" aria-label="プレビューの画面" ref={area} onContextMenu={(event) => event.preventDefault()}>
         {failed && <RefreshFailed message="プレビューを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />}
-        {engine && playing && room && <Stage key={attempt} engine={engine} playing={playing} room={room} area={area} step={step} onFailure={setFailed} />}
+        {engine && playing && room && <Stage key={attempt} engine={engine} playing={playing} room={room} area={area} step={step} onFailure={(layer, failed) => setLost((now) => (now[layer] === failed ? now : { ...now, [layer]: failed }))} />}
       </main>
     </div>
   );

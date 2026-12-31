@@ -31,11 +31,23 @@ export function screenOf(document: LaidOut, id: string): Screen {
   return resolve(shown, { id: "", name: "", mode: modeIn(document, page, path), children: [id] })[0] as Screen;
 }
 
-export function placed(screen: Rect, room: Size, leaving: Size = { width: 1, height: 1 }) {
-  const { zoom } = fit(screen, room);
-  const size = { width: Math.max(1, Math.round(screen.width * zoom)), height: Math.max(1, Math.round(screen.height * zoom)) };
-  const [width, height] = [Math.max(size.width, leaving.width), Math.max(size.height, leaving.height)];
-  return { zoom, size, frame: { width, height, left: Math.floor((room.width - width) / 2), top: Math.floor((room.height - height) / 2) } };
+export function placed(screens: Rect[], room: Size, old: Size = { width: 1, height: 1 }) {
+  const centered = (sizes: Size[]): Rect => {
+    const [width, height] = [Math.max(...sizes.map(({ width }) => width)), Math.max(...sizes.map(({ height }) => height))];
+    return { x: Math.floor((room.width - width) / 2), y: Math.floor((room.height - height) / 2), width, height };
+  };
+  const most = fit(screens[0], room).zoom;
+  const places = screens.map((screen) => {
+    const zoom = Math.min(most, fit(screen, room).zoom);
+    return { zoom, place: centered([{ width: Math.max(1, Math.round(screen.width * zoom)), height: Math.max(1, Math.round(screen.height * zoom)) }]) };
+  });
+  const sizes = places.map(({ place }) => place);
+  return {
+    places: places.map((one, layer) => ({ ...one, behind: layer > 0 ? centered(sizes.slice(0, layer)) : undefined })),
+    base: centered([sizes[0]!, old]),
+    whole: centered([...sizes, old]),
+    leaving: centered([old]),
+  };
 }
 
 export const scrollOf = (document: Contents, id: string) => document.elements![id]?.frame?.scroll;
