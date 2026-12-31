@@ -1930,6 +1930,7 @@ label.field {
 }
 
 .save-state {
+  flex: none;
   color: var(--ink-soft);
 }
 
