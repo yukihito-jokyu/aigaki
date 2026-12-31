@@ -347,7 +347,7 @@ test("編集画面の「<」は、先に確定を待たずに、画面を替え�
 
 test("断られた知らせが出ている間は、ページの切り替えにも、別名で保存と保存失敗の画面にも、知らせがあることを伝える。⌘S は受け付ける", () => {
   const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
-  const found = [/const open = [^]*?edits\.(\w+)\(\)/, /edits\.noticing\((.*?)\)[,;]/, /const asking = (.*);/, /command === "save" && (.*)\) \{/].map((line) => editor.match(line)?.[1]);
+  const found = [/const turn = [^]*?edits\.(\w+)\(\)/, /edits\.noticing\((.*?)\)[,;]/, /const asking = (.*);/, /command === "save" && (.*)\) \{/].map((line) => editor.match(line)?.[1]);
   assert.deepEqual(
     found,
     ["turnPage", "!!refused", "!!deletingId || !!refused", "(!covered || refused)"],

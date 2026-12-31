@@ -30,14 +30,16 @@ test("追加したページは、文書に入ったときから出し、取り�
   assert.deepEqual(follow([["a", "b", "c"], "b", "new", ["a", "b", "c", "new"], ["a", "b", "c"], ["a", "b", "c", "new"]]), ["a", "b", "b", "new", "b", "new"]);
 });
 
-test("ページを追加か複製するか、別のページの行を押したら、そのページが出る前に選択を外す。確定できないか、ページを替えられなければ、前の選択に戻し、描いている途中の線も続けられる", () => {
+test("ページを追加か複製するか、別のページへ移ったら、そのページが出る前に選択を外す。確定できないか、ページを替えられなければ、前の選択に戻し、描いている途中の線も続けられる", () => {
   const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
-  assert.deepEqual(editor.match(/.*(?:\baddPage\b|\bcleared\b|const select\b|const open\b|\bopen\(|\bonOpen=|\b(?:create|duplicate)Page\(|\bopenChanged\(|\bsetSelected\(\[\]\)).*/g)?.map((line) => line.trim()), [
-    "const open = (id: string, added?: Promise<void>) => {",
+  assert.deepEqual(editor.match(/.*(?:\baddPage\b|\bcleared\b|const select\b|const (?:open|turn)\b|\b(?:open|turn|turnPage)\(|\bonOpen=|\b(?:create|duplicate)Page\(|\bopenChanged\(|\bsetSelected\(\[\]\)).*/g)?.map((line) => line.trim()), [
+    "const turn = (id: string, show: () => void, added?: Promise<void>) => {",
     "const cleared: string[] = [];",
     "const select = (next: (now: string[]) => string[]) => setWorking((now) => ({ ...now, selected: next(now.selected) }));",
     "if (id !== page?.id) select(() => cleared);",
-    "Promise.all([added, edits.turnPage().then(() => setOpened((opened) => openPage(opened, id)))]).catch(() => select(selectionBefore(cleared, selected)));",
+    "Promise.all([added, edits.turnPage().then(show)]).catch(() => select(selectionBefore(cleared, selected)));",
+    "const open = (id: string, added?: Promise<void>) => turn(id, () => setOpened((opened) => openPage(opened, id)), added);",
+    "turn(id, show);",
     "const addPage = (create: (revision: QueuedRevision, id: string) => Promise<number>) => {",
     "open(id, change((revision) => create(revision, id)));",
     "setSelected([]);",
@@ -46,7 +48,7 @@ test("ページを追加か複製するか、別のページの行を押した�
     "onOpen={open}",
     "onAdd={() => addPage((revision, id) => createPage(fileId, revision, id))}",
     "onDuplicate={(original) => addPage((revision, id) => duplicatePage(fileId, revision, original, id))}",
-  ], "次のページが出るまでの間の操作が、前のページの要素を変える。直し方: EditorScreen.tsx で、ページの切り替え、追加、複製は open を通し、押したときに選択だけを空にし、断られたら selectionBefore で戻す。setSelected を使うと、断られた後に、ペンで描いている途中の線を続けられない");
+  ], "次のページが出るまでの間の操作が、前のページの要素を変える。直し方: EditorScreen.tsx で、ページを替える操作は、どれも turn を通し、押したときに選択だけを空にし、断られたら selectionBefore で戻す。setSelected を使うと、断られた後に、ペンで描いている途中の線を続けられない");
 });
 
 test("出しているページを削除すると前に見ていたページを出し、取り消すと削除したページに戻る", () => {

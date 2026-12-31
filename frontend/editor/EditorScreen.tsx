@@ -232,12 +232,13 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const received = await chooseImage();
     if (received) take(received, (revision, [seen]) => replaceImage(fileId, revision, seen!, image));
   };
-  const open = (id: string, added?: Promise<void>) => {
+  const turn = (id: string, show: () => void, added?: Promise<void>) => {
     const cleared: string[] = [];
     const select = (next: (now: string[]) => string[]) => setWorking((now) => ({ ...now, selected: next(now.selected) }));
     if (id !== page?.id) select(() => cleared);
-    Promise.all([added, edits.turnPage().then(() => setOpened((opened) => openPage(opened, id)))]).catch(() => select(selectionBefore(cleared, selected)));
+    Promise.all([added, edits.turnPage().then(show)]).catch(() => select(selectionBefore(cleared, selected)));
   };
+  const open = (id: string, added?: Promise<void>) => turn(id, () => setOpened((opened) => openPage(opened, id)), added);
   const showIn = (id: string, ids: string[]) => {
     const layers = layersOf(file!.document, pageOf(file!.document, id));
     const fixed = ids.filter((id) => layers.get(id)?.fixed);
@@ -249,7 +250,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       });
       requestAnimationFrame(() => reveal.current?.(fixed.length === ids.length ? ids[0] : undefined));
     };
-    edits.turnPage().then(show, ignore);
+    turn(id, show);
   };
   const showOriginal = (root: string) => showIn(pages.find((page) => layersOf(file!.document, page).has(root))!.id, [root]);
   const seePlaces = (places: Places) => {

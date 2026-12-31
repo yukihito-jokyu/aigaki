@@ -294,7 +294,7 @@ test("原本か、使っている場所へ移ると、そのページを出し�
     "});",
     "requestAnimationFrame(() => reveal.current?.(fixed.length === ids.length ? ids[0] : undefined));",
     "};",
-    "edits.turnPage().then(show, ignore);",
+    "turn(id, show);",
     "};",
     "const showOriginal = (root: string) => showIn(pages.find((page) => layersOf(file!.document, page).has(root))!.id, [root]);",
     "const seePlaces = (places: Places) => {",
