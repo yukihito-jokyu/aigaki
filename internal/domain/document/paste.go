@@ -88,7 +88,7 @@ func (op PasteElements) apply(d *draft) error {
 		_, chosen = d.elements[into.element].Content.(Frame)
 		chosen = chosen && !slices.ContainsFunc(op.Copied.Roots, func(r CopiedRoot) bool { return r.Box.Width >= size.Width && r.Box.Height >= size.Height })
 	}
-	ids, pasted, resized, taken := []ElementID{}, map[ElementID]CopiedRoot{}, map[ElementID]bool{}, d.taken()
+	ids, pasted, resized, reboxed, taken := []ElementID{}, map[ElementID]CopiedRoot{}, map[ElementID]bool{}, map[ElementID]bool{}, d.taken()
 	for _, root := range op.Copied.Roots {
 		as, parent, at := op.As[root.ID], root.Parent, root.InParent
 		if as == "" {
@@ -108,12 +108,15 @@ func (op PasteElements) apply(d *draft) error {
 			return err
 		}
 		root.Parent = parent
-		ids, pasted[as], resized[as] = append(ids, as), root, root.Mode != d.modeIn(parent) && d.resizes(as)
+		ids, pasted[as] = append(ids, as), root
+		if root.Mode != d.modeIn(parent) {
+			resized[as], reboxed[as] = d.resizes(as, false), d.reboxes(as)
+		}
 	}
 	if chosen && len(ids) > 0 {
 		d.bringInto(into.element, ids, pasted, resized)
 	}
-	d.stepAside(ids, pasted, resized, taken, op.Step)
+	d.stepAside(ids, pasted, resized, reboxed, taken, op.Step)
 	return nil
 }
 
@@ -143,13 +146,14 @@ func (d *draft) modeIn(parent Parent) Mode {
 	return d.settings.Mode
 }
 
-func (d *draft) resizes(id ElementID) bool {
+func (d *draft) resizes(id ElementID, spills bool) bool {
 	varies := func(values ...Value[float64]) bool {
 		return slices.ContainsFunc(values, func(value Value[float64]) bool {
 			variable, bound := value.Variable()
 			return bound && d.numbers[variable] != nil && d.numbers[variable].Light != d.numbers[variable].Dark
 		})
 	}
+	inside := func(child ElementID) bool { return d.resizes(child, spills) }
 	row := d.elements[id]
 	switch content := row.Content.(type) {
 	case Text:
@@ -159,14 +163,14 @@ func (d *draft) resizes(id ElementID) bool {
 			return false
 		}
 		padding := content.Layout.Padding
-		return varies(content.Layout.Gap, content.Layout.RowGap, padding.Top, padding.Right, padding.Bottom, padding.Left) || slices.ContainsFunc(row.Children, d.resizes)
+		return varies(content.Layout.Gap, content.Layout.RowGap, padding.Top, padding.Right, padding.Bottom, padding.Left) || slices.ContainsFunc(row.Children, func(child ElementID) bool { return d.resizes(child, false) })
 	case Group:
-		return slices.ContainsFunc(row.Children, d.resizes)
+		return slices.ContainsFunc(row.Children, inside)
 	case Instance:
 		component := d.components[content.Component]
-		return component != nil && offers(component.Variants, content.Choice) && d.resizes(d.original(content))
+		return component != nil && offers(component.Variants, content.Choice) && d.resizes(d.original(content), spills)
 	}
-	return false
+	return spills && slices.ContainsFunc(row.Children, inside)
 }
 
 func (d *draft) boxOf(id ElementID, root CopiedRoot) Rect {
@@ -175,6 +179,10 @@ func (d *draft) boxOf(id ElementID, root CopiedRoot) Rect {
 		return at
 	}
 	return root.Box.moved(at.X-root.InParent.X, at.Y-root.InParent.Y)
+}
+
+func (d *draft) reboxes(id ElementID) bool {
+	return d.resizes(id, !Holds(d.elements[id].Content))
 }
 
 func (d *draft) bringInto(frame ElementID, ids []ElementID, pasted map[ElementID]CopiedRoot, resized map[ElementID]bool) {
@@ -201,30 +209,28 @@ func (d *draft) bringInto(frame ElementID, ids []ElementID, pasted map[ElementID
 }
 
 type spot struct {
-	in Parent
-	at Rect
+	in     Parent
+	at     Rect
+	corner bool
 }
 
 func (d *draft) taken() map[spot]bool {
 	taken := make(map[spot]bool, len(d.places))
 	for id, in := range d.places {
 		at := d.box(id).moved(0, 0)
-		taken[spot{in, at}] = true
-		if d.resizes(id) {
-			taken[spot{in, at.corner()}] = true
+		taken[spot{in, at, false}] = true
+		if d.reboxes(id) {
+			taken[spot{in, at.corner(), true}] = true
 		}
 	}
 	return taken
 }
 
-func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, resized map[ElementID]bool, taken map[spot]bool, step float64) {
+func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, resized, reboxed map[ElementID]bool, taken map[spot]bool, step float64) {
 	by := 0.0
 	covered := func(id ElementID) bool {
-		at := d.boxOf(id, pasted[id]).moved(by, by)
-		if resized[id] {
-			at = at.corner()
-		}
-		return taken[spot{pasted[id].Parent, at}]
+		at, in := d.boxOf(id, pasted[id]).moved(by, by), pasted[id].Parent
+		return !resized[id] && taken[spot{in, at, false}] || reboxed[id] && taken[spot{in, at.corner(), true}]
 	}
 	for tries := len(taken); tries > 0 && slices.ContainsFunc(ids, covered); tries-- {
 		by += step
