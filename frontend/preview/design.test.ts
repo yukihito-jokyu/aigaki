@@ -26,7 +26,7 @@ const file = (elements: { [id: string]: Element }, roots: { [id: string]: Partia
   mode: "light",
   pages: [{ id: "page", name: "", mode: "", children: ["screen"] }],
   elements: {
-    screen: element({ frame: { mode: "", layout: { direction: "horizontal", gap: px(10), rowGap: px(0), padding: { top: px(0), right: px(0), bottom: px(0), left: px(0) } } }, children: Object.keys(elements) }, [0, 0, 500, 100]),
+    screen: element({ frame: { mode: "", layout: { direction: "horizontal", gap: px(10), rowGap: px(0), padding: { top: px(0), right: px(0), bottom: px(0), left: px(0) } } }, children: [...Object.keys(elements), "calm"] }, [0, 0, 500, 100]),
     ...elements,
     calm: element({ group: {}, children: ["plain", "said"], ...roots.calm }),
     plain: box(80),
@@ -40,7 +40,7 @@ const file = (elements: { [id: string]: Element }, roots: { [id: string]: Partia
   numbers: {},
 });
 
-test("ポインターを重ねた部品だけを、設定した組み合わせに替え、並んだ要素の位置も決め直す。個別の文字は、替えた組み合わせでも使う。設定のない部品は替えない", async () => {
+test("ポインターを重ねた部品だけを、設定した組み合わせに替え、並んだ要素の位置も決め直す。個別の文字は、替えた組み合わせでも使う。設定のない部品と、画面の中に置いた原本は替えない", async () => {
   const { document, hovers, allHovered } = await designed(engine, file({ one: instance(["重ねた"], {}, { label: "いろは" }), two: instance(["重ねた"]), three: instance(undefined), four: instance([]) }));
   const seen = ({ elements }: Contents) => ["one", "two", "three"].map((id) => [elements![id]!.x, elements![id]!.children]);
   const [calm, lit] = [(id: string) => [`${id}/plain`, `${id}/said`], (id: string) => [`${id}/wide`, `${id}/told`]];
@@ -49,6 +49,7 @@ test("ポインターを重ねた部品だけを、設定した組み合わせ�
   assert.deepEqual(seen(hovers.get("one")!()), [[0, lit("one")], [210, calm("two")], [300, calm("three")]]);
   assert.deepEqual(seen(hovers.get("two")!()), [[0, calm("one")], [90, lit("two")], [300, calm("three")]]);
   assert.deepEqual(seen(allHovered), [[0, lit("one")], [210, lit("two")], [420, calm("three")]]);
+  assert.deepEqual([document, allHovered, hovers.get("one")!()].map(({ elements }) => elements!.calm!.children), Array(3).fill(["plain", "said"]));
   assert.deepEqual([hovers.get("one")!().elements!["one/told"]!.text!.text, hovers.get("two")!().elements!["two/told"]!.text!.text], ["いろは", "あ"]);
 });
 
