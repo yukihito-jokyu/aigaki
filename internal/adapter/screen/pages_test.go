@@ -105,7 +105,7 @@ func TestRefusedPageEditChangesNothing(t *testing.T) {
 
 func TestStepsTellWhichPagesChanged(t *testing.T) {
 	type pages = []document.PageID
-	x := 77.0
+	x, light := 77.0, "light"
 	apply := func(operations ...document.Operation) func(*session.Session, *screen.Documents) (int, error) {
 		return func(files *session.Session, _ *screen.Documents) (int, error) {
 			changed, err := files.Apply("file", 0, operations...)
@@ -164,6 +164,14 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"ページの削除", edit(func(d *screen.Documents) (int, error) { return d.DeletePage("file", 0, "other") }), pages{"other"}, pages{}},
 		{"ページの並べ替え", edit(func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "other", -1) }), pages{}, pages{}},
 		{"ページの名前", edit(func(d *screen.Documents) (int, error) { return d.RenamePage("file", 0, "other", "変えた名前") }), pages{}, pages{}},
+		{"ページのモード", edit(func(d *screen.Documents) (int, error) { return d.ChangePageMode("file", 0, "other", "dark") }), pages{"other"}, pages{"other"}},
+		{"ファイルの基本モード", edit(func(d *screen.Documents) (int, error) { return d.ChangeFileMode("file", 0, "dark") }), pages{}, pages{}},
+		{"フレームのモード", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"nested": {Mode: &light}}, nil)
+		}), pages{"page"}, pages{"page"}},
+		{"原本の中のフレームのモード", edit(func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 0, changes{"framed": {Mode: &light}}, nil)
+		}), pages{"page", "other", "parts"}, pages{"page", "other", "parts"}},
 		{"ファイルの名前", apply(document.RenameFile{Name: "変えた名前"}), pages{}, pages{}},
 		{"共通部品の原本", edit(func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 0, changes{"part": {X: &x}}, nil)
@@ -188,9 +196,12 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 			return d.RegisterComponent("file", 0, "group", "card", "root", "カード", 0, 0)
 		}), pages{"page"}, pages{"page"}},
 		{"変数の値だけ", edit(func(d *screen.Documents) (int, error) {
-			return d.ChangeVariable("file", 0, "accent", screen.VariableChange{Color: &screen.Color{R: 1}})
+			return d.ChangeVariable("file", 0, "accent", screen.VariableChange{Color: &screen.ModeValues[screen.Color]{Dark: &screen.Color{R: 1}}})
 		}), pages{}, pages{}},
-		{"使っていない変数の削除", edit(func(d *screen.Documents) (int, error) { return d.DeleteVariable("file", 0, "unused") }), pages{}, pages{}},
+		{"使っていない変数の削除", edit(func(d *screen.Documents) (int, error) { return d.DeleteVariable("file", 0, "unused", nil) }), pages{}, pages{}},
+		{"使っている変数の削除", edit(func(d *screen.Documents) (int, error) {
+			return d.DeleteVariable("file", 0, "used", map[document.ElementID]screen.VariableUse{"rule": {Mode: "light"}})
+		}), pages{"page"}, pages{"page"}},
 		{"変数の追加と割り当て", edit(func(d *screen.Documents) (int, error) {
 			bound := document.VariableID("new")
 			return d.CreateVariable("file", 0, screen.NewVariable{ID: "new", Color: &screen.Color{}}, changes{"logo": {Fill: &screen.Value[screen.Color]{Variable: &bound}}})
@@ -203,13 +214,17 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		}), pages{"page"}, pages{"page"}},
 	} {
 		contents := everyKind()
-		contents.Colors["unused"] = document.Variable[document.Color]{}
+		contents.Colors["unused"], contents.Colors["used"] = document.Variable[document.Color]{}, document.Variable[document.Color]{}
+		change(contents, "rule", func(row *document.Element) {
+			row.Content = document.Line{Stroke: document.Stroke{Color: document.FromVariable[document.Color]("used")}}
+		})
 		contents.Components["unused"] = document.Component{Variants: []document.Variant{{Root: "unused"}}}
 		contents.Elements["unused"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"spare"}}
 		contents.Elements["spare"] = contents.Elements["part"]
 		contents.Components["twice"] = document.Component{Variants: []document.Variant{{Root: "twice"}}}
-		contents.Elements["twice"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"inside", "words"}}
+		contents.Elements["twice"] = document.Element{Attributes: document.Attributes{Content: document.Group{}}, Children: ids{"inside", "words", "framed"}}
 		contents.Elements["words"] = contents.Elements["text"]
+		contents.Elements["framed"] = document.Element{Attributes: document.Attributes{Content: document.Frame{}}}
 		contents.Elements["inside"] = contents.Elements["part"]
 		contents.Pages["parts"] = document.Page{Children: ids{"original", "unused", "twice"}}
 		for i, id := range contents.Settings.PageOrder[:2] {

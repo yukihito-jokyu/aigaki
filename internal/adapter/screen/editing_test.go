@@ -821,7 +821,7 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		contents.Elements[id] = row
 		return contents
 	}
-	name, negative, one, corner, sides, rising, nested := "後", -1.0, 1.0, direct(1), 5, true, document.ElementID("nested")
+	name, dark, negative, one, corner, sides, rising, nested := "後", "dark", -1.0, 1.0, direct(1), 5, true, document.ElementID("nested")
 	refused := func(changes changes) func(*screen.Documents) (int, error) {
 		return func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, changes, nil) }
 	}
@@ -896,6 +896,16 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 		{"楕円に角丸を付ける", refused(changes{"circle": {CornerRadius: &corner}}), document.ErrType},
 		{"長方形に角の数を付ける", refused(changes{"front": {Sides: &sides}}), document.ErrType},
 		{"長方形に直線の向きを付ける", refused(changes{"front": {Rising: &rising}}), document.ErrType},
+		{"長方形にモードを付ける", refused(changes{"front": {Mode: &dark}}), document.ErrType},
+		{"楕円にモードを付ける", refused(changes{"circle": {Mode: &dark}}), document.ErrType},
+		{"直線にモードを付ける", refused(changes{"rule": {Mode: &dark}}), document.ErrType},
+		{"多角形にモードを付ける", refused(changes{"star": {Mode: &dark}}), document.ErrType},
+		{"パスにモードを付ける", refused(changes{"logo": {Mode: &dark}}), document.ErrType},
+		{"文字にモードを付ける", refused(changes{"text": {Mode: &dark}}), document.ErrType},
+		{"画像にモードを付ける", refused(changes{"photo": {Mode: &dark}}), document.ErrType},
+		{"グループにモードを付ける", refused(changes{"group": {Mode: &dark}}), document.ErrType},
+		{"置いた部品にモードを付ける", refused(changes{"button": {Mode: &dark}}), document.ErrType},
+		{"ロック中のフレームのモードも変える", refused(changes{"screen": {Mode: &dark}, "nested": {Mode: &dark}}), document.ErrLocked},
 		{"種類のない要素を置く", func(d *screen.Documents) (int, error) {
 			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page"})
 		}, document.ErrType},

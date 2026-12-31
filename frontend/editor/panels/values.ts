@@ -17,6 +17,7 @@ export type ElementChange = Partial<Rect & Omit<Letters, "fontSize">> & {
   sides?: number;
   rising?: boolean;
   path?: PathShape;
+  mode?: string;
   widthBy?: string;
   heightBy?: string;
   addLayout?: Layout;
@@ -33,6 +34,11 @@ export type ElementChange = Partial<Rect & Omit<Letters, "fontSize">> & {
   padLeft?: Value<number>;
   texts?: { [role: string]: string };
 };
+
+export const MODES = [
+  { mode: "light", name: "ライト" },
+  { mode: "dark", name: "ダーク" },
+] as const;
 
 export const MIXED: unique symbol = Symbol("-");
 

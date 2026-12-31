@@ -308,6 +308,40 @@ func TestFramesSurviveReopening(t *testing.T) {
 	}
 }
 
+func TestModesSurviveReopening(t *testing.T) {
+	a := start(t, t.TempDir())
+	folder, _ := a.folders(t)
+	file := must[document.FileID](t)(a.screen().CreateFile(folder, "無題"))
+	if err := a.screen().OpenFile(file); err != nil {
+		t.Fatal(err)
+	}
+	page := must[screen.ContentsSnapshot](t)(a.screen().Get(file)).Document.Pages[0].ID
+	revision := 0
+	for _, id := range []document.ElementID{"A", "B"} {
+		revision = must[int](t)(a.screen().CreateElement(file, revision, screen.NewElement{ID: id, Page: page, Frame: &screen.Frame{}}))
+	}
+	for _, want := range []struct{ file, page, a, b string }{
+		{"light", "dark", "", "light"},
+		{"dark", "light", "dark", ""},
+		{"dark", "", "light", "dark"},
+	} {
+		revision = must[int](t)(a.screen().ChangeFileMode(file, revision, want.file))
+		revision = must[int](t)(a.screen().ChangePageMode(file, revision, page, want.page))
+		must[int](t)(a.screen().ChangeElements(file, revision, map[document.ElementID]screen.ElementChange{"A": {Mode: &want.a}, "B": {Mode: &want.b}}, nil))
+		if err := a.CloseFile(file); err != nil {
+			t.Fatal(err)
+		}
+		a = a.restart(t)
+		reopened := must[session.Snapshot](t)(a.OpenFile(file))
+		revision = reopened.Revision
+		got := reopened.Document.Contents()
+		mode := func(id document.ElementID) string { return string(got.Elements[id].Content.(document.Frame).Mode) }
+		if string(got.Settings.Mode) != want.file || string(got.Pages[page].Mode) != want.page || mode("A") != want.a || mode("B") != want.b {
+			t.Errorf("開き直した後のモードが、ファイル %q、ページ %q、A %q、B %q, want %+v", got.Settings.Mode, got.Pages[page].Mode, mode("A"), mode("B"), want)
+		}
+	}
+}
+
 func TestVariablesSurviveReopening(t *testing.T) {
 	a := start(t, t.TempDir())
 	folder, _ := a.folders(t)
@@ -333,7 +367,7 @@ func TestVariablesSurviveReopening(t *testing.T) {
 			return a.screen().ChangeVariable(file, revision, brand, screen.VariableChange{Name: &name})
 		},
 		func() (int, error) {
-			return a.screen().ChangeVariable(file, revision, radius, screen.VariableChange{Number: &length})
+			return a.screen().ChangeVariable(file, revision, radius, screen.VariableChange{Number: &screen.ModeValues[float64]{Dark: &length}})
 		},
 	} {
 		revision = must[int](t)(edit())
@@ -348,7 +382,7 @@ func TestVariablesSurviveReopening(t *testing.T) {
 	if want := map[document.VariableID]document.Variable[document.Color]{brand: {Name: name, Light: red, Dark: red}}; !reflect.DeepEqual(reopened.Colors, want) {
 		t.Errorf("開き直した後の色の変数 = %+v, want %+v", reopened.Colors, want)
 	}
-	if want := map[document.VariableID]document.Variable[float64]{radius: {Name: "角", Light: length, Dark: length}}; !reflect.DeepEqual(reopened.Numbers, want) {
+	if want := map[document.VariableID]document.Variable[float64]{radius: {Name: "角", Dark: length}}; !reflect.DeepEqual(reopened.Numbers, want) {
 		t.Errorf("開き直した後の数値の変数 = %+v, want %+v", reopened.Numbers, want)
 	}
 	if got, want := reopened.Elements["card"].Content, (document.Rectangle{Fill: &color, CornerRadius: number}); !reflect.DeepEqual(got, want) {

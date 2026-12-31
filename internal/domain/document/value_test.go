@@ -12,6 +12,7 @@ import (
 	"math"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -86,6 +87,38 @@ func TestEveryValueIsCheckedDirectlyAndThroughVariables(t *testing.T) {
 			t.Errorf("%s を試していない。直し方: %s", path, fix)
 		}
 	}
+}
+
+func TestEveryValueStaysWhenItsVariableIsDeleted(t *testing.T) {
+	contents := func(v reflect.Value) document.Contents { return v.Interface().(document.Contents) }
+	tone := document.Variable[document.Color]{Light: document.Color{R: 1, A: 2}, Dark: document.Color{G: 3, A: 4}}
+	amount := document.Variable[float64]{Light: 5, Dark: 6}
+	walk(reflect.ValueOf(sample()), "Contents", contents, func(path string, value bindable, with func(any) document.Contents) {
+		numbers, colors := maps.Clone(sample().Numbers), maps.Clone(sample().Colors)
+		var bound any
+		var direct map[document.Mode]any
+		switch value.(type) {
+		case document.Value[float64]:
+			numbers[probeID] = amount
+			bound, direct = number(probeID), map[document.Mode]any{document.Light: document.Direct(amount.Light), document.Dark: document.Direct(amount.Dark)}
+		case document.Value[document.Color]:
+			colors[probeID] = tone
+			bound, direct = color(probeID), map[document.Mode]any{document.Light: document.Direct(tone.Light), document.Dark: document.Direct(tone.Dark)}
+		}
+		used := with(bound)
+		used.Numbers, used.Colors = numbers, colors
+		all := slices.Collect(maps.Keys(used.Elements))
+		for mode, stays := range direct {
+			uses := map[document.ElementID]document.VariableUse{}
+			for _, id := range all {
+				uses[id] = document.VariableUse{Mode: mode}
+			}
+			got, _, err := open(t, locked(used, all...)).Apply(document.DeleteVariable{ID: probeID, Uses: uses})
+			if want := locked(with(stays), all...); err != nil || !reflect.DeepEqual(got.Contents(), open(t, want).Contents()) {
+				t.Errorf("%s を %q の値に置き換えた後: %v。直し方: variables.go の eachValue が、この項目までたどれるようにする", path, mode, err)
+			}
+		}
+	})
 }
 
 func TestShapesAcceptOnlyValuesInRange(t *testing.T) {

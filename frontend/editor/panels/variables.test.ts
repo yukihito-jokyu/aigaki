@@ -9,20 +9,39 @@ import { color, element, file, layout, rectangle } from "../tools/sample.ts";
 import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import { MIXED } from "./values.ts";
 import type { QueuedRevision } from "../../sync/editing.ts";
-import { assignAll, boundOf, deletingUnused, freeAll, InUse, type Length, nameable, newVariable, numberBindingOf, pressedIn, usesOf, variablesOf } from "./variables.ts";
+import { type Asking, assignAll, boundOf, deletingVariable, freeAll, type Length, nameable, newVariable, numberBindingOf, pressedIn, usesOf, variablesOf } from "./variables.ts";
 
 const tone = (name: string, light: number, dark = light) => ({ name, light: color(light), dark: color(dark) });
 const amount = (name: string, light: number, dark = light) => ({ name, light, dark });
 const by = (variable: string) => ({ variable });
 const text = (more: object = {}) => ({ text: { text: "あ", role: "", color: { direct: color(1) }, fontSize: { direct: 16 }, font: "", lineHeight: { direct: 24 }, align: "", autoWidth: true, ...more } });
 
-test("変数を、色と数値に分け、名前の順に並べ、同じ名前なら識別子の順にする。値は、ファイルのモードの値にする", () => {
+test("変数を、色と数値に分け、名前の順に並べ、同じ名前なら識別子の順にする。値は、出しているページか、選んだ要素のある所のモードの値にする", () => {
   const more = { colors: { c: tone("い", 3, 9), b: tone("あ", 2), a: tone("い", 1) }, numbers: { n: amount("余白", 8, 4) } };
   const { colors, numbers } = variablesOf(file({}, [], more));
   assert.deepEqual(colors.map(({ id, value }) => [id, value.r]), [["b", 2], ["a", 1], ["c", 3]]);
   assert.deepEqual(numbers.map(({ id, name, value }) => [id, name, value]), [["n", "余白", 8]]);
-  const dark = variablesOf({ ...file({}, [], more), mode: "dark" });
-  assert.deepEqual([dark.colors[2]!.value.r, dark.numbers[0]!.value], [9, 4]);
+  const nested = (base: string, page: string, outer: string, inner: string) => {
+    const drawn = { outer: { frame: { mode: outer }, children: ["group"] }, group: { group: {}, children: ["inner"] }, inner: { frame: { mode: inner }, children: ["shape"] }, shape: rectangle() };
+    const elements = Object.fromEntries(Object.entries(drawn).map(([id, look]) => [id, element(0, 0, 9, 9, look)]));
+    const document = laidOut({ ...file(elements, [], more), mode: base, pages: [{ id: "page", name: "", mode: page, children: ["outer"] }] });
+    const pieces = piecesOf(document, document.pages![0]);
+    const at = (id?: string) => {
+      const { colors, numbers } = variablesOf(document, document.pages![0], pieces.find(({ node }) => node.id === id));
+      assert.equal(colors[2]!.value.r === 9, numbers[0]!.value === 4, "色と数値のモードがそろう");
+      return numbers[0]!.value === 4 ? "dark" : "light";
+    };
+    return [at(), at("outer"), at("group"), at("inner"), at("shape")];
+  };
+  for (const base of ["light", "dark"])
+    for (const page of ["", "light", "dark"])
+      for (const outer of ["", "light", "dark"])
+        for (const inner of ["", "light", "dark"]) {
+          const onPage = page || base;
+          const inOuter = outer || onPage;
+          const inInner = inner || inOuter;
+          assert.deepEqual(nested(base, page, outer, inner), [onPage, inOuter, inOuter, inInner, inInner], `ファイル ${base}、ページ ${page}、外 ${outer}、内 ${inner}`);
+        }
   assert.deepEqual(variablesOf(file({}, [], { colors: null, numbers: null })), { colors: [], numbers: [] });
 });
 
@@ -93,37 +112,121 @@ test("使っている場所は、ページの順に、要素ごとに 1 回だ�
   assert.deepEqual(usesOf(document, "v").map(({ page, ids }) => [page.name, ids]), [["詳細", ["screen", "deep", "hidden", "locked"]], ["原本", ["inside"]]]);
 });
 
-const deletion = async (document: Contents, id = "v") => {
-  const removed: number[] = [];
-  const remove = async (revision: number) => removed.push(revision) + revision;
-  const at = await deletingUnused(async () => ({ document, revision: 7 }), id, remove)(3 as QueuedRevision).catch((error) => error);
-  return { removed, at };
+const deletion = async (document: Contents, seen?: Asking, id = "v") => {
+  const asked: (Asking | undefined)[] = [];
+  const sent: object[] = [];
+  const revision = await deletingVariable(id, seen, (now) => asked.push(now), async (revision, uses) => (sent.push(uses), revision + 1))({ document: laidOut(document), revision: 7 as QueuedRevision }, {});
+  return { asked, sent, revision };
 };
+const askFor = async (document: Contents) => (await deletion(document)).asked[0]!;
+const painted = { rectangle: { ...rectangle().rectangle, fill: by("v") } };
+const inks = { colors: { v: tone("紺", 7, 9) } };
+const pageOf = (name: string, children: string[], mode = "") => ({ id: name, name, mode, children });
 
-test("使っていない変数は、確かめずに、最新の番号で 1 回だけ消す。もうない変数は、何も送らず、断りも出さない", async () => {
+test("使っていない変数も、消す前に、名前と、戻せることを出して聞き、同じ窓に答えた後だけ、1 回だけ消す。もうない変数は、何も送らず、窓を閉じる", async () => {
   const unused = file({ other: element(0, 0, 1, 1, { rectangle: { ...rectangle().rectangle, fill: by("w") } }) }, ["other"], { colors: { v: tone("紺", 1), w: tone("青", 2) }, numbers: { gap: amount("余白", 8) } });
-  assert.deepEqual([await deletion(unused), await deletion(unused, "gap"), await deletion(unused, "gone")], [{ removed: [7], at: 8 }, { removed: [7], at: 8 }, { removed: [], at: 7 }]);
+  for (const [id, name] of [["v", "紺"], ["gap", "余白"]] as const) {
+    const { asked, ...first } = await deletion(unused, undefined, id);
+    assert.deepEqual(first, { sent: [], revision: 7 });
+    assert.deepEqual(asked, [{ id, title: `「${name}」を削除しますか？`, text: "⌘Zで元に戻せます。", action: "変数を削除", rows: [], places: [], modes: {} }]);
+    assert.deepEqual(await deletion(unused, asked[0], id), { asked: [], sent: [{}], revision: 8 });
+  }
+  assert.deepEqual(await deletion(unused, await askFor(unused), "gone"), { asked: [undefined], sent: [], revision: 7 });
 });
 
-test("使用中の変数は、1 つも送らずに断り、使っている数をページごとに出す。原本、ほかのページ、非表示、ロック中の要素だけが使っていても同じにする", async () => {
-  const inked = { rectangle: { ...rectangle().rectangle, fill: by("v") } };
-  const elements = { shown: element(0, 0, 1, 1, inked), hidden: element(0, 0, 1, 1, { ...inked, hidden: true }), locked: element(0, 0, 1, 1, { ...inked, locked: true }), root: element(0, 0, 0, 0, { group: {}, children: ["inside"] }), inside: element(0, 0, 1, 1, inked) };
-  const page = (name: string, children: string[]) => ({ id: name, name, mode: "", children });
-  const refused = async (...pages: ReturnType<typeof page>[]) => {
-    const { removed, at } = await deletion({ ...file(elements, [], { colors: { v: tone("紺", 1) }, components: { card: [{ choice: null, root: "root" }] } }), pages });
-    assert.ok(at instanceof InUse && removed.length === 0, pages[1]!.name);
-    return at.refusal;
-  };
-  const [one, many] = [page("一覧", []), page("詳細", ["shown", "hidden"])];
-  assert.deepEqual(await refused(one, many, page("部品", ["root"])), {
-    title: "「紺」は使用中なので削除できません",
-    reason: "先に、使っている場所を消すか、変数から外してください。",
-    rows: [["詳細", "2か所"], ["部品", "1か所"]],
-    places: [{ page: many, ids: ["shown", "hidden"] }, { page: page("部品", ["root"]), ids: ["inside"] }],
-  });
-  for (const [name, child] of [["ほかのページ", "shown"], ["非表示", "hidden"], ["ロック中", "locked"], ["原本", "root"]] as const) {
-    assert.deepEqual((await refused(one, page(name, [child]))).rows, [[name, "1か所"]]);
+test("変数を消すときは、変数を使えるどの項目でも、要素のある所のモードの値を出し、その要素とモードを送る", async () => {
+  for (const [item, look] of Object.entries(USES)) {
+    const colored = /塗り|線|文字の色/.test(item);
+    const table = colored ? inks : { numbers: { v: amount("角", 7, 9) } };
+    const [light, dark] = colored ? [color(7), color(9)] : [7, 9];
+    for (const [mode, row] of [["", ["ライトの値にする1か所", light]], ["light", ["ライトの値にする1か所", light]], ["dark", ["ダークの値にする1か所", dark]]] as const) {
+      const document = { ...file({ user: element(0, 0, 1, 1, look) }, [], table), pages: [pageOf("一覧", ["user"], mode)] };
+      const asked = await askFor(document);
+      assert.deepEqual(asked.rows, [row], `${item} ${mode}`);
+      assert.match(asked.text, /^使っている1か所を、次の値に置き換えます。見た目は変わりません。.*⌘Zで元に戻せます。$/);
+      assert.deepEqual((await deletion(document, asked)).sent, [{ user: { mode: mode || "light", size: undefined } }], `${item} ${mode}`);
+    }
   }
+});
+
+test("変数を消す窓は、残す値をライトとダークに分け、ほかのページ、非表示、ロック中、モードを個別に選んだフレームの中も数える", async () => {
+  const elements = {
+    shown: element(0, 0, 1, 1, painted), hidden: element(0, 0, 1, 1, { ...painted, hidden: true }), locked: element(0, 0, 1, 1, { ...painted, locked: true }),
+    night: element(0, 0, 9, 9, { frame: { mode: "dark", fill: by("v") }, children: ["deep", "bright"] }), deep: element(0, 0, 1, 1, painted),
+    bright: element(0, 0, 9, 9, { frame: { mode: "light" }, children: ["inner"] }), inner: element(0, 0, 1, 1, painted),
+  };
+  const document = { ...file(elements, [], inks), pages: [pageOf("一覧", ["shown", "night"]), pageOf("詳細", ["hidden", "locked"], "dark")] };
+  const asked = await askFor(document);
+  assert.deepEqual(asked, {
+    id: "v",
+    title: "「紺」を削除しますか？",
+    text: "使っている6か所を、次の値に置き換えます。見た目は変わりません。置き換えた所は、ライトとダークを切り替えても変わらなくなります。⌘Zで元に戻せます。",
+    action: "変数を削除",
+    rows: [["ライトの値にする2か所", color(7)], ["ダークの値にする4か所", color(9)]],
+    places: usesOf(document, "v"),
+    modes: { shown: "light", inner: "light", night: "dark", deep: "dark", hidden: "dark", locked: "dark" },
+  });
+});
+
+const parts = (mode: string, more: Partial<Contents> = {}): Contents => {
+  const instance = (component: string) => ({ instance: { component, choice: null, texts: null } });
+  const elements = {
+    root: element(0, 0, 0, 0, { group: {}, children: ["inside", "night"] }), inside: element(0, 0, 1, 1, painted),
+    night: element(0, 0, 9, 9, { frame: { mode: "dark" }, children: ["deep"] }), deep: element(0, 0, 1, 1, painted),
+    root2: element(0, 0, 0, 0, { group: {}, children: ["inside2"] }), inside2: element(0, 0, 1, 1, painted),
+    root3: element(0, 0, 0, 0, { group: {}, children: ["night3"] }), night3: element(0, 0, 9, 9, { frame: { mode: "light" }, children: ["deep3"] }), deep3: element(0, 0, 1, 1, painted),
+    root4: element(0, 0, 0, 0, { group: {}, children: ["plain"] }), plain: element(0, 0, 1, 1, rectangle()),
+    same: element(0, 0, 0, 0, instance("card")), lamp: element(0, 0, 9, 9, { frame: { mode: mode === "light" ? "dark" : "light" }, children: ["shade"] }), shade: element(0, 0, 0, 0, instance("card")),
+    placed: element(0, 0, 0, 0, instance("card")), hidden: element(0, 0, 0, 0, { ...instance("card"), hidden: true }), locked: element(0, 0, 0, 0, { ...instance("card"), locked: true }),
+    own: element(0, 0, 0, 0, instance("own")), other: element(0, 0, 0, 0, instance("other")),
+  };
+  const original = (root: string) => [{ choice: null, root }];
+  const away = mode === "light" ? "dark" : "light";
+  return {
+    ...file(elements, [], { mode, ...inks, components: { card: original("root"), card2: original("root2"), own: original("root3"), other: original("root4") }, ...more }),
+    pages: [pageOf("一覧", ["root", "root3", "root4", "same", "lamp"]), pageOf("詳細", ["placed", "hidden", "locked", "own", "other"], away), pageOf("部品", ["root2"], away)],
+  };
+};
+
+test("原本の中は、ファイルの基本モードの値にし、個別に選んだフレームの中だけは、そのモードの値にする。見た目が変わる部品と原本を、ページごとに数える", async () => {
+  const [light, dark] = [await askFor(parts("light")), await askFor(parts("dark"))];
+  assert.deepEqual([light.modes, dark.modes], [
+    { inside: "light", deep: "dark", deep3: "light", inside2: "light" },
+    { inside: "dark", deep: "dark", deep3: "light", inside2: "dark" },
+  ]);
+  const changed = [["「一覧」で見た目が変わる部品", "1か所"], ["「詳細」で見た目が変わる部品", "3か所"], ["「部品」で見た目が変わる部品", "1か所"]];
+  assert.deepEqual(light.rows, [["ライトの値にする3か所", color(7)], ["ダークの値にする1か所", color(9)], ...changed]);
+  assert.deepEqual(dark.rows, [["ライトの値にする1か所", color(7)], ["ダークの値にする3か所", color(9)], ...changed]);
+  assert.match(light.text, /^使っている4か所を、次の値に置き換えます。共通部品はライトの値になり、部品5か所の見た目が変わります。/);
+  assert.match(dark.text, /共通部品はダークの値になり、部品5か所の見た目が変わります。/);
+});
+
+test("ライトとダークの値が同じ変数は、消しても、見た目が変わる部品を出さない", async () => {
+  const { text, rows } = await askFor(parts("light", { colors: { v: tone("紺", 7) } }));
+  assert.deepEqual([rows, text.includes("見た目は変わりません。")], [[["ライトの値にする3か所", color(7)], ["ダークの値にする1か所", color(7)]], true]);
+});
+
+test("聞く窓が出ている間に、残す値、数、見た目が変わる部品か名前が変わったら、消さずに、新しい中身で聞き直す。窓に出した中身が同じなら、最新の要素を送る", async () => {
+  const before = parts("light");
+  const seen = await askFor(before);
+  const elements = (more: { [id: string]: Element }) => ({ ...before, elements: { ...before.elements, ...more } });
+  const turned = (mode: string) => ({ ...before, pages: before.pages!.map((page) => (page.name === "詳細" ? { ...page, mode } : page)) });
+  const changes: { [what: string]: Contents } = {
+    "使う要素が増えた": elements({ plain: element(0, 0, 1, 1, painted) }),
+    "使う要素が減った": elements({ deep: element(0, 0, 1, 1, rectangle()) }),
+    "変数の値": { ...before, colors: { v: tone("紺", 7, 10) } },
+    "変数の名前": { ...before, colors: { v: tone("藍", 7, 9) } },
+    "部品がある所のモード": turned(""),
+    "使う要素がなくなった": elements(Object.fromEntries(["inside", "inside2", "deep", "deep3"].map((id) => [id, element(0, 0, 1, 1, rectangle())]))),
+  };
+  for (const [what, document] of Object.entries(changes)) {
+    const { asked, sent, revision } = await deletion(document, seen);
+    assert.deepEqual([asked, sent, revision], [[await askFor(document)], [], 7], what);
+    assert.deepEqual((await deletion(document, asked[0])).asked, [], `${what}。聞き直した窓に答えた後`);
+  }
+  const swapped = elements({ deep: element(0, 0, 1, 1, rectangle()), night: element(0, 0, 9, 9, { frame: { mode: "dark", fill: by("v") }, children: ["deep"] }) });
+  const { asked, sent } = await deletion(swapped, seen);
+  assert.deepEqual([asked, sent], [[], [Object.fromEntries(["night", "deep3", "inside", "inside2"].map((id) => [id, { mode: id === "night" ? "dark" : "light", size: undefined }]))]]);
 });
 
 const chosenIn = (looks: { [id: string]: Partial<Element> }, more: Partial<Contents> = {}, mode = "") => {
@@ -146,6 +249,16 @@ test("塗りと線の色には、どの種類の要素にも変数を割り当�
     assert.deepEqual(assignAll(chosen, [item], "w").user![item], by("w"), name);
   }
   assert.ok(assignAll(chosenIn({ plain: { ellipse: look({}) } }), ["strokeColor"], "w").plain!.addStroke, "線のない要素には、線も付ける");
+});
+
+test("原本の中の割り当てを外すと、違うモードの所に部品を置いていても、原本のある所のモードの値を残す", () => {
+  for (const [home, away, left] of [["light", "dark", 7], ["dark", "light", 9]] as const) {
+    const screen = (mode: string, child: string) => element(0, 0, 99, 99, { frame: { mode }, children: [child] });
+    const elements = { home: screen(home, "root"), away: screen(away, "placed"), root: element(0, 0, 9, 9, { group: {}, children: ["inside"] }), inside: element(0, 0, 9, 9, { ellipse: look({ fill: by("v") }) }), placed: element(0, 0, 9, 9, { instance: { component: "card" } }) };
+    const document = laidOut(file(elements, ["away", "home"], { colors: { v: tone("紺", 7, 9) }, components: { card: [{ choice: null, root: "root" }] } }));
+    const page = document.pages![0]!;
+    assert.deepEqual(freeAll(chosenOf(document, page, piecesOf(document, page), ["inside"]), ["fill"]), { inside: { fill: { direct: color(left) } } }, home);
+  }
 });
 
 test("複数を選ぶと、すべてに割り当て、外すときは、それぞれの今の色を残す。割り当てがそろっていなければ、どの変数も選ばれていないと見る", () => {
@@ -211,9 +324,9 @@ test("範囲の外の値になる数値の変数は、理由を添えて選べ�
   const { numbers } = variablesOf(file({}, [], { numbers: { a: amount("1", 8), b: amount("2", 0), c: amount("3", -3), d: amount("4", 5, -1), e: amount("5", -2, 5), f: amount("6", 0.5) } }));
   const of = (look: Partial<Element>, item: Length) => numberBindingOf(chosenIn({ user: look }, { numbers: { v: amount("", 20) } }), [item], numbers, sending())!.options;
   const refused = (look: Partial<Element>, item: Length) => of(look, item).flatMap(({ name, note, disabled }) => (disabled ? [`${name} ${note}`] : []));
-  assert.deepEqual(refused(rectangle(), "cornerRadius"), ["3 -3は使えません", "4 -1は使えません", "5 -2は使えません"]);
-  assert.deepEqual(refused(spaced, "gap"), ["3 -3は使えません", "4 -1は使えません", "5 -2は使えません"]);
-  assert.deepEqual(refused(text(), "fontSize"), ["2 0は使えません", "3 -3は使えません", "4 -1は使えません", "5 -2は使えません"]);
+  assert.deepEqual(refused(rectangle(), "cornerRadius"), ["3 ライトの-3は使えません", "4 ダークの-1は使えません", "5 ライトの-2は使えません"]);
+  assert.deepEqual(refused(spaced, "gap"), ["3 ライトの-3は使えません", "4 ダークの-1は使えません", "5 ライトの-2は使えません"]);
+  assert.deepEqual(refused(text(), "fontSize"), ["2 ライトの0は使えません", "3 ライトの-3は使えません", "4 ダークの-1は使えません", "5 ライトの-2は使えません"]);
   assert.deepEqual(of(rectangle(), "cornerRadius").map(({ name }) => name), ["1", "2", "3", "4", "5", "6"]);
   assert.deepEqual(of(rectangle(), "cornerRadius")[0], { value: "a", name: "1", note: "8" });
   assert.deepEqual(of(USES["角丸"]!, "cornerRadius").map(({ name }) => name), ["変数から外す（今の値を残す）", "1", "2", "3", "4", "5", "6"]);
@@ -223,10 +336,11 @@ const editorLines = (wanted: RegExp) =>
   readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8").split("\n").map((line) => line.trim()).filter((line) => wanted.test(line));
 
 test("編集画面は、「変数」のタブに一覧を出し、押すか足した変数を、要素の選択を外して右の欄に出す。文字に使えない数は、送る前に断る", () => {
-  assert.deepEqual(editorLines(/[vV]ariable(s|List|Fields)?\b/).filter((line) => !/^(import|createVariable|changeVariable|deleteVariable)\b|assignAll|^name: |^variables=|[dD]eletingVariable/.test(line)), [
+  assert.deepEqual(editorLines(/[vV]ariable(s|List|Fields)?\b/).filter((line) => !/^(import|createVariable|changeVariable|deleteVariable)\b|assignAll|^name: |^variables=|deletingVariable|asked/.test(line)), [
+    "const NO_VARIABLES: Variables = { colors: [], numbers: [] };",
     'const [listing, setListing] = useState<"layers" | "components" | "variables">("layers");',
     "const [pressedVariable, setPressedVariable] = useState<string>();",
-    "const variables = useMemo(() => (file ? variablesOf(file.document) : { colors: [], numbers: [] }), [file]);",
+    "const variables = useMemo(() => (file ? variablesOf(file.document, page) : NO_VARIABLES), [file, page]);",
     'const variable = listing === "variables" ? pressedIn(variables, pressedVariable, selected) : undefined;',
     "const showVariable = (id: string) => {",
     "setPressedVariable(id);",
@@ -234,13 +348,21 @@ test("編集画面は、「変数」のタブに一覧を出し、押すか足�
     "showVariable(id);",
     "change(onLatest(source.load, ({ document, revision }) => createVariable(fileId, revision, newVariable(document, id, kind), {}))).catch(ignore);",
     "const editVariable = (id: string, to: Parameters<typeof changeVariable>[3]) =>",
-    'if (typeof to.number === "number") await fitVariable(await loadEngine(), document, id, to.number);',
+    "for (const number of Object.values(to.number ?? {})) await fitVariable(await loadEngine(), document, id, number);",
     "return changeVariable(fileId, revision, id, to);",
     '<button type="button" aria-pressed={listing === "variables"} onClick={() => setListing("variables")}>',
     '{listing === "variables" && file && <VariableList {...variables} shown={variable?.id} onShow={showVariable} onAdd={addVariable} />}',
     "variable={",
     "variable && (",
     "<VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => askDeletion(variable.id)} />",
+  ]);
+});
+
+test("編集画面は、右の欄で選ぶ変数の値を、選んだ最初の要素のある所のモードで出す", () => {
+  assert.deepEqual(editorLines(/\bfirst\b|\boffered\b/), [
+    "const first = pieces.find(({ node }) => node.id === chosenElements[0]?.id);",
+    "const offered = useMemo(() => (file ? variablesOf(file.document, page, first) : NO_VARIABLES), [file, page, first]);",
+    "variables={offered}",
   ]);
 });
 
@@ -257,21 +379,23 @@ test("delete では、右の欄に変数が出ていても、その変数を消�
   assert.deepEqual([press("delete"), did], [false, []]);
 });
 
-test("編集画面は、「変数を削除」で、使用中かを最新の文書で確かめてから、削除してよいかを聞き、「変数を削除」でもう一度確かめて消す。使用中なら知らせる", () => {
-  const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
-  assert.deepEqual(editorLines(/unlessUsed|askDeletion = |[dD]eletingVariable|instanceof InUse|const asking/), [
-    "const deletingVariable = [...variables.colors, ...variables.numbers].find(({ id }) => id === deletingId);",
-    "if (deletingId && !deleting && !deletingVariable) setDeleting(undefined);",
-    "const refusal = error instanceof InUse ? error.refusal : error instanceof Unfit ? { ...failure, reason: error.message } : failure;",
-    "const unlessUsed = (id: string, remove: Send) => change(deletingUnused(source.load, id, remove)).catch(ignore);",
-    "const askDeletion = (id: string) =>",
-    "unlessUsed(id, async (revision) => {",
-    "const asking = !!deletingId || !!refused;",
-    "{deletingVariable && (",
-    '{...deletion("変数", deletingVariable.name)}',
-    "run={() => unlessUsed(deletingVariable.id, (revision) => deleteVariable(fileId, revision, deletingVariable.id))}",
+test("編集画面は、「変数を削除」で、最新の文書から作った窓を出す。窓の「変数を削除」では、出した中身を渡して確かめ直す。変数がなくなったら、窓を閉じる", () => {
+  assert.deepEqual(editorLines(/askDeletion = |deletingVariable\(|\basked\b|setAsked/), [
+    "const [asked, setAsked] = useState<Asking>();",
+    "if (asked && ![...variables.colors, ...variables.numbers].some(({ id }) => id === asked.id)) setAsked(undefined);",
+    "const askDeletion = (id: string, seen?: Asking) =>",
+    "change(onLaid(deletingVariable(id, seen, setAsked, (revision, uses) => deleteVariable(fileId, revision, id, uses)))).catch(ignore);",
+    "const asking = !!deletingId || !!asked || !!refused;",
+    "{asked && !refused && (",
+    "key={shownIn(asked)}",
+    "title={asked.title}",
+    "text={asked.text}",
+    'rows={asked.rows.map(([label, value]) => [label, typeof value === "object" ? <><span className="swatch" style={{ background: hexOf(value) }} />{hexOf(value).toUpperCase()}</> : value])}',
+    "action={asked.action}",
+    "run={() => askDeletion(asked.id, asked)}",
+    'other={asked.places.length > 0 ? { name: "使っている場所を見る", run: () => (setAsked(undefined), seePlaces(asked.places)) } : undefined}',
+    "onClose={() => setAsked((now) => (now === asked ? undefined : now))}",
   ]);
-  assert.match(editor, /askDeletion = .*\n.*\n      setDeleting\(id\);\n      return revision;\n/);
 });
 
 test("編集画面は、変数から外すときと、色を変数にするときに、画面に出ている古い値ではなく、最新の文書の値と、名前を入れる前に選んだ要素を使う", () => {

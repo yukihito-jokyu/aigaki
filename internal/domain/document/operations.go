@@ -23,6 +23,10 @@ type RenameFile struct {
 	Name string
 }
 
+type ChangeFileMode struct {
+	Mode Mode
+}
+
 type AddAsset struct {
 	ID    AssetID
 	Asset Asset
@@ -61,6 +65,11 @@ type RenamePage struct {
 	Name string
 }
 
+type ChangePageMode struct {
+	ID   PageID
+	Mode Mode
+}
+
 type MovePage struct {
 	ID    PageID
 	Index int
@@ -79,6 +88,13 @@ type DeletePage struct {
 func (op RenameFile) apply(d *draft) error {
 	settings := *d.settings
 	settings.Name = op.Name
+	d.settings = &settings
+	return nil
+}
+
+func (op ChangeFileMode) apply(d *draft) error {
+	settings := *d.settings
+	settings.Mode = op.Mode
 	d.settings = &settings
 	return nil
 }
@@ -179,6 +195,16 @@ func (op RenamePage) apply(d *draft) error {
 	}
 	page := *d.pages[op.ID]
 	page.Name = op.Name
+	d.pages[op.ID] = &page
+	return nil
+}
+
+func (op ChangePageMode) apply(d *draft) error {
+	if d.pages[op.ID] == nil {
+		return ErrNotFound
+	}
+	page := *d.pages[op.ID]
+	page.Mode = op.Mode
 	d.pages[op.ID] = &page
 	return nil
 }

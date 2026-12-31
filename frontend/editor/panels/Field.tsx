@@ -1,7 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Color } from "../../render/document.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
-import { VariableIcon } from "../../files/icons.tsx";
 import { ChoiceList } from "./ChoiceList.tsx";
 import { canOpen, LOADING, opening, type Option, shownOf } from "./choosing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
@@ -77,7 +76,7 @@ function DraftField<T extends string | number>({ label, value, unit, binding, dr
             onClick={() => setOpen(!open)}
             onKeyDown={(event) => opening(event, () => setOpen(true))}
           >
-            <VariableIcon />
+            変数
           </button>
         )}
       </Labeled>
