@@ -5,6 +5,7 @@ import { test } from "node:test";
 import CanvasKitInit, { type Surface } from "canvaskit-wasm";
 import type { Element, Snapshot } from "../../render/document.ts";
 import { createEngine } from "../../render/painter.ts";
+import { openSurface } from "../../render/surface.ts";
 import { openStage } from "./stage.ts";
 import type { View } from "./view.ts";
 
@@ -14,7 +15,7 @@ let pointed: EventTarget;
 let remembered: { x: number; y: number; zoom: number };
 const fakes = {
   document: {
-    createElement: () => (canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 10, top: 78 }), remove() {} })),
+    createElement: () => (canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 10, top: 78 }), remove() {}, getContext: () => null })),
     elementFromPoint: () => pointed,
   },
   getComputedStyle: () => ({ getPropertyValue: () => "#ffffff" }),
@@ -192,6 +193,24 @@ test("閉じると、倍率と位置を返し、次に開いた描画先で使�
   const second = openStage(host, engine, { kept: { ...kept, view: { x: 1, y: 2, zoom: 3 } }, onView() {}, onFailure() {} });
   second.show(snapshot, pages[0]);
   assert.deepEqual([kept.view, second.close()?.view], [remembered, { x: 1, y: 2, zoom: 3 }]);
+});
+
+test("描画先を閉じたら、GPU のコンテキストを手放す。まだ作っていないか、失っていたら、作らない", () => {
+  const engine = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => CK.MakeSurface(width, height), deleteContext() {} });
+  const released = (act: (surface: ReturnType<typeof openSurface>) => void) => {
+    const surface = openSurface(host, engine, { view: () => ({ x: 0, y: 0, zoom: 1 }), onFailure() {} });
+    let count = 0;
+    Object.assign(surface.canvas, { getContext: (kind: string) => (kind === "webgl2" ? { getExtension: (name: string) => name === "WEBGL_lose_context" && { loseContext: () => count++ } } : null) });
+    act(surface);
+    const before = count;
+    surface.close();
+    return [before, count];
+  };
+  const lost = ({ draw, canvas }: ReturnType<typeof openSurface>) => {
+    draw();
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+  };
+  assert.deepEqual([released(({ draw }) => draw()), released(() => {}), released(lost)], [[0, 1], [0, 0], [0, 0]]);
 });
 
 test("描く要素の一覧を作る途中で例外が出たら、例外を漏らさずに失敗を伝える", () => {

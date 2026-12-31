@@ -82,7 +82,7 @@ export function openSurface(host: HTMLElement, engine: Engine, { view: viewNow, 
       cancelAnimationFrame(frame);
       pictures.delete();
       painter.delete();
-      screen.release();
+      screen.close();
       canvas.remove();
     },
   };

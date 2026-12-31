@@ -4594,6 +4594,9 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"描画先を開くとき、前の倍率と位置を使う", stage, "show, redraw, kept)", "show, redraw)", "閉じると、倍率と位置を返し、次に開いた描画先で使う"},
 	{"描画先の倍率と位置を、閉じるときに受け取る", canvas, "kept.current = opened?.close() ?? kept.current;", "opened?.close();", "キャンバスは、描画先を閉じたときの倍率と位置を、次に開く描画先へ渡す"},
 	{"描画先の倍率と位置を、開くときに渡す", canvas, "          kept: kept.current,\n", "", "キャンバスは、描画先を閉じたときの倍率と位置を、次に開く描画先へ渡す"},
+	{"描画先を閉じたら、GPU のコンテキストを手放す", surface, "      screen.close();\n", "      screen.release();\n", "描画先を閉じたら、GPU のコンテキストを手放す。まだ作っていないか、失っていたら、作らない"},
+	{"手放すために、GPU のコンテキストを作らない", webgl, "if (made) (canvas", "(canvas", "描画先を閉じたら、GPU のコンテキストを手放す。まだ作っていないか、失っていたら、作らない"},
+	{"GPU のコンテキストを失ったときの片付けでは、手放さない", webgl, "    handle = 0;\n  };", "    handle = 0;\n    canvas.getContext(\"webgl2\")?.getExtension(\"WEBGL_lose_context\")?.loseContext();\n  };", "描画先を閉じたら、GPU のコンテキストを手放す。まだ作っていないか、失っていたら、作らない"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files", "frontend/preview"}
