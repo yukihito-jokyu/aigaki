@@ -128,7 +128,7 @@ func sample() (document.Contents, images) {
 		Elements: map[document.ElementID]document.Element{
 			"login":    element("画面", document.Frame{Fill: &brand}, "title1", "group"),
 			"title1":   element("見出し", document.Text{Text: "ログイン", FontSize: document.Direct(16.0), Font: "HiraginoSans-W6", LineHeight: &lineHeight, Align: document.AlignCenter, AutoWidth: true}),
-			"group":    element("まとまり", document.Group{}, "photo1", "photo2", "open", "circle", "rule", "star", "straight", "curved"),
+			"group":    element("まとまり", document.Group{}, "photo1", "photo2", "open", "circle", "rule", "star", "straight", "curved", "ring"),
 			"photo1":   element("写真", document.Image{Asset: "png", File: "写真.png"}),
 			"photo2":   element("写真", document.Image{Asset: "jpeg"}),
 			"open":     open,
@@ -141,6 +141,15 @@ func sample() (document.Contents, images) {
 				{X: 1, Before: &document.Point{X: 1, Y: 2}}, {X: 9, After: &document.Point{X: 9, Y: 2}},
 				{X: 5, Y: 6, Before: &document.Point{X: 7, Y: 6}, After: &document.Point{X: 3, Y: 6}, Smooth: true},
 			}}),
+			"ring": element("合わせた形", document.Combined{
+				Fill: &brand, Stroke: &red, Opacity: 50, Drawn: document.Size{Width: 390, Height: 400},
+				Outline: [][]document.Vertex{
+					{{X: 1, Before: &document.Point{X: 1, Y: 2}}, {X: 9, After: &document.Point{X: 9, Y: 2}}, {X: 5, Y: 6}},
+					{{X: 3, Y: 1}, {X: 4, Y: 3}, {X: 5, Y: 1}},
+				},
+				Back:  document.Source{Name: "開く", X: 1.5, Y: -2, Width: 390, Height: 844, Shape: open.Content.(document.Shape)},
+				Front: document.Source{Name: "丸", Width: 3, Height: 4, Shape: document.Ellipse{Fill: &brand, Opacity: 0}},
+			}),
 			"button":   element("ボタン", document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存", "note": "役割のない文字"}}),
 			"settings": settings,
 			"title2":   title2,
@@ -244,6 +253,26 @@ func (m *maker) points() []document.Vertex {
 	return points
 }
 
+func (m *maker) combined(depth int) document.Combined {
+	made := document.Combined{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), Drawn: document.Size{Width: 1 + m.size(), Height: 1 + m.size()}}
+	for range 1 + m.IntN(3) {
+		made.Outline = append(made.Outline, m.points())
+	}
+	for _, from := range []*document.Source{&made.Back, &made.Front} {
+		shapes := []document.Shape{
+			document.Rectangle{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), CornerRadius: m.length()},
+			document.Ellipse{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity()},
+			document.Polygon{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), Sides: 3 + m.IntN(58)},
+			document.Path{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), Points: m.points(), Closed: true},
+		}
+		if depth > 0 {
+			shapes = append(shapes, m.combined(depth-1))
+		}
+		*from = document.Source{Name: m.text(), X: -m.size(), Y: m.size(), Width: m.size(), Height: m.size(), Shape: one(m, shapes...)}
+	}
+	return made
+}
+
 func (m *maker) lineHeight() *document.Value[float64] {
 	if m.IntN(3) == 0 {
 		return nil
@@ -306,6 +335,7 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 		document.Line{Stroke: document.Stroke{Color: m.paint(), Width: m.size()}, Opacity: m.opacity(), Rising: m.IntN(2) == 0},
 		document.Polygon{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), Sides: 3 + m.IntN(58)},
 		document.Path{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), Points: m.points(), Closed: m.IntN(2) == 0},
+		m.combined(2),
 		document.Text{Text: m.text(), Role: document.TextRole(m.text()), Color: m.paint(), FontSize: m.length(), Font: m.text(),
 			LineHeight: m.lineHeight(), Align: one(m, document.AlignLeft, document.AlignCenter, document.AlignRight), AutoWidth: m.IntN(2) == 0},
 	}

@@ -100,9 +100,6 @@ func (op StepElements) apply(d *draft) error {
 }
 
 func (op GroupElements) apply(d *draft) error {
-	if d.elements[op.As] != nil {
-		return ErrDuplicateID
-	}
 	if len(op.IDs) == 0 {
 		return ErrStructure
 	}
@@ -114,21 +111,29 @@ func (op GroupElements) apply(d *draft) error {
 		at := d.origin(InElement(id))
 		corner = point{min(corner.x, at.x), min(corner.y, at.y)}
 	}
-	parent, front := d.sharedParent(op.IDs)
-	if !slices.ContainsFunc(op.IDs, func(id ElementID) bool { return d.places[id] != parent }) {
-		d.settleAround([]UpdateElement{{ID: front, StaysFrom: op.StaysFrom}})
-	}
-	siblings, err := d.children(parent)
+	at, err := d.cover(op.IDs, op.As, Attributes{Name: op.Name, X: corner.x, Y: corner.y, Content: Group{}}, op.StaysFrom)
 	if err != nil {
 		return err
 	}
-	base := d.origin(parent)
-	group := Attributes{Name: op.Name, X: tidy(corner.x - base.x), Y: tidy(corner.y - base.y), Content: Group{}}
-	d.elements[op.As] = &Element{Attributes: group}
-	if err := d.insert(parent, slices.Index(*siblings, front)+1, op.As); err != nil {
-		return err
+	return d.move(op.IDs, InElement(op.As), at, 0)
+}
+
+func (d *draft) cover(ids []ElementID, as ElementID, row Attributes, staysFrom int) (point, error) {
+	if d.elements[as] != nil {
+		return point{}, ErrDuplicateID
 	}
-	return d.move(op.IDs, InElement(op.As), point{base.x + group.X, base.y + group.Y}, 0)
+	parent, front := d.sharedParent(ids)
+	if !slices.ContainsFunc(ids, func(id ElementID) bool { return d.places[id] != parent }) {
+		d.settleAround([]UpdateElement{{ID: front, StaysFrom: staysFrom}})
+	}
+	siblings, err := d.children(parent)
+	if err != nil {
+		return point{}, err
+	}
+	base := d.origin(parent)
+	row.X, row.Y = tidy(row.X-base.x), tidy(row.Y-base.y)
+	d.elements[as] = &Element{Attributes: row}
+	return point{base.x + row.X, base.y + row.Y}, d.insert(parent, slices.Index(*siblings, front)+1, as)
 }
 
 func (op UngroupElements) apply(d *draft) error {

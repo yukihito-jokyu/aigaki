@@ -58,28 +58,33 @@ type pageJSON struct {
 }
 
 type elementJSON struct {
-	ID        document.ElementID `json:"id"`
-	Name      string             `json:"name"`
-	X         float64            `json:"x"`
-	Y         float64            `json:"y"`
-	Width     float64            `json:"width"`
-	Height    float64            `json:"height"`
-	WidthBy   document.Sizing    `json:"widthBy,omitzero"`
-	HeightBy  document.Sizing    `json:"heightBy,omitzero"`
-	Hidden    bool               `json:"hidden"`
-	Locked    bool               `json:"locked"`
-	Click     *clickJSON         `json:"click,omitzero"`
-	Frame     *frameJSON         `json:"frame,omitzero"`
-	Group     *struct{}          `json:"group,omitzero"`
-	Rectangle *rectangleJSON     `json:"rectangle,omitzero"`
-	Text      *textJSON          `json:"text,omitzero"`
-	Image     *imageJSON         `json:"image,omitzero"`
-	Instance  *instanceJSON      `json:"instance,omitzero"`
-	Ellipse   *ellipseJSON       `json:"ellipse,omitzero"`
-	Line      *lineJSON          `json:"line,omitzero"`
-	Polygon   *polygonJSON       `json:"polygon,omitzero"`
-	Path      *pathJSON          `json:"path,omitzero"`
-	Children  []elementJSON      `json:"children,omitzero"`
+	ID       document.ElementID `json:"id"`
+	Name     string             `json:"name"`
+	X        float64            `json:"x"`
+	Y        float64            `json:"y"`
+	Width    float64            `json:"width"`
+	Height   float64            `json:"height"`
+	WidthBy  document.Sizing    `json:"widthBy,omitzero"`
+	HeightBy document.Sizing    `json:"heightBy,omitzero"`
+	Hidden   bool               `json:"hidden"`
+	Locked   bool               `json:"locked"`
+	Click    *clickJSON         `json:"click,omitzero"`
+	Frame    *frameJSON         `json:"frame,omitzero"`
+	Group    *struct{}          `json:"group,omitzero"`
+	Text     *textJSON          `json:"text,omitzero"`
+	Image    *imageJSON         `json:"image,omitzero"`
+	Instance *instanceJSON      `json:"instance,omitzero"`
+	Line     *lineJSON          `json:"line,omitzero"`
+	shapeJSON
+	Children []elementJSON `json:"children,omitzero"`
+}
+
+type shapeJSON struct {
+	Rectangle *rectangleJSON `json:"rectangle,omitzero"`
+	Ellipse   *ellipseJSON   `json:"ellipse,omitzero"`
+	Polygon   *polygonJSON   `json:"polygon,omitzero"`
+	Path      *pathJSON      `json:"path,omitzero"`
+	Combined  *combinedJSON  `json:"combined,omitzero"`
 }
 
 type clickJSON struct {
@@ -158,6 +163,30 @@ type pathJSON struct {
 	Opacity *float64                   `json:"opacity,omitzero"`
 	Closed  bool                       `json:"closed"`
 	Points  []vertexJSON               `json:"points"`
+}
+
+type combinedJSON struct {
+	Fill    *valueJSON[document.Color] `json:"fill,omitzero"`
+	Stroke  *strokeJSON                `json:"stroke,omitzero"`
+	Opacity *float64                   `json:"opacity,omitzero"`
+	Outline [][]vertexJSON             `json:"outline"`
+	Drawn   sizeJSON                   `json:"drawn"`
+	Back    sourceJSON                 `json:"back"`
+	Front   sourceJSON                 `json:"front"`
+}
+
+type sizeJSON struct {
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+}
+
+type sourceJSON struct {
+	Name   string  `json:"name"`
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+	shapeJSON
 }
 
 type vertexJSON struct {
@@ -329,16 +358,10 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 			to.Frame = &frameJSON{content.Mode, encodeFill(content.Fill), encodeLayout(content.Layout), content.Scroll}
 		case document.Group:
 			to.Group = &struct{}{}
-		case document.Rectangle:
-			to.Rectangle = &rectangleJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), encodeValue(content.CornerRadius)}
-		case document.Ellipse:
-			to.Ellipse = &ellipseJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity)}
 		case document.Line:
 			to.Line = &lineJSON{encodeStroke(&content.Stroke), encodeOpacity(content.Opacity), content.Rising}
-		case document.Polygon:
-			to.Polygon = &polygonJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), content.Sides}
-		case document.Path:
-			to.Path = &pathJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), content.Closed, encodePoints(content.Points)}
+		case document.Shape:
+			to.shapeJSON = encodeShape(content)
 		case document.Text:
 			to.Text = &textJSON{
 				content.Text, content.Role, encodeValue(content.Color), encodeValue(content.FontSize),
@@ -354,6 +377,32 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 		elements = append(elements, to)
 	}
 	return elements
+}
+
+func encodeShape(shape document.Shape) (to shapeJSON) {
+	switch content := shape.(type) {
+	case document.Rectangle:
+		to.Rectangle = &rectangleJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), encodeValue(content.CornerRadius)}
+	case document.Ellipse:
+		to.Ellipse = &ellipseJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity)}
+	case document.Polygon:
+		to.Polygon = &polygonJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), content.Sides}
+	case document.Path:
+		to.Path = &pathJSON{encodeFill(content.Fill), encodeStroke(content.Stroke), encodeOpacity(content.Opacity), content.Closed, encodePoints(content.Points)}
+	case document.Combined:
+		to.Combined = &combinedJSON{
+			Fill: encodeFill(content.Fill), Stroke: encodeStroke(content.Stroke), Opacity: encodeOpacity(content.Opacity),
+			Drawn: sizeJSON(content.Drawn), Back: encodeSource(content.Back), Front: encodeSource(content.Front),
+		}
+		for _, contour := range content.Outline {
+			to.Combined.Outline = append(to.Combined.Outline, encodePoints(contour))
+		}
+	}
+	return to
+}
+
+func encodeSource(from document.Source) sourceJSON {
+	return sourceJSON{from.Name, from.X, from.Y, from.Width, from.Height, encodeShape(from.Shape)}
 }
 
 func encodeTransition(t document.Transition) transitionJSON {
@@ -472,27 +521,12 @@ func decodeContent(e elementJSON) document.Content {
 		return document.Frame{Mode: e.Frame.Mode, Fill: decodeFill(e.Frame.Fill), Layout: decodeLayout(e.Frame.Layout), Scroll: e.Frame.Scroll}
 	case e.Group != nil:
 		return document.Group{}
-	case e.Rectangle != nil:
-		return document.Rectangle{
-			Fill: decodeFill(e.Rectangle.Fill), Stroke: decodeStroke(e.Rectangle.Stroke), Opacity: decodeOpacity(e.Rectangle.Opacity),
-			CornerRadius: decodeValue(e.Rectangle.CornerRadius),
-		}
-	case e.Ellipse != nil:
-		return document.Ellipse{Fill: decodeFill(e.Ellipse.Fill), Stroke: decodeStroke(e.Ellipse.Stroke), Opacity: decodeOpacity(e.Ellipse.Opacity)}
 	case e.Line != nil:
 		line := document.Line{Opacity: decodeOpacity(e.Line.Opacity), Rising: e.Line.Rising}
 		if stroke := decodeStroke(e.Line.Stroke); stroke != nil {
 			line.Stroke = *stroke
 		}
 		return line
-	case e.Polygon != nil:
-		return document.Polygon{Fill: decodeFill(e.Polygon.Fill), Stroke: decodeStroke(e.Polygon.Stroke), Opacity: decodeOpacity(e.Polygon.Opacity), Sides: e.Polygon.Sides}
-	case e.Path != nil:
-		path := document.Path{Fill: decodeFill(e.Path.Fill), Stroke: decodeStroke(e.Path.Stroke), Opacity: decodeOpacity(e.Path.Opacity), Closed: e.Path.Closed}
-		for _, at := range e.Path.Points {
-			path.Points = append(path.Points, document.Vertex{X: at.X, Y: at.Y, Before: (*document.Point)(at.Before), After: (*document.Point)(at.After), Smooth: at.Smooth})
-		}
-		return path
 	case e.Text != nil:
 		return document.Text{
 			Text: e.Text.Text, Role: e.Text.Role, Color: decodeValue(e.Text.Color), FontSize: decodeValue(e.Text.FontSize),
@@ -503,8 +537,47 @@ func decodeContent(e elementJSON) document.Content {
 	case e.Instance != nil:
 		return document.Instance(*e.Instance)
 	default:
+		return decodeShape(e.shapeJSON)
+	}
+}
+
+func decodeShape(e shapeJSON) document.Shape {
+	switch {
+	case e.Rectangle != nil:
+		return document.Rectangle{
+			Fill: decodeFill(e.Rectangle.Fill), Stroke: decodeStroke(e.Rectangle.Stroke), Opacity: decodeOpacity(e.Rectangle.Opacity),
+			CornerRadius: decodeValue(e.Rectangle.CornerRadius),
+		}
+	case e.Ellipse != nil:
+		return document.Ellipse{Fill: decodeFill(e.Ellipse.Fill), Stroke: decodeStroke(e.Ellipse.Stroke), Opacity: decodeOpacity(e.Ellipse.Opacity)}
+	case e.Polygon != nil:
+		return document.Polygon{Fill: decodeFill(e.Polygon.Fill), Stroke: decodeStroke(e.Polygon.Stroke), Opacity: decodeOpacity(e.Polygon.Opacity), Sides: e.Polygon.Sides}
+	case e.Path != nil:
+		return document.Path{Fill: decodeFill(e.Path.Fill), Stroke: decodeStroke(e.Path.Stroke), Opacity: decodeOpacity(e.Path.Opacity), Closed: e.Path.Closed, Points: decodePoints(e.Path.Points)}
+	case e.Combined != nil:
+		combined := document.Combined{
+			Fill: decodeFill(e.Combined.Fill), Stroke: decodeStroke(e.Combined.Stroke), Opacity: decodeOpacity(e.Combined.Opacity),
+			Drawn: document.Size(e.Combined.Drawn), Back: decodeSource(e.Combined.Back), Front: decodeSource(e.Combined.Front),
+		}
+		for _, contour := range e.Combined.Outline {
+			combined.Outline = append(combined.Outline, decodePoints(contour))
+		}
+		return combined
+	default:
 		return nil
 	}
+}
+
+func decodeSource(e sourceJSON) document.Source {
+	return document.Source{Name: e.Name, X: e.X, Y: e.Y, Width: e.Width, Height: e.Height, Shape: decodeShape(e.shapeJSON)}
+}
+
+func decodePoints(points []vertexJSON) []document.Vertex {
+	var decoded []document.Vertex
+	for _, at := range points {
+		decoded = append(decoded, document.Vertex{X: at.X, Y: at.Y, Before: (*document.Point)(at.Before), After: (*document.Point)(at.After), Smooth: at.Smooth})
+	}
+	return decoded
 }
 
 func decodeFill(fill *valueJSON[document.Color]) *document.Value[document.Color] {

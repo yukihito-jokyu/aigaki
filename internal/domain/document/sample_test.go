@@ -20,6 +20,17 @@ func goTo(id document.ElementID) document.Action {
 	return document.GoTo{Frame: id, Overlay: true, Transition: document.Transition{Effect: document.Slide, Duration: time.Second}}
 }
 
+func combined(back, front document.Shape) document.Combined {
+	brand := document.FromVariable[document.Color]("brand")
+	return document.Combined{
+		Fill: &brand, Stroke: &document.Stroke{Color: brand, Width: 2}, Opacity: 50,
+		Outline: [][]document.Vertex{{{}, {X: 10}, {X: 10, Y: 10, Before: &document.Point{X: 12, Y: 5}}}, {{X: 2, Y: 2}, {X: 2, Y: 4}, {X: 4, Y: 4}}},
+		Drawn:   document.Size{Width: 10, Height: 10},
+		Back:    document.Source{Name: "背面", Width: 10, Height: 10, Shape: back},
+		Front:   document.Source{Name: "前面", X: 5, Y: 5, Width: 5, Height: 5, Shape: front},
+	}
+}
+
 func sample() document.Contents {
 	brand := document.FromVariable[document.Color]("brand")
 	list, detail, card, photo, open, home := frame("一覧"), frame("詳細"), frame("カード"), rectangle("写真"), rectangle("開く"), rectangle("戻る")
@@ -78,6 +89,20 @@ func sample() document.Contents {
 		Numbers: map[document.VariableID]document.Variable[float64]{"radius": {Name: "radius", Light: 4, Dark: 8}},
 		Assets:  map[document.AssetID]document.Asset{"photo": {Type: document.PNG, Width: 20, Height: 10}},
 	}
+}
+
+func sampleWithCombined() document.Contents {
+	contents := sample()
+	page := contents.Pages["page1"]
+	for _, id := range []document.ElementID{"open", "circle", "star", "logo"} {
+		shape := contents.Elements[id].Content.(document.Shape)
+		for name, made := range map[document.ElementID]document.Combined{id + " 1": combined(shape, shape), id + " 2": combined(combined(shape, shape), combined(shape, shape))} {
+			contents.Elements[name] = document.Element{Attributes: document.Attributes{Content: made}}
+			page.Children = append(page.Children, name)
+		}
+	}
+	contents.Pages["page1"] = page
+	return contents
 }
 
 func open(t *testing.T, contents document.Contents) document.Document {
