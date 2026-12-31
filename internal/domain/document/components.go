@@ -64,7 +64,8 @@ func (op DetachInstances) apply(d *draft) error {
 		for original, as := range copies {
 			copied := d.elements[as]
 			text, ok := copied.Content.(Text)
-			own, changed := instance.Texts[text.roleOf(original)]
+			from, _ := d.elements[original].Content.(Text)
+			own, changed := instance.Texts[from.roleOf(original)]
 			if !ok || !changed {
 				continue
 			}
@@ -144,13 +145,8 @@ func (t tables) withOriginalsPlaced() tables {
 }
 
 func (d *draft) inOriginal(id ElementID) bool {
-	roots := map[ElementID]bool{}
-	for _, component := range d.components {
-		for _, variant := range component.Variants {
-			roots[variant.Root] = true
-		}
-	}
-	for id != "" && !roots[id] {
+	originals := d.originals()
+	for id != "" && originals[id] == "" {
 		id = d.places[id].element
 	}
 	return id != ""
@@ -163,6 +159,9 @@ func (d *draft) discard(ids []ElementID) {
 	for id, component := range d.components {
 		left := clone(*component)
 		left.Variants = slices.DeleteFunc(left.Variants, func(variant Variant) bool { return d.elements[variant.Root] == nil })
+		if len(left.Variants) < len(component.Variants) {
+			left.listOptions()
+		}
 		if d.components[id] = &left; len(left.Variants) == 0 {
 			delete(d.components, id)
 		}

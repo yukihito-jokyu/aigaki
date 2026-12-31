@@ -1536,7 +1536,7 @@ test("編集画面は、要素を移すか、部品を置くか、原本の置�
       "positioned(document, page?.id, changes, engine)",
       "arranged(document, now, selected, arrangement, engine)",
       "shiftsInto(file!.document, page!, pieces, moving, { parent, before }, engine)",
-      "besideGroup(document, pageOf(document, page!.id)!, id, engine)",
+      "besideGroup(now.document, pageOf(now.document, page!.id)!, beside, engine)",
     ],
     "../canvas/Canvas.tsx": ["stopsAt(press, landing, written, pieces, changedTo)", "droppedInstance(written, page, component, pointed(at, view), pieces, engine)"],
   };

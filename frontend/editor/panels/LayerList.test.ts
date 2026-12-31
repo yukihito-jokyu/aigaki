@@ -44,6 +44,17 @@ test("中身を空にした原本の行には、置いた部品のひし形で�
   assert.notEqual(pictures.root, pictures.button);
 });
 
+test("一覧の行は、組み合わせのある原本を「ボタン（無効）」のように呼ぶ。開け閉めと、表示とロックの印の説明も、同じ呼び名にする", () => {
+  const { components, elements } = everyKind();
+  const root = { ...elements!.root!, name: "ボタン", hidden: true, locked: true };
+  const [[component, variants]] = Object.entries(components!) as [[string, { root: string }[]]];
+  const document = file({ ...elements, root }, ["root"], { axes: { [component]: ["状態"] }, components: { [component]: [{ ...variants[0]!, choice: ["無効"] }] } });
+  const markup = shown(LayerList, { layers: layersOf(document, document.pages![0]), selected: [] });
+  const [row] = markup.split('data-id="').slice(1).filter((row) => row.startsWith('root"'));
+  assert.equal(row!.match(/class="name">([^<]*)/)![1], "ボタン（無効）");
+  assert.deepEqual([...row!.matchAll(/aria-label="([^"]*)"/g)].map(([, label]) => label), ["ボタン（無効）の中", "ボタン（無効）を表示する", "ボタン（無効）のロックを解除"]);
+});
+
 test("ロック中か非表示の原本だけを選ぶと、一覧の行に印を付ける。ほかの要素と一緒に選ぶか、原本でなければ、付けない", () => {
   const { components, elements } = everyKind();
   const markedIn = (more: { [id: string]: Element }, ...selected: string[]) => {

@@ -12,7 +12,7 @@ import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "
 import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, holdersOf, isOutOfView, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, stopsAt, withRects } from "./gestures.ts";
-import { holdsComponent, isInOriginal, originalsIn } from "./originals.ts";
+import { calledIn, holdsComponent, isInOriginal, joined, originalsIn } from "./originals.ts";
 import { beyond, canClose, closing, commanded, distance, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
 import { begun, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
 import { cents, notTaken, sized, spotAt, spotOfTool } from "./pictures.ts";
@@ -103,6 +103,8 @@ type Sample = ReturnType<typeof everythingSelected>;
 
 const calls: { [name: string]: (sample: Sample) => unknown } = {
   originalsIn: ({ document }) => originalsIn(document),
+  calledIn: ({ document }) => calledIn(document),
+  joined: ({ document }) => Object.values(document.components!).flatMap((variants) => variants!.map(({ choice }) => joined(choice))),
   holdsComponent: ({ document }) => Object.keys(document.elements!).map((id) => holdsComponent(document, originalsIn(document), id)),
   isInOriginal: ({ document, pieces }) => pieces.map(({ within }) => isInOriginal(originalsIn(document), within)),
   originalAround: ({ layers, selected }) => selected.map((id) => originalAround(layers, id)),

@@ -1,8 +1,11 @@
+import { PlusIcon } from "../../files/icons.tsx";
 import type { Editing, Sent } from "../../sync/editing.ts";
-import type { Component, InstanceText } from "./components.ts";
-import { LongField } from "./Field.tsx";
+import { shownOf } from "./choosing.ts";
+import type { InstanceText, Original as Edited } from "./components.ts";
+import { Choice, type ChoiceProps, Field, LongField } from "./Field.tsx";
+import { readName } from "./values.ts";
 
-export function OriginalNote({ name, places }: Pick<Component, "name" | "places">) {
+export function OriginalNote({ name, places }: Edited) {
   return (
     <section>
       <h2>{name}の原本</h2>
@@ -10,6 +13,42 @@ export function OriginalNote({ name, places }: Pick<Component, "name" | "places"
     </section>
   );
 }
+
+export type Axes = {
+  axes: { name: string; option: string }[];
+  onAxis: () => void;
+  onAxisName: (at: number, name: string) => Sent;
+  onOption: (at: number, option: string) => Sent;
+  onAdd: (at: number) => void;
+};
+
+export function AxisFields({ axes, edits, onAxis, onAxisName, onOption, onAdd }: Axes & { edits: Editing }) {
+  return (
+    <section>
+      <div className="section-head">
+        <h2>選べる項目</h2>
+        <button type="button" className="icon" aria-label="項目を足す" onClick={onAxis}>
+          <PlusIcon size={16} />
+        </button>
+      </div>
+      {axes.map(({ name, option }, at) => (
+        <div key={`${axes.length}-${at}`} className="axis">
+          <Field label="項目" value={name} edits={edits} read={(name) => name} onSave={(name) => onAxisName(at, name)} />
+          <Field label="選択肢" value={option} edits={edits} read={readName} onSave={(option) => onOption(at, option)} />
+          <button type="button" className="icon" aria-label={`${name}の選択肢を足す`} onClick={() => onAdd(at)}>
+            <PlusIcon size={16} />
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export const VariantField = (choice: ChoiceProps) => (
+  <section className="variant">
+    <Choice {...choice} title={`${choice.label}\n${shownOf(choice.options, choice.value)}`} />
+  </section>
+);
 
 export type Original = { name: string; onShow: () => void };
 

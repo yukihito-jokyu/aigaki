@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../../render/document.ts";
-import { element, file, layout, rectangle } from "../tools/sample.ts";
+import { element, file, layout, rectangle, words } from "../tools/sample.ts";
 import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { partOf } from "../../render/scene.ts";
@@ -23,7 +23,10 @@ test("部品ごとに、ファイルの中の置いた部品をすべて数え�
     components: roots("a", "b"),
   });
   const components = componentsOf(document);
-  assert.deepEqual(components, [{ id: "a", original: "aの原本", name: "バッジ", places: 3 }, { id: "b", original: "bの原本", name: "ボタン", places: 0 }]);
+  assert.deepEqual(components, [
+    { id: "a", name: "バッジ", places: 3, originals: [{ root: "aの原本", name: "バッジ", places: 3 }] },
+    { id: "b", name: "ボタン", places: 0, originals: [{ root: "bの原本", name: "ボタン", places: 0 }] },
+  ]);
   assert.deepEqual(components.map(({ places }) => placesLabel(places)), ["3か所", "未使用"]);
 });
 
@@ -36,16 +39,14 @@ test("部品の名前は、原本の名前にし、名前の順に並べる。�
   assert.deepEqual(listed({ aの原本: original("あ"), bの原本: original("あ") }), ["a あ", "b あ", "c あ"]);
 });
 
-test("原本か、1 つの原本の中だけを選んだときに、その部品を求める。置いた部品、ほかの要素、2 つの原本にまたがる選択では求めない", () => {
+test("原本か、1 つの原本の中だけを選んだときに、その原本を求める。置いた部品、ほかの要素、2 つの原本にまたがる選択では求めない", () => {
   const elements = { aの原本: original("ボタン", ["frame"]), frame: element(0, 0, 9, 9, { frame: { mode: "" }, children: ["deep", "side"] }), deep: element(0, 0, 1, 1), side: element(0, 0, 1, 1), bの原本: original("バッジ", ["other"]), other: element(0, 0, 1, 1), placed: instance("a"), plain: element(0, 0, 1, 1) };
   const document = file(elements, ["aの原本", "bの原本", "placed", "plain"], { components: roots("a", "b") });
-  const edited = (...selected: string[]) => editedIn(componentsOf(document), layersOf(document, document.pages![0]), selected)?.id;
-  assert.deepEqual([edited("aの原本"), edited("frame"), edited("deep"), edited("aの原本", "deep", "side"), edited("other")], ["a", "a", "a", "a", "b"]);
+  const edited = (...selected: string[]) => editedIn(componentsOf(document), layersOf(document, document.pages![0]), selected)?.root;
+  assert.deepEqual([edited("aの原本"), edited("frame"), edited("deep"), edited("aの原本", "deep", "side"), edited("other")], ["aの原本", "aの原本", "aの原本", "aの原本", "bの原本"]);
   assert.deepEqual([edited("placed"), edited("plain"), edited("deep", "other"), edited("deep", "plain"), edited("gone"), edited()], Array(6).fill(undefined));
 });
 
-const words = (text: string, role = "", more: Partial<Element> = {}) =>
-  element(3, 4, 16, 24, { name: `${text}の名前`, text: { text, role, color: { direct: { r: 0, g: 0, b: 0, a: 255 } }, fontSize: { direct: 16 }, font: "", lineHeight: { direct: 24 }, align: "", autoWidth: true }, ...more });
 const placed = (component: string, texts: { [role: string]: string } | null) => element(0, 0, 0, 0, { instance: { component, choice: null, texts } });
 const withTexts = () =>
   file(
@@ -226,7 +227,7 @@ test("部品の行は、どの向きへも少し動かすとドラッグにな�
   assert.deepEqual([at(50, 63), at(46, 60), at(50, 64)].map((drag) => drag?.moved), [false, true, true]);
   assert.equal(dragBy({ ...press, moved: true }, { clientX: 50, clientY: 60 })!.moved, true, "元の所へ戻しても、ドラッグのまま");
   assert.equal(dragBy(undefined, { clientX: 90, clientY: 60 }), undefined);
-  const components = [{ id: "a", original: "one", name: "ボタン", places: 0 }];
+  const components = [{ id: "a", name: "ボタン", places: 0, originals: [] }];
   assert.deepEqual([dragOn(press, components, false), dragOn(press, components, true), dragOn(press, [], false)], [press, undefined, undefined]);
 });
 
@@ -237,11 +238,17 @@ const linesOf = (path: string, wanted: RegExp) =>
     .map((line) => line.trim());
 
 test("編集画面は、レイヤーと部品をタブで切り替え、部品の行と「原本を見る」で原本を出し、選んだ部品をまとめて解除する", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /const (original|components) |(original|edited)=|pages=|listing === "(layers|components)"|onDrop=|detachInstances\(|actionsOf\(|detachable\(|targetsIn\(|setMenu\(\{|onDetach=/), [
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /const (original|component|components|edited|named|variants|\[root, \.\.\.others\]) |(original|edited|axes|variants)=|pages=|listing === "(layers|components)"|onDrop=|detachInstances\(|actionsOf\(|detachable\(|targetsIn\(|setMenu\(\{|onDetach=/), [
     "const actions = menu ? actionsOf(layers, menu.ids) : [];",
     "const instances = detachable(layers, selected);",
-    "const original = others.length === 0 && root !== undefined ? { name: file!.document.elements![root]!.name, onShow: () => showOriginal(root) } : undefined;",
+    "const [root, ...others] = new Set(instances.map((id) => originalOf(file!.document, layers.get(id)!.element.instance!)));",
     "const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);",
+    "const component = others.length === 0 && components.find(({ originals }) => originals.some((one) => one.root === root));",
+    "const original = component ? { name: component.name, onShow: () => showOriginal(root!) } : undefined;",
+    "const variants = file && choicesOf(file.document, instances);",
+    "const edited = editedIn(components, layers, marked(layers, selected));",
+    "const named = chosenElements.length === 1 && chosenElements[0]!.id === edited?.root ? edited.root : undefined;",
+    "const component = crypto.randomUUID();",
     "return send(onLaid(({ document, revision }) => detachInstances(fileId, revision, ids, ownSizes(document, ids))));",
     "setMenu({ ids: menuTargets(layers, ids), x, y });",
     "const ids = targetsIn(layers, selected);",
@@ -251,12 +258,17 @@ test("編集画面は、レイヤーと部品をタブで切り替え、部品�
     '<Activity mode={listing === "layers" ? "visible" : "hidden"}>',
     '{listing === "components" && (',
     "<ComponentList components={components} selected={selected} covered={covered || !!refused} onShow={showOriginal} onDrop={(id, at) => dropping.current?.(id, at)} />",
-    "edited={editedIn(components, layers, marked(layers, selected))}",
+    "edited={edited}",
+    "axes={named ? axesIn(named) : undefined}",
     "original={original}",
+    "variants={variants && { ...variants, onChoose: chooseVariant }}",
     'onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}',
   ]);
   assert.deepEqual(linesOf("LayerMenu.tsx", /"(register|detach)"/), ['{ action: "register", label: "共通部品に登録" },', '{ action: "detach", label: "連動を解除" },']);
-  assert.deepEqual(linesOf("InstanceFields.tsx", /onClick=/), ['<button type="button" className="button quiet" onClick={onShow}>', '<button type="button" className="button quiet" onMouseDown={(event) => event.preventDefault()} onClick={onDetach}>']);
+  assert.deepEqual(linesOf("InstanceFields.tsx", /onClick=/), [
+    '<button type="button" className="icon" aria-label="項目を足す" onClick={onAxis}>',
+    '<button type="button" className="icon" aria-label={`${name}の選択肢を足す`} onClick={() => onAdd(at)}>',
+    '<button type="button" className="button quiet" onClick={onShow}>', '<button type="button" className="button quiet" onMouseDown={(event) => event.preventDefault()} onClick={onDetach}>']);
 });
 
 const linesFrom = (start: string, count: number) => {
@@ -266,19 +278,25 @@ const linesFrom = (start: string, count: number) => {
   return lines.slice(at + 1, at + count + 1);
 };
 
-test("登録すると、最新の文書から原本の位置を決め、打った名前で送り、原本を選ぶ。原本の全体が見える所まで表示を動かし、登録できなければ選択を戻す", () => {
-  assert.deepEqual(linesFrom("const register = (id: string, name: string) => {", 11), [
-    "const [component, root] = [crypto.randomUUID(), crypto.randomUUID()];",
+test("登録するか、組み合わせを足すと、最新の文書から原本の位置を決めて送り、その原本を選ぶ。原本の全体が見える所まで表示を動かし、送れなければ選択を戻す", () => {
+  assert.deepEqual(linesFrom("const addOriginal = (beside: string, queue: (send: Send) => Sent, add: (now: Queued<{ document: LaidOut }>, root: string, at: Point) => Promise<number>) => {", 17), [
+    "const root = crypto.randomUUID();",
     "const placed: string[] = [root];",
     "flushSync(() => setSelected(placed));",
-    "const send = onLaid(async ({ document, revision }, _rects, engine) => {",
-    "const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id, engine);",
-    "const next = await registerComponent(fileId, revision, id, component, root, name, x, y);",
+    "const send = onLaid(async (now, _rects, engine) => {",
+    "const next = await add(now, root, besideGroup(now.document, pageOf(now.document, page!.id)!, beside, engine));",
     "edits.whenShown(next, () => reveal.current?.(root));",
     "return next;",
     "});",
-    "return onRefused(edits.edit(send), () => setSelected(selectionBefore(placed, selected)));",
+    "return onRefused(queue(send), () => setSelected(selectionBefore(placed, selected)));",
     "};",
+    "const register = (id: string, name: string) => {",
+    "const component = crypto.randomUUID();",
+    "return addOriginal(id, edits.edit, ({ revision }, root, { x, y }) => registerComponent(fileId, revision, id, component, root, name, x, y));",
+    "};",
+    "const addVariantOf = (from: string, at: number) =>",
+    "addOriginal(from, change, ({ document, revision }, root, { x, y }) => addVariant(fileId, revision, from, root, newChoice(document, from, at), x, y)).catch(ignore);",
+    "const nameIn = (namesOf: (document: Contents) => Names) =>",
   ]);
   assert.deepEqual(linesOf("../EditorScreen.tsx", /register\(/), ["save: (name) => register(ids[0]!, name),"]);
 });
@@ -373,6 +391,6 @@ test("部品の行を押すと原本を出す。ドラッグした後に行の�
     "const dragged = useRef(false);",
     "dragged.current = false;",
     "if (next?.moved) dragged.current = true;",
-    "if (clickOpens(event.detail, dragged.current)) onShow(component.original);",
+    "if (clickOpens(event.detail, dragged.current)) onShow(component.originals[0]!.root);",
   ]);
 });

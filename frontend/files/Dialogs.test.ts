@@ -162,6 +162,7 @@ const { MissingFonts, ReplaceFonts } = await load("/editor/panels/MissingFonts.t
 const { Choice, ColorField, Field, LongField, SizeField } = await load("/editor/panels/Field.tsx");
 const { erasing } = await load("/editor/panels/components.ts");
 const { DesignPanel } = await load("/editor/panels/DesignPanel.tsx");
+const { AxisFields } = await load("/editor/panels/InstanceFields.tsx");
 
 type Props = { onClick: () => void; onCancel?: (event: Event) => void; onSubmit: (event: object) => void; onChange: (event: object) => void; onKeyDown: (event: object) => void; onBlur?: () => void };
 const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))?.[1] as Props;
@@ -589,6 +590,26 @@ test("X か Y の ⌘S で、フレームがほかのフレームから出ても
       assert.deepEqual([page.activeElement === input, shownIn(input)], [true, "900"], `${label}、画面の直下 ${screen} から: 欄を作り直すと、カーソルが外れ、続けて打った delete でフレームが消える。直し方: 見出しが替わっても、X のある節の key を替えない`);
       t.mock.timers.reset();
     }
+});
+
+test("項目の欄を空にした ⌘S で、その項目がなくなったら、カーソルを欄から外す。名前を直した ⌘S では、欄に残す", async (t) => {
+  for (const [typed, left] of [["", ["大きさ"]], ["見た目", ["見た目", "大きさ"]]] as const) {
+    const edits = editing(async () => {});
+    const send = () => edits.edit(async () => 6);
+    const panel = (names: readonly string[]) => createElement(AxisFields, { axes: names.map((name) => ({ name, option: "中" })), edits, onAxis() {}, onAxisName: send, onOption: send, onAdd() {} });
+    const { show } = open(t, () => panel(["状態", "大きさ"]));
+    edits.shown(5);
+    const input = body.all("input")[1]!;
+    input.focus();
+    flushSync(() => propsOf(input).onChange({ target: { value: typed } }));
+    await edits.save(async () => {});
+    show(panel(left));
+    edits.shown(6);
+    await rendered();
+    const inputs = body.all("input");
+    assert.deepEqual([inputs.indexOf(page.activeElement), shownIn(inputs[1]!)], [typed ? 1 : -1, left[0]], `「${typed}」: 欄に残すと、続けて打った字で「大きさ」の名前が変わる`);
+    t.mock.timers.reset();
+  }
 });
 
 test("読めない値のまま ⌘S を押したら、何も送らず、打った文字を欄に残す。欄を離れたら、元の値に戻す", async (t) => {

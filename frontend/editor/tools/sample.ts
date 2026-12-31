@@ -37,6 +37,9 @@ export const layout = (direction: string, [top, right, bottom, left]: number[], 
   return { direction, padding: { top: px(top), right: px(right), bottom: px(bottom), left: px(left) }, gap: px(gap), rowGap: px(0) };
 };
 
+export const words = (text: string, role = "", more: Partial<Element> = {}) =>
+  element(3, 4, 16, 24, { name: `${text}の名前`, text: { text, role, color: { direct: { r: 0, g: 0, b: 0, a: 255 } }, fontSize: { direct: 16 }, font: "", lineHeight: { direct: 24 }, align: "", autoWidth: true }, ...more });
+
 type EveryValue<T> = { [Item in keyof T]-?: T[Item][] };
 
 const strokes = [
