@@ -1242,10 +1242,14 @@ button {
   flex-direction: column;
   gap: 20px;
   padding: 16px;
-  padding-right: var(--scrollbar);
+  padding-right: 2px;
   overflow-y: auto;
   border-left: 1px solid var(--line);
   background: var(--surface);
+}
+
+.panel > * {
+  max-width: 255px;
 }
 
 .panel :is(button, input, textarea) {
@@ -1426,25 +1430,29 @@ button {
   text-align: right;
 }
 
+.field:has(.bind) {
+  gap: 3px;
+  padding-right: 6px;
+}
+
+.field:has(.bind) input {
+  text-overflow: ellipsis;
+}
+
 .field .bind {
   flex: none;
-  width: 20px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 -6px 0 -5px;
-  padding: 0;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid;
   background: transparent;
   color: var(--ink-soft);
+  font-size: 10.5px;
 }
 
 .field .bind.bound {
-  color: var(--accent);
-}
-
-.field .bind.bound path {
-  fill: currentColor;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .field .bind:disabled {
