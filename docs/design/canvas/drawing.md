@@ -36,7 +36,7 @@ sequenceDiagram
 | 2 | `frontend/sync/documents.ts` |
 | 3 | `internal/adapter/screen/contents.go`。画面で受け取る型は `frontend/render/document.ts` |
 | 4 | `frontend/render/scene.ts`。先に行う自動配置の計算は [layout.md](layout.md) に書く |
-| 5、7 | `frontend/render/painter.ts`。文字の並べ方と、Mac の書体の読み込みは [text.md](text.md) に書く。WebGL の描画先は `frontend/render/webgl.ts` |
+| 5、7 | `frontend/render/painter.ts`。文字の並べ方と、Mac の書体の読み込みは [text.md](text.md) に書く。WebGL の描画先は `frontend/render/webgl.ts`、描画先を画面の倍率に合わせ、失ったら作り直す面は `frontend/render/surface.ts` |
 | 11 の窓口 | `internal/adapter/screen/images.go` |
 | 11、12 | `frontend/render/images.ts` |
 | 6、9 | `frontend/editor/canvas/viewer.ts`。計算は `frontend/editor/canvas/view.ts`、記録は `frontend/editor/canvas/remembered.ts` |
