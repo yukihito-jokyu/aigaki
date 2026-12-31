@@ -702,6 +702,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               edits={edits}
               drawnPath={drawnPath}
               pen={pen}
+              linked={prototyping}
               middle={middle}
               reveal={reveal}
               dropping={dropping}

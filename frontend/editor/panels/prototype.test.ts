@@ -189,7 +189,7 @@ test("右の欄は、「デザイン」と「プロトタイプ」を、上の�
 
 test("編集画面は、タブを、選ぶ要素やページを替えても残し、「プロトタイプ」の間だけ、欄と矢印を出す。動作は最新の文書から作って送る", () => {
   const lines = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8").split("\n").map((line) => line.trim());
-  assert.deepEqual(lines.filter((line) => /rototyping/.test(line)), ["const [prototyping, setPrototyping] = useState(false);", "prototyping && file && page && !variable ? (", "onPrototype={setPrototyping}"]);
+  assert.deepEqual(lines.filter((line) => /rototyping/.test(line)), ["const [prototyping, setPrototyping] = useState(false);", "linked={prototyping}", "prototyping && file && page && !variable ? (", "onPrototype={setPrototyping}"]);
   const at = lines.indexOf("<PrototypeFields");
   assert.deepEqual(lines.slice(at + 1, at + 8), [
     "key={selected.join()}",

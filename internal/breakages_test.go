@@ -101,6 +101,7 @@ const (
 	values       = "frontend/editor/panels/values.ts"
 	prototyping  = "frontend/editor/panels/prototype.ts"
 	protoFields  = "frontend/editor/panels/PrototypeFields.tsx"
+	arrows       = "frontend/editor/tools/links.ts"
 	pages        = "frontend/editor/panels/pages.ts"
 	pageRows     = "frontend/editor/panels/PageList.tsx"
 	colorRows    = "frontend/editor/panels/ColorPicker.tsx"
@@ -4436,6 +4437,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"「デザイン」のタブを押すと、見た目の欄に戻す", designing, "onClick={() => onPrototype(false)}", "onClick={() => onPrototype(true)}", "右の欄は、「デザイン」と「プロトタイプ」を、上のタブで切り替える。変数の設定が出ている間は、タブを出さない"},
 	{"いま出しているタブに、印を付ける", designing, "aria-pressed={!!prototype}", "aria-pressed={!prototype}", "右の欄は、「デザイン」と「プロトタイプ」を、上のタブで切り替える。変数の設定が出ている間は、タブを出さない"},
 	{"変数の設定が出ている間は、動きの欄に替えない", editor, "prototyping && file && page && !variable ? (", "prototyping && file && page ? (", "編集画面は、タブを、選ぶ要素やページを替えても残し、「プロトタイプ」の間だけ、欄と矢印を出す。動作は最新の文書から作って送る"},
+	{"矢印は、「プロトタイプ」のタブの間だけ出す", editor, "linked={prototyping}", "linked", "編集画面は、タブを、選ぶ要素やページを替えても残し、「プロトタイプ」の間だけ、欄と矢印を出す。動作は最新の文書から作って送る"},
 	{"ポインターを重ねたときの組み合わせを、最新の文書で送る", editor, "chooseVariant(hoveredFor)", "chooseVariant(chosenFor)", "編集画面は、タブを、選ぶ要素やページを替えても残し、「プロトタイプ」の間だけ、欄と矢印を出す。動作は最新の文書から作って送る"},
 	{"時間は、10 秒までにする", values, "seconds <= 10 ? seconds", "true ? seconds", "時間は、0 から 10 までの秒を受け付け、全角の数字と「．」、後ろの「秒」と「s」も読む。「。」「，」「ー」は、小数点とも数とも読まない"},
 	{"時間は、後ろの「秒」と「s」も読む", values, ".replace(/(秒|s)$/, \"\")", "", "時間は、0 から 10 までの秒を受け付け、全角の数字と「．」、後ろの「秒」と「s」も読む。「。」「，」「ー」は、小数点とも数とも読まない"},
@@ -4456,6 +4458,16 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"ポインターを重ねたときの一覧で、いまの組み合わせを選んでおく", variantList, "hoverOf(document, document.elements![id]!.instance!) ?? NO_HOVER", "NO_HOVER", "ポインターを重ねたときの一覧には、先頭に「変えない」を足し、いまの組み合わせを選んでおく。違う組み合わせを一緒に選ぶと「-」にする。1 つしかないか、違う部品を選ぶと、出さない"},
 	{"「変えない」を選ぶと、ポインターを重ねたときの組み合わせを外す", variantList, "original === NO_HOVER ? { noHover: true } : ", "", "ポインターを重ねたときの組み合わせを選ぶと、その原本の、最新の名前を送り、「変えない」を選ぶと外す。もうなければ、断る"},
 	{"ポインターを重ねたときに選んだ組み合わせは、いつもの組み合わせを変えない", variantList, "{ hover: choiceIn(document, original) }", "{ choice: choiceIn(document, original) }", "ポインターを重ねたときの組み合わせを選ぶと、その原本の、最新の名前を送り、「変えない」を選ぶと外す。もうなければ、断る"},
+	{"矢印は、選んだ要素だけから引く", arrows, "outlines.flatMap((from) => {\n    const target = document.elements![from.id]!.click?.frame;", "outlines.slice(0, 1).flatMap((from) => {\n    const target = document.elements![from.id]!.click?.frame;", "矢印は、選んだ要素の動作の分だけを、移動先のフレームへ引く。動作のない要素、閉じる動作、選んでいない要素には引かない"},
+	{"閉じる動作には、矢印を引かない", arrows, "return target ? [{ from, target }] : [];", "return document.elements![from.id]!.click ? [{ from, target: target ?? \"home\" }] : [];", "矢印は、選んだ要素の動作の分だけを、移動先のフレームへ引く。動作のない要素、閉じる動作、選んでいない要素には引かない"},
+	{"画面の中の移動先にも、矢印を引く", arrows, ", ...framesIn(node.children)]", "]", "移動先が、画面の中、グループの中、並べたフレームの中、ロック中のどれでも、画面に出ている所へ矢印を引く"},
+	{"ほかのページの移動先には、ページの名前も添える", arrows, "away.has(target) ? `${name}（${away.get(target)}）` : name", "name", "移動先が、ほかのページにあるか、非表示なら、その名前を添える。ほかのページなら、ページの名前も添える"},
+	{"矢印は、移動先がまるごと左なら、左の端から引く", arrows, "const left = rightOf(to) <= from.x;", "const left = false;", "矢印は、移動先がまるごと右なら右の端から左の端へ、まるごと左なら左の端から右の端へ引き、横が重なれば、右の端から外を回して右の端へ引く"},
+	{"横が重なるときは、右の端へ、外を回して引く", arrows, "const beside = left || to.x >= rightOf(from);", "const beside = true;", "矢印は、移動先がまるごと右なら右の端から左の端へ、まるごと左なら左の端から右の端へ引き、横が重なれば、右の端から外を回して右の端へ引く"},
+	{"横が重なるときの線は、どちらの右の端よりも外を通す", arrows, "Math.max(start.x, end.x) + SHORT * 2", "start.x + SHORT", "矢印の線は、始まりと終わりで横を向き、先の形は、移動先を指す。横が重なるときの線は、どちらの右の端よりも外を通る"},
+	{"矢印の先は、移動先を向く", arrows, "const into = beside ? out : -1;", "const into = 1;", "矢印の線は、始まりと終わりで横を向き、先の形は、移動先を指す。横が重なるときの線は、どちらの右の端よりも外を通る"},
+	{"矢印は、「プロトタイプ」の間だけ描く", canvas, "{linked && shownPage && view && <Links", "{shownPage && view && <Links", "矢印は、「プロトタイプ」の間だけ、ドラッグ中の位置から描く。押しても反応せず、下の要素を選べる"},
+	{"矢印の下の要素を選べる", "frontend/app.css", ".pen-marks,\n.links {", ".pen-marks {", "矢印は、「プロトタイプ」の間だけ、ドラッグ中の位置から描く。押しても反応せず、下の要素を選べる"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

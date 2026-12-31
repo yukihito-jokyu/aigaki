@@ -933,7 +933,8 @@ button {
 
 .frames,
 .typing-marks,
-.pen-marks {
+.pen-marks,
+.links {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -1015,7 +1016,8 @@ button {
   border-bottom: 1.5px solid var(--ink);
 }
 
-.pen-marks svg {
+.pen-marks svg,
+.links svg {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -1026,6 +1028,21 @@ button {
 
 .pen-marks .handle-line {
   stroke-width: 1.5px;
+}
+
+.links circle {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.link-name {
+  position: absolute;
+  padding: 3px 10px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  white-space: nowrap;
 }
 
 .point {
