@@ -3,13 +3,14 @@ import type { LaidOut } from "../../render/layout.ts";
 import type { Engine } from "../../render/paragraph.ts";
 import { around, cornersOf, type Node, type Rect } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
-import { holdsComponent, originalsIn } from "../tools/originals.ts";
+import { calledIn, holdsComponent, originalsIn } from "../tools/originals.ts";
 import { drawnIn, encloses, flows, holds, isInSight, isScreen, modeIn, movedBy, outermost, overlap, type Piece, piecesOf, placedIn, type Point, pull, showsIn } from "../tools/selection.ts";
 
 export type Fix = "unlock" | "show";
 
 export type Layer = {
   id: string;
+  name: string;
   element: Element;
   within: string[];
   original?: string;
@@ -27,6 +28,7 @@ export type Layers = ReadonlyMap<string, Layer>;
 export function layersOf(document: Contents, page?: Page): Layers {
   const layers = new Map<string, Layer>();
   const originals = originalsIn(document);
+  const called = calledIn(document);
   const visit = (ids: string[], within: string[], above: { locked: boolean; hidden: boolean }) => {
     const rows = ids.map((id, index) => ({ id, index }));
     for (const { id, index } of flows(document.elements![within.at(-1) ?? ""]) ? rows : rows.reverse()) {
@@ -34,6 +36,7 @@ export function layersOf(document: Contents, page?: Page): Layers {
       const covered = above.locked || above.hidden;
       layers.set(id, {
         id,
+        name: called.get(id) ?? element.name,
         element,
         within,
         original: originals.get(id),

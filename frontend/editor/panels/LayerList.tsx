@@ -28,9 +28,9 @@ function KindIcon({ element }: { element: Element }) {
 
 type RowProps = { layer: Layer; opened: boolean; current: boolean; target: boolean };
 
-const Row = memo(function Row({ layer: { id, element, within, original, covered, fix }, opened, current, target }: RowProps) {
+const Row = memo(function Row({ layer: { id, name, element, within, original, covered, fix }, opened, current, target }: RowProps) {
   const left = within.length * INDENT;
-  const { name, hidden, locked, children } = element;
+  const { hidden, locked, children } = element;
   const holding = !!children?.length;
   const part = !!element.instance || original !== undefined;
   return (

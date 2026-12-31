@@ -47,6 +47,27 @@ func TestComponentEditsAreUndoneOnce(t *testing.T) {
 			first, second := now.Elements[group[0]], now.Elements[placed[0]]
 			return first.Content.(document.Text).Text == "ログイン" && first.Width == 64 && first.Height == 25 && second.Content.(document.Text).Text == "登録" && second.Width == 32 && second.Height == 26
 		}},
+		{"項目の名前", func(revision int) (int, error) {
+			return documents.NameVariants("file", revision, "button", []string{"状態"}, map[document.ElementID][]string{"original": {"通常"}})
+		}, func(now document.Contents) bool {
+			return reflect.DeepEqual(now.Components["button"].Axes, []document.Axis{{Name: "状態", Options: []string{"通常"}}}) && reflect.DeepEqual(now.Elements["button"].Content, document.Instance{Component: "button", Choice: []string{"通常"}})
+		}},
+		{"組み合わせの追加", func(revision int) (int, error) {
+			return documents.AddVariant("file", revision, "original", "off", []string{"無効"}, 300, -20)
+		}, func(now document.Contents) bool {
+			return reflect.DeepEqual(now.Elements["off"].Attributes, document.Attributes{Name: "ボタン", X: 300, Y: -20, Content: document.Group{}}) && reflect.DeepEqual(now.Components["button"].Variants[1], document.Variant{Choice: []string{"無効"}, Root: "off"})
+		}},
+		{"組み合わせのある部品の配置", func(revision int) (int, error) {
+			return documents.CreateElement("file", revision, screen.NewElement{ID: "second", Page: "page", Instance: &screen.NewInstance{Component: "button", Choice: []string{"通常"}}})
+		}, func(now document.Contents) bool {
+			return reflect.DeepEqual(now.Elements["second"].Content, document.Instance{Component: "button", Choice: []string{"通常"}})
+		}},
+		{"組み合わせの切り替え", func(revision int) (int, error) {
+			return documents.ChangeElements("file", revision, changes{"button": {Choice: []string{"無効"}}}, nil)
+		}, func(now document.Contents) bool {
+			first, second := now.Elements["button"], now.Elements["second"].Content.(document.Instance)
+			return reflect.DeepEqual(first.Content, document.Instance{Component: "button", Choice: []string{"無効"}}) && first.X == 5 && first.Y == 6 && slices.Equal(second.Choice, []string{"通常"})
+		}},
 	} {
 		before := must[session.Snapshot](t)(files.Get("file"))
 		revision := must[int](t)(c.run(before.Revision))
@@ -131,6 +152,25 @@ func TestRefusedComponentEditsChangeNothing(t *testing.T) {
 			return d.ChangeElements("file", 1, changes{"text": {Texts: map[document.TextRole]string{"text": "a"}}}, nil)
 		}, document.ErrType},
 		"もうない部品を解除する": {func(d *screen.Documents) (int, error) { return d.DetachInstances("file", 1, ids{"none"}, nil) }, document.ErrNotFound},
+		"古い番号で名前を変える": {func(d *screen.Documents) (int, error) {
+			return d.NameVariants("file", 0, "button", []string{"状態"}, map[document.ElementID][]string{"original": {"通常"}})
+		}, session.ErrRevisionConflict},
+		"もうない部品の名前を変える": {func(d *screen.Documents) (int, error) { return d.NameVariants("file", 1, "none", nil, nil) }, document.ErrNotFound},
+		"古い番号で組み合わせを足す": {func(d *screen.Documents) (int, error) {
+			return d.AddVariant("file", 0, "original", "new", []string{"無効"}, 0, 0)
+		}, session.ErrRevisionConflict},
+		"項目のない部品に組み合わせを足す": {func(d *screen.Documents) (int, error) {
+			return d.AddVariant("file", 1, "original", "new", nil, 0, 0)
+		}, document.ErrValue},
+		"登録していない組み合わせに替える": {func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 1, changes{"button": {Choice: []string{"無効"}}}, nil)
+		}, document.ErrReference},
+		"登録していない組み合わせを置く": {func(d *screen.Documents) (int, error) {
+			return d.CreateElement("file", 1, screen.NewElement{ID: "new", Page: "page", Instance: &screen.NewInstance{Component: "button", Choice: []string{"無効"}}})
+		}, document.ErrReference},
+		"部品でない要素の組み合わせを替える": {func(d *screen.Documents) (int, error) {
+			return d.ChangeElements("file", 1, changes{"text": {Choice: []string{"通常"}}}, nil)
+		}, document.ErrType},
 	} {
 		files, documents := openContents(t, contents)
 		must[session.Snapshot](t)(files.Apply("file", 0, document.RenameFile{Name: "進めた"}))

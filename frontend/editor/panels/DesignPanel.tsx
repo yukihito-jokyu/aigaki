@@ -5,9 +5,9 @@ import type { Pen, Step, Target } from "../tools/pen.ts";
 import { asDrawn, type Chosen } from "../tools/selection.ts";
 import type { Arrangement } from "../tools/alignment.ts";
 import { Arrange } from "./Arrange.tsx";
-import { ColorField, Field, SizeField } from "./Field.tsx";
-import type { Component } from "./components.ts";
-import { DetachField, InstanceTexts, type OwnTexts, type Original, OriginalField, OriginalNote } from "./InstanceFields.tsx";
+import { type ChoiceProps, ColorField, Field, SizeField } from "./Field.tsx";
+import type { Original as Edited } from "./components.ts";
+import { type Axes, AxisFields, DetachField, InstanceTexts, type OwnTexts, type Original, OriginalField, OriginalNote, VariantField } from "./InstanceFields.tsx";
 import { LayoutFields } from "./LayoutFields.tsx";
 import { ModeFields, type PageModes } from "./ModeFields.tsx";
 import { addPart, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
@@ -32,8 +32,10 @@ type DesignPanelProps = {
   path?: { target: Target; pen: Pen };
   onStep: (step: Step) => Sent | undefined;
   onDone: () => void;
-  edited?: Component;
+  edited?: Edited;
+  axes?: Axes;
   original?: Original;
+  variants?: ChoiceProps;
   ownTexts?: OwnTexts;
   onDetach?: () => void;
   variable?: ReactNode;
@@ -41,7 +43,7 @@ type DesignPanelProps = {
 };
 
 export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(drawn: Chosen[]) => void> }) {
-  const { chosen, edits, edited, original, ownTexts, onDetach, variable, modes, onChange } = props;
+  const { chosen, edits, edited, original, variants, ownTexts, onDetach, variable, modes, onChange } = props;
   const [drawn, setDrawn] = useState<Chosen[]>([]);
   useImperativeHandle(ref, () => setDrawn, []);
   return (
@@ -56,6 +58,7 @@ export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(dr
       ) : onDetach ? (
         <div className="settings">
           {original && <OriginalField {...original} />}
+          {variants && <VariantField {...variants} />}
           {ownTexts && <InstanceTexts key={ownTexts.id} {...ownTexts} edits={edits} />}
           <DetachField onDetach={onDetach} />
         </div>
@@ -92,7 +95,7 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, onName, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, original, ownTexts, onDetach, modes }: DesignPanelProps & { drawn: Chosen[] }) {
+function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, onName, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, axes, original, variants, ownTexts, onDetach, modes }: DesignPanelProps & { drawn: Chosen[] }) {
   const name = path ? undefined : nameOf(chosen);
   const picture = pictureOf(chosen);
   const bindNumber: BindNumber = (...items) => numberBindingOf(chosen, items, variables.numbers, { onChange, onLatest });
@@ -112,10 +115,12 @@ function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, 
   return (
     <div className="settings">
       {edited && <OriginalNote {...edited} />}
+      {axes && <AxisFields {...axes} edits={edits} />}
       {name !== undefined && (
         <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange(changeAll(chosen, () => ({ name })))} />
       )}
       {original && <OriginalField {...original} />}
+      {variants && <VariantField {...variants} />}
       {ownTexts && <InstanceTexts {...ownTexts} edits={edits} />}
       {units > 1 && <Arrange units={units} onArrange={onArrange} />}
       {chosen.every(({ letters }) => letters) && <TextFields chosen={chosen} edits={edits} bind={bindNumber} onChange={onChange} onText={onText} />}

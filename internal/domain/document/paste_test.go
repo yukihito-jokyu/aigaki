@@ -393,6 +393,12 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 	sized.Numbers = spaced.Numbers
 	sized.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Text{FontSize: document.FromVariable[float64]("round")}}}
 	dark.Settings.Mode = document.Dark
+	states := apply(t, unlocked(withStates(t)), document.ChangePageMode{ID: "parts", Mode: document.Dark}, choose("kinds", off(nil)))
+	renamed := apply(t, states, document.NameVariants{ID: "card", Axes: []string{"状態"}, Choices: map[document.ElementID][]string{"original": {"通常"}, "off": {"停止"}}})
+	split := apply(t, states, document.NameVariants{ID: "card", Axes: []string{"状態", "大きさ"}, Choices: map[document.ElementID][]string{"original": {"通常", "中"}, "off": {"無効", "中"}}})
+	plain := apply(t, withTwoTexts(t), document.NameVariants{ID: "card", Axes: []string{"状態"}, Choices: map[document.ElementID][]string{"original": {"通常"}}})
+	joined := apply(t, plain, document.NameVariants{ID: "card", Choices: map[document.ElementID][]string{"original": nil}})
+	erased := apply(t, states, choose("kinds", on(nil)), document.DeleteElements{IDs: ids{"off"}, WithTexts: true})
 	for name, c := range map[string]struct {
 		contents, copied document.Contents
 		root             document.ElementID
@@ -400,16 +406,22 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		as               copies
 		reason           error
 	}{
-		"使用中の識別子":      {layers(), layers(), "back", "page", copies{"back": "front"}, document.ErrDuplicateID},
-		"コピーしていない要素":   {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
-		"ないページ":        {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
-		"原本にない文字":      {layers(), written, "last", "page", copies{"last": "new"}, document.ErrReference},
-		"取り消した色の変数":    {layers(), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
-		"消した色の変数":      {apply(t, unused, document.DeleteVariable{ID: "ink"}), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
-		"取り消した数値の変数":   {layers(), spaced, "back", "page", copies{"back": "new"}, document.ErrReference},
-		"登録を取り消した共通部品": {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
-		"別モードで消した数の変数": {dark, sized, "back", "page", copies{"back": "new"}, document.ErrReference},
-		"別モードで消した共通部品": {dark, registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
+		"使用中の識別子":          {layers(), layers(), "back", "page", copies{"back": "front"}, document.ErrDuplicateID},
+		"コピーしていない要素":       {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
+		"ないページ":            {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
+		"原本にない文字":          {layers(), written, "last", "page", copies{"last": "new"}, document.ErrReference},
+		"取り消した色の変数":        {layers(), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"消した色の変数":          {apply(t, unused, document.DeleteVariable{ID: "ink"}), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"取り消した数値の変数":       {layers(), spaced, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"登録を取り消した共通部品":     {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
+		"別モードで消した数の変数":     {dark, sized, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"別モードで消した共通部品":     {dark, registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
+		"名前を変えた組み合わせ":      {renamed, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"項目を足した後の共通部品":     {split, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"項目をなくした後の共通部品":    {joined, plain, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"消した組み合わせ":         {erased, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"別モードで名前を変えた組み合わせ": {renamed, states, "kinds", "parts", copies{"kinds": "new"}, document.ErrReference},
+		"別モードで消した組み合わせ":    {erased, states, "kinds", "parts", copies{"kinds": "new"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {
 			refuse(t, c.contents, c.reason, 0, paste(open(t, c.copied).Copy(ids{c.root}, nil), c.page, c.as))
@@ -430,13 +442,15 @@ func screensInModes(modes modes, piece document.Element) document.Contents {
 	return document.Contents{
 		ID:         "file",
 		Settings:   document.Settings{Name: "見本", Mode: modes.file, PageOrder: []document.PageID{"page"}},
-		Pages:      map[document.PageID]document.Page{"page": {Name: "ページ", Mode: modes.page, Children: ids{"from", "to", "root"}}},
-		Components: map[document.ComponentID]document.Component{"made": {Variants: []document.Variant{{Root: "root"}}}},
+		Pages:      map[document.PageID]document.Page{"page": {Name: "ページ", Mode: modes.page, Children: ids{"from", "to", "plain", "root"}}},
+		Components: map[document.ComponentID]document.Component{"made": {Axes: []document.Axis{{Options: []string{"変わらない", "変わる"}}}, Variants: []document.Variant{{Choice: []string{"変わらない"}, Root: "plain"}, {Choice: []string{"変わる"}, Root: "root"}}}},
 		Numbers:    map[document.VariableID]document.Variable[float64]{"size": {Name: "大きさ", Light: 32, Dark: 14}, "same": {Name: "同じ", Light: 32, Dark: 32}},
 		Elements: map[document.ElementID]document.Element{
 			"from":  screen(modes.from, ids{"piece"}),
 			"to":    screen(modes.to, nil),
 			"piece": piece,
+			"plain": {Attributes: document.Attributes{X: 900, Content: document.Group{}}, Children: ids{"still"}},
+			"still": {Attributes: document.Attributes{X: 120, Width: 192, Height: 38, Content: textIn(document.Direct(16.0), nil)}},
 			"root":  {Attributes: document.Attributes{X: 900, Content: document.Group{}}, Children: ids{"label"}},
 			"label": {Attributes: document.Attributes{Width: 192, Height: 38, Content: textIn(document.FromVariable[float64]("size"), nil)}},
 		},
@@ -459,7 +473,7 @@ func TestPasteInAnotherModeNeverHidesTheSameSpot(t *testing.T) {
 		{"グループ", shown(40, 0, 0, document.Group{}, "item"), func(_, inside document.ElementID, _, _ float64) document.LaidOut {
 			return document.LaidOut{inside: {X: 5, Y: 20, Width: 84, Height: 17}}
 		}},
-		{"部品", shown(40, 0, 0, document.Instance{Component: "made"}), func(id, _ document.ElementID, _, _ float64) document.LaidOut {
+		{"部品", shown(40, 0, 0, document.Instance{Component: "made", Choice: []string{"変わる"}}), func(id, _ document.ElementID, _, _ float64) document.LaidOut {
 			return document.LaidOut{id + "/label": {Width: 84, Height: 17}}
 		}},
 	} {
@@ -503,6 +517,12 @@ func TestPasteInAnotherModeNeverHidesTextOutsideItsShape(t *testing.T) {
 	zero := document.Direct(0.0)
 	row := at(0, 0, 100, 40, document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: zero, RowGap: zero, Padding: document.Padding{Top: zero, Right: zero, Bottom: zero, Left: zero}}}, "shape")
 	row.WidthBy = document.HugContent
+	size := document.FromVariable[float64]("size")
+	hugging := func(gap document.Value[float64], padding document.Padding) document.Element {
+		frame := at(5, 5, 128, 38, document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: gap, RowGap: zero, Padding: padding}})
+		frame.WidthBy = document.HugContent
+		return frame
+	}
 	for _, c := range []struct {
 		name   string
 		piece  document.Element
@@ -527,6 +547,8 @@ func TestPasteInAnotherModeNeverHidesTextOutsideItsShape(t *testing.T) {
 		{"文字がはみ出す図形", at(40, 20, 100, 40, document.Rectangle{}, "text"), elements{"text": words}, sameCorner, "text", small, document.Dark, 0},
 		{"文字がはみ出す部品を入れたグループ", at(40, 20, 0, 0, document.Group{}, "placed"), elements{"placed": at(0, 0, 0, 0, document.Instance{Component: "button"}), "origin": wide["origin"], "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, apart, "-placed/text", small, document.Dark, 0},
 		{"並びの中の図形に文字があるグループ", at(40, 20, 0, 0, document.Group{}, "row"), elements{"row": row, "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, sameCorner, "text", small, document.Dark, 0},
+		{"図形の中に、間隔が変数のフレームがあるグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": hugging(size, document.Padding{Top: zero, Right: zero, Bottom: zero, Left: zero})}, apart, "text", small, document.Dark, 0},
+		{"図形の中に、余白が変数のフレームがあるグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": hugging(zero, document.Padding{Top: zero, Right: size, Bottom: zero, Left: size})}, apart, "text", small, document.Dark, 0},
 		{"同じモードの画面へ貼るグループ", group, elements{"shape": wide["shape"], "text": words, "badge": badge, "count": words}, badged, "text", kept, document.Light, 0},
 		{"1×1 の図形", at(40, 20, 1, 1, document.Rectangle{}), elements{"badge": badge, "count": words}, badged, "none", kept, document.Dark, 0},
 		{"1×1 の図形があるグループ", group, elements{"shape": wide["shape"], "text": words}, at(40, 20, 1, 1, document.Rectangle{}), "text", small, document.Dark, 0},
@@ -562,14 +584,6 @@ func TestPasteInAnotherModeNeverHidesTextOutsideItsShape(t *testing.T) {
 	}
 }
 
-func TestPasteInAnotherModeRefusesAMissingVariant(t *testing.T) {
-	screens := modes{document.Light, document.Inherit, document.Light, document.Dark}
-	named := screensInModes(screens, document.Element{Attributes: document.Attributes{Content: document.Instance{Component: "made", Choice: []string{"停止"}}}})
-	named.Components["made"] = document.Component{Axes: []document.Axis{{Options: []string{"停止"}}}, Variants: []document.Variant{{Choice: []string{"停止"}, Root: "root"}}}
-	unnamed := screensInModes(screens, document.Element{Attributes: document.Attributes{Content: document.Rectangle{}}})
-	refuse(t, unnamed, document.ErrReference, 0, paste(open(t, named).Copy(ids{"piece"}, nil), "page", copies{"piece": "new"}, "to"))
-}
-
 func TestPasteKeepsWhatShrinksInAnotherModeInSight(t *testing.T) {
 	size, same, plain, zero := document.FromVariable[float64]("size"), document.FromVariable[float64]("same"), document.Direct(16.0), document.Direct(0.0)
 	text := textIn
@@ -599,7 +613,8 @@ func TestPasteKeepsWhatShrinksInAnotherModeInSight(t *testing.T) {
 		{"ライトとダークが同じ変数の文字", text(same, &same), nil, fixed, apart, -100, -100, 0},
 		{"中の文字", still, words, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
 		{"高さだけ内容に合わせる", still, words, hugs(document.Fixed, document.HugContent), apart, -100, 0, 0},
-		{"中の部品の文字", still, document.Instance{Component: "made"}, hugs(document.HugContent, document.HugContent), apart, -100, 0, 0},
+		{"中の部品の文字", still, document.Instance{Component: "made", Choice: []string{"変わる"}}, hugs(document.HugContent, document.HugContent), apart, -100, 0, 0},
+		{"中の部品の、変数を使わない組み合わせ", still, document.Instance{Component: "made", Choice: []string{"変わらない"}}, hugs(document.HugContent, document.HugContent), apart, -100, -100, 0},
 		{"間隔", row(size, zero, zero, zero, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
 		{"行の間隔", row(zero, size, zero, zero, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
 		{"上の余白", row(zero, zero, size, zero, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
@@ -623,8 +638,9 @@ func TestPasteKeepsWhatShrinksInAnotherModeInSight(t *testing.T) {
 		{"同じモードの画面へ貼り付けるグループ", document.Group{}, words, empty, modes{document.Light, document.Inherit, document.Dark, document.Dark}, -100, -100, 0},
 		{"グループの左上は外でも、中の文字の左上が見えるグループ", document.Group{}, words, empty, apart, -100, -100, 120},
 		{"グループの左上は見えても、中の文字の左上が外のグループ", document.Group{}, words, empty, apart, 10, 110, -110},
-		{"置いた部品の文字", document.Instance{Component: "made"}, nil, empty, apart, -100, 0, 0},
-		{"左上が見える部品の文字", document.Instance{Component: "made"}, nil, empty, apart, 40, 40, 0},
+		{"置いた部品の文字", document.Instance{Component: "made", Choice: []string{"変わる"}}, nil, empty, apart, -100, 0, 0},
+		{"左上が見える部品の文字", document.Instance{Component: "made", Choice: []string{"変わる"}}, nil, empty, apart, 40, 40, 0},
+		{"置いた部品の、変数を使わない組み合わせ", document.Instance{Component: "made", Choice: []string{"変わらない"}}, nil, empty, apart, -220, -220, 0},
 	} {
 		piece := document.Element{Attributes: document.Attributes{X: c.x, Y: 20, Width: 192, Height: 38, Content: c.content}}
 		c.sizing(&piece.Attributes)

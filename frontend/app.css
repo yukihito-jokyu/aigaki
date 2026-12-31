@@ -1387,6 +1387,16 @@ button {
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
+.axis {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  gap: 8px 4px;
+}
+
+.axis form:first-child {
+  grid-column: 1 / -1;
+}
+
 .field {
   position: relative;
   height: 32px;
@@ -1458,6 +1468,18 @@ button {
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.variant .field > span:first-child {
+  flex: 0 99999 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.variant .field .chosen {
+  flex: 1 1 auto;
 }
 
 .sizing {

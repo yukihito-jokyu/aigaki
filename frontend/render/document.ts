@@ -63,6 +63,7 @@ export type Contents = {
   pages: Page[] | null;
   elements: Table<Element>;
   components: Table<{ choice: string[] | null; root: string }[] | null>;
+  axes?: Table<string[] | null>;
   colors: Table<Variable<Color>>;
   numbers: Table<Variable<number>>;
 };

@@ -3,29 +3,36 @@ import type { Contents, Element, Page } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import { originalOf, ownText, partOf, roleOf } from "../../render/scene.ts";
 import { SMALLEST_DRAG } from "../tools/frames.ts";
+import { calledIn } from "../tools/originals.ts";
 import { type Layers, originalAround } from "./layers.ts";
 
-export type Component = { id: string; original: string; name: string; places: number };
+export type Original = { root: string; name: string; places: number };
+export type Component = { id: string; name: string; places: number; originals: Original[] };
 
 const { compare } = new Intl.Collator("ja");
 
 type Row = { id: string; name: string };
 export const byName = (a: Row, b: Row) => compare(a.name, b.name) || compare(a.id, b.id);
 
-export function componentsOf({ components, elements }: Contents): Component[] {
-  const places = new Map<string, number>();
+export function componentsOf(document: Contents): Component[] {
+  const { components, elements } = document;
+  const called = calledIn(document);
+  const used = new Map<string, number>();
   for (const element of Object.values(elements ?? {})) {
-    const id = element?.instance?.component;
-    if (id !== undefined) places.set(id, (places.get(id) ?? 0) + 1);
+    const root = element?.instance && originalOf(document, element.instance);
+    if (root) used.set(root, (used.get(root) ?? 0) + 1);
   }
   return Object.entries(components ?? {})
-    .map(([id, variants]) => ({ id, original: variants![0]!.root, name: elements![variants![0]!.root]!.name, places: places.get(id) ?? 0 }))
+    .map(([id, variants]) => {
+      const originals = variants!.map(({ root }) => ({ root, name: called.get(root)!, places: used.get(root) ?? 0 }));
+      return { id, name: elements![variants![0]!.root]!.name, places: originals.reduce((total, { places }) => total + places, 0), originals };
+    })
     .sort(byName);
 }
 
-export function editedIn(components: Component[], layers: Layers, selected: string[]): Component | undefined {
-  const [edited, ...others] = new Set(selected.map((id) => originalAround(layers, id)?.original));
-  return others.length === 0 ? components.find(({ id }) => id === edited) : undefined;
+export function editedIn(components: Component[], layers: Layers, selected: string[]): Original | undefined {
+  const [edited, ...others] = new Set(selected.map((id) => originalAround(layers, id)?.id));
+  return others.length === 0 ? components.flatMap(({ originals }) => originals).find(({ root }) => root === edited) : undefined;
 }
 
 export type InstanceText = { id: string; role: string; name: string; text: string; own: boolean; hidden: boolean };
@@ -62,20 +69,29 @@ export const placesWhere = (document: Contents, wanted: (element: Element, id: s
     .map((page) => ({ page, ids: within(document, page.children).filter((id) => wanted(document.elements![id]!, id)) }))
     .filter(({ ids }) => ids.length > 0);
 
-const placesIn = (document: Contents, wanted: (id: string, component: string) => boolean): Places =>
-  placesWhere(document, ({ instance }, id) => !!instance && wanted(id, instance.component));
+type Instance = NonNullable<Element["instance"]>;
+
+const placesIn = (document: Contents, wanted: (instance: Instance, id: string) => boolean): Places =>
+  placesWhere(document, ({ instance }, id) => !!instance && wanted(instance, id));
+
+function lostTexts(document: Contents, { component, texts }: Instance, gone: ReadonlySet<string>): string[] {
+  const own = textsUnder(document, texts, document.components![component]!.map(({ root }) => root)).filter(({ own }) => own);
+  const left = new Set(own.filter(({ id }) => !gone.has(id)).map(({ role }) => role));
+  return own.filter(({ role }) => !left.has(role)).map(({ text }) => text);
+}
 
 const rowsOf = (places: Places): Rows => places.map(({ page, ids }) => [page.name, placesLabel(ids.length)]);
 
 export function originalInUse(document: Contents, ids: string[]) {
   const gone = new Set(within(document, ids));
-  const originalsIn = (component: string) => document.components![component]!.filter(({ root }) => gone.has(root)).map(({ root }) => root);
-  const places = placesIn(document, (id, component) => !gone.has(id) && originalsIn(component).length > 0);
+  const places = placesIn(document, (instance, id) => !gone.has(id) && gone.has(originalOf(document, instance)));
   if (places.length === 0) return undefined;
-  const originals = new Set(places.flatMap(({ ids }) => ids.flatMap((id) => originalsIn(document.elements![id]!.instance!.component))));
+  const called = calledIn(document);
+  const used = places.flatMap(({ ids }) => ids.map((id) => document.elements![id]!.instance!));
+  const others = used.some(({ component }) => document.components![component]!.some(({ root }) => !gone.has(root)));
   return {
-    title: `${[...originals].map((root) => `「${document.elements![root]!.name}」`).join("")}は使用中なので削除できません`,
-    reason: "先に、使っている場所を消すか、連動を解除してください。",
+    title: `${[...new Set(used.map((instance) => `「${called.get(originalOf(document, instance))}」`))].join("")}は使用中なので削除できません`,
+    reason: `先に、使っている場所を消すか、${others ? "ほかの組み合わせに替えるか、" : ""}連動を解除してください。`,
     rows: rowsOf(places),
     places,
   };
@@ -93,10 +109,9 @@ export class LosesTexts extends Error {
 
 export function losesTexts(document: Contents, ids: string[], seen?: Rows): boolean {
   const gone = new Set(within(document, ids));
-  const lostFrom = (id: string) => textsOf(document, id).flatMap(({ id, own, text }) => (own && gone.has(id) ? [`「${text}」`] : []));
-  const places = placesIn(document, (id) => !gone.has(id) && lostFrom(id).length > 0);
+  const places = placesIn(document, (instance, id) => !gone.has(id) && lostTexts(document, instance, gone).length > 0);
   if (places.length === 0 || originalInUse(document, ids)) return false;
-  const texts = new Set(places.flatMap(({ ids }) => ids.flatMap(lostFrom)));
+  const texts = new Set(places.flatMap(({ ids }) => ids.flatMap((id) => lostTexts(document, document.elements![id]!.instance!, gone).map((text) => `「${text}」`))));
   const rows: Rows = [["消える文字", [...texts].join("")], ...rowsOf(places)];
   if (JSON.stringify(rows) !== JSON.stringify(seen)) throw new LosesTexts(ids, rows);
   return true;
@@ -110,9 +125,8 @@ export const erasing = (rows: Rows) => ({
 });
 
 export function textInUse(document: Contents, layers: Layers, ids: string[]) {
-  const lost = ids.filter((id) => layers.get(id)?.original === undefined && originalAround(layers, id));
-  const components = new Set(lost.map((id) => originalAround(layers, id)!.original));
-  const places = placesIn(document, (id, component) => components.has(component) && textsUnder(document, document.elements![id]!.instance!.texts, lost).some(({ own }) => own));
+  const lost = new Set(within(document, ids.filter((id) => layers.get(id)?.original === undefined && originalAround(layers, id))));
+  const places = placesIn(document, (instance) => lostTexts(document, instance, lost).length > 0);
   const [first, ...others] = places.flatMap(({ page, ids }) => ids.map((id) => ({ page: page.name, name: document.elements![id]!.name })));
   if (!first) return undefined;
   const more = others.length > 0 ? `と、ほか${others.length}か所` : "";

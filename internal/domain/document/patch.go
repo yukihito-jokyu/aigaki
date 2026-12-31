@@ -68,6 +68,15 @@ func ChangedPages(before, after Document) []PageID {
 			inside[after.pageOf(id)] = true
 		}
 	}
+	for id, component := range after.tables.components {
+		was := before.tables.components[id]
+		if was == nil || was == component || !slices.EqualFunc(was.Variants, component.Variants, func(a, b Variant) bool { return a.Root == b.Root }) {
+			continue
+		}
+		for _, variant := range component.Variants {
+			inside[after.pageOf(variant.Root)] = true
+		}
+	}
 	return slices.DeleteFunc(slices.Clone(after.tables.settings.PageOrder), func(id PageID) bool {
 		was := before.tables.pages[id]
 		return was != nil && !inside[id] && was.Mode == after.tables.pages[id].Mode && slices.Equal(was.Children, after.tables.pages[id].Children)
