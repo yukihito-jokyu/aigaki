@@ -765,7 +765,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               <PrototypeFields
                 key={selected.join()}
                 chosen={chosenElements}
-                screens={screensFor(file.document, page, chosenElements)}
+                {...screensFor(file.document, page, chosenElements)}
                 hover={hovers && { ...hovers, onChoose: chooseVariant(hoveredFor) }}
                 edits={edits}
                 onChange={changeEach}

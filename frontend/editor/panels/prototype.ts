@@ -30,17 +30,18 @@ export const goAll = (chosen: Chosen[], frame: string) => reclicked(chosen, (cli
 
 export const showAll = (chosen: Chosen[], change: Pick<Partial<Click>, "effect" | "seconds">) => reclicked(chosen, () => true, change);
 
-export function screensFor(document: Contents, page: Page, chosen: Chosen[]): Option[] {
+export function screensFor(document: Contents, page: Page, chosen: Chosen[]): { screens: Option[]; first?: string } {
   const others = document.pages!.filter(({ id }) => id !== page.id);
   const row = (on: Page | undefined, id: string) => ({ value: id, name: document.elements![id]!.name, ...(on && on.id !== page.id && { note: on.name }) });
-  const holdsAll = (screen: string) => {
+  const held = (screen: string) => {
     const inside = new Set(within(document, [screen]));
-    return chosen.every(({ id }) => inside.has(id));
+    return chosen.filter(({ id }) => inside.has(id)).length;
   };
-  const listed = [page, ...others].flatMap((on) => framesOf(document, on).flatMap(({ id }) => (on.id === page.id && holdsAll(id) ? [] : [row(on, id)])));
+  const listed = [page, ...others].flatMap((on) => framesOf(document, on).flatMap(({ id }) => (on.id === page.id && held(id) === chosen.length ? [] : [row(on, id)])));
   const now = new Set(chosen.flatMap(({ click }) => click?.frame ?? []));
   const unlisted = [...now].filter((id) => !listed.some(({ value }) => value === id));
-  return [...listed, ...unlisted.map((id) => row(pageHolding(document, id), id))];
+  const screens = [...listed, ...unlisted.map((id) => row(pageHolding(document, id), id))];
+  return { screens, first: (listed.find(({ value }) => held(value) === 0) ?? screens[0])?.value };
 }
 
 const pageHolding = (document: Contents, id: string): Page | undefined => document.pages!.find(({ children }) => within(document, children).includes(id));

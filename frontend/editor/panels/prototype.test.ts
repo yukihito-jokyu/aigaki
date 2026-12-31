@@ -57,7 +57,7 @@ const MENU = { value: "menu", name: "メニュー", note: "前のページ" };
 test("移動先には、いまのページ、ほかのページの順に、直下の見える画面だけを並べ、ほかのページには名前を添える。選んだ要素がどれも中にある画面は出さず、いまの移動先は、非表示でも、画面の中でも出す", () => {
   const listed = (ids: string[], more?: { [id: string]: Element }) => {
     const document = book(more);
-    return screensFor(document, document.pages![1]!, choose(document, ids));
+    return screensFor(document, document.pages![1]!, choose(document, ids)).screens;
   };
   const LOGIN = { value: "login", name: "ログイン" };
   assert.deepEqual([listed(["press"]), listed(["press", "deep"]), listed(["login"])], Array(3).fill([HOME, MENU]));
@@ -66,6 +66,20 @@ test("移動先には、いまのページ、ほかのページの順に、直�
   assert.deepEqual(listed(["press", "again", "deep"], linked), [HOME, MENU, { value: "hidden", name: "下書き" }, { value: "card", name: "カード" }]);
   assert.deepEqual(listed(["press"], { press: button(move("away")), menu: screen("メニュー", ["away"]), away: screen("奥") }), [HOME, MENU, { value: "away", name: "奥", note: "前のページ" }]);
   assert.deepEqual(listed(["press"], { home: screen("ホーム", [], { hidden: true }), menu: screen("メニュー", [], { hidden: true }) }), []);
+});
+
+test("付けた直後の移動先は、選んだ要素のどれも入っていない最初の画面にする。そういう画面がなければ、一覧の最初にする", () => {
+  const first = (ids: string[], more?: { [id: string]: Element }) => {
+    const document = book(more);
+    return screensFor(document, document.pages![1]!, choose(document, ids)).first;
+  };
+  const home = screen("ホーム", ["back"]);
+  const inBoth = { home, back: button() };
+  assert.deepEqual([first(["press"]), first(["shape"]), first(["press", "shape"])], ["home", "login", "home"]);
+  assert.deepEqual([first(["press", "back"], inBoth), first(["back", "deep"], inBoth), first(["back"], inBoth)], ["menu", "menu", "login"]);
+  const none = { ...inBoth, menu: screen("メニュー", [], { hidden: true }) };
+  assert.deepEqual([first(["press", "back"], none), first(["press", "back"], { ...none, press: button(move("hidden")) })], ["login", "login"]);
+  assert.equal(first(["press"], { home: screen("ホーム", [], { hidden: true }), menu: none.menu }), undefined);
 });
 
 function shown(clicks: { [id: string]: Click | undefined }, more: object = {}, latest = clicks) {
@@ -78,7 +92,7 @@ function shown(clicks: { [id: string]: Click | undefined }, more: object = {}, l
   };
   const onLatest = (changesOf: (now: unknown) => Changes) => (sent.push(changesOf(chosenIn(latest))), Promise.resolve(1));
   const onChange = (changes: Changes) => (sent.push(changes), Promise.resolve(1));
-  const markup = renderToStaticMarkup(createElement(PrototypeFields, { chosen: chosenIn(clicks), screens: [HOME, MENU], edits: { draft: () => ({}) }, onLatest, onChange, ...more }));
+  const markup = renderToStaticMarkup(createElement(PrototypeFields, { chosen: chosenIn(clicks), screens: [MENU, HOME], first: "home", edits: { draft: () => ({}) }, onLatest, onChange, ...more }));
   made = () => {};
   const change = (label: string, value: unknown) => {
     const { onChoose, onSave } = fields.get(label);
@@ -98,7 +112,7 @@ test("「＋」で、最初の画面へ、フェード 0.2 秒で移動する動
   assert.deepEqual([none.labels, none.fields.get(ADD).disabled], [[ADD], false]);
   assert.deepEqual(none.press(ADD), { press: { click: added }, again: { click: added } });
   assert.deepEqual(shown({ press: move("menu"), again: undefined }).press(REMOVE), { press: { noClick: true }, again: { noClick: true } });
-  const alone = shown({ press: undefined }, { screens: [] });
+  const alone = shown({ press: undefined }, { screens: [], first: undefined });
   assert.equal(alone.fields.get(ADD).disabled, true);
   assert.match(alone.markup, /画面をもう1つ作ると、付けられます。/);
   assert.doesNotMatch(none.markup, /画面をもう1つ作ると/);
@@ -150,7 +164,7 @@ test("複数を選ぶと、違う値を「-」にする。動作のない要素�
 });
 
 test("選べる画面がなくなっても、閉じる動作は選べ、移動と重ねる動作は選べない", () => {
-  const { fields } = shown({ press: CLOSE }, { screens: [] });
+  const { fields } = shown({ press: CLOSE }, { screens: [], first: undefined });
   assert.deepEqual(fields.get("動作").options.map(({ disabled }: { disabled: boolean }) => disabled), [true, true, false]);
 });
 
@@ -194,7 +208,7 @@ test("編集画面は、タブを、選ぶ要素やページを替えても残�
   assert.deepEqual(lines.slice(at + 1, at + 8), [
     "key={selected.join()}",
     "chosen={chosenElements}",
-    "screens={screensFor(file.document, page, chosenElements)}",
+    "{...screensFor(file.document, page, chosenElements)}",
     "hover={hovers && { ...hovers, onChoose: chooseVariant(hoveredFor) }}",
     "edits={edits}",
     "onChange={changeEach}",

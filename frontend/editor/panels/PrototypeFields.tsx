@@ -22,17 +22,18 @@ const SCROLLS = [
 type PrototypeFieldsProps = {
   chosen: Chosen[];
   screens: Option[];
+  first?: string;
   hover?: ChoiceProps;
   edits: Editing;
   onChange: (changes: { [id: string]: ElementChange }) => Sent;
   onLatest: ChangeLatest;
 };
 
-export function PrototypeFields({ chosen, screens, hover, edits, onChange, onLatest }: PrototypeFieldsProps) {
+export function PrototypeFields({ chosen, screens, first, hover, edits, onChange, onLatest }: PrototypeFieldsProps) {
   if (chosen.length === 0 && !hover) return <p>画面や要素を選ぶと、ここに設定が出ます。</p>;
   return (
     <div className="settings">
-      {chosen.length > 0 && <ClickFields {...{ chosen, screens, edits, onLatest }} />}
+      {chosen.length > 0 && <ClickFields {...{ chosen, screens, first, edits, onLatest }} />}
       {hover && (
         <section>
           <h2>ポインターを重ねたとき</h2>
@@ -50,13 +51,12 @@ export function PrototypeFields({ chosen, screens, hover, edits, onChange, onLat
   );
 }
 
-function ClickFields({ chosen, screens, edits, onLatest }: Pick<PrototypeFieldsProps, "chosen" | "screens" | "edits" | "onLatest">) {
+function ClickFields({ chosen, screens, first, edits, onLatest }: Omit<PrototypeFieldsProps, "hover" | "onChange">) {
   const clicks = chosen.flatMap(({ click }) => click ?? []);
   const open = clicks.length > 0;
   const every = clicks.length === chosen.length;
   const action = common(chosen.map(({ click }) => click && actionOf(click)));
   const effect = common(clicks.map(({ effect }) => effect));
-  const [first] = screens;
   const send = (changesOf: Parameters<ChangeLatest>[0]) => void onLatest(changesOf).catch(() => {});
   return (
     <>
@@ -68,7 +68,7 @@ function ClickFields({ chosen, screens, edits, onLatest }: Pick<PrototypeFieldsP
             className="icon"
             aria-label={open ? "押したときの動作を外す" : "押したときの動作を付ける"}
             disabled={!open && !first}
-            onClick={() => send((now) => (open ? stopAll(now) : actAll(now, "move", first!.value)))}
+            onClick={() => send((now) => (open ? stopAll(now) : actAll(now, "move", first)))}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d={open ? "M5 12h14" : "M12 5v14M5 12h14"} />
@@ -82,7 +82,7 @@ function ClickFields({ chosen, screens, edits, onLatest }: Pick<PrototypeFieldsP
               label="動作"
               value={action ?? ""}
               options={ACTIONS.map((option) => ({ ...option, disabled: option.value !== "close" && !first }))}
-              onChoose={(action) => send((now) => actAll(now, action as Action, first?.value))}
+              onChoose={(action) => send((now) => actAll(now, action as Action, first))}
             />
             {every && clicks.every(({ frame }) => frame) && (
               <Choice label={action === "overlay" ? "重ねる画面" : "移動先"} value={common(clicks.map(({ frame }) => frame!))} options={screens} onChoose={(frame) => send((now) => goAll(now, frame))} />
