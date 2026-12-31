@@ -4583,6 +4583,9 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"画面のないページでは、始めるボタンを押せなくする", editor, "disabled={!startsFrom}", "disabled={!file}", "プレビューの間、編集画面は消さずに隠す。保存は効く。ページに画面がなければ、始めるボタンを押せない"},
 	{"狭いウィンドウで、始めるボタンの名前を隠す", "frontend/app.css", "@media (max-width: 900px) {", "@media (max-width: 90px) {", "ウィンドウの幅が 900 以下なら、始めるボタンは印だけにする。AI接続の札は、入る所で切る"},
 	{"狭いウィンドウで、AI接続の札を縮める", "frontend/app.css", "  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.play {", "  white-space: nowrap;\n}\n\n.play {", "ウィンドウの幅が 900 以下なら、始めるボタンは印だけにする。AI接続の札は、入る所で切る"},
+	{"原本を写した部品に、原本の動作を写さない", sharing, "\t\t\trow.Click = nil\n", "", "TestCopiesOfTheOriginalArePlacedComponents"},
+	{"連動を解除したら、使っている組み合わせの原本の動作を残す", sharing, "row.Click = d.elements[d.original(instance)].Click", "row.Click = d.elements[d.components[instance.Component].Variants[0].Root].Click", "TestDetachingKeepsTheActionInEffect"},
+	{"連動を解除したら、原本の中のフレームへの動作は、写した側を指す", sharing, "\t\t\tlink.Frame = copies[link.Frame]\n", "", "TestDetachingKeepsTheActionInEffect"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files", "frontend/preview"}
