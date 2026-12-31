@@ -4,7 +4,7 @@ import type { LaidOut } from "../render/layout.ts";
 import type { Engine } from "../render/paragraph.ts";
 import type { Point, Rect } from "../render/scene.ts";
 import { boxOf, type Drawn, Layer, SHADE } from "./Layer.tsx";
-import { arrived, documentNow, drew, frontOf, hovers, isWaiting, motionIn, motionOf, type Playing, pressed, released, wheeled, whenSlow } from "./playing.ts";
+import { arrived, documentNow, drew, frontOf, hovers, isWaiting, motionIn, motionOf, type Playing, pressed, released, waited, wheeled, whenSlow } from "./playing.ts";
 import { clickAt, hoverAt, placed, pointIn, type Screen, type Spot, screenOf, scrolledTo, scrollersAt } from "./screens.ts";
 
 type ScreenStackProps = {
@@ -32,6 +32,7 @@ export function ScreenStack({ engine, playing, room, area, step, onFailure }: Sc
   const screens = (document: LaidOut) => layers.map((id) => (id === front ? document : design.document).elements![id]!);
   const { base, whole, leaving, places } = placed(screens(document), room, replacing && old);
   const spot = places.at(-1)!;
+  const frontDrawn = () => drawn.current[layers.length - 1];
   const inWhole = (rect: Rect) => ({ ...rect, x: rect.x - whole.x, y: rect.y - whole.y });
 
   useLayoutEffect(() => {
@@ -42,7 +43,7 @@ export function ScreenStack({ engine, playing, room, area, step, onFailure }: Sc
   }, [replacing, waiting]);
 
   useEffect(() => {
-    if (waiting) return whenSlow(() => step((now) => drew(now, frontOf(now))));
+    if (waiting) return whenSlow(() => step(waited));
   }, [front, waiting]);
 
   const inArea = ({ clientX, clientY }: { clientX: number; clientY: number }): Point => {
@@ -50,16 +51,17 @@ export function ScreenStack({ engine, playing, room, area, step, onFailure }: Sc
     return { x: clientX - left, y: clientY - top };
   };
   const pressedAt = (event: MouseEvent) => {
-    const seen = drawn.current[layers.length - 1];
+    const seen = frontDrawn();
     return seen ? clickAt(document, seen.shown, pointIn(seen.screen, spot, inArea(event)), spot.zoom) : undefined;
   };
   const look = () => {
-    const seen = drawn.current[layers.length - 1];
+    const seen = frontDrawn();
     if (playing.phase.is !== "ready" || !seen) return;
     const hoveredIn = (document: LaidOut, shown: Screen, spot: Spot) => pointer.current && hoverAt(design, document, shown, pointIn(shown, spot, pointer.current), spot.zoom);
     const over = hoveredIn(document, seen.shown, spot);
     const plain = () => hoveredIn(design.document, scrolledTo(design.document, screenOf(design.document, front), playing.scrolled[front]), placed(screens(design.document), room).places.at(-1)!);
-    if (hovers(playing, over, plain) !== playing) step((now) => hovers(now, over, plain));
+    const next = hovers(playing, over, plain);
+    if (next !== playing) step((now) => (now === playing ? next : now));
   };
   useEffect(look);
   const freeze = () => {
@@ -97,7 +99,7 @@ export function ScreenStack({ engine, playing, room, area, step, onFailure }: Sc
     };
     const scroll = (event: WheelEvent) => {
       event.preventDefault();
-      const seen = drawn.current[layers.length - 1];
+      const seen = frontDrawn();
       if (!seen) return;
       pointer.current = inArea(event);
       const at = pointIn(seen.screen, spot, pointer.current);
@@ -135,7 +137,7 @@ export function ScreenStack({ engine, playing, room, area, step, onFailure }: Sc
               behind={behind && inWhole(behind)}
               waiting={isFront && waiting}
               motion={isFront && !waiting ? motion : undefined}
-              onDrawn={(id) => step((now) => drew(now, id))}
+              onDrawn={(id) => step((now) => drew(now, layer, id))}
               onFailure={(failed) => onFailure(layer, failed)}
               onArrived={(motion) => step((now) => arrived(now, motion))}
               ref={(made) => {

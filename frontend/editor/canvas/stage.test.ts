@@ -286,10 +286,13 @@ test("まだ描かない画像も、先に渡せば読み込み、読み終わ�
   waiting.hovered!.resolve(CK.MakeSurface(1, 1)!.makeImageSnapshot());
   await later(2);
   assert.deepEqual([...new Set(ready.splice(0))], ["screen"]);
+  show("again", [], ["late"]);
+  surface.draw();
+  await later();
   show("next");
   surface.draw();
   await later();
-  assert.deepEqual([Object.keys(waiting), ready], [["hovered"], ["next"]], "渡さなければ、読み込まない");
+  assert.deepEqual([Object.keys(waiting), ready], [["hovered", "late"], ["next"]], "渡さなくなった画像を、待ち続けない");
   surface.close();
 });
 

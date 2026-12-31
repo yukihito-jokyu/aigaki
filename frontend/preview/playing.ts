@@ -41,12 +41,13 @@ export function reloaded(playing: Playing, design: Design, first: string): Playi
   return { ...playing, design, start, layers: [behind, ...above], scrolled, phase: stopped(playing) };
 }
 
-export function drew(playing: Playing, screen: string): Playing {
+export function waited(playing: Playing): Playing {
   const { phase } = playing;
-  if (screen !== frontOf(playing)) return playing;
   if (phase.is === "starting") return { ...playing, phase: { is: "ready" } };
   return phase.is === "waiting" ? { ...playing, phase: { ...phase, is: "moving" } } : playing;
 }
+
+export const drew = (playing: Playing, layer: number, screen: string): Playing => (layer === playing.layers.length - 1 && screen === frontOf(playing) ? waited(playing) : playing);
 
 export const isWaiting = ({ phase }: Playing): boolean => phase.is === "starting" || phase.is === "waiting";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Click } from "../render/document.ts";
-import { arrived, begun, documentNow, drew, frontOf, hovers, isWaiting, motionIn, motionOf, type Playing, pressed, released, reloaded, restarted, unlessReplaced, wheeled, whenSlow } from "./playing.ts";
+import { arrived, begun, documentNow, drew, frontOf, hovers, isWaiting, motionIn, motionOf, type Playing, pressed, released, reloaded, restarted, unlessReplaced, waited, wheeled, whenSlow } from "./playing.ts";
 import type { Design } from "./design.ts";
 import type { Direction, Scroller } from "./screens.ts";
 
@@ -21,7 +21,7 @@ const buttons = {
   leave: { effect: "instant", seconds: 0.2 },
 };
 const design = having({ list: frame, detail: frame, other: frame, ...Object.fromEntries(Object.entries(buttons).map(([id, click]) => [id, { click }])) });
-const list = drew(begun(design, "list"), "list");
+const list = drew(begun(design, "list"), 0, "list");
 
 const press = (playing: Playing, down: string | undefined, up = down) => released(pressed(playing, down), up);
 const land = (playing: Playing) => arrived(playing, motionIn(playing)!);
@@ -48,8 +48,8 @@ test("動作のない所と、押した所と離した所の動作が違うと�
 test("上に重ねて開くと、いまの画面の上に重ねる。重ねた画面の上にも重ねられる。閉じると、一番手前の 1 枚だけを閉じる", () => {
   const opening = press(list, "open");
   assert.deepEqual([opening.layers, opening.phase], [["list", "detail"], { is: "waiting", motion: { way: "open", effect: "fade", seconds: 0.2 } }]);
-  assert.equal(drew(opening, "list"), opening, "後ろを描いても、始めない");
-  assert.deepEqual([drew(opening, "detail").phase.is, land(opening).phase, land(opening).layers], ["moving", { is: "ready" }, ["list", "detail"]]);
+  assert.equal(drew(opening, 0, "list"), opening, "後ろを描いても、始めない");
+  assert.deepEqual([drew(opening, 1, "detail").phase.is, land(opening).phase, land(opening).layers], ["moving", { is: "ready" }, ["list", "detail"]]);
   const both = go(list, "open", "over");
   assert.deepEqual(both.layers, ["list", "detail", "other"]);
   const closing = press(both, "close");
@@ -79,10 +79,17 @@ test("始めるときと移るときは、画面を画像まで描けるのを�
   const starting = begun(design, "list");
   assert.deepEqual([isWaiting(starting), isWaiting(list), motionIn(press(starting, "fade"))], [true, false, undefined]);
   const moving = press(list, "fade");
-  assert.deepEqual([moving, drew(moving, "list"), drew(moving, "detail")].map(isWaiting), [true, true, false]);
+  assert.deepEqual([moving, drew(moving, 0, "list"), drew(moving, 0, "detail"), waited(moving)].map(isWaiting), [true, true, false, false]);
   assert.deepEqual([restarted(moving), reloaded(moving, design, "list"), land(moving)].map(isWaiting), [false, false, false]);
   assert.deepEqual([restarted(starting), reloaded(starting, design, "list")].map(isWaiting), [true, true], "まだ描いていない");
-  assert.equal(drew(list, "list"), list, "描くたびに、画面を作り直さない");
+  assert.equal(drew(list, 0, "list"), list, "描くたびに、画面を作り直さない");
+});
+
+test("重ねて出していた画面へ移るときも、移動先を出す面が描けるのを待つ。閉じる面が、同じ画面を描けたと知らせても、始めない", () => {
+  const both = go(list, "open", "over");
+  const [between, behind] = [press(both, "fade"), press(both, "back")];
+  assert.equal(drew(between, 1, "detail"), between);
+  assert.deepEqual([drew(between, 0, "detail"), drew(behind, 0, "list")].map(({ phase }) => phase.is), ["moving", "moving"]);
 });
 
 test("画像を描けなくても、1 秒で待つのをやめる。先に描けたら、起こさない", (t) => {
@@ -105,13 +112,13 @@ test("「最初から」は、動きをやめて始めた画面に戻し、ス�
 });
 
 test("読み込むと、見ていた画面とスクロール位置を残し、動きをやめる。画面がなければ始めた画面、それもなければ最初の画面に替える", () => {
-  const moving = { ...press(list, "fade"), scrolled: { list: { list: 30 } } };
+  const scrolled = { list: { list: 30 }, detail: { detail: 8 } };
+  const moving = { ...press(list, "fade"), scrolled };
   const left = (elements: object) => {
     const { design: now, start, layers, scrolled, phase } = reloaded(moving, having(elements), "other");
     assert.deepEqual([now, phase], [having(elements), { is: "ready" }]);
     return { start, layers, scrolled };
   };
-  const scrolled = { list: { list: 30 } };
   assert.deepEqual(left({ list: frame, detail: frame, other: frame }), { start: "list", layers: ["detail"], scrolled });
   assert.deepEqual(left({ list: frame, other: frame }), { start: "list", layers: ["list"], scrolled });
   assert.deepEqual(left({ detail: frame, other: frame }), { start: "other", layers: ["detail"], scrolled });
@@ -141,7 +148,7 @@ function turned(events: [after: number, deltaX: number, deltaY: number][], from:
 
 const lit = (id: string, elements: object) => [id, () => having({ list: frame, detail: frame, ...elements }).document] as const;
 const hoverable = having(design.document.elements!, new Map([lit("one", { one: { click: buttons.fade }, "one/row": { click: buttons.slide } }), lit("two", { two: { click: buttons.back } })]));
-const page = drew(begun(hoverable, "list"), "list");
+const page = drew(begun(hoverable, "list"), 0, "list");
 const point = (playing: Playing, over?: string, plain: string | null | undefined = over) => hovers(playing, over, () => plain ?? undefined);
 const hoveredIn = ({ phase }: Playing) => (phase.is === "ready" ? phase.hovered?.id : phase.is);
 
@@ -160,7 +167,7 @@ test("ポインターの下の部品だけを替え、離れると元に戻す�
 test("始めの画面を描くまで、移動先を待つ間、動いている間は、ポインターの下の部品を替えない。押すと、替えた部品を元に戻して動かし、着いたら、また替えられる", () => {
   const one = point(page, "one");
   const waiting = press(one, "one");
-  assert.deepEqual([begun(hoverable, "list"), waiting, drew(waiting, "detail"), press(go(page, "open"), "close")].map((now) => [point(now, "two") === now, documentNow(now) === hoverable.document]), Array(4).fill([true, true]));
+  assert.deepEqual([begun(hoverable, "list"), waiting, drew(waiting, 0, "detail"), press(go(page, "open"), "close")].map((now) => [point(now, "two") === now, documentNow(now) === hoverable.document]), Array(4).fill([true, true]));
   assert.deepEqual([hoveredIn(land(waiting)), hoveredIn(point(land(waiting), "two"))], [undefined, "two"]);
   assert.deepEqual([restarted(one), reloaded(one, hoverable, "list")].map(hoveredIn), [undefined, undefined], "版か画面が替わったら、選び直す");
 });
@@ -220,6 +227,11 @@ test("動いている間と、前の画面から続く送りでは、スクロ�
   assert.deepEqual(roll(press(roll(list, 0), "back"), 100).scrolled, { list: { list: 10 } }, "同じ画面へ動いている間");
   const started = roll(press(list, "back"), 0);
   assert.deepEqual(roll(land(started), 100).scrolled, {}, "動いている間に始めた送りも、着いた画面に効かせない");
+});
+
+test("送っている途中で下の部品が替わっても、続けて送る", () => {
+  const rolled = ["one", "two", undefined].reduce((now, over, turn) => roll(point(now, over), (turn + 1) * 100), roll(page, 0));
+  assert.deepEqual([rolled.scrolled, hoveredIn(rolled)], [{ list: { list: 40 } }, undefined]);
 });
 
 test("重ねた画面を開いている間は、重ねた画面だけを送る。後ろは、開く前の位置のままで、続きの送りも効かない。開き直しても、重ねた画面の位置を残す", () => {
