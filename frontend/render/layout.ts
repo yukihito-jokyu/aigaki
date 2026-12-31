@@ -41,8 +41,8 @@ export function laidOut(document: Contents, engine?: Engine): LaidOut {
   }
 }
 
-export async function laidOutWithFonts(engine: Engine, document: Contents): Promise<LaidOut> {
-  if (needsLayout(document)) await engine.fonts.prepare([...Object.values(document.elements!), ...partsIn(document).parts.values()].flatMap((element) => element!.text ?? []));
+export async function laidOutWithFonts(engine: Engine, document: Contents, reads = needsLayout(document)): Promise<LaidOut> {
+  if (reads) await engine.fonts.prepare([...Object.values(document.elements!), ...partsIn(document).parts.values()].flatMap((element) => element!.text ?? []));
   return laidOut(document, engine);
 }
 
@@ -110,6 +110,16 @@ function partsIn(document: Contents) {
     parts.set(id, { ...element!, children: (document.elements![originalOf(document, instance)]!.children ?? []).map(copy) });
   }
   return { parts, written };
+}
+
+export function opened(document: LaidOut): LaidOut {
+  const elements = { ...document.elements };
+  for (const [id, part] of partsIn(document).parts) {
+    const { instance } = part;
+    const group = instance && { instance: null, group: {}, click: part.click ?? document.elements![originalOf(document, instance)]!.click };
+    elements[id] = { ...part, ...document.parts?.get(id), ...group };
+  }
+  return { ...document, elements, parts: undefined };
 }
 
 function rectsIn(document: Contents, engine: Engine | undefined): Map<string, Rect> {

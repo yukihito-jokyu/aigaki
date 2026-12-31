@@ -147,7 +147,7 @@ test("編集画面は、揃えるか等間隔にした後に理由を出し、�
     "const arrange = (arrangement: Arrangement) => {",
     "change(send, notMoved(selected)).catch(ignore);",
     "setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });",
-    'if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;',
+    'if (!file || undoTarget(command, document.activeElement, covered || !!refused || !!playing) !== "file") return;',
     "setStuck(undefined);",
     "stuck={stuck}",
     "onStuck={setStuck}",

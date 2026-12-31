@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandOfKey, elementCommand, followConversion, leaveDraft, leavesPen, toolCommand, undoInField, undoTarget } from "./commands.ts";
+import { commandOfKey, elementCommand, endsPreview, followConversion, leaveDraft, leavesPen, toolCommand, undoInField, undoTarget } from "./commands.ts";
 
 const textarea = { matches: (selector: string) => /(^|, )textarea/.test(selector) };
 const focused = (type: "button" | "text" | "radio") => ({
@@ -76,6 +76,12 @@ test("ペンの Escape と Enter は、押したままの繰り返し、変換�
     for (const field of [focused("text"), textarea]) assert.equal(leaves(key, field), false, key);
     for (const more of [{ repeat: true }, { keyCode: 229 }, { isComposing: true }, { defaultPrevented: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }]) assert.equal(leaves(key, body, more), false, `${key} ${JSON.stringify(more)}`);
   }
+});
+
+test("Escape でプレビューを終わる。押したままの繰り返し、変換中、修飾キーを押しているとき、ほかの画面が受け取ったときと、ほかのキーでは終わらない", () => {
+  const ends = (key: string, more = {}) => endsPreview({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, keyCode: 0, isComposing: false, defaultPrevented: false, repeat: false, ...more });
+  assert.deepEqual(["Escape", "Enter", "a"].map((key) => ends(key)), [true, false, false]);
+  for (const more of [{ repeat: true }, { keyCode: 229 }, { isComposing: true }, { defaultPrevented: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }]) assert.equal(ends("Escape", more), false, JSON.stringify(more));
 });
 
 test("画面の上にダイアログが出ている間は、ファイルを取り消さない。ダイアログの入力欄は取り消す", () => {
