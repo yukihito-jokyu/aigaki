@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 )
 
@@ -344,6 +345,69 @@ func (t tables) inside(id ElementID) (found []ElementID) {
 		}
 	}
 	return found
+}
+
+func (d Document) looksLike(before Document, patch Patch) bool {
+	elements := patch.elements
+	patch.elements = nil
+	if !patch.Empty() {
+		return false
+	}
+	originals, flowing := d.tables.originals(), map[ElementID]bool{}
+	for id, row := range elements {
+		if row.before == nil || row.after == nil || !reflect.DeepEqual(row.after.withUnusedOf(*row.before), *row.before) {
+			return false
+		}
+		for !d.flows(id) {
+			id = d.places[id].element
+			if id == "" || !isGroup(d.tables.elements[id]) || originals[id] != "" {
+				return false
+			}
+		}
+		flowing[id] = true
+	}
+	for id := range flowing {
+		if _, together := d.tables.shift(before.tables, id); !together || !d.tables.shown(id) {
+			return false
+		}
+	}
+	return true
+}
+
+func (d Document) flows(id ElementID) bool {
+	holder := d.tables.elements[d.places[id].element]
+	return holder != nil && laysOut(holder.Content)
+}
+
+func isGroup(row *Element) bool {
+	_, group := row.Content.(Group)
+	return group
+}
+
+func (e Element) withUnusedOf(before Element) Element {
+	_, text := e.Content.(Text)
+	e.X, e.Y = before.X, before.Y
+	if e.WidthBy == FillParent {
+		e.Width = before.Width
+	}
+	if e.HeightBy == FillParent || text && e.WidthBy == FillParent {
+		e.Height = before.Height
+	}
+	return e
+}
+
+func (t tables) shift(before tables, id ElementID) (by point, together bool) {
+	row, was := t.elements[id], before.elements[id]
+	var inside point
+	together = true
+	if isGroup(row) {
+		for i, child := range row.Children {
+			moved, same := t.shift(before, child)
+			together = together && same && (i == 0 || moved == inside)
+			inside = moved
+		}
+	}
+	return point{tidy(row.X - was.X + inside.x), tidy(row.Y - was.Y + inside.y)}, together
 }
 
 func (t tables) shown(id ElementID) bool {
