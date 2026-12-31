@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Contents, Element, Layout, Page } from "../render/document.ts";
 import { laidOut, opened } from "../render/layout.ts";
 import type { Node, Point } from "../render/scene.ts";
-import { clickAt, type Direction, firstOf, placed, type Scrolled, screenOf, scrolledTo, scrollersAt, startOf } from "./screens.ts";
+import { clickAt, comingIn, type Direction, firstOf, hoverAt, placed, pointIn, type Scrolled, screenOf, scrolledTo, scrollersAt, startOf } from "./screens.ts";
 
 const red = { direct: { r: 255, g: 0, b: 0, a: 255 } };
 const click = { frame: "other", effect: "fade", seconds: 0.2 };
@@ -208,4 +208,55 @@ test("部品の中の要素の動作は、その上だけで使い、残りは�
   assert.deepEqual(used, ["own/heart", "own", "bare/heart", "bare", "off"]);
   assert.deepEqual(used.map((id) => linked.elements![id]!.click!.frame), ["other", "screen", "other", "other", "second"]);
   assert.deepEqual(points.map((at) => pressed(file({}), at)), ["own/heart", "own", "bare/heart", undefined, "off"]);
+});
+
+test("ポインターの下にある、組み合わせを替える部品のうち、一番手前の 1 つを選ぶ。手前の飾りと、設定のない部品は、ないものとして扱う。範囲は、押すときと同じにする", () => {
+  const put = (at: number[], more: Partial<Element> = {}) => element({ instance: { component: "card", choice: [], texts: {} }, ...more }, at);
+  const document = one(
+    {
+      screen: frame([0, 0, 200, 200], ["back", "front", "plain", "deco", "locked", "gone", "clip"]),
+      back: put([0, 0, 0, 0]),
+      front: put([30, 0, 0, 0]),
+      plain: put([0, 60, 0, 0]),
+      deco: box([0, 0, 10, 10], { click }),
+      locked: put([100, 0, 0, 0], { locked: true }),
+      gone: put([100, 60, 0, 0], { hidden: true }),
+      clip: frame([0, 120, 20, 20], ["cut"]),
+      cut: put([0, 0, 0, 0]),
+      root: element({ group: {}, children: ["ground"] }),
+      ground: box([0, 0, 50, 50]),
+    },
+    { components: { card: [{ choice: [], root: "root" }] }, pages: [page("page", ["screen", "root"])] },
+  );
+  const design = { document, allHovered: document, hovers: new Map(["back", "front", "locked", "gone", "cut"].map((id) => [id, () => document])) };
+  const at = (...points: [number, number][]) => points.map(([x, y]) => hoverAt(design, document, screenOf(document, "screen"), { x, y }, 1));
+  assert.deepEqual(at([5, 5], [40, 5], [70, 5], [90, 5]), ["back", "front", "front", undefined]);
+  assert.deepEqual(at([5, 65], [105, 5], [105, 65], [5, 125], [30, 125]), [undefined, "locked", undefined, "cut", undefined]);
+});
+
+test("縮めて出した画面と、ページの中で離れた所にある画面でも、ポインターの下の所を求める", () => {
+  assert.deepEqual(pointIn({ x: 900, y: 100, width: 200, height: 400 }, { zoom: 0.5, place: { x: 450, y: 50, width: 100, height: 200 } }, { x: 460, y: 80 }), { x: 920, y: 160 });
+});
+
+test("替えた組み合わせだけが使う、いまの画面の画像を、先に読むために並べる", () => {
+  const picture = (asset: string) => element({ image: { asset, type: "png", file: "", width: 1, height: 1 } }, [0, 0, 10, 10]);
+  const put = () => element({ instance: { component: "card", choice: [], texts: {} } });
+  const made = (root: string) =>
+    one(
+      {
+        screen: frame([0, 0, 200, 200], ["own", "first", "inner"]),
+        own: picture("own"),
+        inner: frame([0, 100, 50, 50], ["second"]),
+        first: put(),
+        second: put(),
+        other: frame([0, 0, 10, 10], ["third"]),
+        third: put(),
+        calm: element({ group: {}, children: ["cold"] }),
+        cold: picture("calm"),
+        lit: element({ group: {}, children: ["warm"] }),
+        warm: picture("lit"),
+      },
+      { components: { card: [{ choice: [], root }] }, pages: [page("page", ["screen", "other", "calm", "lit"])] },
+    );
+  assert.deepEqual(comingIn({ document: made("calm"), allHovered: made("lit"), hovers: new Map() }, "screen").map(({ id, picture }) => [id, picture.source.includes("lit")]), [["first/warm", true], ["second/warm", true]]);
 });

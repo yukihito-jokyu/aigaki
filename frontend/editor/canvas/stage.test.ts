@@ -6,7 +6,7 @@ import CanvasKitInit, { type Image, type Surface } from "canvaskit-wasm";
 import type { Element, Snapshot } from "../../render/document.ts";
 import type { Decode } from "../../render/images.ts";
 import { createEngine } from "../../render/painter.ts";
-import type { Node } from "../../render/scene.ts";
+import type { ImageNode } from "../../render/scene.ts";
 import { openSurface } from "../../render/surface.ts";
 import { openStage } from "./stage.ts";
 import type { View } from "./view.ts";
@@ -223,9 +223,9 @@ function watched(decode: Decode) {
   const view = () => (draws++, { x: 0, y: 0, zoom: 1 });
   const surface = openSurface(host, { ...made, decode }, { view, onFailure() {}, onReady: (nodes) => ready.push(...nodes.map(({ id }) => id)) });
   const box = { x: 0, y: 0, width: 50, height: 50, locked: false };
-  const show = (id: string, sources: string[] = []) => {
-    const children = sources.map((source): Node => ({ ...box, id: source, type: "image", picture: { source, width: 50, height: 50 } }));
-    surface.show([{ ...box, id, type: "frame", children }]);
+  const show = (id: string, sources: string[] = [], soon: string[] = []) => {
+    const [children, coming] = [sources, soon].map((all) => all.map((source): ImageNode => ({ ...box, id: source, type: "image", picture: { source, width: 50, height: 50 } })));
+    surface.show([{ ...box, id, type: "frame", children: children! }], coming);
   };
   const later = async (times = 1) => {
     for (let i = 0; i < times; i++) {
@@ -274,6 +274,23 @@ test("画像まで描けたら、最後に描いた画面を知らせる。画�
   closed.surface.close();
   await closed.later();
   assert.deepEqual(closed.ready, []);
+});
+
+test("まだ描かない画像も、先に渡せば読み込み、読み終わるまで、描けたと知らせない", async () => {
+  const waiting: { [source: string]: PromiseWithResolvers<Image> } = {};
+  const { surface, ready, show, later } = watched((source) => (waiting[source] = Promise.withResolvers<Image>()).promise);
+  show("screen", [], ["hovered"]);
+  surface.draw();
+  await later(2);
+  assert.deepEqual([Object.keys(waiting), ready.splice(0)], [["hovered"], []]);
+  waiting.hovered!.resolve(CK.MakeSurface(1, 1)!.makeImageSnapshot());
+  await later(2);
+  assert.deepEqual([...new Set(ready.splice(0))], ["screen"]);
+  show("next");
+  surface.draw();
+  await later();
+  assert.deepEqual([Object.keys(waiting), ready], [["hovered"], ["next"]], "渡さなければ、読み込まない");
+  surface.close();
 });
 
 test("描画先を失っている間は、描けたと知らせない。戻って、描き直してから知らせる", async () => {

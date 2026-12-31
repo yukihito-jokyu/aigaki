@@ -4,10 +4,12 @@ import { framesOf } from "../editor/tools/frames.ts";
 import { isAt, modeIn, movedBy, overlap } from "../editor/tools/selection.ts";
 import type { Contents, Page } from "../render/document.ts";
 import type { LaidOut } from "../render/layout.ts";
-import { type Node, type Point, type Rect, resolve } from "../render/scene.ts";
+import { type ImageNode, type Node, type Point, type Rect, resolve } from "../render/scene.ts";
+import type { Design } from "./design.ts";
 
 export type Screen = Node & { type: "frame" };
 export type Direction = "vertical" | "horizontal";
+export type Spot = { zoom: number; place: Rect };
 export type Scrolled = { [frame: string]: number };
 export type Scroller = { id: string; room: number };
 
@@ -50,6 +52,10 @@ export function placed(screens: Rect[], room: Size, old: Size = { width: 1, heig
   };
 }
 
+export const pointIn = (screen: Rect, { zoom, place }: Spot, at: Point): Point => ({ x: screen.x + (at.x - place.x) / zoom, y: screen.y + (at.y - place.y) / zoom });
+
+const picturesIn = (node: Node): ImageNode[] => (node.type === "image" ? [node] : node.type === "frame" ? node.children.flatMap(picturesIn) : []);
+
 export const scrollOf = (document: Contents, id: string) => document.elements![id]?.frame?.scroll;
 
 function roomIn(document: Contents, frame: Screen): number {
@@ -81,13 +87,19 @@ const seenIn = (node: Node, clip?: Rect): Seen[] => [
 
 const under = (screen: Screen, at: Point, zoom: number): Node[] => seenIn(screen).flatMap((seen) => (isAt(seen, at, zoom) ? [seen.node] : []));
 
-export function clickAt(document: Contents, screen: Screen, at: Point, zoom: number): string | undefined {
-  const pressed = new Set(under(screen, at, zoom).map(({ id }) => id));
-  const isPressed = (id: string) => within(document, [id]).some((inner) => pressed.has(inner));
+function frontmostAt(document: Contents, screen: Screen, at: Point, zoom: number, wanted: (id: string) => boolean): string | undefined {
+  const pointed = new Set(under(screen, at, zoom).map(({ id }) => id));
+  const isPointed = (id: string) => within(document, [id]).some((inner) => pointed.has(inner));
   return within(document, [screen.id])
-    .filter((id) => document.elements![id]!.click && isPressed(id))
+    .filter((id) => wanted(id) && isPointed(id))
     .at(-1);
 }
+
+export const clickAt = (document: Contents, screen: Screen, at: Point, zoom: number) => frontmostAt(document, screen, at, zoom, (id) => !!document.elements![id]!.click);
+
+export const hoverAt = ({ hovers }: Design, document: Contents, screen: Screen, at: Point, zoom: number) => frontmostAt(document, screen, at, zoom, (id) => hovers.has(id));
+
+export const comingIn = ({ document, allHovered }: Design, id: string): ImageNode[] => picturesIn(screenOf(allHovered, id)).filter((picture) => !document.elements![picture.id]);
 
 export function scrollersAt(document: Contents, screen: Screen, scrolled: Scrolled | undefined, at: Point, direction: Direction): Scroller[] {
   const pointed = new Set(under(scrolledTo(document, screen, scrolled), at, Infinity).map(({ id }) => id));

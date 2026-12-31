@@ -1,20 +1,23 @@
 import type { Click } from "../render/document.ts";
 import type { LaidOut } from "../render/layout.ts";
+import type { Design } from "./design.ts";
 import { type Direction, type Scrolled, type Scroller, scrollOf } from "./screens.ts";
 
 export type Motion = { way: "replace" | "open" | "close"; effect: string; seconds: number };
 type Held = { [direction in Direction]?: string };
-type Phase = { is: "starting" } | { is: "ready"; pressed?: string; held?: Held } | { is: "waiting" | "moving"; motion: Motion };
+type Phase = { is: "starting" } | { is: "ready"; pressed?: string; hovered?: { id: string; document: LaidOut }; held?: Held } | { is: "waiting" | "moving"; motion: Motion };
 
-export type Playing = { document: LaidOut; start: string; layers: [string, ...string[]]; scrolled: { [screen: string]: Scrolled }; turnedAt: number; phase: Phase };
+export type Playing = { design: Design; start: string; layers: [string, ...string[]]; scrolled: { [screen: string]: Scrolled }; turnedAt: number; phase: Phase };
 
 const WHEEL_PAUSE = 200;
 
 const SLOWEST_PICTURE = 1000;
 
-export const begun = (document: LaidOut, start: string): Playing => ({ document, start, layers: [start], scrolled: {}, turnedAt: -Infinity, phase: { is: "starting" } });
+export const begun = (design: Design, start: string): Playing => ({ design, start, layers: [start], scrolled: {}, turnedAt: -Infinity, phase: { is: "starting" } });
 
 export const frontOf = ({ layers }: Playing): string => layers.at(-1)!;
+
+export const documentNow = ({ design, phase }: Playing): LaidOut => (phase.is === "ready" && phase.hovered?.document) || design.document;
 
 export const motionIn = ({ phase }: Playing): Motion | undefined => ("motion" in phase ? phase.motion : undefined);
 
@@ -25,16 +28,17 @@ const landed = (playing: Playing): Playing["layers"] => {
   return motionIn(playing)?.way === "close" ? [behind, ...above.slice(0, -1)] : playing.layers;
 };
 
-export const restarted = (playing: Playing): Playing => ({ ...begun(playing.document, playing.start), turnedAt: playing.turnedAt, phase: stopped(playing) });
+export const restarted = (playing: Playing): Playing => ({ ...begun(playing.design, playing.start), turnedAt: playing.turnedAt, phase: stopped(playing) });
 
-export function reloaded(playing: Playing, document: LaidOut, first: string): Playing {
+export function reloaded(playing: Playing, design: Design, first: string): Playing {
+  const { document } = design;
   const isLeft = (id: string) => !!document.elements![id]?.frame;
   const start = [playing.start, first].find(isLeft)!;
   const layers = landed(playing);
   const [behind = start, ...above] = layers.slice(0, [...layers.map(isLeft), false].indexOf(false));
-  const kept = (scrolled: Scrolled) => Object.fromEntries(Object.entries(scrolled).filter(([id]) => scrollOf(document, id) === scrollOf(playing.document, id)));
+  const kept = (scrolled: Scrolled) => Object.fromEntries(Object.entries(scrolled).filter(([id]) => scrollOf(document, id) === scrollOf(playing.design.document, id)));
   const scrolled = Object.fromEntries(Object.entries(playing.scrolled).map(([id, scrolled]) => [id, kept(scrolled)]));
-  return { ...playing, document, start, layers: [behind, ...above], scrolled, phase: stopped(playing) };
+  return { ...playing, design, start, layers: [behind, ...above], scrolled, phase: stopped(playing) };
 }
 
 export function drew(playing: Playing, screen: string): Playing {
@@ -53,7 +57,9 @@ export function whenSlow(act: () => void): () => void {
 
 export const arrived = (playing: Playing, motion: Motion): Playing => (motionIn(playing) === motion ? { ...playing, layers: landed(playing), phase: { is: "ready" } } : playing);
 
-function moved(playing: Playing, { frame, overlay, effect, seconds }: Click): Playing {
+function moved(playing: Playing, click: Click | null | undefined): Playing {
+  if (!click) return playing;
+  const { frame, overlay, effect, seconds } = click;
   const { layers } = playing;
   const how = { effect, seconds: effect === "instant" ? 0 : seconds };
   if (!frame) return layers.length === 1 ? playing : { ...playing, phase: { is: "moving", motion: { way: "close", ...how } } };
@@ -64,7 +70,16 @@ function moved(playing: Playing, { frame, overlay, effect, seconds }: Click): Pl
 export const pressed = (playing: Playing, id: string | undefined): Playing => (playing.phase.is === "ready" ? { ...playing, phase: { ...playing.phase, pressed: id } } : playing);
 
 export const released = (playing: Playing, id: string | undefined): Playing =>
-  id !== undefined && playing.phase.is === "ready" && id === playing.phase.pressed ? moved(playing, playing.document.elements![id]!.click!) : playing;
+  id !== undefined && playing.phase.is === "ready" && id === playing.phase.pressed ? moved(playing, documentNow(playing).elements![id]?.click) : playing;
+
+export function hovers(playing: Playing, over: string | undefined, plain: () => string | undefined): Playing {
+  const { design, phase } = playing;
+  if (phase.is !== "ready" || phase.hovered?.id === over) return playing;
+  const id = phase.hovered ? plain() : over;
+  if (phase.hovered?.id === id) return playing;
+  const document = id === undefined ? undefined : design.hovers.get(id)?.();
+  return { ...playing, phase: { ...phase, hovered: document && { id: id!, document } } };
+}
 
 export function unlessReplaced<T>(work: Promise<T>, done: (value: T) => void, failed: () => void): () => void {
   let replaced = false;

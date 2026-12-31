@@ -1,10 +1,11 @@
 import { type MouseEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Size } from "../editor/canvas/view.ts";
+import type { LaidOut } from "../render/layout.ts";
 import type { Engine } from "../render/paragraph.ts";
-import type { Rect } from "../render/scene.ts";
+import type { Point, Rect } from "../render/scene.ts";
 import { boxOf, type Drawn, Layer, SHADE } from "./Layer.tsx";
-import { arrived, drew, frontOf, isWaiting, motionIn, motionOf, type Playing, pressed, released, wheeled, whenSlow } from "./playing.ts";
-import { clickAt, placed, scrollersAt } from "./screens.ts";
+import { arrived, documentNow, drew, frontOf, hovers, isWaiting, motionIn, motionOf, type Playing, pressed, released, wheeled, whenSlow } from "./playing.ts";
+import { clickAt, hoverAt, placed, pointIn, type Screen, type Spot, screenOf, scrolledTo, scrollersAt } from "./screens.ts";
 
 type StageProps = {
   engine: Engine;
@@ -17,17 +18,20 @@ type StageProps = {
 
 export function Stage({ engine, playing, room, area, step, onFailure }: StageProps) {
   const still = useRef<HTMLCanvasElement>(null);
+  const pointer = useRef<Point>(undefined);
   const drawn = useRef<(Drawn | null | undefined)[]>([]);
   const [old, setOld] = useState<Size>();
   const [deepest, setDeepest] = useState(1);
-  const { document, layers } = playing;
+  const { design, layers } = playing;
+  const document = documentNow(playing);
   if (layers.length > deepest) setDeepest(layers.length);
   const front = frontOf(playing);
   const motion = motionIn(playing);
   const waiting = isWaiting(playing);
   const replacing = motion?.way === "replace" ? motion : undefined;
-  const { base, whole, leaving, places } = placed(layers.map((id) => document.elements![id]!), room, replacing && old);
-  const { zoom, place } = places.at(-1)!;
+  const screens = (document: LaidOut) => layers.map((id) => (id === front ? document : design.document).elements![id]!);
+  const { base, whole, leaving, places } = placed(screens(document), room, replacing && old);
+  const spot = places.at(-1)!;
   const inWhole = (rect: Rect) => ({ ...rect, x: rect.x - whole.x, y: rect.y - whole.y });
 
   useLayoutEffect(() => {
@@ -41,14 +45,23 @@ export function Stage({ engine, playing, room, area, step, onFailure }: StagePro
     if (waiting) return whenSlow(() => step((now) => drew(now, frontOf(now))));
   }, [front, waiting]);
 
-  const pointed = ({ clientX, clientY }: { clientX: number; clientY: number }, { screen }: Drawn) => {
+  const inArea = ({ clientX, clientY }: { clientX: number; clientY: number }): Point => {
     const { left, top } = area.current!.getBoundingClientRect();
-    return { x: screen.x + (clientX - left - place.x) / zoom, y: screen.y + (clientY - top - place.y) / zoom };
+    return { x: clientX - left, y: clientY - top };
   };
   const pressedAt = (event: MouseEvent) => {
     const seen = drawn.current[layers.length - 1];
-    return seen ? clickAt(document, seen.shown, pointed(event, seen), zoom) : undefined;
+    return seen ? clickAt(document, seen.shown, pointIn(seen.screen, spot, inArea(event)), spot.zoom) : undefined;
   };
+  const look = () => {
+    const seen = drawn.current[layers.length - 1];
+    if (playing.phase.is !== "ready" || !seen) return;
+    const hoveredIn = (document: LaidOut, shown: Screen, spot: Spot) => pointer.current && hoverAt(design, document, shown, pointIn(shown, spot, pointer.current), spot.zoom);
+    const over = hoveredIn(document, seen.shown, spot);
+    const plain = () => hoveredIn(design.document, scrolledTo(design.document, screenOf(design.document, front), playing.scrolled[front]), placed(screens(design.document), room).places.at(-1)!);
+    if (hovers(playing, over, plain) !== playing) step((now) => hovers(now, over, plain));
+  };
+  useEffect(look);
   const freeze = () => {
     const copy = still.current!;
     const pixels = (length: number) => Math.round(length * devicePixelRatio);
@@ -78,15 +91,24 @@ export function Stage({ engine, playing, room, area, step, onFailure }: StagePro
 
   useEffect(() => {
     const { current } = area;
+    const move = (event: PointerEvent) => {
+      pointer.current = event.type === "pointerleave" ? undefined : inArea(event);
+      look();
+    };
     const scroll = (event: WheelEvent) => {
       event.preventDefault();
       const seen = drawn.current[layers.length - 1];
       if (!seen) return;
-      const at = pointed(event, seen);
-      step((now) => wheeled(now, event, zoom, (direction) => scrollersAt(document, seen.screen, now.scrolled[front], at, direction)));
+      pointer.current = inArea(event);
+      const at = pointIn(seen.screen, spot, pointer.current);
+      step((now) => wheeled(now, event, spot.zoom, (direction) => scrollersAt(document, seen.screen, now.scrolled[front], at, direction)));
     };
-    current!.addEventListener("wheel", scroll, { passive: false });
-    return () => current!.removeEventListener("wheel", scroll);
+    const ending = new AbortController();
+    const { signal } = ending;
+    current!.addEventListener("pointermove", move, { signal });
+    current!.addEventListener("pointerleave", move, { signal });
+    current!.addEventListener("wheel", scroll, { passive: false, signal });
+    return () => ending.abort();
   });
 
   return (
@@ -104,7 +126,8 @@ export function Stage({ engine, playing, room, area, step, onFailure }: StagePro
             <Layer
               key={layer}
               engine={engine}
-              document={document}
+              design={design}
+              document={id === front ? document : design.document}
               id={id}
               scrolled={id === undefined ? undefined : playing.scrolled[id]}
               place={place && inWhole(place)}

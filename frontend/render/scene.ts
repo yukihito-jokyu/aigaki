@@ -24,6 +24,8 @@ export type Node = Rect & { id: string; locked: boolean } &
     | { type: "image"; picture: Picture }
   );
 
+export type ImageNode = Node & { type: "image" };
+
 type Texts = { [role: string]: string | undefined };
 
 type Place = { x: number; y: number; mode: string; texts: Texts; locked: boolean; instance?: string };

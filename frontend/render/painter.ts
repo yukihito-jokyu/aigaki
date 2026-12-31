@@ -4,7 +4,7 @@ import { createFonts, type Read } from "./fonts.ts";
 import { decodeWith, type Pictures } from "./images.ts";
 import { type Engine, layOut } from "./paragraph.ts";
 import { sidesOf } from "./path.ts";
-import { around, grown, type Look, MITER_LIMIT, type Node, type Rect } from "./scene.ts";
+import { around, grown, type ImageNode, type Look, MITER_LIMIT, type Node, type Rect } from "./scene.ts";
 
 export type Mark = { reach: Rect; draw: (canvas: Canvas, visible: Rect) => void };
 
@@ -43,6 +43,7 @@ export function createPainter(engine: Engine, pictures: Pictures) {
   let paragraphs = new Map<string, Paragraph>();
   let paths: Path[] = [];
   let marks: Mark[] = [];
+  let coming: ImageNode[] = [];
   let shown = 1;
 
   const shape = ({ fill, stroke, opacity }: Look, reach: Rect, trace: (canvas: Canvas) => void): Mark => ({
@@ -83,13 +84,16 @@ export function createPainter(engine: Engine, pictures: Pictures) {
     return shape(node, stroked ?? node, (canvas) => canvas.drawPath(path, paint));
   };
 
+  const use = ({ picture, width, height }: ImageNode) => pictures.use(picture, shown * Math.max(width / picture.width, height / picture.height));
+
   const drawPicture = (canvas: Canvas, image: Image, rect: Float32Array) => {
     const whole = CK.XYWHRect(0, 0, image.width(), image.height());
     canvas.drawImageRectOptions(image, whole, rect, CK.FilterMode.Linear, CK.MipmapMode.Linear);
   };
 
   return {
-    show(nodes: Node[]): Rect | undefined {
+    show(nodes: Node[], soon: ImageNode[] = []): Rect | undefined {
+      coming = soon;
       const kept = new Map<string, Paragraph>();
       const old = paths;
       paths = [];
@@ -140,8 +144,7 @@ export function createPainter(engine: Engine, pictures: Pictures) {
             return {
               reach: node,
               draw: (canvas) => {
-                const { picture } = node;
-                const image = pictures.use(picture, shown * Math.max(width / picture.width, height / picture.height));
+                const image = use(node);
                 if (image) return drawPicture(canvas, image, rect);
                 paint.setStyle(CK.PaintStyle.Fill);
                 paint.setColor(CK.Color(226, 230, 235));
@@ -173,6 +176,7 @@ export function createPainter(engine: Engine, pictures: Pictures) {
       canvas.scale(scale, scale);
       canvas.translate(-view.x, -view.y);
       drawVisible(canvas, marks, { ...view, width: pixels.width / scale, height: pixels.height / scale });
+      for (const image of coming) use(image);
       canvas.restore();
     },
 

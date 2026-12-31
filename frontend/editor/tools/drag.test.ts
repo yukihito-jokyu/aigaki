@@ -9,6 +9,7 @@ const frontend = join(import.meta.dirname, "../..");
 const NOT_DRAGS: { [source: string]: string } = {
   "editor/canvas/zooming.ts": "拡大の中心にするために、カーソルの位置を覚える",
   "editor/tools/Unmovable.tsx": "カーソルが動いたら、理由の表示を消すまでの時間を数え直す",
+  "preview/Stage.tsx": "ポインターの下の部品を替えるために、位置を覚える。文書は変えない",
 };
 
 const DISCARDS: { [source: string]: RegExp[] } = {

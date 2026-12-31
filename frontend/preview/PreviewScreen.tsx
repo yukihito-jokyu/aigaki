@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Size } from "../editor/canvas/view.ts";
 import type { Snapshot } from "../render/document.ts";
-import { laidOutWithFonts, opened } from "../render/layout.ts";
 import { loadEngine } from "../render/load.ts";
 import type { Engine } from "../render/paragraph.ts";
 import { endsPreview } from "../sync/commands.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
+import { designed } from "./design.ts";
 import { begun, type Playing, reloaded, restarted, unlessReplaced } from "./playing.ts";
 import { Stage } from "./Stage.tsx";
 import { firstOf } from "./screens.ts";
@@ -27,16 +27,16 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
   useEffect(() => {
     const prepare = async () => {
       const engine = await loadEngine();
-      return { engine, document: opened(await laidOutWithFonts(engine, wanted.document, true)) };
+      return { engine, design: await designed(engine, wanted.document) };
     };
     return unlessReplaced(
       prepare(),
-      ({ engine, document }) => {
-        const first = firstOf(document);
+      ({ engine, design }) => {
+        const first = firstOf(design.document);
         if (first === undefined) return onEnd();
         setUnready(false);
         setEngine(engine);
-        setPlaying((now) => reloaded(now ?? begun(document, start), document, first));
+        setPlaying((now) => reloaded(now ?? begun(design, start), design, first));
       },
       () => setUnready(true),
     );
