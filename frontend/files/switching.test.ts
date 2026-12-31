@@ -113,9 +113,38 @@ test("ない書体は、調べたファイルの編集画面だけに知らせ�
 test("知らせに答えたファイルを別名で保存したら、もう一度知らせない。ほかのファイルを開いたら、調べて知らせる", () => {
   const answered = withMissing("a", [])({ name: "editor", fileId: "a", missing: ["Gone"] });
   const found = (screen: Screen) => withMissing("b", ["Gone"])(screen);
-  assert.deepEqual(found(editorOf("b", "a")(answered)), { name: "editor", fileId: "b", missing: [] });
+  assert.deepEqual(found(editorOf("b", "a", "2")(answered)), { name: "editor", fileId: "b", missing: [], page: "2" });
   assert.deepEqual(found(editorOf("b", "c")(answered)), { name: "editor", fileId: "b", missing: ["Gone"] });
   assert.deepEqual(found(editorOf("b")(answered)), { name: "editor", fileId: "b", missing: ["Gone"] });
+});
+
+test("開いているファイルを別名で保存したら、見ていたページから始める。表示していないファイルと一覧から別名で保存したファイルと、開き直したファイルは、先頭のページから始める", () => {
+  const editing: Screen = { name: "editor", fileId: "a", page: "前の別名で保存で渡したページ" };
+  const first = { name: "editor", fileId: "b" };
+  assert.deepEqual(editorOf("b", "a", "3")(editing), { ...first, page: "3" });
+  assert.deepEqual(editorOf("b", "c", "3")(editing), first, "表示していないファイル");
+  assert.deepEqual(editorOf("b", "a", "3")({ name: "files" }), first, "一覧から");
+  assert.deepEqual(editorOf("b", undefined, "3")(editing), first, "開き直した");
+});
+
+test("編集画面は、見ているページをいつも知らせ、別名で保存した画面は、最後に知らせたページから始める", () => {
+  const pageLines = (path: string) =>
+    readFileSync(join(import.meta.dirname, path), "utf8")
+      .split("\n")
+      .filter((line) => /pageSeen|firstPage/.test(line) && !line.startsWith("export function"))
+      .map((line) => line.trim());
+  assert.deepEqual(pageLines("../App.tsx"), [
+    "const pageSeen = useRef<string>(undefined);",
+    "return { chosen, show: (fileId, copied) => show(editorOf(fileId, copied, pageSeen.current)) };",
+    "firstPage={screen.page}",
+    "pageSeen={pageSeen}",
+  ]);
+  assert.deepEqual(pageLines("../editor/EditorScreen.tsx"), [
+    "firstPage?: string;",
+    "pageSeen: RefObject<string | undefined>;",
+    "const [opened, setOpened] = useState(firstPage ? [firstPage] : []);",
+    "useEffect(() => void (pageSeen.current = page?.id), [pageSeen, page?.id]);",
+  ]);
 });
 
 test("ない書体の知らせは、ほかのダイアログが出ている間は待つ。知らせが出ている間も、メニューの操作を受け付けない", () => {

@@ -36,6 +36,11 @@ test("前に見ていたページがなければ、先頭のページを出し�
   assert.deepEqual(follow([["a", "b", "c"], ["b", "c"], ["c", "b"], ["a", "c", "b"]]), ["a", "b", "b", "a"]);
 });
 
+test("別名で保存したファイルは、渡したページを出し、なければ先頭のページを出す", () => {
+  assert.deepEqual(follow(["c", ["a", "b", "c"]]), [undefined, "c"]);
+  assert.deepEqual(follow(["c", ["a", "b"]]), [undefined, "a"]);
+});
+
 const afterStep = (opened: string[], changed: string[], order: string[]) => shownPage(openChanged(opened, changed), inOrder(order))?.id;
 
 test("取り消しで、出していないページの中身だけが変わると、そのページを出す", () => {
