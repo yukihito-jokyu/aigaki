@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Color } from "../../render/document.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
+import { SMALLEST_DRAG } from "../tools/frames.ts";
 import { ChoiceList } from "./ChoiceList.tsx";
 import { canOpen, LOADING, opening, type Option, shownOf } from "./choosing.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
@@ -99,10 +100,12 @@ function DraftInput<T extends string | number>({ label, value, unit = "", draft,
   useLayoutEffect(() => {
     if (text === undefined && (refused.current || document.activeElement === input.current)) input.current!.select();
   }, [shown]);
-  const press = useRef<"entering" | "staying">(undefined);
-  const selectOnEntry = () => {
+  const enteringAt = useRef<number>(undefined);
+  const selectOnEntry = ({ clientX }: { clientX: number }) => {
     const { selectionStart, selectionEnd } = input.current!;
-    if (!press.current || (press.current === "entering" && selectionStart === selectionEnd)) input.current!.select();
+    const pressed = enteringAt.current !== undefined && (selectionStart === selectionEnd || Math.abs(clientX - enteringAt.current) < SMALLEST_DRAG);
+    if (pressed || document.activeElement !== input.current) input.current!.select();
+    enteringAt.current = undefined;
   };
   const type = (text: string) =>
     change(text, () => {
@@ -116,14 +119,14 @@ function DraftInput<T extends string | number>({ label, value, unit = "", draft,
       value={shown}
       placeholder={hintOf(value)}
       onChange={(event) => type(event.target.value)}
-      onMouseDown={({ detail }) => {
-        press.current = document.activeElement === input.current ? "staying" : "entering";
-        if (press.current === "entering" || detail === 2) getSelection()!.removeAllRanges();
+      onMouseDown={({ clientX, detail }) => {
+        enteringAt.current = document.activeElement === input.current ? undefined : clientX;
+        if (enteringAt.current !== undefined || detail === 2) getSelection()!.removeAllRanges();
       }}
       onClick={selectOnEntry}
       onDragStart={(event) => event.preventDefault()}
       onBlur={() => {
-        press.current = undefined;
+        if (text === undefined && enteringAt.current !== undefined && document.querySelector("dialog[open]")) input.current!.select();
         confirm();
       }}
     />
