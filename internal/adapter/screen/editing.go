@@ -112,7 +112,7 @@ func (d *Documents) CreateElement(id document.FileID, revision int, element NewE
 func (e NewElement) content() document.Content {
 	switch {
 	case e.Frame != nil:
-		return document.Frame{Mode: document.Mode(e.Frame.Mode), Fill: fillOf(e.Frame.Fill), Layout: layoutOf(e.Frame.Layout), Scroll: document.Scroll(e.Frame.Scroll)}
+		return document.Frame{Mode: document.Mode(e.Frame.Mode), Fill: fillOf(e.Frame.Fill), Layout: layoutOf(e.Frame.Layout)}
 	case e.Rectangle != nil:
 		return document.Rectangle{
 			Fill: fillOf(e.Rectangle.Fill), Stroke: strokeOf(e.Rectangle.Stroke), Opacity: e.Rectangle.Opacity,

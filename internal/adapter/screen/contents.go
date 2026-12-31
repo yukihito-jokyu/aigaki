@@ -49,7 +49,6 @@ type Element struct {
 	Group     *Group               `json:"group,omitempty"`
 }
 
-// Frame がなければ、重ねた画面を閉じる動作である。
 type Click struct {
 	Frame   *document.ElementID `json:"frame,omitempty"`
 	Overlay bool                `json:"overlay,omitempty"`

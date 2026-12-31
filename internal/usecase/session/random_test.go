@@ -101,15 +101,7 @@ func (e *editor) operations(c document.Contents) (string, []document.Operation) 
 		}
 		return "複製", []document.Operation{document.DuplicateElements{As: map[document.ElementID]document.ElementID{id: e.id()}}}
 	default:
-		var operations []document.Operation
-		for _, other := range inOrder(c) {
-			if link, ok := c.Elements[other].Click.(document.GoTo); ok && link.Frame == id {
-				attributes := c.Elements[other].Attributes
-				attributes.Click = nil
-				operations = append(operations, document.UpdateElement{ID: other, Attributes: attributes})
-			}
-		}
-		return "削除", append(operations, document.DeleteElements{IDs: []document.ElementID{id}})
+		return "削除", []document.Operation{document.DeleteElements{IDs: []document.ElementID{id}, WithLinks: e.IntN(2) == 0}}
 	}
 }
 
