@@ -100,6 +100,11 @@ function DraftInput<T extends string | number>({ label, value, unit = "", draft,
   useLayoutEffect(() => {
     if (text === undefined && (refused.current || document.activeElement === input.current)) input.current!.select();
   }, [shown]);
+  const staying = useRef(false);
+  const selectOnEntry = () => {
+    const { selectionStart, selectionEnd } = input.current!;
+    if (!staying.current && selectionStart === selectionEnd) input.current!.select();
+  };
   const type = (text: string) =>
     change(text, () => {
       const next = read(text);
@@ -112,7 +117,16 @@ function DraftInput<T extends string | number>({ label, value, unit = "", draft,
       value={shown}
       placeholder={hintOf(value)}
       onChange={(event) => type(event.target.value)}
-      onBlur={confirm}
+      onMouseDown={({ detail }) => {
+        staying.current = document.activeElement === input.current;
+        if (!staying.current || detail === 2) getSelection()!.removeAllRanges();
+      }}
+      onClick={selectOnEntry}
+      onDragStart={(event) => event.preventDefault()}
+      onBlur={() => {
+        staying.current = false;
+        confirm();
+      }}
     />
   );
 }

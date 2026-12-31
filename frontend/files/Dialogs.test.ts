@@ -150,7 +150,7 @@ const page = Object.assign(new EventTarget(), {
   activeElement: undefined as unknown as FakeNode,
 });
 const body = new FakeNode("body");
-Object.assign(globalThis, { document: page, window: page.defaultView, innerWidth: 0, innerHeight: 0, addEventListener() {}, removeEventListener() {} });
+Object.assign(globalThis, { document: page, window: page.defaultView, innerWidth: 0, innerHeight: 0, addEventListener() {}, removeEventListener() {}, getSelection: () => ({ removeAllRanges: () => body.all("input").forEach((input) => (input.selected = false)) }) });
 
 const vite = await createServer({ root: join(import.meta.dirname, ".."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
@@ -163,7 +163,7 @@ const { Choice, ColorField, Field, LongField, SizeField } = await load("/editor/
 const { erasing } = await load("/editor/panels/components.ts");
 const { DesignPanel } = await load("/editor/panels/DesignPanel.tsx");
 
-type Props = { onClick: () => void; onCancel?: (event: Event) => void; onSubmit: (event: object) => void; onChange: (event: object) => void; onKeyDown: (event: object) => void; onBlur?: () => void };
+type Props = { onClick: () => void; onCancel?: (event: Event) => void; onSubmit: (event: object) => void; onChange: (event: object) => void; onKeyDown: (event: object) => void; onBlur?: () => void; onMouseDown?: (event: object) => void; onDragStart?: (event: object) => void };
 const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))?.[1] as Props;
 
 const CONVERTING = 229;
@@ -517,6 +517,61 @@ test("右の欄に打っている途中の ⌘S で、値を断られたら、�
     await rendered();
     assert.deepEqual([accepted, refused], [[], ["文書が変更されています"]], name);
     assert.deepEqual([page.activeElement === input, shownIn(input)], [true, (sample.props as { value: string }).value], name);
+    t.mock.timers.reset();
+  }
+});
+
+// Chrome と同じに、選んである範囲を押したときは、click の後まで、その範囲を残す
+const pressIn = (input: FakeNode, selectionStart: number, selectionEnd: number) => {
+  propsOf(input).onMouseDown?.({ detail: 1 });
+  input.focus();
+  const kept = input.selected;
+  Object.assign(input, kept ? { selectionStart: 0, selectionEnd: 2 } : { selectionStart, selectionEnd });
+  propsOf(input).onClick?.();
+  if (kept) input.selected = false;
+  return input.selected;
+};
+const pressLabel = (input: FakeNode) => {
+  body.focus();
+  Object.assign(input, { selected: false, selectionStart: 1, selectionEnd: 1 });
+  propsOf(input).onClick?.();
+  input.focus();
+  return input.selected;
+};
+
+test("数、名前、色の欄は、欄か項目名を押して入ると、全体を選ぶ。入った後に押したときと、ドラッグで一部を選んだときは、選び直さない。文を書く欄では、いつも選ばない", async (t) => {
+  for (const [name, sample] of Object.entries(typedFields)) {
+    const { input } = typeBeforeShown(t, sample, NO_DIALOG);
+    const whole = sample.field !== LongField;
+    body.focus();
+    await rendered();
+    input.selected = false;
+    const entered = pressIn(input, 1, 1);
+    body.focus();
+    const reentered = pressIn(input, 1, 1);
+    const again = pressIn(input, 1, 1);
+    const labeled = pressLabel(input);
+    body.focus();
+    const dragged = pressIn(input, 0, 1);
+    body.focus();
+    input.focus();
+    const tabbed = pressIn(input, 1, 1);
+    assert.deepEqual({ entered, reentered, again, labeled, dragged, tabbed }, { entered: whole, reentered: whole, again: false, labeled: whole, dragged: false, tabbed: false }, `${name}: 選ばずに打つと、元の値につながり、X の 340 に 77 と打つと 37740 になる`);
+    t.mock.timers.reset();
+  }
+});
+
+test("数、名前、色の欄は、全体を選んだ後も、2 回続けて押すと語を、止めてからドラッグすると一部を、ブラウザーに選ばせる", async (t) => {
+  for (const [name, sample] of Object.entries(typedFields).filter(([, { field }]) => field !== LongField)) {
+    const { input } = typeBeforeShown(t, sample, NO_DIALOG);
+    body.focus();
+    await rendered();
+    assert.ok(pressIn(input, 1, 1), name);
+    propsOf(input).onMouseDown?.({ detail: 2 });
+    assert.equal(input.selected, false, `${name}: WebKit は、選んだ範囲があると、2 回続けて押しても、語を選ばない`);
+    const drag = new Event("dragstart", { cancelable: true });
+    propsOf(input).onDragStart?.(drag);
+    assert.ok(drag.defaultPrevented, `${name}: 選んだ文字を持ち運ぶドラッグになり、一部を選べない`);
     t.mock.timers.reset();
   }
 });
