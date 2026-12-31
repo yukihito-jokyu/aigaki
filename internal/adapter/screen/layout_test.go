@@ -250,6 +250,11 @@ func TestChangesUseTheLaidOutPlaces(t *testing.T) {
 	if revision := must[int](t)(documents.MoveElements("file", 0, ids{"card"}, 30, 40, nil, cardLaid)); revision != 0 {
 		t.Errorf("並んだ要素を同じフレームの中で動かす、何も変わらない移動が、番号 %d の変更になった: %+v", revision, contentsOf(t, files).Elements["card"])
 	}
+	must[int](t)(documents.MoveElements("file", 0, ids{"card", "circle"}, 30, 40, nil, cardLaid))
+	got, before := contentsOf(t, files).Elements, laidOut().Elements
+	if !reflect.DeepEqual(got["card"], before["card"]) || got["circle"].X != before["circle"].X+30 || got["circle"].Y != before["circle"].Y+40 {
+		t.Errorf("並んでいない要素と一緒に動かした後 = %+v、%+v, want 並んだ要素は %+v のまま、並んでいない要素だけが動く", got["card"], got["circle"], before["card"])
+	}
 }
 
 func TestVainChangesKeepTheRedo(t *testing.T) {

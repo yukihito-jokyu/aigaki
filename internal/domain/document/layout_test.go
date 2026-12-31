@@ -1072,7 +1072,7 @@ func besideLayouts(holder document.Content) document.Contents {
 	alone := sized(document.Rectangle{}, "", "")
 	alone.Hidden = true
 	contents := within(map[document.ElementID]document.Element{
-		"holder":   sized(holder, "", "", "box", "wide", "tall", "text", "auto", "hug", "unseen", "pair", "nest", "bare", "shape", "original"),
+		"holder":   sized(holder, "", "", "box", "wide", "tall", "text", "auto", "hug", "unseen", "pair", "half", "nest", "bare", "shape", "original"),
 		"box":      sized(document.Rectangle{}, "", ""),
 		"wide":     sized(document.Rectangle{}, fill, ""),
 		"tall":     sized(document.Rectangle{}, "", fill),
@@ -1083,6 +1083,10 @@ func besideLayouts(holder document.Content) document.Contents {
 		"pair":     sized(document.Group{}, "", "", "left", "right"),
 		"left":     sized(document.Rectangle{}, "", ""),
 		"right":    sized(document.Rectangle{}, "", ""),
+		"half":     sized(document.Group{}, "", "", "seen", "veiled"),
+		"seen":     sized(document.Rectangle{}, "", ""),
+		"veiled":   alone,
+		"room":     sized(document.Frame{}, "", "", "holder"),
 		"nest":     sized(document.Group{}, "", "", "knot", "tail"),
 		"knot":     sized(document.Group{}, "", "", "head", "neck"),
 		"head":     sized(document.Rectangle{}, "", ""),
@@ -1096,7 +1100,7 @@ func besideLayouts(holder document.Content) document.Contents {
 		"part":     sized(document.Rectangle{}, "", ""),
 		"outer":    sized(document.Group{}, "", "", "dot"),
 		"dot":      sized(document.Rectangle{}, "", ""),
-	}, "holder", "outer")
+	}, "room", "outer")
 	contents.Components["badge"] = document.Component{Variants: []document.Variant{{Root: "original"}}}
 	return contents
 }
@@ -1152,12 +1156,21 @@ func TestChangesThatLookTheSameAreNotChanges(t *testing.T) {
 			"幅を親に合わせる文字の、幅と高さ":          {"text": {X: 1, Y: 2, Width: 3, Height: 4}},
 			"グループの中身を全部":                {"left": by(3, 4), "right": by(3, 4)},
 			"グループと中身を全部":                {"pair": by(1, 1), "left": by(3, 4), "right": by(3, 4)},
+			"非表示の要素も含めて、グループの中身を全部":     {"seen": by(3, 4), "veiled": by(3, 4)},
 			"グループの中のグループの中身と、残りを全部":     {"head": by(3, 4), "neck": by(3, 4), "tail": by(3, 4)},
 			"グループの中のグループと、残りを全部":        {"knot": by(3, 4), "tail": by(3, 4)},
 			"並んだ要素と、別のグループの中身を全部":       {"box": by(9, 9), "left": by(3, 4), "right": by(3, 4)},
 			"小数の誤差しか違わない量だけ、グループの中身を全部": {"left": by(0.3, 0), "right": by(0.30000000000000004, 0)},
 		} {
 			check(change, !laysOut, moved(rects))
+			for _, id := range []document.ElementID{"holder", "room"} {
+				row := contents.Elements[id]
+				row.Hidden = true
+				contents.Elements[id] = row
+				check(string(id)+" が非表示のときの、"+change, true, moved(rects))
+				row.Hidden = false
+				contents.Elements[id] = row
+			}
 		}
 		for change, rects := range map[string]rects{
 			"固定の幅":  {"box": wider},
@@ -1173,6 +1186,8 @@ func TestChangesThatLookTheSameAreNotChanges(t *testing.T) {
 			"グループの中身の 1 つ":                 {"left": by(3, 4)},
 			"グループの中身を、違う X だけ":             {"left": by(3, 4), "right": by(2, 4)},
 			"グループの中身を、違う Y だけ":             {"left": by(3, 4), "right": by(3, 5)},
+			"非表示の要素を残して、グループの見える中身だけ":      {"seen": by(3, 4)},
+			"グループの、非表示の中身だけ":               {"veiled": by(3, 4)},
 			"グループの中のグループの中身だけ":             {"head": by(3, 4), "neck": by(3, 4)},
 			"グループの中のグループの中身の前の 1 つと、残りを全部": {"head": by(3, 4), "tail": by(3, 4)},
 			"グループの中のグループの中身の後の 1 つと、残りを全部": {"neck": by(3, 4), "tail": by(3, 4)},
