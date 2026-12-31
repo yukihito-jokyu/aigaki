@@ -65,7 +65,7 @@ export function drawnElement({ tool, from, to }: Placing & { from: Point; to: Po
 const originalNamed = ({ elements, components }: Contents, component: string) => elements![components![component]![0]!.root]!;
 
 export function droppedInstance(document: LaidOut, page: Page, component: string, at: Point, pieces: Piece[], engine?: Engine): Drawn {
-  const instance = { component, choice: null, texts: null };
+  const instance = { component, choice: document.components![component]![0]!.choice, texts: null };
   const empty = { x: 0, y: 0, width: 0, height: 0 };
   const boxes = new Map<string, Rect>();
   const droppedIn = (holder?: Piece) => {

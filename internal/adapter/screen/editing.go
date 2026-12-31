@@ -28,6 +28,7 @@ type NewElement struct {
 
 type NewInstance struct {
 	Component document.ComponentID `json:"component"`
+	Choice    []string             `json:"choice"`
 }
 
 type ElementChange struct {
@@ -70,7 +71,8 @@ type ElementChange struct {
 	PadBottom    *Value[float64]     `json:"padBottom,omitempty"`
 	PadLeft      *Value[float64]     `json:"padLeft,omitempty"`
 
-	Texts map[document.TextRole]string `json:"texts,omitempty"`
+	Texts  map[document.TextRole]string `json:"texts,omitempty"`
+	Choice []string                     `json:"choice,omitempty"`
 }
 
 type NewText struct {
@@ -118,7 +120,7 @@ func (e NewElement) content() document.Content {
 	case e.Path != nil:
 		return document.Path{Fill: fillOf(e.Path.Fill), Stroke: strokeOf(e.Path.Stroke), Opacity: e.Path.Opacity, Points: pointsOf(e.Path.Points), Closed: e.Path.Closed}
 	case e.Instance != nil:
-		return document.Instance{Component: e.Instance.Component}
+		return document.Instance{Component: e.Instance.Component, Choice: e.Instance.Choice}
 	}
 	return nil
 }
@@ -385,6 +387,9 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	}
 	if c.Mode != nil {
 		to.Content = with(to.Content, func(frame *document.Frame) { frame.Mode = document.Mode(*c.Mode) })
+	}
+	if c.Choice != nil {
+		to.Content = with(to.Content, func(placed *document.Instance) { placed.Choice = c.Choice })
 	}
 	if c.WidthBy != nil {
 		to.WidthBy = document.Sizing(*c.WidthBy)

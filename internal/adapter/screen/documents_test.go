@@ -47,7 +47,7 @@ func TestScreenReceivesDocumentsAndChangesAsJSON(t *testing.T) {
 	}{
 		{"Get()", file, `{"document":{"id":"b","name":"B","mode":"light","pages":[{"id":"page","name":"","mode":"","children":["shape"]}],` +
 			`"elements":{"shape":{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":null,"rectangle":{"opacity":0,"cornerRadius":{"direct":0}}}},` +
-			`"components":{},"colors":{},"numbers":{}},"revision":1}`},
+			`"components":{},"axes":{},"colors":{},"numbers":{}},"revision":1}`},
 		{"通知", change, `{"fileId":"b","revision":1,"sequence":1}`},
 		{"Saves()", documents.Saves(), `{"files":[{"document":{"id":"a","name":"A"},"revision":0,"saved":0,"state":"idle","alert":0,"reason":"","savedAt":0,"stoppedQuit":false,"copiedAt":0,"copyFailed":false},{"document":{"id":"b","name":"B"},"revision":1,"saved":0,"state":"idle","alert":0,"reason":"","savedAt":0,"stoppedQuit":false,"copiedAt":0,"copyFailed":false}],"sequence":1}`},
 	} {
@@ -186,7 +186,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	file.Document.Elements = nil
 	const want = `{"document":{"id":"file","name":"見本","mode":"dark",` +
 		`"pages":[{"id":"p2","name":"","mode":"","children":["root","first","second","third"]},{"id":"p1","name":"一覧","mode":"light","children":["group","placed","plain","column"]}],"elements":null,` +
-		`"components":{"a":[{"choice":null,"root":"third"}],"b":[{"choice":null,"root":"second"}],"button":[{"choice":["通常"],"root":"root"},{"choice":["無効"],"root":"first"}]},` +
+		`"components":{"a":[{"choice":null,"root":"third"}],"b":[{"choice":null,"root":"second"}],"button":[{"choice":["通常"],"root":"root"},{"choice":["無効"],"root":"first"}]},"axes":{"button":["状態"]},` +
 		`"colors":{"accent":{"name":"紺","light":{"r":5,"g":0,"b":0,"a":0},"dark":{"r":0,"g":0,"b":0,"a":6}}},` +
 		`"numbers":{"radius":{"name":"角","light":7,"dark":8}}},"revision":0}`
 	if got, err := json.Marshal(file); err != nil || string(got) != want {
