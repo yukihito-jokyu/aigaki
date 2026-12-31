@@ -78,7 +78,7 @@ import { VariableList } from "./panels/VariableList.tsx";
 import { axesOf, choicesOf, chosenFor, hoveredFor, hoversOf, type Names, newChoice, withAxis, withAxisNamed, withOptionNamed } from "./panels/variants.ts";
 import { type Asking, assignAll, type Bindable, deletingVariable, newVariable, pressedIn, shownIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
-import { combinationOf } from "./tools/combining.ts";
+import { sendCombined } from "./tools/combining.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, newParents, positioned, reshaped } from "./tools/gestures.ts";
 import { checkingOnce, placesOf, type Replacing, saveReplaced } from "./tools/missing.ts";
@@ -463,11 +463,9 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     const placed = [as];
     const name = numbered("合わせた形", [...layers.values()].map(({ element }) => element.name));
     flushSync(() => setSelected(placed));
-    const send = onLaid(async ({ document, revision }, rects) => {
-      const engine = await loadEngine();
-      const shape = combinationOf(document, pageOf(document, page?.id), ids, how);
-      return combineElements(fileId, revision, { ...shape, as, name }, rects, staysFrom(document, ids, engine));
-    });
+    const send = onLaid(({ document, revision }, rects) =>
+      sendCombined(document, pageOf(document, page?.id), ids, how, loadEngine, (shape, staysFrom) => combineElements(fileId, revision, { ...shape, as, name }, rects, staysFrom)),
+    );
     change(send, NOT_COMBINED).catch(() => setSelected(selectionBefore(placed, selected)));
   };
   const separate = (id: string) => {

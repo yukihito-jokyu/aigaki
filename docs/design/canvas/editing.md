@@ -253,11 +253,12 @@ sequenceDiagram
 
 | 仮の決定 | 変える場所 |
 |---|---|
-| 線、不透明度、クリックの動作も背面から取る。前面の動作は消え、⌘Z でだけ戻る | `internal/domain/document/combine.go` |
+| 線、不透明度、クリックの動作も背面から取る。前面の動作は、知らせを出さずに消える。「元の2つに戻す」でも戻らず、⌘Z でだけ戻る | `internal/domain/document/combine.go` |
 | 「元の2つに戻す」と、合わせた後に変えた色は残らず、合わせる前の色に戻る | 同上 |
 | 合わせた形の大きさを変えると、角丸も伸びる。戻すと、元の 2 つの位置と大きさだけが伸び、角丸の値と線の太さは変わらない | 同上と `frontend/render/scene.ts` |
 | 中に要素が入った図形は、合わせられない | 同上と `frontend/editor/panels/sections.ts` の `combinableOf` |
 | 自動配置の中では、合わせた形が 1 つぶんの場所を取り、戻すと 2 つに並ぶ | グループの処理と同じ |
+| 「親に合わせる」の図形を合わせて「元の2つに戻す」と、2 つとも「固定」になる。大きさは変わらないが、後で親を広げても伸びない | `internal/domain/document/combine.go` の `Source` |
 | 残る形がないときは、空の形を作らずに、断る | `frontend/editor/tools/combining.ts` |
 
 ### レイヤーの一覧

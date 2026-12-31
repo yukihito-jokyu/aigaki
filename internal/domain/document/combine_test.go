@@ -85,6 +85,13 @@ func TestSeparatingRestoresTheTwoShapes(t *testing.T) {
 			t.Errorf("動かし、大きさを変え、隠した後に戻した %s = %+v, want %+v", id, row, want)
 		}
 	}
+
+	small := apply(t, made, change(made, "made", func(a *document.Attributes) { a.X, a.Y, a.Width, a.Height = 0.1, 0.2, 14, 1.7 }), separate)
+	for id, want := range map[document.ElementID]document.Rect{"back 2": {X: 0.1, Y: 0.2, Width: 8.4, Height: 1.7}, "last 2": {X: 5.784, Y: 0.65475, Width: 5.6, Height: 0.425}} {
+		if row := small.Elements[id]; (document.Rect{X: row.X, Y: row.Y, Width: row.Width, Height: row.Height}) != want {
+			t.Errorf("割り切れない割合で縮めた後に戻した %s = %v, %v, %v, %v, want 計算の誤差のない %+v", id, row.X, row.Y, row.Width, row.Height, want)
+		}
+	}
 }
 
 func TestCombinedShapesCanBeCombinedAgain(t *testing.T) {
@@ -152,6 +159,7 @@ func TestCombiningRefusesInvalidTargets(t *testing.T) {
 		{contents, document.ErrDuplicateID, used},
 		{contents, document.ErrValue, empty},
 		{locked(overlapping(), "back"), document.ErrLocked, combining("back", "last")},
+		{locked(overlapping(), "last"), document.ErrLocked, combining("back", "last")},
 		{locked(overlapping(), "screen"), document.ErrLocked, combining("back", "last")},
 	} {
 		refuse(t, c.contents, c.reason, 0, c.operation)

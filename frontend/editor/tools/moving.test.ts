@@ -58,7 +58,7 @@ const KINDS: { [kind: string]: Element } = {
 };
 const HOLDERS = ["screen", "group", "shape", "circle", "star"];
 const WITH_LISTS = { ...KINDS, list: element(0, 0, 0, 0, { frame: { mode: "" } }) };
-const STRETCHED = ["screen", "list", "shape", "circle", "star", "falling", "rising", "straight", "curved", "drop"];
+const STRETCHED = ["screen", "list", "shape", "circle", "star", "falling", "rising", "straight", "curved", "drop", "ring"];
 
 const kindOf = (id: string) => id.replace(/\d+$/, "");
 

@@ -5,10 +5,14 @@ import { after, test } from "node:test";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import { laidOut } from "../../render/layout.ts";
+import { everyKind } from "../tools/sample.ts";
+import { chosenOf, piecesOf } from "../tools/selection.ts";
 
 const vite = await createServer({ root: join(import.meta.dirname, "../.."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
 const { CombineFields } = await vite.ssrLoadModule("/editor/panels/Combine.tsx");
+const { DesignPanel } = await vite.ssrLoadModule("/editor/panels/DesignPanel.tsx");
 
 const buttonsIn = (markup: string) => [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, about, inside]) => [inside!.replace(/<svg.*<\/svg>/, ""), about!.includes("disabled")]);
 const pressed = (props: object): string[] => {
@@ -38,7 +42,7 @@ const linesOf = (path: string, from: string, to: string) => {
   return source.slice(source.indexOf(from), source.indexOf(to)).trim().split("\n").map((line) => line.trim());
 };
 
-test("編集画面は、描画の部品が使えるときだけ、最新の文書で計算してから 1 回だけ送り、作った要素を選ぶ。断られたら、前の選択に戻す", () => {
+test("編集画面は、最新の文書を計算と送信に渡し、作った要素を選ぶ。断られたら、前の選択に戻す", () => {
   assert.deepEqual(linesOf("../EditorScreen.tsx", "const combine = ", "const placeLayers = "), [
     "const combine = (how: Combining) => {",
     "const ids = chosenElements.map(({ id }) => id);",
@@ -46,11 +50,9 @@ test("編集画面は、描画の部品が使えるときだけ、最新の文�
     "const placed = [as];",
     'const name = numbered("合わせた形", [...layers.values()].map(({ element }) => element.name));',
     "flushSync(() => setSelected(placed));",
-    "const send = onLaid(async ({ document, revision }, rects) => {",
-    "const engine = await loadEngine();",
-    "const shape = combinationOf(document, pageOf(document, page?.id), ids, how);",
-    "return combineElements(fileId, revision, { ...shape, as, name }, rects, staysFrom(document, ids, engine));",
-    "});",
+    "const send = onLaid(({ document, revision }, rects) =>",
+    "sendCombined(document, pageOf(document, page?.id), ids, how, loadEngine, (shape, staysFrom) => combineElements(fileId, revision, { ...shape, as, name }, rects, staysFrom)),",
+    ");",
     "change(send, NOT_COMBINED).catch(() => setSelected(selectionBefore(placed, selected)));",
     "};",
     "const separate = (id: string) => {",
@@ -60,7 +62,13 @@ test("編集画面は、描画の部品が使えるときだけ、最新の文�
     "change(async (revision) => separateElement(fileId, revision, id, back, front, await laidAt(revision)), NOT_SEPARATED).catch(() => setSelected(selectionBefore(placed, selected)));",
     "};",
   ]);
-  const panel = readFileSync(join(import.meta.dirname, "DesignPanel.tsx"), "utf8");
-  assert.ok(panel.includes("const combinable = path ? undefined : combinableOf(chosen);"), "点を編集している間は出さない");
-  assert.ok(panel.includes("{combinable && <CombineFields {...combinable} {...combine} />}"));
+});
+
+test("右の欄は、図形を 2 つ選ぶと「形を合わせる」を一番下に出し、点を編集している間は出さない", () => {
+  const document = laidOut(everyKind());
+  const [page] = document.pages!;
+  const chosen = chosenOf(document, page, piecesOf(document, page), ["shape", "circle"]);
+  const shown = (path?: object) => renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 2, variables: { colors: [], numbers: [] }, edits: { draft: () => ({}) }, combine: { onCombine() {}, onSeparate() {} }, path })).replace(/<[^>]*>/g, "|").split("|").filter(Boolean);
+  assert.deepEqual(shown().slice(-5), ["形を合わせる", "結合", "型抜き", "交差", "除外"]);
+  assert.ok(!shown({ target: { shape: { points: [], closed: false } }, pen: {} }).includes("形を合わせる"));
 });

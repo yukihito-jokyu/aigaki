@@ -101,6 +101,7 @@ test("合わせた形は、塗った所と線の上で選べ、穴の中では�
   assert.deepEqual(found(placed(), [105, 102], [125, 112], [160, 130], [99, 130]), ["ring", "under", "ring", "under"]);
   const lined = placed({ stroke: { ...stroke, width: 4 } });
   assert.deepEqual(found(lined, [111, 112], [125, 112], [99, 130], [97, 130]), ["ring", "under", "ring", "under"], "線");
+  assert.deepEqual([inside(placed(), 111, 106, 28, 13), inside(placed(), 99, 99, 122, 62)], [[], ["ring"]], "範囲");
   const [moved] = [movedBy(pieces(placed())[1]!.node, { dx: 5, dy: 7 })];
   assert.deepEqual(moved.type === "combined" && moved.contours.map(({ points }) => [points[0]!.x, points[0]!.y]), [[105, 107], [115, 112]]);
 });

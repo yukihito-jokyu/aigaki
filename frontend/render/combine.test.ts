@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
+import paper from "paper/dist/paper-core.js";
 import { combined, type Combining, contoursOf } from "./combine.ts";
 import type { Vertex } from "./document.ts";
 import { encircles, extentOf, nearestOn, type PathShape } from "./path.ts";
@@ -154,10 +155,18 @@ test("残る形がなければ、何も返さない。計算の誤差だけの�
     ["離れた 2 つの交差", "intersect", square, rectangle(200, 0, 100, 100)],
     ["辺だけが接する 2 つの交差", "intersect", square, rectangle(100, 0, 100, 100)],
     ["0.001 だけ重なる 2 つの交差", "intersect", square, rectangle(99.999, 0, 100, 100)],
+    ["縦に 0.001 だけ重なる 2 つの交差", "intersect", square, rectangle(0, 99.999, 100, 100)],
     ["誤差だけ重なる 2 つの交差", "intersect", square, rectangle(99.999999, 0, 100, 100)],
     ["覆われた型抜き", "subtract", ellipse(25, 25, 50, 50), square],
     ["同じ形の除外", "exclude", rectangle(0, 0, 100, 60, 13), rectangle(0, 0, 100, 60, 13)],
     ["大きさのない 2 つの結合", "unite", rectangle(0, 0, 0, 100), rectangle(0, 0, 0, 100)],
   ];
   for (const [name, how, back, front] of nothing) assert.equal(combined(how, back, front), undefined, name);
+});
+
+test("計算には、スクリプトを実行する機能を含まない paper-core を使う。Project は 1 つだけ作り、図形も画面も残さない", () => {
+  for (const [how] of hows) combined(how, square, ellipse(50, 0, 100, 100));
+  const { projects, view } = paper as unknown as { projects: { isEmpty: () => boolean }[]; view: object | null };
+  assert.deepEqual(projects.map((project) => project.isEmpty()), [true]);
+  assert.equal(view, null, "画面が残ると、隠れたキャンバスが、マウスとキーの操作を受け取る");
 });

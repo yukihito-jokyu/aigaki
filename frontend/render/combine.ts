@@ -81,7 +81,7 @@ export function combined(how: Combining, back: Node, front: Node): { box: Rect; 
   }
   const result = solid(contoursOf(back))[how](solid(contoursOf(front)), { insert: false });
   const paths = (result.children ?? [result]) as paper.Path[];
-  const contours = paths.map((path): PathShape => ({ points: verticesOf(path), closed: true })).filter(({ points }) => points.length > 1);
+  const contours = paths.map((path): PathShape => ({ points: verticesOf(path), closed: true }));
   const box = extentOf(contours);
   if (!(box.width > 0 && box.height > 0)) return undefined;
   return { box, outline: contours.map((contour) => placed(contour, ({ x, y }) => ({ x: tidy(x - box.x), y: tidy(y - box.y) })).points) };

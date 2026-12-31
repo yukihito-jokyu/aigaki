@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contents } from "../../render/document.ts";
+import type { Engine } from "../../render/paragraph.ts";
 import { laidOut } from "../../render/layout.ts";
-import { combinationOf } from "./combining.ts";
+import { combinationOf, sendCombined } from "./combining.ts";
 import { color, element, file, layout, rectangle } from "./sample.ts";
 import { Unfit } from "./texts.ts";
 
@@ -38,4 +39,25 @@ test("残る形がなければ、理由を付けて断る。どちらかがも�
   const document = file({ a: element(0, 0, 10, 10, rectangle()), b: element(20, 0, 10, 10, rectangle()) }, ["a", "b"]);
   assert.throws(() => combine(document, ["a", "b"], "intersect"), (error) => error instanceof Unfit && error.message === "残る形がありません。");
   assert.throws(() => combine(document, ["a", "gone"], "unite"), (error) => !(error instanceof Unfit));
+});
+
+test("合わせるときは、描画の部品を読み込んで計算した後に、1 回だけ送る。読み込みか計算が失敗するか、残る形がなければ、送らない", async () => {
+  const document = laidOut(file({ a: element(0, 0, 10, 10, rectangle()), b: element(5, 0, 10, 10, rectangle()), far: element(50, 0, 10, 10, rectangle()) }, ["a", "b", "far"]));
+  const steps: unknown[] = [];
+  const run = (ids: string[], load = async () => (steps.push("読み込む"), undefined as unknown as Engine), answer = async () => 8) =>
+    sendCombined(document, document.pages![0], ids, "intersect", load, (made, staysFrom) => (steps.push([made.back, made.front, made.at, staysFrom]), answer()));
+
+  assert.equal(await run(["a", "b"]), 8);
+  assert.deepEqual(steps.splice(0), ["読み込む", ["a", "b", box(5, 0, 5, 10), 1]]);
+
+  const broken = new Error("読み込めない");
+  await assert.rejects(run(["a", "b"], () => Promise.reject(broken)), broken);
+  assert.deepEqual(steps, [], "読み込めない");
+  await assert.rejects(run(["a", "far"]), Unfit);
+  assert.deepEqual(steps.splice(0), ["読み込む"], "残る形がない");
+  await assert.rejects(run(["a", "gone"]));
+  assert.deepEqual(steps.splice(0), ["読み込む"], "計算の失敗");
+  const old = new Error("古い番号");
+  await assert.rejects(run(["a", "b"], undefined, () => Promise.reject(old)), old);
+  assert.equal(steps.length, 2, "番号が古くて断られても、送り直さない");
 });
