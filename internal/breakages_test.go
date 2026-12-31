@@ -4714,6 +4714,12 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"暗くする形に、後ろのどの画面も入れる", screens, "rects.map(({ x, y, width, height })", "rects.slice(0, 1).map(({ x, y, width, height })", "暗くする形は、後ろのどの画面も、同じ向きに囲む"},
 	{"暗くする所を、画面の形に切り抜く", playLayer, "clipPath: `path(\"${outlineOf(behind)}\")`, ", "", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
 	{"重ねた画面から移る間も、影を、はみ出した画面の大きさに広げない", screens, "base: centered([sizes[0]!, old.base])", "base: centered([sizes[0]!, old.whole])", "画面は、周りに 48 空けて、中央に等倍で出す。入らなければ、全体が入る大きさに縮め、広げない。大きさの違う画面へ動く間は、2 つが入る枠にする"},
+	{"暗くする所を、画面と同じ枠の中の位置に直す", playStack, "behind={behind?.map(inWhole)}", "behind={behind}", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
+	{"移る前の影の大きさを、はみ出した画面を入れずに覚える", playStack, "setOld({ base, whole });", "setOld({ base: whole, whole });", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
+	{"倍率 2 で写す絵でも、横の位置を画素に直す", playStack, "x: pixels(x)", "x", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
+	{"倍率 2 で写す絵でも、縦の位置を画素に直す", playStack, "y: pixels(y)", "y", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
+	{"倍率 2 で写す絵でも、幅を画素に直す", playStack, "width: pixels(width)", "width", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
+	{"倍率 2 で写す絵でも、高さを画素に直す", playStack, "height: pixels(height)", "height", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files", "frontend/preview"}
