@@ -101,23 +101,30 @@ export function editing(report: (state: DraftState) => Promise<void>) {
     await settle();
   };
 
+  const step = (send: Send) => {
+    const confirmed = confirm();
+    confirmed.catch(() => {});
+    return edit(async (revision) => {
+      await confirmed;
+      return send(revision);
+    });
+  };
+
   return {
     edit,
     confirm,
     settle,
     whenShown,
+    step,
+    whenSettled: (act: () => void) =>
+      step(async (revision) => {
+        whenShown(revision, act);
+        return revision;
+      }),
     shown(known: number) {
       learn(known);
       displayed = known;
       actOnSeen();
-    },
-    step(send: Send) {
-      const confirmed = confirm();
-      confirmed.catch(() => {});
-      return edit(async (revision) => {
-        await confirmed;
-        return send(revision);
-      });
     },
     turnPage: unlessNoticed(confirm),
     finish: unlessNoticed(finish),

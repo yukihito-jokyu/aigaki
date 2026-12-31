@@ -119,6 +119,21 @@ test("元データが届かなかった画像は覚えず、1 秒たってから
   assert.deepEqual(await asked(2002), [["late 10×10", "good 10×10"], 3]);
 });
 
+test("描いた画像がすべて届くか、読めないか、届かないと分かったら、これ以上待たないとわかる", async () => {
+  const { pictures } = recorded(undefined, ["broken"], new Set(["unreached"]));
+  const use = () => {
+    pictures.begin();
+    for (const source of ["good", "broken", "unreached"]) pictures.use({ source, width: 10, height: 10 }, 1);
+  };
+  const seen = [pictures.settled()];
+  use();
+  for (let i = 0; i < 4; i++) {
+    seen.push(pictures.settled());
+    if (await pictures.load()) use();
+  }
+  assert.deepEqual(seen, [true, false, false, false, true]);
+});
+
 test("画像を続けて頼まれても、同時に復号するのは 1 枚だけである", async () => {
   const { pictures, decoded } = recorded();
   for (const source of ["a", "b"]) pictures.use({ source, width: 1, height: 1 }, 1);

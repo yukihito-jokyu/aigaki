@@ -304,11 +304,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const play = (start: string) => {
     leave();
-    const settled: Send = async (revision) => {
-      edits.whenShown(revision, () => setPlaying(start));
-      return revision;
-    };
-    edits.step(settled).catch(ignore);
+    edits.whenSettled(() => setPlaying(start)).catch(ignore);
   };
   const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
     const { laid, rects, engine } = await laying(revision);

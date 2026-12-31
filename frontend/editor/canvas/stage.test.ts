@@ -5,6 +5,7 @@ import { test } from "node:test";
 import CanvasKitInit, { type Surface } from "canvaskit-wasm";
 import type { Element, Snapshot } from "../../render/document.ts";
 import { createEngine } from "../../render/painter.ts";
+import type { Node } from "../../render/scene.ts";
 import { openSurface } from "../../render/surface.ts";
 import { openStage } from "./stage.ts";
 import type { View } from "./view.ts";
@@ -211,6 +212,25 @@ test("描画先を閉じたら、GPU のコンテキストを手放す。まだ�
     canvas.dispatchEvent(new Event("webglcontextlost"));
   };
   assert.deepEqual([released(({ draw }) => draw()), released(() => {}), released(lost)], [[0, 1], [0, 0], [0, 0]]);
+});
+
+test("画像まで描けたら、描いた画面を知らせる。画像が届くまでは知らせない", async () => {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  const made = { ...withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => CK.MakeSurface(width, height), deleteContext() {} }), decode: () => promise };
+  const ready: string[] = [];
+  const surface = openSurface(host, made, { view: () => ({ x: 0, y: 0, zoom: 1 }), onFailure() {}, onReady: ([node]) => ready.push(node!.id) });
+  const box = { x: 0, y: 0, width: 50, height: 50, locked: false };
+  const [plain, photo]: Node[] = [{ ...box, id: "plain", type: "frame", children: [] }, { ...box, id: "photo", type: "image", picture: { source: "photo", width: 50, height: 50 } }];
+  for (const node of [plain!, photo!]) {
+    surface.show([node]);
+    surface.draw();
+  }
+  assert.deepEqual(ready, ["plain"]);
+  resolve(undefined);
+  await new Promise(setImmediate);
+  nextFrame();
+  assert.deepEqual(ready, ["plain", "photo"]);
+  surface.close();
 });
 
 test("描く要素の一覧を作る途中で例外が出たら、例外を漏らさずに失敗を伝える", () => {

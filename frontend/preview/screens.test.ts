@@ -171,24 +171,27 @@ test("送った分だけ動いた所を押す", () => {
   assert.deepEqual([pressed(document, { x: 10, y: 80 }), pressed(document, { x: 10, y: 80 }, { screen: 100 })], [undefined, "button"]);
 });
 
-test("部品の中の要素の動作は、その上だけで使い、残りは置いた部品の動作を使う。置いた部品になければ、原本そのものの動作を使う。同じ部品を 2 つ置いても、別々に押せる", () => {
-  const placed = (at: number[], more: Partial<Element> = {}) => element({ instance: { component: "card", choice: null, texts: {} }, ...more }, at);
+test("部品の中の要素の動作は、その上だけで使い、残りは置いた部品の動作を使う。置いた部品になければ、使っている組み合わせの原本そのものの動作を使う。同じ部品を 2 つ置いても、別々に押せる", () => {
+  const placed = (at: number[], more: Partial<Element> = {}, choice = "通常") => element({ instance: { component: "card", choice: [choice], texts: {} }, ...more }, at);
   const file = (root: Partial<Element>) =>
     one(
       {
-        screen: frame([0, 0, 200, 200], ["own", "bare"]),
+        screen: frame([0, 0, 200, 300], ["own", "bare", "off"]),
         own: placed([0, 0, 0, 0], { click: { ...click, frame: "screen" } }),
         bare: placed([0, 100, 0, 0]),
+        off: placed([0, 200, 0, 0], {}, "無効"),
+        second: element({ group: {}, children: ["dark"], click: { ...click, frame: "second" } }),
+        dark: box([0, 0, 100, 50]),
         root: element({ group: {}, children: ["ground", "heart"], ...root }),
         ground: box([0, 0, 100, 50]),
         heart: box([0, 0, 20, 20], { click }),
       },
-      { components: { card: [{ choice: null, root: "root" }] }, pages: [page("page", ["screen", "root"])] },
+      { components: { card: [{ choice: ["通常"], root: "root" }, { choice: ["無効"], root: "second" }] }, pages: [page("page", ["screen", "root", "second"])] },
     );
-  const points = [[10, 10], [50, 10], [10, 110], [50, 110]].map(([x, y]) => ({ x: x!, y: y! }));
+  const points = [[10, 10], [50, 10], [10, 110], [50, 110], [10, 210]].map(([x, y]) => ({ x: x!, y: y! }));
   const linked = file({ click });
   const used = points.map((at) => pressed(linked, at)!);
-  assert.deepEqual(used, ["own/heart", "own", "bare/heart", "bare"]);
-  assert.deepEqual(used.map((id) => linked.elements![id]!.click!.frame), ["other", "screen", "other", "other"]);
-  assert.deepEqual(points.map((at) => pressed(file({}), at)), ["own/heart", "own", "bare/heart", undefined]);
+  assert.deepEqual(used, ["own/heart", "own", "bare/heart", "bare", "off"]);
+  assert.deepEqual(used.map((id) => linked.elements![id]!.click!.frame), ["other", "screen", "other", "other", "second"]);
+  assert.deepEqual(points.map((at) => pressed(file({}), at)), ["own/heart", "own", "bare/heart", undefined, "off"]);
 });

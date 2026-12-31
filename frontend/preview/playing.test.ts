@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Click, Contents } from "../render/document.ts";
 import type { LaidOut } from "../render/layout.ts";
-import { arrived, begun, motionOf, type Playing, pressing, reloaded, restarted, unlessReplaced, wheeling } from "./playing.ts";
+import { arrived, begun, drew, isWaiting, motionOf, type Playing, pressed, released, reloaded, restarted, unlessReplaced, wheeled, whenSlow } from "./playing.ts";
 import type { Direction, Scroller } from "./screens.ts";
 
 const fade: Click = { frame: "detail", effect: "fade", seconds: 0.2 };
@@ -18,51 +18,56 @@ const buttons = {
   close: { effect: "fade", seconds: 0.2 },
 };
 const document = having({ list: frame, detail: frame, other: frame, ...Object.fromEntries(Object.entries(buttons).map(([id, click]) => [id, { click }])) });
-const list = begun(document, "list");
+const list = drew(begun(document, "list"), "list");
 
-function press(playing: Playing, id: string | undefined, clicks = 1, hand = pressing()) {
-  hand.down(playing, id);
-  return hand.up(playing, id, clicks);
-}
+const press = (playing: Playing, down: string | undefined, up = down) => released(pressed(playing, down), up);
 
-test("押すと、設定した見せ方と時間で、移動先へ移る。即時と 0 秒は、動かさずに替える", () => {
+test("押すと、設定した見せ方と時間で、移動先へ移る。即時は、時間を 0 秒にする", () => {
   const seen = (id: string) => [press(list, id).screen, press(list, id).move];
   assert.deepEqual(["fade", "slide", "instant", "soon"].map(seen), [
     ["detail", { effect: "fade", seconds: 0.2 }],
     ["detail", { effect: "slide", seconds: 1 }],
-    ["detail", undefined],
-    ["detail", undefined],
+    ["detail", { effect: "instant", seconds: 0 }],
+    ["detail", { effect: "fade", seconds: 0 }],
   ]);
 });
 
-test("動作のない所、上に重ねて開く、重ねた画面を閉じる、押した所と離した所の動作が違うときは、何も変えない", () => {
-  assert.equal(press(list, undefined), list);
-  for (const id of ["overlay", "close"]) assert.equal(press(list, id), list, id);
-  for (const [down, up] of [["fade", "back"], ["fade", undefined], [undefined, "fade"]]) {
-    const hand = pressing();
-    hand.down(list, down);
-    assert.equal(hand.up(list, up, 1), list, `${down} から ${up}`);
-  }
+test("動作のない所、上に重ねて開く、重ねた画面を閉じる、押した所と離した所の動作が違うときは、画面を替えない", () => {
+  const stays = (down: string | undefined, up = down) => assert.equal(press(list, down, up).move, undefined, `${down} から ${up}`);
+  for (const id of [undefined, "overlay", "close"]) stays(id);
+  stays("fade", "back");
+  assert.equal(released(pressed(list, "fade"), undefined).move, undefined);
+  assert.equal(released(list, "fade").move, undefined);
 });
 
-test("動いている間に押し始めたら、着いてから離しても、何も起きない。着いたら、また押せる", () => {
-  const hand = pressing();
-  const moving = press(list, "fade", 1, hand);
-  assert.equal(press(moving, "back", 1, hand), moving);
-  hand.down(moving, "back");
-  const there = arrived(moving, moving.move!);
-  assert.deepEqual([there.screen, there.move, hand.up(there, "back", 1)], ["detail", undefined, there]);
-  assert.equal(press(there, "back", 1, hand).screen, "list");
+test("動いている間に押し始めたら、着いてから離しても、何も起きない。着いたら、すぐにまた押せる", () => {
+  const moving = press(list, "fade");
+  assert.equal(press(moving, "back").screen, "detail");
+  const held = pressed(moving, "back");
+  const there = arrived(held, held.move!);
+  assert.deepEqual([there.move, released(there, "back").screen], [undefined, "detail"]);
+  assert.equal(press(there, "back").screen, "list");
   assert.equal(arrived(moving, { effect: "fade", seconds: 0.2 }), moving, "やめた動きの終わりは、いまの動きを終わらせない");
 });
 
-test("続けて押した 1 回目で画面が替わったら、2 回目からは捨てる。替わらなければ、2 回目も使う", () => {
-  const hand = pressing();
-  const there = press(list, "instant", 1, hand);
-  assert.deepEqual([press(there, "back", 2, hand), press(there, "back", 3, hand)], [there, there]);
-  assert.equal(press(there, "back", 1, hand).screen, "list");
-  press(list, undefined, 1, hand);
-  assert.equal(press(list, "instant", 2, hand).screen, "detail");
+test("始めるときと移るときは、画面を画像まで描けるのを待つ。始めの画面を描くまでは、押せない。「最初から」と「読み込む」では待たない", () => {
+  const starting = begun(document, "list");
+  assert.deepEqual([isWaiting(starting), isWaiting(list), press(starting, "fade").move], [true, false, undefined]);
+  const moving = press(list, "fade");
+  assert.deepEqual([moving, drew(moving, "list"), drew(moving, "detail")].map(isWaiting), [true, true, false]);
+  assert.deepEqual([restarted(moving), reloaded(moving, document, "list"), arrived(moving, moving.move!)].map(isWaiting), [false, false, false]);
+  assert.equal(drew(list, "list"), list, "描くたびに、画面を作り直さない");
+});
+
+test("画像を描けなくても、1 秒で待つのをやめる。先に描けたら、起こさない", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const seen: string[] = [];
+  whenSlow(() => seen.push("遅い"));
+  whenSlow(() => seen.push("描けた"))();
+  t.mock.timers.tick(999);
+  assert.deepEqual(seen, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(seen, ["遅い"]);
 });
 
 test("「最初から」は、動きをやめて始めた画面に戻し、スクロール位置を先頭に戻す。版は変えない", () => {
@@ -74,9 +79,9 @@ test("「最初から」は、動きをやめて始めた画面に戻し、ス�
 test("読み込むと、見ていた画面とスクロール位置を残し、動きをやめる。画面がなければ始めた画面、それもなければ最初の画面に替える", () => {
   const moving = { ...press(list, "fade"), scrolled: { list: 30 } };
   const left = (elements: object) => {
-    const { document: now, ...rest } = reloaded(moving, having(elements), "other");
-    assert.deepEqual(now, having(elements));
-    return rest;
+    const { document: now, start, screen, scrolled, move } = reloaded(moving, having(elements), "other");
+    assert.deepEqual([now, move], [having(elements), undefined]);
+    return { start, screen, scrolled };
   };
   const scrolled = { list: 30 };
   assert.deepEqual(left({ list: frame, detail: frame, other: frame }), { start: "list", screen: "detail", scrolled });
@@ -85,12 +90,17 @@ test("読み込むと、見ていた画面とスクロール位置を残し、�
   assert.deepEqual(left({ list: {}, detail: {}, other: frame }), { start: "other", screen: "other", scrolled });
 });
 
+test("読み込んだ版で、スクロールの向きが変わったフレームは、先頭に戻す", () => {
+  const scrolls = (list: string | null, row: string) => having({ list: { frame: { mode: "", scroll: list } }, row: { frame: { mode: "", scroll: row } } });
+  const rolled = { ...begun(scrolls("vertical", "horizontal"), "list"), scrolled: { list: 30, row: 5 } };
+  assert.deepEqual([scrolls("horizontal", "horizontal"), scrolls(null, "horizontal"), scrolls("vertical", "vertical")].map((now) => reloaded(rolled, now, "list").scrolled), [{ row: 5 }, { row: 5 }, { list: 30 }]);
+});
+
 const scrollers: { [direction in Direction]: Scroller[] } = { vertical: [{ id: "inner", room: 50 }, { id: "outer", room: 100 }], horizontal: [{ id: "row", room: 40 }] };
 
 function turned(events: [after: number, deltaX: number, deltaY: number][], from: Playing = list, zoom = 1, frames = scrollers) {
-  const turn = wheeling();
   let now = 0;
-  return events.reduce((playing, [after, deltaX, deltaY]) => turn(playing, { timeStamp: (now += after), deltaX, deltaY }, zoom, (direction) => frames[direction]), from).scrolled;
+  return events.reduce((playing, [after, deltaX, deltaY]) => wheeled(playing, { timeStamp: (now += after), deltaX, deltaY }, zoom, (direction) => frames[direction]), from).scrolled;
 }
 
 test("用意が済むまで何も替えない。用意の間に読み込み直すか終わったら、前の用意は、済んでも失敗しても使わない", async () => {
@@ -128,31 +138,30 @@ test("続けて届く間は、端に着いても始めのフレームを替え�
   assert.deepEqual([turned([[0, 0, -5]]), turned([[0, 0, 5]], list, 1, { vertical: [], horizontal: [] })], [{}, {}], "送れるフレームがない");
 });
 
+const roll = (playing: Playing, timeStamp: number) => wheeled(playing, { timeStamp, deltaX: 0, deltaY: 10 }, 1, () => [{ id: playing.screen, room: 100 }]);
+
 test("動いている間と、前の画面から続く送りでは、スクロールしない。間が空いたら、次の画面を送る", () => {
-  const turn = wheeling();
-  const rollBy = (turn: ReturnType<typeof wheeling>) => (playing: Playing, timeStamp: number) => turn(playing, { timeStamp, deltaX: 0, deltaY: 10 }, 1, () => [{ id: playing.screen, room: 100 }]);
-  const roll = rollBy(turn);
-  const wheeled = (before: Playing, after: Playing) => {
-    const roll = rollBy(wheeling());
-    roll(before, 0);
-    return roll(after, 100);
-  };
-  const rolled = roll(list, 0);
-  const moving = press(rolled, "fade");
-  assert.equal(roll(moving, 100), moving);
-  const there = arrived(moving, moving.move!);
-  assert.deepEqual([roll(there, 250).scrolled, roll(there, 600).scrolled], [{ list: 10 }, { list: 10, detail: 10 }]);
-  const same = press(rolled, "back");
-  assert.equal(wheeled(rolled, same), same, "同じ画面へ動いている間");
-  const started = wheeling();
-  const during = { timeStamp: 0, deltaX: 0, deltaY: 10 };
-  started(moving, during, 1, () => []);
-  assert.equal(started(there, { ...during, timeStamp: 100 }, 1, () => [{ id: "detail", room: 100 }]), there, "動いている間に始めた送りも、着いた画面に効かせない");
+  const moving = press(roll(list, 0), "fade");
+  const during = roll(moving, 100);
+  assert.deepEqual(during.scrolled, { list: 10 });
+  const there = arrived(during, during.move!);
+  const still = roll(there, 250);
+  assert.deepEqual([still.scrolled, roll(still, 451).scrolled], [{ list: 10 }, { list: 10, detail: 10 }]);
+  assert.deepEqual(roll(press(roll(list, 0), "back"), 100).scrolled, { list: 10 }, "同じ画面へ動いている間");
+  const started = roll(press(list, "back"), 0);
+  assert.deepEqual(roll(arrived(started, started.move!), 100).scrolled, {}, "動いている間に始めた送りも、着いた画面に効かせない");
+});
+
+test("送っている途中で「最初から」を押したら、間が空くまで、続きの送りを効かせない", () => {
+  const again = restarted(roll(list, 0));
+  const still = roll(again, 100);
+  assert.deepEqual([still.scrolled, roll(still, 300).scrolled, roll(still, 301).scrolled], [{}, {}, { list: 10 }]);
 });
 
 test("ほかの画面へ行って戻っても、フレームごとのスクロール位置を残す", () => {
   const rolled = { ...list, scrolled: { list: 30, row: 5 } };
-  assert.deepEqual(press(press(rolled, "instant"), "back").scrolled, { list: 30, row: 5 });
+  const there = press(rolled, "instant");
+  assert.deepEqual(press(arrived(there, there.move!), "back").scrolled, { list: 30, row: 5 });
 });
 
 test("フェードは、前の画面を消しながら次の画面を出す。スライドは、次の画面が右から入り、前の画面を左へ押し出す。どちらも、設定した時間で、始めと終わりをゆっくりにする", () => {

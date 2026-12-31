@@ -1,14 +1,14 @@
 import { createPictures } from "./images.ts";
 import { createPainter } from "./painter.ts";
 import type { Engine } from "./paragraph.ts";
-import type { Point } from "./scene.ts";
+import type { Node, Point } from "./scene.ts";
 import { createScreen } from "./webgl.ts";
 
-type Handlers = { view: () => (Point & { zoom: number }) | undefined; onFailure: (failed: boolean) => void };
+type Handlers = { view: () => (Point & { zoom: number }) | undefined; onFailure: (failed: boolean) => void; onReady?: (nodes: Node[]) => void };
 
 export type Surface = ReturnType<typeof openSurface>;
 
-export function openSurface(host: HTMLElement, engine: Engine, { view: viewNow, onFailure }: Handlers) {
+export function openSurface(host: HTMLElement, engine: Engine, { view: viewNow, onFailure, onReady }: Handlers) {
   const { CK } = engine;
   const canvas = document.createElement("canvas");
   host.prepend(canvas);
@@ -19,6 +19,7 @@ export function openSurface(host: HTMLElement, engine: Engine, { view: viewNow, 
   const closing = new AbortController();
   let frame = 0;
   let lost = false;
+  let shown: Node[] = [];
 
   const draw = () => {
     cancelAnimationFrame(frame);
@@ -34,6 +35,7 @@ export function openSurface(host: HTMLElement, engine: Engine, { view: viewNow, 
     if (pixels.width === 0 || pixels.height === 0) return;
     const drawn = screen.draw(pixels, (surface) => painter.draw(surface, paper, view, view.zoom * density, pixels));
     onFailure(!drawn);
+    if (pictures.settled()) onReady?.(shown);
     pictures.load().then((arrived) => arrived && redraw());
   };
   const redraw = () => {
@@ -73,7 +75,10 @@ export function openSurface(host: HTMLElement, engine: Engine, { view: viewNow, 
 
   return {
     canvas,
-    show: painter.show,
+    show(nodes: Node[]) {
+      shown = nodes;
+      return painter.show(nodes);
+    },
     draw,
     redraw,
     close() {

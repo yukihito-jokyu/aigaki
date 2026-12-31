@@ -6,7 +6,7 @@ import { loadEngine } from "../render/load.ts";
 import { openSurface, type Surface } from "../render/surface.ts";
 import { endsPreview } from "../sync/commands.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
-import { arrived, begun, motionOf, type Playing, pressing, reloaded, restarted, unlessReplaced, wheeling } from "./playing.ts";
+import { arrived, begun, drew, isWaiting, motionOf, type Playing, pressed, released, reloaded, restarted, unlessReplaced, wheeled, whenSlow } from "./playing.ts";
 import { clickAt, firstOf, placed, screenOf, scrolledTo, scrollersAt } from "./screens.ts";
 
 type PreviewScreenProps = { latest: Snapshot; start: string; covered: boolean; onEnd: () => void };
@@ -23,15 +23,14 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
   const [oldSize, setOldSize] = useState<Size>();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
-  const [press] = useState(pressing);
-  const [turn] = useState(wheeling);
+  const step = (next: (now: Playing) => Playing) => setPlaying((now) => now && next(now));
 
   useEffect(() => {
     let made: Surface | undefined;
     const leave = unlessReplaced(
       loadEngine(),
       (engine) => {
-        made = openSurface(live.current!, engine, { view: () => view.current, onFailure: setFailed });
+        made = openSurface(live.current!, engine, { view: () => view.current, onFailure: setFailed, onReady: ([screen]) => screen && step((now) => drew(now, screen.id)) });
         setSurface(made);
       },
       () => setFailed(true),
@@ -67,6 +66,7 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
   const screen = useMemo(() => document && screenOf(document, playing!.screen), [document, playing?.screen]);
   const shown = useMemo(() => screen && scrolledTo(document!, screen, playing!.scrolled), [screen, playing?.scrolled]);
   const move = playing?.move;
+  const waiting = !playing || isWaiting(playing);
   const place = screen && room && placed(screen, room, move && oldSize);
   const zoom = place?.zoom ?? 1;
 
@@ -78,16 +78,20 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
   }, [surface, shown, place?.zoom]);
 
   useLayoutEffect(() => {
-    if (!move) return;
+    if (!move || waiting) return;
     const { old, next, timing } = motionOf(move);
     const leaving = still.current!.parentElement!.animate(old, timing);
     const coming = live.current!.parentElement!.animate(next, timing);
-    coming.onfinish = () => setPlaying((now) => now && arrived(now, move));
+    coming.onfinish = () => step((now) => arrived(now, move));
     return () => {
       leaving.cancel();
       coming.cancel();
     };
-  }, [move]);
+  }, [move, waiting]);
+
+  useEffect(() => {
+    if (playing && waiting) return whenSlow(() => step((now) => drew(now, now.screen)));
+  }, [playing?.screen, waiting]);
 
   const at = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
     const { left, top } = live.current!.getBoundingClientRect();
@@ -103,11 +107,15 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
     copy.getContext("2d")!.drawImage(canvas, 0, 0);
     setOldSize(place!.size);
   };
+  const press = (event: MouseEvent) => {
+    const id = playing && pressedAt(event);
+    step((now) => pressed(now, id));
+  };
   const release = (event: MouseEvent) => {
     if (!playing || !surface) return;
-    const next = press.up(playing, pressedAt(event), event.detail);
-    if (next.move && next !== playing) freeze();
-    setPlaying(next);
+    const id = pressedAt(event);
+    if (released(playing, id) !== playing) freeze();
+    step((now) => released(now, id));
   };
 
   useEffect(() => {
@@ -116,7 +124,7 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
       event.preventDefault();
       if (!screen) return;
       const pointed = at(event);
-      setPlaying((now) => now && turn(now, event, zoom, (direction) => scrollersAt(document!, screen, now.scrolled, pointed, direction)));
+      step((now) => wheeled(now, event, zoom, (direction) => scrollersAt(document!, screen, now.scrolled, pointed, direction)));
     };
     current!.addEventListener("wheel", scroll, { passive: false });
     return () => current!.removeEventListener("wheel", scroll);
@@ -147,7 +155,7 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
           )}
         </div>
         <div className="side">
-          <button type="button" className="button quiet" onClick={() => setPlaying((now) => now && restarted(now))}>
+          <button type="button" className="button quiet" onClick={() => step(restarted)}>
             最初から
           </button>
           <button type="button" className="button quiet" onClick={onEnd}>
@@ -157,16 +165,11 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
       </header>
       <main className="editor" aria-label="プレビューの画面" ref={area} onContextMenu={(event) => event.preventDefault()}>
         {failed && <RefreshFailed message="プレビューを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />}
-        <div
-          className="screens"
-          style={place?.frame}
-          onPointerDown={(event) => playing && press.down(playing, pressedAt(event))}
-          onClick={release}
-        >
+        <div className="screens" style={place?.frame} onPointerDown={press} onClick={release}>
           <div className="screen" hidden={!move}>
             <canvas ref={still} style={oldSize} />
           </div>
-          <div className="screen">
+          <div className="screen" style={{ visibility: waiting ? "hidden" : undefined }}>
             <div ref={live} style={place?.size} />
           </div>
         </div>

@@ -922,6 +922,10 @@ button {
   flex-direction: column;
 }
 
+.preview > .editor {
+  overflow: hidden;
+}
+
 .news {
   display: flex;
   align-items: center;

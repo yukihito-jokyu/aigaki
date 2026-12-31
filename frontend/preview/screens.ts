@@ -38,10 +38,10 @@ export function placed(screen: Rect, room: Size, leaving: Size = { width: 1, hei
   return { zoom, size, frame: { width, height, left: Math.floor((room.width - width) / 2), top: Math.floor((room.height - height) / 2) } };
 }
 
-const scrollOf = (document: Contents, { id }: Screen) => document.elements![id]!.frame!.scroll;
+export const scrollOf = (document: Contents, id: string) => document.elements![id]?.frame?.scroll;
 
 function roomIn(document: Contents, frame: Screen): number {
-  const scroll = scrollOf(document, frame);
+  const scroll = scrollOf(document, frame.id);
   if (!scroll) return 0;
   const [start, length, after] = scroll === "horizontal" ? (["x", "width", "right"] as const) : (["y", "height", "bottom"] as const);
   const end = Math.max(...frame.children.map((child) => child[start] + child[length])) + (frame.spacing?.[after] ?? 0);
@@ -56,7 +56,7 @@ function shifted(node: Node, by: { dx: number; dy: number }): Node {
 export function scrolledTo<Shown extends Node>(document: Contents, node: Shown, scrolled: Scrolled): Shown {
   if (node.type !== "frame") return node;
   const at = Math.min(scrolled[node.id] ?? 0, roomIn(document, node));
-  const by = scrollOf(document, node) === "horizontal" ? { dx: -at, dy: 0 } : { dx: 0, dy: -at };
+  const by = scrollOf(document, node.id) === "horizontal" ? { dx: -at, dy: 0 } : { dx: 0, dy: -at };
   return { ...node, children: node.children.map((child) => shifted(scrolledTo(document, child, scrolled), by)) };
 }
 
@@ -80,6 +80,6 @@ export function clickAt(document: Contents, screen: Screen, at: Point, zoom: num
 export function scrollersAt(document: Contents, screen: Screen, scrolled: Scrolled, at: Point, direction: Direction): Scroller[] {
   const pointed = new Set(under(scrolledTo(document, screen, scrolled), at, Infinity).map(({ id }) => id));
   return seenIn(screen)
-    .flatMap(({ node }) => (node.type === "frame" && pointed.has(node.id) && scrollOf(document, node) === direction ? [{ id: node.id, room: roomIn(document, node) }] : []))
+    .flatMap(({ node }) => (node.type === "frame" && pointed.has(node.id) && scrollOf(document, node.id) === direction ? [{ id: node.id, room: roomIn(document, node) }] : []))
     .reverse();
 }
