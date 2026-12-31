@@ -85,6 +85,21 @@ func TestPrototypeSettingsChangeOneByOne(t *testing.T) {
 	}
 }
 
+func TestSecondsAreShownAsTyped(t *testing.T) {
+	_, documents := openContents(t, prototyped())
+	frame, revision := document.ElementID("detail"), 0
+	for hundredths := range 1001 {
+		typed := float64(hundredths) / 100
+		revision = must[int](t)(documents.ChangeElements("file", revision, changes{
+			"front": {Click: &screen.Click{Effect: "fade", Seconds: typed}}, "linked": {Click: &screen.Click{Frame: &frame, Effect: "fade", Seconds: typed}},
+		}, nil))
+		shown := must[screen.ContentsSnapshot](t)(documents.Get("file")).Document.Elements
+		if closes, moves := shown["front"].Click.Seconds, shown["linked"].Click.Seconds; closes != typed || moves != typed {
+			t.Errorf("%v 秒と打つと、閉じる動作は %v、移動は %v と出る。直し方: internal/adapter/screen/contents.go の seconds で、ナノ秒の数を 1 回だけ割る。Duration.Seconds は、秒と端数を足すので、最後の桁がずれる", typed, closes, moves)
+		}
+	}
+}
+
 func TestRefusedPrototypeSettingsChangeNothing(t *testing.T) {
 	frame, none, box, both := document.ElementID("detail"), document.ElementID("none"), document.ElementID("front"), "both"
 	click := func(id document.ElementID, click screen.Click) changes { return changes{id: {Click: &click}} }

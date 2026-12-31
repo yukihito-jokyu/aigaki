@@ -1,6 +1,10 @@
 package screen
 
-import "aigaki/internal/domain/document"
+import (
+	"time"
+
+	"aigaki/internal/domain/document"
+)
 
 type Contents struct {
 	ID         document.FileID                           `json:"id"`
@@ -256,11 +260,15 @@ func element(row document.Element, assets map[document.AssetID]document.Asset) E
 func click(from document.Action) *Click {
 	switch from := from.(type) {
 	case document.GoTo:
-		return &Click{&from.Frame, from.Overlay, string(from.Transition.Effect), from.Transition.Duration.Seconds()}
+		return &Click{&from.Frame, from.Overlay, string(from.Transition.Effect), seconds(from.Transition)}
 	case document.CloseOverlay:
-		return &Click{Effect: string(from.Transition.Effect), Seconds: from.Transition.Duration.Seconds()}
+		return &Click{Effect: string(from.Transition.Effect), Seconds: seconds(from.Transition)}
 	}
 	return nil
+}
+
+func seconds(from document.Transition) float64 {
+	return float64(from.Duration) / float64(time.Second)
 }
 
 func fill(from *document.Value[document.Color]) *Value[Color] {
