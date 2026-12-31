@@ -62,6 +62,8 @@ const (
 	Slide   Effect = "slide"
 )
 
+const LongestTransition = 10 * time.Second
+
 type Transition struct {
 	Effect   Effect
 	Duration time.Duration

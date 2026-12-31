@@ -105,6 +105,8 @@ func sample() (document.Contents, images) {
 	open := element("開く", document.Rectangle{Fill: &brand, Stroke: &red, Opacity: 12.5, CornerRadius: document.FromVariable[float64]("radius")})
 	open.Click = link("settings")
 	open.Children = []document.ElementID{"badge"}
+	circle := element("丸", document.Ellipse{Stroke: &red, Opacity: 0})
+	circle.Click = document.CloseOverlay{Transition: document.Transition{Effect: document.Fade, Duration: 200 * time.Millisecond}}
 	settings := element("画面", document.Frame{Mode: document.Light, Layout: &document.Layout{
 		Direction: document.Grid,
 		Wrap:      true,
@@ -112,7 +114,7 @@ func sample() (document.Contents, images) {
 		Padding:   document.Padding{Top: document.Direct(1.0), Right: document.Direct(2.0), Bottom: document.Direct(3.0), Left: document.FromVariable[float64]("radius")},
 		Gap:       document.Direct(4.0),
 		RowGap:    document.FromVariable[float64]("radius"),
-	}}, "title2")
+	}, Scroll: document.ScrollVertical}, "title2")
 	settings.WidthBy, settings.HeightBy = document.HugContent, document.HugContent
 	title2 := element("見出し", document.Text{Text: "設定", FontSize: document.Direct(16.0)})
 	title2.WidthBy = document.FillParent
@@ -130,7 +132,7 @@ func sample() (document.Contents, images) {
 			"photo1":   element("写真", document.Image{Asset: "png", File: "写真.png"}),
 			"photo2":   element("写真", document.Image{Asset: "jpeg"}),
 			"open":     open,
-			"circle":   element("丸", document.Ellipse{Stroke: &red, Opacity: 0}),
+			"circle":   circle,
 			"rule":     element("罫線", document.Line{Stroke: document.Stroke{Color: brand, Width: 1.5}, Opacity: 100, Rising: true}),
 			"star":     element("星", document.Polygon{Fill: &brand, Opacity: 100, Sides: 5}),
 			"badge":    element("印", document.Text{Text: "新着", FontSize: document.Direct(12.0)}),
@@ -297,7 +299,7 @@ func (m *maker) element(depth int, component document.ComponentID) document.Elem
 		Hidden: m.IntN(2) == 0, Locked: m.IntN(2) == 0,
 	}}
 	kinds := []document.Content{
-		document.Frame{Mode: m.mode(), Fill: m.fill(), Layout: m.layout()},
+		document.Frame{Mode: m.mode(), Fill: m.fill(), Layout: m.layout(), Scroll: one(m, document.NoScroll, document.ScrollVertical, document.ScrollHorizontal)},
 		document.Group{},
 		document.Rectangle{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity(), CornerRadius: m.length()},
 		document.Ellipse{Fill: m.fill(), Stroke: m.stroke(), Opacity: m.opacity()},
@@ -391,7 +393,7 @@ func random(seed uint64) (document.Contents, images) {
 		originals = nil
 	}
 	for _, id := range m.placed {
-		transition := document.Transition{Effect: one(m, document.Instant, document.Fade, document.Slide), Duration: time.Duration(m.Int64())}
+		transition := document.Transition{Effect: one(m, document.Instant, document.Fade, document.Slide), Duration: time.Duration(m.Int64N(int64(document.LongestTransition) + 1))}
 		actions := []document.Action{nil, document.CloseOverlay{Transition: transition}}
 		if len(m.frames) > 0 {
 			actions = append(actions, document.GoTo{Frame: one(m, m.frames...), Overlay: m.IntN(2) == 0, Transition: transition})

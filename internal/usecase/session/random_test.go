@@ -140,7 +140,7 @@ func (e *editor) pageOperation(c document.Contents) (string, []document.Operatio
 		}
 		return "ページの複製", []document.Operation{document.DuplicatePage{ID: id, As: added, Name: fmt.Sprint(e.next)}}
 	default:
-		return "ページの削除", []document.Operation{document.DeletePage{ID: id}}
+		return "ページの削除", []document.Operation{document.DeletePage{ID: id, WithLinks: e.IntN(2) == 0}}
 	}
 }
 
