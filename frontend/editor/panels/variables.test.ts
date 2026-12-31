@@ -361,6 +361,7 @@ test("編集画面は、「変数」のタブに一覧を出し、押すか足�
     "return changeVariable(fileId, revision, id, to);",
     '<button type="button" aria-pressed={listing === "variables"} onClick={() => setListing("variables")}>',
     '{listing === "variables" && file && <VariableList {...variables} shown={variable?.id} onShow={showVariable} onAdd={addVariable} />}',
+    "prototyping && file && page && !variable ? (",
     "variable={",
     "variable && (",
     "<VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => askDeletion(variable.id)} />",
@@ -434,5 +435,5 @@ test("編集画面は、変数から外すときと、色を変数にすると�
     "});",
     "const write = (writing: Writing) =>",
   ]);
-  assert.deepEqual(editorLines(/^on(Latest|Name)=/), ["onLatest={changeLatest}", "onName={nameColor}"]);
+  assert.deepEqual(editorLines(/^on(Latest|Name)=/), ["onLatest={changeLatest}", "onName={nameColor}", "onLatest={changeLatest}"]);
 });

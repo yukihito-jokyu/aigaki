@@ -64,11 +64,13 @@ import { type Action, actionsOf, detachable, type Drop, editable, forgetArrived,
 import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
+import { screensFor } from "./panels/prototype.ts";
+import { PrototypeFields } from "./panels/PrototypeFields.tsx";
 import { refusalOf } from "./panels/sizing.ts";
 import { hexOf } from "./panels/values.ts";
 import { VariableFields } from "./panels/VariableFields.tsx";
 import { VariableList } from "./panels/VariableList.tsx";
-import { axesOf, choicesOf, chosenFor, type Names, newChoice, withAxis, withAxisNamed, withOptionNamed } from "./panels/variants.ts";
+import { axesOf, choicesOf, chosenFor, hoveredFor, hoversOf, type Names, newChoice, withAxis, withAxisNamed, withOptionNamed } from "./panels/variants.ts";
 import { type Asking, assignAll, type Bindable, deletingVariable, newVariable, pressedIn, shownIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
@@ -143,6 +145,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const dropping = useRef<(component: string, at: { clientX: number; clientY: number }) => void>(null);
   const [listing, setListing] = useState<"layers" | "components" | "variables">("layers");
   const [pressedVariable, setPressedVariable] = useState<string>();
+  const [prototyping, setPrototyping] = useState(false);
 
   const pages = file?.document.pages ?? [];
   const known = withShownPage(opened, pages);
@@ -178,6 +181,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const component = others.length === 0 && components.find(({ originals }) => originals.some((one) => one.root === root));
   const original = component ? { name: component.name, onShow: () => showOriginal(root!) } : undefined;
   const variants = file && choicesOf(file.document, instances);
+  const hovers = file && hoversOf(file.document, instances);
   const edited = editedIn(components, layers, marked(layers, selected));
   const named = chosenElements.length === 1 && chosenElements[0]!.id === edited?.root ? edited.root : undefined;
   const variables = useMemo(() => (file ? variablesOf(file.document, page) : NO_VARIABLES), [file, page]);
@@ -478,8 +482,8 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
       onAdd: (at: number) => void addVariantOf(root, at),
     };
   };
-  const chooseVariant = (root: string) =>
-    void change(onLatest(source.load, ({ document, revision }) => sendChanges(revision, chosenFor(document, instances, root)))).catch(ignore);
+  const chooseVariant = (changesFor: typeof chosenFor) => (root: string) =>
+    void change(onLatest(source.load, ({ document, revision }) => sendChanges(revision, changesFor(document, instances, root)))).catch(ignore);
   const act = (action: Action, ids: string[]) => {
     const send = (edit: Send) => void change(edit).catch(ignore);
     switch (action) {
@@ -744,7 +748,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           edited={edited}
           axes={named ? axesIn(named) : undefined}
           original={original}
-          variants={variants && { ...variants, onChoose: chooseVariant }}
+          variants={variants && { ...variants, onChoose: chooseVariant(chosenFor) }}
           ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
           modes={
             file &&
@@ -755,6 +759,20 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
               onPage: (mode) => changePages((revision) => changePageMode(fileId, revision, page.id, mode)),
             }
           }
+          prototype={
+            prototyping && file && page && !variable ? (
+              <PrototypeFields
+                key={selected.join()}
+                chosen={chosenElements}
+                screens={screensFor(file.document, page, chosenElements)}
+                hover={hovers && { ...hovers, onChoose: chooseVariant(hoveredFor) }}
+                edits={edits}
+                onChange={changeEach}
+                onLatest={changeLatest}
+              />
+            ) : undefined
+          }
+          onPrototype={setPrototyping}
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
           variable={
             variable && (

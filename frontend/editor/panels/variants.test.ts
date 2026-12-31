@@ -8,7 +8,7 @@ import { Unfit } from "../tools/texts.ts";
 import { componentsOf, editedIn, Loses, lossesOf, originalInUse, textInUse, textsOf } from "./components.ts";
 import { layersOf } from "./layers.ts";
 import { MIXED } from "./values.ts";
-import { axesOf, choicesOf, chosenFor, newChoice, withAxis, withAxisNamed, withOptionNamed } from "./variants.ts";
+import { axesOf, choicesOf, chosenFor, hoveredFor, hoversOf, newChoice, withAxis, withAxisNamed, withOptionNamed } from "./variants.ts";
 
 const placed = (component: string, choice: string[] | null = null, texts: { [role: string]: string } | null = null) => element(0, 0, 0, 0, { name: "置いた部品", instance: { component, choice, texts } });
 const original = (name: string, children: string[] = []) => element(0, 0, 0, 0, { name, group: {}, children });
@@ -101,6 +101,22 @@ test("組み合わせを選ぶと、その原本の、最新の名前を送る�
   assert.deepEqual(chosenFor(states(), ["first", "away"], "off"), { first: { choice: ["無効"] }, away: { choice: ["無効"] } });
   assert.deepEqual(chosenFor(states({}, { components: { button: [{ choice: ["通常"], root: "on" }, { choice: ["停止"], root: "off" }] } }), ["first"], "off"), { first: { choice: ["停止"] } });
   assert.equal(refused(() => chosenFor(states({}, { components: { button: [{ choice: ["通常"], root: "on" }] } }), ["first"], "off")), "この組み合わせは、もうありません。");
+});
+
+const hovering = (hover: string[] | null, component = "button", choice: string[] | null = ["通常"]) => element(0, 0, 0, 0, { name: "置いた部品", instance: { component, choice, texts: null, hover } });
+
+test("ポインターを重ねたときの一覧には、先頭に「変えない」を足し、いまの組み合わせを選んでおく。違う組み合わせを一緒に選ぶと「-」にする。1 つしかないか、違う部品を選ぶと、出さない", () => {
+  const document = states({ first: hovering(["無効"]), second: hovering(null), away: hovering(["無効"], "button", ["無効"]) });
+  const hovers = (...ids: string[]) => hoversOf(document, ids);
+  assert.deepEqual(hovers("first"), { label: "状態", value: "off", options: [{ value: "", name: "変えない" }, { value: "on", name: "通常" }, { value: "off", name: "無効" }] });
+  assert.deepEqual([hovers("second")?.value, hovers("first", "away")?.value, hovers("first", "second")?.value], ["", "off", MIXED]);
+  assert.deepEqual([hovers("tag"), hovers("first", "tag"), hovers()], [undefined, undefined, undefined]);
+});
+
+test("ポインターを重ねたときの組み合わせを選ぶと、その原本の、最新の名前を送り、「変えない」を選ぶと外す。もうなければ、断る", () => {
+  assert.deepEqual(hoveredFor(states(), ["first", "away"], "off"), { first: { hover: ["無効"] }, away: { hover: ["無効"] } });
+  assert.deepEqual(hoveredFor(states(), ["first", "away"], ""), { first: { noHover: true }, away: { noHover: true } });
+  assert.equal(refused(() => hoveredFor(states({}, { components: { button: [{ choice: ["通常"], root: "on" }] } }), ["first"], "off")), "この組み合わせは、もうありません。");
 });
 
 test("部品の一覧は 1 行にまとめ、名前は最初の組み合わせの原本の名前、数は全部の合計にする。原本ごとにも、組み合わせを添えた名前と数を持ち、選んだ原本のものだけを求める", () => {
@@ -202,7 +218,7 @@ test("編集画面は、名前も、足す組み合わせも、替える組み�
     "onAdd: (at: number) => void addVariantOf(root, at),",
     "};",
     "};",
-    "const chooseVariant = (root: string) =>",
-    "void change(onLatest(source.load, ({ document, revision }) => sendChanges(revision, chosenFor(document, instances, root)))).catch(ignore);",
+    "const chooseVariant = (changesFor: typeof chosenFor) => (root: string) =>",
+    "void change(onLatest(source.load, ({ document, revision }) => sendChanges(revision, changesFor(document, instances, root)))).catch(ignore);",
   ]);
 });

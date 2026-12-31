@@ -53,7 +53,7 @@ export type Element = {
   path?: (Look & { points: Vertex[] | null; closed: boolean }) | null;
   text?: Text | null;
   image?: { asset: string; type: string; file: string; width: number; height: number } | null;
-  instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;
+  instance?: { component: string; choice: string[] | null; texts: Table<string>; hover?: string[] | null } | null;
   group?: object | null;
 };
 

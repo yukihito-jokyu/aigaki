@@ -1241,23 +1241,6 @@ button {
   word-break: keep-all;
 }
 
-.tabs {
-  display: flex;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--bg-soft);
-}
-
-.tabs span {
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: var(--shadow-paper);
-  font-weight: 700;
-  line-height: 28px;
-}
-
 .settings {
   display: flex;
   flex-direction: column;

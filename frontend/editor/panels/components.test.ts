@@ -327,7 +327,7 @@ test("編集画面は、レイヤーと部品をタブで切り替え、部品�
     "edited={edited}",
     "axes={named ? axesIn(named) : undefined}",
     "original={original}",
-    "variants={variants && { ...variants, onChoose: chooseVariant }}",
+    "variants={variants && { ...variants, onChoose: chooseVariant(chosenFor) }}",
     'onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}',
   ]);
   assert.deepEqual(linesOf("LayerMenu.tsx", /"(register|detach)"/), ['{ action: "register", label: "共通部品に登録" },', '{ action: "detach", label: "連動を解除" },']);

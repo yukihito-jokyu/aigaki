@@ -60,7 +60,7 @@ export function ownSizes(document: LaidOut, instances: string[]) {
   return Object.fromEntries(instances.map((id) => [id, Object.fromEntries(sizesIn(id))]));
 }
 
-const within = (document: Contents, ids: string[] | null): string[] => (ids ?? []).flatMap((id) => [id, ...within(document, document.elements![id]?.children ?? null)]);
+export const within = (document: Contents, ids: string[] | null): string[] => (ids ?? []).flatMap((id) => [id, ...within(document, document.elements![id]?.children ?? null)]);
 
 export type Places = { page: Page; ids: string[] }[];
 
