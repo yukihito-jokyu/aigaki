@@ -14,7 +14,7 @@ let pointed: EventTarget;
 let remembered: { x: number; y: number; zoom: number };
 const fakes = {
   document: {
-    createElement: () => (canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 10, top: 78 }) })),
+    createElement: () => (canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 10, top: 78 }), remove() {} })),
     elementFromPoint: () => pointed,
   },
   getComputedStyle: () => ({ getPropertyValue: () => "#ffffff" }),
@@ -24,6 +24,7 @@ const fakes = {
       this.observe = resized;
     }
     observe() {}
+    disconnect() {}
   },
   localStorage: { getItem: () => null, setItem: (_: string, view: string) => (remembered = JSON.parse(view)) },
   devicePixelRatio: 2,
@@ -181,6 +182,16 @@ test("コンテキストが失われている間は CanvasKit を呼ばず、戻
   nextFrame();
 
   assert.deepEqual([whileLost, calls, failures], [1, 2, [false, true, false]]);
+});
+
+test("閉じると、倍率と位置を返し、次に開いた描画先で使う", () => {
+  const first = openStage(host, engine, { onView() {}, onFailure() {} });
+  first.show(snapshot, pages[0]);
+  first.zoomStep("in");
+  const kept = first.close()!;
+  const second = openStage(host, engine, { kept: { ...kept, view: { x: 1, y: 2, zoom: 3 } }, onView() {}, onFailure() {} });
+  second.show(snapshot, pages[0]);
+  assert.deepEqual([kept.view, second.close()?.view], [remembered, { x: 1, y: 2, zoom: 3 }]);
 });
 
 test("描く要素の一覧を作る途中で例外が出たら、例外を漏らさずに失敗を伝える", () => {

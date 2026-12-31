@@ -4586,6 +4586,14 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"原本を写した部品に、原本の動作を写さない", sharing, "\t\t\trow.Click = nil\n", "", "TestCopiesOfTheOriginalArePlacedComponents"},
 	{"連動を解除したら、使っている組み合わせの原本の動作を残す", sharing, "row.Click = d.elements[d.original(instance)].Click", "row.Click = d.elements[d.components[instance.Component].Variants[0].Root].Click", "TestDetachingKeepsTheActionInEffect"},
 	{"連動を解除したら、原本の中のフレームへの動作は、写した側を指す", sharing, "\t\t\tlink.Frame = copies[link.Frame]\n", "", "TestDetachingKeepsTheActionInEffect"},
+	{"描画先を作り直しても、倍率と位置を変えない", viewer, "view = before ?? recall(", "view = recall(", "描画先を作り直しても、動かしていないページは、内容が変わっていても、同じ倍率と位置で出す。ほかのページでは使わない"},
+	{"描画先を作り直す前の倍率と位置を、ほかのページで使わない", viewer, "kept.pageId === page.id", "kept.pageId !== \"\"", "描画先を作り直しても、動かしていないページは、内容が変わっていても、同じ倍率と位置で出す。ほかのページでは使わない"},
+	{"描画先を作り直す前の倍率と位置を、ほかのファイルで使わない", viewer, "kept?.fileId === fileId", "kept", "描画先を作り直しても、動かしていないページは、内容が変わっていても、同じ倍率と位置で出す。ほかのページでは使わない"},
+	{"描画先を作り直す前の倍率と位置は、始めに 1 度だけ使う", viewer, "    kept = undefined;\n", "", "描画先を作り直しても、動かしていないページは、内容が変わっていても、同じ倍率と位置で出す。ほかのページでは使わない"},
+	{"描画先を閉じるとき、倍率と位置を返す", stage, "      return viewer.kept();\n", "      return undefined;\n", "閉じると、倍率と位置を返し、次に開いた描画先で使う"},
+	{"描画先を開くとき、前の倍率と位置を使う", stage, "show, redraw, kept)", "show, redraw)", "閉じると、倍率と位置を返し、次に開いた描画先で使う"},
+	{"描画先の倍率と位置を、閉じるときに受け取る", canvas, "kept.current = opened?.close() ?? kept.current;", "opened?.close();", "キャンバスは、描画先を閉じたときの倍率と位置を、次に開く描画先へ渡す"},
+	{"描画先の倍率と位置を、開くときに渡す", canvas, "          kept: kept.current,\n", "", "キャンバスは、描画先を閉じたときの倍率と位置を、次に開く描画先へ渡す"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files", "frontend/preview"}

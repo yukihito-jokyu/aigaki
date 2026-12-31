@@ -29,6 +29,7 @@ import { usePen } from "./usePen.ts";
 import { usePencil } from "./usePencil.ts";
 import { useTyping } from "./useTyping.ts";
 import { toDocument, type View } from "./view.ts";
+import type { Kept } from "./viewer.ts";
 import { followCursor, zoomToRun } from "./zooming.ts";
 
 const cursor = followCursor(document.documentElement);
@@ -71,6 +72,7 @@ type CanvasProps = {
 
 export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, linked, edits, drawnPath, middle, reveal, dropping, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
+  const kept = useRef<Kept>(undefined);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -88,6 +90,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
       (engine) => {
         if (closed) return;
         opened = openStage(host.current!, engine, {
+          kept: kept.current,
           onView: (view) => flushSync(() => setView(view)),
           onFailure: setFailed,
         });
@@ -100,7 +103,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
     );
     return () => {
       closed = true;
-      opened?.close();
+      kept.current = opened?.close() ?? kept.current;
       setStage(undefined);
     };
   }, [attempt]);

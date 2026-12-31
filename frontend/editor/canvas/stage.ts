@@ -3,10 +3,10 @@ import type { LaidOut } from "../../render/layout.ts";
 import type { Engine } from "../../render/paragraph.ts";
 import { openSurface } from "../../render/surface.ts";
 import { type View, wheelZoom } from "./view.ts";
-import { createViewer } from "./viewer.ts";
+import { createViewer, type Kept } from "./viewer.ts";
 import type { Cursor, Zoom } from "./zooming.ts";
 
-type Handlers = { onView: (view: View) => void; onFailure: (failed: boolean) => void };
+type Handlers = { kept?: Kept; onView: (view: View) => void; onFailure: (failed: boolean) => void };
 
 const WHEEL_PAUSE = 200;
 
@@ -14,7 +14,7 @@ type PinchEvent = UIEvent & Cursor & { scale: number };
 
 export type Stage = ReturnType<typeof openStage>;
 
-export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure }: Handlers) {
+export function openStage(host: HTMLElement, engine: Engine, { kept, onView, onFailure }: Handlers) {
   const { canvas, show, draw, redraw, close } = openSurface(host, engine, {
     view: () => {
       const view = viewer.view();
@@ -24,7 +24,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
     onFailure,
   });
   const closing = new AbortController();
-  const viewer = createViewer(localStorage, show, redraw);
+  const viewer = createViewer(localStorage, show, redraw, kept);
 
   const on = <E extends Event>(target: EventTarget, type: string, handle: (event: E) => void) =>
     target.addEventListener(type, (event) => handle(event as E), { passive: false, signal: closing.signal });
@@ -80,6 +80,7 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
       closing.abort();
       observer.disconnect();
       close();
+      return viewer.kept();
     },
   };
 }
