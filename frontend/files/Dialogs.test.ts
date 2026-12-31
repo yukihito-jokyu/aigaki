@@ -558,9 +558,9 @@ const pressIn = (input: FakeNode, selectionStart: number, selectionEnd: number) 
   if (kept) input.selected = false;
   return input.selected;
 };
-const pressLabel = (input: FakeNode) => {
+const pressLabel = (input: FakeNode, selectionStart: number, selectionEnd: number) => {
   body.focus();
-  Object.assign(input, { selected: false, selectionStart: 1, selectionEnd: 1 });
+  Object.assign(input, { selected: false, selectionStart, selectionEnd });
   propsOf(input).onClick?.();
   input.focus();
   return input.selected;
@@ -577,13 +577,14 @@ test("数、名前、色の欄は、欄か項目名を押して入ると、全�
     body.focus();
     const reentered = pressIn(input, 1, 1);
     const again = pressIn(input, 1, 1);
-    const labeled = pressLabel(input);
+    const labeled = pressLabel(input, 1, 1);
+    const relabeled = pressLabel(input, 0, 1);
     body.focus();
     const dragged = pressIn(input, 0, 1);
     body.focus();
     input.focus();
     const tabbed = pressIn(input, 1, 1);
-    assert.deepEqual({ entered, reentered, again, labeled, dragged, tabbed }, { entered: whole, reentered: whole, again: false, labeled: whole, dragged: false, tabbed: false }, `${name}: 選ばずに打つと、元の値につながり、X の 340 に 77 と打つと 37740 になる`);
+    assert.deepEqual({ entered, reentered, again, labeled, relabeled, dragged, tabbed }, { entered: whole, reentered: whole, again: false, labeled: whole, relabeled: whole, dragged: false, tabbed: false }, `${name}: 選ばずに打つと、元の値につながり、X の 340 に 77 と打つと 37740 になる`);
     t.mock.timers.reset();
   }
 });
