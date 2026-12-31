@@ -367,8 +367,13 @@ func (d Document) looksLike(before Document, patch Patch) bool {
 		flowing[id] = true
 	}
 	for id := range flowing {
-		if _, together := d.tables.shift(before.tables, id); !together || !d.tables.shown(id) {
+		if _, together := d.tables.shift(before.tables, id); !together {
 			return false
+		}
+		for ; id != ""; id = d.places[id].element {
+			if !d.tables.shown(id) {
+				return false
+			}
 		}
 	}
 	return true
