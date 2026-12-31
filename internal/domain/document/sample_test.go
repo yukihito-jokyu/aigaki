@@ -3,6 +3,7 @@ package document_test
 import (
 	"maps"
 	"testing"
+	"time"
 
 	"aigaki/internal/domain/document"
 )
@@ -16,12 +17,13 @@ func rectangle(name string) document.Attributes {
 }
 
 func goTo(id document.ElementID) document.Action {
-	return document.GoTo{Frame: id, Transition: document.Transition{Effect: document.Instant}}
+	return document.GoTo{Frame: id, Overlay: true, Transition: document.Transition{Effect: document.Slide, Duration: time.Second}}
 }
 
 func sample() document.Contents {
 	brand := document.FromVariable[document.Color]("brand")
 	list, detail, card, photo, open, home := frame("一覧"), frame("詳細"), frame("カード"), rectangle("写真"), rectangle("開く"), rectangle("戻る")
+	list.Content = document.Frame{Scroll: document.ScrollVertical}
 	length := document.Direct(8.0)
 	detail.Content = document.Frame{Fill: &brand, Layout: &document.Layout{Direction: document.Vertical, Padding: document.Padding{Top: length, Right: length, Bottom: length, Left: length}, Gap: length, RowGap: length}}
 	card.Content = document.Group{}
@@ -41,6 +43,7 @@ func sample() document.Contents {
 	button := document.Attributes{Name: "ボタン", Content: document.Instance{
 		Component: "button",
 		Choice:    []string{"通常"},
+		Hover:     []string{"通常"},
 		Texts:     map[document.TextRole]string{"label": "保存"},
 	}}
 	return document.Contents{

@@ -147,6 +147,7 @@ func TestTextsAreChangedPerInstance(t *testing.T) {
 	placed := withTwoTexts(t)
 	original := placed.Elements["text"].Content.(document.Text).Text
 	own := apply(t, placed, document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン", "label": "保存"}})
+	hovering := apply(t, withStates(t), choose("kinds", document.Instance{Component: "card", Choice: []string{"通常"}, Hover: []string{"無効"}}))
 	for name, c := range map[string]struct {
 		from   document.Contents
 		change texts
@@ -164,6 +165,7 @@ func TestTextsAreChangedPerInstance(t *testing.T) {
 		"すべて元に戻す":           {own, texts{"text": "", "label": ""}, nil},
 		"変えていない文字を空にする":     {placed, texts{"text": ""}, nil},
 		"変えていない文字を原本と同じにする": {placed, texts{"text": original}, nil},
+		"ポインターを重ねると替わる部品":   {hovering, texts{"text": "ログイン"}, texts{"text": "ログイン"}},
 	} {
 		change := document.ChangeTexts{ID: "kinds", Texts: c.change}
 		if _, patch, _ := open(t, c.from).Apply(change); patch.Empty() != reflect.DeepEqual(textsOf(c.from, "kinds"), c.want) {
@@ -173,7 +175,9 @@ func TestTextsAreChangedPerInstance(t *testing.T) {
 		want := c.from
 		want.Elements = maps.Clone(c.from.Elements)
 		row := want.Elements["kinds"]
-		row.Content = document.Instance{Component: "card", Texts: c.want}
+		instance := row.Content.(document.Instance)
+		instance.Texts = c.want
+		row.Content = instance
 		want.Elements["kinds"] = row
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: 個別の文字 = %q, want %q", name, textsOf(got, "kinds"), c.want)

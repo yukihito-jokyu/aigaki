@@ -43,9 +43,9 @@ func TestPrototypeSettingsChangeOneByOne(t *testing.T) {
 			a.Content = frame
 		}
 	}
-	hovering := func(choice []string) func(*document.Attributes) {
+	placed := func(choice, hover []string) func(*document.Attributes) {
 		return func(a *document.Attributes) {
-			a.Content = document.Instance{Component: "button", Choice: []string{"通常"}, Hover: choice}
+			a.Content = document.Instance{Component: "button", Choice: choice, Hover: hover}
 		}
 	}
 	acting := func(action document.Action) func(*document.Attributes) {
@@ -67,11 +67,15 @@ func TestPrototypeSettingsChangeOneByOne(t *testing.T) {
 			"front": acting(document.CloseOverlay{Transition: document.Transition{Effect: document.Slide, Duration: 1100 * time.Millisecond}}),
 		}},
 		{"動作を外す", changes{"far": {NoClick: true}, "linked": {NoClick: true}, "front": {NoClick: true}}, map[document.ElementID]func(*document.Attributes){"far": acting(nil), "linked": acting(nil)}},
-		{"ホバーの組み合わせ", changes{"button": {Hover: []string{"通常"}}}, map[document.ElementID]func(*document.Attributes){"button": hovering([]string{"通常"})}},
-		{"ホバーを外す", changes{"button": {NoHover: true}}, map[document.ElementID]func(*document.Attributes){"button": hovering(nil)}},
+		{"ホバーの組み合わせ", changes{"button": {Hover: []string{"通常"}}}, map[document.ElementID]func(*document.Attributes){"button": placed([]string{"通常"}, []string{"通常"})}},
+		{"ホバーを外す", changes{"button": {NoHover: true}}, map[document.ElementID]func(*document.Attributes){"button": placed([]string{"通常"}, nil)}},
+		{"ホバーのある部品の組み合わせ", changes{"button": {Choice: []string{"押した"}}}, map[document.ElementID]func(*document.Attributes){"button": placed([]string{"押した"}, []string{"押した"})}},
 		{"縦のスクロール", changes{"detail": {Scroll: &vertical}, "nested": {Scroll: &vertical}}, map[document.ElementID]func(*document.Attributes){"detail": scrolling(document.ScrollVertical), "nested": scrolling(document.ScrollVertical)}},
 		{"横のスクロール", changes{"nested": {Scroll: &sideways}}, map[document.ElementID]func(*document.Attributes){"nested": scrolling(document.ScrollHorizontal)}},
 		{"スクロールしない", changes{"detail": {Scroll: &still}}, map[document.ElementID]func(*document.Attributes){"detail": scrolling(document.NoScroll)}},
+		{"スクロールするフレームの自動配置", changes{"detail": {NoLayout: true}}, map[document.ElementID]func(*document.Attributes){"detail": func(a *document.Attributes) {
+			a.Content = document.Frame{Mode: document.Dark, Fill: &red, Scroll: document.ScrollHorizontal}
+		}}},
 	} {
 		checkEditOf(t, c.item, prototyped,
 			func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 0, c.changes, nil) },
