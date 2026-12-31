@@ -12,6 +12,13 @@ const declares = (wanted: readonly (readonly [selector: string, declaration: str
   }
 };
 
+test("名前が長くても、戻るボタンを縮めず、右の欄の見出しを途中で折り返す", () => {
+  declares([
+    [".back", "flex: none;", "ファイルの名前が長いと、戻るボタンの幅が 32 から 18 に縮む"],
+    [".settings h2", "overflow-wrap: anywhere;", "原本の名前が区切りのない長い英数字だと、見出しが切れ、右の欄が横に動く"],
+  ]);
+});
+
 test("低いウィンドウでも、編集画面の全体は伸びず、右の欄だけがスクロールする", () => {
   declares([
     [".workspace", "min-height: 0;", "右の欄の設定が多いと、画面全体が縦に伸び、右下の倍率の欄がウィンドウの外に隠れる"],
