@@ -140,9 +140,42 @@ func TestVariablesAreAddedAndChangedInOneChange(t *testing.T) {
 		}, func(want document.Contents) {
 			want.Numbers["size"] = document.Variable[float64]{Name: "角", Light: 12.5, Dark: 12.5}
 		}},
+		"使っていない色を消す": {func(d *screen.Documents) (int, error) {
+			return d.DeleteVariable("file", 0, "ink")
+		}, func(want document.Contents) { delete(want.Colors, "ink") }},
+		"使っていない数値を消す": {func(d *screen.Documents) (int, error) {
+			return d.DeleteVariable("file", 0, "size")
+		}, func(want document.Contents) { delete(want.Numbers, "size") }},
 	} {
 		checkEditOf(t, item, withVariables, c.run, c.want)
 	}
+}
+
+func TestVariablesInUseAreNotDeleted(t *testing.T) {
+	refuse := func(item string, variable document.VariableID, id document.ElementID, content document.Content, more document.Attributes) {
+		used := withVariables()
+		row := used.Elements[id]
+		row.Content, row.Hidden, row.Locked = content, more.Hidden, more.Locked
+		used.Elements[id] = row
+		files, documents := openContents(t, used)
+		if _, err := documents.DeleteVariable("file", 0, variable); !errors.Is(err, document.ErrReference) || !reflect.DeepEqual(contentsOf(t, files), used) {
+			t.Errorf("%s: %v, want %v。その後は %+v", item, err, document.ErrReference, contentsOf(t, files))
+		}
+	}
+	for item, bound := range bindings("ink", "size") {
+		variable := document.VariableID("size")
+		if bound.change.Fill != nil || bound.change.StrokeColor != nil {
+			variable = "ink"
+		}
+		refuse(item, variable, bound.id, bound.want, document.Attributes{})
+	}
+	size, ink := document.FromVariable[float64]("size"), document.FromVariable[document.Color]("ink")
+	painted := document.Rectangle{Fill: &ink}
+	refuse("文字の行間", "size", "text", document.Text{Text: "注文", Color: red, FontSize: document.Direct(16.0), LineHeight: &size}, document.Attributes{})
+	refuse("ほかのページ", "ink", "far", painted, document.Attributes{})
+	refuse("原本の中", "ink", "part", painted, document.Attributes{})
+	refuse("非表示", "ink", "front", painted, document.Attributes{Hidden: true})
+	refuse("ロック中", "ink", "front", painted, document.Attributes{Locked: true})
 }
 
 func TestRefusedVariableEditsChangeNothing(t *testing.T) {
@@ -173,6 +206,12 @@ func TestRefusedVariableEditsChangeNothing(t *testing.T) {
 		"割り当てる要素の 1 つがない": {document.ErrNotFound, create(screen.NewVariable{ID: "new", Color: &color}, changes{"rule": bindings("new", "")["直線の色"].change, "none": {}})},
 		"古い番号で足す": {session.ErrRevisionConflict, func(d *screen.Documents) (int, error) {
 			return d.CreateVariable("file", 0, screen.NewVariable{ID: "new"}, nil)
+		}},
+		"ない変数を消す": {document.ErrNotFound, func(d *screen.Documents) (int, error) {
+			return d.DeleteVariable("file", 1, "none")
+		}},
+		"古い番号で消す": {session.ErrRevisionConflict, func(d *screen.Documents) (int, error) {
+			return d.DeleteVariable("file", 0, "ink")
 		}},
 		"古い番号で変える": {session.ErrRevisionConflict, func(d *screen.Documents) (int, error) {
 			return d.ChangeVariable("file", 0, "ink", screen.VariableChange{Name: &name})

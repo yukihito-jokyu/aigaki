@@ -10,6 +10,8 @@ type UpdateVariable[T Color | float64] struct {
 	Variable Variable[T]
 }
 
+type DeleteVariable struct{ ID VariableID }
+
 func (op CreateVariable[T]) apply(d *draft) error {
 	rows := variablesOf[T](d)
 	if rows[op.ID] != nil {
@@ -25,6 +27,15 @@ func (op UpdateVariable[T]) apply(d *draft) error {
 		return ErrNotFound
 	}
 	rows[op.ID] = &op.Variable
+	return nil
+}
+
+func (op DeleteVariable) apply(d *draft) error {
+	if d.colors[op.ID] == nil && d.numbers[op.ID] == nil {
+		return ErrNotFound
+	}
+	delete(d.colors, op.ID)
+	delete(d.numbers, op.ID)
 	return nil
 }
 

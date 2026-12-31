@@ -11,9 +11,10 @@ export type VariableFieldsProps = {
   edits: Editing;
   onChange: (change: { name?: string; color?: Color; number?: number }) => Sent;
   onSee: (page: string, ids: string[]) => void;
+  onDelete: () => void;
 };
 
-export function VariableFields({ variable: { name, value }, places, edits, onChange, onSee }: VariableFieldsProps) {
+export function VariableFields({ variable: { name, value }, places, edits, onChange, onSee, onDelete }: VariableFieldsProps) {
   return (
     <div className="settings">
       <section>
@@ -37,6 +38,11 @@ export function VariableFields({ variable: { name, value }, places, edits, onCha
           </button>
         ))}
         {places.length > 0 && <p>押すと、使っている要素を選びます。</p>}
+      </section>
+      <section>
+        <button type="button" className="button quiet" onClick={onDelete}>
+          変数を削除
+        </button>
       </section>
     </div>
   );

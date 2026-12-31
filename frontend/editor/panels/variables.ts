@@ -1,10 +1,10 @@
 import type { Color, Contents, Element, Value, Variable } from "../../render/document.ts";
 import { pick } from "../../render/scene.ts";
-import type { Sent } from "../../sync/editing.ts";
+import { onLatest, type QueuedRevision, type Send, type Sent } from "../../sync/editing.ts";
 import { numbered } from "../tools/frames.ts";
 import type { Chosen } from "../tools/selection.ts";
 import { NEW_FILL, NEW_STROKE } from "../tools/shapes.ts";
-import { byName, type Places, placesWhere } from "./components.ts";
+import { byName, inUse, type Places, placesWhere } from "./components.ts";
 import type { Option } from "./choosing.ts";
 import { changeAll } from "./sections.ts";
 import { common, type ElementChange, MIXED, type Mixed } from "./values.ts";
@@ -49,6 +49,23 @@ function valuesOf({ frame, rectangle, ellipse, polygon, path, line, text }: Elem
 }
 
 export const usesOf = (document: Contents, id: string): Places => placesWhere(document, (element) => Object.values(valuesOf(element)).some((value) => value?.variable === id));
+
+export class InUse extends Error {
+  readonly refusal: ReturnType<typeof inUse>;
+  constructor(refusal: ReturnType<typeof inUse>) {
+    super(refusal.title);
+    this.refusal = refusal;
+  }
+}
+
+export const deletingUnused = (load: () => Promise<{ document: Contents; revision: number }>, id: string, remove: (revision: QueuedRevision) => Promise<number>): Send =>
+  onLatest(load, async ({ document, revision }) => {
+    const variable = document.colors?.[id] ?? document.numbers?.[id];
+    if (!variable) return revision;
+    const places = usesOf(document, id);
+    if (places.length > 0) throw new InUse(inUse([variable.name], "変数から外して", places));
+    return remove(revision);
+  });
 
 type Bound = { bound: string | Mixed | undefined; onAssign: (variable: string) => void; onFree: () => void };
 export type Binding<T> = Bound & { variables: Listed<T>[] };

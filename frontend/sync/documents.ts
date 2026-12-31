@@ -63,6 +63,7 @@ export const {
   ChangeElements: changeElements,
   CreateVariable: createVariable,
   ChangeVariable: changeVariable,
+  DeleteVariable: deleteVariable,
   MoveElements: moveElements,
   DuplicateElements: duplicateElements,
   CopyElements: copyElements,
