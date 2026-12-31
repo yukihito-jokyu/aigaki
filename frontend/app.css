@@ -120,6 +120,7 @@ button {
 }
 
 .back {
+  flex: none;
   width: 32px;
   height: 32px;
   display: inline-flex;
@@ -1307,6 +1308,7 @@ button {
 
 .settings h2 {
   margin: 0;
+  overflow-wrap: anywhere;
   font: inherit;
   font-weight: 700;
   line-height: 32px;
