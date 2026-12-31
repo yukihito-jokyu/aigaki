@@ -29,6 +29,7 @@ test("1 個を選ぶと、種類に合う設定だけを出す。ページの直
   assert.deepEqual(shown("falling"), [`${PLACE} opacity`, "線"]);
   assert.deepEqual(shown("star"), [`${PLACE} sides opacity`, "塗り −", "線 −"]);
   assert.deepEqual(shown("drop"), [`${PLACE} opacity`, "塗り −", "線 −"]);
+  assert.deepEqual(shown("ring"), [`${PLACE} opacity`, "塗り −", "線 ＋"]);
   assert.deepEqual(shown("straight"), [`${PLACE} opacity`, "塗り ＋", "線 −"]);
   assert.deepEqual(shown("label"), ["色", "位置 x y"]);
   assert.deepEqual(shown("photo"), [PLACE]);

@@ -43,6 +43,7 @@ type Element struct {
 	Line      *Line                `json:"line,omitempty"`
 	Polygon   *Polygon             `json:"polygon,omitempty"`
 	Path      *Path                `json:"path,omitempty"`
+	Combined  *Combined            `json:"combined,omitempty"`
 	Text      *Text                `json:"text,omitempty"`
 	Image     *Image               `json:"image,omitempty"`
 	Instance  *Instance            `json:"instance,omitempty"`
@@ -120,6 +121,16 @@ type Path struct {
 type PathShape struct {
 	Points []Vertex `json:"points"`
 	Closed bool     `json:"closed"`
+}
+
+type Combined struct {
+	Fill    *Value[Color] `json:"fill,omitempty"`
+	Stroke  *Stroke       `json:"stroke,omitempty"`
+	Opacity float64       `json:"opacity"`
+	Outline [][]Vertex    `json:"outline"`
+	Drawn   Size          `json:"drawn"`
+	Back    Element       `json:"back"`
+	Front   Element       `json:"front"`
 }
 
 type Vertex struct {
@@ -236,9 +247,14 @@ func element(row document.Element, assets map[document.AssetID]document.Asset) E
 	case document.Polygon:
 		to.Polygon = &Polygon{fill(content.Fill), stroke(content.Stroke), content.Opacity, content.Sides}
 	case document.Path:
-		to.Path = &Path{fill(content.Fill), stroke(content.Stroke), content.Opacity, PathShape{Closed: content.Closed}}
-		for _, at := range content.Points {
-			to.Path.Points = append(to.Path.Points, Vertex{at.X, at.Y, (*Point)(at.Before), (*Point)(at.After), at.Smooth})
+		to.Path = &Path{fill(content.Fill), stroke(content.Stroke), content.Opacity, PathShape{points(content.Points), content.Closed}}
+	case document.Combined:
+		to.Combined = &Combined{
+			Fill: fill(content.Fill), Stroke: stroke(content.Stroke), Opacity: content.Opacity, Drawn: Size(content.Drawn),
+			Back: source(content.Back), Front: source(content.Front),
+		}
+		for _, contour := range content.Outline {
+			to.Combined.Outline = append(to.Combined.Outline, points(contour))
 		}
 	case document.Text:
 		to.Text = &Text{
@@ -252,6 +268,18 @@ func element(row document.Element, assets map[document.AssetID]document.Asset) E
 		to.Instance = &Instance{content.Component, content.Choice, content.Hover, content.Texts}
 	case document.Group:
 		to.Group = &Group{}
+	}
+	return to
+}
+
+func source(from document.Source) Element {
+	return element(document.Element{Attributes: document.Attributes{Name: from.Name, X: from.X, Y: from.Y, Width: from.Width, Height: from.Height, Content: from.Shape}}, nil)
+}
+
+func points(from []document.Vertex) []Vertex {
+	var to []Vertex
+	for _, at := range from {
+		to = append(to, Vertex{at.X, at.Y, (*Point)(at.Before), (*Point)(at.After), at.Smooth})
 	}
 	return to
 }

@@ -125,6 +125,11 @@ func goTo(frame document.ElementID) document.Action {
 	return document.GoTo{Frame: frame, Transition: document.Transition{Effect: document.Instant}}
 }
 
+func ring(fill *document.Value[document.Color], stroke *document.Stroke, opacity float64) document.Combined {
+	square := document.Source{Name: "元", Width: 10, Height: 10, Shape: document.Rectangle{Fill: &red, Opacity: 100}}
+	return document.Combined{Fill: fill, Stroke: stroke, Opacity: opacity, Outline: [][]document.Vertex{make([]document.Vertex, 3)}, Drawn: document.Size{Width: 10, Height: 10}, Back: square, Front: square}
+}
+
 func everyKind() document.Contents {
 	accent := document.FromVariable[document.Color]("accent")
 	bound := document.Stroke{Color: accent, Width: 1}
@@ -136,7 +141,7 @@ func everyKind() document.Contents {
 		Settings: document.Settings{Mode: document.Light, PageOrder: []document.PageID{"page", "other", "parts"}},
 		Pages: map[document.PageID]document.Page{
 			"page":  {Children: ids{"screen", "detail", "front"}},
-			"other": {Children: ids{"far", "logo"}},
+			"other": {Children: ids{"far", "logo", "ring"}},
 			"parts": {Children: ids{"original"}},
 		},
 		Elements: map[document.ElementID]document.Element{
@@ -145,6 +150,7 @@ func everyKind() document.Contents {
 			"rule":     {Attributes: place(13, 14, document.Line{Stroke: bound, Opacity: 100}, nil)},
 			"star":     {Attributes: place(15, 16, document.Polygon{Stroke: &bound, Opacity: 100, Sides: 5}, nil)},
 			"logo":     {Attributes: place(17, 18, document.Path{Stroke: &bound, Opacity: 100, Points: make([]document.Vertex, 2)}, nil)},
+			"ring":     {Attributes: place(19, 20, ring(nil, &bound, 100), nil)},
 			"linked":   {Attributes: place(8, 9, document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 60, CornerRadius: document.Direct(4.0)}, goTo("detail"))},
 			"group":    {Attributes: place(10, 20, document.Group{}, nil), Children: ids{"text"}},
 			"text":     {Attributes: place(1, 2, document.Text{Text: "注文", Color: red, FontSize: document.Direct(16.0)}, nil)},
@@ -230,7 +236,8 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 			},
 			"front": func(a *document.Attributes) { a.Content = document.Rectangle{Fill: &fill} },
 		}},
-		{"楕円、多角形、パスの塗り", changes{"circle": {Fill: color}, "star": {Fill: color}, "logo": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
+		{"楕円、多角形、パス、合わせた形の塗り", changes{"circle": {Fill: color}, "star": {Fill: color}, "logo": {Fill: color}, "ring": {Fill: color}}, map[document.ElementID]func(*document.Attributes){
+			"ring":   func(a *document.Attributes) { a.Content = ring(&fill, &bound, 100) },
 			"circle": func(a *document.Attributes) { a.Content = document.Ellipse{Fill: &fill, Opacity: 100} },
 			"star": func(a *document.Attributes) {
 				a.Content = document.Polygon{Fill: &fill, Stroke: &bound, Opacity: 100, Sides: 5}
@@ -264,7 +271,8 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 				a.Content = document.Line{Stroke: document.Stroke{Color: bound.Color, Width: 12.5}, Opacity: 100}
 			},
 		}},
-		{"線の色だけ", changes{"star": {StrokeColor: color}, "logo": {StrokeColor: color}}, map[document.ElementID]func(*document.Attributes){
+		{"線の色だけ", changes{"star": {StrokeColor: color}, "logo": {StrokeColor: color}, "ring": {StrokeColor: color}}, map[document.ElementID]func(*document.Attributes){
+			"ring": func(a *document.Attributes) { a.Content = ring(nil, &document.Stroke{Color: fill, Width: 1}, 100) },
 			"star": func(a *document.Attributes) {
 				a.Content = document.Polygon{Stroke: &document.Stroke{Color: fill, Width: 1}, Opacity: 100, Sides: 5}
 			},
@@ -272,7 +280,8 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 				a.Content = document.Path{Stroke: &document.Stroke{Color: fill, Width: 1}, Opacity: 100, Points: make([]document.Vertex, 2)}
 			},
 		}},
-		{"線を外す", changes{"linked": {NoStroke: true}, "star": {NoStroke: true}, "circle": {NoStroke: true}, "logo": {NoStroke: true}}, map[document.ElementID]func(*document.Attributes){
+		{"線を外す", changes{"linked": {NoStroke: true}, "star": {NoStroke: true}, "circle": {NoStroke: true}, "logo": {NoStroke: true}, "ring": {NoStroke: true}}, map[document.ElementID]func(*document.Attributes){
+			"ring": func(a *document.Attributes) { a.Content = ring(nil, nil, 100) },
 			"linked": func(a *document.Attributes) {
 				a.Content = document.Rectangle{Fill: &red, Opacity: 60, CornerRadius: document.Direct(4.0)}
 			},
@@ -282,7 +291,8 @@ func TestChangeKeepsEverythingElse(t *testing.T) {
 			},
 			"circle": func(*document.Attributes) {},
 		}},
-		{"不透明度", changes{"linked": {Opacity: &height}, "circle": {Opacity: &height}, "rule": {Opacity: &height}, "star": {Opacity: &height}, "logo": {Opacity: &height}}, map[document.ElementID]func(*document.Attributes){
+		{"不透明度", changes{"linked": {Opacity: &height}, "circle": {Opacity: &height}, "rule": {Opacity: &height}, "star": {Opacity: &height}, "logo": {Opacity: &height}, "ring": {Opacity: &height}}, map[document.ElementID]func(*document.Attributes){
+			"ring": func(a *document.Attributes) { a.Content = ring(nil, &bound, 12.5) },
 			"linked": func(a *document.Attributes) {
 				a.Content = document.Rectangle{Fill: &red, Stroke: &bound, Opacity: 12.5, CornerRadius: document.Direct(4.0)}
 			},
@@ -633,7 +643,7 @@ func TestDuplicateIsPlacedInFrontOfTheOriginal(t *testing.T) {
 	if want := (ids{"screen", "screen2", "detail", "detail2", "front"}); !slices.Equal(got.Pages["page"].Children, want) {
 		t.Errorf("重なりの順 = %v, want %v", got.Pages["page"].Children, want)
 	}
-	if want := (ids{"far", "far2", "logo"}); !slices.Equal(got.Pages["other"].Children, want) {
+	if want := (ids{"far", "far2", "logo", "ring"}); !slices.Equal(got.Pages["other"].Children, want) {
 		t.Errorf("ほかのページの重なりの順 = %v, want %v", got.Pages["other"].Children, want)
 	}
 	if want := len(original.Elements) + 9 + 2 + 1; len(got.Elements) != want {
@@ -726,7 +736,7 @@ func TestPasteReturnsWhatWasCopiedInOneChange(t *testing.T) {
 	pasted := paste(changed, "other", as)
 
 	got, original := contentsOf(t, files), everyKind()
-	if want := (ids{"logo", "nested2", "far2"}); !slices.Equal(got.Pages["other"].Children, want) {
+	if want := (ids{"logo", "ring", "nested2", "far2"}); !slices.Equal(got.Pages["other"].Children, want) {
 		t.Errorf("貼り付けたページの子 = %v, want %v", got.Pages["other"].Children, want)
 	}
 	nested := original.Elements["nested"].Attributes

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import CanvasKitInit, { type Path } from "canvaskit-wasm";
 import type { Vertex } from "./document.ts";
-import { boxed, crosses, encircles, extentOf, fitted, inkedAt, nearestOn, type PathShape, sidesOf, split } from "./path.ts";
+import { boxed, crosses, encircles, extentOf, fitted, fittedAll, inkedAt, isDeepIn, nearestOn, type PathShape, sidesOf, split } from "./path.ts";
 
 const CK = await CanvasKitInit();
 const LIMIT = 4;
@@ -31,7 +31,7 @@ function shapes(count: number) {
   });
 }
 
-const saved = (shape: PathShape): PathShape => JSON.parse(JSON.stringify(shape));
+const saved = <T>(shape: T): T => JSON.parse(JSON.stringify(shape));
 
 function traced(shape: PathShape): Path {
   const builder = new CK.PathBuilder();
@@ -148,6 +148,34 @@ test("折り返す線の先と、点が重なった線も、描いた所だけ�
   const doubled: PathShape = { points: [corner(0, 0), corner(60, 0), corner(60, 0), corner(60, 40)], closed: false };
   assert.deepEqual([inkedAt(doubled, { x: 69, y: -9 }, 10, LIMIT), inkedAt(doubled, { x: 71, y: 0 }, 10, LIMIT)], [true, false]);
   assert.equal(inkedAt({ points: [corner(5, 5), corner(5, 5)], closed: true }, { x: 5, y: 6 }, 10, LIMIT), false);
+});
+
+const square = (from: number, to: number, reversed = false): PathShape => {
+  const points = [corner(from, from), corner(to, from), corner(to, to), corner(from, to)];
+  return { points: reversed ? points.reverse() : points, closed: true };
+};
+const ring = [square(0, 100), square(30, 70, true)];
+
+test("いくつかの輪郭を 1 つの形として、逆回りの内側だけを、穴とみなす", () => {
+  const at = (shape: PathShape[], x: number) => encircles(shape, { x, y: 50 });
+  assert.deepEqual([at(ring, 10), at(ring, 50), at(ring, 90), at(ring, 110)], [true, false, true, false]);
+  assert.equal(at([square(0, 100), square(30, 70)], 50), true, "同じ回りの内側");
+  assert.deepEqual([at([square(0, 40), square(60, 100)], 90), encircles([square(0, 40), square(60, 100)], { x: 50, y: 50 })], [false, false]);
+  const range = (x: number, size: number) => ({ x, y: 48, width: size, height: 4 });
+  assert.deepEqual([crosses(ring, range(48, 4)), crosses(ring, range(28, 4)), crosses(ring, range(98, 4))], [false, true, true]);
+  assert.deepEqual([isDeepIn(ring, range(12, 4), 10), isDeepIn(ring, range(2, 4), 10), isDeepIn(ring, range(48, 4), 10), isDeepIn(ring, range(24, 4), 10)], [true, false, false, false]);
+});
+
+test("合わせた形は、計算したときの大きさから枠の大きさへ、すべての輪郭を同じ割合で伸ばす。同じ枠なら、計算し直さない", () => {
+  const combined = { outline: ring.map(({ points }) => points), drawn: { width: 200, height: 100 } };
+  const box = { x: 10, y: 20, width: 100, height: 200 };
+  const shown = fittedAll(combined, box);
+  assert.deepEqual(saved(shown), [
+    { points: [corner(10, 20), corner(60, 20), corner(60, 220), corner(10, 220)], closed: true },
+    { points: [corner(25, 160), corner(45, 160), corner(45, 80), corner(25, 80)], closed: true },
+  ]);
+  assert.equal(fittedAll(combined, { ...box }), shown);
+  assert.equal(fittedAll(combined, { ...box, x: 11 })[0]!.points[0]!.x, 11);
 });
 
 test("一番近い線の上の場所を、辺の番号と、辺の中の割合で返す", () => {

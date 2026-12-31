@@ -997,7 +997,7 @@ test("フレームの上で離すと、カーソルの下のいちばん手前�
     ["入れ子の外側のフレームへ", nested(), "front", [905, 5], [120, 340], "outer", ["section", "front"]],
     ["入れ子の内側のフレームへ", nested(), "front", [905, 5], [300, 200], "inner", ["icon", "list", "front"]],
     ["外側のフレームの中から、内側のフレームへ", nested(), "side", [120, 80], [300, 200], "inner", ["icon", "list", "side"]],
-    ["共通部品のフレームの上へ", everyKind(), "front", [420, 120], [120, 210], "screen", ["shape", "group", "photo", "button", "circle", "straight", "curved", "drop", "falling", "rising", "star", "front"]],
+    ["共通部品のフレームの上へ", everyKind(), "front", [420, 120], [120, 210], "screen", ["shape", "group", "photo", "button", "circle", "straight", "curved", "drop", "ring", "falling", "rising", "star", "front"]],
   ];
   checkEntered(cases);
 });
@@ -1209,7 +1209,7 @@ test("長方形の上で離すと、その長方形の、いちばん手前に�
 });
 
 test("どの種類の要素も、長方形、楕円、多角形の中に入る。文字、画像、置いた部品、直線、パスの中には入らない", () => {
-  const starts = { shape: [120, 120], label: [220, 115], photo: [260, 260], button: [115, 205], circle: [220, 150], falling: [260, 150], rising: [230, 180], star: [130, 270], straight: [180, 270], drop: [225, 265] } as const;
+  const starts = { shape: [120, 120], label: [220, 115], photo: [260, 260], button: [115, 205], circle: [220, 150], falling: [260, 150], rising: [230, 180], star: [130, 270], straight: [180, 270], drop: [225, 265], ring: [235, 225] } as const;
   const { elements, components } = everyKind();
   const document = (more: { [id: string]: Element }) => file({ ...elements, ...more } as { [id: string]: Element }, ["screen", "front", ...Object.keys(more)], { components });
   for (const [id, [x, y]] of Object.entries(starts)) {

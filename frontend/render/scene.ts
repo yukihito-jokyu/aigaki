@@ -2,7 +2,7 @@ import type { Color, Contents, Element, Layout, Modes, Page, Point, Stroke, Text
 import { type Picture, sourceOf } from "./images.ts";
 import type { LaidOut } from "./layout.ts";
 import type { Align, Letters } from "./paragraph.ts";
-import { fitted, type PathShape } from "./path.ts";
+import { fitted, fittedAll, type PathShape } from "./path.ts";
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
@@ -20,6 +20,7 @@ export type Node = Rect & { id: string; locked: boolean } &
     | ({ type: "line"; ends: [Point, Point] } & Look)
     | ({ type: "polygon"; corners: Point[] } & Look)
     | ({ type: "path" } & PathShape & Look)
+    | ({ type: "combined"; contours: PathShape[] } & Look)
     | ({ type: "text"; color: Color } & Letters)
     | { type: "image"; picture: Picture }
   );
@@ -91,7 +92,7 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
   const at = (id: string, place: Place): Node[] => {
     const element = document.elements![id]!;
     if (element.hidden && !hiddenToo) return [];
-    const { frame, rectangle, ellipse, line, polygon, path, text, image, instance } = element;
+    const { frame, rectangle, ellipse, line, polygon, path, combined, text, image, instance } = element;
     const locked = place.locked || (!place.instance && element.locked);
     const { width, height } = rectOf(id, place);
     const box = { id: place.instance ?? id, locked, x: place.x, y: place.y, width, height };
@@ -110,6 +111,7 @@ export function resolve(document: LaidOut, page: Page, hiddenToo = false): Node[
     if (line) return [{ ...box, type: "line", ...lookOf(line, place.mode), ends: endsOf(box, line.rising) }];
     if (polygon) return [{ ...box, type: "polygon", ...lookOf(polygon, place.mode), corners: cornersOf(box, polygon.sides) }, ...inside()];
     if (path) return [{ ...box, type: "path", ...lookOf(path, place.mode), ...fitted(path, box) }];
+    if (combined) return [{ ...box, type: "combined", ...lookOf(combined, place.mode), contours: fittedAll(combined, box) }];
     if (text) {
       return [
         {

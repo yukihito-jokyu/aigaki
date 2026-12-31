@@ -10,7 +10,7 @@ export type Part = "fill" | "stroke" | "layout";
 
 export type Section = { title: string; items: Item[]; part?: Part; open?: boolean; removable?: boolean };
 
-const shapeOf = ({ rectangle, ellipse, line, polygon, path }: Chosen) => rectangle ?? ellipse ?? line ?? polygon ?? path;
+const shapeOf = ({ rectangle, ellipse, line, polygon, path, combined }: Chosen) => rectangle ?? ellipse ?? line ?? polygon ?? path ?? combined;
 
 export function sectionsOf(chosen: Chosen[]): Section[] {
   const at: Item[] = chosen.some(({ laid }) => laid) ? [] : ["x", "y"];
@@ -29,7 +29,7 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
       ? [{ title: at.length > 0 ? "位置とサイズ" : "サイズ", items: [...at, "width", "height", ...looks] }]
       : position;
   const framed = chosen.some(({ frame }) => frame);
-  const filled = chosen.every(({ frame, rectangle, ellipse, polygon, path }) => frame || rectangle || ellipse || polygon || path);
+  const filled = chosen.every(({ frame, rectangle, ellipse, polygon, path, combined }) => frame || rectangle || ellipse || polygon || path || combined);
   const fill: Section = { title: screen ? "背景" : "塗り", items: [], part: "fill", open: framed || chosen.some(({ fill }) => fill), removable: !framed };
   const stroke: Section = { title: "線", items: [], part: "stroke", open: chosen.some(({ stroke }) => stroke), removable: !chosen.some(({ line }) => line) };
   const layout: Section[] = chosen.length > 0 && chosen.every(({ frame }) => frame)

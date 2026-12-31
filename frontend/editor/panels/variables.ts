@@ -37,8 +37,8 @@ export function newVariable({ colors, numbers }: Contents, id: string, kind: key
 export type Length = "cornerRadius" | "fontSize" | "gap" | "rowGap" | "padTop" | "padRight" | "padBottom" | "padLeft";
 export type Bindable = "fill" | "strokeColor" | Length;
 
-function valuesOf({ frame, rectangle, ellipse, polygon, path, line, text }: Element) {
-  const shape = rectangle ?? ellipse ?? polygon ?? path;
+function valuesOf({ frame, rectangle, ellipse, polygon, path, combined, line, text }: Element) {
+  const shape = rectangle ?? ellipse ?? polygon ?? path ?? combined;
   const layout = frame?.layout;
   return {
     fill: (frame ?? shape)?.fill ?? text?.color,
@@ -55,7 +55,10 @@ function valuesOf({ frame, rectangle, ellipse, polygon, path, line, text }: Elem
   } satisfies { [item: string]: Value<unknown> | null | undefined };
 }
 
-export const usesOf = (document: Contents, id: string): Places => placesWhere(document, (element) => Object.values(valuesOf(element)).some((value) => value?.variable === id));
+const isUsedIn = (element: Element, id: string): boolean =>
+  Object.values(valuesOf(element)).some((value) => value?.variable === id) || (!!element.combined && [element.combined.back, element.combined.front].some((source) => isUsedIn(source, id)));
+
+export const usesOf = (document: Contents, id: string): Places => placesWhere(document, (element) => isUsedIn(element, id));
 
 type Scope = { mode: string; follows?: string };
 

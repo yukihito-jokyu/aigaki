@@ -127,13 +127,23 @@ test("図形の塗りと線の色の変数も、モードの値になり、形�
     file(
       ["frame"],
       {
-        frame: element({ x: 100, y: 50, frame: { mode: "" }, children: ["box", "circle", "falling", "rising", "star", "logo"] }),
+        frame: element({ x: 100, y: 50, frame: { mode: "" }, children: ["box", "circle", "falling", "rising", "star", "logo", "ring"] }),
         box: element({ ...at, rectangle: { ...look, cornerRadius: { direct: 4 } } }),
         circle: element({ ...at, ellipse: look }),
         falling: element({ ...at, line: { stroke: look.stroke, opacity: 40, rising: false } }),
         rising: element({ ...at, line: { stroke: look.stroke, opacity: 40, rising: true } }),
         star: element({ ...at, polygon: { ...look, sides: 6 } }),
         logo: element({ ...at, path: { ...look, points: [{ x: 5, y: 5, smooth: false }, { x: 15, y: 45, before: { x: 15, y: 25 }, smooth: true }], closed: true } }),
+        ring: element({
+          ...at,
+          combined: {
+            ...look,
+            outline: [[{ x: 0, y: 0, smooth: false }, { x: 15, y: 10, before: { x: 3, y: 5 }, smooth: true }], [{ x: 6, y: 5, smooth: false }, { x: 9, y: 5, smooth: false }]],
+            drawn: { width: 15, height: 10 },
+            back: element({}),
+            front: element({}),
+          },
+        }),
       },
       { mode: "dark" },
     ),
@@ -147,6 +157,16 @@ test("図形の塗りと線の色の変数も、モードの値になり、形�
     { ...place, ...stroked, id: "rising", type: "line", ends: [{ x: 101, y: 72 }, { x: 131, y: 52 }] },
     { ...place, ...shown, id: "star", type: "polygon", corners: cornersOf(place, 6) },
     { ...place, ...shown, id: "logo", type: "path", points: [{ x: 101, y: 52, smooth: false }, { x: 131, y: 72, before: { x: 131, y: 62 }, smooth: true }], closed: true },
+    {
+      ...place,
+      ...shown,
+      id: "ring",
+      type: "combined",
+      contours: [
+        { points: [{ x: 101, y: 52, smooth: false }, { x: 131, y: 72, before: { x: 107, y: 62 }, smooth: true }], closed: true },
+        { points: [{ x: 113, y: 62, smooth: false }, { x: 119, y: 62, smooth: false }], closed: true },
+      ],
+    },
   ]);
 });
 
