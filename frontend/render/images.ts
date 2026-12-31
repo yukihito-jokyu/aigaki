@@ -86,7 +86,7 @@ export function createPictures(decode: Decode, limit = MOST_BYTES) {
         image?.delete();
         return false;
       }
-      if (missed.has(source)) return true;
+      if (missed.has(source)) return this.load();
       if (!image) {
         held.set(source, { bytes: 0, ...held.get(source), parts: 0 });
         return true;

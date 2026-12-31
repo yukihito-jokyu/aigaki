@@ -20,6 +20,7 @@ export function openSurface(host: HTMLElement, engine: Engine, { view: viewNow, 
   let frame = 0;
   let lost = false;
   let shown: Node[] = [];
+  let painted = shown;
 
   const draw = () => {
     cancelAnimationFrame(frame);
@@ -35,8 +36,11 @@ export function openSurface(host: HTMLElement, engine: Engine, { view: viewNow, 
     if (pixels.width === 0 || pixels.height === 0) return;
     const drawn = screen.draw(pixels, (surface) => painter.draw(surface, paper, view, view.zoom * density, pixels));
     onFailure(!drawn);
-    if (pictures.settled()) onReady?.(shown);
-    pictures.load().then((arrived) => arrived && redraw());
+    if (drawn) painted = shown;
+    pictures.load().then((arrived) => {
+      if (arrived) redraw();
+      else if (pictures.settled() && !lost && !closing.signal.aborted) onReady?.(painted);
+    });
   };
   const redraw = () => {
     frame ||= requestAnimationFrame(draw);

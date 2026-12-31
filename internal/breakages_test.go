@@ -3777,7 +3777,7 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"画像は 1 枚ずつ復号する", holding, "if (loading || closed || !next)", "if (closed || !next)", "画像を続けて頼まれても、同時に復号するのは 1 枚だけである"},
 	{"PNG と JPEG のほかの種類を、WebKit に渡さない", holding, "  if (!isPicture(new Uint8Array(await original.slice(0, 8).arrayBuffer()))) return undefined;\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
 	{"届かなかった元データを、WebKit に渡さない", holding, "  if (!response.ok) throw new Error(`画像を読み込めません: ${response.status}`);\n", "", "PNG と JPEG 以外のデータと、届かなかったデータは、WebKit に復号させない"},
-	{"届かなかった画像があっても、ほかの画像を待たせない", holding, "if (missed.has(source)) return true;", "if (missed.has(source)) return false;", "元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない"},
+	{"届かなかった画像があっても、ほかの画像を待たせない", holding, "if (missed.has(source)) return this.load();", "if (missed.has(source)) return false;", "元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない"},
 	{"届かなかった画像を、次に描くときにもう一度試す", holding, "missed.delete(source);", "continue;", "元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない"},
 	{"届かなかった画像を、1 秒たつまで取り直さない", holding, "RETRY_AFTER = 1000;", "RETRY_AFTER = 999;", "元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない"},
 	{"届かなかった画像は、最後に失敗したときから 1 秒数える", holding, "missed.set(source, performance.now());", "missed.set(source, 0);", "元データが届かなかった画像は覚えず、1 秒たってから、次に描くときにもう一度試す。ほかの画像は待たせない"},
@@ -4625,9 +4625,9 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"描画先を開くとき、前の倍率と位置を使う", stage, "show, redraw, kept)", "show, redraw)", "閉じると、倍率と位置を返し、次に開いた描画先で使う"},
 	{"描画先の倍率と位置を、閉じるときに受け取る", canvas, "kept.current = opened?.close() ?? kept.current;", "opened?.close();", "キャンバスは、描画先を閉じたときの倍率と位置を、次に開く描画先へ渡す"},
 	{"描画先の倍率と位置を、開くときに渡す", canvas, "          kept: kept.current,\n", "", "キャンバスは、描画先を閉じたときの倍率と位置を、次に開く描画先へ渡す"},
-	{"画像が届くまで、描けたことを知らせない", surface, "if (pictures.settled()) onReady?.(shown);", "onReady?.(shown);", "画像まで描けたら、描いた画面を知らせる。画像が届くまでは知らせない"},
-	{"画像まで描けたら、知らせる", surface, "if (pictures.settled()) onReady?.(shown);", "", "画像まで描けたら、描いた画面を知らせる。画像が届くまでは知らせない"},
-	{"描けた知らせに、いま描いた画面を渡す", surface, "      shown = nodes;\n", "      if (!shown.length) shown = nodes;\n", "画像まで描けたら、描いた画面を知らせる。画像が届くまでは知らせない"},
+	{"画像が届くまで、描けたことを知らせない", surface, "else if (pictures.settled() && !lost && !closing.signal.aborted) onReady?.(painted);", "else if (!lost && !closing.signal.aborted) onReady?.(painted);", "画像まで描けたら、最後に描いた画面を知らせる。画像が届くまでは知らせない。描けなかった画面と、閉じた後は知らせない"},
+	{"画像まで描けたら、知らせる", surface, "else if (pictures.settled() && !lost && !closing.signal.aborted) onReady?.(painted);", "", "画像まで描けたら、最後に描いた画面を知らせる。画像が届くまでは知らせない。描けなかった画面と、閉じた後は知らせない"},
+	{"描けた知らせに、最後に描いた画面を渡す", surface, "onReady?.(painted);", "onReady?.(shown);", "画像まで描けたら、最後に描いた画面を知らせる。画像が届くまでは知らせない。描けなかった画面と、閉じた後は知らせない"},
 	{"届かない画像を、待ち続けない", holding, "held.has(source) || missed.has(source)", "held.has(source)", "描いた画像がすべて届くか、読めないか、届かないと分かったら、これ以上待たないとわかる"},
 	{"届いていない画像があれば、待つ", holding, "every((source) => held", "some((source) => held", "描いた画像がすべて届くか、読めないか、届かないと分かったら、これ以上待たないとわかる"},
 	{"原本を写した部品に、原本の動作を写さない", sharing, "\t\t\trow.Click = nil\n", "", "TestCopiesOfTheOriginalArePlacedComponents"},
@@ -4639,6 +4639,11 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"描画先を閉じたら、GPU のコンテキストを手放す", surface, "      screen.close();\n", "      screen.release();\n", "描画先を閉じたら、GPU のコンテキストを手放す。まだ作っていないか、失っていたら、作らない"},
 	{"手放すために、GPU のコンテキストを作らない", webgl, "if (made) (canvas", "(canvas", "描画先を閉じたら、GPU のコンテキストを手放す。まだ作っていないか、失っていたら、作らない"},
 	{"GPU のコンテキストを失ったときの片付けでは、手放さない", webgl, "    handle = 0;\n  };", "    handle = 0;\n    canvas.getContext(\"webgl2\")?.getExtension(\"WEBGL_lose_context\")?.loseContext();\n  };", "描画先を閉じたら、GPU のコンテキストを手放す。まだ作っていないか、失っていたら、作らない"},
+	{"描けなかった画面を、描けたと知らせない", surface, "if (drawn) painted = shown;", "painted = shown;", "画像まで描けたら、最後に描いた画面を知らせる。画像が届くまでは知らせない。描けなかった画面と、閉じた後は知らせない"},
+	{"描画先を閉じた後は、描けたと知らせない", surface, "pictures.settled() && !lost && !closing.signal.aborted", "pictures.settled() && !lost", "画像まで描けたら、最後に描いた画面を知らせる。画像が届くまでは知らせない。描けなかった画面と、閉じた後は知らせない"},
+	{"描画先を失っている間は、描けたと知らせない", surface, "pictures.settled() && !lost && !closing.signal.aborted", "pictures.settled() && !closing.signal.aborted", "描画先を失っている間は、描けたと知らせない。戻って、描き直してから知らせる"},
+	{"届かない画像が多くても、描き直しと取り直しを続けない", holding, "if (missed.has(source)) return this.load();", "if (missed.has(source)) return true;", "届かない画像が 80 個あり、全部を試すのに 1 秒を超えても、1 度ずつ試してやめ、描き直さない"},
+	{"届かない画像だけなら、描き直さずに、描けたことを知らせる", surface, "else if (pictures.settled() && !lost && !closing.signal.aborted) onReady?.(painted);", "else if (pictures.settled() && !lost && !closing.signal.aborted) (onReady?.(painted), redraw());", "届かない画像が 80 個あり、全部を試すのに 1 秒を超えても、1 度ずつ試してやめ、描き直さない"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files", "frontend/preview"}
