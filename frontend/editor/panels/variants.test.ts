@@ -119,6 +119,21 @@ test("ポインターを重ねたときの組み合わせを選ぶと、その�
   assert.equal(refused(() => hoveredFor(states({}, { components: { button: [{ choice: ["通常"], root: "on" }] } }), ["first"], "off")), "この組み合わせは、もうありません。");
 });
 
+test("使っている数と使用中の知らせに、ポインターを重ねたときだけ使う所も数える。同じ部品は 2 回数えない。直し方に、重ねたときの組み合わせを替えることを書く", () => {
+  const document = states({ first: hovering(["無効"]), second: hovering(["通常"]), away: hovering(null) });
+  const [button] = componentsOf(document);
+  assert.deepEqual([button!.places, button!.originals.map(({ places }) => places)], [3, [3, 1]]);
+  const found = (...ids: string[]) => {
+    const { title, reason, rows, places } = originalInUse(document, ids) ?? {};
+    return [title?.split("は使用中")[0], reason, rows, places?.flatMap(({ ids }) => ids)];
+  };
+  const hover = "「プロトタイプ」のタブで、ポインターを重ねたときの組み合わせを替えるか、";
+  assert.deepEqual(found("off"), ["「ボタン（無効）」", `先に、使っている場所を消すか、${hover}連動を解除してください。`, [["一覧", "1か所"]], ["first"]]);
+  assert.deepEqual(found("on"), ["「ボタン（通常）」", `先に、使っている場所を消すか、ほかの組み合わせに替えるか、${hover}連動を解除してください。`, [["一覧", "2か所"], ["詳細", "1か所"]], ["first", "second", "away"]]);
+  assert.deepEqual(found("on", "off"), ["「ボタン（通常）」「ボタン（無効）」", `先に、使っている場所を消すか、${hover}連動を解除してください。`, [["一覧", "2か所"], ["詳細", "1か所"]], ["first", "second", "away"]]);
+  assert.deepEqual(found("off", "first"), Array(4).fill(undefined));
+});
+
 test("部品の一覧は 1 行にまとめ、名前は最初の組み合わせの原本の名前、数は全部の合計にする。原本ごとにも、組み合わせを添えた名前と数を持ち、選んだ原本のものだけを求める", () => {
   const document = states({ off: original("使えないボタン", ["flow", "note"]) });
   const components = componentsOf(document);
