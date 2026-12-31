@@ -53,7 +53,7 @@ function shifted(node: Node, by: { dx: number; dy: number }): Node {
   return moved.type === "frame" ? { ...moved, children: moved.children.map((child) => shifted(child, by)) } : moved;
 }
 
-export function scrolledTo<Shown extends Node>(document: Contents, node: Shown, scrolled: Scrolled): Shown {
+export function scrolledTo<Shown extends Node>(document: Contents, node: Shown, scrolled: Scrolled = {}): Shown {
   if (node.type !== "frame") return node;
   const at = Math.min(scrolled[node.id] ?? 0, roomIn(document, node));
   const by = scrollOf(document, node.id) === "horizontal" ? { dx: -at, dy: 0 } : { dx: 0, dy: -at };
@@ -77,7 +77,7 @@ export function clickAt(document: Contents, screen: Screen, at: Point, zoom: num
     .at(-1);
 }
 
-export function scrollersAt(document: Contents, screen: Screen, scrolled: Scrolled, at: Point, direction: Direction): Scroller[] {
+export function scrollersAt(document: Contents, screen: Screen, scrolled: Scrolled | undefined, at: Point, direction: Direction): Scroller[] {
   const pointed = new Set(under(scrolledTo(document, screen, scrolled), at, Infinity).map(({ id }) => id));
   return seenIn(screen)
     .flatMap(({ node }) => (node.type === "frame" && pointed.has(node.id) && scrollOf(document, node.id) === direction ? [{ id: node.id, room: roomIn(document, node) }] : []))

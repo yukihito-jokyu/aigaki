@@ -5,6 +5,8 @@ import { test } from "node:test";
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, path), "utf8");
 const preview = read("PreviewScreen.tsx");
+const stage = read("Stage.tsx");
+const layer = read("Layer.tsx");
 const editor = read("../editor/EditorScreen.tsx");
 const linesWith = (source: string, word: RegExp) => source.split("\n").filter((line) => word.test(line)).map((line) => line.trim());
 
@@ -19,7 +21,7 @@ test("「読み込む」を押すまで、固定した版だけを動かす。�
 });
 
 test("読み込んだ版に画面が 1 つもなければ、プレビューを終わる", () => {
-  assert.match(preview, /if \(first === undefined\) onEnd\(\);/);
+  assert.match(preview, /if \(first === undefined\) return onEnd\(\);/);
 });
 
 test("ダイアログが出ている間の Escape では、プレビューを終わらない", () => {
@@ -37,30 +39,37 @@ test("ボタン、押すこと、ホイール、動きの終わり、描けた�
     最初から: "onClick={() => step(restarted)}>\n            最初から\n",
     終了: "onClick={onEnd}>\n            終了\n",
     もう一度読み込む: "onRetry={() => setAttempt(attempt + 1)}",
-    読み込んだ版: "else setPlaying((now) => reloaded(now ?? begun(document, start), document, first));",
-    置いた部品とほかのページの書体: "opened(await laidOutWithFonts(await loadEngine(), wanted.document, true));",
-    押し始め: "const id = playing && pressedAt(event);\n    step((now) => pressed(now, id));",
+    作り直す: "<Stage key={attempt} ",
+    読み込んだ版: "setPlaying((now) => reloaded(now ?? begun(document, start), document, first));",
+    置いた部品とほかのページの書体: "opened(await laidOutWithFonts(engine, wanted.document, true))",
+    押し始め: "const id = pressedAt(event);\n    step((now) => pressed(now, id));",
     離す: "const id = pressedAt(event);\n    if (released(playing, id) !== playing) freeze();\n    step((now) => released(now, id));",
     押した所: "onPointerDown={press} onClick={release}>",
-    ホイール: "step((now) => wheeled(now, event, zoom, (direction) => scrollersAt(document!, screen, now.scrolled, pointed, direction)));",
-    送った後の絵: "screen && scrolledTo(document!, screen, playing!.scrolled), [screen, playing?.scrolled]);",
-    動きの終わり: "coming.onfinish = () => step((now) => arrived(now, move));",
-    前の画面の大きさ: "placed(screen, room, move && oldSize);",
-    描けた知らせ: "onReady: ([screen]) => screen && step((now) => drew(now, screen.id))",
-    遅い画像: "if (playing && waiting) return whenSlow(() => step((now) => drew(now, now.screen)));",
-    終わるときの片付け: "leave();\n      made?.close();\n      setSurface(undefined);",
-    描けるまで隠す: '<div className="screen" style={{ visibility: waiting ? "hidden" : undefined }}>\n            <div ref={live}',
+    ホイール: "step((now) => wheeled(now, event, zoom, (direction) => scrollersAt(document, screen, now.scrolled[front], pointed, direction)));",
+    送った後の絵: "useMemo(() => scrolledTo(document, screen, scrolled), [document, screen, scrolled]);",
+    動きの終わり: "coming.onfinish = () => onArrived(motion);",
+    着いた知らせ: "onArrived={(motion) => step((now) => arrived(now, motion))}",
+    前の画面の大きさ: "placed(shown, room, motion && oldSize);",
+    描けた画面: "onReady: ([screen]) => screen && onDrawn(screen.id)",
+    描けた知らせ: "onDrawn={(id) => step((now) => drew(now, id))}",
+    遅い画像: "if (waiting) return whenSlow(() => step((now) => drew(now, frontOf(now))));",
+    終わるときの片付け: "return made.close;",
+    描けるまで隠す: '<div className="screen" style={{ visibility: waiting ? "hidden" : undefined }}>\n      <div ref={host}',
   };
-  for (const [name, source] of Object.entries(wired)) assert.ok(preview.includes(source), name);
+  for (const [name, source] of Object.entries(wired)) assert.ok((preview + stage + layer).includes(source), name);
 });
 
 test("描く準備か、文書の用意ができないか、描画先を失ったら、知らせる", () => {
-  assert.match(preview, /onFailure: setFailed,/);
-  assert.equal(preview.match(/\n      \(\) => setFailed\(true\),\n/g)?.length, 2);
+  assert.match(preview, /\n      \(\) => setFailed\(true\),\n/);
+  assert.match(preview, / onFailure=\{setFailed\} /);
+  assert.match(stage, /\n        onFailure=\{onFailure\}\n/);
+  assert.match(layer, / onFailure, onReady: /);
 });
 
 test("「視差効果を減らす」を入れていても、設定した見せ方で動かす", () => {
-  assert.match(preview, /useLayoutEffect\(\(\) => \{\n    if \(!move \|\| waiting\) return;\n    const \{ old, next, timing \} = motionOf\(move\);\n.*\.animate\(old, timing\);\n.*\.animate\(next, timing\);\n/);
+  assert.match(stage, /useLayoutEffect\(\(\) => \{\n    if \(!motion \|\| waiting\) return;\n    const \{ old, timing \} = motionOf\(motion\);\n.*\.animate\(old, timing\);\n/);
+  assert.match(stage, /\n        motion=\{waiting \? undefined : motion\}\n/);
+  assert.match(layer, /useLayoutEffect\(\(\) => \{\n    if \(!motion\) return;\n    const \{ next, timing \} = motionOf\(motion\);\n.*\.animate\(next, timing\);\n/);
 });
 
 test("プレビューは、文書を変える窓口を呼ばない", () => {
