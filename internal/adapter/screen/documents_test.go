@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"aigaki/internal/adapter/screen"
 	"aigaki/internal/domain/document"
@@ -111,13 +112,13 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		},
 		Elements: map[document.ElementID]document.Element{
 			"group":  {Attributes: document.Attributes{Name: "まとまり", X: 1, Y: -2, Width: 3, Height: 4, Hidden: true, Locked: true, Content: document.Group{}}, Children: []document.ElementID{"shape", "photo", "circle", "rule", "star", "logo"}},
-			"shape":  {Attributes: document.Attributes{Content: document.Rectangle{Fill: &accent, Stroke: &stroke, Opacity: 50, CornerRadius: document.FromVariable[float64]("radius")}}},
-			"circle": {Attributes: document.Attributes{Content: document.Ellipse{Fill: &accent, Stroke: &stroke, Opacity: 100}}},
-			"rule":   {Attributes: document.Attributes{Content: document.Line{Stroke: stroke, Opacity: 12.5, Rising: true}}},
+			"shape":  {Attributes: document.Attributes{Click: document.GoTo{Frame: "column", Overlay: true, Transition: document.Transition{Effect: document.Fade, Duration: 200 * time.Millisecond}}, Content: document.Rectangle{Fill: &accent, Stroke: &stroke, Opacity: 50, CornerRadius: document.FromVariable[float64]("radius")}}},
+			"circle": {Attributes: document.Attributes{Click: document.CloseOverlay{Transition: document.Transition{Effect: document.Slide, Duration: time.Second}}, Content: document.Ellipse{Fill: &accent, Stroke: &stroke, Opacity: 100}}},
+			"rule":   {Attributes: document.Attributes{Click: document.GoTo{Frame: "panel", Transition: document.Transition{Effect: document.Instant}}, Content: document.Line{Stroke: stroke, Opacity: 12.5, Rising: true}}},
 			"star":   {Attributes: document.Attributes{Content: document.Polygon{Fill: &accent, Stroke: &stroke, Sides: 6}}},
 			"logo":   {Attributes: document.Attributes{Content: document.Path{Fill: &accent, Stroke: &stroke, Opacity: 50, Points: curved, Closed: true}}},
 			"photo":  {Attributes: document.Attributes{Content: document.Image{Asset: "asset", File: "写真.png"}}},
-			"placed": {Attributes: document.Attributes{Content: document.Instance{Component: "button", Choice: []string{"通常"}, Texts: map[document.TextRole]string{"label": "保存"}}}},
+			"placed": {Attributes: document.Attributes{Content: document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存"}}}},
 			"root":   {Attributes: document.Attributes{Content: document.Group{}}, Children: []document.ElementID{"panel"}},
 			"panel":  {Attributes: document.Attributes{Content: document.Frame{Mode: document.Dark, Fill: &accent}}, Children: []document.ElementID{"label"}},
 			"first":  {Attributes: document.Attributes{Content: document.Group{}}},
@@ -132,7 +133,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 				Padding:   document.Padding{Top: document.Direct(1.0), Right: document.Direct(2.0), Bottom: document.Direct(3.0), Left: document.Direct(4.0)},
 				Gap:       document.FromVariable[float64]("radius"),
 				RowGap:    document.Direct(5.0),
-			}}}},
+			}, Scroll: document.ScrollVertical}}},
 		},
 		Components: map[document.ComponentID]document.Component{
 			"button": {
@@ -155,16 +156,19 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	}
 
 	const plain = `"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":null,`
+	clicked := func(click string) string {
+		return `"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"click":` + click + `,"children":null,`
+	}
 	const stroked = `"stroke":{"color":{"variable":"accent"},"width":2.5}`
 	elements := map[document.ElementID]string{
 		"group":  `{"name":"まとまり","x":1,"y":-2,"width":3,"height":4,"hidden":true,"locked":true,"children":["shape","photo","circle","rule","star","logo"],"group":{}}`,
-		"shape":  `{` + plain + `"rectangle":{"fill":{"variable":"accent"},` + stroked + `,"opacity":50,"cornerRadius":{"variable":"radius"}}}`,
-		"circle": `{` + plain + `"ellipse":{"fill":{"variable":"accent"},` + stroked + `,"opacity":100}}`,
-		"rule":   `{` + plain + `"line":{` + stroked + `,"opacity":12.5,"rising":true}}`,
+		"shape":  `{` + clicked(`{"frame":"column","overlay":true,"effect":"fade","seconds":0.2}`) + `"rectangle":{"fill":{"variable":"accent"},` + stroked + `,"opacity":50,"cornerRadius":{"variable":"radius"}}}`,
+		"circle": `{` + clicked(`{"effect":"slide","seconds":1}`) + `"ellipse":{"fill":{"variable":"accent"},` + stroked + `,"opacity":100}}`,
+		"rule":   `{` + clicked(`{"frame":"panel","effect":"instant","seconds":0}`) + `"line":{` + stroked + `,"opacity":12.5,"rising":true}}`,
 		"star":   `{` + plain + `"polygon":{"fill":{"variable":"accent"},` + stroked + `,"opacity":0,"sides":6}}`,
 		"logo":   `{` + plain + `"path":{"fill":{"variable":"accent"},` + stroked + `,"opacity":50,"points":[{"x":1,"y":-2,"smooth":true},{"x":3,"y":0,"before":{"x":4.5,"y":0},"after":{"x":0,"y":6},"smooth":false}],"closed":true}}`,
 		"photo":  `{` + plain + `"image":{"asset":"asset","type":"jpeg","file":"写真.png","width":5,"height":6}}`,
-		"placed": `{` + plain + `"instance":{"component":"button","choice":["通常"],"texts":{"label":"保存"}}}`,
+		"placed": `{` + plain + `"instance":{"component":"button","choice":["通常"],"hover":["無効"],"texts":{"label":"保存"}}}`,
 		"root":   `{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":["panel"],"group":{}}`,
 		"panel":  `{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":["label"],"frame":{"mode":"dark","fill":{"variable":"accent"}}}`,
 		"first":  `{` + plain + `"group":{}}`,
@@ -173,7 +177,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		"label":  `{` + plain + `"text":{"text":"文字","role":"label","color":{"direct":{"r":1,"g":2,"b":3,"a":4}},"fontSize":{"direct":16},"font":"HiraginoSans-W3","lineHeight":{"direct":24},"align":"right","autoWidth":true}}`,
 		"plain":  `{` + plain + `"text":{"text":"","role":"","color":{"direct":{"r":0,"g":0,"b":0,"a":0}},"fontSize":{"direct":0},"font":"","align":"","autoWidth":false}}`,
 		"column": `{"name":"","x":0,"y":0,"width":0,"height":0,"widthBy":"hug","heightBy":"hug","hidden":false,"locked":false,"children":null,"frame":{"mode":"","layout":` +
-			`{"direction":"vertical","wrap":true,"columns":3,"padding":{"top":{"direct":1},"right":{"direct":2},"bottom":{"direct":3},"left":{"direct":4}},"gap":{"variable":"radius"},"rowGap":{"direct":5}}}}`,
+			`{"direction":"vertical","wrap":true,"columns":3,"padding":{"top":{"direct":1},"right":{"direct":2},"bottom":{"direct":3},"left":{"direct":4}},"gap":{"variable":"radius"},"rowGap":{"direct":5}},"scroll":"vertical"}}`,
 	}
 	if len(file.Document.Elements) != len(elements) {
 		t.Errorf("要素は %d 個、want %d", len(file.Document.Elements), len(elements))

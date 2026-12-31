@@ -250,7 +250,7 @@ sequenceDiagram
 |---|---|---|
 | 個別の文字は、欄を空にするか、原本と同じ文字にすると捨てて、原本の文字に戻す。個別の文字がある欄のそばにだけ、「空にすると、原本の文字に戻ります。」と出す。ほかの欄でも、その行の場所は空けておく。前後に付けた空白は残す | 触る | `internal/domain/document/components.go` の `ChangeTexts`、`frontend/editor/panels/InstanceFields.tsx` |
 | 幅が「自動」の文字を長くすると、右へ伸びる。背景より長くなっても、背景は広がらない | 触る | `frontend/render/layout.ts` の `rectsIn` |
-| 文字を消す前の確認に出す数は、使っている所のすべてではなく、個別の文字が消える所だけにする | 触る | `frontend/editor/panels/components.ts` の `losesTexts` |
+| 文字を消す前の確認に出す数は、使っている所のすべてではなく、個別の文字が消える所だけにする | 触る | `frontend/editor/panels/components.ts` の `textsLost` |
 | 「使っている場所を見る」は、1 つずつ順に見せず、1 つのページの場所をまとめて選ぶ | 触る | `frontend/editor/EditorScreen.tsx` の `seePlaces` |
 | 個別の文字がある原本の文字を、原本の外へ動かす変更は、確かめずに断る | 触る | `internal/domain/document/check.go` の `instance` |
 | 原本のグループではなく、中身をすべて選んで動かすと、自動配置の外に置いた部品は同じだけ動き、自動配置の中に置いた部品は動かない | 触る | `frontend/render/scene.ts` の `resolve` |

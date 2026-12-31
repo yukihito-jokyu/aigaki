@@ -9,7 +9,7 @@ import { laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { partOf } from "../../render/scene.ts";
 import { followConversion, leaveDraft, undoTarget } from "../../sync/commands.ts";
-import { componentsOf, dragBy, dragOn, editedIn, erasing, LosesTexts, losesTexts, originalInUse, ownSizes, placesLabel, textInUse, textsOf } from "./components.ts";
+import { componentsOf, dragBy, dragOn, editedIn, erasing, linksLost, Loses, type Losses, lossesOf, originalInUse, ownSizes, placesLabel, textInUse, textsOf } from "./components.ts";
 import { layersOf } from "./layers.ts";
 
 const instance = (component: string, hidden = false) => element(0, 0, 0, 0, { hidden, instance: { component, choice: null, texts: null } });
@@ -177,37 +177,103 @@ const everyPlace = () => {
   return file(elements, [], { pages, components: roots("a", "b", "c") });
 };
 
-const askedOf = (document: Contents, ids: string[], seen?: LosesTexts["rows"]) => {
+const lossesIn = (document: Contents, ids: string[], seen?: Losses): Losses | "消す" => {
   try {
-    return losesTexts(document, ids, seen);
+    lossesOf(document, ids, seen);
+    return "消す";
   } catch (error) {
-    assert.ok(error instanceof LosesTexts && error.ids === ids);
-    return error.rows;
+    assert.ok(error instanceof Loses && error.ids === ids);
+    return error.losses;
   }
 };
 
 test("原本の文字を消す前に、消える文字を一番上に並べ、個別の文字が消える所をページごとに数える。非表示、ロック中、複製したページ、同じ名前のページも数え、変えていない所、ほかの部品、一緒に消す部品は数えない", () => {
-  const asked = (...ids: string[]) => askedOf(everyPlace(), ids);
+  const asked = (...ids: string[]) => {
+    const losses = lossesIn(everyPlace(), ids);
+    return losses === "消す" ? losses : losses.texts;
+  };
   const places = [["ログイン", "2か所"], ["ログイン", "1か所"], ["設定", "1か所"]];
   const texts = [["消える文字", "「ログイン」「設定」"], ...places];
   assert.deepEqual([asked("text"), asked("flow")], [texts, texts]);
   assert.deepEqual(asked("flow", "say"), [["消える文字", "「ログイン」「保存」「設定」"], ...places]);
   assert.deepEqual(asked("text", "badge"), [["消える文字", "「ログイン」「設定」「別の部品」"], ...places.slice(0, 2), ["設定", "2か所"]]);
   assert.deepEqual(asked("text", "screen", "copy"), [["消える文字", "「設定」"], ["ログイン", "1か所"], ["設定", "1か所"]]);
-  assert.deepEqual([asked("plain"), asked("screen"), asked("bの原本", "other"), asked("もうない文字"), asked()], Array(5).fill(false));
-  assert.deepEqual([asked("aの原本"), asked("text", "cの原本")], [false, false], "使用中の原本も消すときは、確かめても消せない");
+  assert.deepEqual([asked("plain"), asked("screen"), asked("bの原本", "other"), asked("もうない文字"), asked()], Array(5).fill("消す"));
+  assert.deepEqual([asked("aの原本"), asked("text", "cの原本")], ["消す", "消す"], "使用中の原本も消すときは、確かめても消せない");
 });
 
 test("個別の文字が消えるなら、見せた中身と同じときだけ消す。見せていないか、変わっていたら、消さずに確かめる", () => {
   const document = everyPlace();
-  const seen = askedOf(document, ["say"]) as LosesTexts["rows"];
-  assert.deepEqual(seen, [["消える文字", "「保存」"], ["ログイン", "1か所"], ["ログイン", "1か所"]]);
-  assert.equal(askedOf(document, ["say"], seen), true);
+  const seen = lossesIn(document, ["say"]);
+  assert.deepEqual(seen, { texts: [["消える文字", "「保存」"], ["ログイン", "1か所"], ["ログイン", "1か所"]], links: [] });
+  assert.equal(lossesIn(document, ["say"], seen), "消す");
   document.elements!.twin!.instance!.texts!.say = "変えた";
-  const now = askedOf(document, ["say"], seen);
-  assert.deepEqual(now, [["消える文字", "「保存」「変えた」"], ...seen.slice(1), ["設定", "1か所"]]);
-  assert.equal(askedOf(document, ["plain"], seen), false);
-  assert.deepEqual(erasing(seen), { title: "原本から文字を消しますか？", reason: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。", rows: seen, close: "やめる" });
+  assert.deepEqual(lossesIn(document, ["say"], seen as Losses), { texts: [["消える文字", "「保存」「変えた」"], ["ログイン", "1か所"], ["ログイン", "1か所"], ["設定", "1か所"]], links: [] });
+  assert.equal(lossesIn(document, ["plain"], seen as Losses), "消す");
+});
+
+const linkedPages = () => {
+  const go = (frame: string, more: Partial<Element> = {}) => element(0, 0, 9, 9, { name: "ボタン", click: { frame, effect: "fade", seconds: 0 }, ...more });
+  const elements = {
+    login: element(0, 0, 9, 9, { frame: { mode: "" }, children: ["press", "card"] }),
+    press: go("home", { name: "ログインボタン" }),
+    card: element(0, 0, 9, 9, { frame: { mode: "" }, hidden: true, children: ["covered", "fixed"] }),
+    covered: go("home", { click: { frame: "home", overlay: true, effect: "fade", seconds: 0 } }),
+    fixed: go("inner", { locked: true }),
+    closes: element(0, 0, 9, 9, { name: "閉じる", click: { frame: null, effect: "fade", seconds: 0 } }),
+    home: element(0, 0, 9, 9, { frame: { mode: "" }, children: ["back", "inner"] }),
+    back: go("login", { name: "戻る" }),
+    inner: element(0, 0, 9, 9, { frame: { mode: "" } }),
+    away: go("home"),
+  };
+  return file(elements, [], { pages: [{ id: "one", name: "ログイン", mode: "", children: ["login", "closes", "home"] }, { id: "two", name: "設定", mode: "", children: ["away"] }] });
+};
+
+test("残る要素の移動先を消す前に、動作が外れる要素の名前と、ページごとの数を出す。重ねる動作、非表示、ロック中、中のフレームへの動作も数え、一緒に消す要素と、閉じる動作は数えない", () => {
+  const links = (...ids: string[]) => {
+    const document = linkedPages();
+    const losses = lossesIn(document, ids);
+    const rows = linksLost(document, ids);
+    assert.deepEqual(losses, rows.length > 0 ? { texts: [], links: rows } : "消す");
+    return rows;
+  };
+  assert.deepEqual(links("home"), [["動作が外れる要素", "「ログインボタン」「ボタン」"], ["ログイン", "3か所"], ["設定", "1か所"]]);
+  assert.deepEqual(links("inner"), [["動作が外れる要素", "「ボタン」"], ["ログイン", "1か所"]]);
+  assert.deepEqual(links("home", "login"), [["動作が外れる要素", "「ボタン」"], ["設定", "1か所"]]);
+  assert.deepEqual(links("login"), [["動作が外れる要素", "「戻る」"], ["ログイン", "1か所"]]);
+  assert.deepEqual([links("press"), links("closes"), links("login", "home", "away"), links("もうない要素"), links()], Array(5).fill([]));
+});
+
+test("動作が外れるなら、見せた中身と同じときだけ消す。個別の文字も消えるなら、まとめて 1 回で確かめる", () => {
+  const document = linkedPages();
+  const seen = lossesIn(document, ["home"]) as Losses;
+  assert.equal(lossesIn(document, ["home"], seen), "消す");
+  document.elements!.back!.click = undefined;
+  assert.equal(lossesIn(document, ["home"], seen), "消す", "移動先と一緒に消える動作が変わっても、見せた中身は同じ");
+  document.elements!.closes!.click = { frame: "home", effect: "fade", seconds: 0 };
+  assert.deepEqual(lossesIn(document, ["home"], seen), { texts: [], links: [["動作が外れる要素", "「ログインボタン」「ボタン」「閉じる」"], ["ログイン", "4か所"], ["設定", "1か所"]] });
+  const both = everyPlace();
+  both.elements!.other!.click = { frame: "flow", effect: "fade", seconds: 0 };
+  const { texts, links } = lossesIn(both, ["flow"]) as Losses;
+  assert.deepEqual([texts.length, links], [4, [["動作が外れる要素", "「」"], ["設定", "1か所"]]]);
+  both.elements!.other!.click = { frame: "cの原本", effect: "fade", seconds: 0 };
+  assert.equal(lossesIn(both, ["cの原本"]), "消す", "使用中の原本は、確かめても消せない");
+});
+
+test("消す前の確認は、文字が消えるか、動作が外れるか、両方かに合わせて、見出し、わけ、ボタンの名前を変える", () => {
+  const text: Losses["texts"] = [["消える文字", "「保存」"]];
+  const link: Losses["links"] = [["動作が外れる要素", "「ボタン」"]];
+  let ran = 0;
+  const run = () => void ran++;
+  const asked = (texts: Losses["texts"], links: Losses["links"]) => {
+    const { title, reason, rows, close, next } = erasing({ texts, links }, run);
+    next.run();
+    return [title, reason, rows, close, next.name];
+  };
+  assert.deepEqual(asked(text, []), ["原本から文字を消しますか？", "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。", text, "やめる", "文字を消す"]);
+  assert.deepEqual(asked([], link), ["ほかの要素の移動先を消しますか？", "ここへ移動する動作も外れます。⌘Zで、まとめて元に戻せます。", link, "やめる", "動作も外して削除"]);
+  assert.deepEqual(asked(text, link), ["原本の文字と、ほかの要素の移動先を消しますか？", "配置先ごとに変えた文字も消え、ここへ移動する動作も外れます。⌘Zで、まとめて元に戻せます。", [...text, ...link], "やめる", "文字を消し、動作も外す"]);
+  assert.equal(ran, 3);
 });
 
 test("編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る", () => {
@@ -338,20 +404,28 @@ test("動かせなかったときと、グループにできなかったとき�
   ]);
 });
 
-test("編集画面は、要素かページを消せなかったら、使用中の原本かを調べて場所を見せる。原本の文字は、削除しても、空にして終えても、消える個別の文字を確かめ、見せた中身を付けて送る。出ている知らせを、確認で替えない", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /[nN]otDeleted|originalInUse\(|losesTexts\(|LosesTexts\) return|sendDeletion|erasing\(|seePlaces\(|closeRefusal\(\)|closeRefusal\}|remove\(ids, rows|deleteElements\(/), [
-    "if (error instanceof LosesTexts) return flushSync(() => setRefused((now) => now ?? error));",
-    "const sendDeletion = async (revision: QueuedRevision, ids: string[], seen?: Rows) => {",
-    "return deleteElements(fileId, revision, ids, rects, losesTexts(laid, ids, seen));",
+test("編集画面は、要素かページを消せなかったら、使用中の原本かを調べて場所を見せる。要素は、どの消し方でも、消える個別の文字と外れる動作を確かめ、見せた中身を付けて送る。ページは、外れる動作を確認に足し、送るときに変わっていたら断る。出ている知らせを、確認で替えない", () => {
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /[nN]otDeleted|originalInUse\(|lossesOf\(|linksLost\(|Loses\) return|sendDeletion|erasing\(|seePlaces\(|closeRefusal\(\)|closeRefusal\}|remove\(ids, losses|delete(Elements|Page)\(|removePage|unlinked|throw new Unfit/), [
+    "const unlinked = deleting ? linksLost(file!.document, deleting.children ?? []) : [];",
+    "if (error instanceof Loses) return flushSync(() => setRefused((now) => now ?? error));",
+    "const sendDeletion = async (revision: QueuedRevision, ids: string[], seen?: Losses) => {",
+    "const { texts, links } = lossesOf(laid, ids, seen);",
+    "return deleteElements(fileId, revision, ids, rects, texts.length > 0, links.length > 0);",
     "const notDeleted = (ids: string[]) => originalInUse(file!.document, ids) ?? NOT_DELETED;",
     "remove: sendDeletion,",
-    "remove: (revision, ids) => deleteElements(fileId, revision, ids, rects, false),",
+    "remove: sendDeletion,",
     "change((revision) => sendDeletion(revision, ids, seen), notDeleted(ids)).catch(ignore);",
     "closeRefusal();",
-    "remove(ids, rows);",
-    "run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? []))}",
+    "remove(ids, losses);",
+    "const removePage = ({ id, children }: Page, seen: Rows) => {",
+    "const links = linksLost(document, pageOf(document, id)?.children ?? []);",
+    'if (JSON.stringify(links) !== JSON.stringify(seen)) throw new Unfit("一緒に外れる動作が、いま変わったところです。もう一度試してください。");',
+    "return deletePage(fileId, revision, id, links.length > 0);",
+    "return changePages(send, originalInUse(file!.document, children ?? []) ?? PAGE_NOT_DELETED);",
+    "rows={unlinked}",
+    "run={() => removePage(deleting, unlinked)}",
     'other={asked.places.length > 0 ? { name: "使っている場所を見る", run: () => (setAsked(undefined), seePlaces(asked.places)) } : undefined}',
-    '<FailureDialog {...erasing(refused.rows)} next={{ name: "文字を消す", run: () => erase(refused) }} onClose={closeRefusal} />',
+    "{refused instanceof Loses && <FailureDialog {...erasing(refused.losses, () => erase(refused))} onClose={closeRefusal} />}",
     'next={refused.places && { name: "使っている場所を見る", run: () => seePlaces(refused.places!) }}',
     "onClose={closeRefusal}",
   ]);

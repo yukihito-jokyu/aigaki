@@ -212,7 +212,7 @@ const arrived: Record<string, (close: () => void) => ReactNode> = {
   復旧の提案: (close) => createElement(RecoverDialog, { unsaved, recover: async () => {}, onClose: close }),
   使えない書体: (close) => createElement(MissingFonts, { missing, waiting: false, onContinue: close, onReplace: async () => {} }),
   操作の失敗: (close) => createElement(FailureDialog, { title: "変更できませんでした", reason: "もう一度試してください。", onClose: close }, createElement("button", { type: "button", onClick: close }, "ほかのファイルを選ぶ")),
-  原本の文字を消す前の確認: (close) => createElement(FailureDialog, { ...erasing([]), next: { name: "文字を消す", run: close }, onClose: close }),
+  原本の文字を消す前の確認: (close) => createElement(FailureDialog, { ...erasing({ texts: [], links: [] }, close), onClose: close }),
 };
 
 for (const [name, draw] of Object.entries(arrived)) {
@@ -251,7 +251,7 @@ test("使用中の原本の知らせと、原本の文字を消す前の確認�
   for (const button of inUse.dialog()!.all("button")) flushSync(() => button.click());
   assert.deepEqual(ran, ["閉じる", "見る"]);
   t.mock.timers.reset();
-  const { dialog } = open(t, () => createElement(FailureDialog, { ...erasing(rows), next: { name: "文字を消す", run() {} }, onClose() {} }));
+  const { dialog } = open(t, () => createElement(FailureDialog, { ...erasing({ texts: rows, links: [] }, () => {}), onClose() {} }));
   assert.deepEqual(texts(dialog), [["設定", "設定"], ["1か所", "2か所"], ["やめる", "文字を消す"]]);
 });
 

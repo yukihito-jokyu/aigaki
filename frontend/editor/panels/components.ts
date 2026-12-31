@@ -97,32 +97,50 @@ export function originalInUse(document: Contents, ids: string[]) {
   };
 }
 
-export class LosesTexts extends Error {
+export type Losses = { texts: Rows; links: Rows };
+
+export class Loses extends Error {
   readonly ids: string[];
-  readonly rows: Rows;
-  constructor(ids: string[], rows: Rows) {
-    super("置いた所ごとに変えた文字があります");
+  readonly losses: Losses;
+  constructor(ids: string[], losses: Losses) {
+    super("一緒に消える文字か、外れる動作があります");
     this.ids = ids;
-    this.rows = rows;
+    this.losses = losses;
   }
 }
 
-export function losesTexts(document: Contents, ids: string[], seen?: Rows): boolean {
+const listed = (names: string[]) => [...new Set(names)].map((name) => `「${name}」`).join("");
+
+function textsLost(document: Contents, ids: string[]): Rows {
   const gone = new Set(within(document, ids));
   const places = placesIn(document, (instance, id) => !gone.has(id) && lostTexts(document, instance, gone).length > 0);
-  if (places.length === 0 || originalInUse(document, ids)) return false;
-  const texts = new Set(places.flatMap(({ ids }) => ids.flatMap((id) => lostTexts(document, document.elements![id]!.instance!, gone).map((text) => `「${text}」`))));
-  const rows: Rows = [["消える文字", [...texts].join("")], ...rowsOf(places)];
-  if (JSON.stringify(rows) !== JSON.stringify(seen)) throw new LosesTexts(ids, rows);
-  return true;
+  if (places.length === 0) return [];
+  return [["消える文字", listed(places.flatMap(({ ids }) => ids.flatMap((id) => lostTexts(document, document.elements![id]!.instance!, gone))))], ...rowsOf(places)];
 }
 
-export const erasing = (rows: Rows) => ({
-  title: "原本から文字を消しますか？",
-  reason: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。",
-  rows,
-  close: "やめる",
-});
+export function linksLost(document: Contents, ids: string[]): Rows {
+  const gone = new Set(within(document, ids));
+  const places = placesWhere(document, ({ click }, id) => !gone.has(id) && !!click?.frame && gone.has(click.frame));
+  if (places.length === 0) return [];
+  return [["動作が外れる要素", listed(places.flatMap(({ ids }) => ids.map((id) => document.elements![id]!.name)))], ...rowsOf(places)];
+}
+
+export function lossesOf(document: Contents, ids: string[], seen?: Losses): Losses {
+  if (originalInUse(document, ids)) return { texts: [], links: [] };
+  const losses = { texts: textsLost(document, ids), links: linksLost(document, ids) };
+  if ([...losses.texts, ...losses.links].length > 0 && JSON.stringify(losses) !== JSON.stringify(seen)) throw new Loses(ids, losses);
+  return losses;
+}
+
+export function erasing({ texts, links }: Losses, run: () => void) {
+  const asked =
+    links.length === 0
+      ? { title: "原本から文字を消しますか？", reason: "配置先ごとに変えた文字も消えます。⌘Zで元に戻せます。", next: { name: "文字を消す", run } }
+      : texts.length === 0
+        ? { title: "ほかの要素の移動先を消しますか？", reason: "ここへ移動する動作も外れます。⌘Zで、まとめて元に戻せます。", next: { name: "動作も外して削除", run } }
+        : { title: "原本の文字と、ほかの要素の移動先を消しますか？", reason: "配置先ごとに変えた文字も消え、ここへ移動する動作も外れます。⌘Zで、まとめて元に戻せます。", next: { name: "文字を消し、動作も外す", run } };
+  return { ...asked, rows: [...texts, ...links], close: "やめる" };
+}
 
 export function textInUse(document: Contents, layers: Layers, ids: string[]) {
   const lost = new Set(within(document, ids.filter((id) => layers.get(id)?.original === undefined && originalAround(layers, id))));

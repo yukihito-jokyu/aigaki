@@ -413,7 +413,7 @@ func TestPagesSurviveReopening(t *testing.T) {
 	edit(a.screen().RenamePage(file, revision, "added", "確認のページ"))
 	edit(a.screen().MovePage(file, revision, "added", -1))
 	edit(a.screen().DuplicatePage(file, revision, "added", "copy"))
-	edit(a.screen().DeletePage(file, revision, first))
+	edit(a.screen().DeletePage(file, revision, first, false))
 	if err := a.CloseFile(file); err != nil {
 		t.Fatal(err)
 	}

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { element, file, words } from "../tools/sample.ts";
 import { Unfit } from "../tools/texts.ts";
-import { componentsOf, editedIn, LosesTexts, losesTexts, originalInUse, textInUse, textsOf } from "./components.ts";
+import { componentsOf, editedIn, Loses, lossesOf, originalInUse, textInUse, textsOf } from "./components.ts";
 import { layersOf } from "./layers.ts";
 import { MIXED } from "./values.ts";
 import { axesOf, choicesOf, chosenFor, newChoice, withAxis, withAxisNamed, withOptionNamed } from "./variants.ts";
@@ -137,10 +137,11 @@ test("使用中の知らせは、消す原本の組み合わせを使う所だ�
 test("原本の文字を消す前に、同じ役割の文字がほかの組み合わせに残るなら確かめず、残らないなら、いまの組み合わせで見えていない個別の文字も数える", () => {
   const asked = (document: Contents, ...ids: string[]) => {
     try {
-      return losesTexts(document, ids);
+      lossesOf(document, ids);
+      return false;
     } catch (error) {
-      assert.ok(error instanceof LosesTexts);
-      return error.rows;
+      assert.ok(error instanceof Loses);
+      return error.losses.texts;
     }
   };
   assert.deepEqual([asked(states(), "title"), asked(states(), "title2"), asked(states(), "flow")], [false, false, false]);

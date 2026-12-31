@@ -51,7 +51,7 @@ func TestEachPageEditIsUndoneOnce(t *testing.T) {
 		{"末尾への移動", func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "甲", 2) }, []string{"乙", "丙", "甲"}},
 		{"先頭への移動", func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "丙", -2) }, []string{"丙", "甲", "乙"}},
 		{"複製", func(d *screen.Documents) (int, error) { return d.DuplicatePage("file", 0, "乙", "copy") }, []string{"甲", "乙", "乙 コピー", "丙"}},
-		{"削除", func(d *screen.Documents) (int, error) { return d.DeletePage("file", 0, "乙") }, []string{"甲", "丙"}},
+		{"削除", func(d *screen.Documents) (int, error) { return d.DeletePage("file", 0, "乙", false) }, []string{"甲", "丙"}},
 	} {
 		files, documents := openPages(t, "甲", "乙", "丙")
 		original := contentsOf(t, files)
@@ -89,7 +89,7 @@ func TestRefusedPageEditChangesNothing(t *testing.T) {
 		{"名前の変更", func(d *screen.Documents) (int, error) { return d.RenamePage("file", 0, "甲", "丁") }},
 		{"移動", func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "甲", 1) }},
 		{"複製", func(d *screen.Documents) (int, error) { return d.DuplicatePage("file", 0, "甲", "copy") }},
-		{"削除", func(d *screen.Documents) (int, error) { return d.DeletePage("file", 0, "甲") }},
+		{"削除", func(d *screen.Documents) (int, error) { return d.DeletePage("file", 0, "甲", false) }},
 	} {
 		files, documents := openPages(t, "甲", "乙")
 		must[session.Snapshot](t)(files.Apply("file", 0, document.RenameFile{Name: "進めた"}))
@@ -133,10 +133,10 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 			return d.CreateElement("file", 0, screen.NewElement{ID: "new", Page: "other", Frame: &screen.Frame{}})
 		}), pages{"other"}, pages{"other"}},
 		{"直下の要素の削除", edit(func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 0, ids{"far"}, nil, false)
+			return d.DeleteElements("file", 0, ids{"far"}, nil, false, false)
 		}), pages{"other"}, pages{"other"}},
 		{"深い要素の削除", edit(func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 0, ids{"text"}, nil, false)
+			return d.DeleteElements("file", 0, ids{"text"}, nil, false, false)
 		}), pages{"page"}, pages{"page"}},
 		{"重なり順", apply(document.MoveElements{IDs: ids{"front"}, Parent: document.InPage("page"), Index: 0}), pages{"page"}, pages{"page"}},
 		{"一覧で移すこと", edit(func(d *screen.Documents) (int, error) {
@@ -161,7 +161,7 @@ func TestStepsTellWhichPagesChanged(t *testing.T) {
 		{"ほかのページへの移動", apply(document.MoveElements{IDs: ids{"far"}, Parent: document.InPage("page"), Index: 0}), pages{"page", "other"}, pages{"page", "other"}},
 		{"ページの追加", edit(func(d *screen.Documents) (int, error) { return d.CreatePage("file", 0, "new") }), pages{}, pages{"new"}},
 		{"ページの複製", edit(func(d *screen.Documents) (int, error) { return d.DuplicatePage("file", 0, "page", "copy") }), pages{}, pages{"copy"}},
-		{"ページの削除", edit(func(d *screen.Documents) (int, error) { return d.DeletePage("file", 0, "other") }), pages{"other"}, pages{}},
+		{"ページの削除", edit(func(d *screen.Documents) (int, error) { return d.DeletePage("file", 0, "other", false) }), pages{"other"}, pages{}},
 		{"ページの並べ替え", edit(func(d *screen.Documents) (int, error) { return d.MovePage("file", 0, "other", -1) }), pages{}, pages{}},
 		{"ページの名前", edit(func(d *screen.Documents) (int, error) { return d.RenamePage("file", 0, "other", "変えた名前") }), pages{}, pages{}},
 		{"ページのモード", edit(func(d *screen.Documents) (int, error) { return d.ChangePageMode("file", 0, "other", "dark") }), pages{"other"}, pages{"other"}},

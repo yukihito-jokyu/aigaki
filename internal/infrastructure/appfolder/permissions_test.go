@@ -162,7 +162,7 @@ func TestPermissionStaysWithTheFile(t *testing.T) {
 
 	p.place(t, screen.ImagePlace{Page: "second"}, imageFile(t, "写真.jpg", jpegOf(3, 2)))
 	must[int](t)(p.screen.CreatePage(outsideID, p.now(t).Revision, "added"))
-	must[int](t)(p.screen.DeletePage(outsideID, p.now(t).Revision, "first"))
+	must[int](t)(p.screen.DeletePage(outsideID, p.now(t).Revision, "first", false))
 	check(t, p.screen.RenameFile(outsideID, "新しい名前"))
 	a.until(t, outsideID, "保存済み", saved)
 	asked("画像を置き、ページを足して消し、名前を変えた後", must[document.FileID](t)(a.FileAt([]string{"オンラインストア", "会員登録", "新しい名前"})), nil)
