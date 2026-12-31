@@ -1,6 +1,7 @@
 package document_test
 
 import (
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -485,6 +486,88 @@ func TestPasteInAnotherModeNeverHidesTheSameSpot(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestPasteInAnotherModeNeverHidesTextOutsideItsShape(t *testing.T) {
+	type elements = map[document.ElementID]document.Element
+	at := func(x, y, width, height float64, content document.Content, children ...document.ElementID) document.Element {
+		return document.Element{Attributes: document.Attributes{X: x, Y: y, Width: width, Height: height, Content: content}, Children: children}
+	}
+	words := at(5, 5, 128, 38, textIn(document.FromVariable[float64]("size"), nil))
+	still, same := at(5, 5, 128, 38, textIn(document.Direct(32.0), nil)), at(5, 5, 128, 38, textIn(document.FromVariable[float64]("same"), nil))
+	wide := elements{"origin": at(900, 200, 0, 0, document.Group{}, "shape"), "shape": at(0, 0, 200, 80, document.Rectangle{}, "text"), "text": words}
+	apart, sameCorner := at(300, 300, 9, 9, document.Rectangle{}), at(40, 20, 84, 17, words.Content)
+	small, large := document.Size{Width: 60, Height: 17}, document.Size{Width: 290, Height: 90}
+	kept, group := document.Size{Width: 128, Height: 38}, at(40, 20, 0, 0, document.Group{}, "shape")
+	badge, badged := at(0, 0, 90, 30, document.Rectangle{}, "count"), at(40, 20, 0, 0, document.Group{}, "badge")
+	zero := document.Direct(0.0)
+	row := at(0, 0, 100, 40, document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: zero, RowGap: zero, Padding: document.Padding{Top: zero, Right: zero, Bottom: zero, Left: zero}}}, "shape")
+	row.WidthBy = document.HugContent
+	for _, c := range []struct {
+		name   string
+		piece  document.Element
+		inside elements
+		back   document.Element
+		text   document.ElementID
+		size   document.Size
+		to     document.Mode
+		aside  int
+	}{
+		{"文字がはみ出すグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, apart, "text", small, document.Dark, 0},
+		{"貼り付けると文字がはみ出すグループ", group, elements{"shape": at(0, 0, 200, 80, document.Ellipse{}, "text"), "text": words}, apart, "text", large, document.Dark, 0},
+		{"文字がはみ出すグループを入れたグループ", at(40, 20, 0, 0, document.Group{}, "group"), elements{"group": at(0, 0, 0, 0, document.Group{}, "shape"), "shape": at(0, 0, 100, 40, document.Polygon{Sides: 6}, "text"), "text": words}, apart, "text", small, document.Dark, 0},
+		{"文字がはみ出す部品", at(40, 20, 0, 0, document.Instance{Component: "button"}), elements{"origin": at(900, 200, 0, 0, document.Group{}, "shape"), "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, apart, "/text", small, document.Dark, 0},
+		{"左上の角が画面の外にあるグループ", at(-100, 20, 0, 0, document.Group{}, "shape"), elements{"shape": at(0, 0, 200, 80, document.Rectangle{}, "text"), "text": words}, apart, "text", small, document.Dark, 0},
+		{"左上の角が画面の外にある部品", at(-100, 20, 0, 0, document.Instance{Component: "button"}), wide, apart, "/text", small, document.Dark, 0},
+		{"同じ大きさの図形があるグループ", group, elements{"shape": at(0, 0, 200, 80, document.Rectangle{}, "text"), "text": words}, at(40, 20, 200, 80, document.Rectangle{}), "text", small, document.Dark, 1},
+		{"同じ大きさの図形がある部品", at(40, 20, 0, 0, document.Instance{Component: "button"}), wide, at(40, 20, 200, 80, document.Rectangle{}), "/text", small, document.Dark, 1},
+		{"変数を使わない文字がはみ出すグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": still}, sameCorner, "text", kept, document.Dark, 0},
+		{"ライトとダークが同じ変数の文字がはみ出すグループ", group, elements{"shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": same}, sameCorner, "text", kept, document.Dark, 0},
+		{"固定のフレームの中に文字があるグループ", group, elements{"shape": at(0, 0, 100, 40, document.Frame{}, "text"), "text": words}, sameCorner, "text", small, document.Dark, 0},
+		{"文字がはみ出す図形", at(40, 20, 100, 40, document.Rectangle{}, "text"), elements{"text": words}, sameCorner, "text", small, document.Dark, 0},
+		{"文字がはみ出す部品を入れたグループ", at(40, 20, 0, 0, document.Group{}, "placed"), elements{"placed": at(0, 0, 0, 0, document.Instance{Component: "button"}), "origin": wide["origin"], "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, apart, "-placed/text", small, document.Dark, 0},
+		{"並びの中の図形に文字があるグループ", at(40, 20, 0, 0, document.Group{}, "row"), elements{"row": row, "shape": at(0, 0, 100, 40, document.Rectangle{}, "text"), "text": words}, sameCorner, "text", small, document.Dark, 0},
+		{"同じモードの画面へ貼るグループ", group, elements{"shape": wide["shape"], "text": words, "badge": badge, "count": words}, badged, "text", kept, document.Light, 0},
+		{"1×1 の図形", at(40, 20, 1, 1, document.Rectangle{}), elements{"badge": badge, "count": words}, badged, "none", kept, document.Dark, 0},
+		{"1×1 の図形があるグループ", group, elements{"shape": wide["shape"], "text": words}, at(40, 20, 1, 1, document.Rectangle{}), "text", small, document.Dark, 0},
+	} {
+		contents := screensInModes(modes{document.Light, document.Inherit, document.Light, c.to}, c.piece)
+		maps.Copy(contents.Elements, c.inside)
+		if _, ok := c.inside["origin"]; ok {
+			page := contents.Pages["page"]
+			page.Children = append(page.Children, "origin")
+			contents.Pages["page"], contents.Components["button"] = page, document.Component{Variants: []document.Variant{{Root: "origin"}}}
+		}
+		to := contents.Elements["to"]
+		to.Children = ids{"back"}
+		contents.Elements["to"], contents.Elements["back"] = to, c.back
+		copied, laid := open(t, contents).Copy(ids{"piece"}, nil), document.LaidOut{}
+		for i, as := range (ids{"new1", "new2", "new3"}) {
+			made := copies{}
+			for id := range copied.Elements {
+				made[id] = as + "-" + id
+			}
+			made["piece"] = as
+			contents = apply(t, contents, laid, paste(copied, "page", made, "to"))
+			by := float64(16 * (i + c.aside))
+			if row, x, y := contents.Elements[as], c.piece.X+by, c.piece.Y+by; row.X != x || row.Y != y {
+				t.Errorf("%sの %d 回目の貼り付け = %v, %v, want %v, %v", c.name, i+1, row.X, row.Y, x, y)
+			}
+			text := made[c.text]
+			if text == "" {
+				text = as + c.text
+			}
+			laid[text] = document.Rect{X: 5, Y: 5, Width: c.size.Width, Height: c.size.Height}
+		}
+	}
+}
+
+func TestPasteInAnotherModeRefusesAMissingVariant(t *testing.T) {
+	screens := modes{document.Light, document.Inherit, document.Light, document.Dark}
+	named := screensInModes(screens, document.Element{Attributes: document.Attributes{Content: document.Instance{Component: "made", Choice: []string{"停止"}}}})
+	named.Components["made"] = document.Component{Axes: []document.Axis{{Options: []string{"停止"}}}, Variants: []document.Variant{{Choice: []string{"停止"}, Root: "root"}}}
+	unnamed := screensInModes(screens, document.Element{Attributes: document.Attributes{Content: document.Rectangle{}}})
+	refuse(t, unnamed, document.ErrReference, 0, paste(open(t, named).Copy(ids{"piece"}, nil), "page", copies{"piece": "new"}, "to"))
 }
 
 func TestPasteKeepsWhatShrinksInAnotherModeInSight(t *testing.T) {
