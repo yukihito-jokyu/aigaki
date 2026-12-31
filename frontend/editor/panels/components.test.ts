@@ -210,9 +210,10 @@ test("個別の文字が消えるなら、見せた中身と同じときだけ�
 });
 
 test("編集画面は、置いた部品を 1 つだけ選んだときに文字の欄を出し、打った文字を役割と一緒に送る", () => {
-  assert.deepEqual(linesOf("../EditorScreen.tsx", /ownTexts[ =]|ownSizes\(|const lay = /), [
+  assert.deepEqual(linesOf("../EditorScreen.tsx", /ownTexts[ =]|ownSizes\(|const lay = |const laid = /), [
     "const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;",
-    "const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));",
+    "const lay = async (document: Contents) => {",
+    "const laid = engine ? await laidOutWithFonts(engine, document) : laidOut(document);",
     "return send(onLaid(({ document, revision }) => detachInstances(fileId, revision, ids, ownSizes(document, ids))));",
     "ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}",
   ]);
@@ -270,8 +271,8 @@ test("登録すると、最新の文書から原本の位置を決め、打っ�
     "const [component, root] = [crypto.randomUUID(), crypto.randomUUID()];",
     "const placed: string[] = [root];",
     "flushSync(() => setSelected(placed));",
-    "const send = onLaid(async ({ document, revision }) => {",
-    "const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id);",
+    "const send = onLaid(async ({ document, revision }, _rects, engine) => {",
+    "const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id, engine);",
     "const next = await registerComponent(fileId, revision, id, component, root, name, x, y);",
     "edits.whenShown(next, () => reveal.current?.(root));",
     "return next;",
@@ -313,7 +314,7 @@ test("動かせなかったときと、グループにできなかったとき�
     "}, notMoved(Object.keys(newParents(changes))));",
     "change(async (revision) => moveElements(fileId, revision, ids, dx, dy, into, await laidAt(revision)), notMoved(Object.keys(into)));",
     "change(send, notMoved(selected)).catch(ignore);",
-    "change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)), notMoved(Object.keys(changes)));",
+    "change(onLaid(({ document, revision }, rects, engine) => changeElements(fileId, revision, positioned(document, page?.id, changes, engine), rects)), notMoved(Object.keys(changes)));",
     "change(whenUnchanged(send, giveUp), notMoved(ids)).catch(giveUp);",
     "change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision)), notMoved(moving)).catch(ignore);",
   ]);
@@ -331,6 +332,7 @@ test("編集画面は、要素かページを消せなかったら、使用中�
     "closeRefusal();",
     "remove(ids, rows);",
     "run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? []))}",
+    'other={asked.places.length > 0 ? { name: "使っている場所を見る", run: () => (setAsked(undefined), seePlaces(asked.places)) } : undefined}',
     '<FailureDialog {...erasing(refused.rows)} next={{ name: "文字を消す", run: () => erase(refused) }} onClose={closeRefusal} />',
     'next={refused.places && { name: "使っている場所を見る", run: () => seePlaces(refused.places!) }}',
     "onClose={closeRefusal}",

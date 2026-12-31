@@ -11,6 +11,8 @@ import { originalOf } from "../render/scene.ts";
 import { commandOfKey, dropSelectedText, elementCommand, leaveDraft, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
+  changeFileMode,
+  changePageMode,
   changeVariable,
   chooseImage,
   copyElements,
@@ -61,9 +63,10 @@ import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
 import { refusalOf } from "./panels/sizing.ts";
+import { hexOf } from "./panels/values.ts";
 import { VariableFields } from "./panels/VariableFields.tsx";
 import { VariableList } from "./panels/VariableList.tsx";
-import { assignAll, type Bindable, deletingUnused, InUse, newVariable, pressedIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
+import { type Asking, assignAll, type Bindable, deletingVariable, newVariable, pressedIn, shownIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, newParents, positioned, reshaped } from "./tools/gestures.ts";
@@ -81,6 +84,7 @@ const ignore = () => {};
 const BESIDE = 16;
 
 const NO_PEN: Pen = {};
+const NO_VARIABLES: Variables = { colors: [], numbers: [] };
 
 type Refusal = Failure & { places?: Places };
 
@@ -124,6 +128,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [refused, setRefused] = useState<Refusal | LosesTexts>();
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
   const [deletingId, setDeleting] = useState<string>();
+  const [asked, setAsked] = useState<Asking>();
   const [opened, setOpened] = useState<string[]>([]);
   const drawnPath = useRef<() => Target | undefined>(null);
   const [starts] = useState(startOrder);
@@ -167,16 +172,18 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const original = others.length === 0 && root !== undefined ? { name: file!.document.elements![root]!.name, onShow: () => showOriginal(root) } : undefined;
   const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;
   const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);
-  const variables = useMemo(() => (file ? variablesOf(file.document) : { colors: [], numbers: [] }), [file]);
-  const deletingVariable = [...variables.colors, ...variables.numbers].find(({ id }) => id === deletingId);
-  if (deletingId && !deleting && !deletingVariable) setDeleting(undefined);
+  const variables = useMemo(() => (file ? variablesOf(file.document, page) : NO_VARIABLES), [file, page]);
+  const first = pieces.find(({ node }) => node.id === chosenElements[0]?.id);
+  const offered = useMemo(() => (file ? variablesOf(file.document, page, first) : NO_VARIABLES), [file, page, first]);
+  if (deletingId && !deleting) setDeleting(undefined);
+  if (asked && ![...variables.colors, ...variables.numbers].some(({ id }) => id === asked.id)) setAsked(undefined);
   const variable = listing === "variables" ? pressedIn(variables, pressedVariable, selected) : undefined;
 
   const change = (send: Send, failure = NOT_CHANGED) => {
     setStuck(undefined);
     return onRefused(edits.edit(send), (error) => {
       if (error instanceof LosesTexts) return flushSync(() => setRefused((now) => now ?? error));
-      const refusal = error instanceof InUse ? error.refusal : error instanceof Unfit ? { ...failure, reason: error.message } : failure;
+      const refusal = error instanceof Unfit ? { ...failure, reason: error.message } : failure;
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
   };
@@ -184,21 +191,21 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     setRefused(undefined);
     discard();
   };
-  const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
-  const laying = async (revision: number) => {
-    const { document } = loaded!.revision === revision ? loaded! : await source.load();
-    const laid = await lay(document);
-    return { laid, rects: laidRects(document, laid), engine: needsLayout(document) ? await loadEngine() : undefined };
+  const lay = async (document: Contents) => {
+    const engine = needsLayout(document) ? await loadEngine() : undefined;
+    const laid = engine ? await laidOutWithFonts(engine, document) : laidOut(document);
+    return { laid, rects: laidRects(document, laid), engine };
   };
+  const laying = async (revision: number) => lay((loaded!.revision === revision ? loaded! : await source.load()).document);
   const laidAt = async (revision: number) => (await laying(revision)).rects;
   const boxesAt = async (revision: number) => {
     const { laid, rects } = await laying(revision);
     return { ...rects, ...partRects(laid) };
   };
-  const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
+  const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>, engine?: Engine) => Promise<number>) =>
     onLatest(source.load, async ({ document, revision }) => {
-      const laid = await lay(document);
-      return send({ document: laid, revision }, laidRects(document, laid));
+      const { laid, rects, engine } = await lay(document);
+      return send({ document: laid, revision }, rects, engine);
     });
   const place = (drawn: Drawn & { id: string }) => {
     const placed = [drawn.id];
@@ -271,16 +278,12 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const editVariable = (id: string, to: Parameters<typeof changeVariable>[3]) =>
     change(
       onLaid(async ({ document, revision }) => {
-        if (typeof to.number === "number") await fitVariable(await loadEngine(), document, id, to.number);
+        for (const number of Object.values(to.number ?? {})) await fitVariable(await loadEngine(), document, id, number);
         return changeVariable(fileId, revision, id, to);
       }),
     );
-  const unlessUsed = (id: string, remove: Send) => change(deletingUnused(source.load, id, remove)).catch(ignore);
-  const askDeletion = (id: string) =>
-    unlessUsed(id, async (revision) => {
-      setDeleting(id);
-      return revision;
-    });
+  const askDeletion = (id: string, seen?: Asking) =>
+    change(onLaid(deletingVariable(id, seen, setAsked, (revision, uses) => deleteVariable(fileId, revision, id, uses)))).catch(ignore);
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
   const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
     const { laid, rects, engine } = await laying(revision);
@@ -382,15 +385,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     return true;
   };
   const arrange = (arrangement: Arrangement) => {
-    const send = onLaid(({ document, revision }, rects) => {
+    const send = onLaid(({ document, revision }, rects, engine) => {
       const now = piecesOf(document, pageOf(document, page?.id));
-      return changeElements(fileId, revision, arranged(document, now, selected, arrangement), rects);
+      return changeElements(fileId, revision, arranged(document, now, selected, arrangement, engine), rects);
     });
     change(send, notMoved(selected)).catch(ignore);
     setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });
   };
   const position = (changes: Changes) =>
-    change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)), notMoved(Object.keys(changes)));
+    change(onLaid(({ document, revision }, rects, engine) => changeElements(fileId, revision, positioned(document, page?.id, changes, engine), rects)), notMoved(Object.keys(changes)));
   const remove = (ids: string[], seen?: Rows) => {
     change((revision) => sendDeletion(revision, ids, seen), notDeleted(ids)).catch(ignore);
   };
@@ -420,15 +423,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const placeLayers = (ids: string[], { parent, before }: Drop) => {
     const moving = editable(layers, ids);
-    const by = shiftsInto(layers, pieces, moving, { parent, before });
+    const by = shiftsInto(file!.document, page!, pieces, moving, { parent, before }, engine);
     change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision)), notMoved(moving)).catch(ignore);
   };
   const register = (id: string, name: string) => {
     const [component, root] = [crypto.randomUUID(), crypto.randomUUID()];
     const placed: string[] = [root];
     flushSync(() => setSelected(placed));
-    const send = onLaid(async ({ document, revision }) => {
-      const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id);
+    const send = onLaid(async ({ document, revision }, _rects, engine) => {
+      const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id, engine);
       const next = await registerComponent(fileId, revision, id, component, root, name, x, y);
       edits.whenShown(next, () => reveal.current?.(root));
       return next;
@@ -516,7 +519,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   useEffect(() => edits.noticing(!!refused), [edits, refused]);
   useEffect(() => dropSelectedText(document), [selected]);
 
-  const asking = !!deletingId || !!refused;
+  const asking = !!deletingId || !!asked || !!refused;
   useEffect(() => {
     onAsking(asking);
     return () => onAsking(false);
@@ -686,7 +689,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           units={outermost(pieces, selected).length}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
-          variables={variables}
+          variables={offered}
           onLatest={changeLatest}
           onName={nameColor}
           onPosition={position}
@@ -699,6 +702,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           edited={editedIn(components, layers, marked(layers, selected))}
           original={original}
           ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
+          modes={
+            file &&
+            page && {
+              file: file.document.mode,
+              page: page.mode,
+              onFile: (mode) => changePages((revision) => changeFileMode(fileId, revision, mode)),
+              onPage: (mode) => changePages((revision) => changePageMode(fileId, revision, page.id, mode)),
+            }
+          }
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
           variable={
             variable && (
@@ -717,11 +729,16 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           onClose={() => setDeleting(undefined)}
         />
       )}
-      {deletingVariable && (
+      {asked && !refused && (
         <ConfirmDialog
-          {...deletion("変数", deletingVariable.name)}
-          run={() => unlessUsed(deletingVariable.id, (revision) => deleteVariable(fileId, revision, deletingVariable.id))}
-          onClose={() => setDeleting(undefined)}
+          key={shownIn(asked)}
+          title={asked.title}
+          text={asked.text}
+          rows={asked.rows.map(([label, value]) => [label, typeof value === "object" ? <><span className="swatch" style={{ background: hexOf(value) }} />{hexOf(value).toUpperCase()}</> : value])}
+          action={asked.action}
+          run={() => askDeletion(asked.id, asked)}
+          other={asked.places.length > 0 ? { name: "使っている場所を見る", run: () => (setAsked(undefined), seePlaces(asked.places)) } : undefined}
+          onClose={() => setAsked((now) => (now === asked ? undefined : now))}
         />
       )}
       {unusable.length > 0 && (

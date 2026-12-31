@@ -9,6 +9,7 @@ import { ColorField, Field, SizeField } from "./Field.tsx";
 import type { Component } from "./components.ts";
 import { DetachField, InstanceTexts, type OwnTexts, type Original, OriginalField, OriginalNote } from "./InstanceFields.tsx";
 import { LayoutFields } from "./LayoutFields.tsx";
+import { ModeFields, type PageModes } from "./ModeFields.tsx";
 import { addPart, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 import { PathFields } from "./PathFields.tsx";
 import { resizeAll, sizeBy, sizingOf, sizingsOf } from "./sizing.ts";
@@ -36,10 +37,11 @@ type DesignPanelProps = {
   ownTexts?: OwnTexts;
   onDetach?: () => void;
   variable?: ReactNode;
+  modes?: PageModes;
 };
 
 export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(drawn: Chosen[]) => void> }) {
-  const { chosen, edits, edited, original, ownTexts, onDetach, variable } = props;
+  const { chosen, edits, edited, original, ownTexts, onDetach, variable, modes, onChange } = props;
   const [drawn, setDrawn] = useState<Chosen[]>([]);
   useImperativeHandle(ref, () => setDrawn, []);
   return (
@@ -62,7 +64,19 @@ export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(dr
           <OriginalNote {...edited} />
         </div>
       ) : (
-        (variable ?? <p>画面や要素を選ぶと、ここに設定が出ます。</p>)
+        (variable ?? (
+          <>
+            <p>画面や要素を選ぶと、ここに設定が出ます。</p>
+            {modes && (
+              <div className="settings">
+                <section>
+                  <h2>ライトとダーク</h2>
+                  <ModeFields {...modes} chosen={chosen} onChange={onChange} />
+                </section>
+              </div>
+            )}
+          </>
+        ))
       )}
     </aside>
   );
@@ -78,7 +92,7 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, onName, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, original, ownTexts, onDetach }: DesignPanelProps & { drawn: Chosen[] }) {
+function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, onName, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, original, ownTexts, onDetach, modes }: DesignPanelProps & { drawn: Chosen[] }) {
   const name = path ? undefined : nameOf(chosen);
   const picture = pictureOf(chosen);
   const bindNumber: BindNumber = (...items) => numberBindingOf(chosen, items, variables.numbers, { onChange, onLatest });
@@ -180,6 +194,7 @@ function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, 
             </div>
           )}
           {part === "layout" && open && <LayoutFields chosen={chosen} edits={edits} bind={bindNumber} onChange={onChange} />}
+          {title === "ライトとダーク" && modes && <ModeFields {...modes} chosen={chosen} onChange={onChange} />}
           {title === "画面の大きさ" && !chosen[0]!.spacing && (
             <p>
               変えても、中の要素の大きさは

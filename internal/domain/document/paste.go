@@ -16,6 +16,7 @@ type Copied struct {
 type CopiedRoot struct {
 	ID       ElementID
 	Parent   Parent
+	Mode     Mode
 	InParent Rect
 	OnPage   Rect
 	Box      Rect
@@ -33,7 +34,7 @@ func (d Document) Copy(ids []ElementID, laid LaidOut) Copied {
 	copied := Copied{Elements: map[ElementID]Element{}, Assets: map[AssetID]Asset{}, Pasted: map[ElementID]ElementID{}}
 	for _, id := range ids {
 		at, from := now.rect(id), now.origin(d.places[id])
-		copied.Roots = append(copied.Roots, CopiedRoot{id, d.places[id], at, at.moved(from.x, from.y), now.box(id)})
+		copied.Roots = append(copied.Roots, CopiedRoot{id, d.places[id], now.modeIn(d.places[id]), at, at.moved(from.x, from.y), now.box(id)})
 	}
 	now.tables = d.tables.withOriginalsPlaced()
 	for _, id := range now.subtree(ids...) {
@@ -87,7 +88,7 @@ func (op PasteElements) apply(d *draft) error {
 		_, chosen = d.elements[into.element].Content.(Frame)
 		chosen = chosen && !slices.ContainsFunc(op.Copied.Roots, func(r CopiedRoot) bool { return r.Box.Width >= size.Width && r.Box.Height >= size.Height })
 	}
-	ids, pasted, taken := []ElementID{}, map[ElementID]CopiedRoot{}, d.taken()
+	ids, pasted, resized, reboxed, taken := []ElementID{}, map[ElementID]CopiedRoot{}, map[ElementID]bool{}, map[ElementID]bool{}, d.taken()
 	for _, root := range op.Copied.Roots {
 		as, parent, at := op.As[root.ID], root.Parent, root.InParent
 		if as == "" {
@@ -108,11 +109,14 @@ func (op PasteElements) apply(d *draft) error {
 		}
 		root.Parent = parent
 		ids, pasted[as] = append(ids, as), root
+		if root.Mode != d.modeIn(parent) {
+			resized[as], reboxed[as] = d.resizes(as, false), d.reboxes(as)
+		}
 	}
 	if chosen && len(ids) > 0 {
-		d.bringInto(into.element, ids, pasted)
+		d.bringInto(into.element, ids, pasted, resized)
 	}
-	d.stepAside(ids, pasted, taken, op.Step)
+	d.stepAside(ids, pasted, resized, reboxed, taken, op.Step)
 	return nil
 }
 
@@ -128,6 +132,47 @@ func (d *draft) takes(parent Parent, page PageID) bool {
 	return shown
 }
 
+func (d *draft) modeIn(parent Parent) Mode {
+	page := parent.page
+	for id := parent.element; id != ""; id = d.places[id].element {
+		if frame, ok := d.elements[id].Content.(Frame); ok && frame.Mode != Inherit {
+			return frame.Mode
+		}
+		page = d.places[id].page
+	}
+	if mode := d.pages[page].Mode; mode != Inherit {
+		return mode
+	}
+	return d.settings.Mode
+}
+
+func (d *draft) resizes(id ElementID, spills bool) bool {
+	varies := func(values ...Value[float64]) bool {
+		return slices.ContainsFunc(values, func(value Value[float64]) bool {
+			variable, bound := value.Variable()
+			return bound && d.numbers[variable] != nil && d.numbers[variable].Light != d.numbers[variable].Dark
+		})
+	}
+	inside := func(child ElementID) bool { return d.resizes(child, spills) }
+	row := d.elements[id]
+	switch content := row.Content.(type) {
+	case Text:
+		return varies(content.FontSize) || content.LineHeight != nil && varies(*content.LineHeight)
+	case Frame:
+		if content.Mode != Inherit || row.WidthBy != HugContent && row.HeightBy != HugContent {
+			return false
+		}
+		padding := content.Layout.Padding
+		return varies(content.Layout.Gap, content.Layout.RowGap, padding.Top, padding.Right, padding.Bottom, padding.Left) || slices.ContainsFunc(row.Children, func(child ElementID) bool { return d.resizes(child, false) })
+	case Group:
+		return slices.ContainsFunc(row.Children, inside)
+	case Instance:
+		component := d.components[content.Component]
+		return component != nil && offers(component.Variants, content.Choice) && d.resizes(d.original(content), spills)
+	}
+	return spills && slices.ContainsFunc(row.Children, inside)
+}
+
 func (d *draft) boxOf(id ElementID, root CopiedRoot) Rect {
 	at := d.rect(id)
 	if root.Box == root.InParent {
@@ -136,11 +181,19 @@ func (d *draft) boxOf(id ElementID, root CopiedRoot) Rect {
 	return root.Box.moved(at.X-root.InParent.X, at.Y-root.InParent.Y)
 }
 
-func (d *draft) bringInto(frame ElementID, ids []ElementID, pasted map[ElementID]CopiedRoot) {
+func (d *draft) reboxes(id ElementID) bool {
+	return d.resizes(id, !Holds(d.elements[id].Content))
+}
+
+func (d *draft) bringInto(frame ElementID, ids []ElementID, pasted map[ElementID]CopiedRoot, resized map[ElementID]bool) {
 	size, box := d.rect(frame), d.boxOf(ids[0], pasted[ids[0]])
 	for _, id := range ids {
 		at := d.boxOf(id, pasted[id])
-		if at.X < size.Width && at.X+at.Width > 0 && at.Y < size.Height && at.Y+at.Height > 0 {
+		seen := at
+		if resized[id] {
+			seen = at.corner()
+		}
+		if seen.X < size.Width && seen.X+seen.Width > 0 && seen.Y < size.Height && seen.Y+seen.Height > 0 {
 			return
 		}
 		both := Rect{X: min(box.X, at.X), Y: min(box.Y, at.Y)}
@@ -156,21 +209,29 @@ func (d *draft) bringInto(frame ElementID, ids []ElementID, pasted map[ElementID
 }
 
 type spot struct {
-	in Parent
-	at Rect
+	in     Parent
+	at     Rect
+	corner bool
 }
 
 func (d *draft) taken() map[spot]bool {
 	taken := make(map[spot]bool, len(d.places))
 	for id, in := range d.places {
-		taken[spot{in, d.box(id).moved(0, 0)}] = true
+		at := d.box(id).moved(0, 0)
+		taken[spot{in, at, false}] = true
+		if d.reboxes(id) {
+			taken[spot{in, at.corner(), true}] = true
+		}
 	}
 	return taken
 }
 
-func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, taken map[spot]bool, step float64) {
+func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, resized, reboxed map[ElementID]bool, taken map[spot]bool, step float64) {
 	by := 0.0
-	covered := func(id ElementID) bool { return taken[spot{pasted[id].Parent, d.boxOf(id, pasted[id]).moved(by, by)}] }
+	covered := func(id ElementID) bool {
+		at, in := d.boxOf(id, pasted[id]).moved(by, by), pasted[id].Parent
+		return !resized[id] && taken[spot{in, at, false}] || reboxed[id] && taken[spot{in, at.corner(), true}]
+	}
 	for tries := len(taken); tries > 0 && slices.ContainsFunc(ids, covered); tries-- {
 		by += step
 	}
@@ -178,6 +239,12 @@ func (d *draft) stepAside(ids []ElementID, pasted map[ElementID]CopiedRoot, take
 		at := d.rect(id).moved(by, by)
 		d.elements[id].X, d.elements[id].Y = at.X, at.Y
 	}
+}
+
+// 違うモードでの大きさは、Go では測れない。どの大きさでも見える、左上の 1 ポイントで決める。
+func (r Rect) corner() Rect {
+	r.Width, r.Height = min(1, r.Width), min(1, r.Height)
+	return r
 }
 
 func (r Rect) moved(x, y float64) Rect {

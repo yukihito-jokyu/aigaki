@@ -254,6 +254,32 @@ test("使用中の原本の知らせと、原本の文字を消す前の確認�
   assert.deepEqual(texts(dialog), [["設定", "設定"], ["1か所", "2か所"], ["やめる", "文字を消す"]]);
 });
 
+test("断られた知らせを Escape で閉じた後に出る、変数を消すかを聞く窓は、「やめる」にカーソルを置き、同じ Escape では閉じない", (t) => {
+  let refused = true;
+  const drawn = () =>
+    createElement(
+      Fragment,
+      null,
+      refused ? null : createElement(ConfirmDialog, confirming),
+      refused ? createElement(FailureDialog, { title: "変更できませんでした", reason: "", onClose: () => ((refused = false), show(drawn())) }) : null,
+    );
+  const { dialog, show, buttons, isOpen, wait, press } = open(t, drawn);
+  wait(500);
+  press("Escape");
+  assert.deepEqual([dialog()?.all("h2")[0]!.textContent, isOpen(), buttons()], [confirming.title, true, [true, true]]);
+  assert.equal(page.activeElement, dialog()!.all("button")[0]);
+});
+
+test("変数を削除する前の窓は、残す値と数を 1 行ずつ出し、「やめる」にカーソルを置く。消している間は、どのボタンも押せない", (t) => {
+  const { dialog, buttons } = open(t, () => createElement(ConfirmDialog, { ...confirming, rows: [["ライトの値にする2か所", "#33415c"], ["「一覧」で見た目が変わる部品", "1か所"]], other: { name: "使っている場所を見る", run() {} } }));
+  const texts = (tag: string) => dialog()!.all(tag).map(({ textContent }) => textContent);
+  assert.deepEqual([texts("dt"), texts("dd"), texts("button")], [["ライトの値にする2か所", "「一覧」で見た目が変わる部品"], ["#33415c", "1か所"], ["やめる", "使っている場所を見る", "削除"]]);
+  assert.equal(page.activeElement, dialog()!.all("button")[0]);
+  assert.deepEqual(buttons(), [true, true, true]);
+  flushSync(() => pressLast(dialog()!));
+  assert.deepEqual(buttons(), [false, false, false]);
+});
+
 test("右の欄の一覧を開いている間に出たら、一覧を閉じ、答えた後は、一覧を開いた欄に戻す", (t) => {
   const panel = (dialog: ReactNode) => createElement(Fragment, null, createElement(Choice, { label: "太さ", value: "a", options: [{ value: "a", name: "Regular" }], onChoose() {} }), dialog);
   const { dialog, show, wait, press } = open(t, () => panel(null));

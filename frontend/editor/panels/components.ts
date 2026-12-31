@@ -67,20 +67,18 @@ const placesIn = (document: Contents, wanted: (id: string, component: string) =>
 
 const rowsOf = (places: Places): Rows => places.map(({ page, ids }) => [page.name, placesLabel(ids.length)]);
 
-export const inUse = (names: string[], letGo: string, places: Places) => ({
-  title: `${names.map((name) => `「${name}」`).join("")}は使用中なので削除できません`,
-  reason: `先に、使っている場所を消すか、${letGo}ください。`,
-  rows: rowsOf(places),
-  places,
-});
-
 export function originalInUse(document: Contents, ids: string[]) {
   const gone = new Set(within(document, ids));
   const originalsIn = (component: string) => document.components![component]!.filter(({ root }) => gone.has(root)).map(({ root }) => root);
   const places = placesIn(document, (id, component) => !gone.has(id) && originalsIn(component).length > 0);
   if (places.length === 0) return undefined;
   const originals = new Set(places.flatMap(({ ids }) => ids.flatMap((id) => originalsIn(document.elements![id]!.instance!.component))));
-  return inUse([...originals].map((root) => document.elements![root]!.name), "連動を解除して", places);
+  return {
+    title: `${[...originals].map((root) => `「${document.elements![root]!.name}」`).join("")}は使用中なので削除できません`,
+    reason: "先に、使っている場所を消すか、連動を解除してください。",
+    rows: rowsOf(places),
+    places,
+  };
 }
 
 export class LosesTexts extends Error {
