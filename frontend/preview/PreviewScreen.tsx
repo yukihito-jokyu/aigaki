@@ -7,7 +7,7 @@ import { endsPreview } from "../sync/commands.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
 import { designed } from "./design.ts";
 import { begun, type Playing, reloaded, restarted, unlessReplaced } from "./playing.ts";
-import { Stage } from "./Stage.tsx";
+import { ScreenStack } from "./ScreenStack.tsx";
 import { firstOf } from "./screens.ts";
 
 type PreviewScreenProps = { latest: Snapshot; start: string; covered: boolean; onEnd: () => void };
@@ -84,7 +84,7 @@ export function PreviewScreen({ latest, start, covered, onEnd }: PreviewScreenPr
       </header>
       <main className="editor" aria-label="プレビューの画面" ref={area} onContextMenu={(event) => event.preventDefault()}>
         {failed && <RefreshFailed message="プレビューを表示できませんでした。" onRetry={() => setAttempt(attempt + 1)} />}
-        {engine && playing && room && <Stage key={attempt} engine={engine} playing={playing} room={room} area={area} step={step} onFailure={(layer, failed) => setLost((now) => (now[layer] === failed ? now : { ...now, [layer]: failed }))} />}
+        {engine && playing && room && <ScreenStack key={attempt} engine={engine} playing={playing} room={room} area={area} step={step} onFailure={(layer, failed) => setLost((now) => (now[layer] === failed ? now : { ...now, [layer]: failed }))} />}
       </main>
     </div>
   );

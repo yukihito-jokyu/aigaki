@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, path), "utf8");
 const preview = read("PreviewScreen.tsx");
-const stage = read("Stage.tsx");
+const stack = read("ScreenStack.tsx");
 const layer = read("Layer.tsx");
 const editor = read("../editor/EditorScreen.tsx");
 const linesWith = (source: string, word: RegExp) => source.split("\n").filter((line) => word.test(line)).map((line) => line.trim());
@@ -39,7 +39,7 @@ test("ボタン、押すこと、ホイール、動きの終わり、描けた�
     最初から: "onClick={() => step(restarted)}>\n            最初から\n",
     終了: "onClick={onEnd}>\n            終了\n",
     もう一度読み込む: "onRetry={() => setAttempt(attempt + 1)}",
-    作り直す: "<Stage key={attempt} ",
+    作り直す: "<ScreenStack key={attempt} ",
     読み込んだ版: "setPlaying((now) => reloaded(now ?? begun(design, start), design, first));",
     置いた部品とほかのページの書体: "design: await designed(engine, wanted.document)",
     押し始め: "const id = pressedAt(event);\n    step((now) => pressed(now, id));",
@@ -78,20 +78,20 @@ test("ボタン、押すこと、ホイール、動きの終わり、描けた�
     描けるまで隠す: 'const visibility = waiting ? "hidden" : undefined;',
     隠す画面: '<div className={behind ? "screen over" : "screen"} hidden={!shown} style={{ visibility }}>\n        <div ref={host}',
   };
-  for (const [name, source] of Object.entries(wired)) assert.ok((preview + stage + layer).includes(source), name);
+  for (const [name, source] of Object.entries(wired)) assert.ok((preview + stack + layer).includes(source), name);
 });
 
 test("描く準備か、文書の用意ができないか、描画先を失ったら、知らせる", () => {
   assert.match(preview, /\n      \(\) => setUnready\(true\),\n/);
   assert.match(preview, /const failed = unready \|\| playing\?\.layers\.some\(\(_, layer\) => lost\[layer\]\);/);
   assert.match(preview, /onFailure=\{\(layer, failed\) => setLost\(\(now\) => \(now\[layer\] === failed \? now : \{ \.\.\.now, \[layer\]: failed \}\)\)\}/);
-  assert.match(stage, /onFailure=\{\(failed\) => onFailure\(layer, failed\)\}/);
+  assert.match(stack, /onFailure=\{\(failed\) => onFailure\(layer, failed\)\}/);
   assert.match(layer, / onFailure, onReady: /);
 });
 
 test("「視差効果を減らす」を入れていても、設定した見せ方で動かす", () => {
-  assert.match(stage, /useLayoutEffect\(\(\) => \{\n    if \(!replacing \|\| waiting\) return;\n    const \{ old, timing \} = motionOf\(replacing\);\n.*\.animate\(old, timing\);\n/);
-  assert.match(stage, /motion=\{isFront && !waiting \? motion : undefined\}/);
+  assert.match(stack, /useLayoutEffect\(\(\) => \{\n    if \(!replacing \|\| waiting\) return;\n    const \{ old, timing \} = motionOf\(replacing\);\n.*\.animate\(old, timing\);\n/);
+  assert.match(stack, /motion=\{isFront && !waiting \? motion : undefined\}/);
   assert.match(layer, /useLayoutEffect\(\(\) => \{\n    if \(!motion\) return;\n    const \{ next, shade, timing \} = motionOf\(motion\);\n.*\.animate\(next, timing\);\n.*\.animate\(shade, timing\);\n/);
 });
 

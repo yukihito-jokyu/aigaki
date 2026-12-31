@@ -78,7 +78,7 @@ sequenceDiagram
 | 17〜23 の描く面 | `frontend/preview/Layer.tsx`。画面 1 枚に 1 つ作る。描画先は `frontend/render/surface.ts` で、編集画面のキャンバスと共用する |
 | 17 の画面と置く所、19 の部品、21 の押した所、23 の送るフレーム | `frontend/preview/screens.ts` |
 | 18〜23、26 で変わる状態と、21 の動かし方 | `frontend/preview/playing.ts` |
-| 18〜23 の、出ている画面と入力 | `frontend/preview/Stage.tsx` |
+| 18〜23 の、出ている画面と入力 | `frontend/preview/ScreenStack.tsx` |
 | 16、25〜27 の画面 | `frontend/preview/PreviewScreen.tsx` |
 | 27 のキーと、隠した編集画面に効かせないキー | `frontend/sync/commands.ts` |
 
@@ -258,7 +258,7 @@ stateDiagram-v2
 | 置いた部品に動作がなければ、原本そのものに付けた動作を使う。右の欄と矢印には、その動作を出さない | 触る | `frontend/render/layout.ts` の `opened` |
 | スライドは、戻るときも、次の画面が右から入る | 触る | `frontend/preview/playing.ts` の `motionOf` |
 | 画面から離れて戻っても、重ねた画面を開き直しても、スクロール位置を残す | 触る | `frontend/preview/playing.ts` |
-| 重ねた画面の外を押しても、閉じない | 触る | `frontend/preview/Stage.tsx` の `release` |
+| 重ねた画面の外を押しても、閉じない | 触る | `frontend/preview/ScreenStack.tsx` の `release` |
 | 重ねた画面が出ていても、Escape はプレビューを終わる | 触る | `frontend/preview/PreviewScreen.tsx` |
 | 重ねた画面の中の「画面へ移動」は、重ねた画面をすべて閉じて移る | 触る | `frontend/preview/playing.ts` の `moved` |
 | 重ねた画面は中央に出し、後ろを 45% の黒に近い色で暗くする | 触る | `frontend/preview/screens.ts` の `placed`、`frontend/preview/Layer.tsx` の `SHADE` |

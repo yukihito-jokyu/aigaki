@@ -7,7 +7,7 @@ import { boxOf, type Drawn, Layer, SHADE } from "./Layer.tsx";
 import { arrived, documentNow, drew, frontOf, hovers, isWaiting, motionIn, motionOf, type Playing, pressed, released, wheeled, whenSlow } from "./playing.ts";
 import { clickAt, hoverAt, placed, pointIn, type Screen, type Spot, screenOf, scrolledTo, scrollersAt } from "./screens.ts";
 
-type StageProps = {
+type ScreenStackProps = {
   engine: Engine;
   playing: Playing;
   room: Size;
@@ -16,7 +16,7 @@ type StageProps = {
   onFailure: (layer: number, failed: boolean) => void;
 };
 
-export function Stage({ engine, playing, room, area, step, onFailure }: StageProps) {
+export function ScreenStack({ engine, playing, room, area, step, onFailure }: ScreenStackProps) {
   const still = useRef<HTMLCanvasElement>(null);
   const pointer = useRef<Point>(undefined);
   const drawn = useRef<(Drawn | null | undefined)[]>([]);
