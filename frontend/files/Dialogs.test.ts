@@ -694,6 +694,18 @@ test("保存失敗の画面に、人がその失敗を押して開いたかを�
   for (const wiring of ["onFailure={() => setChosen(editing?.alert)}", "chosen={chosen === failure.alert}", 'returnsFocus\n          title="別名で保存"']) assert.ok(app.includes(wiring), wiring);
 });
 
+test("名前を入れるダイアログは、開いたときだけ名前の全体を選ぶ。打っている途中と、断られて残ったときは、選び直さない", async (t) => {
+  const { dialog } = open(t, () => createElement(NameDialog, { ...naming, failed: "名前を変えられませんでした。", save: () => Promise.reject(new Error()) }));
+  const input = dialog()!.all("input")[0]!;
+  assert.ok(input.selected, "開いてすぐに打つと、元の名前につながる");
+  input.selected = false;
+  flushSync(() => propsOf(input).onChange({ target: { value: "会計画面" } }));
+  assert.deepEqual([shownIn(input), input.selected], ["会計画面", false], "打っている途中に選び直すと、続きの字で、打った名前が消える");
+  propsOf(dialog()!.all("form")[0]!).onSubmit({ preventDefault() {} });
+  await rendered();
+  assert.deepEqual([dialog()!.all("p")[0]?.textContent, input.selected], ["名前を変えられませんでした。", false], "断られたときに選び直すと、続きの字で、打った名前が消える");
+});
+
 test("名前を入れるダイアログは、空白だけの名前では決められない", () => {
   const settled = (name: string) => !/<button type="submit"[^>]* disabled/.test(renderToStaticMarkup(createElement(NameDialog, { ...naming, name })));
   assert.deepEqual(["ボタン", "", " \u3000"].map(settled), [true, false, false]);
