@@ -4470,13 +4470,20 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"矢印は、選んだ要素だけから引く", arrows, "outlines.flatMap((from) => {\n    const target = document.elements![from.id]!.click?.frame;", "outlines.slice(0, 1).flatMap((from) => {\n    const target = document.elements![from.id]!.click?.frame;", "矢印は、選んだ要素の動作の分だけを、移動先のフレームへ引く。動作のない要素、閉じる動作、選んでいない要素には引かない"},
 	{"閉じる動作には、矢印を引かない", arrows, "return target ? [{ from, target }] : [];", "return document.elements![from.id]!.click ? [{ from, target: target ?? \"home\" }] : [];", "矢印は、選んだ要素の動作の分だけを、移動先のフレームへ引く。動作のない要素、閉じる動作、選んでいない要素には引かない"},
 	{"画面の中の移動先にも、矢印を引く", arrows, ", ...framesIn(node.children)]", "]", "移動先が、画面の中、グループの中、並べたフレームの中、ロック中のどれでも、画面に出ている所へ矢印を引く"},
-	{"ほかのページの移動先には、ページの名前も添える", arrows, "away.has(target) ? `${name}（${away.get(target)}）` : name", "name", "移動先が、ほかのページにあるか、非表示なら、その名前を添える。ほかのページなら、ページの名前も添える"},
+	{"ほかのページの移動先には、ページの名前も添える", arrows, ", page: away.get(target) }", " }", "移動先が、ほかのページにあるか、非表示なら、その名前を添える。ほかのページなら、ページの名前も添える"},
 	{"矢印は、移動先がまるごと左なら、左の端から引く", arrows, "const left = rightOf(to) <= from.x;", "const left = false;", "矢印は、移動先がまるごと右なら右の端から左の端へ、まるごと左なら左の端から右の端へ引き、横が重なれば、右の端から外を回して右の端へ引く"},
 	{"横が重なるときは、右の端へ、外を回して引く", arrows, "const beside = left || to.x >= rightOf(from);", "const beside = true;", "矢印は、移動先がまるごと右なら右の端から左の端へ、まるごと左なら左の端から右の端へ引き、横が重なれば、右の端から外を回して右の端へ引く"},
 	{"横が重なるときの線は、どちらの右の端よりも外を通す", arrows, "Math.max(start.x, end.x) + SHORT * 2", "start.x + SHORT", "矢印の線は、始まりと終わりで横を向き、先の形は、移動先を指す。横が重なるときの線は、どちらの右の端よりも外を通る"},
 	{"矢印の先は、移動先を向く", arrows, "const into = beside ? out : -1;", "const into = 1;", "矢印の線は、始まりと終わりで横を向き、先の形は、移動先を指す。横が重なるときの線は、どちらの右の端よりも外を通る"},
 	{"矢印は、「プロトタイプ」の間だけ描く", canvas, "{linked && shownPage && view && <Links", "{shownPage && view && <Links", "矢印は、「プロトタイプ」の間だけ、ドラッグ中の位置から描く。押しても反応せず、下の要素を選べる"},
 	{"矢印の下の要素を選べる", "frontend/app.css", ".pen-marks,\n.links {", ".pen-marks {", "矢印は、「プロトタイプ」の間だけ、ドラッグ中の位置から描く。押しても反応せず、下の要素を選べる"},
+	{"キャンバスの右に入らない名前を、中へ寄せる", arrows, "end.x <= right || ", "true || ", "名前は、矢印の先に置く。右に入らなければ、右の端から 8 px 空けて、矢印の上か下へ寄せる。矢印の始まりが見えなければ、寄せない"},
+	{"見えない要素の名前を、キャンバスの中に出さない", arrows, " || start.x > canvas.width", "", "名前は、矢印の先に置く。右に入らなければ、右の端から 8 px 空けて、矢印の上か下へ寄せる。矢印の始まりが見えなければ、寄せない"},
+	{"中へ寄せた名前を、上にはみ出させない", arrows, "above < 0 ? end.y + GAP : above", "above", "名前は、矢印の先に置く。右に入らなければ、右の端から 8 px 空けて、矢印の上か下へ寄せる。矢印の始まりが見えなければ、寄せない"},
+	{"名前が長くても、矢印の先の名前を広げ続けない", "frontend/app.css", "  max-width: min(16em, calc(100% - 16px));\n", "", "長い名前は、「…」で切り、ページの名前は残す。名前は、測った大きさから置き、窓の大きさが変わると置き直す"},
+	{"長い名前を「…」で切る", "frontend/app.css", ".link-name span {\n  overflow: hidden;\n  text-overflow: ellipsis;\n", ".link-name span {\n", "長い名前は、「…」で切り、ページの名前は残す。名前は、測った大きさから置き、窓の大きさが変わると置き直す"},
+	{"移動先の名前が長くても、ページの名前を残す", "frontend/app.css", ".link-page {\n  flex: none;\n", ".link-page {\n", "長い名前は、「…」で切り、ページの名前は残す。名前は、測った大きさから置き、窓の大きさが変わると置き直す"},
+	{"窓の大きさが変わると、名前を置き直す", "frontend/editor/tools/Links.tsx", "    addEventListener(\"resize\", place);\n", "", "長い名前は、「…」で切り、ページの名前は残す。名前は、測った大きさから置き、窓の大きさが変わると置き直す"},
 }
 
 var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files"}

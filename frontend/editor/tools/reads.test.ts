@@ -12,7 +12,7 @@ import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "
 import { dragHandlers } from "./drag.ts";
 import { drawnFrame, fallbacks, framesOf, isEmpty, nextName, numbered, pageOf, placedOn, pressOn, toolOf, withTool, workingOn } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, fixed, handleAt, holdersOf, isOutOfView, landingOf, layered, newParents, panelDocument, positioned, type Press, pressAt, pressedAgain, release, reshaped, snapped, stopsAt, withRects } from "./gestures.ts";
-import { linksOf, routeOf, stubOf } from "./links.ts";
+import { linksOf, nameAt, routeOf, stubOf } from "./links.ts";
 import { calledIn, holdsComponent, isInOriginal, joined, originalsIn } from "./originals.ts";
 import { beyond, canClose, closing, commanded, distance, edited, isStarting, leaving, newPath, type PathEdit, penPressAt, pointKept, pointOf, pressedWith, pulledTo, rectsOf, savePath, smoothed, startOrder, stepOf, stepped, targetOf } from "./pen.ts";
 import { begun, simplified, strokeOf, throughAll, traced, whileDrawing } from "./pencil.ts";
@@ -149,6 +149,7 @@ const calls: { [name: string]: (sample: Sample) => unknown } = {
   },
   routeOf: ({ outlines }) => outlines.map((from) => routeOf(from, outlines[0]!)),
   stubOf: ({ outlines }) => outlines.map(stubOf),
+  nameAt: ({ outlines }) => outlines.map((from) => nameAt(stubOf(from), from, from)),
   uncovered: ({ document, selected }) => uncovered(document, selected[0]!),
   chosenOf: ({ document, page, pieces, selected }) => chosenOf(document, page, pieces, selected),
   asDrawn: ({ document, page, pieces, selected }) => {

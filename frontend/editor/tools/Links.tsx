@@ -1,9 +1,9 @@
-import { Fragment, useMemo } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef } from "react";
 import type { Page } from "../../render/document.ts";
 import type { LaidOut } from "../../render/layout.ts";
 import type { Rect } from "../../render/scene.ts";
 import type { View } from "../canvas/view.ts";
-import { linksOf, routeOf, stubOf } from "./links.ts";
+import { type Called, linksOf, nameAt, type Route, routeOf, stubOf } from "./links.ts";
 import type { Outline } from "./selection.ts";
 
 export function Links({ document, page, view, outlines }: { document: LaidOut; page: Page; view: View; outlines: Outline[] }) {
@@ -12,7 +12,8 @@ export function Links({ document, page, view, outlines }: { document: LaidOut; p
   return (
     <div className="links">
       {links.map(({ id, from, to, called }) => {
-        const { start, end, line, tip } = to ? routeOf(onScreen(from), onScreen(to)) : stubOf(onScreen(from));
+        const route = to ? routeOf(onScreen(from), onScreen(to)) : stubOf(onScreen(from));
+        const { start, line, tip } = route;
         return (
           <Fragment key={id}>
             <svg aria-hidden="true">
@@ -20,14 +21,31 @@ export function Links({ document, page, view, outlines }: { document: LaidOut; p
               <path d={line} />
               <path d={tip} />
             </svg>
-            {called && (
-              <span className="link-name" style={{ left: end.x, top: end.y }}>
-                {called}
-              </span>
-            )}
+            {called && <LinkName called={called} route={route} />}
           </Fragment>
         );
       })}
     </div>
+  );
+}
+
+function LinkName({ called: { name, page }, route }: { called: Called; route: Route }) {
+  const label = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const { offsetWidth, offsetHeight, parentElement, style } = label.current!;
+      const at = nameAt(route, { width: offsetWidth, height: offsetHeight }, { width: parentElement!.clientWidth, height: parentElement!.clientHeight });
+      style.left = `${at.left}px`;
+      style.top = `${at.top}px`;
+    };
+    place();
+    addEventListener("resize", place);
+    return () => removeEventListener("resize", place);
+  });
+  return (
+    <span ref={label} className="link-name">
+      <span>{name}</span>
+      {page !== undefined && <span className="link-page">（{page}）</span>}
+    </span>
   );
 }

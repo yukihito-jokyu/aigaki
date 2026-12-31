@@ -4,7 +4,8 @@ import { type Node, type Rect, resolve } from "../../render/scene.ts";
 import { within } from "../panels/components.ts";
 import type { Outline } from "./selection.ts";
 
-export type Link = { id: string; from: Rect; to?: Rect; called?: string };
+export type Called = { name: string; page?: string };
+export type Link = { id: string; from: Rect; to?: Rect; called?: Called };
 
 const framesIn = (nodes: Node[]): [string, Rect][] => nodes.flatMap((node) => (node.type === "frame" ? [[node.id, node], ...framesIn(node.children)] : []));
 
@@ -20,8 +21,7 @@ export function linksOf(document: LaidOut, page: Page, outlines: Outline[]): Lin
   return linked.map(({ from, target }) => {
     const to = shown.get(target);
     if (to) return { id: from.id, from, to };
-    const { name } = document.elements![target]!;
-    return { id: from.id, from, called: away.has(target) ? `${name}（${away.get(target)}）` : name };
+    return { id: from.id, from, called: { name: document.elements![target]!.name, page: away.get(target) } };
   });
 }
 
@@ -31,7 +31,7 @@ const TIP = { along: 8, across: 5 };
 const middle = ({ y, height }: Rect) => y + height / 2;
 const rightOf = ({ x, width }: Rect) => x + width;
 
-type Route = { start: Point; end: Point; line: string; tip: string };
+export type Route = { start: Point; end: Point; line: string; tip: string };
 
 export function routeOf(from: Rect, to: Rect): Route {
   const left = rightOf(to) <= from.x;
@@ -55,6 +55,17 @@ export function stubOf(from: Rect): Route {
   const start = { x: rightOf(from), y: middle(from) };
   const end = { x: start.x + SHORT, y: start.y };
   return { start, end, line: `M${start.x} ${start.y}H${end.x}`, tip: tipAt(end, 1) };
+}
+
+type Size = Pick<Rect, "width" | "height">;
+
+const GAP = 8;
+
+export function nameAt({ start, end }: Route, { width, height }: Size, canvas: Size) {
+  const right = canvas.width - GAP - width;
+  if (end.x <= right || start.x > canvas.width) return { left: end.x, top: end.y - height / 2 };
+  const above = end.y - GAP - height;
+  return { left: right, top: above < 0 ? end.y + GAP : above };
 }
 
 const tipAt = ({ x, y }: Point, into: number) => `M${x - into * TIP.along} ${y - TIP.across}L${x} ${y}L${x - into * TIP.along} ${y + TIP.across}`;

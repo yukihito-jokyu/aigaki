@@ -1037,12 +1037,24 @@ button {
 
 .link-name {
   position: absolute;
+  display: flex;
+  width: max-content;
+  max-width: min(16em, calc(100% - 16px));
   padding: 3px 10px;
-  transform: translateY(-50%);
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
   white-space: nowrap;
+}
+
+.link-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.link-page {
+  flex: none;
+  max-width: 8em;
 }
 
 .point {
