@@ -1,30 +1,33 @@
-import type { Color } from "../../render/document.ts";
+import type { Color, Modes } from "../../render/document.ts";
 import type { Editing, Sent } from "../../sync/editing.ts";
 import { type Places, placesLabel } from "./components.ts";
 import { ColorField, Field } from "./Field.tsx";
-import { hexOf, readLength, readName, withHex } from "./values.ts";
+import { hexOf, MODES, readLength, readName, withHex } from "./values.ts";
 import type { Listed } from "./variables.ts";
 
 export type VariableFieldsProps = {
   variable: Listed<Color | number>;
   places: Places;
   edits: Editing;
-  onChange: (change: { name?: string; color?: Color; number?: number }) => Sent;
+  onChange: (change: { name?: string; color?: Partial<Modes<Color>>; number?: Partial<Modes<number>> }) => Sent;
   onSee: (page: string, ids: string[]) => void;
   onDelete: () => void;
 };
 
-export function VariableFields({ variable: { name, value }, places, edits, onChange, onSee, onDelete }: VariableFieldsProps) {
+export function VariableFields({ variable, places, edits, onChange, onSee, onDelete }: VariableFieldsProps) {
   return (
     <div className="settings">
       <section>
         <h2>変数</h2>
-        <Field label="名前" value={name} edits={edits} read={readName} onSave={(name) => onChange({ name })} />
-        {typeof value === "number" ? (
-          <Field label="数値" value={value} edits={edits} read={readLength} onSave={(number) => onChange({ number })} />
-        ) : (
-          <ColorField label="色" value={hexOf(value)} edits={edits} onSave={(hex) => onChange({ color: withHex(hex, value) })} />
-        )}
+        <Field label="名前" value={variable.name} edits={edits} read={readName} onSave={(name) => onChange({ name })} />
+        {MODES.map(({ mode, name }) => {
+          const value = variable[mode];
+          return typeof value === "number" ? (
+            <Field key={mode} label={`${name}の数値`} value={value} edits={edits} read={readLength} onSave={(number) => onChange({ number: { [mode]: number } })} />
+          ) : (
+            <ColorField key={mode} label={`${name}の色`} value={hexOf(value)} edits={edits} onSave={(hex) => onChange({ color: { [mode]: withHex(hex, value) } })} />
+          );
+        })}
       </section>
       <section className="uses">
         <div className="section-head">

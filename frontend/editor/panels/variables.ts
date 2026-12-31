@@ -1,13 +1,13 @@
-import type { Color, Contents, Element, Value, Variable } from "../../render/document.ts";
+import type { Color, Contents, Element, Page, Value, Variable } from "../../render/document.ts";
 import { pick } from "../../render/scene.ts";
 import { onLatest, type QueuedRevision, type Send, type Sent } from "../../sync/editing.ts";
 import { numbered } from "../tools/frames.ts";
-import type { Chosen } from "../tools/selection.ts";
+import { type Chosen, modeIn, type Piece } from "../tools/selection.ts";
 import { NEW_FILL, NEW_STROKE } from "../tools/shapes.ts";
 import { byName, inUse, type Places, placesWhere } from "./components.ts";
 import type { Option } from "./choosing.ts";
 import { changeAll } from "./sections.ts";
-import { common, type ElementChange, MIXED, type Mixed } from "./values.ts";
+import { common, type ElementChange, MIXED, type Mixed, MODES } from "./values.ts";
 
 export type Listed<T> = Variable<T> & { id: string; value: T };
 export type Variables = { colors: Listed<Color>[]; numbers: Listed<number>[] };
@@ -17,7 +17,10 @@ const listed = <T>(table: Contents["colors"] | Contents["numbers"], mode: string
     .map(([id, variable]) => ({ ...variable, id, value: pick<T>({ variable: id }, { [id]: variable }, mode) }))
     .sort(byName);
 
-export const variablesOf = ({ colors, numbers, mode }: Contents): Variables => ({ colors: listed<Color>(colors, mode), numbers: listed<number>(numbers, mode) });
+export function variablesOf(document: Contents, page?: Page, at?: Piece): Variables {
+  const mode = modeIn(document, page, at ? [...at.within, at.node.id] : []);
+  return { colors: listed<Color>(document.colors, mode), numbers: listed<number>(document.numbers, mode) };
+}
 
 export const pressedIn = ({ colors, numbers }: Variables, pressed: string | undefined, selected: string[]) =>
   selected.length === 0 ? [...colors, ...numbers].find(({ id }) => id === pressed) : undefined;
@@ -104,9 +107,9 @@ const FREE = "";
 
 function optionsOf(numbers: Listed<number>[], item: Length, bound: string | Mixed | undefined): Option[] {
   const isUsable = (value: number) => (item === "fontSize" ? value > 0 : value >= 0);
-  const rows = numbers.map(({ id, name, value, light, dark }) => {
-    const refused = [light, dark].find((value) => !isUsable(value));
-    return refused === undefined ? { value: id, name, note: `${value}` } : { value: id, name, note: `${refused}は使えません`, disabled: true };
+  const rows = numbers.map(({ id, name, value, ...variable }) => {
+    const refused = MODES.find(({ mode }) => !isUsable(variable[mode]));
+    return refused ? { value: id, name, note: `${refused.name}の${variable[refused.mode]}は使えません`, disabled: true } : { value: id, name, note: `${value}` };
   });
   return bound === undefined ? rows : [{ value: FREE, name: "変数から外す（今の値を残す）" }, ...rows];
 }

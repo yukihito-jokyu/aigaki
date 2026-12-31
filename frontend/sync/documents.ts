@@ -79,6 +79,8 @@ export const {
   LockElements: lockElements,
   CreatePage: createPage,
   RenamePage: renamePage,
+  ChangePageMode: changePageMode,
+  ChangeFileMode: changeFileMode,
   MovePage: movePage,
   DuplicatePage: duplicatePage,
   DeletePage: deletePage,

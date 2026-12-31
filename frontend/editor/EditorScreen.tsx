@@ -11,6 +11,8 @@ import { originalOf } from "../render/scene.ts";
 import { commandOfKey, dropSelectedText, elementCommand, leaveDraft, leavesPen, toolCommand, undoTarget } from "../sync/commands.ts";
 import {
   changeElements,
+  changeFileMode,
+  changePageMode,
   changeVariable,
   chooseImage,
   copyElements,
@@ -81,6 +83,7 @@ const ignore = () => {};
 const BESIDE = 16;
 
 const NO_PEN: Pen = {};
+const NO_VARIABLES: Variables = { colors: [], numbers: [] };
 
 type Refusal = Failure & { places?: Places };
 
@@ -167,7 +170,9 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const original = others.length === 0 && root !== undefined ? { name: file!.document.elements![root]!.name, onShow: () => showOriginal(root) } : undefined;
   const ownTexts = file && selected.length === 1 && instances.length === 1 ? { id: instances[0]!, texts: textsOf(file.document, instances[0]!) } : undefined;
   const components = useMemo(() => (file ? componentsOf(file.document) : []), [file]);
-  const variables = useMemo(() => (file ? variablesOf(file.document) : { colors: [], numbers: [] }), [file]);
+  const variables = useMemo(() => (file ? variablesOf(file.document, page) : NO_VARIABLES), [file, page]);
+  const first = pieces.find(({ node }) => node.id === chosenElements[0]?.id);
+  const offered = useMemo(() => (file ? variablesOf(file.document, page, first) : NO_VARIABLES), [file, page, first]);
   const deletingVariable = [...variables.colors, ...variables.numbers].find(({ id }) => id === deletingId);
   if (deletingId && !deleting && !deletingVariable) setDeleting(undefined);
   const variable = listing === "variables" ? pressedIn(variables, pressedVariable, selected) : undefined;
@@ -184,21 +189,21 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     setRefused(undefined);
     discard();
   };
-  const lay = async (document: Contents) => (needsLayout(document) ? laidOutWithFonts(await loadEngine(), document) : laidOut(document));
-  const laying = async (revision: number) => {
-    const { document } = loaded!.revision === revision ? loaded! : await source.load();
-    const laid = await lay(document);
-    return { laid, rects: laidRects(document, laid), engine: needsLayout(document) ? await loadEngine() : undefined };
+  const lay = async (document: Contents) => {
+    const engine = needsLayout(document) ? await loadEngine() : undefined;
+    const laid = engine ? await laidOutWithFonts(engine, document) : laidOut(document);
+    return { laid, rects: laidRects(document, laid), engine };
   };
+  const laying = async (revision: number) => lay((loaded!.revision === revision ? loaded! : await source.load()).document);
   const laidAt = async (revision: number) => (await laying(revision)).rects;
   const boxesAt = async (revision: number) => {
     const { laid, rects } = await laying(revision);
     return { ...rects, ...partRects(laid) };
   };
-  const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>) => Promise<number>) =>
+  const onLaid = (send: (now: Queued<{ document: LaidOut }>, rects: ReturnType<typeof laidRects>, engine?: Engine) => Promise<number>) =>
     onLatest(source.load, async ({ document, revision }) => {
-      const laid = await lay(document);
-      return send({ document: laid, revision }, laidRects(document, laid));
+      const { laid, rects, engine } = await lay(document);
+      return send({ document: laid, revision }, rects, engine);
     });
   const place = (drawn: Drawn & { id: string }) => {
     const placed = [drawn.id];
@@ -271,7 +276,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const editVariable = (id: string, to: Parameters<typeof changeVariable>[3]) =>
     change(
       onLaid(async ({ document, revision }) => {
-        if (typeof to.number === "number") await fitVariable(await loadEngine(), document, id, to.number);
+        for (const number of Object.values(to.number ?? {})) await fitVariable(await loadEngine(), document, id, number);
         return changeVariable(fileId, revision, id, to);
       }),
     );
@@ -382,15 +387,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     return true;
   };
   const arrange = (arrangement: Arrangement) => {
-    const send = onLaid(({ document, revision }, rects) => {
+    const send = onLaid(({ document, revision }, rects, engine) => {
       const now = piecesOf(document, pageOf(document, page?.id));
-      return changeElements(fileId, revision, arranged(document, now, selected, arrangement), rects);
+      return changeElements(fileId, revision, arranged(document, now, selected, arrangement, engine), rects);
     });
     change(send, notMoved(selected)).catch(ignore);
     setStuck({ ids: arrangedInVain(file!.document, pieces, selected) });
   };
   const position = (changes: Changes) =>
-    change(onLaid(({ document, revision }, rects) => changeElements(fileId, revision, positioned(document, page?.id, changes), rects)), notMoved(Object.keys(changes)));
+    change(onLaid(({ document, revision }, rects, engine) => changeElements(fileId, revision, positioned(document, page?.id, changes, engine), rects)), notMoved(Object.keys(changes)));
   const remove = (ids: string[], seen?: Rows) => {
     change((revision) => sendDeletion(revision, ids, seen), notDeleted(ids)).catch(ignore);
   };
@@ -420,15 +425,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   };
   const placeLayers = (ids: string[], { parent, before }: Drop) => {
     const moving = editable(layers, ids);
-    const by = shiftsInto(layers, pieces, moving, { parent, before });
+    const by = shiftsInto(file!.document, page!, pieces, moving, { parent, before }, engine);
     change(async (revision) => placeElements(fileId, revision, moving, { page: page!.id, parent, before }, by, await laidAt(revision)), notMoved(moving)).catch(ignore);
   };
   const register = (id: string, name: string) => {
     const [component, root] = [crypto.randomUUID(), crypto.randomUUID()];
     const placed: string[] = [root];
     flushSync(() => setSelected(placed));
-    const send = onLaid(async ({ document, revision }) => {
-      const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id);
+    const send = onLaid(async ({ document, revision }, _rects, engine) => {
+      const { x, y } = besideGroup(document, pageOf(document, page!.id)!, id, engine);
       const next = await registerComponent(fileId, revision, id, component, root, name, x, y);
       edits.whenShown(next, () => reveal.current?.(root));
       return next;
@@ -686,7 +691,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           units={outermost(pieces, selected).length}
           edits={edits}
           onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
-          variables={variables}
+          variables={offered}
           onLatest={changeLatest}
           onName={nameColor}
           onPosition={position}
@@ -699,6 +704,15 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
           edited={editedIn(components, layers, marked(layers, selected))}
           original={original}
           ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
+          modes={
+            file &&
+            page && {
+              file: file.document.mode,
+              page: page.mode,
+              onFile: (mode) => changePages((revision) => changeFileMode(fileId, revision, mode)),
+              onPage: (mode) => changePages((revision) => changePageMode(fileId, revision, page.id, mode)),
+            }
+          }
           onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
           variable={
             variable && (

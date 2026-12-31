@@ -388,6 +388,10 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 	unused.Colors = inked.Colors
 	spaced.Numbers = map[document.VariableID]document.Variable[float64]{"round": {}}
 	spaced.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Rectangle{CornerRadius: document.FromVariable[float64]("round")}}}
+	sized, dark := layers(), layers()
+	sized.Numbers = spaced.Numbers
+	sized.Elements["back"] = document.Element{Attributes: document.Attributes{Content: document.Text{FontSize: document.FromVariable[float64]("round")}}}
+	dark.Settings.Mode = document.Dark
 	for name, c := range map[string]struct {
 		contents, copied document.Contents
 		root             document.ElementID
@@ -403,9 +407,152 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		"消した色の変数":      {apply(t, unused, document.DeleteVariable{ID: "ink"}), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
 		"取り消した数値の変数":   {layers(), spaced, "back", "page", copies{"back": "new"}, document.ErrReference},
 		"登録を取り消した共通部品": {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
+		"別モードで消した数の変数": {dark, sized, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"別モードで消した共通部品": {dark, registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {
 			refuse(t, c.contents, c.reason, 0, paste(open(t, c.copied).Copy(ids{c.root}, nil), c.page, c.as))
 		})
+	}
+}
+
+type modes struct{ file, page, from, to document.Mode }
+
+func textIn(fontSize document.Value[float64], lineHeight *document.Value[float64]) document.Content {
+	return document.Text{Text: "お知らせ", Color: document.Direct(document.Color{A: 255}), FontSize: fontSize, LineHeight: lineHeight, AutoWidth: true}
+}
+
+func screensInModes(modes modes, piece document.Element) document.Contents {
+	screen := func(mode document.Mode, children ids) document.Element {
+		return document.Element{Attributes: document.Attributes{Width: 390, Height: 600, Content: document.Frame{Mode: mode}}, Children: children}
+	}
+	return document.Contents{
+		ID:         "file",
+		Settings:   document.Settings{Name: "見本", Mode: modes.file, PageOrder: []document.PageID{"page"}},
+		Pages:      map[document.PageID]document.Page{"page": {Name: "ページ", Mode: modes.page, Children: ids{"from", "to", "root"}}},
+		Components: map[document.ComponentID]document.Component{"made": {Variants: []document.Variant{{Root: "root"}}}},
+		Numbers:    map[document.VariableID]document.Variable[float64]{"size": {Name: "大きさ", Light: 32, Dark: 14}, "same": {Name: "同じ", Light: 32, Dark: 32}},
+		Elements: map[document.ElementID]document.Element{
+			"from":  screen(modes.from, ids{"piece"}),
+			"to":    screen(modes.to, nil),
+			"piece": piece,
+			"root":  {Attributes: document.Attributes{X: 900, Content: document.Group{}}, Children: ids{"label"}},
+			"label": {Attributes: document.Attributes{Width: 192, Height: 38, Content: textIn(document.FromVariable[float64]("size"), nil)}},
+		},
+	}
+}
+
+func TestPasteInAnotherModeNeverHidesTheSameSpot(t *testing.T) {
+	shown := func(x, width, height float64, content document.Content, children ...document.ElementID) document.Element {
+		return document.Element{Attributes: document.Attributes{X: x, Y: 20, Width: width, Height: height, Content: content}, Children: children}
+	}
+	words := textIn(document.FromVariable[float64]("size"), nil)
+	for _, c := range []struct {
+		name    string
+		piece   document.Element
+		resized func(id, inside document.ElementID, x, y float64) document.LaidOut
+	}{
+		{"文字", shown(40, 192, 38, words), func(id, _ document.ElementID, x, y float64) document.LaidOut {
+			return document.LaidOut{id: {X: x, Y: y, Width: 84, Height: 17}}
+		}},
+		{"グループ", shown(40, 0, 0, document.Group{}, "item"), func(_, inside document.ElementID, _, _ float64) document.LaidOut {
+			return document.LaidOut{inside: {X: 5, Y: 20, Width: 84, Height: 17}}
+		}},
+		{"部品", shown(40, 0, 0, document.Instance{Component: "made"}), func(id, _ document.ElementID, _, _ float64) document.LaidOut {
+			return document.LaidOut{id + "/label": {Width: 84, Height: 17}}
+		}},
+	} {
+		contents := screensInModes(modes{document.Light, document.Inherit, document.Light, document.Dark}, c.piece)
+		if len(c.piece.Children) > 0 {
+			contents.Elements["item"] = shown(5, 192, 38, words)
+		}
+		to := contents.Elements["to"]
+		to.Children = ids{"back"}
+		contents.Elements["to"], contents.Elements["back"] = to, shown(40, 192, 38, document.Rectangle{})
+		copied, laid := open(t, contents).Copy(ids{"piece"}, nil), document.LaidOut{}
+		for i, as := range (ids{"new1", "new2", "new3"}) {
+			contents = apply(t, contents, laid, paste(copied, "page", copies{"piece": as}, "to"))
+			row, by := contents.Elements[as], float64(16*i)
+			if row.X != 40+by || row.Y != 20+by {
+				t.Errorf("%sの %d 回目の貼り付け = %v, %v, want %v, %v", c.name, i+1, row.X, row.Y, 40+by, 20+by)
+			}
+			var inside document.ElementID
+			if len(row.Children) > 0 {
+				inside = row.Children[0]
+			}
+			for id, at := range c.resized(as, inside, row.X, row.Y) {
+				laid[id] = at
+			}
+		}
+	}
+}
+
+func TestPasteKeepsWhatShrinksInAnotherModeInSight(t *testing.T) {
+	size, same, plain, zero := document.FromVariable[float64]("size"), document.FromVariable[float64]("same"), document.Direct(16.0), document.Direct(0.0)
+	text := textIn
+	row := func(gap, rowGap, top, right, bottom, left document.Value[float64]) document.Content {
+		padding := document.Padding{Top: top, Right: right, Bottom: bottom, Left: left}
+		return document.Frame{Layout: &document.Layout{Direction: document.Horizontal, Gap: gap, RowGap: rowGap, Padding: padding}}
+	}
+	still := row(zero, zero, zero, zero, zero, zero)
+	words := text(size, nil)
+	hugs := func(width, height document.Sizing) func(*document.Attributes) {
+		return func(a *document.Attributes) { a.WidthBy, a.HeightBy = width, height }
+	}
+	fixed, empty := hugs(document.Fixed, document.Fixed), func(a *document.Attributes) { a.Width, a.Height = 0, 0 }
+	apart := modes{document.Light, document.Inherit, document.Light, document.Dark}
+	for _, c := range []struct {
+		name          string
+		content, item document.Content
+		sizing        func(*document.Attributes)
+		modes         modes
+		x, want       float64
+		inside        float64
+	}{
+		{"文字の大きさ", words, nil, fixed, apart, -100, 0, 0},
+		{"行間", text(plain, &size), nil, fixed, apart, -100, 0, 0},
+		{"左上が見える文字", words, nil, fixed, apart, 40, 40, 0},
+		{"変数を使わない文字", text(plain, &plain), nil, fixed, apart, -100, -100, 0},
+		{"ライトとダークが同じ変数の文字", text(same, &same), nil, fixed, apart, -100, -100, 0},
+		{"中の文字", still, words, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
+		{"高さだけ内容に合わせる", still, words, hugs(document.Fixed, document.HugContent), apart, -100, 0, 0},
+		{"中の部品の文字", still, document.Instance{Component: "made"}, hugs(document.HugContent, document.HugContent), apart, -100, 0, 0},
+		{"間隔", row(size, zero, zero, zero, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
+		{"行の間隔", row(zero, size, zero, zero, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
+		{"上の余白", row(zero, zero, size, zero, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
+		{"右の余白", row(zero, zero, zero, size, zero, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
+		{"下の余白", row(zero, zero, zero, zero, size, zero), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
+		{"左の余白", row(zero, zero, zero, zero, zero, size), nil, hugs(document.HugContent, document.Fixed), apart, -100, 0, 0},
+		{"変数を使わない並び", still, text(plain, nil), hugs(document.HugContent, document.HugContent), apart, -100, -100, 0},
+		{"大きさが固定の並び", still, words, fixed, apart, -100, -100, 0},
+		{"自分のモードを持つ並び", document.Frame{Mode: document.Light, Layout: still.(document.Frame).Layout}, words, hugs(document.HugContent, document.HugContent), apart, -100, -100, 0},
+		{"中に文字がある図形", document.Rectangle{}, words, fixed, apart, -100, -100, 0},
+		{"図形", document.Rectangle{}, nil, fixed, apart, -100, -100, 0},
+		{"同じモードの画面", words, nil, fixed, modes{document.Light, document.Inherit, document.Dark, document.Dark}, -100, -100, 0},
+		{"どちらもページに合わせる", words, nil, fixed, modes{document.Light, document.Dark, document.Inherit, document.Inherit}, -100, -100, 0},
+		{"ページと同じモードの画面", words, nil, fixed, modes{document.Light, document.Dark, document.Dark, document.Inherit}, -100, -100, 0},
+		{"ページと違うモードの画面", words, nil, fixed, modes{document.Light, document.Dark, document.Light, document.Inherit}, -100, 0, 0},
+		{"ファイルと同じモードの画面", words, nil, fixed, modes{document.Dark, document.Inherit, document.Dark, document.Inherit}, -100, -100, 0},
+		{"ファイルと違うモードの画面", words, nil, fixed, modes{document.Dark, document.Inherit, document.Inherit, document.Light}, -100, 0, 0},
+		{"グループの中の文字", document.Group{}, words, empty, apart, -100, 0, 0},
+		{"左上が見えるグループの中の文字", document.Group{}, words, empty, apart, 40, 40, 0},
+		{"変数を使わない文字のグループ", document.Group{}, text(plain, nil), empty, apart, -100, -100, 0},
+		{"同じモードの画面へ貼り付けるグループ", document.Group{}, words, empty, modes{document.Light, document.Inherit, document.Dark, document.Dark}, -100, -100, 0},
+		{"グループの左上は外でも、中の文字の左上が見えるグループ", document.Group{}, words, empty, apart, -100, -100, 120},
+		{"グループの左上は見えても、中の文字の左上が外のグループ", document.Group{}, words, empty, apart, 10, 110, -110},
+		{"置いた部品の文字", document.Instance{Component: "made"}, nil, empty, apart, -100, 0, 0},
+		{"左上が見える部品の文字", document.Instance{Component: "made"}, nil, empty, apart, 40, 40, 0},
+	} {
+		piece := document.Element{Attributes: document.Attributes{X: c.x, Y: 20, Width: 192, Height: 38, Content: c.content}}
+		c.sizing(&piece.Attributes)
+		contents := screensInModes(c.modes, piece)
+		if c.item != nil {
+			piece.Children = ids{"item"}
+			contents.Elements["piece"], contents.Elements["item"] = piece, document.Element{Attributes: document.Attributes{X: c.inside, Width: 192, Height: 38, Content: c.item}}
+		}
+		got := apply(t, contents, paste(open(t, contents).Copy(ids{"piece"}, nil), "page", copies{"piece": "new"}, "to"))
+		if row := got.Elements["new"]; row.X != c.want || row.Y != 20 || !slices.Equal(childrenOf(got, "to"), ids{"new"}) {
+			t.Errorf("%s: 貼り付けた位置 = %v, %v, want %v, 20", c.name, row.X, row.Y, c.want)
+		}
 	}
 }

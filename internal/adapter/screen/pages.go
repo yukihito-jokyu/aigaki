@@ -21,6 +21,18 @@ func (d *Documents) RenamePage(id document.FileID, revision int, page document.P
 	})
 }
 
+func (d *Documents) ChangePageMode(id document.FileID, revision int, page document.PageID, mode string) (int, error) {
+	return d.edit(id, revision, func(document.Contents) []document.Operation {
+		return []document.Operation{document.ChangePageMode{ID: page, Mode: document.Mode(mode)}}
+	})
+}
+
+func (d *Documents) ChangeFileMode(id document.FileID, revision int, mode string) (int, error) {
+	return d.edit(id, revision, func(document.Contents) []document.Operation {
+		return []document.Operation{document.ChangeFileMode{Mode: document.Mode(mode)}}
+	})
+}
+
 func (d *Documents) MovePage(id document.FileID, revision int, page document.PageID, by int) (int, error) {
 	return d.edit(id, revision, func(now document.Contents) []document.Operation {
 		return []document.Operation{document.MovePage{ID: page, Index: slices.Index(now.Settings.PageOrder, page) + by}}

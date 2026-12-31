@@ -9,10 +9,13 @@ import { type LaidOut, laidOut } from "../../render/layout.ts";
 import { createEngine } from "../../render/painter.ts";
 import { type Node, type Rect, resolve } from "../../render/scene.ts";
 import { ownSizes } from "../panels/components.ts";
-import { type Arrangement, stopsOf } from "./alignment.ts";
-import { arranged, draggedRects, dragTo, holdersOf, landingOf, positioned, type Press, pressAt, type Rects, release, snapped, withRects } from "./gestures.ts";
+import type { Arrangement } from "./alignment.ts";
+import { arranged, draggedRects, dragTo, holdersOf, landingOf, positioned, type Press, pressAt, type Rects, release, snapped, stopsAt, withRects } from "./gestures.ts";
 import { detached, element, everyKind, file, layout, rectangle, registered } from "./sample.ts";
 import { chosenOf, drawnIn, flows, meets, outlinesOf, piecesAt, piecesOf, type Point } from "./selection.ts";
+
+const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
+const laidWith = (document: LaidOut) => (rects: Rects) => laidOut(withRects(document, rects), engine);
 
 type Random = ReturnType<typeof randomFrom>;
 type Start = { document: LaidOut; before: Map<string, Point>; chosen: string[] };
@@ -159,21 +162,21 @@ function pull({ document, before, chosen }: Start, { between, pick }: Random) {
 function drag(start: Start, random: Random): Moved {
   const { document } = start;
   const { press, zoom, how } = pull(start, random);
-  const released = release(press, zoom, document, pieces(document));
-  return { how, after: laidOut(withRects(document, "move" in released ? released.rects : {})) };
+  const released = release(press, zoom, document, pieces(document), laidWith(document));
+  return { how, after: laidWith(document)("move" in released ? released.rects : {}) };
 }
 
 const arrange =
   (...to: Arrangement["to"][]) =>
   ({ document, chosen }: Start, { pick }: Random): Moved => {
     const arrangement: Arrangement = { axis: pick(["x", "y"]), to: pick(to) };
-    return { how: JSON.stringify(arrangement), after: laidOut(withRects(document, arranged(document, pieces(document), chosen, arrangement))) };
+    return { how: JSON.stringify(arrangement), after: laidWith(document)(arranged(document, pieces(document), chosen, arrangement, engine)) };
   };
 
 function type({ document, chosen }: Start, { between, pick }: Random): Moved {
   const [item, value] = [pick(["x", "y"]), between(-150, 250)];
   const changes = Object.fromEntries(chosen.map((id) => [id, { [item]: value }]));
-  return { how: `${item} の欄に ${value} を入れる`, after: laidOut(withRects(document, positioned(document, pageOf(document).id, changes))) };
+  return { how: `${item} の欄に ${value} を入れる`, after: laidWith(document)(positioned(document, pageOf(document).id, changes, engine)) };
 }
 
 const rewrapped = ({ elements }: Contents) => (rects: Rects): Rects =>
@@ -200,7 +203,7 @@ function resize({ document, before, chosen }: Start, { between, pick }: Random):
   };
   const at = { x: 0, y: 0 };
   const to = { x: pulled("width", corner.includes("w")), y: pulled("height", corner.includes("n")) };
-  const after = (rects: Rects) => laidOut(withRects(document, rewrapped(document)(rects)));
+  const after = (rects: Rects) => laidWith(document)(rewrapped(document)(rects));
   const released = release(dragTo(pressAt("select", at, shown, [id], false, { id, corner }, 1), to, 1), 1, document, shown, after);
   return { how: `${id} の角 ${corner} を、横に ${to.x}、縦に ${to.y} 引く`, after: "resize" in released ? after(released.resize) : document, resized: id };
 }
@@ -249,11 +252,11 @@ const listed = (document: Contents) =>
     return `${"  ".repeat(within.length + 1)}${id}: x ${x}、y ${y}、幅 ${width}、高さ ${height}${locked ? "、ロック中" : ""}${hidden ? "、非表示" : ""}`;
   });
 
-function checkEveryOperation(kinds: { [kind: string]: Element }, times: number, cases: string[]) {
+function checkEveryOperation(kinds: { [kind: string]: Element }, times: number, cases: string[], vary = (document: LaidOut, _random: Random) => document) {
   const random = randomFrom(SEED);
   const untried = new Set(cases);
   for (let i = 0; i < times; i++) {
-    const document = placed(random, kinds);
+    const document = vary(placed(random, kinds), random);
     const before = pressableIfUncovered(document);
     if (before.size === 0) continue;
     for (const [name, operate] of Object.entries(OPERATIONS)) {
@@ -312,6 +315,18 @@ function withModes({ elements, ...rest }: Contents, { pick }: Random): LaidOut {
 
 const drawn = (nodes: Node[]): unknown[] => nodes.map(({ id: _, locked: _locked, ...node }) => ({ ...node, ...("children" in node && { children: drawn(node.children) }) }));
 
+function withSizes(document: LaidOut, random: Random): LaidOut {
+  const { elements, numbers, ...rest } = withModes(document, random);
+  const written = Object.entries(elements!).map(([id, one]) => [id, one!.text ? { ...one!, text: { ...one!.text, autoWidth: random.pick([true, false]), fontSize: { variable: "size" } } } : one]);
+  return laidOut({ ...rest, elements: Object.fromEntries(written), numbers: { ...numbers, size: { light: 4, dark: 40 } } }, engine);
+}
+
+test("モードで大きさが変わる要素も、動かす前に見えて押せたら、動かした後にも、見えて押せる", () => {
+  const { screen, group, shape, label, button } = KINDS as { [kind: string]: Element };
+  const cases = Object.keys(OPERATIONS).map((name) => leaves(name, "label "));
+  checkEveryOperation({ screen, group, shape, label, button, title: label }, TIMES / 4, [...cases, "ドラッグ: 要素が screen へ入る"], withSizes);
+});
+
 test("グループを登録しても、続けて連動を解除しても、描く内容と、右の欄の X と Y が変わらない", () => {
   const { button: _button, split: _split, ...inside } = WITH_LISTS;
   const random = randomFrom(SEED);
@@ -339,8 +354,7 @@ test("グループを登録しても、続けて連動を解除しても、描�
   assert.deepEqual([...untried], [], "1 回も試していない場合がある。直し方: TIMES を増やす");
 });
 
-test("個別の文字を付けた部品の連動を解除しても、描く内容と、右の欄の X と Y が変わらない", async () => {
-  const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
+test("個別の文字を付けた部品の連動を解除しても、描く内容と、右の欄の X と Y が変わらない", () => {
   const { button: _button, split: _split, ...inside } = WITH_LISTS;
   const letters = { text: "もとの文字", color: { direct: rectangle().rectangle.fill.direct }, role: "", font: "", align: "", autoWidth: false };
   const random = randomFrom(SEED + 1);
@@ -390,8 +404,9 @@ test("個別の文字を付けた部品の連動を解除しても、描く内�
 function drawnWhile(press: Press, zoom: number, document: LaidOut, snaps = true): LaidOut {
   const shown = pieces(document);
   const landing = landingOf(press, document, shown);
-  const travel = landing && snaps ? snapped(press, stopsOf(shown, landing.ids, landing.into), zoom, document) : undefined;
-  return laidOut(withRects(document, draggedRects(press, document, shown, travel)));
+  const after = laidWith(document);
+  const travel = landing && snaps ? snapped(press, stopsAt(press, landing, document, shown, after), zoom, document) : undefined;
+  return after(draggedRects(press, document, shown, travel, after));
 }
 
 const idsOf = (nodes: { id: string }[]) => nodes.map(({ id }) => id).sort();
