@@ -808,6 +808,8 @@ test("グループにした後、文書に届く前に解除しても、中の�
     "const inside = ungrouped(layers, ids, made);",
     "flushSync(() => setSelected(inside));",
     "flushSync(() => setSelected(placed));",
+    "flushSync(() => setSelected(placed));",
+    "flushSync(() => setSelected(placed));",
     "made.clear();",
   ], "まだ届いていない文書から次の選択を決めると、選択が外れる。直し方: EditorScreen.tsx で、グループにした要素を made に覚え、ungrouped と regrouped に渡し、届いたら forgetArrived で忘れる");
 });

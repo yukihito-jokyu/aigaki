@@ -135,6 +135,34 @@ func TestGroupingAndUngroupingAreOneChange(t *testing.T) {
 	})
 }
 
+func TestCombiningAndSeparatingAreOneChange(t *testing.T) {
+	outline := [][]screen.Vertex{{{Smooth: true}, {X: 7, Before: &screen.Point{X: 6}, After: &screen.Point{X: 7, Y: 1}}}, {{X: 2, Y: 2}, {X: 3, Y: 3}}}
+	made := screen.Combination{Back: "linked", Front: "circle", As: "new", Name: "合わせた形1", At: screen.Rect{X: -92, Y: 209, Width: 103, Height: 53}, Outline: outline}
+	laid := map[document.ElementID]screen.Rect{"circle": {X: 11, Y: 12, Width: 60, Height: 40}}
+	checkEdit(t, "合わせる", func(d *screen.Documents) (int, error) { return d.CombineElements("file", 0, made, laid, 1) }, func(rows elementRows, _ pageRows) {
+		children(rows, "screen", "group", "nested", "new", "rule", "star")
+		linked := rows["linked"].Attributes
+		look := linked.Content.(document.Rectangle)
+		rows["new"] = document.Element{Attributes: document.Attributes{Name: "合わせた形1", X: 8, Y: 9, Width: 103, Height: 53, Click: linked.Click, Content: document.Combined{
+			Fill: look.Fill, Stroke: look.Stroke, Opacity: look.Opacity,
+			Outline: [][]document.Vertex{{{Smooth: true}, {X: 7, Before: &document.Point{X: 6}, After: &document.Point{X: 7, Y: 1}}}, {{X: 2, Y: 2}, {X: 3, Y: 3}}},
+			Drawn:   document.Size{Width: 103, Height: 53},
+			Back:    document.Source{Name: "前", Width: 100, Height: 50, Shape: look},
+			Front:   document.Source{Name: "前", X: 3, Y: 3, Width: 60, Height: 40, Shape: document.Ellipse{Fill: &red, Opacity: 100}},
+		}}}
+		delete(rows, "linked")
+		delete(rows, "circle")
+	})
+	checkEdit(t, "元の 2 つに戻す", func(d *screen.Documents) (int, error) {
+		return d.SeparateElement("file", 0, "ring", "back", "front2", map[document.ElementID]screen.Rect{"ring": {X: 19, Y: 20, Width: 20, Height: 50}})
+	}, func(rows elementRows, pages pageRows) {
+		square := document.Attributes{Name: "元", X: 19, Y: 20, Width: 20, Height: 50, Content: document.Rectangle{Fill: &red, Opacity: 100}}
+		pages["other"] = document.Page{Children: ids{"far", "logo", "back", "front2"}}
+		rows["back"], rows["front2"] = document.Element{Attributes: square}, document.Element{Attributes: square}
+		delete(rows, "ring")
+	})
+}
+
 type layerEdit struct {
 	name string
 	run  func(d *screen.Documents, file document.FileID, revision int, id document.ElementID) (int, error)
@@ -197,7 +225,26 @@ func TestRefusedLayerEditsChangeNothing(t *testing.T) {
 			return d.PlaceElements("file", 1, ids{"far", moved}, place, nil, nil)
 		}
 	}
+	combine := func(revision int, back, front document.ElementID) func(*screen.Documents) (int, error) {
+		return func(d *screen.Documents) (int, error) {
+			made := screen.Combination{Back: back, Front: front, As: "new", At: screen.Rect{Width: 1, Height: 1}, Outline: [][]screen.Vertex{{{}, {X: 1}}}}
+			return d.CombineElements("file", revision, made, nil, 1)
+		}
+	}
+	separate := func(revision int, id document.ElementID) func(*screen.Documents) (int, error) {
+		return func(d *screen.Documents) (int, error) {
+			return d.SeparateElement("file", revision, id, "back", "front2", nil)
+		}
+	}
 	cases = append(cases,
+		refusal{"古い番号で図形を合わせる", nil, combine(0, "linked", "circle"), session.ErrRevisionConflict},
+		refusal{"古い番号で元の 2 つに戻す", nil, separate(0, "ring"), session.ErrRevisionConflict},
+		refusal{"親がロック中の図形を合わせる", ids{"screen"}, combine(1, "linked", "circle"), document.ErrLocked},
+		refusal{"直線を合わせる", nil, combine(1, "circle", "rule"), document.ErrType},
+		refusal{"もうない図形を合わせる", nil, combine(1, "circle", "none"), document.ErrNotFound},
+		refusal{"ロック中の合わせた形を戻す", ids{"ring"}, separate(1, "ring"), document.ErrLocked},
+		refusal{"合わせた形でない図形を戻す", nil, separate(1, "circle"), document.ErrType},
+		refusal{"もうない合わせた形を戻す", nil, separate(1, "none"), document.ErrNotFound},
 		refusal{"ロック中の親の中へ移す", ids{"detail"}, to("linked", screen.Place{Page: "page", Parent: at("detail")}), document.ErrLocked},
 		refusal{"自分の中へ移す", nil, to("screen", screen.Place{Page: "page", Parent: at("screen")}), document.ErrStructure},
 		refusal{"子孫の中へ移す", nil, to("screen", screen.Place{Page: "page", Parent: at("group")}), document.ErrStructure},

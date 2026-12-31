@@ -73,6 +73,8 @@ export const {
   StepElements: stepElements,
   GroupElements: groupElements,
   UngroupElements: ungroupElements,
+  CombineElements: combineElements,
+  SeparateElement: separateElement,
   RegisterComponent: registerComponent,
   NameVariants: nameVariants,
   AddVariant: addVariant,

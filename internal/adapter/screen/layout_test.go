@@ -181,14 +181,21 @@ func TestChangesHearWhereTheOutsideStays(t *testing.T) {
 		nested, card, beside := contents.Elements["nested"], contents.Elements["card"], contents.Elements["card"]
 		card.Content, card.WidthBy, card.HeightBy = document.Frame{Layout: column()}, document.Fixed, document.FillParent
 		beside.Content, beside.WidthBy, beside.HeightBy = document.Rectangle{Opacity: 100}, document.Fixed, document.FillParent
-		nested.Children = ids{"card", "beside"}
+		part := beside
+		part.HeightBy = document.Fixed
+		nested.Children = ids{"card", "beside", "one", "two"}
 		contents.Elements["nested"], contents.Elements["card"], contents.Elements["beside"] = nested, card, beside
+		contents.Elements["one"], contents.Elements["two"] = part, part
 		for name, send := range map[string]func(*screen.Documents) (int, error){
 			"自動配置を外す": func(d *screen.Documents) (int, error) {
 				return d.ChangeElements("file", 0, changes{"card": {NoLayout: true, StaysFrom: from}}, nil)
 			},
 			"グループにする": func(d *screen.Documents) (int, error) {
 				return d.GroupElements("file", 0, ids{"card"}, "new", "", nil, from)
+			},
+			"図形を合わせる": func(d *screen.Documents) (int, error) {
+				made := screen.Combination{Back: "one", Front: "two", As: "new", At: screen.Rect{Width: 1, Height: 1}, Outline: [][]screen.Vertex{{{}, {X: 1}}}}
+				return d.CombineElements("file", 0, made, nil, from)
 			},
 		} {
 			files, documents := openContents(t, contents)

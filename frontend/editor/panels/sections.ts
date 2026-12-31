@@ -39,6 +39,16 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
   return [...place, ...(screen ? [] : layout), ...(filled ? [fill] : []), ...modes, ...(chosen.every(shapeOf) ? [stroke] : []), ...(screen ? layout : [])];
 }
 
+export type Combinable = { separates?: string; refused?: string };
+
+export function combinableOf(chosen: Chosen[]): Combinable | undefined {
+  if (chosen.length === 1) return chosen[0]!.combined ? { separates: chosen[0]!.id } : undefined;
+  if (chosen.length !== 2 || !chosen.every(shapeOf)) return undefined;
+  if (chosen.some(({ line, path }) => line || (path && !path.closed))) return { refused: "閉じた図形を2つ選ぶと、合わせられます。" };
+  if (chosen.some(({ children }) => children?.length)) return { refused: "中に要素が入った図形は、合わせられません。" };
+  return {};
+}
+
 export const paintsOf = (chosen: Chosen[]) => sectionsOf(chosen).filter(({ part }) => part);
 
 export function valueOf(element: Chosen, item: Item): number {

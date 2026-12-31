@@ -158,6 +158,8 @@ const (
 	layoutFields = "frontend/editor/panels/LayoutFields.tsx"
 	varList      = "frontend/editor/panels/variables.ts"
 	solids       = "frontend/render/combine.ts"
+	combination  = "frontend/editor/tools/combining.ts"
+	combinePanel = "frontend/editor/panels/Combine.tsx"
 	varRows      = "frontend/editor/panels/VariableList.tsx"
 	modeFields   = "frontend/editor/panels/ModeFields.tsx"
 	varFields    = "frontend/editor/panels/VariableFields.tsx"
@@ -1625,6 +1627,25 @@ func syncFolder(path string) error {
 	{"合わせた形の輪郭に、計算の誤差を残さない", solids, "x: tidy(x - box.x)", "x: x - box.x", "曲線は曲線のまま残り、点は増やさず、枠の左上からの位置で返す。小数第 6 位に丸める"},
 	{"残る形がないときに、大きさのない形を返さない", solids, "  if (!(box.width > 0 && box.height > 0)) return undefined;\n", "", "残る形がなければ、何も返さない。計算の誤差だけの細い形も、ないとみなす"},
 	{"細さが計算の誤差だけの形は、残らなかったとみなす", solids, "box.width > 0 && box.height > 0", "box.width >= 0 && box.height >= 0", "残る形がなければ、何も返さない。計算の誤差だけの細い形も、ないとみなす"},
+	{"合わせるときは、すべての輪郭を文書に渡す", arranging, "outline = append(outline, pointsOf(contour))", "outline = [][]document.Vertex{pointsOf(contour)}", "TestCombiningAndSeparatingAreOneChange"},
+	{"合わせるときは、画面が計算した枠を使う", arranging, "At: document.Rect(made.At)", "At: document.Rect{Width: made.At.Width, Height: made.At.Height}", "TestCombiningAndSeparatingAreOneChange"},
+	{"元の 2 つに戻すときは、描かれている位置と大きさを使う", arranging, "return d.editLaid(id, revision, laid, func(document.Contents) []document.Operation {\n\t\treturn []document.Operation{document.SeparateElement", "return d.editLaid(id, revision, nil, func(document.Contents) []document.Operation {\n\t\treturn []document.Operation{document.SeparateElement", "TestCombiningAndSeparatingAreOneChange"},
+	{"合わせる 2 つの前後を、描く順で決める", combination, "piecesOf(document, page).map(({ node }) => node).filter((node): node is Node => ids.includes(node.id))", "ids.map((id) => piecesOf(document, page).map(({ node }) => node).find((node) => node?.id === id))", "前後は、選んだ順ではなく、描く順で決める。背面から前面を引く"},
+	{"親の違う 2 つを、ページの上で見えている位置で合わせる", combination, "piecesOf(document, page).map(({ node }) => node)", "piecesOf(document, page).map(({ node }) => node && { ...node, x: document.elements![node.id]!.x })", "親と、モードの違う 2 つも、ページの上で見えている位置と形で合わせる"},
+	{"残る形がないときに、理由を出す", combination, "throw new Unfit(\"残る形がありません。\")", "throw new Error(\"残る形がありません。\")", "残る形がなければ、理由を付けて断る。どちらかがもうなければ、計算しない"},
+	{"合わせられないときは、ボタンを押せなくする", combinePanel, "disabled={!!refused}", "disabled={false}", "「形を合わせる」に、名前の付いた 4 つのボタンを出す。合わせられないときは、押せなくして理由を出す。合わせた形では、「元の2つに戻す」だけを出す"},
+	{"合わせられないときは、理由を出す", combinePanel, "{refused && <p>{refused}</p>}", "", "「形を合わせる」に、名前の付いた 4 つのボタンを出す。合わせられないときは、押せなくして理由を出す。合わせた形では、「元の2つに戻す」だけを出す"},
+	{"合わせた形には、「元の2つに戻す」を出す", combinePanel, "{separates ? (", "{!separates && refused ? (", "「形を合わせる」に、名前の付いた 4 つのボタンを出す。合わせられないときは、押せなくして理由を出す。合わせた形では、「元の2つに戻す」だけを出す"},
+	{"「元の2つに戻す」を、合わせた形だけに出す", sections, "return chosen[0]!.combined ? { separates: chosen[0]!.id } : undefined;", "return { separates: chosen[0]!.id };", "閉じた図形 2 つを選ぶと「形を合わせる」を出し、合わせた形 1 つでは「元の2つに戻す」を出す。開いた線か、中に要素が入った図形を含めば、理由を出して押せなくする"},
+	{"「形を合わせる」を、図形 2 つのときだけに出す", sections, "if (chosen.length !== 2 || !chosen.every(shapeOf)) return undefined;", "if (chosen.length !== 2) return undefined;", "閉じた図形 2 つを選ぶと「形を合わせる」を出し、合わせた形 1 つでは「元の2つに戻す」を出す。開いた線か、中に要素が入った図形を含めば、理由を出して押せなくする"},
+	{"3 つ以上を選んだときは、「形を合わせる」を出さない", sections, "if (chosen.length !== 2 || !chosen.every(shapeOf)) return undefined;", "if (chosen.length < 2 || !chosen.every(shapeOf)) return undefined;", "閉じた図形 2 つを選ぶと「形を合わせる」を出し、合わせた形 1 つでは「元の2つに戻す」を出す。開いた線か、中に要素が入った図形を含めば、理由を出して押せなくする"},
+	{"直線は、形を合わせるボタンを押せなくする", sections, "line || (path && !path.closed)", "path && !path.closed", "閉じた図形 2 つを選ぶと「形を合わせる」を出し、合わせた形 1 つでは「元の2つに戻す」を出す。開いた線か、中に要素が入った図形を含めば、理由を出して押せなくする"},
+	{"開いたパスは、形を合わせるボタンを押せなくする", sections, "line || (path && !path.closed)", "line", "閉じた図形 2 つを選ぶと「形を合わせる」を出し、合わせた形 1 つでは「元の2つに戻す」を出す。開いた線か、中に要素が入った図形を含めば、理由を出して押せなくする"},
+	{"中に要素が入った図形は、形を合わせるボタンを押せなくする", sections, "  if (chosen.some(({ children }) => children?.length)) return", "  if (chosen.length === 0) return", "閉じた図形 2 つを選ぶと「形を合わせる」を出し、合わせた形 1 つでは「元の2つに戻す」を出す。開いた線か、中に要素が入った図形を含めば、理由を出して押せなくする"},
+	{"描画の部品が使えないときは、形を合わせない", editor, "      const engine = await loadEngine();\n      const shape", "      const engine = undefined;\n      const shape", "編集画面は、描画の部品が使えるときだけ、最新の文書で計算してから 1 回だけ送り、作った要素を選ぶ。断られたら、前の選択に戻す"},
+	{"形を合わせられなかったら、前の選択に戻す", editor, "change(send, NOT_COMBINED).catch(() => setSelected(selectionBefore(placed, selected)));", "change(send, NOT_COMBINED).catch(() => {});", "編集画面は、描画の部品が使えるときだけ、最新の文書で計算してから 1 回だけ送り、作った要素を選ぶ。断られたら、前の選択に戻す"},
+	{"元の2つに戻せなかったら、前の選択に戻す", editor, "await laidAt(revision)), NOT_SEPARATED).catch(() => setSelected(selectionBefore(placed, selected)));", "await laidAt(revision)), NOT_SEPARATED).catch(() => {});", "編集画面は、描画の部品が使えるときだけ、最新の文書で計算してから 1 回だけ送り、作った要素を選ぶ。断られたら、前の選択に戻す"},
+	{"点を編集している間は、「形を合わせる」を出さない", designing, "path ? undefined : combinableOf(chosen)", "combinableOf(chosen)", "編集画面は、描画の部品が使えるときだけ、最新の文書で計算してから 1 回だけ送り、作った要素を選ぶ。断られたら、前の選択に戻す"},
 	{"パスの行のしるしも分ける", layerRows, "element.path || element.combined ? PATH : ", "", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
 	{"画像、共通部品、グループの行のしるしも分ける", layerRows, "element.image ? IMAGE : element.instance ? COMPONENT : GROUP", "GROUP", "一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする"},
 	{"中身が空の原本に、置いた部品のしるしを出さない", layerRows, "<KindIcon element={element} />", "<KindIcon element={part ? { ...element, instance: { component: \"\", choice: null, texts: null } } : element} />", "中身を空にした原本の行には、置いた部品のひし形ではなく、グループのしるしを出す"},
@@ -3247,7 +3268,8 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"外側の非表示の要素は、固定にしない", laying, "row.sizing(side) == FillParent && !row.Hidden", "row.sizing(side) == FillParent", "TestRemovingTheLayoutFixesTheElementsAroundItOnlyWhenTheyWouldMove"},
 	{"外側のロック中の要素も、動かさないために固定にする", laying, "row.sizing(side) == FillParent && !row.Hidden", "row.sizing(side) == FillParent && !row.Hidden && !row.Locked", "TestRemovingTheLayoutFixesTheElementsAroundItOnlyWhenTheyWouldMove"},
 	{"外側が動かない段の知らせを、文書に渡す", framing, "StaysFrom: change.StaysFrom", "StaysFrom: 0", "TestChangesHearWhereTheOutsideStays"},
-	{"グループにするときも、外側が動かない段の知らせを、文書に渡す", arranging, "StaysFrom: staysFrom", "StaysFrom: 0", "TestChangesHearWhereTheOutsideStays"},
+	{"グループにするときも、外側が動かない段の知らせを、文書に渡す", arranging, "Name: name, StaysFrom: staysFrom", "Name: name, StaysFrom: 0", "TestChangesHearWhereTheOutsideStays"},
+	{"図形を合わせるときも、外側が動かない段の知らせを、文書に渡す", arranging, "Outline: outline, StaysFrom: staysFrom", "Outline: outline, StaysFrom: 0", "TestChangesHearWhereTheOutsideStays"},
 	{"グループにすると外側が動くなら、外側の自動配置の「親に合わせる」要素を固定にする", layering, "\t\td.settleAround([]UpdateElement{{ID: front, StaysFrom: staysFrom}})\n", "", "TestGroupingFixesTheElementsAroundItOnlyWhenTheyWouldMove"},
 	{"グループにするとき、外側が動かない段からは、固定にしない", layering, "StaysFrom: staysFrom", "StaysFrom: 0", "TestGroupingFixesTheElementsAroundItOnlyWhenTheyWouldMove"},
 	{"親の違う要素をグループにするときは、外側を固定にしない", layering, "!slices.ContainsFunc(ids, func(id ElementID) bool { return d.places[id] != parent })", "true", "TestGroupingFixesTheElementsAroundItOnlyWhenTheyWouldMove"},
