@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import CanvasKitInit from "canvaskit-wasm";
-import { createEngine } from "../../render/painter.ts";
 import { layOut, linesOf } from "../../render/paragraph.ts";
+import { testEngine } from "../../render/testEngine.ts";
 import { converting, ENDING_KEYS, leansBack, moveOf } from "./caret.ts";
 
-const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
-const engine = createEngine(await CanvasKitInit(), new Uint8Array(font).buffer, async () => undefined);
+const engine = testEngine();
 
 const key = (key: string, more: Partial<KeyboardEvent> = {}) => ({ key, metaKey: false, ctrlKey: false, altKey: false, isComposing: false, keyCode: 0, ...more });
 

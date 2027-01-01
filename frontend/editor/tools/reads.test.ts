@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import CanvasKitInit from "canvaskit-wasm";
 import { laidOut, laidRects } from "../../render/layout.ts";
-import { createEngine } from "../../render/painter.ts";
 import type { Element } from "../../render/document.ts";
 import type { Node } from "../../render/scene.ts";
+import { testEngine } from "../../render/testEngine.ts";
 import { actionsOf, ancestorsOf, clickedRow, detachable, dragOn, dropAt, editable, endsDrag, forgetArrived, heightIn, heldRow, layersOf, lineIn, marked, menuRow, menuTargets, opening, picked, pulled, originalAround, regrouped, type RowPress, rowsOf, sameRows, shiftsInto, targetsIn, ungrouped } from "../panels/layers.ts";
 import { type Arrangement, distancesOf, labelOf, shifted, snap, stopsOf } from "./alignment.ts";
 import { dragHandlers } from "./drag.ts";
@@ -23,8 +22,7 @@ import { type Drawn, drawnElement, droppedInstance, nameOfNew, newFrame, saveDra
 import { applied, fitted, rewrite, rewritePressed, touchesText, withText, withWriting, writeAt } from "./texts.ts";
 import { arrangedInVain, draggedInVain, fading, labelAt, reasonFor } from "./unmovable.ts";
 
-const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
-const engine = createEngine(await CanvasKitInit(), new Uint8Array(font).buffer, async () => undefined);
+const engine = testEngine();
 
 const READERS = [
   "includes", "indexOf", "lastIndexOf", "find", "findIndex", "findLast", "findLastIndex", "some", "every",

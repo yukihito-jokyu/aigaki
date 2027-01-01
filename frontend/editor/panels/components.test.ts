@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../../render/document.ts";
 import { element, file, layout, rectangle, words } from "../tools/sample.ts";
 import { laidOut } from "../../render/layout.ts";
-import { createEngine } from "../../render/painter.ts";
 import { partOf } from "../../render/scene.ts";
+import { testEngine } from "../../render/testEngine.ts";
 import { followConversion, leaveDraft, undoTarget } from "../../sync/commands.ts";
 import { componentsOf, dragBy, dragOn, editedIn, erasing, linksLost, Loses, type Losses, lossesOf, originalInUse, ownSizes, placesLabel, textInUse, textsOf } from "./components.ts";
 import { layersOf } from "./layers.ts";
@@ -81,8 +80,8 @@ test("置いた部品の文字は、原本の中の順に、個別の文字に�
   assert.deepEqual(rows("third").map(([, , , text, own]) => [text, own]), [["別の部品", true]]);
 });
 
-test("解除のときは、個別の文字だけの、測った幅と高さを、非表示のものも送る", async () => {
-  const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
+test("解除のときは、個別の文字だけの、測った幅と高さを、非表示のものも送る", () => {
+  const engine = testEngine();
   const document = withTexts();
   document.elements!.box!.frame!.layout = layout("vertical", [0, 0, 0, 0], 0);
   const laid = laidOut(document, engine);

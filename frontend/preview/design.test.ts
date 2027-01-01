@@ -1,16 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../render/document.ts";
-import { createEngine } from "../render/painter.ts";
+import { testEngine } from "../render/testEngine.ts";
 import { designed } from "./design.ts";
 
-const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
-const CK = await CanvasKitInit();
-const engineWith = (read: Parameters<typeof createEngine>[2]) => createEngine(CK, new Uint8Array(font).buffer, read);
-const engine = engineWith(async () => undefined);
+const engine = testEngine();
 
 const px = (direct: number) => ({ direct });
 const black = { direct: { r: 0, g: 0, b: 0, a: 255 } };
@@ -64,7 +58,7 @@ test("替えた部品そのものの動作は、置いた部品、替えた組�
 
 test("替えた組み合わせだけが使う個別の文字の書体も、始める前に読み込む", async () => {
   const asked: string[] = [];
-  const reading = engineWith(async (name) => {
+  const reading = testEngine(async (name) => {
     asked.push(name);
     return undefined;
   });

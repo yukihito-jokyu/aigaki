@@ -2,16 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import CanvasKitInit from "canvaskit-wasm";
 import type { Color, Contents, Element, Layout, Value } from "./document.ts";
 import { foreseen, laidOut, laidOutWithFonts, laidRects, opened, partRects, staysFrom, withFonts } from "./layout.ts";
-import { createEngine } from "./painter.ts";
 import { partOf, type Node, resolve } from "./scene.ts";
+import { bundled, testEngine } from "./testEngine.ts";
 
-const font = readFileSync(join(import.meta.dirname, "../fonts/NotoSansJP-Regular.otf"));
-const CK = await CanvasKitInit();
-const engineWith = (read: Parameters<typeof createEngine>[2]) => createEngine(CK, new Uint8Array(font).buffer, read);
-const engine = engineWith(async () => undefined);
+const engine = testEngine();
 
 type Sizes = { width?: number | "fill" | "hug"; height?: number | "fill" | "hug" };
 
@@ -196,6 +192,7 @@ test("親に合わせる文字は、決まった幅で折り返した後の高�
 });
 
 test("変わっていない文字は、文書を読み直しても測り直さない。幅、文字、大きさ、行間、書体が変わったら測り直す", () => {
+  const { CK } = engine;
   const MakeFromFontProvider = CK.ParagraphBuilder.MakeFromFontProvider;
   let built = 0;
   CK.ParagraphBuilder.MakeFromFontProvider = (...given) => {
@@ -1308,7 +1305,7 @@ test("送る前の計算は、並べる文字の書体の読み込みを待つ",
   words.text!.font = "Late";
   const document = file({ card: column({ width: "hug", height: "hug" }, ["words"]), words });
   let arrive = () => {};
-  const late = engineWith(() => new Promise((resolve) => (arrive = () => resolve(undefined))));
+  const late = testEngine(() => new Promise((resolve) => (arrive = () => resolve(undefined))));
   let settled = false;
   const laying = laidOutWithFonts(late, document).finally(() => (settled = true));
   await new Promise(setImmediate);
@@ -1317,7 +1314,7 @@ test("送る前の計算は、並べる文字の書体の読み込みを待つ",
   assert.equal((await laying).elements!.card!.width, 80);
   const plain = file({ card: { ...words, widthBy: undefined } });
   const asked: string[] = [];
-  const another = engineWith(async (name) => {
+  const another = testEngine(async (name) => {
     asked.push(name);
     return undefined;
   });
@@ -1329,7 +1326,7 @@ test("送る前の計算は、並べる文字の書体の読み込みを待つ",
 
 test("送る前の計算は、個別の文字に要る書体も読み込む", async () => {
   const asked: string[] = [];
-  const another = engineWith(async (name) => {
+  const another = testEngine(async (name) => {
     asked.push(name);
     return undefined;
   });
@@ -1344,7 +1341,7 @@ test("ほかの計算が先に読み込んだ書体でも、それを使うペ�
   const words = letters("WWWWiiii", { width: "fill", height: 1 });
   words.text!.font = "Late";
   const document = file({ card: column({ width: "hug", height: "hug" }, ["words"]), words });
-  const engine = engineWith(async () => new Uint8Array(font).buffer);
+  const engine = testEngine(async () => bundled);
   const shown = (await withFonts(engine, []))!;
   await laidOutWithFonts(engine, document);
   const arrived = await withFonts(shown, [words.text!]);

@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Page } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
-import { createEngine } from "../../render/painter.ts";
 import { sizeOf } from "../../render/paragraph.ts";
 import { lettersOf, resolve, textsIn } from "../../render/scene.ts";
+import { bundled, testEngine } from "../../render/testEngine.ts";
 import { undoTarget } from "../../sync/commands.ts";
 import { editing, type QueuedRevision } from "../../sync/editing.ts";
 import { type Asking, askingOf, deletingVariable } from "../panels/variables.ts";
@@ -35,10 +32,7 @@ import {
   writeAt,
 } from "./texts.ts";
 
-const font = readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"));
-const CK = await CanvasKitInit();
-const reading = (read: Parameters<typeof createEngine>[2]) => createEngine(CK, new Uint8Array(font).buffer, read);
-const engine = reading(async () => undefined);
+const engine = testEngine();
 
 const pageOf = (document: Contents) => document.pages![0]!;
 const place = (document: Contents, x: number, y: number) => writeAt(document, pageOf(document), piecesOf(document, pageOf(document)), { x, y });
@@ -267,9 +261,9 @@ test("書体を読む間にほかから変わっても、いまの文書を読�
   const slow = (font: string, does: (opened: ReturnType<typeof openFile>) => Promise<unknown>) => {
     const opened = openFile(
       everyKind(),
-      reading(async (name) => {
+      testEngine(async (name) => {
         if (name === font) opened.elsewhere((document) => ({ ...document, name: "ほかの名前" }));
-        return new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer;
+        return bundled;
       }),
     );
     return does(opened).then(() => opened);
