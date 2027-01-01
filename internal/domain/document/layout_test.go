@@ -1065,3 +1065,164 @@ func TestNestedFramesTurnIntoGridsTogether(t *testing.T) {
 		}
 	}
 }
+
+func besideLayouts(holder document.Content) document.Contents {
+	fill, hidden := document.FillParent, sized(document.Rectangle{}, document.FillParent, "")
+	hidden.Hidden = true
+	alone := sized(document.Rectangle{}, "", "")
+	alone.Hidden = true
+	contents := within(map[document.ElementID]document.Element{
+		"holder":   sized(holder, "", "", "box", "wide", "tall", "text", "auto", "hug", "deck", "unseen", "pair", "half", "nest", "bare", "shape", "original"),
+		"box":      sized(document.Rectangle{}, "", ""),
+		"wide":     sized(document.Rectangle{}, fill, ""),
+		"tall":     sized(document.Rectangle{}, "", fill),
+		"text":     sized(document.Text{FontSize: document.Direct(16.0)}, fill, ""),
+		"auto":     sized(document.Text{FontSize: document.Direct(16.0)}, "", ""),
+		"hug":      sized(flow(document.Vertical), document.HugContent, document.HugContent),
+		"deck":     sized(flow(document.Vertical), "", "", "leaf", "twig"),
+		"leaf":     sized(document.Rectangle{}, "", ""),
+		"twig":     sized(document.Rectangle{}, "", ""),
+		"unseen":   hidden,
+		"pair":     sized(document.Group{}, "", "", "left", "right"),
+		"left":     sized(document.Rectangle{}, "", ""),
+		"right":    sized(document.Rectangle{}, "", ""),
+		"half":     sized(document.Group{}, "", "", "seen", "veiled"),
+		"seen":     sized(document.Rectangle{}, "", ""),
+		"veiled":   alone,
+		"room":     sized(document.Frame{}, "", "", "holder"),
+		"nest":     sized(document.Group{}, "", "", "knot", "tail"),
+		"knot":     sized(document.Group{}, "", "", "head", "neck"),
+		"head":     sized(document.Rectangle{}, "", ""),
+		"neck":     sized(document.Rectangle{}, "", ""),
+		"tail":     sized(document.Rectangle{}, "", ""),
+		"bare":     sized(document.Group{}, "", "", "gone"),
+		"gone":     alone,
+		"shape":    sized(document.Rectangle{}, "", "", "inside"),
+		"inside":   sized(document.Rectangle{}, "", ""),
+		"original": sized(document.Group{}, "", "", "part"),
+		"part":     sized(document.Rectangle{}, "", ""),
+		"outer":    sized(document.Group{}, "", "", "dot"),
+		"dot":      sized(document.Rectangle{}, "", ""),
+	}, "room", "outer")
+	contents.Components["badge"] = document.Component{Variants: []document.Variant{{Root: "original"}}}
+	return contents
+}
+
+func TestChangesThatLookTheSameAreNotChanges(t *testing.T) {
+	type rects map[document.ElementID]document.Rect
+	by := func(x, y float64) document.Rect { return document.Rect{X: x, Y: y} }
+	wider, taller := document.Rect{Width: 5}, document.Rect{Height: 5}
+	for name, holder := range map[string]document.Content{
+		"縦": flow(document.Vertical), "横": flow(document.Horizontal), "グリッド": grid(2),
+		"縦の折り返し": wrapping(document.Vertical), "横の折り返し": wrapping(document.Horizontal), "自動配置でないフレーム": document.Frame{},
+	} {
+		contents := besideLayouts(holder)
+		laysOut := holder != document.Content(document.Frame{})
+		if !laysOut {
+			for id, row := range contents.Elements {
+				row.WidthBy, row.HeightBy = "", ""
+				if id == "hug" {
+					row.Content = document.Frame{}
+				}
+				contents.Elements[id] = row
+			}
+		}
+		check := func(change string, drawn bool, operations ...document.Operation) {
+			t.Helper()
+			before := open(t, contents)
+			after, patch, err := before.Apply(operations...)
+			if err != nil {
+				t.Fatalf("%s、%s: %v", name, change, err)
+			}
+			if patch.Empty() == drawn {
+				t.Errorf("%s、%s: 変更になったか = %v, want %v", name, change, !patch.Empty(), drawn)
+			}
+			if !drawn && !reflect.DeepEqual(after.Contents(), before.Contents()) {
+				t.Errorf("%s、%s: 変更にならないのに、文書が変わった", name, change)
+			}
+		}
+		moved := func(rects rects) document.UpdateElements {
+			var updates document.UpdateElements
+			for id, by := range rects {
+				updates = append(updates, document.UpdateElement{ID: id, Attributes: attributes(contents, id, func(to *document.Attributes) {
+					to.X, to.Y, to.Width, to.Height = to.X+by.X, to.Y+by.Y, to.Width+by.Width, to.Height+by.Height
+				})})
+			}
+			return updates
+		}
+		for change, rects := range map[string]rects{
+			"並んだ要素の X":                  {"box": by(3, 0)},
+			"並んだ要素の Y":                  {"box": by(0, 3)},
+			"並んだグループの位置":                {"pair": by(3, 4)},
+			"親に合わせる幅":                   {"wide": wider},
+			"親に合わせる高さ":                  {"tall": taller},
+			"幅を親に合わせる文字の、幅と高さ":          {"text": {X: 1, Y: 2, Width: 3, Height: 4}},
+			"グループの中身を全部":                {"left": by(3, 4), "right": by(3, 4)},
+			"グループと中身を全部":                {"pair": by(1, 1), "left": by(3, 4), "right": by(3, 4)},
+			"非表示の要素も含めて、グループの中身を全部":     {"seen": by(3, 4), "veiled": by(3, 4)},
+			"グループの中のグループの中身と、残りを全部":     {"head": by(3, 4), "neck": by(3, 4), "tail": by(3, 4)},
+			"グループの中のグループと、残りを全部":        {"knot": by(3, 4), "tail": by(3, 4)},
+			"並んだ要素と、別のグループの中身を全部":       {"box": by(9, 9), "left": by(3, 4), "right": by(3, 4)},
+			"小数の誤差しか違わない量だけ、グループの中身を全部": {"left": by(0.3, 0.3), "right": by(0.30000000000000004, 0.30000000000000004)},
+			"並んだフレームと、その中の並んだ要素の 1 つ":   {"deck": by(3, 0), "leaf": by(3, 0)},
+		} {
+			check(change, !laysOut, moved(rects))
+			for _, id := range []document.ElementID{"holder", "room"} {
+				row := contents.Elements[id]
+				row.Hidden = true
+				contents.Elements[id] = row
+				check(string(id)+" が非表示のときの、"+change, true, moved(rects))
+				row.Hidden = false
+				contents.Elements[id] = row
+			}
+		}
+		for change, rects := range map[string]rects{
+			"固定の幅":  {"box": wider},
+			"固定の高さ": {"box": taller},
+			"幅だけ親に合わせる要素の高さ":               {"wide": taller},
+			"高さだけ親に合わせる要素の幅":               {"tall": wider},
+			"固定の文字の高さ":                     {"auto": taller},
+			"内容に合わせる幅":                     {"hug": wider},
+			"内容に合わせる高さ":                    {"hug": taller},
+			"非表示の要素の位置":                    {"unseen": by(3, 0)},
+			"非表示の要素の、親に合わせる幅":              {"unseen": wider},
+			"見える中身のないグループの中身":              {"gone": by(3, 0)},
+			"グループの中身の 1 つ":                 {"left": by(3, 4)},
+			"グループの中身を、違う X だけ":             {"left": by(3, 4), "right": by(2, 4)},
+			"グループの中身を、違う Y だけ":             {"left": by(3, 4), "right": by(3, 5)},
+			"非表示の要素を残して、グループの見える中身だけ":      {"seen": by(3, 4)},
+			"グループの、非表示の中身だけ":               {"veiled": by(3, 4)},
+			"グループの中のグループの中身だけ":             {"head": by(3, 4), "neck": by(3, 4)},
+			"グループの中のグループの中身の前の 1 つと、残りを全部": {"head": by(3, 4), "tail": by(3, 4)},
+			"グループの中のグループの中身の後の 1 つと、残りを全部": {"neck": by(3, 4), "tail": by(3, 4)},
+			"グループの中身を全部と、大きさ":              {"left": {X: 3, Width: 5}, "right": by(3, 0)},
+			"図形の中身を全部":                     {"inside": by(3, 4)},
+			"部品の原本の中身を全部":                  {"part": by(3, 4)},
+			"並んでいないグループの中身を全部":             {"dot": by(3, 4)},
+			"並んだ要素と、並んでいない要素":              {"box": by(3, 4), "outer": by(3, 4)},
+		} {
+			check(change, true, moved(rects))
+		}
+		vain := moved(rects{"left": by(3, 4), "right": by(3, 4)})
+		look := func(change func(*document.Attributes)) document.Operation {
+			return document.UpdateElement{ID: "box", Attributes: attributes(contents, "box", change)}
+		}
+		for change, operation := range map[string]document.Operation{
+			"名前":     look(func(to *document.Attributes) { to.Name = "箱" }),
+			"表示":     look(func(to *document.Attributes) { to.Hidden = true }),
+			"ロック":    look(func(to *document.Attributes) { to.Locked = true }),
+			"塗り":     look(func(to *document.Attributes) { to.Content = document.Rectangle{Opacity: 5} }),
+			"順番":     document.MoveElements{IDs: []document.ElementID{"box"}, Parent: document.InElement("holder"), Index: 1},
+			"作成":     document.CreateElement{ID: "new", Parent: document.InElement("holder"), Attributes: document.Attributes{Content: document.Rectangle{}}},
+			"削除":     document.DeleteElements{IDs: []document.ElementID{"box"}},
+			"ファイル":   document.RenameFile{Name: "別"},
+			"ページ":    document.RenamePage{ID: "page1", Name: "別"},
+			"部品":     document.NameVariants{ID: "button", Axes: []string{"別"}, Choices: map[document.ElementID][]string{"root": {"通常"}}},
+			"色の変数":   document.UpdateVariable[document.Color]{ID: "brand", Variable: document.Variable[document.Color]{Name: "別"}},
+			"数値の変数":  document.UpdateVariable[float64]{ID: "radius", Variable: document.Variable[float64]{Name: "別"}},
+			"画像のデータ": document.AddAsset{ID: "new", Asset: document.Asset{Type: document.PNG, Width: 1, Height: 1}},
+		} {
+			check("グループの中身を全部と、"+change, true, vain, operation)
+		}
+	}
+}

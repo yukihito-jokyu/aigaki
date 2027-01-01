@@ -250,6 +250,91 @@ func TestChangesUseTheLaidOutPlaces(t *testing.T) {
 	if revision := must[int](t)(documents.MoveElements("file", 0, ids{"card"}, 30, 40, nil, cardLaid)); revision != 0 {
 		t.Errorf("並んだ要素を同じフレームの中で動かす、何も変わらない移動が、番号 %d の変更になった: %+v", revision, contentsOf(t, files).Elements["card"])
 	}
+	must[int](t)(documents.MoveElements("file", 0, ids{"card", "circle"}, 30, 40, nil, cardLaid))
+	got, before := contentsOf(t, files).Elements, laidOut().Elements
+	if !reflect.DeepEqual(got["card"], before["card"]) || got["circle"].X != before["circle"].X+30 || got["circle"].Y != before["circle"].Y+40 {
+		t.Errorf("並んでいない要素と一緒に動かした後 = %+v、%+v, want 並んだ要素は %+v のまま、並んでいない要素だけが動く", got["card"], got["circle"], before["card"])
+	}
+}
+
+func TestVainChangesKeepTheRedo(t *testing.T) {
+	number := func(value float64) *float64 { return &value }
+	word := func(value string) *string { return &value }
+	at := func(x, y, width, height float64, content document.Content, children ...document.ElementID) document.Element {
+		return document.Element{Attributes: document.Attributes{X: x, Y: y, Width: width, Height: height, Content: content}, Children: children}
+	}
+	text := at(0, 300, 32, 24, document.Text{Text: "見本", FontSize: document.Direct(16.0)})
+	text.WidthBy = document.FillParent
+	files, documents := openPage(t, map[document.ElementID]document.Element{
+		"list":  at(0, 0, 400, 600, document.Frame{Layout: &document.Layout{Direction: document.Vertical}}, "box", "pair", "nest", "alone", "text"),
+		"box":   at(5, 50, 100, 40, document.Rectangle{}),
+		"pair":  at(0, 0, 0, 0, document.Group{}, "left", "right"),
+		"left":  at(0, 0, 60, 60, document.Rectangle{}),
+		"right": at(100, 10, 60, 60, document.Rectangle{}),
+		"nest":  at(0, 0, 0, 0, document.Group{}, "knot", "tail"),
+		"knot":  at(0, 0, 0, 0, document.Group{}, "head"),
+		"head":  at(0, 0, 60, 60, document.Rectangle{}),
+		"tail":  at(70, 0, 60, 60, document.Rectangle{}),
+		"alone": at(0, 0, 0, 0, document.Group{}, "dot"),
+		"dot":   at(0, 0, 60, 60, document.Rectangle{}),
+		"text":  text,
+		"free":  at(500, 0, 50, 50, document.Rectangle{}),
+	}, "list", "free")
+	laid := rects{"box": {Width: 100, Height: 40}, "pair": {Y: 40}, "nest": {Y: 110}, "alone": {Y: 170}, "text": {Y: 230, Width: 400, Height: 48}}
+	move := func(elements ids, into copies) func(int) (int, error) {
+		return func(revision int) (int, error) {
+			return documents.MoveElements("file", revision, elements, 30, 20, into, laid)
+		}
+	}
+	change := func(changes changes) func(int) (int, error) {
+		return func(revision int) (int, error) { return documents.ChangeElements("file", revision, changes, laid) }
+	}
+
+	must[int](t)(move(ids{"free"}, nil)(0))
+	revision := must[screen.Step](t)(documents.Undo("file", 1)).Revision
+	before := contentsOf(t, files)
+	size, align, fixed, wrap := direct(16), "", "", false
+	for name, run := range map[string]func(int) (int, error){
+		"グループの中身を全部ドラッグ":        move(ids{"left", "right"}, nil),
+		"グループの中のグループの中身も全部ドラッグ": move(ids{"head", "tail"}, nil),
+		"中身が 1 つのグループの X":       change(changes{"dot": {X: number(20)}}),
+		"中身が 1 つのグループの Y":       change(changes{"dot": {Y: number(20)}}),
+		"同じ幅":                   change(changes{"box": {Width: number(100), WidthBy: &fixed}}),
+		"同じ高さ":                  change(changes{"box": {Height: number(40), HeightBy: &fixed}}),
+		"親に合わせる文字の、同じ大きさ":       change(changes{"text": {FontSize: &size, AutoWidth: &wrap, Width: number(400), Height: number(48)}}),
+		"親に合わせる文字の、同じ揃え":        change(changes{"text": {Align: &align, AutoWidth: &wrap, Width: number(400), Height: number(48)}}),
+		"親に合わせる文字を、もう一度合わせる":    change(changes{"text": {WidthBy: word("fill"), AutoWidth: &wrap, Width: number(400), Height: number(48)}}),
+	} {
+		if got := must[int](t)(run(revision)); got != revision {
+			t.Errorf("%sで、番号が %d から %d になった", name, revision, got)
+			revision = must[screen.Step](t)(documents.Undo("file", got)).Revision
+		}
+		if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
+			t.Errorf("%sの後 = %+v, want 元の文書", name, got.Elements)
+		}
+	}
+	revision = must[screen.Step](t)(documents.Redo("file", revision)).Revision
+	if got := contentsOf(t, files).Elements["free"].X; got != 530 {
+		t.Errorf("やり直した後の X = %v, want 530", got)
+	}
+
+	before = contentsOf(t, files)
+	for name, run := range map[string]func(int) (int, error){
+		"グループの一部をドラッグ":     move(ids{"left"}, nil),
+		"外へのドラッグ":          move(ids{"dot"}, copies{"dot": ""}),
+		"並んでいない要素と一緒のドラッグ": move(ids{"left", "right", "free"}, nil),
+		"違う幅": change(changes{"box": {Width: number(90), WidthBy: &fixed}}),
+		"親に合わせる幅を、同じ大きさで固定にする": change(changes{"text": {WidthBy: &fixed}}),
+	} {
+		got := must[int](t)(run(revision))
+		if got != revision+1 {
+			t.Errorf("%sで、番号が %d から %d になった", name, revision, got)
+		}
+		revision = must[screen.Step](t)(documents.Undo("file", got)).Revision
+		if got := contentsOf(t, files); !reflect.DeepEqual(got, before) {
+			t.Errorf("%s: 1 回取り消した後 = %+v, want 元の文書", name, got.Elements)
+		}
+	}
 }
 
 func TestEmptiedFrameKeepsTheSizeOnScreen(t *testing.T) {
