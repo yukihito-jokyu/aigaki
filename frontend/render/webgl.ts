@@ -42,5 +42,10 @@ export function createScreen(CK: CanvasKit, canvas: HTMLCanvasElement) {
       return true;
     },
     release,
+    close() {
+      const made = handle > 0;
+      release();
+      if (made) (canvas.getContext("webgl2") ?? canvas.getContext("webgl"))?.getExtension("WEBGL_lose_context")?.loseContext();
+    },
   };
 }

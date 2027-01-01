@@ -16,7 +16,7 @@ export function undoTarget(command: string, focused: Pick<Element, "matches"> | 
 
 type Shown = { activeElement: Pick<Element, "matches"> | null; querySelector: (selectors: string) => unknown; getSelection: () => Pick<Selection, "type"> | null };
 
-const HOLDING_KEYS = ":is(.menu-outside, .ghost, dialog, [role=dialog], :popover-open)";
+const HOLDING_KEYS = ":is(.menu-outside, .ghost, .preview, dialog, [role=dialog], :popover-open)";
 
 const canvasHasKeys = (page: Shown) => !isTyping(page.activeElement) && !page.querySelector(HOLDING_KEYS);
 
@@ -50,8 +50,12 @@ export const toolCommand = (command: KeyCommand | undefined, page: Shown): Exclu
 
 type Pressed = Key & Pick<KeyboardEvent, "keyCode" | "isComposing" | "defaultPrevented" | "repeat">;
 
+const isPlain = (event: Pressed) => !(event.repeat || isHeld(event) || event.keyCode === 229 || event.isComposing || event.defaultPrevented);
+
+export const endsPreview = (event: Pressed): boolean => event.key === "Escape" && isPlain(event);
+
 export function leavesPen(event: Pressed, focused: Pick<Element, "matches"> | null, menu: boolean): boolean {
-  if (menu || event.repeat || isTyping(focused) || isHeld(event) || event.keyCode === 229 || event.isComposing || event.defaultPrevented) return false;
+  if (menu || isTyping(focused) || !isPlain(event)) return false;
   return event.key === "Escape" || (event.key === "Enter" && (!focused || focused.matches("body")));
 }
 

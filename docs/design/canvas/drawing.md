@@ -36,7 +36,7 @@ sequenceDiagram
 | 2 | `frontend/sync/documents.ts` |
 | 3 | `internal/adapter/screen/contents.go`。画面で受け取る型は `frontend/render/document.ts` |
 | 4 | `frontend/render/scene.ts`。先に行う自動配置の計算は [layout.md](layout.md) に書く |
-| 5、7 | `frontend/render/painter.ts`。文字の並べ方と、Mac の書体の読み込みは [text.md](text.md) に書く。WebGL の描画先は `frontend/render/webgl.ts` |
+| 5、7 | `frontend/render/painter.ts`。文字の並べ方と、Mac の書体の読み込みは [text.md](text.md) に書く。WebGL の描画先は `frontend/render/webgl.ts`、描画先を画面の倍率に合わせ、失ったら作り直す面は `frontend/render/surface.ts` |
 | 11 の窓口 | `internal/adapter/screen/images.go` |
 | 11、12 | `frontend/render/images.ts` |
 | 6、9 | `frontend/editor/canvas/viewer.ts`。計算は `frontend/editor/canvas/view.ts`、記録は `frontend/editor/canvas/remembered.ts` |
@@ -52,6 +52,7 @@ sequenceDiagram
 |---|---|
 | WebGL 2 で描く | 1,000 要素がすべて見える[試作](https://github.com/yukihito-jokyu/aigaki/blob/293166428c4c36461eef4b6a2a645b48786704e9/docs/design/2-wails-canvaskit.md#結果)で、目標の平均毎秒 30 フレームに届いた。CPU 描画は 5 回とも届かず、背景ぼかしなどの画素も WebGL と違った |
 | `MakeWebGLCanvasSurface`、別名の `MakeCanvasSurface`、CPU で描く `MakeSWCanvasSurface` を使わず、GPU コンテキストを 1 つ保って、大きさが変わったときに描画先だけを作り直す。使っていないことは、`frontend/render/webgl.test.ts` が調べる | `MakeWebGLCanvasSurface` は、呼ぶたびに GPU コンテキストを作り、失敗すると、`Error` ではない例外を投げるか、黙って CPU 描画に替わる |
+| 描画先を閉じたら、GPU コンテキストも、その場で手放す | 任せておくと、WebKit は、閉じたキャンバスのコンテキストを 15 個ほど持ち続ける。ファイルの開き直しとプレビューをくり返すと、300 MB ほどが返らなくなる |
 | 画面には、描画と編集に使う項目だけを専用の形で渡す | 保存の形を変えても、画面に響かない |
 | 共通部品、変数、モードは画面側で解決する | プレビューと書き出しも、同じ処理を使う |
 | 文書を受け取るたびに一覧を全部作り直し、文字の `Paragraph` は、文字、使える書体、色、大きさ、行間、揃え、幅の種類、固定幅なら幅が、どれも同じなら使い回す。使い終わったら `delete()` で wasm のメモリを解放する | 時間がかかるのは文字の並べ直しである。原本や変数の変更も、影響する要素の値が変わるので、参照を逆にたどらずに見つかる |
@@ -75,7 +76,7 @@ sequenceDiagram
 | カーソルの位置は、編集画面を開く前から、ページ全体の `mousemove` で覚える | カーソルの下に後からキャンバスが現れても、WebKit はカーソルが動くまで何も送らない |
 | ⌘ を押しながらホイールを回すと、カーソルの下を動かさずに拡大縮小する。上に回すと拡大し、倍率は回した量に合わせて変える。1 回の通知で変えるのは 1.35 倍までにする。キャンバスに重ねて出す知らせとボタンの上で回しても、同じに動かす | トラックパッドがなくても、キーボードとマウスで拡大縮小できる。マウスを速く回すと 1 回の通知の量が大きくなり、上限がないと見たい所を行き過ぎる。表示を動かす途中で、知らせがカーソルの下に来ても、止まらない |
 | ホイールの通知が 0.2 秒以内の間隔で続く間は、途中で ⌘ を押しても離しても、始めの動きを続ける | トラックパッドから指を離した後も、慣性の通知が続く。その間に ⌘S や ⌘Z を押すと、⌘ が付いて届き、倍率が変わる。慣性かどうかは、通知からは分からない |
-| ファイルの一覧と、保存失敗、復旧の提案、ファイルかページの名前の入力、ページの削除の確認、原本の文字を消す前の確認、使用中の原本の知らせ、「変更できませんでした」、「削除できませんでした」、「グループを解除できませんでした」のモーダルが出ている間は、⌘+、⌘-、⌘0 で何も変えない | 見えていないか、覆われているキャンバスが動くと、戻ったときに場所を見失う |
+| ファイルの一覧と、保存失敗、復旧の提案、ファイルかページの名前の入力、ページの削除の確認、原本の文字か遷移の行き先を消す前の確認、使用中の原本の知らせ、「変更できませんでした」、「削除できませんでした」、「グループを解除できませんでした」のモーダルが出ている間は、⌘+、⌘-、⌘0 で何も変えない | 見えていないか、覆われているキャンバスが動くと、戻ったときに場所を見失う |
 | 移動は `wheel`、ピンチは `gesturestart` と `gesturechange` で受ける | WKWebView は、ピンチを `ctrl` 付きの `wheel` では送らない |
 
 ### CanvasKit

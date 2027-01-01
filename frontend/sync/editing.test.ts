@@ -285,6 +285,26 @@ test("保存は、確定前の値が届いてから行い、断られても行�
   assert.deepEqual(accepted, ["保存"]);
 });
 
+test("プレビューは、確定前の値と、前の変更が確定して、画面に出てから始める。値が断られたら、始めない", async () => {
+  const { accepted, change } = file(5);
+  const { shown, whenSettled, draft, edit } = editing();
+  shown(5);
+  const seen: string[] = [];
+  draft().hold(() => edit(change("色")), () => {});
+  const before = edit(change("移動"));
+  const started = whenSettled(() => seen.push("始める"));
+  assert.deepEqual([seen, accepted], [[], []]);
+  await Promise.all([before, started]);
+  assert.deepEqual([seen, accepted], [[], ["色", "移動"]], "変えた文書が画面に届く前に始めた");
+  shown(7);
+  assert.deepEqual(seen, ["始める"]);
+
+  draft().hold(() => edit(() => Promise.reject(new Error("ロック中"))), () => {});
+  await assert.rejects(whenSettled(() => seen.push("断られた")));
+  shown(8);
+  assert.deepEqual(seen, ["始める"]);
+});
+
 test("編集を続けるのは、保存と、続けると頼んだ確定だけにする。ほかの操作では、値の入力を終える", async () => {
   const { change } = file(5);
   const { shown, draft, edit, step, save, settle, confirm, turnPage, finish } = editing();

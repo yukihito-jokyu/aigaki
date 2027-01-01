@@ -48,6 +48,7 @@ type UpdateElement struct {
 type DeleteElements struct {
 	IDs       []ElementID
 	WithTexts bool
+	WithLinks bool
 }
 
 type DuplicateElements struct {
@@ -82,7 +83,8 @@ type DuplicatePage struct {
 }
 
 type DeletePage struct {
-	ID PageID
+	ID        PageID
+	WithLinks bool
 }
 
 func (op RenameFile) apply(d *draft) error {
@@ -168,6 +170,9 @@ func (op DeleteElements) apply(d *draft) error {
 	if op.WithTexts {
 		d.dropLostTexts()
 	}
+	if op.WithLinks {
+		d.dropLostLinks()
+	}
 	return nil
 }
 
@@ -240,7 +245,20 @@ func (op DeletePage) apply(d *draft) error {
 	d.removePage(op.ID)
 	d.discard(d.subtree(page.Children...))
 	d.dropLostTexts()
+	if op.WithLinks {
+		d.dropLostLinks()
+	}
 	return nil
+}
+
+func (d *draft) dropLostLinks() {
+	for id, row := range d.elements {
+		if link, ok := row.Click.(GoTo); ok && d.elements[link.Frame] == nil {
+			unlinked := *row
+			unlinked.Click = nil
+			d.elements[id] = &unlinked
+		}
+	}
 }
 
 type draft struct {

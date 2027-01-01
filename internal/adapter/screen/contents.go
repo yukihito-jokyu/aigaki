@@ -1,6 +1,10 @@
 package screen
 
-import "aigaki/internal/domain/document"
+import (
+	"time"
+
+	"aigaki/internal/domain/document"
+)
 
 type Contents struct {
 	ID         document.FileID                           `json:"id"`
@@ -31,6 +35,7 @@ type Element struct {
 	HeightBy  string               `json:"heightBy,omitempty"`
 	Hidden    bool                 `json:"hidden"`
 	Locked    bool                 `json:"locked"`
+	Click     *Click               `json:"click,omitempty"`
 	Children  []document.ElementID `json:"children"`
 	Frame     *Frame               `json:"frame,omitempty"`
 	Rectangle *Rectangle           `json:"rectangle,omitempty"`
@@ -44,10 +49,18 @@ type Element struct {
 	Group     *Group               `json:"group,omitempty"`
 }
 
+type Click struct {
+	Frame   *document.ElementID `json:"frame,omitempty"`
+	Overlay bool                `json:"overlay,omitempty"`
+	Effect  string              `json:"effect"`
+	Seconds float64             `json:"seconds"`
+}
+
 type Frame struct {
 	Mode   string        `json:"mode"`
 	Fill   *Value[Color] `json:"fill,omitempty"`
 	Layout *Layout       `json:"layout,omitempty"`
+	Scroll string        `json:"scroll,omitempty"`
 }
 
 type Layout struct {
@@ -144,6 +157,7 @@ type Image struct {
 type Instance struct {
 	Component document.ComponentID         `json:"component"`
 	Choice    []string                     `json:"choice"`
+	Hover     []string                     `json:"hover,omitempty"`
 	Texts     map[document.TextRole]string `json:"texts"`
 }
 
@@ -209,10 +223,10 @@ func contents(doc document.Document) Contents {
 }
 
 func element(row document.Element, assets map[document.AssetID]document.Asset) Element {
-	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, WidthBy: string(row.WidthBy), HeightBy: string(row.HeightBy), Hidden: row.Hidden, Locked: row.Locked, Children: row.Children}
+	to := Element{Name: row.Name, X: row.X, Y: row.Y, Width: row.Width, Height: row.Height, WidthBy: string(row.WidthBy), HeightBy: string(row.HeightBy), Hidden: row.Hidden, Locked: row.Locked, Click: click(row.Click), Children: row.Children}
 	switch content := row.Content.(type) {
 	case document.Frame:
-		to.Frame = &Frame{string(content.Mode), fill(content.Fill), layout(content.Layout)}
+		to.Frame = &Frame{string(content.Mode), fill(content.Fill), layout(content.Layout), string(content.Scroll)}
 	case document.Rectangle:
 		to.Rectangle = &Rectangle{fill(content.Fill), stroke(content.Stroke), content.Opacity, number(content.CornerRadius)}
 	case document.Ellipse:
@@ -235,11 +249,25 @@ func element(row document.Element, assets map[document.AssetID]document.Asset) E
 		asset := assets[content.Asset]
 		to.Image = &Image{content.Asset, string(asset.Type), content.File, asset.Width, asset.Height}
 	case document.Instance:
-		to.Instance = &Instance{content.Component, content.Choice, content.Texts}
+		to.Instance = &Instance{content.Component, content.Choice, content.Hover, content.Texts}
 	case document.Group:
 		to.Group = &Group{}
 	}
 	return to
+}
+
+func click(from document.Action) *Click {
+	switch from := from.(type) {
+	case document.GoTo:
+		return &Click{&from.Frame, from.Overlay, string(from.Transition.Effect), seconds(from.Transition)}
+	case document.CloseOverlay:
+		return &Click{Effect: string(from.Transition.Effect), Seconds: seconds(from.Transition)}
+	}
+	return nil
+}
+
+func seconds(from document.Transition) float64 {
+	return float64(from.Duration) / float64(time.Second)
 }
 
 func fill(from *document.Value[document.Color]) *Value[Color] {

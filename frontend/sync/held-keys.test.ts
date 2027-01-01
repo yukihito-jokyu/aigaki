@@ -31,6 +31,7 @@ const holding = {
   値を選ぶ一覧: await draw("/editor/panels/ChoiceList.tsx", "ChoiceList", { label: "書体", value: "", options: [], field: { current: { offsetWidth: 0 } }, onChoose: ignore, onClose: ignore }),
 };
 const dialog = await draw("/files/Dialogs.tsx", "ConfirmDialog", { title: "", text: "", action: "", run: ignore, onClose: ignore });
+const preview = await draw("/preview/PreviewScreen.tsx", "PreviewScreen", { latest: { document: {}, revision: 1 }, start: "", covered: false, onEnd: ignore });
 const question = { source: "codex", product: "Codex", file: { id: "a", name: "注文画面" }, place: [], level: "" };
 const passing = {
   何も開いていない: "",
@@ -75,6 +76,13 @@ test("メニュー、色の画面、値を選ぶ一覧が開いている間と�
 
 test("ダイアログが出ている間は、選んだ要素とツールのキーも、取り消しも効かせない", () => {
   assert.deepEqual(reaching(pageWith(dialog), true), { keys: none(5), copying: none(2), elements: none(3), others: none(7), file: none(2) });
+});
+
+test("プレビューの間は、隠した編集画面の要素とツールのキーも、取り消しも効かせない", () => {
+  assert.deepEqual(reaching(pageWith(preview), true), { keys: none(5), copying: none(2), elements: none(3), others: none(7), file: none(2) });
+  const editor = readFileSync(join(import.meta.dirname, "../editor/EditorScreen.tsx"), "utf8");
+  const guards = [/undoTarget\(command, document\.activeElement, (.*)\) !== "file"/, /const left = (.*) && leavesPen/].map((guard) => /!playing/.test(guard.exec(editor)![1]!));
+  assert.deepEqual(guards, [true, true], "プレビューの間に ⌘Z で文書が変わるか、Escape で描いていたペンが終わる。直し方: EditorScreen.tsx で、playing の間は、undoTarget に覆われていると渡し、leavesPen を呼ばない");
 });
 
 test("何も開いていないときと、AI の知らせが出ているだけのときは、選んだ要素とツールのキーを効かせる", () => {

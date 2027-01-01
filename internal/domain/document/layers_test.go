@@ -162,11 +162,17 @@ func TestGroupIsPlacedInTheNearestParentOfAllElements(t *testing.T) {
 }
 
 func TestUngroupingPutsTheContentsInItsPlace(t *testing.T) {
-	got := apply(t, layers(), document.UngroupElements{IDs: ids{"outer"}})
+	linked := apply(t, layers(), change(layers(), "outer", func(a *document.Attributes) { a.Click = goTo("detail") }))
+	got := applyAndUndo(t, linked, document.UngroupElements{IDs: ids{"outer"}})
 	samePositions(t, "入れ子のグループ", got, layers())
 	checkChildren(t, "入れ子のグループ", got, map[document.ElementID]ids{"screen": {"first", "inside", "inner", "last", "detail"}})
 	if _, found := got.Elements["outer"]; found {
 		t.Error("解除したグループが残った")
+	}
+	for id, row := range got.Elements {
+		if row.Click != nil {
+			t.Errorf("解除したグループの動作が、%s に移った: %+v", id, row.Click)
+		}
 	}
 
 	hidden := layers()

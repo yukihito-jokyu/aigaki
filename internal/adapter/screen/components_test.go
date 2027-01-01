@@ -88,10 +88,10 @@ func TestOwnTextsAreDeletedOnlyWhenAllowed(t *testing.T) {
 	must[int](t)(documents.RegisterComponent("file", 0, "group", "card", "root", "カード", 0, 0))
 	must[session.Snapshot](t)(files.Apply("file", 1, document.ChangeTexts{ID: "group", Texts: map[document.TextRole]string{"text": "ログイン"}}))
 	before := contentsOf(t, files)
-	if _, err := documents.DeleteElements("file", 2, ids{"text"}, nil, false); !errors.Is(err, document.ErrReference) || !reflect.DeepEqual(contentsOf(t, files), before) {
+	if _, err := documents.DeleteElements("file", 2, ids{"text"}, nil, false, false); !errors.Is(err, document.ErrReference) || !reflect.DeepEqual(contentsOf(t, files), before) {
 		t.Errorf("許しのない削除 = %v, 文書 = %+v", err, contentsOf(t, files))
 	}
-	revision := must[int](t)(documents.DeleteElements("file", 2, ids{"text"}, nil, true))
+	revision := must[int](t)(documents.DeleteElements("file", 2, ids{"text"}, nil, true, false))
 	after := contentsOf(t, files)
 	if _, left := after.Elements["text"]; left || !reflect.DeepEqual(after.Elements["group"].Content, document.Instance{Component: "card"}) {
 		t.Errorf("許しのある削除の後 = %+v", after.Elements)
@@ -229,7 +229,7 @@ func TestTheOriginalIsDeletedTogetherWithItsInstances(t *testing.T) {
 			contents.Settings.PageOrder = []document.PageID{"parts", "page", "other"}
 		}
 		files, documents := openContents(t, contents)
-		revision := must[int](t)(documents.DeleteElements("file", 0, ids{"original", "button"}, nil, false))
+		revision := must[int](t)(documents.DeleteElements("file", 0, ids{"original", "button"}, nil, false, false))
 		got := contentsOf(t, files)
 		if len(got.Components) != 0 || got.Pages["parts"].Children != nil || got.Elements["detail"].Children != nil {
 			t.Errorf("%s から消した後 = %+v", first, got)

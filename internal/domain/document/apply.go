@@ -56,5 +56,9 @@ func (d Document) Apply(operations ...Operation) (Document, Patch, error) {
 		return Document{}, Patch{}, err
 	}
 	patch := reconcile(d.id, d.tables, &next.tables)
-	return Document{id: d.id, tables: next.tables, places: next.places}, patch, nil
+	changed := Document{id: d.id, tables: next.tables, places: next.places}
+	if changed.looksLike(d, patch) {
+		return d, Patch{}, nil
+	}
+	return changed, patch, nil
 }

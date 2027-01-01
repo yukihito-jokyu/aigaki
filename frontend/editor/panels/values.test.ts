@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { common, hexOf, hintOf, MIXED, readColumns, readLength, readName, readOpacity, readPosition, readSides, readSize, spokenOf, withHex } from "./values.ts";
+import { common, hexOf, hintOf, MIXED, readColumns, readLength, readName, readOpacity, readPosition, readSeconds, readSides, readSize, spokenOf, withHex } from "./values.ts";
 
 const unread = (text: string) =>
-  `「${text}」を、書いたとおりの数として読まない。直し方: frontend/editor/panels/values.ts の readPosition か、それを使う readLength、readOpacity、readSides、readColumns を直す。日本語入力で入る数字と記号は、半角の数字と「-」に直してから読む`;
+  `「${text}」を、書いたとおりの数として読まない。直し方: frontend/editor/panels/values.ts の readPosition か、それを使う readLength、readOpacity、readSides、readColumns、readSeconds を直す。日本語入力で入る数字と記号は、半角の数字と「-」に直してから読む`;
 
 test("大きさは、0 以上の数だけを受け付け、全角の数字も読む", () => {
   const accepted = { "390": 390, "0": 0, " 12.5 ": 12.5, "８４４": 844, "１２．５": 12.5 };
@@ -38,6 +38,11 @@ test("不透明度は 0 から 100 まで、角の数は 3 から 60 までの�
 test("列数は、1 以上の整数だけを受け付け、全角の数字も読む", () => {
   for (const [text, columns] of Object.entries({ "1": 1, "３": 3, "１２": 12, " 2 ": 2, "　２": 2, "２．０": 2, "61": 61, "9007199254740991": 9007199254740991 })) assert.equal(readColumns(text), columns, unread(text));
   for (const text of ["", " ", "0", "０", "-1", "−1", "－1", "ー1", "‐2", "+2", "＋２", "1.5", "１．５", "２。", "１、０００", "１，０００", "2列", "abc", "9007199254740992", "9".repeat(400)]) assert.equal(readColumns(text), undefined, text);
+});
+
+test("時間は、0 から 10 までの秒を受け付け、全角の数字と「．」、後ろの「秒」と「s」も読む。「。」「，」「ー」は、小数点とも数とも読まない", () => {
+  for (const [text, seconds] of Object.entries({ "0": 0, "0.2": 0.2, "10": 10, "１．５": 1.5, " 3 ": 3, "　３　": 3, "2秒": 2, "0.3 秒": 0.3, "０．３　秒": 0.3, "1s": 1, "１ｓ": 1 })) assert.equal(readSeconds(text), seconds, unread(text));
+  for (const text of ["", "秒", "s", "-1", "−1", "－1", "ー1", "10.1", "11", "0。2", "0，2", "0,2", "0、2", "2秒秒", "200ms", "1分", "abc", "9".repeat(400)]) assert.equal(readSeconds(text), undefined, text);
 });
 
 test("選んだ要素の値がすべて同じならその値、1 つでも違えば混在になる", () => {

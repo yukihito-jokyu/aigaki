@@ -38,6 +38,15 @@ test("キャンバスは、いま描いている文書の一覧から、離す�
   );
 });
 
+test("キャンバスは、描画先を閉じたときの倍率と位置を、次に開く描画先へ渡す", () => {
+  const source = readFileSync(join(import.meta.dirname, "Canvas.tsx"), "utf8");
+  assert.deepEqual(
+    source.match(/.*\bkept\b.*/g)?.map((line) => line.trim()),
+    ["const kept = useRef<Kept>(undefined);", "kept: kept.current,", "kept.current = opened?.close() ?? kept.current;"],
+    "プレビューから戻ると、動かしていないページの倍率と位置が変わる。直し方: close の返す倍率と位置を持ち、次の openStage に渡す",
+  );
+});
+
 test("離すと入る所の枠を、囲む所の外側に、青で引く", () => {
   assert.match(
     readFileSync(join(import.meta.dirname, "../../app.css"), "utf8"),

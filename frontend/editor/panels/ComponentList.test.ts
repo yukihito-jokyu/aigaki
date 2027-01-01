@@ -29,7 +29,7 @@ test("右の欄は、原本か、その中を選ぶと、一番上に、部品�
   const document = laidOut(everyKind());
   const [page] = document.pages!;
   const chosen = chosenOf(document, page, piecesOf(document, page), ["shape"]);
-  const shown = (edited?: object) => words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, variables: { colors: [], numbers: [] }, edits: { draft: () => ({}) }, edited }))).slice(1, 4);
+  const shown = (edited?: object) => words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, variables: { colors: [], numbers: [] }, edits: { draft: () => ({}) }, edited }))).slice(2, 5);
   assert.deepEqual(shown({ name: "ボタン", places: 8 }), ["ボタンの原本", "変えると、使っている8か所に反映されます。", "名前"]);
   assert.deepEqual(shown({ name: "ボタン", places: 0 }), ["ボタンの原本", "まだ、どこにも置いていません。", "名前"]);
   assert.equal(shown()[0], "名前");
@@ -37,8 +37,8 @@ test("右の欄は、原本か、その中を選ぶと、一番上に、部品�
 
 test("右の欄は、ロック中か非表示の原本を選ぶと、部品の名前と、変わる所の数だけを出す", () => {
   const markup = renderToStaticMarkup(createElement(DesignPanel, { chosen: [], units: 0, edits: { draft: () => ({}) }, edited: { name: "ボタン", places: 8 } }));
-  assert.deepEqual(words(markup), ["デザイン", "ボタンの原本", "変えると、使っている8か所に反映されます。"]);
-  assert.doesNotMatch(markup, /<(?:input|button|textarea|select)/);
+  assert.deepEqual(words(markup), ["デザイン", "プロトタイプ", "ボタンの原本", "変えると、使っている8か所に反映されます。"]);
+  assert.doesNotMatch(markup.slice(markup.indexOf("</div>")), /<(?:input|button|textarea|select)/);
 });
 
 test("右の欄は、置いた部品を選ぶと「原本を見る」と「連動を解除」を出し、解除するとどうなるかを書く", () => {
@@ -47,11 +47,11 @@ test("右の欄は、置いた部品を選ぶと「原本を見る」と「連�
   const chosen = chosenOf(document, page, piecesOf(document, page), ["button"]);
   const shown = (props: object) => words(renderToStaticMarkup(createElement(DesignPanel, { chosen, units: 1, variables: { colors: [], numbers: [] }, edits: { draft: () => ({}) }, ...props })));
   const linked = shown({ original: { name: "ボタンの部品", onShow() {} }, onDetach() {} });
-  assert.deepEqual([linked.slice(1, 4), linked.slice(-2)], [["名前", "ボタンの部品", "原本を見る"], ["連動を解除", "解除すると、原本を変えても変わりません。"]]);
-  assert.deepEqual(shown({}).filter((text) => linked.slice(2, 4).includes(text) || linked.slice(-2).includes(text)), []);
-  assert.deepEqual(shown({ chosen: [], original: { name: "ボタンの部品", onShow() {} }, onDetach() {} }), ["デザイン", "ボタンの部品", "原本を見る", "連動を解除", "解除すると、原本を変えても変わりません。"], "中身が見えない部品だけを選んだとき");
-  assert.deepEqual(shown({ chosen: [], onDetach() {}, ownTexts: { id: "button", texts: [{ id: "a", role: "a", name: "題", text: "見えない", own: true, hidden: true }] } }).slice(1, 4), ["文字", "見えない", "空にすると、原本の文字に戻ります。"], "中身が見えない部品の個別の文字");
-  assert.deepEqual(shown({ chosen: [] }), ["デザイン", "画面や要素を選ぶと、ここに設定が出ます。"]);
+  assert.deepEqual([linked.slice(2, 5), linked.slice(-2)], [["名前", "ボタンの部品", "原本を見る"], ["連動を解除", "解除すると、原本を変えても変わりません。"]]);
+  assert.deepEqual(shown({}).filter((text) => linked.slice(3, 5).includes(text) || linked.slice(-2).includes(text)), []);
+  assert.deepEqual(shown({ chosen: [], original: { name: "ボタンの部品", onShow() {} }, onDetach() {} }), ["デザイン", "プロトタイプ", "ボタンの部品", "原本を見る", "連動を解除", "解除すると、原本を変えても変わりません。"], "中身が見えない部品だけを選んだとき");
+  assert.deepEqual(shown({ chosen: [], onDetach() {}, ownTexts: { id: "button", texts: [{ id: "a", role: "a", name: "題", text: "見えない", own: true, hidden: true }] } }).slice(2, 5), ["文字", "見えない", "空にすると、原本の文字に戻ります。"], "中身が見えない部品の個別の文字");
+  assert.deepEqual(shown({ chosen: [] }), ["デザイン", "プロトタイプ", "画面や要素を選ぶと、ここに設定が出ます。"]);
 });
 
 test("右の欄は、置いた部品の文字の欄を「原本を見る」のすぐ下に出す。1 つなら「文字」、2 つ以上なら要素の名前を付ける。個別の文字のそばにだけ戻し方を書き、ほかの欄でも、その行の場所は空けておく。個別の文字のない非表示の文字は出さない", () => {

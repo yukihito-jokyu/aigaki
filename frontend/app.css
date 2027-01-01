@@ -35,6 +35,7 @@ button {
 }
 
 .header {
+  min-height: 57px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -88,9 +89,30 @@ button {
   background: var(--accent-soft);
 }
 
+.header .side:last-child {
+  justify-content: flex-end;
+  padding-right: 44px;
+}
+
 .header .access {
-  margin-right: 44px;
-  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.play {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .play span {
+    display: none;
+  }
 }
 
 .shapes {
@@ -893,6 +915,65 @@ button {
   background: var(--bg-soft);
 }
 
+.preview {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.preview > .editor {
+  overflow: hidden;
+}
+
+.news {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.plate {
+  position: absolute;
+  box-shadow: var(--shadow-stage);
+}
+
+.screens {
+  position: absolute;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: plus-lighter;
+}
+
+.screen.over {
+  --bg-soft: #00000000;
+  mix-blend-mode: normal;
+}
+
+.screen > *,
+.shade {
+  position: absolute;
+}
+
+.shade {
+  inset: 0;
+}
+
+.screen[hidden] {
+  display: none;
+}
+
+.screen > div > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .editor > .refresh-failed,
 .canvas > .refresh-failed {
   position: absolute;
@@ -933,7 +1014,8 @@ button {
 
 .frames,
 .typing-marks,
-.pen-marks {
+.pen-marks,
+.links {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -1015,7 +1097,8 @@ button {
   border-bottom: 1.5px solid var(--ink);
 }
 
-.pen-marks svg {
+.pen-marks svg,
+.links svg {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -1026,6 +1109,33 @@ button {
 
 .pen-marks .handle-line {
   stroke-width: 1.5px;
+}
+
+.links circle {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.link-name {
+  position: absolute;
+  display: flex;
+  width: max-content;
+  max-width: min(16em, calc(100% - 16px));
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  white-space: nowrap;
+}
+
+.link-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.link-page {
+  flex: none;
+  max-width: 8em;
 }
 
 .point {
@@ -1243,23 +1353,6 @@ button {
   margin: 0;
   color: var(--ink-soft);
   word-break: keep-all;
-}
-
-.tabs {
-  display: flex;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--bg-soft);
-}
-
-.tabs span {
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: var(--shadow-paper);
-  font-weight: 700;
-  line-height: 28px;
 }
 
 .settings {
@@ -1930,6 +2023,7 @@ label.field {
 }
 
 .save-state {
+  flex: none;
   color: var(--ink-soft);
 }
 

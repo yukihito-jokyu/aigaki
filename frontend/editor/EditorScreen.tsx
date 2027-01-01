@@ -2,7 +2,9 @@ import { Activity, type ReactNode, type RefObject, useEffect, useMemo, useRef, u
 import { flushSync } from "react-dom";
 import { ConfirmDialog, type Failure, FailureDialog, type Naming, renaming, type Rows } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
-import type { Color, Contents } from "../render/document.ts";
+import { PreviewScreen } from "../preview/PreviewScreen.tsx";
+import { startOf } from "../preview/screens.ts";
+import type { Color, Contents, Page } from "../render/document.ts";
 import { sizeSeen, sourceOf } from "../render/images.ts";
 import { foreseen, type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout, partRects, staysFrom } from "../render/layout.ts";
 import { loadEngine, missingFonts } from "../render/load.ts";
@@ -56,7 +58,7 @@ import { type Save, saveLabel } from "../sync/saves.ts";
 import { useLatest } from "../sync/useLatest.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { ComponentList } from "./panels/ComponentList.tsx";
-import { componentsOf, editedIn, erasing, LosesTexts, losesTexts, originalInUse, ownSizes, type Places, textInUse, textsOf } from "./panels/components.ts";
+import { componentsOf, editedIn, erasing, linksLost, Loses, type Losses, lossesOf, originalInUse, ownSizes, type Places, textInUse, textsOf } from "./panels/components.ts";
 import { DesignPanel } from "./panels/DesignPanel.tsx";
 import { LayerList } from "./panels/LayerList.tsx";
 import { LayerMenu } from "./panels/LayerMenu.tsx";
@@ -64,11 +66,13 @@ import { type Action, actionsOf, detachable, type Drop, editable, forgetArrived,
 import { MissingFonts } from "./panels/MissingFonts.tsx";
 import { PageList } from "./panels/PageList.tsx";
 import { openChanged, openPage, shownPage, withShownPage } from "./panels/pages.ts";
+import { screensFor } from "./panels/prototype.ts";
+import { PrototypeFields } from "./panels/PrototypeFields.tsx";
 import { refusalOf } from "./panels/sizing.ts";
 import { hexOf } from "./panels/values.ts";
 import { VariableFields } from "./panels/VariableFields.tsx";
 import { VariableList } from "./panels/VariableList.tsx";
-import { axesOf, choicesOf, chosenFor, type Names, newChoice, withAxis, withAxisNamed, withOptionNamed } from "./panels/variants.ts";
+import { axesOf, choicesOf, chosenFor, hoveredFor, hoversOf, type Names, newChoice, withAxis, withAxisNamed, withOptionNamed } from "./panels/variants.ts";
 import { type Asking, assignAll, type Bindable, deletingVariable, newVariable, pressedIn, shownIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
@@ -96,8 +100,9 @@ const NOT_COPIED = { ...NOT_CHANGED, title: "コピーできませんでした" 
 const TYPED = "打った文字は、まだファイルに入っていません。閉じる前にコピーできます。";
 const NOT_DELETED = {
   title: "削除できませんでした",
-  reason: "ほかの要素の移動先になっているか、中にロックした要素があります。",
+  reason: "中にロックした要素があります。",
 };
+const PAGE_NOT_DELETED = { ...NOT_CHANGED, title: "削除できませんでした" };
 const NOT_UNGROUPED = { title: "グループを解除できませんでした", reason: "中にロックした要素があります。" };
 
 type EditorScreenProps = {
@@ -130,7 +135,7 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
   const [working, setWorking] = useState<Working>({ selected: [] });
   const [selectionBefore] = useState(fallbacks);
   const [check] = useState(() => checkingOnce(missingFonts, onMissing));
-  const [refused, setRefused] = useState<Refusal | LosesTexts>();
+  const [refused, setRefused] = useState<Refusal | Loses>();
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
   const [deletingId, setDeleting] = useState<string>();
   const [asked, setAsked] = useState<Asking>();
@@ -144,6 +149,8 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
   const dropping = useRef<(component: string, at: { clientX: number; clientY: number }) => void>(null);
   const [listing, setListing] = useState<"layers" | "components" | "variables">("layers");
   const [pressedVariable, setPressedVariable] = useState<string>();
+  const [prototyping, setPrototyping] = useState(false);
+  const [playing, setPlaying] = useState<string>();
 
   const pages = file?.document.pages ?? [];
   const known = withShownPage(opened, pages);
@@ -179,19 +186,22 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
   const component = others.length === 0 && components.find(({ originals }) => originals.some((one) => one.root === root));
   const original = component ? { name: component.name, onShow: () => showOriginal(root!) } : undefined;
   const variants = file && choicesOf(file.document, instances);
+  const hovers = file && hoversOf(file.document, instances);
   const edited = editedIn(components, layers, marked(layers, selected));
   const named = chosenElements.length === 1 && chosenElements[0]!.id === edited?.root ? edited.root : undefined;
   const variables = useMemo(() => (file ? variablesOf(file.document, page) : NO_VARIABLES), [file, page]);
   const first = pieces.find(({ node }) => node.id === chosenElements[0]?.id);
   const offered = useMemo(() => (file ? variablesOf(file.document, page, first) : NO_VARIABLES), [file, page, first]);
   if (deletingId && !deleting) setDeleting(undefined);
+  const unlinked = deleting ? linksLost(file!.document, deleting.children ?? []) : [];
   if (asked && ![...variables.colors, ...variables.numbers].some(({ id }) => id === asked.id)) setAsked(undefined);
+  const startsFrom = file && page && startOf(file.document, page, selected[0]);
   const variable = listing === "variables" ? pressedIn(variables, pressedVariable, selected) : undefined;
 
   const change = (send: Send, failure = NOT_CHANGED) => {
     setStuck(undefined);
     return onRefused(edits.edit(send), (error) => {
-      if (error instanceof LosesTexts) return flushSync(() => setRefused((now) => now ?? error));
+      if (error instanceof Loses) return flushSync(() => setRefused((now) => now ?? error));
       const refusal = error instanceof Unfit ? { ...failure, reason: error.message } : failure;
       flushSync(() => setRefused(file ? refusalOf(refusal, error, file.document) : refusal));
     });
@@ -294,13 +304,18 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
   const askDeletion = (id: string, seen?: Asking) =>
     change(onLaid(deletingVariable(id, seen, setAsked, (revision, uses) => deleteVariable(fileId, revision, id, uses)))).catch(ignore);
   const leave = () => leaveDraft(document.activeElement as HTMLElement | null);
+  const play = (start: string) => {
+    leave();
+    edits.whenSettled(() => setPlaying(start)).catch(ignore);
+  };
   const sendChanges = async (revision: QueuedRevision, changes: Changes) => {
     const { laid, rects, engine } = await laying(revision);
     return changeElements(fileId, revision, foreseen(laid, changes, engine), rects);
   };
-  const sendDeletion = async (revision: QueuedRevision, ids: string[], seen?: Rows) => {
+  const sendDeletion = async (revision: QueuedRevision, ids: string[], seen?: Losses) => {
     const { laid, rects } = await laying(revision);
-    return deleteElements(fileId, revision, ids, rects, losesTexts(laid, ids, seen));
+    const { texts, links } = lossesOf(laid, ids, seen);
+    return deleteElements(fileId, revision, ids, rects, texts.length > 0, links.length > 0);
   };
   const replaceFonts = async (fonts: Replacing) => {
     await edits.edit(async (revision) => saveReplaced(await loadEngine(), queuedLoad(source.load, revision), fonts, sendChanges));
@@ -359,7 +374,7 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
     const send = onLaid((now, rects) =>
       savePath(selected[0]!, edit, {
         change: (revision, changes) => changeElements(fileId, revision, changes, rects),
-        remove: (revision, ids) => deleteElements(fileId, revision, ids, rects, false),
+        remove: sendDeletion,
       })(now),
     );
     return change(send);
@@ -403,12 +418,20 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
   };
   const position = (changes: Changes) =>
     change(onLaid(({ document, revision }, rects, engine) => changeElements(fileId, revision, positioned(document, page?.id, changes, engine), rects)), notMoved(Object.keys(changes)));
-  const remove = (ids: string[], seen?: Rows) => {
+  const remove = (ids: string[], seen?: Losses) => {
     change((revision) => sendDeletion(revision, ids, seen), notDeleted(ids)).catch(ignore);
   };
-  const erase = ({ ids, rows }: LosesTexts) => {
+  const erase = ({ ids, losses }: Loses) => {
     closeRefusal();
-    remove(ids, rows);
+    remove(ids, losses);
+  };
+  const removePage = ({ id, children }: Page, seen: Rows) => {
+    const send = onLatest(source.load, ({ document, revision }) => {
+      const links = linksLost(document, pageOf(document, id)?.children ?? []);
+      if (JSON.stringify(links) !== JSON.stringify(seen)) throw new Unfit("一緒に外れる動作が、いま変わったところです。もう一度試してください。");
+      return deletePage(fileId, revision, id, links.length > 0);
+    });
+    return changePages(send, originalInUse(file!.document, children ?? []) ?? PAGE_NOT_DELETED);
   };
   const group = (ids: string[]) => {
     const as = crypto.randomUUID();
@@ -469,8 +492,8 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
       onAdd: (at: number) => void addVariantOf(root, at),
     };
   };
-  const chooseVariant = (root: string) =>
-    void change(onLatest(source.load, ({ document, revision }) => sendChanges(revision, chosenFor(document, instances, root)))).catch(ignore);
+  const chooseVariant = (changesFor: typeof chosenFor) => (root: string) =>
+    void change(onLatest(source.load, ({ document, revision }) => sendChanges(revision, changesFor(document, instances, root)))).catch(ignore);
   const act = (action: Action, ids: string[]) => {
     const send = (edit: Send) => void change(edit).catch(ignore);
     switch (action) {
@@ -570,7 +593,7 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
         edits.save(() => saveFile(fileId)).catch(ignore);
       }
       editSelected(command);
-      if (!file || undoTarget(command, document.activeElement, covered || !!refused) !== "file") return;
+      if (!file || undoTarget(command, document.activeElement, covered || !!refused || !!playing) !== "file") return;
       setStuck(undefined);
       // 取り消しとやり直しで届くグループは、自分で作ったものでも選び直す。
       made.clear();
@@ -594,7 +617,7 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
       const command = commandOfKey(event);
       const drawing = file && toolCommand(command, document);
       if (drawing) setChosen(drawing);
-      const left = pen && !covered && !refused && leavesPen(event, document.activeElement, !!document.querySelector(".menu"));
+      const left = pen && !covered && !refused && !playing && leavesPen(event, document.activeElement, !!document.querySelector(".menu"));
       if (left) leavePen();
       if (drawing || left || editSelected(command)) event.preventDefault();
     };
@@ -604,164 +627,191 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
 
   return (
     <>
-      <header className="header">
-        <div className="side">
-          <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={onBack}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M15 6l-6 6 6 6" />
-            </svg>
-          </button>
-          <h1 className="name">
-            {file && (
-              <button
-                type="button"
-                title="名前を変える"
-                onClick={() => onNaming(renaming(file.document.name, (name) => renameFile(fileId, name)))}
-              >
-                {file.document.name}
-              </button>
-            )}
-          </h1>
-          {file && save && (
-            <span className="save-state" role="status">
-              {save.state === "failed" ? (
-                <button type="button" className="save-failed" onClick={onFailure}>
-                  {saveLabel(save, file.revision)}
+      <Activity mode={playing ? "hidden" : "visible"}>
+        <header className="header">
+          <div className="side">
+            <button type="button" className="back" aria-label="ファイル一覧へ戻る" onClick={onBack}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 6l-6 6 6 6" />
+              </svg>
+            </button>
+            <h1 className="name">
+              {file && (
+                <button
+                  type="button"
+                  title="名前を変える"
+                  onClick={() => onNaming(renaming(file.document.name, (name) => renameFile(fileId, name)))}
+                >
+                  {file.document.name}
                 </button>
-              ) : (
-                saveLabel(save, file.revision)
               )}
-            </span>
-          )}
-        </div>
-        <ToolBar tool={tool} onChoose={setChosen} onImage={() => placeChosen().catch(ignore)} />
-        <div className="side">{access}</div>
-      </header>
-      <div className="workspace">
-        <div className="left-column">
-          <PageList
-            pages={pages}
-            shown={page}
-            covered={covered || !!refused}
-            onOpen={open}
-            onAdd={() => addPage((revision, id) => createPage(fileId, revision, id))}
-            onRename={({ id, name }) =>
-              onNaming(renaming(name, (name) => edits.edit((revision) => renamePage(fileId, revision, id, name))))
-            }
-            onDuplicate={(original) => addPage((revision, id) => duplicatePage(fileId, revision, original, id))}
-            onMove={(id, by) => changePages((revision) => movePage(fileId, revision, id, by))}
-            onDelete={setDeleting}
-          />
-          <hr />
-          <div className="sidebar layers">
-            <div className="segments" role="group" aria-label="一覧の種類">
-              <button type="button" aria-pressed={listing === "layers"} onClick={() => setListing("layers")}>
-                レイヤー
-              </button>
-              <button type="button" aria-pressed={listing === "components"} onClick={() => setListing("components")}>
-                部品
-              </button>
-              <button type="button" aria-pressed={listing === "variables"} onClick={() => setListing("variables")}>
-                変数
-              </button>
-            </div>
-            <Activity mode={listing === "layers" ? "visible" : "hidden"}>
-              <LayerList layers={layers} selected={selected} covered={covered || !!refused} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
-            </Activity>
-            {listing === "components" && (
-              <ComponentList components={components} selected={selected} covered={covered || !!refused} onShow={showOriginal} onDrop={(id, at) => dropping.current?.(id, at)} />
+            </h1>
+            {file && save && (
+              <span className="save-state" role="status">
+                {save.state === "failed" ? (
+                  <button type="button" className="save-failed" onClick={onFailure}>
+                    {saveLabel(save, file.revision)}
+                  </button>
+                ) : (
+                  saveLabel(save, file.revision)
+                )}
+              </span>
             )}
-            {listing === "variables" && file && <VariableList {...variables} shown={variable?.id} onShow={showVariable} onAdd={addVariable} />}
           </div>
-        </div>
-        <main className="editor" aria-label="キャンバス">
-          {latest.status === "failed" && (
-            <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
-          )}
-          {file && (
-            <Canvas
-              snapshot={file}
-              engine={engine}
-              onEngine={setEngine}
-              page={page?.id}
+          <ToolBar tool={tool} onChoose={setChosen} onImage={() => placeChosen().catch(ignore)} />
+          <div className="side">
+            {access}
+            <button type="button" className="button play" aria-label="プレビュー" title={startsFrom ? "プレビュー" : "このページに画面がありません"} disabled={!startsFrom} onClick={() => play(startsFrom!)}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M7 5l12 7-12 7z" />
+              </svg>
+              <span>プレビュー</span>
+            </button>
+          </div>
+        </header>
+        <div className="workspace">
+          <div className="left-column">
+            <PageList
+              pages={pages}
+              shown={page}
               covered={covered || !!refused}
-              tool={tool}
-              selected={selected}
-              edits={edits}
-              drawnPath={drawnPath}
-              pen={pen}
-              middle={middle}
-              reveal={reveal}
-              dropping={dropping}
-              onPlace={place}
-              onStep={draw}
-              onEdit={(id) => {
-                setChosen("pen");
-                setSelected([id]);
-              }}
-              onSelect={setSelected}
-              onMove={move}
-              onFollow={(drawn) => panel.current?.(drawn)}
-              onChange={changeEach}
-              onImages={placeDropped}
-              onWriting={(id) => {
-                setChosen(undefined);
-                setSelected([id]);
-              }}
-              arriving={kept.arriving}
-              onWrite={write}
-              onMenu={openMenu}
-              stuck={stuck}
-              onStuck={setStuck}
-              onFree={(frame) => changeEach({ [frame]: { noLayout: true } }).catch(ignore)}
+              onOpen={open}
+              onAdd={() => addPage((revision, id) => createPage(fileId, revision, id))}
+              onRename={({ id, name }) =>
+                onNaming(renaming(name, (name) => edits.edit((revision) => renamePage(fileId, revision, id, name))))
+              }
+              onDuplicate={(original) => addPage((revision, id) => duplicatePage(fileId, revision, original, id))}
+              onMove={(id, by) => changePages((revision) => movePage(fileId, revision, id, by))}
+              onDelete={setDeleting}
             />
-          )}
-        </main>
-        <DesignPanel
-          ref={panel}
-          chosen={chosenElements}
-          units={outermost(pieces, selected).length}
-          edits={edits}
-          onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
-          variables={offered}
-          onLatest={changeLatest}
-          onName={nameColor}
-          onPosition={position}
-          onArrange={arrange}
-          onReplace={(image) => replace(image).catch(ignore)}
-          onText={writeInPanel}
-          path={path && !isStarting(path) ? { target: path, pen } : undefined}
-          onStep={draw}
-          onDone={() => setChosen("select")}
-          edited={edited}
-          axes={named ? axesIn(named) : undefined}
-          original={original}
-          variants={variants && { ...variants, onChoose: chooseVariant }}
-          ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
-          modes={
-            file &&
-            page && {
-              file: file.document.mode,
-              page: page.mode,
-              onFile: (mode) => changePages((revision) => changeFileMode(fileId, revision, mode)),
-              onPage: (mode) => changePages((revision) => changePageMode(fileId, revision, page.id, mode)),
+            <hr />
+            <div className="sidebar layers">
+              <div className="segments" role="group" aria-label="一覧の種類">
+                <button type="button" aria-pressed={listing === "layers"} onClick={() => setListing("layers")}>
+                  レイヤー
+                </button>
+                <button type="button" aria-pressed={listing === "components"} onClick={() => setListing("components")}>
+                  部品
+                </button>
+                <button type="button" aria-pressed={listing === "variables"} onClick={() => setListing("variables")}>
+                  変数
+                </button>
+              </div>
+              <Activity mode={listing === "layers" ? "visible" : "hidden"}>
+                <LayerList layers={layers} selected={selected} covered={covered || !!refused} onSelect={setSelected} onMenu={openMenu} onPlace={placeLayers} onFix={(id, fix) => act(fix, [id])} />
+              </Activity>
+              {listing === "components" && (
+                <ComponentList components={components} selected={selected} covered={covered || !!refused} onShow={showOriginal} onDrop={(id, at) => dropping.current?.(id, at)} />
+              )}
+              {listing === "variables" && file && <VariableList {...variables} shown={variable?.id} onShow={showVariable} onAdd={addVariable} />}
+            </div>
+          </div>
+          <main className="editor" aria-label="キャンバス">
+            {latest.status === "failed" && (
+              <RefreshFailed message="最新の内容を読み込めませんでした。" onRetry={latest.retry} />
+            )}
+            {file && (
+              <Canvas
+                snapshot={file}
+                engine={engine}
+                onEngine={setEngine}
+                page={page?.id}
+                covered={covered || !!refused}
+                tool={tool}
+                selected={selected}
+                edits={edits}
+                drawnPath={drawnPath}
+                pen={pen}
+                linked={prototyping}
+                middle={middle}
+                reveal={reveal}
+                dropping={dropping}
+                onPlace={place}
+                onStep={draw}
+                onEdit={(id) => {
+                  setChosen("pen");
+                  setSelected([id]);
+                }}
+                onSelect={setSelected}
+                onMove={move}
+                onFollow={(drawn) => panel.current?.(drawn)}
+                onChange={changeEach}
+                onImages={placeDropped}
+                onWriting={(id) => {
+                  setChosen(undefined);
+                  setSelected([id]);
+                }}
+                arriving={kept.arriving}
+                onWrite={write}
+                onMenu={openMenu}
+                stuck={stuck}
+                onStuck={setStuck}
+                onFree={(frame) => changeEach({ [frame]: { noLayout: true } }).catch(ignore)}
+              />
+            )}
+          </main>
+          <DesignPanel
+            ref={panel}
+            chosen={chosenElements}
+            units={outermost(pieces, selected).length}
+            edits={edits}
+            onChange={(changes) => changeEach(reshaped(file!.document, pieces, changes))}
+            variables={offered}
+            onLatest={changeLatest}
+            onName={nameColor}
+            onPosition={position}
+            onArrange={arrange}
+            onReplace={(image) => replace(image).catch(ignore)}
+            onText={writeInPanel}
+            path={path && !isStarting(path) ? { target: path, pen } : undefined}
+            onStep={draw}
+            onDone={() => setChosen("select")}
+            edited={edited}
+            axes={named ? axesIn(named) : undefined}
+            original={original}
+            variants={variants && { ...variants, onChoose: chooseVariant(chosenFor) }}
+            ownTexts={ownTexts && { ...ownTexts, onText: (role, text) => changeEach({ [ownTexts.id]: { texts: { [role]: text } } }) }}
+            modes={
+              file &&
+              page && {
+                file: file.document.mode,
+                page: page.mode,
+                onFile: (mode) => changePages((revision) => changeFileMode(fileId, revision, mode)),
+                onPage: (mode) => changePages((revision) => changePageMode(fileId, revision, page.id, mode)),
+              }
             }
-          }
-          onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
-          variable={
-            variable && (
-              <VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => askDeletion(variable.id)} />
-            )
-          }
-        />
-      </div>
+            prototype={
+              prototyping && file && page && !variable ? (
+                <PrototypeFields
+                  key={selected.join()}
+                  chosen={chosenElements}
+                  {...screensFor(file.document, page, chosenElements)}
+                  hover={hovers && { ...hovers, onChoose: chooseVariant(hoveredFor) }}
+                  edits={edits}
+                  onChange={changeEach}
+                  onLatest={changeLatest}
+                />
+              ) : undefined
+            }
+            onPrototype={setPrototyping}
+            onDetach={instances.length > 0 ? () => (leave(), act("detach", instances)) : undefined}
+            variable={
+              variable && (
+                <VariableFields key={variable.id} variable={variable} places={usesOf(file!.document, variable.id)} edits={edits} onChange={(to) => editVariable(variable.id, to)} onSee={showIn} onDelete={() => askDeletion(variable.id)} />
+              )
+            }
+          />
+        </div>
+      </Activity>
+      {playing && loaded && <PreviewScreen latest={loaded} start={playing} covered={covered || !!refused} onEnd={() => setPlaying(undefined)} />}
       {menu && actions.length > 0 && (
         <LayerMenu {...menu} actions={actions} onAct={(action) => act(action, menu.ids.filter((id) => layers.has(id)))} onClose={() => setMenu(undefined)} />
       )}
       {deleting && (
         <ConfirmDialog
           {...deletion("ページ", deleting.name)}
-          run={() => changePages((revision) => deletePage(fileId, revision, deleting.id), notDeleted(deleting.children ?? []))}
+          rows={unlinked}
+          run={() => removePage(deleting, unlinked)}
           onClose={() => setDeleting(undefined)}
         />
       )}
@@ -780,10 +830,8 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
       {unusable.length > 0 && (
         <MissingFonts missing={unusable} waiting={waiting || !!refused} onContinue={() => onMissing([])} onReplace={replaceFonts} />
       )}
-      {refused instanceof LosesTexts && (
-        <FailureDialog {...erasing(refused.rows)} next={{ name: "文字を消す", run: () => erase(refused) }} onClose={closeRefusal} />
-      )}
-      {refused && !(refused instanceof LosesTexts) && (
+      {refused instanceof Loses && <FailureDialog {...erasing(refused.losses, () => erase(refused))} onClose={closeRefusal} />}
+      {refused && !(refused instanceof Loses) && (
         <FailureDialog
           {...refused}
           reason={kept.refused.length > 0 ? TYPED : refused.reason}

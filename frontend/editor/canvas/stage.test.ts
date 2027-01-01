@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import CanvasKitInit, { type Surface } from "canvaskit-wasm";
+import CanvasKitInit, { type Image, type Surface } from "canvaskit-wasm";
 import type { Element, Snapshot } from "../../render/document.ts";
+import type { Decode } from "../../render/images.ts";
 import { createEngine } from "../../render/painter.ts";
+import type { ImageNode } from "../../render/scene.ts";
+import { openSurface } from "../../render/surface.ts";
 import { openStage } from "./stage.ts";
 import type { View } from "./view.ts";
 
@@ -14,7 +17,7 @@ let pointed: EventTarget;
 let remembered: { x: number; y: number; zoom: number };
 const fakes = {
   document: {
-    createElement: () => (canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 10, top: 78 }) })),
+    createElement: () => (canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 10, top: 78 }), remove() {}, getContext: () => null })),
     elementFromPoint: () => pointed,
   },
   getComputedStyle: () => ({ getPropertyValue: () => "#ffffff" }),
@@ -24,6 +27,7 @@ const fakes = {
       this.observe = resized;
     }
     observe() {}
+    disconnect() {}
   },
   localStorage: { getItem: () => null, setItem: (_: string, view: string) => (remembered = JSON.parse(view)) },
   devicePixelRatio: 2,
@@ -181,6 +185,146 @@ test("コンテキストが失われている間は CanvasKit を呼ばず、戻
   nextFrame();
 
   assert.deepEqual([whileLost, calls, failures], [1, 2, [false, true, false]]);
+});
+
+test("閉じると、倍率と位置を返し、次に開いた描画先で使う", () => {
+  const first = openStage(host, engine, { onView() {}, onFailure() {} });
+  first.show(snapshot, pages[0]);
+  first.zoomStep("in");
+  const kept = first.close()!;
+  const second = openStage(host, engine, { kept: { ...kept, view: { x: 1, y: 2, zoom: 3 } }, onView() {}, onFailure() {} });
+  second.show(snapshot, pages[0]);
+  assert.deepEqual([kept.view, second.close()?.view], [remembered, { x: 1, y: 2, zoom: 3 }]);
+});
+
+test("描画先を閉じたら、GPU のコンテキストを手放す。まだ作っていないか、失っていたら、作らない", () => {
+  const engine = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => CK.MakeSurface(width, height), deleteContext() {} });
+  const released = (act: (surface: ReturnType<typeof openSurface>) => void) => {
+    const surface = openSurface(host, engine, { view: () => ({ x: 0, y: 0, zoom: 1 }), onFailure() {} });
+    let count = 0;
+    Object.assign(surface.canvas, { getContext: (kind: string) => (kind === "webgl2" ? { getExtension: (name: string) => name === "WEBGL_lose_context" && { loseContext: () => count++ } } : null) });
+    act(surface);
+    const before = count;
+    surface.close();
+    return [before, count];
+  };
+  const lost = ({ draw, canvas }: ReturnType<typeof openSurface>) => {
+    draw();
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+  };
+  assert.deepEqual([released(({ draw }) => draw()), released(() => {}), released(lost)], [[0, 1], [0, 0], [0, 0]]);
+});
+
+function watched(decode: Decode) {
+  let broken = false;
+  let draws = 0;
+  const made = withWebGL({ MakeOnScreenGLSurface: (_: unknown, width: number, height: number) => (broken ? null : CK.MakeSurface(width, height)), deleteContext() {} });
+  const ready: string[] = [];
+  const view = () => (draws++, { x: 0, y: 0, zoom: 1 });
+  const surface = openSurface(host, { ...made, decode }, { view, onFailure() {}, onReady: (nodes) => ready.push(...nodes.map(({ id }) => id)) });
+  const box = { x: 0, y: 0, width: 50, height: 50, locked: false };
+  const show = (id: string, sources: string[] = [], soon: string[] = []) => {
+    const [children, coming] = [sources, soon].map((all) => all.map((source): ImageNode => ({ ...box, id: source, type: "image", picture: { source, width: 50, height: 50 } })));
+    surface.show([{ ...box, id, type: "frame", children: children! }], coming);
+  };
+  const later = async (times = 1) => {
+    for (let i = 0; i < times; i++) {
+      await new Promise(setImmediate);
+      nextFrame();
+    }
+  };
+  return { surface, ready, show, later, draws: () => draws, lose: () => (broken = true) };
+}
+
+test("画像まで描けたら、最後に描いた画面を知らせる。画像が届くまでは知らせない。描けなかった画面と、閉じた後は知らせない", async () => {
+  const waiting: { [source: string]: PromiseWithResolvers<Image> } = {};
+  const { surface, ready, show, later, lose } = watched((source) => (waiting[source] = Promise.withResolvers<Image>()).promise);
+  const picture = () => CK.MakeSurface(1, 1)!.makeImageSnapshot();
+  show("plain");
+  surface.draw();
+  await later();
+  assert.deepEqual(ready.splice(0), ["plain"]);
+
+  show("mixed", ["good", "cut"]);
+  surface.draw();
+  await later();
+  surface.draw();
+  await later();
+  assert.deepEqual(ready, [], "画像を読んでいる途中で描き直した");
+  waiting.good!.resolve(picture());
+  await new Promise(setImmediate);
+  assert.deepEqual(ready, [], "届いた画像を、まだ描いていない");
+  await later(2);
+  assert.deepEqual(ready, [], "残りの画像が、まだ届いていない");
+  show("next");
+  waiting.cut!.reject(new Error("届かない"));
+  await later();
+  assert.deepEqual(ready.splice(0), ["mixed"], "まだ描いていない画面を知らせた");
+
+  lose();
+  Object.assign(surface.canvas, { width: 0 });
+  surface.draw();
+  await later();
+  assert.deepEqual([...new Set(ready.splice(0))], ["mixed"], "描けなかった画面を知らせた");
+  surface.close();
+
+  const closed = watched(async () => undefined);
+  closed.show("closed");
+  closed.surface.draw();
+  closed.surface.close();
+  await closed.later();
+  assert.deepEqual(closed.ready, []);
+});
+
+test("まだ描かない画像も、先に渡せば読み込み、読み終わるまで、描けたと知らせない", async () => {
+  const waiting: { [source: string]: PromiseWithResolvers<Image> } = {};
+  const { surface, ready, show, later } = watched((source) => (waiting[source] = Promise.withResolvers<Image>()).promise);
+  show("screen", [], ["hovered"]);
+  surface.draw();
+  await later(2);
+  assert.deepEqual([Object.keys(waiting), ready.splice(0)], [["hovered"], []]);
+  waiting.hovered!.resolve(CK.MakeSurface(1, 1)!.makeImageSnapshot());
+  await later(2);
+  assert.deepEqual([...new Set(ready.splice(0))], ["screen"]);
+  show("again", [], ["late"]);
+  surface.draw();
+  await later();
+  show("next");
+  surface.draw();
+  await later();
+  assert.deepEqual([Object.keys(waiting), ready], [["hovered", "late"], ["next"]], "渡さなくなった画像を、待ち続けない");
+  surface.close();
+});
+
+test("描画先を失っている間は、描けたと知らせない。戻って、描き直してから知らせる", async () => {
+  const { promise, reject } = Promise.withResolvers<Image>();
+  const { surface, ready, show, later } = watched(() => promise);
+  show("screen", ["cut"]);
+  surface.draw();
+  surface.canvas.dispatchEvent(new Event("webglcontextlost"));
+  reject(new Error("届かない"));
+  await later();
+  const whileLost = [...ready];
+  surface.canvas.dispatchEvent(new Event("webglcontextrestored"));
+  await later(2);
+  surface.close();
+  assert.deepEqual([whileLost, ready], [[], ["screen"]]);
+});
+
+test("届かない画像が 80 個あり、全部を試すのに 1 秒を超えても、1 度ずつ試してやめ、描き直さない", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  let asked = 0;
+  const { surface, ready, show, later, draws } = watched(async () => {
+    asked++;
+    now += 20;
+    throw new Error("届かない");
+  });
+  show("many", Array.from({ length: 80 }, (_, i) => `${i}`));
+  surface.draw();
+  await later(200);
+  assert.deepEqual([asked, draws(), ready], [80, 1, ["many"]]);
+  surface.close();
 });
 
 test("描く要素の一覧を作る途中で例外が出たら、例外を漏らさずに失敗を伝える", () => {

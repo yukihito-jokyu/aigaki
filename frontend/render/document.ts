@@ -31,6 +31,8 @@ export type Layout = {
   rowGap: Value<number>;
 };
 
+export type Click = { frame?: string | null; overlay?: boolean; effect: string; seconds: number };
+
 export type Element = {
   name: string;
   x: number;
@@ -42,7 +44,8 @@ export type Element = {
   hidden: boolean;
   locked: boolean;
   children: string[] | null;
-  frame?: { mode: string; fill?: Value<Color> | null; layout?: Layout | null } | null;
+  click?: Click | null;
+  frame?: { mode: string; fill?: Value<Color> | null; layout?: Layout | null; scroll?: string } | null;
   rectangle?: (Look & { cornerRadius: Value<number> }) | null;
   ellipse?: Look | null;
   line?: { stroke: Stroke; opacity: number; rising: boolean } | null;
@@ -50,7 +53,7 @@ export type Element = {
   path?: (Look & { points: Vertex[] | null; closed: boolean }) | null;
   text?: Text | null;
   image?: { asset: string; type: string; file: string; width: number; height: number } | null;
-  instance?: { component: string; choice: string[] | null; texts: Table<string> } | null;
+  instance?: { component: string; choice: string[] | null; texts: Table<string>; hover?: string[] | null } | null;
   group?: object | null;
 };
 

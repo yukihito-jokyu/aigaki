@@ -24,6 +24,8 @@ export type Node = Rect & { id: string; locked: boolean } &
     | { type: "image"; picture: Picture }
   );
 
+export type ImageNode = Node & { type: "image" };
+
 type Texts = { [role: string]: string | undefined };
 
 type Place = { x: number; y: number; mode: string; texts: Texts; locked: boolean; instance?: string };
@@ -60,6 +62,9 @@ export function spacingOf({ numbers }: Contents, { direction, wrap = false, colu
 
 export const originalOf = ({ components }: Contents, { component, choice }: NonNullable<Element["instance"]>): string =>
   components![component]!.find((variant) => (choice ?? []).every((option, axis) => option === variant.choice![axis]))!.root;
+
+export const hoverOf = (document: Contents, instance: NonNullable<Element["instance"]>): string | undefined =>
+  instance.hover?.length ? originalOf(document, { ...instance, choice: instance.hover }) : undefined;
 
 export const roleOf = (id: string, { role }: Text): string => role || id;
 

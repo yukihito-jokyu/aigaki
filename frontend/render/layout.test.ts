@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import CanvasKitInit from "canvaskit-wasm";
 import type { Color, Contents, Element, Layout, Value } from "./document.ts";
-import { foreseen, laidOut, laidOutWithFonts, laidRects, partRects, staysFrom, withFonts } from "./layout.ts";
+import { foreseen, laidOut, laidOutWithFonts, laidRects, opened, partRects, staysFrom, withFonts } from "./layout.ts";
 import { createEngine } from "./painter.ts";
 import { partOf, type Node, resolve } from "./scene.ts";
 
@@ -480,6 +480,34 @@ test("個別の文字は、原本の設定と、置いた所のモードで測�
   const plain = withOriginal({ one: instance({ auto: "あいう" }), auto: written("あ", true, { width: 16, height: 24 }) }, ["one"], ["auto"]);
   assert.equal(laidOut(plain, engine).parts?.get("one/auto")?.width, 48, "変数を使う文字がないファイル");
   assert.deepEqual([...laidOut(document).parts!].filter(([id]) => id.endsWith("/auto")).map(([, { width, height }]) => [width, height]), [[16, 24], [16, 24]], "文字を測れない間は、原本の大きさにする");
+});
+
+test("置いた部品を中の要素に開いても、描く形は変わらない。写しの識別子は「部品/要素」になる", () => {
+  const states = [{ choice: ["通常"], root: "root" }, { choice: ["選択中"], root: "chosen" }];
+  const inside = { dot: shape({ width: 20, height: 10 }), words: letters("あ", { width: "fill", height: 1 }), sized: written("あ", true, { width: 10, height: 24 }, {}, { variable: "size" }), hidden: shape({ width: 9, height: 9 }, { hidden: true }), nested: instance() };
+  const document = withOriginal(
+    {
+      one: instance({ words: "あいうえお" }),
+      dark: element({ frame: { mode: "dark" }, children: ["two", "beside"] }, { width: 300, height: 300 }),
+      two: element({ instance: { component: "card", choice: ["選択中"], texts: { mark: "済" } } }),
+      beside: shape({ width: 5, height: 5 }),
+      flowing: column({ width: "hug", height: "hug" }, ["three", "last"], [0, 0, 0, 0], 5),
+      three: instance(),
+      last: shape({ width: 6, height: 6 }),
+      row: element({ x: 0, y: 0, frame: { mode: "", layout: flow("horizontal", [0, 0, 0, 0], { variable: "size" }) }, children: ["dot", "words"] }, { width: 100, height: "hug" }),
+      ...inside,
+      chosen: element({ group: {}, children: ["mark", "star"] }),
+      mark: written("未", false, { width: 30, height: 24 }),
+      star: element({ polygon: { opacity: 50, sides: 5 }, x: 40, y: 0 }, { width: 10, height: 10 }),
+    },
+    ["one", "dark", "flowing"],
+    ["row", "sized", "hidden", "nested"],
+    { components: { card: states } },
+  );
+  const laid = laidOut(document, engine);
+  const drawn = (nodes: Node[]): unknown[] => nodes.map(({ id: _, locked: __, ...node }) => ("children" in node ? { ...node, children: drawn(node.children) } : node));
+  for (const page of document.pages!) assert.deepEqual(drawn(resolve(opened(laid), page)), drawn(resolve(laid, page)), page.id);
+  assert.deepEqual(resolve(opened(laid), document.pages![0]!).map(({ id }) => id), ["one/row", "one/sized", "dark", "flowing"]);
 });
 
 const size = (light: number, dark = light) => ({ numbers: { size: { name: "", light, dark } } });
@@ -1295,6 +1323,8 @@ test("送る前の計算は、並べる文字の書体の読み込みを待つ",
   });
   assert.equal(await laidOutWithFonts(another, plain), plain);
   assert.deepEqual(asked, [], "自動配置のない文書では、書体を読まない");
+  await laidOutWithFonts(another, plain, true);
+  assert.deepEqual(asked, ["Late"], "ほかのページの書体も先に要るときは、読む");
 });
 
 test("送る前の計算は、個別の文字に要る書体も読み込む", async () => {

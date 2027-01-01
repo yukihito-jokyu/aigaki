@@ -84,9 +84,9 @@ func TestLocksDoNotStopDeletingThePage(t *testing.T) {
 func TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks(t *testing.T) {
 	contents := sample()
 	contents.Elements["other"] = document.Element{Attributes: frame("別のページ")}
-	contents.Pages["page2"] = document.Page{Name: "部品", Children: []document.ElementID{"button", "other", "root"}}
+	contents.Pages["page2"] = document.Page{Name: "部品", Children: []document.ElementID{"other", "root"}}
 	contents.Elements["title"] = document.Element{Attributes: attributes(contents, "title", func(a *document.Attributes) { a.Click = goTo("other") })}
-	contents.Pages["page1"] = document.Page{Name: "画面", Mode: document.Dark, Children: contents.Pages["page1"].Children}
+	contents.Pages["page1"] = document.Page{Name: "画面", Mode: document.Dark, Children: append(contents.Pages["page1"].Children, "button")}
 
 	got := apply(t, contents, document.DuplicatePage{ID: "page1", As: "copy", Name: "画面の控え"})
 
@@ -112,8 +112,8 @@ func TestDuplicatedPageRenewsIDsAndRetargetsInnerLinks(t *testing.T) {
 		}
 	}
 	pair(contents.Pages["page1"].Children, copied.Children)
-	if len(ids) != 7 || len(got.Elements) != len(contents.Elements)+7 {
-		t.Errorf("要素は %d 個、増えたのは %d 個, want 7", len(ids), len(got.Elements)-len(contents.Elements))
+	if len(ids) != 8 || len(got.Elements) != len(contents.Elements)+8 {
+		t.Errorf("要素は %d 個、増えたのは %d 個, want 8", len(ids), len(got.Elements)-len(contents.Elements))
 	}
 	links := map[document.ElementID]document.Action{"open": goTo(ids["detail"]), "home": goTo(ids["list"]), "title": goTo("other")}
 	for original, id := range ids {

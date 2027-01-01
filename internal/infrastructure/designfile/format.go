@@ -102,6 +102,7 @@ type frameJSON struct {
 	Mode   document.Mode              `json:"mode,omitzero"`
 	Fill   *valueJSON[document.Color] `json:"fill,omitzero"`
 	Layout *layoutJSON                `json:"layout,omitzero"`
+	Scroll document.Scroll            `json:"scroll,omitzero"`
 }
 
 type layoutJSON struct {
@@ -325,7 +326,7 @@ func encodeElements(c document.Contents, ids []document.ElementID) []elementJSON
 		}
 		switch content := from.Content.(type) {
 		case document.Frame:
-			to.Frame = &frameJSON{content.Mode, encodeFill(content.Fill), encodeLayout(content.Layout)}
+			to.Frame = &frameJSON{content.Mode, encodeFill(content.Fill), encodeLayout(content.Layout), content.Scroll}
 		case document.Group:
 			to.Group = &struct{}{}
 		case document.Rectangle:
@@ -468,7 +469,7 @@ func decodeTransition(t transitionJSON) document.Transition {
 func decodeContent(e elementJSON) document.Content {
 	switch {
 	case e.Frame != nil:
-		return document.Frame{Mode: e.Frame.Mode, Fill: decodeFill(e.Frame.Fill), Layout: decodeLayout(e.Frame.Layout)}
+		return document.Frame{Mode: e.Frame.Mode, Fill: decodeFill(e.Frame.Fill), Layout: decodeLayout(e.Frame.Layout), Scroll: e.Frame.Scroll}
 	case e.Group != nil:
 		return document.Group{}
 	case e.Rectangle != nil:
