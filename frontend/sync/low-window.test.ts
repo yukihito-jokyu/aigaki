@@ -25,6 +25,14 @@ test("ファイルの名前が長くても、保存の状態を折らない", ()
   declares([[".save-state", "flex: none;", "名前が長いと、「保存済み」が縦に折れる"]]);
 });
 
+test("小さいウィンドウでも、倍率の欄の字を折らず、キャンバスの中に収める", () => {
+  assert.match(
+    styles,
+    /\n\.zoom > \* \{[^}]*\}\n\n@media \(max-width: 800px\) \{\n {2}\.zoom > \* \{\n {4}padding: 0 8px;/,
+    "「等倍」と「全体」が 2 行に折れ、下の字が倍率の欄の外に出る。直し方: frontend/app.css の .zoom > * のすぐ後ろに、@media (max-width: 800px) で .zoom > * の padding: 0 8px; を書く",
+  );
+});
+
 test("確認に出すページや文字が多くても、枠の中だけがスクロールする", () => {
   declares([
     [".times", "max-height: 40vh;", "枠が伸びて、答えのボタンがウィンドウの外に出る"],

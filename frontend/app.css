@@ -1268,6 +1268,12 @@ button {
   line-height: 32px;
 }
 
+@media (max-width: 800px) {
+  .zoom > * {
+    padding: 0 8px;
+  }
+}
+
 .zoom button {
   background: transparent;
 }
