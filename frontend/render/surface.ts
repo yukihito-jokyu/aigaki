@@ -1,7 +1,7 @@
 import { createPictures } from "./images.ts";
 import { createPainter } from "./painter.ts";
 import type { Engine } from "./paragraph.ts";
-import type { Node, Point } from "./scene.ts";
+import type { ImageNode, Node, Point } from "./scene.ts";
 import { createScreen } from "./webgl.ts";
 
 type Handlers = { view: () => (Point & { zoom: number }) | undefined; onFailure: (failed: boolean) => void; onReady?: (nodes: Node[]) => void };
@@ -79,9 +79,9 @@ export function openSurface(host: HTMLElement, engine: Engine, { view: viewNow, 
 
   return {
     canvas,
-    show(nodes: Node[]) {
+    show(nodes: Node[], soon?: ImageNode[]) {
       shown = nodes;
-      return painter.show(nodes);
+      return painter.show(nodes, soon);
     },
     draw,
     redraw,

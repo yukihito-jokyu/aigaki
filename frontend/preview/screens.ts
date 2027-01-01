@@ -4,10 +4,13 @@ import { framesOf } from "../editor/tools/frames.ts";
 import { isAt, modeIn, movedBy, overlap } from "../editor/tools/selection.ts";
 import type { Contents, Page } from "../render/document.ts";
 import type { LaidOut } from "../render/layout.ts";
-import { type Node, type Point, type Rect, resolve } from "../render/scene.ts";
+import { type ImageNode, type Node, type Point, type Rect, resolve } from "../render/scene.ts";
+import type { Design } from "./design.ts";
 
 export type Screen = Node & { type: "frame" };
 export type Direction = "vertical" | "horizontal";
+export type Old = { base: Size; whole: Size };
+export type Spot = { zoom: number; place: Rect };
 export type Scrolled = { [frame: string]: number };
 export type Scroller = { id: string; room: number };
 
@@ -31,12 +34,32 @@ export function screenOf(document: LaidOut, id: string): Screen {
   return resolve(shown, { id: "", name: "", mode: modeIn(document, page, path), children: [id] })[0] as Screen;
 }
 
-export function placed(screen: Rect, room: Size, leaving: Size = { width: 1, height: 1 }) {
-  const { zoom } = fit(screen, room);
-  const size = { width: Math.max(1, Math.round(screen.width * zoom)), height: Math.max(1, Math.round(screen.height * zoom)) };
-  const [width, height] = [Math.max(size.width, leaving.width), Math.max(size.height, leaving.height)];
-  return { zoom, size, frame: { width, height, left: Math.floor((room.width - width) / 2), top: Math.floor((room.height - height) / 2) } };
+const NOTHING = { width: 1, height: 1 };
+
+export function placed(screens: Rect[], room: Size, old: Old = { base: NOTHING, whole: NOTHING }) {
+  const centered = (sizes: Size[]): Rect => {
+    const [width, height] = [Math.max(...sizes.map(({ width }) => width)), Math.max(...sizes.map(({ height }) => height))];
+    return { x: Math.floor((room.width - width) / 2), y: Math.floor((room.height - height) / 2), width, height };
+  };
+  const most = fit(screens[0], room).zoom;
+  const places = screens.map((screen) => {
+    const zoom = Math.min(most, fit(screen, room).zoom);
+    return { zoom, place: centered([{ width: Math.max(1, Math.round(screen.width * zoom)), height: Math.max(1, Math.round(screen.height * zoom)) }]) };
+  });
+  const sizes = places.map(({ place }) => place);
+  return {
+    places: places.map((one, layer) => ({ ...one, behind: layer > 0 ? sizes.slice(0, layer) : undefined })),
+    base: centered([sizes[0]!, old.base]),
+    whole: centered([...sizes, old.whole]),
+    leaving: centered([old.whole]),
+  };
 }
+
+export const outlineOf = (rects: Rect[]): string => rects.map(({ x, y, width, height }) => `M${x} ${y}h${width}v${height}h${-width}z`).join("");
+
+export const pointIn = (screen: Rect, { zoom, place }: Spot, at: Point): Point => ({ x: screen.x + (at.x - place.x) / zoom, y: screen.y + (at.y - place.y) / zoom });
+
+const picturesIn = (node: Node): ImageNode[] => (node.type === "image" ? [node] : node.type === "frame" ? node.children.flatMap(picturesIn) : []);
 
 export const scrollOf = (document: Contents, id: string) => document.elements![id]?.frame?.scroll;
 
@@ -53,7 +76,7 @@ function shifted(node: Node, by: { dx: number; dy: number }): Node {
   return moved.type === "frame" ? { ...moved, children: moved.children.map((child) => shifted(child, by)) } : moved;
 }
 
-export function scrolledTo<Shown extends Node>(document: Contents, node: Shown, scrolled: Scrolled): Shown {
+export function scrolledTo<Shown extends Node>(document: Contents, node: Shown, scrolled: Scrolled = {}): Shown {
   if (node.type !== "frame") return node;
   const at = Math.min(scrolled[node.id] ?? 0, roomIn(document, node));
   const by = scrollOf(document, node.id) === "horizontal" ? { dx: -at, dy: 0 } : { dx: 0, dy: -at };
@@ -69,15 +92,21 @@ const seenIn = (node: Node, clip?: Rect): Seen[] => [
 
 const under = (screen: Screen, at: Point, zoom: number): Node[] => seenIn(screen).flatMap((seen) => (isAt(seen, at, zoom) ? [seen.node] : []));
 
-export function clickAt(document: Contents, screen: Screen, at: Point, zoom: number): string | undefined {
-  const pressed = new Set(under(screen, at, zoom).map(({ id }) => id));
-  const isPressed = (id: string) => within(document, [id]).some((inner) => pressed.has(inner));
+function frontmostAt(document: Contents, screen: Screen, at: Point, zoom: number, wanted: (id: string) => boolean): string | undefined {
+  const pointed = new Set(under(screen, at, zoom).map(({ id }) => id));
+  const isPointed = (id: string) => within(document, [id]).some((inner) => pointed.has(inner));
   return within(document, [screen.id])
-    .filter((id) => document.elements![id]!.click && isPressed(id))
+    .filter((id) => wanted(id) && isPointed(id))
     .at(-1);
 }
 
-export function scrollersAt(document: Contents, screen: Screen, scrolled: Scrolled, at: Point, direction: Direction): Scroller[] {
+export const clickAt = (document: Contents, screen: Screen, at: Point, zoom: number) => frontmostAt(document, screen, at, zoom, (id) => !!document.elements![id]!.click);
+
+export const hoverAt = ({ hovers }: Design, document: Contents, screen: Screen, at: Point, zoom: number) => frontmostAt(document, screen, at, zoom, (id) => hovers.has(id));
+
+export const comingIn = ({ document, allHovered }: Design, id: string): ImageNode[] => picturesIn(screenOf(allHovered, id)).filter((picture) => !document.elements![picture.id]);
+
+export function scrollersAt(document: Contents, screen: Screen, scrolled: Scrolled | undefined, at: Point, direction: Direction): Scroller[] {
   const pointed = new Set(under(scrolledTo(document, screen, scrolled), at, Infinity).map(({ id }) => id));
   return seenIn(screen)
     .flatMap(({ node }) => (node.type === "frame" && pointed.has(node.id) && scrollOf(document, node.id) === direction ? [{ id: node.id, room: roomIn(document, node) }] : []))

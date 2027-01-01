@@ -5,6 +5,8 @@ import { test } from "node:test";
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, path), "utf8");
 const preview = read("PreviewScreen.tsx");
+const stack = read("ScreenStack.tsx");
+const layer = read("Layer.tsx");
 const editor = read("../editor/EditorScreen.tsx");
 const linesWith = (source: string, word: RegExp) => source.split("\n").filter((line) => word.test(line)).map((line) => line.trim());
 
@@ -19,7 +21,7 @@ test("「読み込む」を押すまで、固定した版だけを動かす。�
 });
 
 test("読み込んだ版に画面が 1 つもなければ、プレビューを終わる", () => {
-  assert.match(preview, /if \(first === undefined\) onEnd\(\);/);
+  assert.match(preview, /if \(first === undefined\) return onEnd\(\);/);
 });
 
 test("ダイアログが出ている間の Escape では、プレビューを終わらない", () => {
@@ -37,30 +39,64 @@ test("ボタン、押すこと、ホイール、動きの終わり、描けた�
     最初から: "onClick={() => step(restarted)}>\n            最初から\n",
     終了: "onClick={onEnd}>\n            終了\n",
     もう一度読み込む: "onRetry={() => setAttempt(attempt + 1)}",
-    読み込んだ版: "else setPlaying((now) => reloaded(now ?? begun(document, start), document, first));",
-    置いた部品とほかのページの書体: "opened(await laidOutWithFonts(await loadEngine(), wanted.document, true));",
-    押し始め: "const id = playing && pressedAt(event);\n    step((now) => pressed(now, id));",
-    離す: "const id = pressedAt(event);\n    if (released(playing, id) !== playing) freeze();\n    step((now) => released(now, id));",
+    作り直す: "<ScreenStack key={attempt} ",
+    読み込んだ版: "setPlaying((now) => reloaded(now ?? begun(design, start), design, first));",
+    置いた部品とほかのページの書体: "design: await designed(engine, wanted.document)",
+    押し始め: "const id = pressedAt(event);\n    step((now) => pressed(now, id));",
+    離す: "const id = pressedAt(event);\n    if (motionIn(released(playing, id))?.way === \"replace\") freeze();\n    step((now) => released(now, id));",
+    一番手前だけを押す: "const seen = frontDrawn();\n    return seen ? clickAt(document, seen.shown, pointIn(seen.screen, spot, inArea(event)), spot.zoom) : undefined;",
+    一番手前: "const frontDrawn = () => drawn.current[layers.length - 1];",
+    送る画面: "const seen = frontDrawn();\n      if (!seen) return;\n      pointer.current = inArea(event);\n      const at = pointIn(seen.screen, spot, pointer.current);",
+    前の画面の写し: "places.forEach(({ place, behind }, layer) => {",
+    写した暗さ: "if (behind) context.fill(new Path2D(outlineOf(behind.map(inPixels))));",
+    写した絵の画素: "return { x: pixels(x), y: pixels(y), width: pixels(width), height: pixels(height) };",
+    重なりの順: "const id = layers[layer];",
+    閉じても描画先を残す: "if (layers.length > deepest) setDeepest(layers.length);",
+    残した描画先を使い回す: "{Array.from({ length: deepest }, (_, layer) => {",
+    一番手前だけが動く: "const isFront = layer === layers.length - 1;",
+    暗さの色: 'const SHADE = "rgba(29, 36, 51, 0.45)";',
+    重ねた画面の後ろの暗さ: '{behind && <div ref={dark} className="shade" style={{ clipPath: `path("${outlineOf(behind)}")`, background: SHADE, visibility }} />}',
+    暗くする所の位置: "behind={behind?.map(inWhole)}",
     押した所: "onPointerDown={press} onClick={release}>",
-    ホイール: "step((now) => wheeled(now, event, zoom, (direction) => scrollersAt(document!, screen, now.scrolled, pointed, direction)));",
-    送った後の絵: "screen && scrolledTo(document!, screen, playing!.scrolled), [screen, playing?.scrolled]);",
-    動きの終わり: "coming.onfinish = () => step((now) => arrived(now, move));",
-    前の画面の大きさ: "placed(screen, room, move && oldSize);",
-    描けた知らせ: "onReady: ([screen]) => screen && step((now) => drew(now, screen.id))",
-    遅い画像: "if (playing && waiting) return whenSlow(() => step((now) => drew(now, now.screen)));",
-    終わるときの片付け: "leave();\n      made?.close();\n      setSurface(undefined);",
-    描けるまで隠す: '<div className="screen" style={{ visibility: waiting ? "hidden" : undefined }}>\n            <div ref={live}',
+    ホイール: "step((now) => wheeled(now, event, spot.zoom, (direction) => scrollersAt(document, seen.screen, now.scrolled[front], at, direction)));",
+    送った後の絵: "useMemo(() => screen && scrolledTo(document, screen, scrolled), [document, screen, scrolled]);",
+    ポインターの下の部品: "const over = hoveredIn(document, seen.shown, spot);",
+    ふだんの形: "hoveredIn(design.document, scrolledTo(design.document, screenOf(design.document, front), playing.scrolled[front]), placed(screens(design.document), room).places.at(-1)!);",
+    部品を替える: "const next = hovers(playing, over, plain);\n    if (next !== playing) step((now) => (now === playing ? next : now));",
+    動かさなくても見直す: "useEffect(look);",
+    ポインターの出入り: 'pointer.current = event.type === "pointerleave" ? undefined : inArea(event);\n      look();',
+    動かしたとき: 'addEventListener("pointermove", move, { signal });',
+    出たとき: 'addEventListener("pointerleave", move, { signal });',
+    一番手前だけを替える: "document={id === front ? document : design.document}",
+    一番手前だけ大きさも替える: "layers.map((id) => (id === front ? document : design.document).elements![id]!);",
+    替えた組み合わせの画像: "surface.show([shown], coming);",
+    動きの終わり: "coming.onfinish = () => onArrived(motion);",
+    着いた知らせ: "onArrived={(motion) => step((now) => arrived(now, motion))}",
+    前の画面の大きさ: "placed(screens(document), room, replacing && old);",
+    前の画面の影と枠: "setOld({ base, whole });",
+    描けた画面: "onReady: ([screen]) => screen && onDrawn(screen.id)",
+    描けた知らせ: "onDrawn={(id) => step((now) => drew(now, layer, id))}",
+    遅い画像: "if (waiting) return whenSlow(() => step(waited));",
+    終わるときの片付け: "return made.close;",
+    描けるまで待つ画面: "waiting={isFront && waiting}",
+    描けるまで隠す: 'const visibility = waiting ? "hidden" : undefined;',
+    隠す画面: '<div className={behind ? "screen over" : "screen"} hidden={!shown} style={{ visibility }}>\n        <div ref={host}',
   };
-  for (const [name, source] of Object.entries(wired)) assert.ok(preview.includes(source), name);
+  for (const [name, source] of Object.entries(wired)) assert.ok((preview + stack + layer).includes(source), name);
 });
 
 test("描く準備か、文書の用意ができないか、描画先を失ったら、知らせる", () => {
-  assert.match(preview, /onFailure: setFailed,/);
-  assert.equal(preview.match(/\n      \(\) => setFailed\(true\),\n/g)?.length, 2);
+  assert.match(preview, /\n      \(\) => setUnready\(true\),\n/);
+  assert.match(preview, /const failed = unready \|\| playing\?\.layers\.some\(\(_, layer\) => lost\[layer\]\);/);
+  assert.match(preview, /onFailure=\{\(layer, failed\) => setLost\(\(now\) => \(now\[layer\] === failed \? now : \{ \.\.\.now, \[layer\]: failed \}\)\)\}/);
+  assert.match(stack, /onFailure=\{\(failed\) => onFailure\(layer, failed\)\}/);
+  assert.match(layer, / onFailure, onReady: /);
 });
 
 test("「視差効果を減らす」を入れていても、設定した見せ方で動かす", () => {
-  assert.match(preview, /useLayoutEffect\(\(\) => \{\n    if \(!move \|\| waiting\) return;\n    const \{ old, next, timing \} = motionOf\(move\);\n.*\.animate\(old, timing\);\n.*\.animate\(next, timing\);\n/);
+  assert.match(stack, /useLayoutEffect\(\(\) => \{\n    if \(!replacing \|\| waiting\) return;\n    const \{ old, timing \} = motionOf\(replacing\);\n.*\.animate\(old, timing\);\n/);
+  assert.match(stack, /motion=\{isFront && !waiting \? motion : undefined\}/);
+  assert.match(layer, /useLayoutEffect\(\(\) => \{\n    if \(!motion\) return;\n    const \{ next, shade, timing \} = motionOf\(motion\);\n.*\.animate\(next, timing\);\n.*\.animate\(shade, timing\);\n/);
 });
 
 test("プレビューは、文書を変える窓口を呼ばない", () => {
@@ -87,5 +123,9 @@ test("ウィンドウの幅が 900 以下なら、始めるボタンは印だけ
 test("動いている絵を、枠の外にも、ヘッダーの上にも出さない", () => {
   const styles = read("../app.css");
   assert.match(styles, /\n\.preview > \.editor \{\n  overflow: hidden;\n\}/);
-  assert.match(styles, /\n\.screens \{\n  position: absolute;\n  display: grid;\n  overflow: hidden;\n/);
+  assert.match(styles, /\n\.screens \{\n  position: absolute;\n  overflow: hidden;\n/);
+});
+
+test("重ねた画面の塗りのない所には、後ろが透けて見える", () => {
+  assert.match(read("../app.css"), /\n\.screen\.over \{\n  --bg-soft: #00000000;\n  mix-blend-mode: normal;\n\}/);
 });
