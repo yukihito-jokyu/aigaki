@@ -15,5 +15,5 @@
     "noUnusedLocals": true
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+  "exclude": ["node_modules", "dist", "webkit/harness.ts", "webkit/stuck.ts", "**/*.test.ts"]
 }

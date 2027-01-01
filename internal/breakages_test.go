@@ -59,6 +59,10 @@ const (
 	scene        = "frontend/render/scene.ts"
 	painter      = "frontend/render/painter.ts"
 	curves       = "frontend/render/path.ts"
+	webkit       = "frontend/webkit/harness.ts"
+	webkitHost   = "frontend/webkit/host.js"
+	webkitPage   = "frontend/webkit/page.ts"
+	webkitHoles  = "frontend/webkit/holes.test.ts"
 	holding      = "frontend/render/images.ts"
 	commands     = "frontend/sync/commands.ts"
 	edits        = "frontend/sync/editing.ts"
@@ -4865,9 +4869,19 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"倍率 2 で写す絵でも、縦の位置を画素に直す", playStack, "y: pixels(y)", "y", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
 	{"倍率 2 で写す絵でも、幅を画素に直す", playStack, "width: pixels(width)", "width", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
 	{"倍率 2 で写す絵でも、高さを画素に直す", playStack, "height: pixels(height)", "height", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
+	{"WebKit の試験を待つ時間に、上限を付ける", webkit, ", timeout: Number(limit) }", " }", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit から結果が届かない試験の、名前を出す", webkit, "`試験「${name}」の結果が、", "`試験の結果が、", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit の試験を途中で止めても、先に落ちた試験の理由を出す", webkit, "${error ?? \"通った\"}", "${error ? \"落ちた\" : \"通った\"}", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit から結果が届かなければ、その試験の失敗にせず、ファイルごと止める", webkit, "throw new Error(`試験", "return ((error) => ({ name, notes: [], error }))(`試験", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit の試験で、待っていない処理の失敗も見つける", webkitPage, "window.onerror = ", "void ", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit の試験で、待っていない Promise の失敗も見つける", webkitPage, "window.onunhandledrejection = ", "void ", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit の試験で、待っていない失敗が届いてから、次へ進む", webkitPage, "    await unawaitedErrors();\n", "", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit の試験で、空の文字を投げても落とす", webkitPage, "`投げられた値「${error}」`", "String(error)", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"試験のプロセスが消えたら、WebKit を開いたプロセスも終わる", webkitHost, "$.getppid() === 1", "false", "試験のプロセスが強制終了されても、WebKit を開いたプロセスを残さない"},
+	{"線の穴を、CPU で描くキャンバスで確かめない", webkitHoles, "[holesIn(false), holesIn(true)]", "[holesIn(true), holesIn(true)]", "楕円の高さより太い線を描いても、GPU のキャンバスでは、真ん中に穴があかない"},
 }
 
-var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files", "frontend/preview"}
+var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files", "frontend/preview", "frontend/webkit"}
 
 var (
 	goTest   = regexp.MustCompile(`(?m)^func (Test(?:[^\p{Ll}(][^(]*)?)\([^ ()]* ?\*testing\.T\)`)
