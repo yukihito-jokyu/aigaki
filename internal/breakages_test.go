@@ -59,6 +59,10 @@ const (
 	scene        = "frontend/render/scene.ts"
 	painter      = "frontend/render/painter.ts"
 	curves       = "frontend/render/path.ts"
+	webkit       = "frontend/webkit/harness.ts"
+	webkitHost   = "frontend/webkit/host.js"
+	webkitPage   = "frontend/webkit/page.ts"
+	webkitHoles  = "frontend/webkit/holes.test.ts"
 	holding      = "frontend/render/images.ts"
 	commands     = "frontend/sync/commands.ts"
 	edits        = "frontend/sync/editing.ts"
@@ -689,9 +693,11 @@ var breakages = []breakage{
 	{"塗りに線が透けないように、1 つの層で薄くする", painter, "        trace(canvas);\n      }\n      if (stroke", "        trace(canvas);\n        if (faded) {\n          canvas.restore();\n          paint.setColor(CK.Color(0, 0, 0, opacity / 100));\n          canvas.saveLayer(paint);\n        }\n      }\n      if (stroke", "不透明度は、塗りと線をまとめて薄くする"},
 	{"縮小した細い線の端を、層の範囲で切らない", painter, "1 / canvas.getTotalMatrix()[0]!", "0", "細い線は、縮小しても、不透明度のとおりの濃さになる"},
 	{"画面の外かどうかは、線の太さを含めて決める", scene, "const by = (stroke?.width ?? 0) / 2;", "const by = 0 * (stroke?.width ?? 0);", "枠の外にはみ出した線は、枠が画面の外でも描く"},
-	{"多角形の届く範囲に、とがった角を含める", painter, "shape(node, stroked ?? node,", "shape(node, stroked ? grown(node, node.stroke) : node,", "枠の外にはみ出した線は、枠が画面の外でも描く"},
+	{"多角形の届く範囲に、とがった角を含める", painter, "stroked ?? grown(node, node.stroke)", "grown(node, node.stroke)", "枠の外にはみ出した線は、枠が画面の外でも描く"},
 	{"鋭すぎる角を切り落とす", scene, "MITER_LIMIT = 4", "MITER_LIMIT = 100", "鋭すぎる角は切り落とし、それより開いた角はとがらせる"},
 	{"開いた角はとがらせる", scene, "MITER_LIMIT = 4", "MITER_LIMIT = 1", "鋭すぎる角は切り落とし、それより開いた角はとがらせる"},
+	{"大きさ 0 の図形の線があっても、絵の範囲を原点まで広げない", painter, "if (outline.isEmpty()) {", "if (false) {", "線のある、幅も高さも 0 の多角形、パス、合わせた形があっても、絵の範囲を原点まで広げない"},
+	{"大きさ 0 の図形の範囲も、線の太さの半分だけ広げる", painter, "stroked ?? grown(node, node.stroke)", "stroked ?? node", "線のある、幅も高さも 0 の多角形、パス、合わせた形があっても、絵の範囲を原点まで広げない"},
 	{"描き直したときに、前の多角形の輪郭を解放する", painter, "      for (const path of old) path.delete();\n", "", "多角形の輪郭は、描き直したときと使い終わったときに解放する"},
 	{"使い終わったときに、多角形の輪郭を解放する", painter, "      for (const path of paths) path.delete();\n", "", "多角形の輪郭は、描き直したときと使い終わったときに解放する"},
 	{"線の色の変数に、モードの値を使う", scene, "pick(of.stroke.color, document.colors, mode)", "pick(of.stroke.color, document.colors, \"light\")", "図形の塗りと線の色の変数も、モードの値になり、形、太さ、不透明度をそのまま持つ"},
@@ -4863,9 +4869,19 @@ func (a *Access) Permissions() (result Permissions, err error) {
 	{"倍率 2 で写す絵でも、縦の位置を画素に直す", playStack, "y: pixels(y)", "y", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
 	{"倍率 2 で写す絵でも、幅を画素に直す", playStack, "width: pixels(width)", "width", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
 	{"倍率 2 で写す絵でも、高さを画素に直す", playStack, "height: pixels(height)", "height", "ボタン、押すこと、ホイール、動きの終わり、描けた知らせを、状態を次へ進める処理へつなぎ、進んだ状態を描く"},
+	{"WebKit の試験を待つ時間に、上限を付ける", webkit, ", timeout: Number(limit) }", " }", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit から結果が届かない試験の、名前を出す", webkit, "`試験「${name}」の結果が、", "`試験の結果が、", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit の試験を途中で止めても、先に落ちた試験の理由を出す", webkit, "${error ?? \"通った\"}", "${error ? \"落ちた\" : \"通った\"}", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit から結果が届かなければ、その試験の失敗にせず、ファイルごと止める", webkit, "throw new Error(`試験", "return ((error) => ({ name, notes: [], error }))(`試験", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit の試験で、待っていない処理の失敗も見つける", webkitPage, "fail(error ?? message)", "undefined", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit の試験で、待っていない Promise の失敗も見つける", webkitPage, "=> fail(reason)", "=> undefined", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit の試験で、待っていない失敗が届いてから、次へ進む", webkitPage, "    await unawaitedErrors();\n", "", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"WebKit の試験で、空の文字を投げても落とす", webkitPage, "`投げられた値「${error}」`", "String(error)", "WebKit の中で終わらない試験は、決めた時間で止め、その名前と、先に届いた結果を出す"},
+	{"試験のプロセスが消えたら、WebKit を開いたプロセスも終わる", webkitHost, "$.getppid() === 1", "false", "試験のプロセスが強制終了されても、WebKit を開いたプロセスを残さない"},
+	{"線の穴を、CPU で描くキャンバスで確かめない", webkitHoles, "[holesIn(false), holesIn(true)]", "[holesIn(true), holesIn(true)]", "楕円の高さより太い線を描いても、GPU のキャンバスでは、真ん中に穴があかない"},
 }
 
-var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files", "frontend/preview"}
+var frontendTests = []string{"frontend/sync", "frontend/render", "frontend/editor", "frontend/files", "frontend/preview", "frontend/webkit"}
 
 var (
 	goTest   = regexp.MustCompile(`(?m)^func (Test(?:[^\p{Ll}(][^(]*)?)\([^ ()]* ?\*testing\.T\)`)
