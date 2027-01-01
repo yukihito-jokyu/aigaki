@@ -10,6 +10,7 @@ import { RefreshFailed } from "../../sync/RefreshFailed.tsx";
 import { dragHandlers } from "../tools/drag.ts";
 import { FirstScreen } from "../tools/FirstScreen.tsx";
 import { Frames } from "../tools/Frames.tsx";
+import { Links } from "../tools/Links.tsx";
 import { isEmpty, pageOf, pressOn, type Tool } from "../tools/frames.ts";
 import { areaOf, cornerShown, cursorTo, draggedRects, dragInView, handleAt, type Held, holdersOf, isOutOfView, landingOf, layered, newParents, panelDocument, pressAt, pressedAgain, type Rects, release, snapped, stopsAt, withRects } from "../tools/gestures.ts";
 import { type Pen, rectsOf, type Step, stepped, type Target, targetOf } from "../tools/pen.ts";
@@ -45,6 +46,7 @@ type CanvasProps = {
   tool: Tool;
   selected: string[];
   pen?: Pen;
+  linked: boolean;
   edits: Editing;
   drawnPath: Ref<() => Target | undefined>;
   middle: Ref<() => Point | undefined>;
@@ -67,7 +69,7 @@ type CanvasProps = {
   onFree: (frame: string) => void;
 };
 
-export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, edits, drawnPath, middle, reveal, dropping, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
+export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool, selected, pen, linked, edits, drawnPath, middle, reveal, dropping, onPlace, onStep, onEdit, onSelect, onMove, onFollow, onChange, onImages, onMenu, onWriting, arriving, onWrite, stuck, onStuck, onFree }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [attempt, setAttempt] = useState(0);
@@ -318,6 +320,7 @@ export function Canvas({ snapshot, engine, onEngine, page: pageId, covered, tool
           holders={holders}
         />
       )}
+      {linked && shownPage && view && <Links document={document} page={shownPage} view={view} outlines={outlines} />}
       {view && typing.marks && <Marks marks={typing.marks} view={view} />}
       {view && path && <PenMarks target={path} view={view} />}
       {page && isEmpty(page) && !drawn && !path && !pencil.step && (

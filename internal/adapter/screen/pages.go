@@ -50,9 +50,9 @@ func (d *Documents) DuplicatePage(id document.FileID, revision int, page, as doc
 	})
 }
 
-func (d *Documents) DeletePage(id document.FileID, revision int, page document.PageID) (int, error) {
+func (d *Documents) DeletePage(id document.FileID, revision int, page document.PageID, withLinks bool) (int, error) {
 	return d.edit(id, revision, func(document.Contents) []document.Operation {
-		return []document.Operation{document.DeletePage{ID: page}}
+		return []document.Operation{document.DeletePage{ID: page, WithLinks: withLinks}}
 	})
 }
 

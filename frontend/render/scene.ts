@@ -61,6 +61,9 @@ export function spacingOf({ numbers }: Contents, { direction, wrap = false, colu
 export const originalOf = ({ components }: Contents, { component, choice }: NonNullable<Element["instance"]>): string =>
   components![component]!.find((variant) => (choice ?? []).every((option, axis) => option === variant.choice![axis]))!.root;
 
+export const hoverOf = (document: Contents, instance: NonNullable<Element["instance"]>): string | undefined =>
+  instance.hover?.length ? originalOf(document, { ...instance, choice: instance.hover }) : undefined;
+
 export const roleOf = (id: string, { role }: Text): string => role || id;
 
 export const ownText = (texts: Texts | null | undefined, id: string, text: Text): string | undefined =>

@@ -4,6 +4,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"time"
 
 	"aigaki/internal/domain/document"
 )
@@ -73,6 +74,12 @@ type ElementChange struct {
 
 	Texts  map[document.TextRole]string `json:"texts,omitempty"`
 	Choice []string                     `json:"choice,omitempty"`
+
+	Click   *Click   `json:"click,omitempty"`
+	NoClick bool     `json:"noClick,omitempty"`
+	Hover   []string `json:"hover,omitempty"`
+	NoHover bool     `json:"noHover,omitempty"`
+	Scroll  *string  `json:"scroll,omitempty"`
 }
 
 type NewText struct {
@@ -314,9 +321,9 @@ func (d *Documents) PasteElements(id document.FileID, revision int, as map[docum
 	})
 }
 
-func (d *Documents) DeleteElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect, withTexts bool) (int, error) {
+func (d *Documents) DeleteElements(id document.FileID, revision int, elements []document.ElementID, laid map[document.ElementID]Rect, withTexts, withLinks bool) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
-		return []document.Operation{document.DeleteElements{IDs: outermost(now, elements), WithTexts: withTexts}}
+		return []document.Operation{document.DeleteElements{IDs: outermost(now, elements), WithTexts: withTexts, WithLinks: withLinks}}
 	})
 }
 
@@ -345,9 +352,23 @@ func (d *Documents) edit(id document.FileID, revision int, change func(now docum
 	return changed.Revision, err
 }
 
+func actionOf(from Click) document.Action {
+	transition := document.Transition{Effect: document.Effect(from.Effect), Duration: time.Duration(math.Round(from.Seconds * float64(time.Second)))}
+	if from.Frame == nil {
+		return document.CloseOverlay{Transition: transition}
+	}
+	return document.GoTo{Frame: *from.Frame, Overlay: from.Overlay, Transition: transition}
+}
+
 func (c ElementChange) of(to document.Attributes) document.Attributes {
 	if c.Name != nil {
 		to.Name = *c.Name
+	}
+	if c.Click != nil {
+		to.Click = actionOf(*c.Click)
+	}
+	if c.NoClick {
+		to.Click = nil
 	}
 	if c.X != nil {
 		to.X = *c.X
@@ -390,6 +411,12 @@ func (c ElementChange) of(to document.Attributes) document.Attributes {
 	}
 	if c.Choice != nil {
 		to.Content = with(to.Content, func(placed *document.Instance) { placed.Choice = c.Choice })
+	}
+	if c.Hover != nil || c.NoHover {
+		to.Content = with(to.Content, func(placed *document.Instance) { placed.Hover = c.Hover })
+	}
+	if c.Scroll != nil {
+		to.Content = with(to.Content, func(frame *document.Frame) { frame.Scroll = document.Scroll(*c.Scroll) })
 	}
 	if c.WidthBy != nil {
 		to.WidthBy = document.Sizing(*c.WidthBy)

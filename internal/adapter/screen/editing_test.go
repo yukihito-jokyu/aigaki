@@ -720,7 +720,7 @@ func TestPasteReturnsWhatWasCopiedInOneChange(t *testing.T) {
 	}
 	name := "変えた後"
 	must[int](t)(documents.ChangeElements("file", 0, changes{"nested": {Name: &name}, "photo": {Name: &name}}, nil))
-	changed := must[int](t)(documents.DeleteElements("file", 1, ids{"far"}, nil, false))
+	changed := must[int](t)(documents.DeleteElements("file", 1, ids{"far"}, nil, false, false))
 	before := contentsOf(t, files)
 	as := copies{"photo": "photo2", "none": "none2", "nested": "nested2", "far": "far2"}
 	pasted := paste(changed, "other", as)
@@ -786,7 +786,9 @@ func TestDeleteRemovesElementsWithTheirLinks(t *testing.T) {
 		{"もうない要素", ids{"none", "front"}, ids{"front"}, ids{"screen", "detail"}},
 	} {
 		checkEdit(t, c.name,
-			func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, c.elements, nil, false) },
+			func(d *screen.Documents) (int, error) {
+				return d.DeleteElements("file", 0, c.elements, nil, false, false)
+			},
 			func(elements map[document.ElementID]document.Element, pages map[document.PageID]document.Page) {
 				for _, id := range c.removed {
 					delete(elements, id)
@@ -803,7 +805,7 @@ func TestNothingLeftToEditIsNotAChange(t *testing.T) {
 			return documents.MoveElements("file", 0, ids{"none"}, 1, 1, copies{"none": "screen"}, nil)
 		},
 		"複製": func() (int, error) { return documents.DuplicateElements("file", 0, copies{"none": "new"}, 16, 16) },
-		"削除": func() (int, error) { return documents.DeleteElements("file", 0, ids{"none"}, nil, false) },
+		"削除": func() (int, error) { return documents.DeleteElements("file", 0, ids{"none"}, nil, false, false) },
 	} {
 		if revision, err := run(); revision != 0 || err != nil {
 			t.Errorf("もうない要素の%s = %d, %v, want 0, nil", name, revision, err)
@@ -847,7 +849,9 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 			must[ids](t)(d.CopyElements("file", 1, ids{"far"}, nil))
 			return d.PasteElements("file", 0, copies{"far": "new"}, "page", nil, 16, nil)
 		}, session.ErrRevisionConflict},
-		{"古い番号で削除する", func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, ids{"far"}, nil, false) }, session.ErrRevisionConflict},
+		{"古い番号で削除する", func(d *screen.Documents) (int, error) {
+			return d.DeleteElements("file", 0, ids{"far"}, nil, false, false)
+		}, session.ErrRevisionConflict},
 		{"ロック中の親の中を変える", func(d *screen.Documents) (int, error) { return d.ChangeElements("file", 1, rename("photo"), nil) }, document.ErrLocked},
 		{"ロック中の要素も動かす", func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 1, ids{"far", "nested"}, 1, 1, nil, nil)
@@ -877,10 +881,10 @@ func TestRefusedEditChangesNothing(t *testing.T) {
 			return d.DuplicateElements("file", 1, copies{"far": "new", "photo": "new2"}, 1, 1)
 		}, document.ErrLocked},
 		{"ロック中の子孫も削除する", func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 1, ids{"far", "screen", "detail"}, nil, false)
+			return d.DeleteElements("file", 1, ids{"far", "screen", "detail"}, nil, false, false)
 		}, document.ErrLocked},
 		{"残る要素の行き先を削除する", func(d *screen.Documents) (int, error) {
-			return d.DeleteElements("file", 1, ids{"far", "detail"}, nil, false)
+			return d.DeleteElements("file", 1, ids{"far", "detail"}, nil, false, false)
 		}, document.ErrReference},
 		{"塗りのない種類に塗りを付ける", func(d *screen.Documents) (int, error) {
 			return d.ChangeElements("file", 1, changes{"photo": {Fill: &screen.Value[screen.Color]{Direct: &screen.Color{}}}}, nil)

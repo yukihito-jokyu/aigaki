@@ -55,8 +55,8 @@ func (op AddVariant) apply(d *draft) error {
 	if id == "" {
 		return ErrNotFound
 	}
-	from := d.elements[op.From]
-	copies := newIDs(d.subtree(from.Children...))
+	copies := newIDs(d.subtree(op.From))
+	copies[op.From] = op.Root
 	d.copyAs(copies, d.tables)
 	for original, as := range copies {
 		if text, ok := d.elements[original].Content.(Text); ok {
@@ -64,9 +64,8 @@ func (op AddVariant) apply(d *draft) error {
 			d.elements[as].Content = text
 		}
 	}
-	root := &Element{Attributes: Attributes{Name: from.Name, X: op.X, Y: op.Y, Content: Group{}}, Children: slices.Clone(from.Children)}
-	retarget(root.Children, copies)
-	d.elements[op.Root] = root
+	root := d.elements[op.Root]
+	root.X, root.Y, root.Hidden, root.Locked = op.X, op.Y, false, false
 	component := clone(*d.components[id])
 	component.Variants = append(component.Variants, Variant{op.Choice, op.Root})
 	component.listOptions()

@@ -259,7 +259,9 @@ func TestEmptiedFrameKeepsTheSizeOnScreen(t *testing.T) {
 	contents.Elements["nested"] = nested
 	laid := rects{"nested": {X: nested.X, Y: nested.Y, Width: 200, Height: 100}}
 	for name, run := range map[string]func(*screen.Documents) (int, error){
-		"消す": func(d *screen.Documents) (int, error) { return d.DeleteElements("file", 0, ids{"card"}, laid, false) },
+		"消す": func(d *screen.Documents) (int, error) {
+			return d.DeleteElements("file", 0, ids{"card"}, laid, false, false)
+		},
 		"隠す": func(d *screen.Documents) (int, error) { return d.HideElements("file", 0, ids{"card"}, true, laid) },
 		"外へ出す": func(d *screen.Documents) (int, error) {
 			return d.MoveElements("file", 0, ids{"card"}, 500, 7, copies{"card": ""}, laid)

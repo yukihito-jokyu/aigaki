@@ -192,14 +192,18 @@ func TestFilesOfTheThirdVersionWithOnlyPathsOpenAndKeepTheVersion(t *testing.T) 
 	savesInTheNewVersion(t, path, 3, contents, originals)
 }
 
-func TestFilesOfTheThirdVersionWithoutWrappingOrGridsOpenAndKeepTheVersion(t *testing.T) {
+func TestFilesOfTheThirdVersionWithoutScrollingWrappingOrGridsOpenAndKeepTheVersion(t *testing.T) {
 	contents, originals := sample()
-	layout := contents.Elements["settings"].Content.(document.Frame).Layout
-	layout.Direction, layout.Wrap, layout.Columns, layout.RowGap = document.Horizontal, false, 0, document.Value[float64]{}
+	settings := contents.Elements["settings"]
+	frame := settings.Content.(document.Frame)
+	frame.Scroll = document.NoScroll
+	settings.Content = frame
+	contents.Elements["settings"] = settings
+	frame.Layout.Direction, frame.Layout.Wrap, frame.Layout.Columns, frame.Layout.RowGap = document.Horizontal, false, 0, document.Value[float64]{}
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
 	for _, e := range unpack(t, path) {
-		for _, added := range []string{"wrap", "columns", "rowGap"} {
+		for _, added := range []string{"scroll", "wrap", "columns", "rowGap"} {
 			if strings.Contains(string(e.content), `"`+added+`":`) {
 				t.Errorf("%s に、使わないときは省くはずの %s がある", e.header.Name, added)
 			}
@@ -414,6 +418,9 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 		{"共通部品の識別子の重複", replaceIn("components.json", `{"button":{`, `{"button":{"axes":[],"variants":[]},"button":{`), "duplicate"},
 		{"数値の変数の識別子の重複", replaceIn("variables.json", `"numbers":{`, `"numbers":{"radius":{"name":"","light":1,"dark":1},`), "duplicate"},
 		{"遷移先がない", replaceIn(page2, `"frame":"settings"`, `"frame":"なし"`), document.ErrReference.Error()},
+		{"長すぎる遷移の時間", replaceIn(page2, `"durationNs":300000000`, `"durationNs":10000000001`), document.ErrValue.Error()},
+		{"負の遷移の時間", replaceIn(page2, `"durationNs":300000000`, `"durationNs":-1`), document.ErrValue.Error()},
+		{"知らないスクロールの向き", replaceIn(page1, `"scroll":"vertical"`, `"scroll":"both"`), document.ErrValue.Error()},
 		{"変数がない", replaceIn(page2, `"variable":"radius"`, `"variable":"なし"`), document.ErrReference.Error()},
 		{"画像の参照先がない", replaceIn(page2, `"asset":"png"`, `"asset":"なし"`), document.ErrReference.Error()},
 		{"部品がない", replaceIn(page2, `"component":"button"`, `"component":"なし"`), document.ErrReference.Error()},

@@ -39,21 +39,30 @@ type DesignPanelProps = {
   ownTexts?: OwnTexts;
   onDetach?: () => void;
   variable?: ReactNode;
+  prototype?: ReactNode;
+  onPrototype: (shown: boolean) => void;
   modes?: PageModes;
 };
 
 export function DesignPanel({ ref, ...props }: DesignPanelProps & { ref: Ref<(drawn: Chosen[]) => void> }) {
-  const { chosen, edits, edited, original, variants, ownTexts, onDetach, variable, modes, onChange } = props;
+  const { chosen, edits, edited, original, variants, ownTexts, onDetach, variable, prototype, onPrototype, modes, onChange } = props;
   const [drawn, setDrawn] = useState<Chosen[]>([]);
   useImperativeHandle(ref, () => setDrawn, []);
   return (
     <aside className="panel" aria-label="選択した要素の設定">
       {!variable && (
-        <div className="tabs">
-          <span>デザイン</span>
+        <div className="segments" role="group" aria-label="設定の種類">
+          <button type="button" tabIndex={0} aria-pressed={!prototype} onClick={() => onPrototype(false)}>
+            デザイン
+          </button>
+          <button type="button" tabIndex={0} aria-pressed={!!prototype} onClick={() => onPrototype(true)}>
+            プロトタイプ
+          </button>
         </div>
       )}
-      {chosen.length > 0 ? (
+      {prototype ? (
+        prototype
+      ) : chosen.length > 0 ? (
         <Settings key={chosen.map(({ id }) => id).join()} {...props} drawn={asDrawn(chosen, drawn)} />
       ) : onDetach ? (
         <div className="settings">

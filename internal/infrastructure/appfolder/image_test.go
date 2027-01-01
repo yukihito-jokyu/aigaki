@@ -457,12 +457,12 @@ func TestDeletedImageReturnsUntilTheFileIsClosed(t *testing.T) {
 	images := map[string][]byte{"photo": picture("photo"), asset: content}
 	p.saves(t, outsideID, images)
 
-	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed, "photo"}, nil, false))
+	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed, "photo"}, nil, false, false))
 	check(t, p.Save(outsideID))
 	must[screen.Step](t)(p.screen.Undo(outsideID, p.now(t).Revision))
 	p.saves(t, outsideID, images)
 
-	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil, false))
+	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil, false, false))
 	check(t, p.CloseFile(outsideID))
 	must[session.Snapshot](t)(p.OpenFile(outsideID))
 	must[session.Snapshot](t)(p.session.Apply(outsideID, p.now(t).Revision, document.RenameFile{Name: "消した後"}))
@@ -488,7 +488,7 @@ func TestCopiedImageIsSavedAfterThePlacementIsUndone(t *testing.T) {
 	asset := p.assetOf(t, placed)
 	must[[]document.ElementID](t)(p.screen.CopyElements(outsideID, p.now(t).Revision, []document.ElementID{placed, "photo"}, nil))
 	must[screen.Step](t)(p.screen.Undo(outsideID, p.now(t).Revision))
-	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{"photo"}, nil, false))
+	must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{"photo"}, nil, false, false))
 	check(t, p.Save(outsideID))
 	as := map[document.ElementID]document.ElementID{placed: "placed2", "photo": "photo2"}
 	must[int](t)(p.screen.PasteElements(outsideID, p.now(t).Revision, as, "first", nil, 16, nil))

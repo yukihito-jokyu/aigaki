@@ -70,7 +70,16 @@ type Frame struct {
 	Mode   Mode
 	Fill   *Value[Color]
 	Layout *Layout
+	Scroll Scroll
 }
+
+type Scroll string
+
+const (
+	NoScroll         Scroll = ""
+	ScrollVertical   Scroll = "vertical"
+	ScrollHorizontal Scroll = "horizontal"
+)
 
 type Group struct{}
 

@@ -356,12 +356,17 @@ func TestRepeatedPasteStaysInTheSameFrame(t *testing.T) {
 func TestPasteBringsLinksAndImages(t *testing.T) {
 	photo := document.CreateElement{ID: "placed", Parent: document.InPage("page1"), Attributes: document.Attributes{Click: goTo("list"), Content: document.Image{Asset: "added"}}}
 	asset := document.AddAsset{ID: "added", Asset: document.Asset{Type: document.PNG, Width: 3, Height: 2}}
-	copied := open(t, apply(t, sample(), asset, photo)).Copy(ids{"list", "placed"}, nil)
-	as := copies{"list": "list2", "placed": "placed2"}
+	copied := open(t, apply(t, sample(), asset, photo)).Copy(ids{"list", "placed", "button"}, nil)
+	as := copies{"list": "list2", "placed": "placed2", "button": "button2"}
 
 	got := apply(t, sample(), paste(copied, "page1", as))
 	if got.Assets["added"] != asset.Asset || got.Elements["placed2"].Content != photo.Attributes.Content {
 		t.Errorf("画像を置いたのを取り消した後の貼り付け = %+v, 画像 = %+v", got.Elements["placed2"], got.Assets)
+	}
+	for id, pasted := range as {
+		if want := sample().Elements[id].Content; want != nil && !reflect.DeepEqual(got.Elements[pasted].Content, want) {
+			t.Errorf("%s を貼り付けた要素 = %+v, want %+v", id, got.Elements[pasted].Content, want)
+		}
 	}
 	link := func(contents document.Contents, id document.ElementID) document.Action {
 		return contents.Elements[id].Click
@@ -399,6 +404,7 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 	plain := apply(t, withTwoTexts(t), document.NameVariants{ID: "card", Axes: []string{"状態"}, Choices: map[document.ElementID][]string{"original": {"通常"}}})
 	joined := apply(t, plain, document.NameVariants{ID: "card", Choices: map[document.ElementID][]string{"original": nil}})
 	erased := apply(t, states, choose("kinds", on(nil)), document.DeleteElements{IDs: ids{"off"}, WithTexts: true})
+	hovering := apply(t, states, choose("kinds", document.Instance{Component: "card", Choice: []string{"通常"}, Hover: []string{"無効"}}))
 	for name, c := range map[string]struct {
 		contents, copied document.Contents
 		root             document.ElementID
@@ -406,22 +412,23 @@ func TestPasteRefusesWhatTheDocumentCannotHold(t *testing.T) {
 		as               copies
 		reason           error
 	}{
-		"使用中の識別子":          {layers(), layers(), "back", "page", copies{"back": "front"}, document.ErrDuplicateID},
-		"コピーしていない要素":       {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
-		"ないページ":            {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
-		"原本にない文字":          {layers(), written, "last", "page", copies{"last": "new"}, document.ErrReference},
-		"取り消した色の変数":        {layers(), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
-		"消した色の変数":          {apply(t, unused, document.DeleteVariable{ID: "ink"}), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
-		"取り消した数値の変数":       {layers(), spaced, "back", "page", copies{"back": "new"}, document.ErrReference},
-		"登録を取り消した共通部品":     {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
-		"別モードで消した数の変数":     {dark, sized, "back", "page", copies{"back": "new"}, document.ErrReference},
-		"別モードで消した共通部品":     {dark, registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
-		"名前を変えた組み合わせ":      {renamed, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
-		"項目を足した後の共通部品":     {split, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
-		"項目をなくした後の共通部品":    {joined, plain, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
-		"消した組み合わせ":         {erased, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
-		"別モードで名前を変えた組み合わせ": {renamed, states, "kinds", "parts", copies{"kinds": "new"}, document.ErrReference},
-		"別モードで消した組み合わせ":    {erased, states, "kinds", "parts", copies{"kinds": "new"}, document.ErrReference},
+		"使用中の識別子":           {layers(), layers(), "back", "page", copies{"back": "front"}, document.ErrDuplicateID},
+		"コピーしていない要素":        {layers(), layers(), "back", "page", copies{"front": "new"}, document.ErrNotFound},
+		"ないページ":             {layers(), layers(), "back", "missing", copies{"back": "new"}, document.ErrNotFound},
+		"原本にない文字":           {layers(), written, "last", "page", copies{"last": "new"}, document.ErrReference},
+		"取り消した色の変数":         {layers(), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"消した色の変数":           {apply(t, unused, document.DeleteVariable{ID: "ink"}), inked, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"取り消した数値の変数":        {layers(), spaced, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"登録を取り消した共通部品":      {layers(), registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
+		"別モードで消した数の変数":      {dark, sized, "back", "page", copies{"back": "new"}, document.ErrReference},
+		"別モードで消した共通部品":      {dark, registered, "outer", "page", copies{"outer": "new"}, document.ErrReference},
+		"名前を変えた組み合わせ":       {renamed, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"項目を足した後の共通部品":      {split, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"項目をなくした後の共通部品":     {joined, plain, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"消した組み合わせ":          {erased, states, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"別モードで名前を変えた組み合わせ":  {renamed, states, "kinds", "parts", copies{"kinds": "new"}, document.ErrReference},
+		"ホバーだけで使う、消した組み合わせ": {erased, hovering, "kinds", "other", copies{"kinds": "new"}, document.ErrReference},
+		"別モードで消した組み合わせ":     {erased, states, "kinds", "parts", copies{"kinds": "new"}, document.ErrReference},
 	} {
 		t.Run(name, func(t *testing.T) {
 			refuse(t, c.contents, c.reason, 0, paste(open(t, c.copied).Copy(ids{c.root}, nil), c.page, c.as))

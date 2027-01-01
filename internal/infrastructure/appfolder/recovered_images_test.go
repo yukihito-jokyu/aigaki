@@ -52,7 +52,7 @@ func TestRecoveredFileHoldsItsImagesAndPages(t *testing.T) {
 	later := func(unreadable string) func(*testing.T, autosaved, placing) (session.Snapshot, document.FileID) {
 		return func(t *testing.T, a autosaved, p placing) (session.Snapshot, document.FileID) {
 			placed := placeAndSave(t, a, p)
-			must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil, false))
+			must[int](t)(p.screen.DeleteElements(outsideID, p.now(t).Revision, []document.ElementID{placed}, nil, false, false))
 			a.until(t, outsideID, "保存済み", saved)
 			last, id := fail(t, a, outsideID, func() { revise(t, p, p.screen.Undo) })
 			if unreadable != "" {
