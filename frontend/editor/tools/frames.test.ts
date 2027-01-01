@@ -109,10 +109,15 @@ test("もう選んであるペンを押しても、描いている途中のま�
   assert.deepEqual(withTool(working, "select"), { ...working, chosen: "select", pen: undefined });
 });
 
-test("取り込んだ画像を選び、ツールを初めのものに戻す。待つ間にページが替わっていたら、選択もツールも変えない", () => {
-  const working = { page: "a", selected: ["button"], chosen: "ellipse" } as const;
-  assert.deepEqual(placedOn(working, { page: "a" }, ["photo"]), { page: "a", selected: ["photo"] });
-  assert.equal(placedOn(working, { page: "b" }, ["photo"]), working);
+test("取り込んだ画像を選び、ツールを初めのものに戻す。待つ間にページが替わるか、選択が外れていたら、選択もツールも変えない", () => {
+  const before = ["button"];
+  const working = { page: "a", selected: before, chosen: "ellipse" } as const;
+  assert.deepEqual(placedOn(working, { page: "a" }, ["photo"], before), { page: "a", selected: ["photo"] });
+  assert.equal(placedOn(working, { page: "b" }, ["photo"], before), working);
+  const cleared = { ...working, selected: [] };
+  assert.equal(placedOn(cleared, { page: "a" }, ["photo"], before), cleared);
+  assert.deepEqual(placedOn(cleared, { page: "a" }, ["photo"], cleared.selected), { page: "a", selected: ["photo"] }, "初めから何も選んでいない");
+  assert.deepEqual(placedOn({ ...working, selected: ["photo"] }, { page: "a" }, ["photo 2"], before), { page: "a", selected: ["photo 2"] }, "続けて置いた");
 });
 
 test("動かせない理由を出しているときに、ツールかページを替えると、理由を消す", () => {

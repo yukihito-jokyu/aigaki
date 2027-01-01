@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { allowed, clickOpens, dragOn, dragTo, openChanged, openPage, pressPage, shownPage, withShownPage } from "./pages.ts";
 
@@ -26,6 +28,30 @@ test("ページを並べ替えても、出しているページは変わらな�
 
 test("追加したページは、文書に入ったときから出し、取り消すと前に見ていたページに戻り、やり直すとまた出す", () => {
   assert.deepEqual(follow([["a", "b", "c"], "b", "new", ["a", "b", "c", "new"], ["a", "b", "c"], ["a", "b", "c", "new"]]), ["a", "b", "b", "new", "b", "new"]);
+});
+
+test("ページを追加か複製するか、別のページへ移ったら、そのページが出る前に選択を外し、その後に届いた画像も、途中のページの原本も選ばない。確定できないか、ページを替えられなければ、前の選択に戻し、描いている途中の線も続けられる", () => {
+  const editor = readFileSync(join(import.meta.dirname, "../EditorScreen.tsx"), "utf8");
+  assert.deepEqual(editor.match(/.*(?:\baddPage\b|\bcleared\b|const select\b|const (?:open|turn)\b|\b(?:open|openPage|placedOn|turn|turnPage)\(|\bonOpen=|\b(?:create|duplicate)Page\(|\bopenChanged\(|\bsetSelected\(\[\]\)).*/g)?.map((line) => line.trim()), [
+    "if (placed) setWorking((now) => placedOn(now, spot, placed, selected));",
+    "const turn = (id: string, show: (before: string[]) => void, added?: Promise<void>) => {",
+    "const cleared: string[] = [];",
+    "const select = (next: (now: string[]) => string[]) => setWorking((now) => ({ ...now, selected: next(now.selected) }));",
+    "if (id !== page?.id) select(() => cleared);",
+    "Promise.all([added, edits.turnPage().then(() => show(id === page?.id ? selected : cleared))]).catch(() => select(selectionBefore(cleared, selected)));",
+    "const open = (id: string, added?: Promise<void>) => turn(id, () => setOpened((opened) => openPage(opened, id)), added);",
+    "setOpened((opened) => openPage(opened, id));",
+    "setWorking((now) => placedOn({ page: id, selected: now.selected }, { page: id }, ids, before));",
+    "turn(id, show);",
+    "const addPage = (create: (revision: QueuedRevision, id: string) => Promise<number>) => {",
+    "open(id, change((revision) => create(revision, id)));",
+    "setSelected([]);",
+    "setSelected([]);",
+    "edits.whenShown(next.revision, () => setOpened((now) => openChanged(now, next.changed ?? [])));",
+    "onOpen={open}",
+    "onAdd={() => addPage((revision, id) => createPage(fileId, revision, id))}",
+    "onDuplicate={(original) => addPage((revision, id) => duplicatePage(fileId, revision, original, id))}",
+  ], "次のページが出るまでの間の操作が、前のページの要素を変える。直し方: EditorScreen.tsx で、ページを替える操作は、どれも turn を通し、押したときに選択だけを空にし、断られたら selectionBefore で戻す。返事の後に選ぶものは placedOn に、始めたときの選択を渡す。setSelected を使うと、断られた後に、ペンで描いている途中の線を続けられない");
 });
 
 test("出しているページを削除すると前に見ていたページを出し、取り消すと削除したページに戻る", () => {
