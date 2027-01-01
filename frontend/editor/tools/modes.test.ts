@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../../render/document.ts";
 import { type LaidOut, laidOut } from "../../render/layout.ts";
-import { createEngine } from "../../render/painter.ts";
+import { testEngine } from "../../render/testEngine.ts";
 import { shiftsInto } from "../panels/layers.ts";
 import { arranged, draggedRects, dragTo, landingOf, newParents, positioned, type Press, pressAt, type Rects, release, snapped, stopsAt, withRects } from "./gestures.ts";
 import { color, element, file, layout, rectangle } from "./sample.ts";
 import { boxesOf, piecesOf } from "./selection.ts";
 import { besideGroup, droppedInstance, withDrawn } from "./shapes.ts";
 
-const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
+const engine = testEngine();
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const boxOf = (document: Contents, id: string) => boxesOf(pieces(document)).get(id)!;

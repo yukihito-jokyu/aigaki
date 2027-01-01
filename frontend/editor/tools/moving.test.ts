@@ -1,20 +1,17 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../../render/document.ts";
 import { type LaidOut, laidOut } from "../../render/layout.ts";
-import { createEngine } from "../../render/painter.ts";
 import { type Node, type Rect, resolve } from "../../render/scene.ts";
+import { testEngine } from "../../render/testEngine.ts";
 import { ownSizes } from "../panels/components.ts";
 import type { Arrangement } from "./alignment.ts";
 import { arranged, draggedRects, dragTo, holdersOf, landingOf, positioned, type Press, pressAt, type Rects, release, snapped, stopsAt, withRects } from "./gestures.ts";
 import { detached, element, everyKind, file, layout, rectangle, registered } from "./sample.ts";
 import { chosenOf, drawnIn, flows, meets, outlinesOf, piecesAt, piecesOf, type Point } from "./selection.ts";
 
-const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
+const engine = testEngine();
 const laidWith = (document: LaidOut) => (rects: Rects) => laidOut(withRects(document, rects), engine);
 
 type Random = ReturnType<typeof randomFrom>;

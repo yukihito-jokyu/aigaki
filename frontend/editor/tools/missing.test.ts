@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import CanvasKitInit from "canvaskit-wasm";
 import type { Contents, Element } from "../../render/document.ts";
-import { createEngine } from "../../render/painter.ts";
+import { bundled, testEngine } from "../../render/testEngine.ts";
 import { checkingOnce, choosable, fontsIn, placesOf, replaced, saveReplaced } from "./missing.ts";
 import { color, element, file } from "./sample.ts";
 import { type Changes, Unfit } from "./texts.ts";
 
-const bundled = new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer;
-const engine = createEngine(await CanvasKitInit(), bundled, async () => bundled);
+const engine = testEngine(async () => bundled);
 
 const letters = (font: string, more: Partial<Element> = {}) =>
   element(0, 0, 40, 24, { text: { text: "文字", role: "", color: { direct: color(1) }, fontSize: { direct: 16 }, font, align: "", autoWidth: true }, ...more });
