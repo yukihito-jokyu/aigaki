@@ -70,6 +70,7 @@ export function createPictures(decode: Decode, limit = MOST_BYTES) {
       used.set(picture.source, { ...picture, scale: Math.max(scale, used.get(picture.source)?.scale ?? 0) });
       return held.get(picture.source)?.image;
     },
+    settled: () => [...used.keys()].every((source) => held.has(source) || missed.has(source)),
     async load(): Promise<boolean> {
       const wanted = plan([...used.values()], limit);
       const next = [...wanted].find(([source, parts]) => !missed.has(source) && !(held.has(source) && held.get(source)!.parts <= parts));

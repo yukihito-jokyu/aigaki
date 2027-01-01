@@ -113,22 +113,25 @@ func TestNamingVariantsKeepsTheOriginalOfEveryInstance(t *testing.T) {
 func TestAddingAVariantCopiesTheOriginal(t *testing.T) {
 	plain := apply(t, withTwoTexts(t), named([]string{"状態"}, choices{"original": {"通常"}}))
 	framed := apply(t, plain, document.MoveElements{IDs: ids{"original"}, Parent: document.InElement("detail")})
+	linked := func(frame document.ElementID) document.Contents {
+		return apply(t, plain, change(plain, "original", func(a *document.Attributes) { a.Click = goTo(frame) }))
+	}
 	for name, c := range map[string]struct {
 		from  document.Contents
 		of    document.ElementID
 		page  document.PageID
 		index int
 	}{
-		"最初の原本を写す":    {plain, "original", "other", 1},
-		"足した原本をさらに写す": {withStates(t), "off", "other", 2},
-		"画面の中の原本を写す":  {framed, "original", "page", 1},
-		"ロック中の原本を写す":  {locked(plain, "original"), "original", "other", 1},
-		"置いた部品を先に変える": {apply(t, plain, document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン"}}), "original", "other", 1},
+		"最初の原本を写す":         {plain, "original", "other", 1},
+		"足した原本をさらに写す":      {withStates(t), "off", "other", 2},
+		"画面の中の原本を写す":       {framed, "original", "page", 1},
+		"ロック中の原本を写す":       {locked(plain, "original"), "original", "other", 1},
+		"非表示の原本を写す":        {apply(t, plain, change(plain, "original", func(a *document.Attributes) { a.Hidden = true })), "original", "other", 1},
+		"置いた部品を先に変える":      {apply(t, plain, document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン"}}), "original", "other", 1},
+		"動作のある原本を写す":       {linked("detail"), "original", "other", 1},
+		"中のフレームへ移動する原本を写す": {linked("flow"), "original", "other", 1},
 	} {
 		got := applyAndUndo(t, c.from, document.AddVariant{From: c.of, Root: "new", Choice: []string{"新しい"}, X: 900, Y: -7})
-		if want := (document.Attributes{Name: "カード 1", X: 900, Y: -7, Content: document.Group{}}); !reflect.DeepEqual(got.Elements["new"].Attributes, want) {
-			t.Errorf("%s: 足した原本 = %+v, want %+v", name, got.Elements["new"].Attributes, want)
-		}
 		if children := got.Pages[c.page].Children; children[len(children)-1] != "new" {
 			t.Errorf("%s: %s の子 = %v, want 一番手前に new", name, c.page, children)
 		}
@@ -141,12 +144,14 @@ func TestAddingAVariantCopiesTheOriginal(t *testing.T) {
 			}
 		}
 		pair(c.of, "new")
-		delete(pairs, c.of)
-		if len(pairs) != 12 || len(got.Elements) != len(c.from.Elements)+13 {
+		if len(pairs) != 13 || len(got.Elements) != len(c.from.Elements)+13 {
 			t.Errorf("%s: 写した要素は %d 個、増えた要素は %d 個", name, len(pairs), len(got.Elements)-len(c.from.Elements))
 		}
 		for from, copied := range pairs {
 			want := got.Elements[from].Attributes
+			if from == c.of {
+				want = document.Attributes{Name: "カード 1", X: 900, Y: -7, Click: want.Click, Content: document.Group{}}
+			}
 			if text, ok := want.Content.(document.Text); ok {
 				if text.Role == "" {
 					text.Role = document.TextRole(from)

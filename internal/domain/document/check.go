@@ -200,6 +200,9 @@ func (c *checker) element(id ElementID, row *Element) error {
 		if err := c.layout(content.Layout); err != nil {
 			return err
 		}
+		if !slices.Contains([]Scroll{NoScroll, ScrollVertical, ScrollHorizontal}, content.Scroll) {
+			return fmt.Errorf("スクロール %q: %w", content.Scroll, ErrValue)
+		}
 		return c.fill(content.Fill)
 	case Group:
 		return nil
@@ -276,7 +279,7 @@ func (c *checker) click(action Action) error {
 	default:
 		return ErrType
 	}
-	if transition.Duration < 0 || !slices.Contains([]Effect{Instant, Fade, Slide}, transition.Effect) {
+	if transition.Duration < 0 || transition.Duration > LongestTransition || !slices.Contains([]Effect{Instant, Fade, Slide}, transition.Effect) {
 		return ErrValue
 	}
 	return nil

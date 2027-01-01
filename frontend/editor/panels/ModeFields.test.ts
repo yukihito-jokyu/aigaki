@@ -47,7 +47,7 @@ function shown(ids: string[], more: object = {}) {
   const given = { chosen: choose(...ids), units: ids.length, edits: { draft: () => ({}) }, variables: { colors: [], numbers: [] }, modes, onChange: send("要素"), ...more };
   const markup = renderToStaticMarkup(createElement(DesignPanel, given));
   made = () => {};
-  const rows = [...markup.matchAll(/class="segments" role="group" aria-label="([^"]*)">(.*?)<\/div>/g)].map(([, label, inside]) =>
+  const rows = [...markup.matchAll(/class="segments" role="group" aria-label="(?!設定の種類)([^"]*)">(.*?)<\/div>/g)].map(([, label, inside]) =>
     [label, ...[...inside!.matchAll(/aria-pressed="(\w+)">([^<]*)</g)].map(([, on, name]) => (on === "true" ? `［${name}］` : name))].join(" "),
   );
   return { markup, rows, sent, press: (label: string, name: string) => groups.get(label)![name]!() };

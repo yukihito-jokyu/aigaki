@@ -150,7 +150,7 @@ const page = Object.assign(new EventTarget(), {
   activeElement: undefined as unknown as FakeNode,
 });
 const body = new FakeNode("body");
-Object.assign(globalThis, { document: page, window: page.defaultView, innerWidth: 0, innerHeight: 0, addEventListener() {}, removeEventListener() {} });
+Object.assign(globalThis, { document: page, window: page.defaultView, innerWidth: 0, innerHeight: 0, addEventListener() {}, removeEventListener() {}, getSelection: () => ({ removeAllRanges: () => body.all("input").forEach((input) => (input.selected = false)) }) });
 
 const vite = await createServer({ root: join(import.meta.dirname, ".."), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
@@ -164,7 +164,7 @@ const { erasing } = await load("/editor/panels/components.ts");
 const { DesignPanel } = await load("/editor/panels/DesignPanel.tsx");
 const { AxisFields } = await load("/editor/panels/InstanceFields.tsx");
 
-type Props = { onClick: () => void; onCancel?: (event: Event) => void; onSubmit: (event: object) => void; onChange: (event: object) => void; onKeyDown: (event: object) => void; onBlur?: () => void };
+type Props = { onClick: (event?: object) => void; onCancel?: (event: Event) => void; onSubmit: (event: object) => void; onChange: (event: object) => void; onKeyDown: (event: object) => void; onBlur?: () => void; onMouseDown?: (event: object) => void; onDragStart?: (event: object) => void };
 const propsOf = (node: FakeNode) => Object.entries(node).find(([key]) => key.startsWith("__reactProps"))?.[1] as Props;
 
 const CONVERTING = 229;
@@ -212,7 +212,7 @@ const arrived: Record<string, (close: () => void) => ReactNode> = {
   復旧の提案: (close) => createElement(RecoverDialog, { unsaved, recover: async () => {}, onClose: close }),
   使えない書体: (close) => createElement(MissingFonts, { missing, waiting: false, onContinue: close, onReplace: async () => {} }),
   操作の失敗: (close) => createElement(FailureDialog, { title: "変更できませんでした", reason: "もう一度試してください。", onClose: close }, createElement("button", { type: "button", onClick: close }, "ほかのファイルを選ぶ")),
-  原本の文字を消す前の確認: (close) => createElement(FailureDialog, { ...erasing([]), next: { name: "文字を消す", run: close }, onClose: close }),
+  原本の文字を消す前の確認: (close) => createElement(FailureDialog, { ...erasing({ texts: [], links: [] }, close), onClose: close }),
 };
 
 for (const [name, draw] of Object.entries(arrived)) {
@@ -251,7 +251,7 @@ test("使用中の原本の知らせと、原本の文字を消す前の確認�
   for (const button of inUse.dialog()!.all("button")) flushSync(() => button.click());
   assert.deepEqual(ran, ["閉じる", "見る"]);
   t.mock.timers.reset();
-  const { dialog } = open(t, () => createElement(FailureDialog, { ...erasing(rows), next: { name: "文字を消す", run() {} }, onClose() {} }));
+  const { dialog } = open(t, () => createElement(FailureDialog, { ...erasing({ texts: rows, links: [] }, () => {}), onClose() {} }));
   assert.deepEqual(texts(dialog), [["設定", "設定"], ["1か所", "2か所"], ["やめる", "文字を消す"]]);
 });
 
@@ -548,6 +548,93 @@ test("右の欄に打っている途中の ⌘S で、値を断られたら、�
   }
 });
 
+const pressDown = (input: FakeNode) => {
+  propsOf(input).onMouseDown?.({ detail: 1, clientX: 40 });
+  input.focus();
+};
+// Chrome と同じに、選んである範囲を押したときは、click の後まで、その範囲を残す
+const pressIn = (input: FakeNode, selectionStart: number, selectionEnd: number, moved = 0) => {
+  pressDown(input);
+  const kept = input.selected;
+  Object.assign(input, kept ? { selectionStart: 0, selectionEnd: 2 } : { selectionStart, selectionEnd });
+  propsOf(input).onClick?.({ clientX: 40 + moved });
+  if (kept) input.selected = false;
+  return input.selected;
+};
+const pressLabel = (input: FakeNode, selectionStart: number, selectionEnd: number) => {
+  body.focus();
+  Object.assign(input, { selected: false, selectionStart, selectionEnd });
+  propsOf(input).onClick?.({ clientX: 0 });
+  input.focus();
+  return input.selected;
+};
+
+test("数、名前、色の欄は、欄か項目名を押して入ると、全体を選ぶ。入った後に押したときと、ドラッグで一部を選んだときは、選び直さない。文を書く欄では、いつも選ばない", async (t) => {
+  for (const [name, sample] of Object.entries(typedFields)) {
+    const { input } = typeBeforeShown(t, sample, NO_DIALOG);
+    const whole = sample.field !== LongField;
+    body.focus();
+    await rendered();
+    input.selected = false;
+    const entered = pressIn(input, 1, 1);
+    body.focus();
+    const reentered = pressIn(input, 1, 1);
+    const again = pressIn(input, 1, 1);
+    const labeled = pressLabel(input, 1, 1);
+    const relabeled = pressLabel(input, 0, 1);
+    const slid = [1, 2, 3, 4, -1, -2, -3, -4].filter((moved) => {
+      body.focus();
+      return pressIn(input, 0, 1, moved);
+    });
+    body.focus();
+    input.focus();
+    const tabbed = pressIn(input, 1, 1);
+    assert.deepEqual({ entered, reentered, again, labeled, relabeled, slid, tabbed }, { entered: whole, reentered: whole, again: false, labeled: whole, relabeled: whole, slid: whole ? [1, 2, 3, -1, -2, -3] : [], tabbed: false }, `${name}: 選ばずに打つと、元の値につながり、X の 340 に 77 と打つと 37740 になる`);
+    t.mock.timers.reset();
+  }
+});
+
+test("数、名前、色の欄を押している間に知らせが出たら、知らせを閉じて戻ったときに、全体を選ぶ。押し終わっていれば選ばず、打った値があれば、続きから打てる", async (t) => {
+  for (const [name, sample] of Object.entries(typedFields).filter(([, { field }]) => field !== LongField))
+    for (const [way, act, whole] of [
+      ["押している間", pressDown, true],
+      ["ドラッグで一部を選んだ後", (input: FakeNode) => pressIn(input, 0, 1, 4), false],
+      [
+        "欄の外で離して、打った後",
+        (input: FakeNode) => {
+          pressDown(input);
+          flushSync(() => propsOf(input).onChange({ target: { value: "9" } }));
+        },
+        false,
+      ],
+    ] as const) {
+      const { input, cover, wait, press } = typeBeforeShown(t, sample, NO_DIALOG);
+      body.focus();
+      await rendered();
+      act(input);
+      cover(arrived["保存失敗"]!);
+      wait(500);
+      press("Escape");
+      assert.deepEqual([page.activeElement === input, input.selected], [true, whole], `${name}、${way}`);
+      t.mock.timers.reset();
+    }
+});
+
+test("数、名前、色の欄は、全体を選んだ後も、2 回続けて押すと語を、止めてからドラッグすると一部を、ブラウザーに選ばせる", async (t) => {
+  for (const [name, sample] of Object.entries(typedFields).filter(([, { field }]) => field !== LongField)) {
+    const { input } = typeBeforeShown(t, sample, NO_DIALOG);
+    body.focus();
+    await rendered();
+    assert.ok(pressIn(input, 1, 1), name);
+    propsOf(input).onMouseDown?.({ detail: 2, clientX: 40 });
+    assert.equal(input.selected, false, `${name}: WebKit は、選んだ範囲があると、2 回続けて押しても、語を選ばない`);
+    const drag = new Event("dragstart", { cancelable: true });
+    propsOf(input).onDragStart?.(drag);
+    assert.ok(drag.defaultPrevented, `${name}: 選んだ文字を持ち運ぶドラッグになり、一部を選べない`);
+    t.mock.timers.reset();
+  }
+});
+
 test("⌘S の値を断られて知らせが出たら、知らせを閉じて欄に戻ったときに、戻した値の全体を選ぶ。打ち足した値があれば、選ばずに続きから打てる", async (t) => {
   for (const [name, sample] of Object.entries(typedFields).filter(([, { field }]) => field !== LongField))
     for (const more of ["", "9"]) {
@@ -692,6 +779,18 @@ test("復旧している間は、ボタンと Escape を受けない", (t) => {
 test("保存失敗の画面に、人がその失敗を押して開いたかを、失敗の番号で渡す。そこから進む別名で保存も、閉じたらカーソルを元の欄に戻す", () => {
   const app = readFileSync(join(import.meta.dirname, "../App.tsx"), "utf8");
   for (const wiring of ["onFailure={() => setChosen(editing?.alert)}", "chosen={chosen === failure.alert}", 'returnsFocus\n          title="別名で保存"']) assert.ok(app.includes(wiring), wiring);
+});
+
+test("名前を入れるダイアログは、開いたときだけ名前の全体を選ぶ。打っている途中と、断られて残ったときは、選び直さない", async (t) => {
+  const { dialog } = open(t, () => createElement(NameDialog, { ...naming, failed: "名前を変えられませんでした。", save: () => Promise.reject(new Error()) }));
+  const input = dialog()!.all("input")[0]!;
+  assert.ok(input.selected, "開いてすぐに打つと、元の名前につながる");
+  input.selected = false;
+  flushSync(() => propsOf(input).onChange({ target: { value: "会計画面" } }));
+  assert.deepEqual([shownIn(input), input.selected], ["会計画面", false], "打っている途中に選び直すと、続きの字で、打った名前が消える");
+  propsOf(dialog()!.all("form")[0]!).onSubmit({ preventDefault() {} });
+  await rendered();
+  assert.deepEqual([dialog()!.all("p")[0]?.textContent, input.selected], ["名前を変えられませんでした。", false], "断られたときに選び直すと、続きの字で、打った名前が消える");
 });
 
 test("名前を入れるダイアログは、空白だけの名前では決められない", () => {

@@ -1,4 +1,4 @@
-import type { Color, Layout, Stroke, Value } from "../../render/document.ts";
+import type { Click, Color, Layout, Stroke, Value } from "../../render/document.ts";
 import type { Letters } from "../../render/paragraph.ts";
 import type { PathShape } from "../../render/path.ts";
 import type { Rect } from "../../render/scene.ts";
@@ -34,6 +34,11 @@ export type ElementChange = Partial<Rect & Omit<Letters, "fontSize">> & {
   padLeft?: Value<number>;
   texts?: { [role: string]: string };
   choice?: string[] | null;
+  click?: Click;
+  noClick?: boolean;
+  hover?: string[] | null;
+  noHover?: boolean;
+  scroll?: string;
 };
 
 export const MODES = [
@@ -77,6 +82,11 @@ export function readSides(text: string): number | undefined {
 export function readColumns(text: string): number | undefined {
   const columns = readLength(text);
   return Number.isSafeInteger(columns) && columns! >= 1 ? columns : undefined;
+}
+
+export function readSeconds(text: string): number | undefined {
+  const seconds = readLength(text.normalize("NFKC").trim().replace(/(秒|s)$/, ""));
+  return seconds !== undefined && seconds <= 10 ? seconds : undefined;
 }
 
 export function readSize(text: string): number | undefined {

@@ -79,6 +79,27 @@ test("倍率 50% で画面上を 10 ポイント動かすと、文書上で 20 �
   near(viewer.view(), { x: before.x + 20, y: before.y - 20, zoom: 0.5 });
 });
 
+test("描画先を作り直しても、動かしていないページは、内容が変わっていても、同じ倍率と位置で出す。ほかのページでは使わない", () => {
+  const storage = memory();
+  const first = open(storage, file("a", ["page"]));
+  const before = first.view()!;
+  const changed = file("a", ["page"]);
+  changed.document.elements!.right = rectangle(5000, 700, 100, 100);
+  const again = (snapshot: Snapshot) => {
+    const viewer = createViewer(storage, around, () => {}, first.kept());
+    viewer.resize({ width: 500, height: 400 });
+    show(viewer, snapshot);
+    return viewer;
+  };
+
+  assert.deepEqual(again(changed).view(), before);
+  for (const other of [file("a", ["other"]), file("b", ["page"])]) assert.notDeepEqual(again(other).view(), before);
+  const moved = again(file("a", ["other", "page"]));
+  moved.show(changed, changed.document.pages![0]);
+  assert.notDeepEqual(moved.view(), before, "ほかのページを出した後に開いたページでは、覚えた倍率と位置を使う");
+  assert.equal(createViewer(storage, around, () => {}).kept(), undefined);
+});
+
 test("ピンチの中心にある文書の点は、拡大縮小しても動かない", () => {
   const viewer = open(memory(), file("a", ["page"]));
   viewer.actualSize();

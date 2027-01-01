@@ -82,6 +82,8 @@ export const renaming = (name: string, save: Naming["save"]): Naming => ({
 export function NameDialog({ title, action, name: initial, failed, returnsFocus, save, onClose }: Naming & { onClose: () => void }) {
   const [name, setName] = useState(initial);
   const [state, setState] = useState<"ready" | "saving" | { failed: string }>("ready");
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.select(), []);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setState("saving");
@@ -90,7 +92,7 @@ export function NameDialog({ title, action, name: initial, failed, returnsFocus,
   return (
     <Modal title={title} returnsFocus={returnsFocus} onCancel={state === "saving" ? undefined : onClose}>
       <form onSubmit={submit}>
-        <input aria-label="名前" value={name} onChange={(event) => setName(event.target.value)} />
+        <input ref={field} aria-label="名前" value={name} onChange={(event) => setName(event.target.value)} />
         {typeof state === "object" && <p role="alert">{state.failed}</p>}
         <div className="actions">
           <button type="button" className="button quiet" tabIndex={0} disabled={state === "saving"} onClick={onClose}>

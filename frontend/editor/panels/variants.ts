@@ -1,10 +1,10 @@
 import type { Contents } from "../../render/document.ts";
-import { originalOf } from "../../render/scene.ts";
+import { hoverOf, originalOf } from "../../render/scene.ts";
 import { numbered } from "../tools/frames.ts";
 import { joined } from "../tools/originals.ts";
 import { type Changes, Unfit } from "../tools/texts.ts";
 import type { Option } from "./choosing.ts";
-import { common, type Mixed } from "./values.ts";
+import { common, type ElementChange, type Mixed } from "./values.ts";
 
 export type Names = { component: string; axes: string[]; choices: { [original: string]: string[] } };
 
@@ -71,8 +71,28 @@ export function choicesOf(document: Contents, instances: string[]): { label: str
   };
 }
 
-export function chosenFor(document: Contents, instances: string[], original: string): Changes {
+const NO_HOVER = "";
+
+export function hoversOf(document: Contents, instances: string[]): ReturnType<typeof choicesOf> {
+  const choices = choicesOf(document, instances);
+  return (
+    choices && {
+      ...choices,
+      value: common(instances.map((id) => hoverOf(document, document.elements![id]!.instance!) ?? NO_HOVER)),
+      options: [{ value: NO_HOVER, name: "変えない" }, ...choices.options],
+    }
+  );
+}
+
+function choiceIn(document: Contents, original: string): string[] | null {
   const variant = variantOf(document, original);
   if (!variant) throw new Unfit("この組み合わせは、もうありません。");
-  return Object.fromEntries(instances.map((id) => [id, { choice: variant.choice }]));
+  return variant.choice;
 }
+
+const setAll = (instances: string[], change: ElementChange): Changes => Object.fromEntries(instances.map((id) => [id, change]));
+
+export const chosenFor = (document: Contents, instances: string[], original: string) => setAll(instances, { choice: choiceIn(document, original) });
+
+export const hoveredFor = (document: Contents, instances: string[], original: string) =>
+  setAll(instances, original === NO_HOVER ? { noHover: true } : { hover: choiceIn(document, original) });

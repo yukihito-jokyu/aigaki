@@ -129,6 +129,27 @@ func TestDetachingCopiesTheOriginalIntoTheInstances(t *testing.T) {
 	}
 }
 
+func TestDetachingKeepsTheActionInEffect(t *testing.T) {
+	states := withStates(t)
+	linked := func(id document.ElementID, click document.Action) document.Operation {
+		return change(states, id, func(a *document.Attributes) { a.Click = click })
+	}
+	again := states.Elements["again"].Attributes
+	again.Click, again.Content = nil, off(nil)
+	bare := apply(t, states, document.UpdateElement{ID: "again", Attributes: again}, linked("original", goTo("detail")), linked("off", goTo("screen")))
+	got := applyAndUndo(t, bare, document.DetachInstances{IDs: ids{"kinds", "again"}})
+	if own, inherited := got.Elements["kinds"].Click, got.Elements["again"].Click; own != goTo("detail") || inherited != goTo("screen") {
+		t.Errorf("解除した後の動作 = %+v と %+v, want 自分の動作と、使っている組み合わせの原本の動作", own, inherited)
+	}
+	inside := apply(t, bare, linked("kinds", goTo("flow")), linked("off", goTo(states.Elements["off"].Children[0])))
+	got = applyAndUndo(t, inside, document.DetachInstances{IDs: ids{"kinds", "again"}})
+	for _, id := range (ids{"kinds", "again"}) {
+		if click, want := got.Elements[id].Click, goTo(got.Elements[id].Children[0]); click != want {
+			t.Errorf("原本の中のフレームへの動作を、解除した後 = %+v, want 写した側の %+v", click, want)
+		}
+	}
+}
+
 type texts = map[document.TextRole]string
 
 func textsOf(contents document.Contents, id document.ElementID) texts {
@@ -147,6 +168,7 @@ func TestTextsAreChangedPerInstance(t *testing.T) {
 	placed := withTwoTexts(t)
 	original := placed.Elements["text"].Content.(document.Text).Text
 	own := apply(t, placed, document.ChangeTexts{ID: "kinds", Texts: texts{"text": "ログイン", "label": "保存"}})
+	hovering := apply(t, withStates(t), choose("kinds", document.Instance{Component: "card", Choice: []string{"通常"}, Hover: []string{"無効"}}))
 	for name, c := range map[string]struct {
 		from   document.Contents
 		change texts
@@ -164,6 +186,7 @@ func TestTextsAreChangedPerInstance(t *testing.T) {
 		"すべて元に戻す":           {own, texts{"text": "", "label": ""}, nil},
 		"変えていない文字を空にする":     {placed, texts{"text": ""}, nil},
 		"変えていない文字を原本と同じにする": {placed, texts{"text": original}, nil},
+		"ポインターを重ねると替わる部品":   {hovering, texts{"text": "ログイン"}, texts{"text": "ログイン"}},
 	} {
 		change := document.ChangeTexts{ID: "kinds", Texts: c.change}
 		if _, patch, _ := open(t, c.from).Apply(change); patch.Empty() != reflect.DeepEqual(textsOf(c.from, "kinds"), c.want) {
@@ -173,7 +196,9 @@ func TestTextsAreChangedPerInstance(t *testing.T) {
 		want := c.from
 		want.Elements = maps.Clone(c.from.Elements)
 		row := want.Elements["kinds"]
-		row.Content = document.Instance{Component: "card", Texts: c.want}
+		instance := row.Content.(document.Instance)
+		instance.Texts = c.want
+		row.Content = instance
 		want.Elements["kinds"] = row
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: 個別の文字 = %q, want %q", name, textsOf(got, "kinds"), c.want)
@@ -504,6 +529,8 @@ func TestDeletingOneOriginalLeavesTheOtherVariants(t *testing.T) {
 
 func TestCopiesOfTheOriginalArePlacedComponents(t *testing.T) {
 	registered := apply(t, everyKind(), register)
+	linked := func(a *document.Attributes) { a.Click = goTo("screen") }
+	registered = apply(t, registered, change(registered, "original", linked))
 	framed := apply(t, registered, document.MoveElements{IDs: ids{"original"}, Parent: document.InElement("detail")})
 	pasted := func(from document.Contents, id document.ElementID) document.Operation {
 		return paste(open(t, from).Copy(ids{id}, nil), "parts", copies{id: "copy"})
@@ -512,9 +539,10 @@ func TestCopiesOfTheOriginalArePlacedComponents(t *testing.T) {
 		return document.DuplicateElements{As: copies{id: "copy"}}
 	}
 	states := withStates(t)
+	states = apply(t, states, change(states, "off", linked))
 	for name, operation := range map[string]document.Operation{"複製": twice("off"), "貼り付け": pasted(states, "off")} {
-		if got := apply(t, states, operation).Elements["copy"].Content; !reflect.DeepEqual(got, off(nil)) {
-			t.Errorf("2 つ目の組み合わせの原本の%s = %+v, want %+v", name, got, off(nil))
+		if got := apply(t, states, operation).Elements["copy"]; !reflect.DeepEqual(got.Content, off(nil)) || got.Click != nil {
+			t.Errorf("2 つ目の組み合わせの原本の%s = %+v, want 動作のない %+v", name, got, off(nil))
 		}
 	}
 	for name, c := range map[string]struct {
@@ -531,8 +559,8 @@ func TestCopiesOfTheOriginalArePlacedComponents(t *testing.T) {
 		}},
 	} {
 		row := c.got.Elements[c.find(c.got)]
-		if want := (document.Instance{Component: "card"}); !reflect.DeepEqual(row.Content, want) || row.Children != nil || row.Name != "カード 1" {
-			t.Errorf("%s = %+v, want 子のない、置いた部品", name, row)
+		if want := (document.Instance{Component: "card"}); !reflect.DeepEqual(row.Content, want) || row.Children != nil || row.Name != "カード 1" || row.Click != nil {
+			t.Errorf("%s = %+v, want 子も動作もない、置いた部品", name, row)
 		}
 		if !reflect.DeepEqual(c.got.Components["card"], registered.Components["card"]) || c.got.Elements["original"].Children == nil {
 			t.Errorf("%s: 元の原本が変わった: %+v", name, c.got.Elements["original"])
