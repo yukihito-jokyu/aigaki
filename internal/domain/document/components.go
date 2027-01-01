@@ -76,6 +76,13 @@ func (op DetachInstances) apply(d *draft) error {
 			}
 		}
 		row.Content, row.Children = Group{}, slices.Clone(inside)
+		if row.Click == nil {
+			row.Click = d.elements[d.original(instance)].Click
+		}
+		if link, ok := row.Click.(GoTo); ok && copies[link.Frame] != "" {
+			link.Frame = copies[link.Frame]
+			row.Click = link
+		}
 		retarget(row.Children, copies)
 		d.elements[id] = &row
 	}
@@ -138,6 +145,7 @@ func (t tables) withOriginalsPlaced() tables {
 		for _, variant := range component.Variants {
 			row := *t.elements[variant.Root]
 			row.Content, row.Children = Instance{Component: id, Choice: variant.Choice}, nil
+			row.Click = nil
 			t.elements[variant.Root] = &row
 		}
 	}

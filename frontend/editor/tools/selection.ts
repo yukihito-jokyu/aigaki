@@ -251,7 +251,7 @@ export function showsIn(range: Rect, node: Node): boolean {
   return seen.width >= Math.min(node.width, 1) / 2 && seen.height >= Math.min(node.height, 1) / 2 && reaches(range, node, Math.min(node.width, node.height, 2) / 4);
 }
 
-export const isAt = ({ node, clip }: Piece, at: Point, zoom = Infinity): boolean =>
+export const isAt = ({ node, clip }: Pick<Piece, "node" | "clip">, at: Point, zoom = Infinity): boolean =>
   node.type !== "group" && (!clip || contains(clip, at)) && covers(node, at, zoom);
 
 export const piecesAt = (pieces: Piece[], at: Point, zoom: number): Piece[] => pieces.filter((piece) => isAt(piece, at, zoom));

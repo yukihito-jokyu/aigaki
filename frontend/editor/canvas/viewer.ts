@@ -5,14 +5,19 @@ import { recall, remember } from "./remembered.ts";
 import { bring, center, fit, nextZoom, type Point, pan, type Size, type View, zoomTo } from "./view.ts";
 import type { Zoom } from "./zooming.ts";
 
-export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | undefined, onChange: (view: View) => void) {
+export type Kept = { fileId: string; pageId: string; view: View };
+
+export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | undefined, onChange: (view: View) => void, kept?: Kept) {
   let size: Size | undefined;
   let shown: { fileId: string; page: Page; content: Rect | undefined } | undefined;
   let view: View | undefined;
 
   const start = () => {
     if (view || !size || !shown) return;
-    view = recall(storage, shown.fileId, shown.page.id) ?? fit(shown.content, size);
+    const { fileId, page } = shown;
+    const before = kept?.fileId === fileId && kept.pageId === page.id ? kept.view : undefined;
+    kept = undefined;
+    view = before ?? recall(storage, fileId, page.id) ?? fit(shown.content, size);
     onChange(view);
   };
 
@@ -35,6 +40,7 @@ export function createViewer(storage: Storage, paint: (nodes: Node[]) => Rect | 
       start();
     },
     view: () => view,
+    kept: (): Kept | undefined => shown && view && { fileId: shown.fileId, pageId: shown.page.id, view },
     pan: (dx: number, dy: number) => change((view) => pan(view, dx, dy)),
     zoomBy: (factor: number, at: Point) => change((view) => zoomTo(view, view.zoom * factor, at)),
     zoomStep: (direction: Zoom, at?: Point) =>

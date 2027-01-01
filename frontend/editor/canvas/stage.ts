@@ -1,14 +1,12 @@
 import type { Page } from "../../render/document.ts";
-import { createPictures } from "../../render/images.ts";
 import type { LaidOut } from "../../render/layout.ts";
-import { createPainter } from "../../render/painter.ts";
 import type { Engine } from "../../render/paragraph.ts";
-import { createScreen } from "../../render/webgl.ts";
+import { openSurface } from "../../render/surface.ts";
 import { type View, wheelZoom } from "./view.ts";
-import { createViewer } from "./viewer.ts";
+import { createViewer, type Kept } from "./viewer.ts";
 import type { Cursor, Zoom } from "./zooming.ts";
 
-type Handlers = { onView: (view: View) => void; onFailure: (failed: boolean) => void };
+type Handlers = { kept?: Kept; onView: (view: View) => void; onFailure: (failed: boolean) => void };
 
 const WHEEL_PAUSE = 200;
 
@@ -16,40 +14,17 @@ type PinchEvent = UIEvent & Cursor & { scale: number };
 
 export type Stage = ReturnType<typeof openStage>;
 
-export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure }: Handlers) {
-  const { CK } = engine;
-  const canvas = document.createElement("canvas");
-  host.prepend(canvas);
-  const paper = CK.parseColorString(getComputedStyle(host).getPropertyValue("--bg-soft").trim());
-  const pictures = createPictures(engine.decode);
-  const painter = createPainter(engine, pictures);
-  const screen = createScreen(CK, canvas);
+export function openStage(host: HTMLElement, engine: Engine, { kept, onView, onFailure }: Handlers) {
+  const { canvas, show, draw, redraw, close } = openSurface(host, engine, {
+    view: () => {
+      const view = viewer.view();
+      if (view) onView(view);
+      return view;
+    },
+    onFailure,
+  });
   const closing = new AbortController();
-  let frame = 0;
-  let lost = false;
-
-  const draw = () => {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    if (lost) return;
-    const view = viewer.view();
-    if (!view) return;
-    onView(view);
-    const density = devicePixelRatio;
-    const pixels = {
-      width: Math.round(host.clientWidth * density),
-      height: Math.round(host.clientHeight * density),
-    };
-    if (pixels.width === 0 || pixels.height === 0) return;
-    const drawn = screen.draw(pixels, (surface) => painter.draw(surface, paper, view, view.zoom * density, pixels));
-    onFailure(!drawn);
-    pictures.load().then((arrived) => arrived && redraw());
-  };
-  const redraw = () => {
-    frame ||= requestAnimationFrame(draw);
-  };
-
-  const viewer = createViewer(localStorage, painter.show, redraw);
+  const viewer = createViewer(localStorage, show, redraw, kept);
 
   const on = <E extends Event>(target: EventTarget, type: string, handle: (event: E) => void) =>
     target.addEventListener(type, (event) => handle(event as E), { passive: false, signal: closing.signal });
@@ -78,28 +53,6 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
     viewer.zoomBy(event.scale / pinched, inCanvas(event));
     pinched = event.scale;
   });
-  on(canvas, "webglcontextlost", (event) => {
-    event.preventDefault();
-    lost = true;
-    screen.release();
-    onFailure(true);
-  });
-  on(canvas, "webglcontextrestored", () => {
-    lost = false;
-    screen.release();
-    redraw();
-  });
-  // WebKit は、参照が残っていない MediaQueryList の change を送らない。
-  let density: MediaQueryList;
-  const followDensity = () => {
-    density = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-    density.addEventListener("change", densityChanged, { once: true });
-  };
-  const densityChanged = () => {
-    followDensity();
-    redraw();
-  };
-  followDensity();
 
   const observer = new ResizeObserver(() => {
     viewer.resize({ width: host.clientWidth, height: host.clientHeight });
@@ -125,13 +78,9 @@ export function openStage(host: HTMLElement, engine: Engine, { onView, onFailure
     fit: viewer.fit,
     close() {
       closing.abort();
-      density.removeEventListener("change", densityChanged);
       observer.disconnect();
-      cancelAnimationFrame(frame);
-      pictures.delete();
-      painter.delete();
-      screen.release();
-      canvas.remove();
+      close();
+      return viewer.kept();
     },
   };
 }
