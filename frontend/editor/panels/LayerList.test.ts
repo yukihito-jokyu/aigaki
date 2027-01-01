@@ -25,11 +25,12 @@ const rowOf = ({ hidden: _hidden, ...one }: Element, children: string[] = []) =>
 const buttonOf = (tool: string) => pictureIn(shown(ToolBar, { tool }).split("<button").find((button) => button.includes('aria-pressed="true"'))!);
 
 test("一覧の行の先頭に、種類ごとのしるしを出す。フレーム、図形、文字は、上の道具と同じ絵にする", () => {
-  const { screen, shape, circle, falling, star, label, drop, photo, button, group } = everyKind().elements!;
+  const { screen, shape, circle, falling, star, label, drop, ring, photo, button, group } = everyKind().elements!;
   const drawn = { frame: screen!, rectangle: shape!, ellipse: circle!, line: falling!, polygon: star!, text: label! };
   for (const [tool, one] of Object.entries(drawn)) assert.equal(rowOf(one), buttonOf(tool), tool);
   const every = [...Object.values(drawn), drop!, photo!, button!, group!].map((one) => rowOf(one));
   assert.equal(new Set(every).size, every.length, "同じ絵になった種類がある");
+  assert.equal(rowOf(ring!), rowOf(drop!), "合わせた形");
   const [closed, ...others] = [screen!, shape!, circle!, star!, group!].map((one) => rowOf(one, ["inside"]));
   assert.ok(!every.includes(closed!), "中に要素がある行に、開け閉めの矢印がない");
   for (const other of others) assert.equal(other, closed, "中に要素がある行の矢印が、種類で違う");

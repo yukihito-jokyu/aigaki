@@ -221,14 +221,26 @@ func (c *checker) element(id ElementID, row *Element) error {
 		}
 		return c.look(content.Fill, content.Stroke, content.Opacity)
 	case Path:
-		if len(content.Points) < 2 {
+		if err := points(content.Points); err != nil {
+			return err
+		}
+		return c.look(content.Fill, content.Stroke, content.Opacity)
+	case Combined:
+		if len(content.Outline) == 0 || !finite(content.Drawn.Width, content.Drawn.Height) || content.Drawn.Width <= 0 || content.Drawn.Height <= 0 {
 			return ErrValue
 		}
-		for _, at := range content.Points {
-			for _, point := range []*Point{{at.X, at.Y}, at.Before, at.After} {
-				if point != nil && !finite(point.X, point.Y) {
-					return ErrValue
-				}
+		for _, contour := range content.Outline {
+			if err := points(contour); err != nil {
+				return err
+			}
+		}
+		for _, from := range []Source{content.Back, content.Front} {
+			row := &Element{Attributes: Attributes{X: from.X, Y: from.Y, Width: from.Width, Height: from.Height, Content: from.Shape}}
+			if _, err := combinable(row); err != nil {
+				return err
+			}
+			if err := c.element(id, row); err != nil {
+				return err
 			}
 		}
 		return c.look(content.Fill, content.Stroke, content.Opacity)
@@ -258,6 +270,20 @@ func (c *checker) element(id ElementID, row *Element) error {
 	default:
 		return ErrType
 	}
+}
+
+func points(contour []Vertex) error {
+	if len(contour) < 2 {
+		return ErrValue
+	}
+	for _, at := range contour {
+		for _, point := range []*Point{{at.X, at.Y}, at.Before, at.After} {
+			if point != nil && !finite(point.X, point.Y) {
+				return ErrValue
+			}
+		}
+	}
+	return nil
 }
 
 func (c *checker) click(action Action) error {

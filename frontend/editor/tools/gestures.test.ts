@@ -11,7 +11,7 @@ import { createEngine } from "../../render/painter.ts";
 import { type Node, resolve } from "../../render/scene.ts";
 import { drawnFrame } from "./frames.ts";
 import { areaOf, arranged, cornerShown, cursorTo, draggedRects, dragInView, dragTo, handleAt, type Held, holdersOf, isOutOfView, landingOf, layered, newParents, positioned, type Press, pressAt, pressedAgain, type Rects, release, type Released, reshaped, snapped, withRects } from "./gestures.ts";
-import { asOriginal, color, corner, drop, element, everyKind, file, inGroup, kinds, layout, picture, rectangle, registered, stroke } from "./sample.ts";
+import { asOriginal, color, combined, corner, drop, element, everyKind, file, inGroup, kinds, layout, picture, rectangle, registered, stroke } from "./sample.ts";
 import { chosenOf, contains, type Corner, elementAt, movable, outlinesOf, piecesOf, type Point, unitsIn } from "./selection.ts";
 
 const engine = createEngine(await CanvasKitInit(), new Uint8Array(readFileSync(join(import.meta.dirname, "../../fonts/NotoSansJP-Regular.otf"))).buffer, async () => undefined);
@@ -863,6 +863,9 @@ test("カーソルがフレームの中にあっても、フレームの中に�
   const splinter = { closed: true, points: [corner(0, 0), corner(60, 60), corner(60, 59)] };
   const lined = (kind: typeof triangle | typeof ellipse | Pick<Element, "path">, width: number, a = 255): Partial<Element> =>
     Object.fromEntries(Object.entries(kind).map(([type, look]) => [type, { ...look, stroke: { color: { direct: { ...color(4), a } }, width } }]));
+  const outlined = (width: number, height: number, ...parts: [number, number, number, number][]) => ({
+    ...combined, drawn: { width, height }, outline: parts.map(([x, y, w, h]) => [corner(x, y), corner(x + w, y), corner(x + w, y + h), corner(x, y + h)]),
+  });
   const cases: [string, ReturnType<typeof element>, boolean][] = [
     ["一部が見える", element(60, 40, 30, 30, rectangle()), false],
     ["端に接する", element(70, 40, 30, 30, rectangle()), true],
@@ -909,6 +912,9 @@ test("カーソルがフレームの中にあっても、フレームの中に�
     ["どこも細いパスの、途中までが見える", element(40, 60, 60, 60, { path: { ...filled, ...splinter } }), false],
     ["塗りのある開いたパスの、両端を結んだ縁が、角に 0.2 だけ残る", element(39.85, 59.86, 60, 60, { path: { ...filled, ...half } }), true],
     ["塗りのある開いたパスの、両端を結んだ縁が、角に 5 残る", element(36, 57, 60, 60, { path: { ...filled, ...half } }), false],
+    ["離れた 2 つの輪郭の、2 つ目だけが見える", element(-150, 10, 200, 30, { combined: outlined(200, 30, [0, 0, 30, 30], [170, 0, 30, 30]) }), false],
+    ["離れた 2 つの輪郭の、間だけが重なる", element(-100, 10, 300, 30, { combined: outlined(300, 30, [0, 0, 30, 30], [270, 0, 30, 30]) }), true],
+    ["輪の、穴の中だけが重なる", element(-140, -130, 300, 300, { combined: outlined(300, 300, [0, 0, 300, 300], [90, 280, 190, -190]) }), true],
     ["角丸の小さい長方形が中にある", element(10, 10, 30, 30, rectangle(0.3)), false],
     ["幅が 1.2 の楕円が中にある", element(10, 10, 1.2, 30, ellipse), false],
     ["幅と高さが 1.2 の三角形が中にある", element(10, 10, 1.2, 1.2, triangle), false],
@@ -997,7 +1003,7 @@ test("フレームの上で離すと、カーソルの下のいちばん手前�
     ["入れ子の外側のフレームへ", nested(), "front", [905, 5], [120, 340], "outer", ["section", "front"]],
     ["入れ子の内側のフレームへ", nested(), "front", [905, 5], [300, 200], "inner", ["icon", "list", "front"]],
     ["外側のフレームの中から、内側のフレームへ", nested(), "side", [120, 80], [300, 200], "inner", ["icon", "list", "side"]],
-    ["共通部品のフレームの上へ", everyKind(), "front", [420, 120], [120, 210], "screen", ["shape", "group", "photo", "button", "circle", "straight", "curved", "drop", "falling", "rising", "star", "front"]],
+    ["共通部品のフレームの上へ", everyKind(), "front", [420, 120], [120, 210], "screen", ["shape", "group", "photo", "button", "circle", "straight", "curved", "drop", "ring", "falling", "rising", "star", "front"]],
   ];
   checkEntered(cases);
 });
@@ -1209,7 +1215,7 @@ test("長方形の上で離すと、その長方形の、いちばん手前に�
 });
 
 test("どの種類の要素も、長方形、楕円、多角形の中に入る。文字、画像、置いた部品、直線、パスの中には入らない", () => {
-  const starts = { shape: [120, 120], label: [220, 115], photo: [260, 260], button: [115, 205], circle: [220, 150], falling: [260, 150], rising: [230, 180], star: [130, 270], straight: [180, 270], drop: [225, 265] } as const;
+  const starts = { shape: [120, 120], label: [220, 115], photo: [260, 260], button: [115, 205], circle: [220, 150], falling: [260, 150], rising: [230, 180], star: [130, 270], straight: [180, 270], drop: [225, 265], ring: [235, 225] } as const;
   const { elements, components } = everyKind();
   const document = (more: { [id: string]: Element }) => file({ ...elements, ...more } as { [id: string]: Element }, ["screen", "front", ...Object.keys(more)], { components });
   for (const [id, [x, y]] of Object.entries(starts)) {

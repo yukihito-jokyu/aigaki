@@ -10,7 +10,7 @@ export type Part = "fill" | "stroke" | "layout";
 
 export type Section = { title: string; items: Item[]; part?: Part; open?: boolean; removable?: boolean };
 
-const shapeOf = ({ rectangle, ellipse, line, polygon, path }: Chosen) => rectangle ?? ellipse ?? line ?? polygon ?? path;
+const shapeOf = ({ rectangle, ellipse, line, polygon, path, combined }: Chosen) => rectangle ?? ellipse ?? line ?? polygon ?? path ?? combined;
 
 export function sectionsOf(chosen: Chosen[]): Section[] {
   const at: Item[] = chosen.some(({ laid }) => laid) ? [] : ["x", "y"];
@@ -29,7 +29,7 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
       ? [{ title: at.length > 0 ? "位置とサイズ" : "サイズ", items: [...at, "width", "height", ...looks] }]
       : position;
   const framed = chosen.some(({ frame }) => frame);
-  const filled = chosen.every(({ frame, rectangle, ellipse, polygon, path }) => frame || rectangle || ellipse || polygon || path);
+  const filled = chosen.every(({ frame, rectangle, ellipse, polygon, path, combined }) => frame || rectangle || ellipse || polygon || path || combined);
   const fill: Section = { title: screen ? "背景" : "塗り", items: [], part: "fill", open: framed || chosen.some(({ fill }) => fill), removable: !framed };
   const stroke: Section = { title: "線", items: [], part: "stroke", open: chosen.some(({ stroke }) => stroke), removable: !chosen.some(({ line }) => line) };
   const layout: Section[] = chosen.length > 0 && chosen.every(({ frame }) => frame)
@@ -37,6 +37,16 @@ export function sectionsOf(chosen: Chosen[]): Section[] {
     : [];
   const modes: Section[] = layout.length > 0 ? [{ title: "ライトとダーク", items: [] }] : [];
   return [...place, ...(screen ? [] : layout), ...(filled ? [fill] : []), ...modes, ...(chosen.every(shapeOf) ? [stroke] : []), ...(screen ? layout : [])];
+}
+
+export type Combinable = { separates?: string; refused?: string };
+
+export function combinableOf(chosen: Chosen[]): Combinable | undefined {
+  if (chosen.length === 1) return chosen[0]!.combined ? { separates: chosen[0]!.id } : undefined;
+  if (chosen.length !== 2 || !chosen.every(shapeOf)) return undefined;
+  if (chosen.some(({ line, path }) => line || (path && !path.closed))) return { refused: "閉じた図形を2つ選ぶと、合わせられます。" };
+  if (chosen.some(({ children }) => children?.length)) return { refused: "中に要素が入った図形は、合わせられません。" };
+  return {};
 }
 
 export const paintsOf = (chosen: Chosen[]) => sectionsOf(chosen).filter(({ part }) => part);

@@ -4,6 +4,7 @@ import { ConfirmDialog, type Failure, FailureDialog, type Naming, renaming, type
 import { deletion } from "../files/library.ts";
 import { PreviewScreen } from "../preview/PreviewScreen.tsx";
 import { startOf } from "../preview/screens.ts";
+import type { Combining } from "../render/combine.ts";
 import type { Color, Contents, Page } from "../render/document.ts";
 import { sizeSeen, sourceOf } from "../render/images.ts";
 import { foreseen, type LaidOut, laidOut, laidOutWithFonts, laidRects, needsLayout, partRects, staysFrom } from "../render/layout.ts";
@@ -51,6 +52,8 @@ import {
   takeImages,
   undo,
   ungroupElements,
+  combineElements,
+  separateElement,
 } from "../sync/documents.ts";
 import { editing, onLatest, onRefused, type Queued, queuedLoad, type QueuedRevision, type Send, type Sent, whenUnchanged } from "../sync/editing.ts";
 import { RefreshFailed } from "../sync/RefreshFailed.tsx";
@@ -75,6 +78,7 @@ import { VariableList } from "./panels/VariableList.tsx";
 import { axesOf, choicesOf, chosenFor, hoveredFor, hoversOf, type Names, newChoice, withAxis, withAxisNamed, withOptionNamed } from "./panels/variants.ts";
 import { type Asking, assignAll, type Bindable, deletingVariable, newVariable, pressedIn, shownIn, usesOf, type Variables, variablesOf } from "./panels/variables.ts";
 import type { Arrangement } from "./tools/alignment.ts";
+import { sendCombined } from "./tools/combining.ts";
 import { fallbacks, numbered, pageOf, placedOn, type Tool, toolOf, withTool, type Working, workingOn } from "./tools/frames.ts";
 import { arranged, newParents, positioned, reshaped } from "./tools/gestures.ts";
 import { checkingOnce, placesOf, type Replacing, saveReplaced } from "./tools/missing.ts";
@@ -103,6 +107,8 @@ const NOT_DELETED = {
   reason: "中にロックした要素があります。",
 };
 const PAGE_NOT_DELETED = { ...NOT_CHANGED, title: "削除できませんでした" };
+const NOT_COMBINED = { ...NOT_CHANGED, title: "形を合わせられませんでした" };
+const NOT_SEPARATED = { ...NOT_CHANGED, title: "元の2つに戻せませんでした" };
 const NOT_UNGROUPED = { title: "グループを解除できませんでした", reason: "中にロックした要素があります。" };
 
 type EditorScreenProps = {
@@ -451,6 +457,23 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
     flushSync(() => setSelected(inside));
     change(async (revision) => ungroupElements(fileId, revision, others, await laidAt(revision)), NOT_UNGROUPED).catch(() => setSelected(selectionBefore(inside, selected)));
   };
+  const combine = (how: Combining) => {
+    const ids = chosenElements.map(({ id }) => id);
+    const as = crypto.randomUUID();
+    const placed = [as];
+    const name = numbered("合わせた形", [...layers.values()].map(({ element }) => element.name));
+    flushSync(() => setSelected(placed));
+    const send = onLaid(({ document, revision }, rects) =>
+      sendCombined(document, pageOf(document, page?.id), ids, how, loadEngine, (shape, staysFrom) => combineElements(fileId, revision, { ...shape, as, name }, rects, staysFrom)),
+    );
+    change(send, NOT_COMBINED).catch(() => setSelected(selectionBefore(placed, selected)));
+  };
+  const separate = (id: string) => {
+    const [back, front] = [crypto.randomUUID(), crypto.randomUUID()];
+    const placed = [back, front];
+    flushSync(() => setSelected(placed));
+    change(async (revision) => separateElement(fileId, revision, id, back, front, await laidAt(revision)), NOT_SEPARATED).catch(() => setSelected(selectionBefore(placed, selected)));
+  };
   const placeLayers = (ids: string[], { parent, before }: Drop) => {
     const moving = editable(layers, ids);
     const by = shiftsInto(file!.document, page!, pieces, moving, { parent, before }, engine);
@@ -758,6 +781,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
             onName={nameColor}
             onPosition={position}
             onArrange={arrange}
+            combine={{ onCombine: combine, onSeparate: separate }}
             onReplace={(image) => replace(image).catch(ignore)}
             onText={writeInPanel}
             path={path && !isStarting(path) ? { target: path, pen } : undefined}

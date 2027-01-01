@@ -58,7 +58,7 @@ const KINDS: { [kind: string]: Element } = {
 };
 const HOLDERS = ["screen", "group", "shape", "circle", "star"];
 const WITH_LISTS = { ...KINDS, list: element(0, 0, 0, 0, { frame: { mode: "" } }) };
-const STRETCHED = ["screen", "list", "shape", "circle", "star", "falling", "rising", "straight", "curved", "drop"];
+const STRETCHED = ["screen", "list", "shape", "circle", "star", "falling", "rising", "straight", "curved", "drop", "ring"];
 
 const kindOf = (id: string) => id.replace(/\d+$/, "");
 
@@ -361,7 +361,7 @@ test("個別の文字を付けた部品の連動を解除しても、描く内�
   const { pick, between } = random;
   const WIDTHS = ["自動", "固定", "親に合わせる"];
   const untried = new Set([...WIDTHS.flatMap((width) => ["短い", "長い", "複数行の"].map((own) => `幅が${width}の、${own}文字`)), "自動配置の中のグループ", "自動配置の外のグループ", "light のグループ", "dark のグループ", "非表示の文字", "個別の文字のない文字"]);
-  for (let i = 0; i < TIMES / 4; i++) {
+  for (let i = 0; i < TIMES / 3; i++) {
     const varied = withModes(placed(random, { ...inside, words: element(0, 0, 0, 0), more: element(0, 0, 0, 0) }), random);
     const elements = { ...varied.elements };
     for (const [id, within] of pathsIn(varied)) {

@@ -36,6 +36,7 @@ export function movedBy(node: Node, { dx, dy }: { dx: number; dy: number }): Nod
   const by = <T extends Point>(at: T): T => ({ ...at, x: at.x + dx, y: at.y + dy });
   if (node.type === "line") return { ...by(node), ends: [by(node.ends[0]), by(node.ends[1])] };
   if (node.type === "path") return { ...by(node), ...placed(node, by) };
+  if (node.type === "combined") return { ...by(node), contours: node.contours.map((contour) => placed(contour, by)) };
   return node.type === "polygon" ? { ...by(node), corners: node.corners.map(by) } : by(node);
 }
 
@@ -201,11 +202,13 @@ function covers(node: Node, at: Point, zoom: number, inset = 0): boolean {
   const { x, y, width, height } = node;
   const stroke = strokeOf(node);
   const outside = (stroke?.width ?? 0) / 2 - inset;
-  if (node.type === "path") {
+  if (node.type === "path" || node.type === "combined") {
+    const contours = node.type === "path" ? [node] : node.contours;
     const reach = Math.max(LINE_REACH / zoom, outside * MITER_LIMIT);
     if (at.x < x - reach || at.y < y - reach || at.x > x + width + reach || at.y > y + height + reach) return false;
-    if ((node.closed || node.fill) && encircles(node, at)) return true;
-    return (outside > 0 && inkedAt(node, at, outside, MITER_LIMIT)) || (!node.closed && nearestOn(node, at).distance <= LINE_REACH / zoom);
+    const open = node.type === "path" && !node.closed;
+    if ((!open || node.fill) && encircles(contours, at)) return true;
+    return (outside > 0 && contours.some((contour) => inkedAt(contour, at, outside, MITER_LIMIT))) || (open && nearestOn(node, at).distance <= LINE_REACH / zoom);
   }
   if (node.type === "line" || Math.min(width, height) < THINNEST) {
     const { along, distance } = besides(at, ...(node.type === "line" ? node.ends : endsOf(node, false)));
@@ -228,13 +231,13 @@ function covers(node: Node, at: Point, zoom: number, inset = 0): boolean {
 
 function reaches(range: Rect, node: Node, inset = 0): boolean {
   if (Math.min(node.width, node.height) < THINNEST) return true;
-  if (node.type === "path") {
-    const { closed, fill } = node;
-    if (!closed && !fill) return crosses(node, range);
+  if (node.type === "path" || node.type === "combined") {
+    const contours = node.type === "path" ? [node] : node.contours;
+    if (node.type === "path" && !node.closed && !node.fill) return crosses(node, range);
     const depth = inset - (strokeOf(node)?.width ?? 0) / 2;
     const center = { x: range.x + range.width / 2, y: range.y + range.height / 2 };
-    if (depth <= 0) return crosses(node, range) || encircles(node, center);
-    return isDeepIn(node, range, depth) || (crosses(node, range) && !isDeepIn(node, node, depth));
+    if (depth <= 0) return crosses(contours, range) || encircles(contours, center);
+    return isDeepIn(contours, range, depth) || (crosses(contours, range) && !isDeepIn(contours, node, depth));
   }
   const { x, y, width, height } = range;
   const area = [{ x, y }, { x: x + width, y }, { x: x + width, y: y + height }, { x, y: y + height }];

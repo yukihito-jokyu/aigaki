@@ -28,7 +28,7 @@ const nested = () => {
 
 test("一覧は、上ほど手前になる順に並べ、開いた親の中だけを 1 段ずらして出す", () => {
   assert.deepEqual(list(nested()), ["detail", "front", "screen"]);
-  assert.deepEqual(list(nested(), "screen", "group"), ["detail", "front", "screen", " star", " rising", " falling", " drop", " curved", " straight", " circle", " button", " photo", " group", "  label", " shape"]);
+  assert.deepEqual(list(nested(), "screen", "group"), ["detail", "front", "screen", " star", " rising", " falling", " ring", " drop", " curved", " straight", " circle", " button", " photo", " group", "  label", " shape"]);
   assert.deepEqual(list(nested(), "group", "inner"), ["detail", "front", "screen"], "閉じた親の中は、開いていても出さない");
 });
 
@@ -37,7 +37,7 @@ test("一覧を開くために、選んだ要素の祖先をすべて求める",
 });
 
 test("一覧で選べる要素は、キャンバスで選べる要素と同じになる", () => {
-  for (const id of ["screen", "group", "label", "photo", "button", "shape", "circle", "falling", "star", "straight", "drop"]) {
+  for (const id of ["screen", "group", "label", "photo", "button", "shape", "circle", "falling", "star", "straight", "drop", "ring"]) {
     for (const state of [{}, { hidden: true }, { locked: true }]) {
       const document = change(everyKind(), id, state);
       const page = document.pages![0]!;
@@ -502,7 +502,7 @@ test("落とす先は、動かす要素を除いた並びで示す", () => {
 
 test("自動配置のフレームの中は、並ぶ順に上から出し、落とした行の前か後に入れる", () => {
   const document = change(nested(), "screen", { frame: { mode: "", layout: layout("vertical", [0, 0, 0, 0], 0) } });
-  assert.deepEqual(list(document, "screen", "group"), ["detail", "front", "screen", " shape", " group", "  label", " photo", " button", " circle", " straight", " curved", " drop", " falling", " rising", " star"]);
+  assert.deepEqual(list(document, "screen", "group"), ["detail", "front", "screen", " shape", " group", "  label", " photo", " button", " circle", " straight", " curved", " drop", " ring", " falling", " rising", " star"]);
   const into = (moving: string, row: string, part: number) => drop(document, [moving], row, part, ["screen"]);
   assert.deepEqual(
     [into("front", "photo", 0.4), into("front", "photo", 0.6), into("front", "star", 0.9), into("front", "screen", 0.9), into("front", "screen", 0.5)],
@@ -807,6 +807,8 @@ test("グループにした後、文書に届く前に解除しても、中の�
     "flushSync(() => setSelected(grouped));",
     "const inside = ungrouped(layers, ids, made);",
     "flushSync(() => setSelected(inside));",
+    "flushSync(() => setSelected(placed));",
+    "flushSync(() => setSelected(placed));",
     "flushSync(() => setSelected(placed));",
     "made.clear();",
   ], "まだ届いていない文書から次の選択を決めると、選択が外れる。直し方: EditorScreen.tsx で、グループにした要素を made に覚え、ungrouped と regrouped に渡し、届いたら forgetArrived で忘れる");

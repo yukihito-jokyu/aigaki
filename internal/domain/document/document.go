@@ -130,6 +130,21 @@ type Path struct {
 	Closed  bool
 }
 
+type Combined struct {
+	Fill        *Value[Color]
+	Stroke      *Stroke
+	Opacity     float64
+	Outline     [][]Vertex
+	Drawn       Size
+	Back, Front Source
+}
+
+type Source struct {
+	Name                string
+	X, Y, Width, Height float64
+	Shape               Shape
+}
+
 type TextRole string
 
 type Align string
@@ -179,6 +194,7 @@ func (Ellipse) content()   {}
 func (Line) content()      {}
 func (Polygon) content()   {}
 func (Path) content()      {}
+func (Combined) content()  {}
 func (Text) content()      {}
 func (Image) content()     {}
 func (Instance) content()  {}

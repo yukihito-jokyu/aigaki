@@ -239,17 +239,17 @@ stateDiagram-v2
 | 「読み込む」を押したら、書体と並びを用意し終わるまで、前の版を試せるままにする。その間にまた変わったら、知らせを出し直す。続けて押したら、最後の 1 回だけを使う | 用意できていない画面を出さない。古い版に戻らない |
 | 読み込んでも、見ていた画面とスクロール位置を残す。中身が短くなっていたら、終わりまで戻す。スクロールの向きが変わったフレームは、先頭に戻す。重ねた画面がなくなっていたら、その画面と、その上に重ねた画面を閉じる。見ていた画面がなければ始めた画面、それもなければページの順で最初の画面だけを出す。ページの直下に、非表示でない画面が 1 つもなければ、プレビューを終わる | 直してもらった所を、同じ場所で見比べられる |
 
-### 人の判断待ち
+### 仮に決めて、人が確かめた形
 
-次の形を仮に決めた。人はまだ答えていない。
+次の形は、初めに仮に決めた。人が動作確認で触り、変える指摘はなかった。「（仮）」の行は、人がまだ触っていない。
 
-| 仮の決定 | 決め方 | 変える場所 |
+| 決定 | 決め方 | 変える場所 |
 |---|---|---|
 | 矢印は、選んだ要素の分だけを出す。ページの全部を出す形にもできる | 触る | `frontend/editor/tools/links.ts` |
 | 「＋」を押すと、選ぶ前に、最初の画面への移動が付く | 触る | `frontend/editor/panels/prototype.ts` |
 | 移動先に、ほかのページの画面も出す | 触る | `frontend/editor/panels/prototype.ts` |
-| 「重ねた画面を閉じる」にも、見せ方と時間の欄を出す | 触る | `frontend/editor/panels/PrototypeFields.tsx` |
-| 「スクロール」は、画面だけでなく、中のフレームにも出す | 触る | `frontend/editor/panels/PrototypeFields.tsx` |
+| （仮）「重ねた画面を閉じる」にも、見せ方と時間の欄を出す | 触る | `frontend/editor/panels/PrototypeFields.tsx` |
+| （仮）「スクロール」は、画面だけでなく、中のフレームにも出す | 触る | `frontend/editor/panels/PrototypeFields.tsx` |
 | 移動先を消す前の確認の文と、「動作も外して削除」のボタンの名前 | 触る | `frontend/editor/panels/components.ts` の `erasing` |
 | プレビューは、入らない画面を、全体が入るまで縮めて出す | 触る | `frontend/editor/canvas/view.ts` の `fit` |
 | ウィンドウの幅が 900 以下なら、「プレビュー」のボタンを印だけにし、AI接続の札を途中で切る | 触る | `frontend/app.css` の `.play` と `.access` |
@@ -264,9 +264,9 @@ stateDiagram-v2
 | 重ねた画面は中央に出し、後ろを 45% の黒に近い色で暗くする | 触る | `frontend/preview/screens.ts` の `placed`、`frontend/preview/Layer.tsx` の `SHADE` |
 | スライドの重ねた画面は、右から入り、閉じると右へ出る | 触る | `frontend/preview/playing.ts` の `motionOf` |
 | 大きさが変わる組み合わせは、替えた後の形かふだんの形の上にいる間、替えたままにする | 触る | `frontend/preview/playing.ts` の `hovers` |
-| 「視差効果を減らす」を入れていても、設定した見せ方で動かす | 触る | `frontend/preview/Layer.tsx` と `frontend/preview/ScreenStack.tsx` の `animate` |
-| 画像のある画面へは、画像を用意してから移る。待つのは 1 秒まで | 触る | `frontend/preview/playing.ts` |
-| 時間は 10 秒までにする | 触る | `internal/domain/document/value.go` の `LongestTransition`、`frontend/editor/panels/values.ts` |
+| （仮）「視差効果を減らす」を入れていても、設定した見せ方で動かす | 触る | `frontend/preview/Layer.tsx` と `frontend/preview/ScreenStack.tsx` の `animate` |
+| （仮）画像のある画面へは、画像を用意してから移る。待つのは 1 秒まで | 触る | `frontend/preview/playing.ts` |
+| （仮）時間は 10 秒までにする | 触る | `internal/domain/document/value.go` の `LongestTransition`、`frontend/editor/panels/values.ts` |
 
 ## 失敗したとき
 

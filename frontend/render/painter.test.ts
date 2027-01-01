@@ -109,6 +109,16 @@ test("パスは、直線と曲線をつないで描き、閉じていなけれ�
   assert.deepEqual(seen(drawn(false)), [BLUE, BLUE, paper, paper, paper, RED, RED]);
 });
 
+test("合わせた形は、すべての輪郭を 1 つの形として塗り、逆回りの輪郭の内側を穴にする。線は、穴のふちにも描く", () => {
+  const square = (from: number, to: number) => [[from, from], [to, from], [to, to], [from, to]].map(([x, y]) => ({ x: x!, y: y!, smooth: false }));
+  const drawn = (hole: ReturnType<typeof square>, more: Partial<Look>) =>
+    show([{ ...box(10, 10, 80, 80), id: "a", locked: false, type: "combined", contours: [square(10, 90), hole].map((points) => ({ points, closed: true })), opacity: 100, ...more }]);
+  const places = (at: ReturnType<typeof draw>) => [at(20, 50), at(50, 50), at(28, 50), at(80, 50), at(5, 50)];
+  assert.deepEqual(places(drawn(square(30, 70).reverse(), { fill: red })), [RED, paper, RED, RED, paper]);
+  assert.deepEqual(places(drawn(square(30, 70), { fill: red })), [RED, RED, RED, RED, paper], "同じ回り");
+  assert.deepEqual(places(drawn(square(30, 70).reverse(), { fill: red, stroke: { color: blue, width: 6 } })), [RED, paper, BLUE, RED, paper], "線");
+});
+
 test("多角形は、最初の角を上に置き、枠いっぱいに描く", () => {
   const corners = cornersOf(box(10, 20, 80, 40), 5).map(({ x, y }) => [Math.round(x), Math.round(y)]);
   assert.deepEqual(corners, [[50, 20], [90, 35], [75, 60], [25, 60], [10, 35]]);

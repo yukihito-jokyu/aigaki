@@ -456,6 +456,9 @@ func (c ElementChange) stroked(content document.Content) document.Content {
 	case document.Path:
 		content.Stroke = c.stroke(content.Stroke)
 		return content
+	case document.Combined:
+		content.Stroke = c.stroke(content.Stroke)
+		return content
 	case document.Line:
 		if !c.NoStroke {
 			content.Stroke = *c.stroke(&content.Stroke)
@@ -497,6 +500,9 @@ func faded(content document.Content, opacity float64) document.Content {
 		content.Opacity = opacity
 		return content
 	case document.Path:
+		content.Opacity = opacity
+		return content
+	case document.Combined:
 		content.Opacity = opacity
 		return content
 	}
@@ -545,6 +551,9 @@ func filled(content document.Content, fill *document.Value[document.Color]) docu
 		content.Fill = fill
 		return content
 	case document.Path:
+		content.Fill = fill
+		return content
+	case document.Combined:
 		content.Fill = fill
 		return content
 	case document.Text:

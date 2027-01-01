@@ -104,11 +104,11 @@ func TestRandomDocumentsSurviveSaving(t *testing.T) {
 	}
 }
 
-func withoutPaths(contents document.Contents) {
+func removeShapes(contents document.Contents, ids ...document.ElementID) {
 	group := contents.Elements["group"]
-	group.Children = []document.ElementID{"photo1", "photo2", "open", "circle", "rule", "star"}
+	group.Children = slices.DeleteFunc(group.Children, func(id document.ElementID) bool { return slices.Contains(ids, id) })
 	contents.Elements["group"] = group
-	for _, id := range []document.ElementID{"straight", "curved"} {
+	for _, id := range ids {
 		delete(contents.Elements, id)
 	}
 }
@@ -128,7 +128,7 @@ func withoutImageNames(contents document.Contents) {
 
 func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	contents, originals := sample()
-	withoutPaths(contents)
+	removeShapes(contents, "straight", "curved", "ring")
 	withoutLayouts(contents)
 	withoutImageNames(contents)
 	path := filepath.Join(t.TempDir(), "file.aigaki")
@@ -169,7 +169,7 @@ func TestFilesOfTheFirstVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 
 func TestFilesOfTheSecondVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 	contents, originals := sample()
-	withoutPaths(contents)
+	removeShapes(contents, "straight", "curved", "ring")
 	withoutLayouts(contents)
 	withoutImageNames(contents)
 	path := filepath.Join(t.TempDir(), "file.aigaki")
@@ -186,6 +186,7 @@ func TestFilesOfTheSecondVersionOpenAndAreSavedInTheNewOne(t *testing.T) {
 
 func TestFilesOfTheThirdVersionWithOnlyPathsOpenAndKeepTheVersion(t *testing.T) {
 	contents, originals := sample()
+	removeShapes(contents, "ring")
 	withoutLayouts(contents)
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
@@ -194,6 +195,7 @@ func TestFilesOfTheThirdVersionWithOnlyPathsOpenAndKeepTheVersion(t *testing.T) 
 
 func TestFilesOfTheThirdVersionWithoutScrollingWrappingOrGridsOpenAndKeepTheVersion(t *testing.T) {
 	contents, originals := sample()
+	removeShapes(contents, "ring")
 	settings := contents.Elements["settings"]
 	frame := settings.Content.(document.Frame)
 	frame.Scroll = document.NoScroll
@@ -203,7 +205,7 @@ func TestFilesOfTheThirdVersionWithoutScrollingWrappingOrGridsOpenAndKeepTheVers
 	path := filepath.Join(t.TempDir(), "file.aigaki")
 	write(t, path, snapshot(t, contents, 3), originals)
 	for _, e := range unpack(t, path) {
-		for _, added := range []string{"scroll", "wrap", "columns", "rowGap"} {
+		for _, added := range []string{"scroll", "wrap", "columns", "rowGap", "combined"} {
 			if strings.Contains(string(e.content), `"`+added+`":`) {
 				t.Errorf("%s に、使わないときは省くはずの %s がある", e.header.Name, added)
 			}
@@ -404,6 +406,10 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 		{"なめらかかどうかがない", replaceIn(page2, `"y":4,"smooth":false}`, `"y":4}`), "必須の項目がない"},
 		{"閉じているかがない", replaceIn(page2, `"closed":false,`, ``), "必須の項目がない"},
 		{"線の色がない", replaceIn(page2, `"ellipse":{"stroke":{"color":{"direct":"#ff000080"},`, `"ellipse":{"stroke":{`), "必須の項目がない"},
+		{"合わせた形の輪郭がない", replaceIn(page2, `"y":1,"smooth":false}]],"drawn"`, `"y":1,"smooth":false}],[]],"drawn"`), document.ErrValue.Error()},
+		{"合わせたときの大きさがない", replaceIn(page2, `"drawn":{"width":390,"height":400},`, ``), document.ErrValue.Error()},
+		{"元の図形の種類がない", replaceIn(page2, `"front":{"name":"丸","x":0,"y":0,"width":3,"height":4,"ellipse":{"fill":{"variable":"brand"},"opacity":0}}`, `"front":{"name":"丸","x":0,"y":0,"width":3,"height":4}`), document.ErrType.Error()},
+		{"元の図形に動作がある", replaceIn(page2, `"front":{"name":"丸",`, `"front":{"name":"丸","click":{},`), "click"},
 		{"JSON の途中で終わる", replaceIn(page1, `"children":[`, ``), page1},
 		{"UTF-8 でない文字列", replaceIn("document.json", `注文画面`, "\xff"), "UTF-8"},
 		{"別のページと同じ識別子の要素", replaceIn(page1, `"id":"title2"`, `"id":"title1"`), document.ErrDuplicateID.Error()},

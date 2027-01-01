@@ -480,7 +480,7 @@ func stretches(content Content, side Side) bool {
 		return side == Width && !content.AutoWidth
 	case Path:
 		return !content.straight(side)
-	case Frame, Rectangle, Ellipse, Line, Polygon:
+	case Frame, Rectangle, Ellipse, Line, Polygon, Combined:
 		return true
 	}
 	return false

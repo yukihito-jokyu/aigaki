@@ -3,7 +3,7 @@ import type { Color } from "./document.ts";
 import { createFonts, type Read } from "./fonts.ts";
 import { decodeWith, type Pictures } from "./images.ts";
 import { type Engine, layOut } from "./paragraph.ts";
-import { sidesOf } from "./path.ts";
+import { type PathShape, sidesOf } from "./path.ts";
 import { around, grown, type ImageNode, type Look, MITER_LIMIT, type Node, type Rect } from "./scene.ts";
 
 export type Mark = { reach: Rect; draw: (canvas: Canvas, visible: Rect) => void };
@@ -78,6 +78,19 @@ export function createPainter(engine: Engine, pictures: Pictures) {
     return { x: left!, y: top!, width: right! - left!, height: bottom! - top! };
   };
 
+  const pathOf = (contours: PathShape[]): Path => {
+    const builder = new CK.PathBuilder();
+    for (const contour of contours) {
+      builder.moveTo(contour.points[0]!.x, contour.points[0]!.y);
+      for (const [, ...rest] of sidesOf(contour)) {
+        if (rest.length === 1) builder.lineTo(rest[0].x, rest[0].y);
+        else builder.cubicTo(rest[0].x, rest[0].y, rest[1].x, rest[1].y, rest[2].x, rest[2].y);
+      }
+      if (contour.closed) builder.close();
+    }
+    return builder.detachAndDelete();
+  };
+
   const traced = (node: Rect & Look, path: Path): Mark => {
     paths.push(path);
     const stroked = node.stroke && node.stroke.width > 0 ? strokedReach(path, node.stroke.width) : undefined;
@@ -115,16 +128,10 @@ export function createPainter(engine: Engine, pictures: Pictures) {
           }
           case "polygon":
             return traced(node, new CK.PathBuilder().addPolygon(node.corners.flatMap((at) => [at.x, at.y]), true).detachAndDelete());
-          case "path": {
-            const builder = new CK.PathBuilder();
-            builder.moveTo(node.points[0]!.x, node.points[0]!.y);
-            for (const [, ...rest] of sidesOf(node)) {
-              if (rest.length === 1) builder.lineTo(rest[0].x, rest[0].y);
-              else builder.cubicTo(rest[0].x, rest[0].y, rest[1].x, rest[1].y, rest[2].x, rest[2].y);
-            }
-            if (node.closed) builder.close();
-            return traced(node, builder.detachAndDelete());
-          }
+          case "path":
+            return traced(node, pathOf([node]));
+          case "combined":
+            return traced(node, pathOf(node.contours));
           case "text": {
             const { color, fontSize, lineHeight, align, autoWidth } = node;
             const key = JSON.stringify([fonts.runsOf(node), color, fontSize, lineHeight, align, autoWidth || width]);

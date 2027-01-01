@@ -48,13 +48,15 @@ function turns([from, after, before, to]: [Point, Point, Point, Point], axis: "x
   return [near / a, c / near].filter((t) => t > 0 && t < 1);
 }
 
-export function extentOf(shape: PathShape): Rect {
+const partsOf = (shape: PathShape | PathShape[]): PathShape[] => [shape].flat();
+
+export function extentOf(shape: PathShape | PathShape[]): Rect {
   const [low, high] = [{ x: Infinity, y: Infinity }, { x: -Infinity, y: -Infinity }];
   const include = (axis: "x" | "y", value: number) => {
     low[axis] = Math.min(low[axis], value);
     high[axis] = Math.max(high[axis], value);
   };
-  for (const side of sidesOf(shape)) {
+  for (const side of partsOf(shape).flatMap(sidesOf)) {
     for (const axis of ["x", "y"] as const) {
       include(axis, side[0][axis]);
       include(axis, side.at(-1)![axis]);
@@ -77,19 +79,26 @@ export const placed = ({ points, closed }: PathShape, place: (at: Point) => Poin
   })),
 });
 
-const lastFits = new WeakMap<object, { box: Rect; shape: PathShape }>();
+const lastFits = new WeakMap<object, { box: Rect; shapes: PathShape[] }>();
 
-export function fitted(path: { points: Vertex[] | null; closed: boolean }, { x, y, width, height }: Rect): PathShape {
-  const last = lastFits.get(path);
-  if (last?.box.x === x && last.box.y === y && last.box.width === width && last.box.height === height) return last.shape;
-  const whole = { points: path.points!, closed: path.closed };
-  const from = extentOf(whole);
+function fittedFrom(source: object, wholes: PathShape[], fromOf: () => Rect, { x, y, width, height }: Rect): PathShape[] {
+  const last = lastFits.get(source);
+  if (last?.box.x === x && last.box.y === y && last.box.width === width && last.box.height === height) return last.shapes;
+  const from = fromOf();
   const across = from.width > 0 ? width / from.width : 1;
   const down = from.height > 0 ? height / from.height : 1;
-  const shape = placed(whole, (at) => ({ x: tidy(x + (at.x - from.x) * across), y: tidy(y + (at.y - from.y) * down) }));
-  lastFits.set(path, { box: { x, y, width, height }, shape });
-  return shape;
+  const shapes = wholes.map((whole) => placed(whole, (at) => ({ x: tidy(x + (at.x - from.x) * across), y: tidy(y + (at.y - from.y) * down) })));
+  lastFits.set(source, { box: { x, y, width, height }, shapes });
+  return shapes;
 }
+
+export function fitted(path: { points: Vertex[] | null; closed: boolean }, box: Rect): PathShape {
+  const whole = { points: path.points!, closed: path.closed };
+  return fittedFrom(path, [whole], () => extentOf(whole), box)[0]!;
+}
+
+export const fittedAll = (combined: { outline: (Vertex[] | null)[] | null; drawn: { width: number; height: number } }, box: Rect): PathShape[] =>
+  fittedFrom(combined, combined.outline!.map((points) => ({ points: points!, closed: true })), () => ({ x: 0, y: 0, ...combined.drawn }), box);
 
 export function boxed(shape: PathShape): Rect & { path: PathShape } {
   const path = placed(shape, ({ x, y }) => ({ x: tidy(x), y: tidy(y) }));
@@ -146,16 +155,17 @@ export function nearestOn(shape: PathShape, at: Point): { side: number; t: numbe
   return nearest;
 }
 
-export function encircles(shape: PathShape, at: Point): boolean {
+export function encircles(shape: PathShape | PathShape[], at: Point): boolean {
   let turns = 0;
   const pass = (from: Point, to: Point) => {
     if (from.y <= at.y === to.y <= at.y) return;
     const left = cross(minus(to, from), minus(at, from));
     if (left > 0 === to.y > from.y) turns += to.y > from.y ? 1 : -1;
   };
-  const lines = linesOf(shape);
-  for (const { points } of lines) for (let i = 1; i < points.length; i++) pass(points[i - 1]!, points[i]!);
-  pass(lines.at(-1)!.points.at(-1)!, lines[0]!.points[0]!);
+  for (const lines of partsOf(shape).map(linesOf)) {
+    for (const { points } of lines) for (let i = 1; i < points.length; i++) pass(points[i - 1]!, points[i]!);
+    pass(lines.at(-1)!.points.at(-1)!, lines[0]!.points[0]!);
+  }
   return turns !== 0;
 }
 
@@ -183,8 +193,8 @@ function onCorner(away: Point, before: Point, after: Point, by: number, miterLim
   return bend > 1e-9 && outward * (away.x * (before.y + after.y) - away.y * (before.x + after.x)) <= by * bend;
 }
 
-export const crosses = (shape: PathShape, range: Rect): boolean =>
-  linesOf(shape).some(({ points }) => points.some((from, i) => i > 0 && passes(range, points[i - 1]!, from)));
+export const crosses = (shape: PathShape | PathShape[], range: Rect): boolean =>
+  partsOf(shape).flatMap(linesOf).some(({ points }) => points.some((from, i) => i > 0 && passes(range, points[i - 1]!, from)));
 
 function partIn({ x, y, width, height }: Rect, from: Point, to: Point): [number, number] {
   let [enter, leave] = [0, 1];
@@ -203,9 +213,8 @@ function passes(range: Rect, from: Point, to: Point): boolean {
   return enter < leave;
 }
 
-export function isDeepIn(shape: PathShape, range: Rect, depth: number): boolean {
-  const lines = linesOf(shape);
-  const rounds = [...lines.map(({ points }) => points), [lines.at(-1)!.points.at(-1)!, lines[0]!.points[0]!]];
+export function isDeepIn(shape: PathShape | PathShape[], range: Rect, depth: number): boolean {
+  const rounds = partsOf(shape).map(linesOf).flatMap((lines) => [...lines.map(({ points }) => points), [lines.at(-1)!.points.at(-1)!, lines[0]!.points[0]!]]);
   const rim = rounds.flatMap((points) => points.slice(1).map((to, i) => [points[i]!, to] as const)).filter(([from, to]) => Math.hypot(to.x - from.x, to.y - from.y) > 1e-6);
   const isDeep = (at: Point) => encircles(shape, at) && rim.every(([from, to]) => besides(at, from, to).distance >= depth - 1e-6);
   if (isDeep({ x: range.x + range.width / 2, y: range.y + range.height / 2 })) return true;

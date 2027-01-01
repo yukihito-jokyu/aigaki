@@ -66,7 +66,7 @@ var (
 func TestEveryValueIsCheckedDirectlyAndThroughVariables(t *testing.T) {
 	tried, keys := map[string]bool{}, regexp.MustCompile(`\[[^]]*\]`)
 	contents := func(v reflect.Value) document.Contents { return v.Interface().(document.Contents) }
-	walk(reflect.ValueOf(sample()), "Contents", contents, func(path string, value bindable, with func(any) document.Contents) {
+	walk(reflect.ValueOf(sampleWithCombined()), "Contents", contents, func(path string, value bindable, with func(any) document.Contents) {
 		tried[keys.ReplaceAllString(path, "[]")] = true
 		switch value.(type) {
 		case document.Value[float64]:
@@ -93,7 +93,7 @@ func TestEveryValueStaysWhenItsVariableIsDeleted(t *testing.T) {
 	contents := func(v reflect.Value) document.Contents { return v.Interface().(document.Contents) }
 	tone := document.Variable[document.Color]{Light: document.Color{R: 1, A: 2}, Dark: document.Color{G: 3, A: 4}}
 	amount := document.Variable[float64]{Light: 5, Dark: 6}
-	walk(reflect.ValueOf(sample()), "Contents", contents, func(path string, value bindable, with func(any) document.Contents) {
+	walk(reflect.ValueOf(sampleWithCombined()), "Contents", contents, func(path string, value bindable, with func(any) document.Contents) {
 		numbers, colors := maps.Clone(sample().Numbers), maps.Clone(sample().Colors)
 		var bound any
 		var direct map[document.Mode]any
@@ -135,6 +135,11 @@ func TestShapesAcceptOnlyValuesInRange(t *testing.T) {
 		try("不透明度", opacity, document.Line{Opacity: opacity}, reason)
 		try("不透明度", opacity, document.Polygon{Opacity: opacity, Sides: 3}, reason)
 		try("不透明度", opacity, document.Path{Opacity: opacity, Points: make([]document.Vertex, 2)}, reason)
+		faded := combined(document.Ellipse{}, document.Ellipse{Opacity: opacity})
+		try("元の図形の不透明度", opacity, faded, reason)
+		faded = combined(document.Ellipse{}, document.Ellipse{})
+		faded.Opacity = opacity
+		try("不透明度", opacity, faded, reason)
 	}
 	for width, reason := range map[float64]error{0: nil, 0.5: nil, 1e6: nil, -0.5: document.ErrValue, math.NaN(): document.ErrValue, math.Inf(1): document.ErrValue} {
 		stroke := document.Stroke{Width: width}
@@ -143,18 +148,59 @@ func TestShapesAcceptOnlyValuesInRange(t *testing.T) {
 		try("線の太さ", width, document.Line{Stroke: stroke}, reason)
 		try("線の太さ", width, document.Polygon{Stroke: &stroke, Sides: 3}, reason)
 		try("線の太さ", width, document.Path{Stroke: &stroke, Points: make([]document.Vertex, 2)}, reason)
+		outlined := combined(document.Ellipse{Stroke: &stroke}, document.Ellipse{})
+		try("元の図形の線の太さ", width, outlined, reason)
+		outlined = combined(document.Ellipse{}, document.Ellipse{})
+		outlined.Stroke = &stroke
+		try("線の太さ", width, outlined, reason)
 	}
 	for sides, reason := range map[int]error{3: nil, 60: nil, -3: document.ErrValue, 0: document.ErrValue, 2: document.ErrValue, 61: document.ErrValue} {
 		try("角の数", sides, document.Polygon{Sides: sides}, reason)
 	}
 	for count, reason := range map[int]error{2: nil, 1000: nil, 0: document.ErrValue, 1: document.ErrValue} {
 		try("点の数", count, document.Path{Points: make([]document.Vertex, count), Closed: true}, reason)
+		outlined := combined(document.Ellipse{}, document.Ellipse{})
+		outlined.Outline = append(outlined.Outline, make([]document.Vertex, count))
+		try("2 つ目の輪郭の点の数", count, outlined, reason)
+	}
+	for count, reason := range map[int]error{1: nil, 2: nil, 0: document.ErrValue} {
+		outlined := combined(document.Ellipse{}, document.Ellipse{})
+		outlined.Outline = outlined.Outline[:count]
+		try("輪郭の数", count, outlined, reason)
+	}
+	for length, reason := range map[float64]error{0.01: nil, 1e6: nil, 0: document.ErrValue, -1: document.ErrValue, math.NaN(): document.ErrValue, math.Inf(1): document.ErrValue} {
+		drawn := combined(document.Ellipse{}, document.Ellipse{})
+		drawn.Drawn.Width = length
+		try("合わせたときの幅", length, drawn, reason)
+		drawn = combined(document.Ellipse{}, document.Ellipse{})
+		drawn.Drawn.Height = length
+		try("合わせたときの高さ", length, drawn, reason)
+	}
+	for length, reason := range map[float64]error{0: nil, 1e6: nil, -1: document.ErrValue, math.NaN(): document.ErrValue, math.Inf(1): document.ErrValue} {
+		for i := range 4 {
+			sized := combined(document.Ellipse{}, document.Ellipse{})
+			*[]*float64{&sized.Back.Width, &sized.Back.Height, &sized.Front.Width, &sized.Front.Height}[i] = length
+			try(fmt.Sprintf("元の図形の大きさ %d", i), length, sized, reason)
+		}
+	}
+	line := make([]document.Vertex, 2)
+	for shape, reason := range map[string]struct {
+		shape  document.Shape
+		reason error
+	}{
+		"閉じたパス": {document.Path{Points: line, Closed: true}, nil}, "開いたパス": {document.Path{Points: line}, document.ErrType}, "なし": {nil, document.ErrType},
+	} {
+		try("背面", shape, combined(reason.shape, document.Ellipse{}), reason.reason)
+		try("前面", shape, combined(document.Ellipse{}, reason.shape), reason.reason)
 	}
 	for at, reason := range map[float64]error{0: nil, -1e6: nil, 0.5: nil, math.NaN(): document.ErrValue, math.Inf(-1): document.ErrValue} {
 		for i, last := range []document.Vertex{
 			{X: at}, {Y: at}, {Before: &document.Point{X: at}}, {Before: &document.Point{Y: at}}, {After: &document.Point{X: at}}, {After: &document.Point{Y: at}},
 		} {
 			try(fmt.Sprintf("点の座標 %d", i), at, document.Path{Points: []document.Vertex{{}, last}}, reason)
+			outlined := combined(document.Ellipse{}, document.Ellipse{})
+			outlined.Outline[1] = []document.Vertex{{}, last}
+			try(fmt.Sprintf("2 つ目の輪郭の点の座標 %d", i), at, outlined, reason)
 		}
 	}
 }
@@ -195,7 +241,7 @@ func create(t *testing.T, contents document.Contents) error {
 	for _, element := range contents.Elements {
 		operations = append(operations, document.CreateElement{ID: document.NewID[document.ElementID](), Parent: document.InPage("page1"), Attributes: element.Attributes})
 	}
-	contents.Elements = sample().Elements
+	contents.Elements, contents.Pages = sample().Elements, sample().Pages
 	_, _, err := open(t, contents).Apply(operations...)
 	return err
 }

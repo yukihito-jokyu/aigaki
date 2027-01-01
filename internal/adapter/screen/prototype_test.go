@@ -144,12 +144,12 @@ func TestDeletingALinkedScreenAlsoDropsTheLinksInOneChange(t *testing.T) {
 		{"要素の削除", func(d *screen.Documents, withLinks bool) (int, error) {
 			return d.DeleteElements("file", 0, ids{"detail", "button"}, nil, false, withLinks)
 		}, ids{"detail", "button"}, ids{"linked", "logo"}, map[document.PageID]document.Page{
-			"page": {Children: ids{"screen", "front"}}, "other": {Children: ids{"far", "logo"}}, "parts": {Children: ids{"original", "pressed"}},
+			"page": {Children: ids{"screen", "front"}}, "other": {Children: ids{"far", "logo", "ring"}}, "parts": {Children: ids{"original", "pressed"}},
 		}},
 		{"ページの削除", func(d *screen.Documents, withLinks bool) (int, error) {
 			return d.DeletePage("file", 0, "page", withLinks)
 		}, ids{"screen", "circle", "rule", "star", "linked", "group", "text", "nested", "photo", "detail", "button", "front"}, ids{"far", "logo"}, map[document.PageID]document.Page{
-			"other": {Children: ids{"far", "logo"}}, "parts": {Children: ids{"original", "pressed"}},
+			"other": {Children: ids{"far", "logo", "ring"}}, "parts": {Children: ids{"original", "pressed"}},
 		}},
 	} {
 		want := prototyped().Elements

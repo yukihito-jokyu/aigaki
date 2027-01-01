@@ -66,6 +66,33 @@ func (d *Documents) UngroupElements(id document.FileID, revision int, elements [
 	})
 }
 
+type Combination struct {
+	Back    document.ElementID `json:"back"`
+	Front   document.ElementID `json:"front"`
+	As      document.ElementID `json:"as"`
+	Name    string             `json:"name"`
+	At      Rect               `json:"at"`
+	Outline [][]Vertex         `json:"outline"`
+}
+
+func (d *Documents) CombineElements(id document.FileID, revision int, made Combination, laid map[document.ElementID]Rect, staysFrom int) (int, error) {
+	return d.editLaid(id, revision, laid, func(document.Contents) []document.Operation {
+		var outline [][]document.Vertex
+		for _, contour := range made.Outline {
+			outline = append(outline, pointsOf(contour))
+		}
+		return []document.Operation{document.CombineElements{
+			Back: made.Back, Front: made.Front, As: made.As, Name: made.Name, At: document.Rect(made.At), Outline: outline, StaysFrom: staysFrom,
+		}}
+	})
+}
+
+func (d *Documents) SeparateElement(id document.FileID, revision int, element, back, front document.ElementID, laid map[document.ElementID]Rect) (int, error) {
+	return d.editLaid(id, revision, laid, func(document.Contents) []document.Operation {
+		return []document.Operation{document.SeparateElement{ID: element, Back: back, Front: front}}
+	})
+}
+
 func (d *Documents) HideElements(id document.FileID, revision int, elements []document.ElementID, hidden bool, laid map[document.ElementID]Rect) (int, error) {
 	return d.editLaid(id, revision, laid, func(now document.Contents) []document.Operation {
 		return []document.Operation{updated(now, outermost(now, elements), func(to *document.Attributes) { to.Hidden = hidden })}

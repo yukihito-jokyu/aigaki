@@ -107,7 +107,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		ID:       "file",
 		Settings: document.Settings{Name: "見本", Mode: document.Dark, PageOrder: []document.PageID{"p2", "p1"}},
 		Pages: map[document.PageID]document.Page{
-			"p1": {Name: "一覧", Mode: document.Light, Children: []document.ElementID{"group", "placed", "plain", "column"}},
+			"p1": {Name: "一覧", Mode: document.Light, Children: []document.ElementID{"group", "placed", "plain", "column", "ring"}},
 			"p2": {Children: []document.ElementID{"root", "first", "second", "third"}},
 		},
 		Elements: map[document.ElementID]document.Element{
@@ -117,6 +117,11 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 			"rule":   {Attributes: document.Attributes{Click: document.GoTo{Frame: "panel", Transition: document.Transition{Effect: document.Instant}}, Content: document.Line{Stroke: stroke, Opacity: 12.5, Rising: true}}},
 			"star":   {Attributes: document.Attributes{Content: document.Polygon{Fill: &accent, Stroke: &stroke, Sides: 6}}},
 			"logo":   {Attributes: document.Attributes{Content: document.Path{Fill: &accent, Stroke: &stroke, Opacity: 50, Points: curved, Closed: true}}},
+			"ring": {Attributes: document.Attributes{Content: document.Combined{
+				Fill: &accent, Stroke: &stroke, Opacity: 50, Outline: [][]document.Vertex{curved, {{}, {Y: 7}}}, Drawn: document.Size{Width: 8, Height: 9},
+				Back:  document.Source{Name: "土台", X: 1, Y: 2, Width: 3, Height: 4, Shape: document.Ellipse{Opacity: 100}},
+				Front: document.Source{Name: "穴", X: 5, Shape: document.Rectangle{Fill: &accent, Opacity: 60}},
+			}}},
 			"photo":  {Attributes: document.Attributes{Content: document.Image{Asset: "asset", File: "写真.png"}}},
 			"placed": {Attributes: document.Attributes{Content: document.Instance{Component: "button", Choice: []string{"通常"}, Hover: []string{"無効"}, Texts: map[document.TextRole]string{"label": "保存"}}}},
 			"root":   {Attributes: document.Attributes{Content: document.Group{}}, Children: []document.ElementID{"panel"}},
@@ -167,6 +172,9 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 		"rule":   `{` + clicked(`{"frame":"panel","effect":"instant","seconds":0}`) + `"line":{` + stroked + `,"opacity":12.5,"rising":true}}`,
 		"star":   `{` + plain + `"polygon":{"fill":{"variable":"accent"},` + stroked + `,"opacity":0,"sides":6}}`,
 		"logo":   `{` + plain + `"path":{"fill":{"variable":"accent"},` + stroked + `,"opacity":50,"points":[{"x":1,"y":-2,"smooth":true},{"x":3,"y":0,"before":{"x":4.5,"y":0},"after":{"x":0,"y":6},"smooth":false}],"closed":true}}`,
+		"ring": `{` + plain + `"combined":{"fill":{"variable":"accent"},` + stroked + `,"opacity":50,"outline":[[{"x":1,"y":-2,"smooth":true},{"x":3,"y":0,"before":{"x":4.5,"y":0},"after":{"x":0,"y":6},"smooth":false}],[{"x":0,"y":0,"smooth":false},{"x":0,"y":7,"smooth":false}]],"drawn":{"width":8,"height":9},` +
+			`"back":{"name":"土台","x":1,"y":2,"width":3,"height":4,"hidden":false,"locked":false,"children":null,"ellipse":{"opacity":100}},` +
+			`"front":{"name":"穴","x":5,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":null,"rectangle":{"fill":{"variable":"accent"},"opacity":60,"cornerRadius":{"direct":0}}}}}`,
 		"photo":  `{` + plain + `"image":{"asset":"asset","type":"jpeg","file":"写真.png","width":5,"height":6}}`,
 		"placed": `{` + plain + `"instance":{"component":"button","choice":["通常"],"hover":["無効"],"texts":{"label":"保存"}}}`,
 		"root":   `{"name":"","x":0,"y":0,"width":0,"height":0,"hidden":false,"locked":false,"children":["panel"],"group":{}}`,
@@ -189,7 +197,7 @@ func TestScreenReceivesEverythingItDraws(t *testing.T) {
 	}
 	file.Document.Elements = nil
 	const want = `{"document":{"id":"file","name":"見本","mode":"dark",` +
-		`"pages":[{"id":"p2","name":"","mode":"","children":["root","first","second","third"]},{"id":"p1","name":"一覧","mode":"light","children":["group","placed","plain","column"]}],"elements":null,` +
+		`"pages":[{"id":"p2","name":"","mode":"","children":["root","first","second","third"]},{"id":"p1","name":"一覧","mode":"light","children":["group","placed","plain","column","ring"]}],"elements":null,` +
 		`"components":{"a":[{"choice":null,"root":"third"}],"b":[{"choice":null,"root":"second"}],"button":[{"choice":["通常"],"root":"root"},{"choice":["無効"],"root":"first"}]},"axes":{"button":["状態"]},` +
 		`"colors":{"accent":{"name":"紺","light":{"r":5,"g":0,"b":0,"a":0},"dark":{"r":0,"g":0,"b":0,"a":6}}},` +
 		`"numbers":{"radius":{"name":"角","light":7,"dark":8}}},"revision":0}`

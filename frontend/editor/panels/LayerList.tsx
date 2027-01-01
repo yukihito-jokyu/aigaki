@@ -23,7 +23,7 @@ const DRAWN = ["frame", "rectangle", "ellipse", "line", "polygon", "text"] as co
 
 function KindIcon({ element }: { element: Element }) {
   const tool = DRAWN.find((kind) => element[kind]);
-  return tool ? <ToolIcon tool={tool} size={14} /> : <LayerIcon path={element.path ? PATH : element.image ? IMAGE : element.instance ? COMPONENT : GROUP} />;
+  return tool ? <ToolIcon tool={tool} size={14} /> : <LayerIcon path={element.path || element.combined ? PATH : element.image ? IMAGE : element.instance ? COMPONENT : GROUP} />;
 }
 
 type RowProps = { layer: Layer; opened: boolean; current: boolean; target: boolean };

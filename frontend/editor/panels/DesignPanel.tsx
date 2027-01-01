@@ -5,12 +5,13 @@ import type { Pen, Step, Target } from "../tools/pen.ts";
 import { asDrawn, type Chosen } from "../tools/selection.ts";
 import type { Arrangement } from "../tools/alignment.ts";
 import { Arrange } from "./Arrange.tsx";
+import { type Combine, CombineFields } from "./Combine.tsx";
 import { type ChoiceProps, ColorField, Field, SizeField } from "./Field.tsx";
 import type { Original as Edited } from "./components.ts";
 import { type Axes, AxisFields, DetachField, InstanceTexts, type OwnTexts, type Original, OriginalField, OriginalNote, VariantField } from "./InstanceFields.tsx";
 import { LayoutFields } from "./LayoutFields.tsx";
 import { ModeFields, type PageModes } from "./ModeFields.tsx";
-import { addPart, changeAll, fillAll, type Item, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPart, changeAll, combinableOf, fillAll, type Item, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 import { PathFields } from "./PathFields.tsx";
 import { resizeAll, sizeBy, sizingOf, sizingsOf } from "./sizing.ts";
 import { TextFields } from "./TextFields.tsx";
@@ -27,6 +28,7 @@ type DesignPanelProps = {
   onName: (item: Bindable, color: Color) => void;
   onPosition: (changes: { [id: string]: ElementChange }) => Sent;
   onArrange: (arrangement: Arrangement) => void;
+  combine: Combine;
   onReplace: (image: string) => void;
   onText: (id: string, text: string) => Sent | undefined;
   path?: { target: Target; pen: Pen };
@@ -104,9 +106,10 @@ const FIELDS: { [item in Item]: { label: string; read: (text: string) => number 
   opacity: { label: "不透明度", read: readOpacity, unit: "%" },
 };
 
-function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, onName, onPosition, onArrange, onReplace, onText, path, onStep, onDone, edited, axes, original, variants, ownTexts, onDetach, modes }: DesignPanelProps & { drawn: Chosen[] }) {
+function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, onName, onPosition, onArrange, combine, onReplace, onText, path, onStep, onDone, edited, axes, original, variants, ownTexts, onDetach, modes }: DesignPanelProps & { drawn: Chosen[] }) {
   const name = path ? undefined : nameOf(chosen);
   const picture = pictureOf(chosen);
+  const combinable = path ? undefined : combinableOf(chosen);
   const bindNumber: BindNumber = (...items) => numberBindingOf(chosen, items, variables.numbers, { onChange, onLatest });
   const colorField = (item: "fill" | "strokeColor", onSave: (hex: string) => Sent) => {
     const like = nameable(chosen, item);
@@ -219,6 +222,7 @@ function Settings({ chosen, drawn, units, edits, variables, onChange, onLatest, 
         </section>
       ))}
       {onDetach && <DetachField onDetach={onDetach} />}
+      {combinable && <CombineFields {...combinable} {...combine} />}
       {path && (
         <button type="button" className="button" onClick={onDone}>
           編集を終える

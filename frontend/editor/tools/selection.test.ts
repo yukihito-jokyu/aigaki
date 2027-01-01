@@ -3,8 +3,8 @@ import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
 import { valueOf } from "../panels/sections.ts";
-import { asOriginal, color, corner, drop, element, everyKind, file, picture, rectangle, stroke } from "./sample.ts";
-import { chosenOf, CORNERS, elementAt, enclosed, outermost, outlinesOf, pathAt, piecesOf, targetsOf, uncovered, unitsIn } from "./selection.ts";
+import { asOriginal, color, combined, corner, drop, element, everyKind, file, picture, rectangle, stroke } from "./sample.ts";
+import { chosenOf, CORNERS, elementAt, enclosed, movedBy, outermost, outlinesOf, pathAt, piecesOf, targetsOf, uncovered, unitsIn } from "./selection.ts";
 
 const pieces = (document: Contents) => piecesOf(document, document.pages![0]);
 const at = (document: Contents, x: number, y: number) => elementAt(pieces(document), { x, y }, 1);
@@ -93,6 +93,17 @@ test("塗りのない開いたパスは、画面の上で線から 4 ポイン�
   assert.deepEqual(hits(flat(80, 0), [[140, 104], [140, 105], [183, 100], [185, 100]]), [true, false, true, false], "水平");
   assert.deepEqual(hits(flat(0, 80), [[96, 140], [95, 140]]), [true, false], "垂直");
   assert.deepEqual(hits(flat(0, 0), [[100, 100], [103, 100], [105, 100]]), [true, true, false], "長さ 0");
+});
+
+test("合わせた形は、塗った所と線の上で選べ、穴の中では選べない。範囲は、穴の中だけを囲んでも選ばない", () => {
+  const placed = (more: object = {}) => file({ under: element(0, 0, 300, 300, rectangle()), ring: element(100, 100, 120, 60, { combined: { ...combined, ...more } }) }, ["under", "ring"]);
+  const found = (document: Contents, ...places: [number, number][]) => places.map(([x, y]) => at(document, x, y));
+  assert.deepEqual(found(placed(), [105, 102], [125, 112], [160, 130], [99, 130]), ["ring", "under", "ring", "under"]);
+  const lined = placed({ stroke: { ...stroke, width: 4 } });
+  assert.deepEqual(found(lined, [111, 112], [125, 112], [99, 130], [97, 130]), ["ring", "under", "ring", "under"], "線");
+  assert.deepEqual([inside(placed(), 111, 106, 28, 13), inside(placed(), 99, 99, 122, 62)], [[], ["ring"]], "範囲");
+  const [moved] = [movedBy(pieces(placed())[1]!.node, { dx: 5, dy: 7 })];
+  assert.deepEqual(moved.type === "combined" && moved.contours.map(({ points }) => [points[0]!.x, points[0]!.y]), [[105, 107], [115, 112]]);
 });
 
 test("水平と垂直のパスも、範囲で選べる。フレームで切り取られて見えないパスは選ばない", () => {
@@ -387,6 +398,8 @@ test("ダブルクリックで点の編集に入るのは、押した所で一�
   const found = (x: number, y: number) => pathAt(document, pieces(document), { x, y }, 1, elementAt(pieces(document), { x, y }, 1));
   assert.deepEqual([found(225, 255), found(120, 120), found(500, 500)], ["drop", undefined, undefined]);
   assert.equal(found(125, 210), undefined, "共通部品の中のパス");
+  assert.equal(at(document, 235, 225), "ring");
+  assert.equal(found(235, 225), undefined, "合わせた形");
 });
 
 test("閉じたグループの中のパスは、選んでからダブルクリックすると、点の編集に入る", () => {

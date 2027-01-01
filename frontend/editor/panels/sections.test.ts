@@ -4,7 +4,7 @@ import { laidOut } from "../../render/layout.ts";
 import { corner, element, everyKind, file, layout, rectangle } from "../tools/sample.ts";
 import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import type { Face } from "./faces.ts";
-import { addPart, familyAll, fillAll, flowTo, layoutItemsOf, layOut, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
+import { addPart, combinableOf, familyAll, fillAll, flowTo, layoutItemsOf, layOut, lengthAll, nameOf, paintsOf, pictureOf, removePart, sectionsOf, strokeAll, valueOf, widenAll } from "./sections.ts";
 
 const choose = (...ids: string[]) => {
   const document = everyKind();
@@ -29,6 +29,7 @@ test("1 個を選ぶと、種類に合う設定だけを出す。ページの直
   assert.deepEqual(shown("falling"), [`${PLACE} opacity`, "線"]);
   assert.deepEqual(shown("star"), [`${PLACE} sides opacity`, "塗り −", "線 −"]);
   assert.deepEqual(shown("drop"), [`${PLACE} opacity`, "塗り −", "線 −"]);
+  assert.deepEqual(shown("ring"), [`${PLACE} opacity`, "塗り −", "線 ＋"]);
   assert.deepEqual(shown("straight"), [`${PLACE} opacity`, "塗り ＋", "線 −"]);
   assert.deepEqual(shown("label"), ["色", "位置 x y"]);
   assert.deepEqual(shown("photo"), [PLACE]);
@@ -185,4 +186,16 @@ test("まとめて書体を変えても、それぞれの太さを残す", () =>
   const chosen = ["Arial-Bold", "Arial", "Gone"].map((font) => ({ ...label!, id: font, letters: { ...label!.letters!, font } }));
   assert.deepEqual(familyAll(chosen, faces, "Helvetica"), { "Arial-Bold": { font: "Helvetica-Bold" }, Arial: { font: "Helvetica" }, Gone: { font: "Helvetica" } });
   assert.deepEqual(familyAll(chosen.slice(0, 1), [], "HiraginoSans-W6"), { "Arial-Bold": { font: "HiraginoSans-W6" } }, "一覧が届く前");
+});
+
+test("閉じた図形 2 つを選ぶと「形を合わせる」を出し、合わせた形 1 つでは「元の2つに戻す」を出す。開いた線か、中に要素が入った図形を含めば、理由を出して押せなくする", () => {
+  const closed = ["shape", "circle", "star", "drop", "ring"];
+  for (const one of closed) for (const other of closed) if (one !== other) assert.deepEqual(combinableOf(choose(one, other)), {}, `${one} と ${other}`);
+  assert.deepEqual(combinableOf(choose("ring")), { separates: "ring" });
+  const open = { refused: "閉じた図形を2つ選ぶと、合わせられます。" };
+  for (const line of ["falling", "rising", "straight", "curved"]) assert.deepEqual([combinableOf(choose("shape", line)), combinableOf(choose(line, "ring"))], [open, open], line);
+  const [shape, circle] = choose("shape", "circle");
+  assert.deepEqual(combinableOf([shape!, { ...circle!, children: ["label"] }]), { refused: "中に要素が入った図形は、合わせられません。" });
+  for (const other of ["label", "photo", "screen", "group", "button"]) assert.equal(combinableOf(choose("shape", other)), undefined, other);
+  assert.deepEqual([combinableOf([]), combinableOf([shape!]), combinableOf(choose("shape", "circle", "star"))], [undefined, undefined, undefined]);
 });

@@ -51,6 +51,7 @@ export type Element = {
   line?: { stroke: Stroke; opacity: number; rising: boolean } | null;
   polygon?: (Look & { sides: number }) | null;
   path?: (Look & { points: Vertex[] | null; closed: boolean }) | null;
+  combined?: (Look & { outline: (Vertex[] | null)[] | null; drawn: { width: number; height: number }; back: Element; front: Element }) | null;
   text?: Text | null;
   image?: { asset: string; type: string; file: string; width: number; height: number } | null;
   instance?: { component: string; choice: string[] | null; texts: Table<string>; hover?: string[] | null } | null;

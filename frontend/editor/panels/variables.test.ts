@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Contents, Element } from "../../render/document.ts";
 import { laidOut } from "../../render/layout.ts";
-import { color, element, file, layout, rectangle } from "../tools/sample.ts";
+import { color, combined, element, file, layout, rectangle } from "../tools/sample.ts";
 import { type Chosen, chosenOf, piecesOf } from "../tools/selection.ts";
 import { MIXED } from "./values.ts";
 import type { QueuedRevision } from "../../sync/editing.ts";
@@ -69,9 +69,11 @@ const USES: { [item: string]: Partial<Element> } = {
   "楕円の塗り": { ellipse: look({ fill: by("v") }) },
   "多角形の塗り": { polygon: { ...look({ fill: by("v") }), sides: 3 } },
   "パスの塗り": { path: { ...look({ fill: by("v") }), ...shape } },
+  "合わせた形の塗り": { combined: { ...combined, fill: by("v") } },
   "長方形の線": { rectangle: { ...rectangle().rectangle, ...inked } },
   "楕円の線": { ellipse: look(inked) },
   "多角形の線": { polygon: { ...look(inked), sides: 3 } },
+  "合わせた形の線": { combined: { ...combined, ...inked } },
   "パスの線": { path: { ...look(inked), ...shape } },
   "直線の線": { line: { ...look(inked), ...inked, rising: false } },
   "文字の色": text({ color: by("v") }),
@@ -86,8 +88,13 @@ const USES: { [item: string]: Partial<Element> } = {
   "左の余白": paddings("left"),
 };
 
+const SOURCES: typeof USES = {
+  "合わせた形の元の、後ろの図形の塗り": { combined: { ...combined, back: element(0, 0, 1, 1, { ellipse: look({ fill: by("v") }) }) } },
+  "合わせた形の元の、前の図形の、また元の線": { combined: { ...combined, front: element(0, 0, 1, 1, { combined: { ...combined, back: element(0, 0, 1, 1, { rectangle: { ...rectangle().rectangle, ...inked } }) } }) } },
+};
+
 test("使っている場所は、変数を使えるどの項目でも数える", () => {
-  for (const [item, look] of Object.entries(USES)) {
+  for (const [item, look] of Object.entries({ ...USES, ...SOURCES })) {
     const document = file({ user: element(0, 0, 1, 1, look), other: element(0, 0, 1, 1, rectangle()) }, ["user", "other"]);
     assert.deepEqual(usesOf(document, "v").map(({ ids }) => ids), [["user"]], item);
     assert.deepEqual(usesOf(document, "w"), [], item);
@@ -135,7 +142,7 @@ test("使っていない変数も、消す前に、名前と、戻せること�
 });
 
 test("変数を消すときは、変数を使えるどの項目でも、要素のある所のモードの値を出し、その要素とモードを送る", async () => {
-  for (const [item, look] of Object.entries(USES)) {
+  for (const [item, look] of Object.entries({ ...USES, ...SOURCES })) {
     const colored = /塗り|線|文字の色/.test(item);
     const table = colored ? inks : { numbers: { v: amount("角", 7, 9) } };
     const [light, dark] = colored ? [color(7), color(9)] : [7, 9];
@@ -248,7 +255,7 @@ const seeThrough = { colors: { v: { name: "", light: { ...color(7), a: 128 }, da
 
 test("塗りと線の色には、どの種類の要素にも変数を割り当て、外すと、要素のある所のモードの、不透明度も含めた今の色を、直接の値に残す", () => {
   const colored = Object.entries(USES).filter(([item]) => /塗り|線|文字の色/.test(item));
-  assert.equal(colored.length, 11);
+  assert.equal(colored.length, 13);
   for (const [name, look] of colored) {
     const item = /の線$/.test(name) ? "strokeColor" : "fill";
     const chosen = chosenIn({ user: look }, seeThrough);

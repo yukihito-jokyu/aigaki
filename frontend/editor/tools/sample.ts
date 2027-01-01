@@ -32,6 +32,18 @@ export const drop = {
   closed: true,
 };
 
+export const combined = {
+  fill: { direct: color(1) },
+  opacity: 100,
+  outline: [
+    [corner(0, 0), corner(60, 0), corner(60, 60), corner(0, 60)],
+    [corner(5, 5), corner(5, 20), corner(20, 20), corner(20, 5)],
+  ],
+  drawn: { width: 60, height: 60 },
+  back: element(0, 0, 60, 60, rectangle()),
+  front: element(5, 5, 15, 15, rectangle()),
+};
+
 export const layout = (direction: string, [top, right, bottom, left]: number[], gap: number): Layout => {
   const px = (direct: number | undefined) => ({ direct: direct! });
   return { direction, padding: { top: px(top), right: px(right), bottom: px(bottom), left: px(left) }, gap: px(gap), rowGap: px(0) };
@@ -67,6 +79,19 @@ export const everyValue: { [Kind in Node["type"]]: EveryValue<NonNullable<Elemen
       [corner(0, 0), corner(60, 0)],
     ],
     closed: [false, true],
+  },
+  combined: {
+    ...look,
+    outline: [
+      [
+        [corner(0, 0), corner(25, 0), corner(25, 40), corner(0, 40)],
+        [corner(5, 5), corner(5, 30), corner(20, 30), corner(20, 5)],
+        [{ ...corner(30, 0), before: { x: 30, y: 25 } }, { ...corner(60, 0), after: { x: 60, y: 25 } }, { x: 45, y: 40, before: { x: 55, y: 40 }, after: { x: 35, y: 40 }, smooth: true }],
+      ],
+    ],
+    drawn: [{ width: 60, height: 40 }],
+    back: [combined.back],
+    front: [combined.front],
   },
   text: {
     text: ["注文"],
@@ -143,7 +168,7 @@ export const asOriginal = (document: Contents): Contents => ({
 export const everyKind = () =>
   file(
     {
-      screen: element(100, 100, 200, 200, { frame: { mode: "" }, children: ["shape", "group", "photo", "button", "circle", "straight", "curved", "drop", "falling", "rising", "star"] }),
+      screen: element(100, 100, 200, 200, { frame: { mode: "" }, children: ["shape", "group", "photo", "button", "circle", "straight", "curved", "drop", "ring", "falling", "rising", "star"] }),
       shape: element(10, 10, 50, 50, rectangle()),
       group: element(100, 0, 0, 0, { group: {}, children: ["label"] }),
       label: element(10, 10, 60, 20, { text: { text: "注文", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "", font: "", align: "", autoWidth: false } }),
@@ -156,6 +181,7 @@ export const everyKind = () =>
       straight: element(60, 150, 40, 20, { path: { stroke, opacity: 100, points: [corner(0, 0), corner(20, 20), corner(40, 0)], closed: false } }),
       curved: element(60, 180, 40, 15, { path: { stroke, opacity: 100, points: [corner(0, 0), { ...corner(40, 0), before: { x: 40, y: 20 }, after: { x: 40, y: 9 } }], closed: false } }),
       drop: element(110, 150, 30, 40, { path: { fill: { direct: color(1) }, stroke, opacity: 100, ...drop } }),
+      ring: element(110, 100, 30, 30, { combined }),
       root: element(999, 999, 0, 0, { group: {}, children: ["panel"] }),
       panel: element(0, 0, 80, 30, { frame: { mode: "" }, children: ["caption"] }),
       caption: element(60, 5, 40, 20, { text: { text: "押す", color: { direct: color(1) }, fontSize: { direct: 16 }, role: "", font: "", align: "", autoWidth: false } }),
