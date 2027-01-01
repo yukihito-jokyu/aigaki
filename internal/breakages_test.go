@@ -347,6 +347,7 @@ var breakages = []breakage{
 	{"低いウィンドウで、右の欄をスクロールさせる", "frontend/app.css", "  padding-right: 2px;\n  overflow-y: auto;\n", "  padding-right: 2px;\n", "低いウィンドウでも、編集画面の全体は伸びず、右の欄だけがスクロールする"},
 	{"太くなったスクロールバーを、右の欄の設定に重ねない", "frontend/app.css", ".panel > * {\n  max-width: 255px;\n}\n", "", "低いウィンドウでも、編集画面の全体は伸びず、右の欄だけがスクロールする"},
 	{"幅を取るスクロールバーが出ても、右の欄の設定を縮めない", "frontend/app.css", "  padding: 16px;\n  padding-right: 2px;\n", "  padding: 16px;\n", "低いウィンドウでも、編集画面の全体は伸びず、右の欄だけがスクロールする"},
+	{"ファイルの名前が長くても、保存の状態を折らない", "frontend/app.css", ".save-state {\n  flex: none;\n", ".save-state {\n", "ファイルの名前が長くても、保存の状態を折らない"},
 	{"入力欄の取り消しで、execCommand を直接呼ばない", "frontend/App.tsx", "undoInField(command, document)", "document.execCommand(command)", "execCommand を使うのは sync/commands.ts だけ"},
 	{"ない書体の知らせに答えたことを、別名で保存したファイルに引き継ぐ", switching, "now.fileId === copied ? now.missing", "now.fileId === \"\" ? now.missing", "知らせに答えたファイルを別名で保存したら、もう一度知らせない。ほかのファイルを開いたら、調べて知らせる"},
 	{"ほかのファイルで答えたことを、引き継がない", switching, " && now.fileId === copied ? now.missing", " ? now.missing", "知らせに答えたファイルを別名で保存したら、もう一度知らせない。ほかのファイルを開いたら、調べて知らせる"},
