@@ -199,6 +199,16 @@ test("枠の外にはみ出した線は、枠が画面の外でも描く", () =>
   assert.deepEqual(show([{ ...at, id: "a", locked: false, type: "polygon", corners: cornersOf(at, 3), ...look }])(50, 97), BLUE, "とがった角");
 });
 
+test("線のある、幅も高さも 0 の多角形、パス、合わせた形があっても、絵の範囲を原点まで広げない", () => {
+  const painter = createPainter(engine, createPictures(engine.decode));
+  const [at, look] = [box(500, 400, 0, 0), { ...plain, stroke: { color: blue, width: 4 } }];
+  const { 多角形, パス } = shapes(at, look);
+  const contours = [{ points: [0, 1, 2].map(() => ({ x: 500, y: 400, smooth: false })), closed: true }];
+  const combined: Node = { ...at, id: "a", locked: false, type: "combined", contours, ...look };
+  for (const [kind, node] of Object.entries({ 多角形, パス, 合わせた形: combined })) assert.deepEqual(painter.show([node!]), box(498, 398, 4, 4), kind);
+  painter.delete();
+});
+
 test("多角形の輪郭は、描き直したときと使い終わったときに解放する", (t) => {
   const made = t.mock.method(CK.PathBuilder.prototype, "detachAndDelete");
   const painter = createPainter(engine, createPictures(engine.decode));

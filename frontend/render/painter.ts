@@ -73,6 +73,10 @@ export function createPainter(engine: Engine, pictures: Pictures) {
   const strokedReach = (path: Path, width: number): Rect | undefined => {
     const outline = path.makeStroked({ width, miter_limit: MITER_LIMIT, join: CK.StrokeJoin.Miter, cap: CK.StrokeCap.Butt });
     if (!outline) return undefined;
+    if (outline.isEmpty()) {
+      outline.delete();
+      return undefined;
+    }
     const [left, top, right, bottom] = outline.getBounds();
     outline.delete();
     return { x: left!, y: top!, width: right! - left!, height: bottom! - top! };
@@ -94,7 +98,7 @@ export function createPainter(engine: Engine, pictures: Pictures) {
   const traced = (node: Rect & Look, path: Path): Mark => {
     paths.push(path);
     const stroked = node.stroke && node.stroke.width > 0 ? strokedReach(path, node.stroke.width) : undefined;
-    return shape(node, stroked ?? node, (canvas) => canvas.drawPath(path, paint));
+    return shape(node, stroked ?? grown(node, node.stroke), (canvas) => canvas.drawPath(path, paint));
   };
 
   const use = ({ picture, width, height }: ImageNode) => pictures.use(picture, shown * Math.max(width / picture.width, height / picture.height));
