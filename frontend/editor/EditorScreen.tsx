@@ -551,7 +551,7 @@ export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missi
   useEffect(() => check(file?.document, missing), [check, file, missing]);
   useEffect(() => edits.noticing(!!refused), [edits, refused]);
   useEffect(() => dropSelectedText(document), [selected]);
-  useEffect(() => void (pageSeen.current = page?.id), [pageSeen, page?.id]);
+  useEffect(() => void (pageSeen.current = page?.id ?? firstPage), [pageSeen, page?.id, firstPage]);
 
   const asking = !!deletingId || !!asked || !!refused;
   useEffect(() => {

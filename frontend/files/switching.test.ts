@@ -122,6 +122,7 @@ test("開いているファイルを別名で保存したら、見ていたペ�
   const editing: Screen = { name: "editor", fileId: "a", page: "前の別名で保存で渡したページ" };
   const first = { name: "editor", fileId: "b" };
   assert.deepEqual(editorOf("b", "a", "3")(editing), { ...first, page: "3" });
+  assert.deepEqual(editorOf("b", "a")(editing), { ...first, page: undefined }, "見ていたページがない");
   assert.deepEqual(editorOf("b", "c", "3")(editing), first, "表示していないファイル");
   assert.deepEqual(editorOf("b", "a", "3")({ name: "files" }), first, "一覧から");
   assert.deepEqual(editorOf("b", undefined, "3")(editing), first, "開き直した");
@@ -131,7 +132,7 @@ test("編集画面は、見ているページをいつも知らせ、別名で�
   const pageLines = (path: string) =>
     readFileSync(join(import.meta.dirname, path), "utf8")
       .split("\n")
-      .filter((line) => /pageSeen|firstPage/.test(line) && !line.startsWith("export function"))
+      .filter((line) => /pageSeen|firstPage|known = |\(known/.test(line) && !line.startsWith("export function"))
       .map((line) => line.trim());
   assert.deepEqual(pageLines("../App.tsx"), [
     "const pageSeen = useRef<string>(undefined);",
@@ -143,7 +144,10 @@ test("編集画面は、見ているページをいつも知らせ、別名で�
     "firstPage?: string;",
     "pageSeen: RefObject<string | undefined>;",
     "const [opened, setOpened] = useState(firstPage ? [firstPage] : []);",
-    "useEffect(() => void (pageSeen.current = page?.id), [pageSeen, page?.id]);",
+    "const known = withShownPage(opened, pages);",
+    "if (known !== opened) setOpened(known);",
+    "const page = shownPage(known, pages);",
+    "useEffect(() => void (pageSeen.current = page?.id ?? firstPage), [pageSeen, page?.id, firstPage]);",
   ]);
 });
 
