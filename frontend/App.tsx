@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorScreen } from "./editor/EditorScreen.tsx";
 import { AccessNotices } from "./files/AccessNotices.tsx";
 import { AccessPage } from "./files/AccessPage.tsx";
@@ -33,6 +33,7 @@ export function App() {
   const [unopened, setUnopened] = useState<Failure>();
   const [unsaved, setUnsaved] = useState<Unsaved[]>([]);
   const [allowed, setAllowed] = useState<Permission>();
+  const pageSeen = useRef<string>(undefined);
   const latest = useLatest(documents.allSaves, screen);
   const files = (latest.status === "ready" && latest.value.files) || [];
   const access = useLatest(documents.access, screen, indexWrites(changes, files));
@@ -49,7 +50,7 @@ export function App() {
   const [{ open, create, saveAs, recover }] = useState(() =>
     switching({ ...documents, saveAs: whenConfirmed(documents.saveAs) }, () => {
       const { chosen, show } = choose();
-      return { chosen, show: (fileId, copied) => show(editorOf(fileId, copied)) };
+      return { chosen, show: (fileId, copied) => show(editorOf(fileId, copied, pageSeen.current)) };
     }),
   );
   const answered = ({ alert }: Pick<Save, "alert">) => {
@@ -96,6 +97,8 @@ export function App() {
         <EditorScreen
           key={screen.fileId}
           fileId={screen.fileId}
+          firstPage={screen.page}
+          pageSeen={pageSeen}
           save={editing}
           covered={covered}
           missing={missing}

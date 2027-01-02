@@ -59,11 +59,12 @@ export function leaving<Screen>(show: (screen: Screen) => void) {
   };
 }
 
-export type Screen = { name: "files" } | { name: "access" } | { name: "editor"; fileId: string; missing?: string[] };
+export type Screen = { name: "files" } | { name: "access" } | { name: "editor"; fileId: string; missing?: string[]; page?: string };
 
 export const editorOf =
-  (fileId: string, copied?: string) =>
-  (now: Screen): Screen => ({ name: "editor", fileId, missing: now.name === "editor" && now.fileId === copied ? now.missing : undefined });
+  (fileId: string, copied?: string, page?: string) =>
+  (now: Screen): Screen =>
+    now.name === "editor" && now.fileId === copied ? { ...now, fileId, page } : { name: "editor", fileId };
 
 export const withMissing =
   (fileId: string, missing: string[]) =>

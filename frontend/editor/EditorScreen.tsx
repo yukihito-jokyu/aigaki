@@ -1,4 +1,4 @@
-import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ConfirmDialog, type Failure, FailureDialog, type Naming, renaming, type Rows } from "../files/Dialogs.tsx";
 import { deletion } from "../files/library.ts";
@@ -113,6 +113,8 @@ const NOT_UNGROUPED = { title: "グループを解除できませんでした", 
 
 type EditorScreenProps = {
   fileId: string;
+  firstPage?: string;
+  pageSeen: RefObject<string | undefined>;
   save?: Save;
   covered: boolean;
   missing: string[];
@@ -126,7 +128,7 @@ type EditorScreenProps = {
   onBack: () => void;
 };
 
-export function EditorScreen({ fileId, save, covered, missing, waiting, onMissing, access, onNaming, onAsking, onFailure, whenLeaving, onBack }: EditorScreenProps) {
+export function EditorScreen({ fileId, firstPage, pageSeen, save, covered, missing, waiting, onMissing, access, onNaming, onAsking, onFailure, whenLeaving, onBack }: EditorScreenProps) {
   const source = useMemo(() => oneFile(fileId), [fileId]);
   const latest = useLatest(source);
   const loaded = latest.status === "loading" ? undefined : latest.value;
@@ -143,7 +145,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   const [menu, setMenu] = useState<{ ids: string[]; x: number; y: number }>();
   const [deletingId, setDeleting] = useState<string>();
   const [asked, setAsked] = useState<Asking>();
-  const [opened, setOpened] = useState<string[]>([]);
+  const [opened, setOpened] = useState(firstPage ? [firstPage] : []);
   const drawnPath = useRef<() => Target | undefined>(null);
   const [starts] = useState(startOrder);
   const [made] = useState(() => new Map<string, string[]>());
@@ -595,6 +597,7 @@ export function EditorScreen({ fileId, save, covered, missing, waiting, onMissin
   useEffect(() => check(file?.document, missing), [check, file, missing]);
   useEffect(() => edits.noticing(!!refused), [edits, refused]);
   useEffect(() => dropSelectedText(document), [selected]);
+  useEffect(() => void (pageSeen.current = page?.id ?? firstPage), [pageSeen, page?.id, firstPage]);
 
   const asking = !!deletingId || !!asked || !!refused;
   useEffect(() => {
